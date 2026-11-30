@@ -564,14 +564,22 @@ function escapeHtml(value) {
     localStorage.removeItem("filedilam_cached_products_v2");
     localStorage.removeItem("filedilam_cached_products_v3");
     localStorage.removeItem("filedilam_cached_products_v4");
+    localStorage.removeItem("filedilam_cached_products_v5");
 
-    var cachedProductsStr = localStorage.getItem("filedilam_cached_products_v5");
-    if (cachedProductsStr) {
-      var cachedList = JSON.parse(cachedProductsStr);
-      if (Array.isArray(cachedList) && cachedList.length > 0) {
-        data.products = cachedList;
-        isFirestoreProductsLoaded = true;
-        window.isFirestoreProductsLoaded = true;
+    // 1. Khởi tạo ngay lập tức từ bộ sản phẩm tĩnh đã build để nạp 0s (Zero-Blocking UI)
+    if (Array.isArray(window.GeneratedStorefrontProducts) && window.GeneratedStorefrontProducts.length > 0) {
+      data.products = window.GeneratedStorefrontProducts;
+      isFirestoreProductsLoaded = true;
+      window.isFirestoreProductsLoaded = true;
+    } else {
+      var cachedProductsStr = localStorage.getItem("filedilam_cached_products_v6");
+      if (cachedProductsStr) {
+        var cachedList = JSON.parse(cachedProductsStr);
+        if (Array.isArray(cachedList) && cachedList.length > 0) {
+          data.products = cachedList;
+          isFirestoreProductsLoaded = true;
+          window.isFirestoreProductsLoaded = true;
+        }
       }
     }
   } catch(e) {}
@@ -806,7 +814,7 @@ function escapeHtml(value) {
       if (newProducts.length > 0) {
         data.products = newProducts;
         try {
-          localStorage.setItem("filedilam_cached_products_v5", JSON.stringify(data.products));
+          localStorage.setItem("filedilam_cached_products_v6", JSON.stringify(data.products));
         } catch(e) {}
       }
       isFirestoreProductsLoaded = true;
