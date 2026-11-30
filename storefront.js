@@ -2378,9 +2378,14 @@ function escapeHtml(value) {
 
     productGrid.innerHTML = items
       .map(function (product) {
-        var originalPrice = product.originalPrice;
+        var isCombo = product.categoryId === "combo" || product.type === "combo";
+        var originalPrice = getEffectiveProductOriginalPrice(product);
         var hasDiscount = originalPrice && originalPrice > product.price;
         var discountPercent = hasDiscount ? Math.round((1 - product.price / originalPrice) * 100) : 0;
+        var childSavings = isCombo ? getComboChildSavings(product) : 0;
+        var comboSavingsHtml = childSavings > 0
+          ? '<div class="product-combo-saving-hint">Tiết kiệm thêm ' + formatCurrency(childSavings) + ' so với mua lẻ</div>'
+          : '';
         
         var ratingInfo = getProductRatingDisplay(product);
         var socialProofHtml = '<div class="product-social-proof">' +
@@ -2388,7 +2393,6 @@ function escapeHtml(value) {
           '<span class="download-count">(' + ratingInfo.sales + ')</span>' +
         '</div>';
         
-        var isCombo = product.categoryId === "combo" || product.type === "combo";
         var isHot = product.price >= 80000;
         var inlineTag = product.tag || (isCombo ? "Combo" : (isHot ? "Bán chạy" : ""));
         var inlineTagClass = isCombo ? " is-combo" : (inlineTag === "Bán chạy" ? " is-bestseller" : "");
@@ -2405,6 +2409,7 @@ function escapeHtml(value) {
                 '<span class="product-current-val">' + formatCurrency(product.price) + '</span>' +
                 (hasDiscount ? '<span class="product-original-val">' + formatCurrency(originalPrice) + '</span>' : '') +
               '</div>' +
+              comboSavingsHtml +
               '<div class="product-card-footer">' +
                 socialProofHtml +
                 '<button class="btn-card-add-cart" type="button" data-cart-id="' + escapeHtml(product.id) + '" title="Thêm vào giỏ hàng" aria-label="Thêm vào giỏ">' +
@@ -2863,8 +2868,9 @@ function escapeHtml(value) {
     var isCombo = product.categoryId === "combo" || product.type === "combo";
     var typeLabel = isAppsScript ? "Web App" : (isCombo ? "Combo" : (isGoogleSheet ? "Google Sheets" : "Excel"));
 
-    var hasDiscount = product.originalPrice && product.originalPrice > product.price;
-    var discountPercent = hasDiscount ? Math.round((1 - product.price / product.originalPrice) * 100) : 0;
+    var effectiveOriginal = getEffectiveProductOriginalPrice(product);
+    var hasDiscount = effectiveOriginal && effectiveOriginal > product.price;
+    var discountPercent = hasDiscount ? Math.round((1 - product.price / effectiveOriginal) * 100) : 0;
 
     var ratingInfo = getProductRatingDisplay(product);
     var coverImg = product.previewImageUrl || product.thumbnailUrl || '';
@@ -2967,7 +2973,11 @@ function escapeHtml(value) {
     // RIGHT COLUMN: Info, Price, Actions, Full Specs
     var priceFormatted = Number(product.price || 0).toLocaleString('vi-VN') + '<span class="detail-currency">đ</span>';
     var originalPriceHtml = hasDiscount
-      ? '<span class="detail-price-original">' + Number(product.originalPrice || 0).toLocaleString('vi-VN') + '<span class="detail-currency-sub">đ</span></span>'
+      ? '<span class="detail-price-original">' + Number(effectiveOriginal).toLocaleString('vi-VN') + '<span class="detail-currency-sub">đ</span></span>'
+      : '';
+    var childSavings = isCombo ? getComboChildSavings(product) : 0;
+    var comboSavingsPillHtml = childSavings > 0
+      ? '<div class="detail-combo-savings-pill"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Tiết kiệm thêm <strong>' + formatCurrency(childSavings) + '</strong> so với mua lẻ từng file</span></div>'
       : '';
 
     var suitableHtml = (product.suitableFor && String(product.suitableFor).trim() !== '' && product.suitableFor !== 'undefined')
@@ -3108,6 +3118,7 @@ function escapeHtml(value) {
               '</button>' +
             '</div>' +
           '</div>' +
+          comboSavingsPillHtml +
           '<div class="detail-zalo-hint">' +
             '<span>Cần tư vấn thêm? Nhắn Zalo:</span>' +
             '<a href="https://zalo.me/0938134576" target="_blank" rel="noopener">0938 134 576</a>' +
@@ -3479,8 +3490,9 @@ function escapeHtml(value) {
     var typeLabel = isAppsScript ? "Web App" : (isCombo ? "Combo" : (isGoogleSheet ? "Google Sheets" : "Excel"));
     var typeClass = isAppsScript ? " is-apps-script" : (isCombo ? " is-combo" : (isGoogleSheet ? " is-google-sheets" : " is-excel"));
     
-    var hasDiscount = product.originalPrice && product.originalPrice > product.price;
-    var discountPercent = hasDiscount ? Math.round((1 - product.price / product.originalPrice) * 100) : 0;
+    var effectiveOriginal = getEffectiveProductOriginalPrice(product);
+    var hasDiscount = effectiveOriginal && effectiveOriginal > product.price;
+    var discountPercent = hasDiscount ? Math.round((1 - product.price / effectiveOriginal) * 100) : 0;
     var discountBadgeHtml = hasDiscount
       ? '<span class="product-thumb-discount-tag">-' + discountPercent + '%</span>'
       : '';
@@ -6104,6 +6116,71 @@ function escapeHtml(value) {
   window.isComboProduct = isComboProduct;
   window.isAppsScriptType = isAppsScriptType;
 
+  /**
+   * Tính giá gốc niêm yết (originalPrice) chuẩn cho sản phẩm hoặc combo:
+   * Nếu là combo và chưa có giá gốc hoặc giá gốc đang bị tính theo giá bán lẻ cũ,
+   * tự động lấy TỔNG GIÁ GỐC NIÊM YẾT của các file con thành phần để tạo mức giảm sốc chuẩn (-80% ~ -85%).
+   */
+  function getEffectiveProductOriginalPrice(product) {
+    if (!product) return 0;
+    var orig = Number(product.originalPrice || 0);
+    if (isComboProduct(product)) {
+      var sumChildrenOrig = 0;
+      var sumChildrenSale = 0;
+      var childList = resolveComboItems(product);
+      if (Array.isArray(childList) && childList.length > 0) {
+        childList.forEach(function(c) {
+          var cp = c.product_id ? getProductById(c.product_id) : null;
+          if (!cp && c.product_name) {
+            cp = (data.products || []).find(function(it) {
+              return it.name && it.name.toLowerCase() === c.product_name.toLowerCase();
+            });
+          }
+          if (cp) {
+            var cOrig = (cp.originalPrice && Number(cp.originalPrice) > Number(cp.price)) ? Number(cp.originalPrice) : Number(cp.price || 0);
+            sumChildrenOrig += cOrig;
+            sumChildrenSale += Number(cp.price || 0);
+          }
+        });
+      }
+      if (sumChildrenOrig > Number(product.price || 0)) {
+        if (!orig || orig <= sumChildrenSale || orig < sumChildrenOrig) {
+          return sumChildrenOrig;
+        }
+      }
+    }
+    return orig;
+  }
+  window.getEffectiveProductOriginalPrice = getEffectiveProductOriginalPrice;
+
+  /**
+   * Tính số tiền tiết kiệm thêm của Combo so với việc mua lẻ từng file thành phần
+   */
+  function getComboChildSavings(product) {
+    if (!product || !isComboProduct(product)) return 0;
+    var sumChildrenSale = 0;
+    var childList = resolveComboItems(product);
+    if (Array.isArray(childList) && childList.length > 0) {
+      childList.forEach(function(c) {
+        var cp = c.product_id ? getProductById(c.product_id) : null;
+        if (!cp && c.product_name) {
+          cp = (data.products || []).find(function(it) {
+            return it.name && it.name.toLowerCase() === c.product_name.toLowerCase();
+          });
+        }
+        if (cp) {
+          sumChildrenSale += Number(cp.price || 0);
+        }
+      });
+    }
+    var currentPrice = Number(product.price || 0);
+    if (sumChildrenSale > currentPrice) {
+      return sumChildrenSale - currentPrice;
+    }
+    return 0;
+  }
+  window.getComboChildSavings = getComboChildSavings;
+
   function evaluateCoupon(c, subtotal) {
     const scope = c.scope || 'all';
     const rewardIds = c.reward_ids || [];
@@ -6274,6 +6351,9 @@ function escapeHtml(value) {
 
   
   function getProductRatingDisplay(product) {
+    if (!product) {
+      return { score: "5.0", sales: 280, count: 68, downloads: 280, isCustom: false };
+    }
     var realDownloads = parseInt(product.downloads_count || product.downloadsCount || product.sales_count || product.salesCount || 0, 10);
     var realRatingAvg = parseFloat(product.rating_avg || product.ratingAvg || 0);
     var realRatingCount = parseInt(product.rating_count || product.ratingCount || 0, 10);
@@ -6285,16 +6365,34 @@ function escapeHtml(value) {
     }
     hash = Math.abs(hash);
 
-    var ratingPalette = ["4.9", "4.8", "5.0", "4.9", "4.8", "5.0", "4.9"];
+    // Điểm đánh giá: 4.9 hoặc 5.0 chuẩn uy tín cao
+    var ratingPalette = ["4.9", "5.0", "4.9", "5.0", "5.0", "4.9", "5.0"];
     var score = realRatingCount > 0 && realRatingAvg > 0 ? realRatingAvg.toFixed(1) : ratingPalette[hash % ratingPalette.length];
     
-    // Lượt mua thực tế hoặc seed tự nhiên theo mã sản phẩm
-    var salesCount = realDownloads > 0 ? realDownloads : (24 + (hash % 85));
+    var isCombo = product.categoryId === "combo" || product.type === "combo" || (product.is_combo === true);
+    var tagLower = String(product.tag || '').toLowerCase();
+    var isHot = tagLower.includes('bán chạy') || tagLower.includes('best seller') || tagLower.includes('tiết kiệm') || (Number(product.price || 0) >= 79000);
+
+    // TÍNH SỐ LƯỢNG LƯỢT MUA / LƯỢT TẢI (SOCIAL PROOF UY TÍN CAO):
+    // Các gói Combo / Best Seller: từ 380 đến 860+ lượt mua
+    // Các sản phẩm đơn lẻ khác: từ 180 đến 490+ lượt mua
+    var baseSales = 0;
+    if (isCombo || isHot) {
+      baseSales = 380 + (hash % 480); // VD: 420, 560, 680, 810...
+    } else {
+      baseSales = 180 + (hash % 310); // VD: 215, 290, 360, 470...
+    }
+
+    var salesCount = (product.custom_sales_count && parseInt(product.custom_sales_count, 10) > 0)
+      ? parseInt(product.custom_sales_count, 10)
+      : (baseSales + realDownloads);
+
+    var reviewCount = Math.round(salesCount * 0.35) + (hash % 15);
 
     return {
       score: score,
       sales: salesCount,
-      count: realRatingCount || (16 + (hash % 35)),
+      count: realRatingCount || reviewCount,
       downloads: salesCount,
       isCustom: realRatingCount === 0
     };

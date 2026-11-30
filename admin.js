@@ -928,9 +928,12 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('comboSuitableFor').value = product.suitableFor || '';
             document.getElementById('comboDescription').value = product.description || '';
             document.getElementById('comboPrice').value = new Intl.NumberFormat('vi-VN').format(product.price || 0);
+            if (product.originalPrice) {
+              document.getElementById('comboOriginalPrice').value = new Intl.NumberFormat('vi-VN').format(product.originalPrice);
+            }
 
-            // Nạp danh sách checkbox với các file đã chọn
-            populateComboItemsSelector(product.combo_items || []);
+            // Nạp danh sách checkbox với các file đã chọn (giữ nguyên originalPrice đã lưu)
+            populateComboItemsSelector(product.combo_items || [], !!product.originalPrice);
 
             const rawContentCombo = product.featuresDetail || (product.highlights || []).map(h => '- ' + h).join('\n');
             document.getElementById('comboFeatures').value = rawContentCombo;
@@ -1505,8 +1508,10 @@ document.addEventListener('DOMContentLoaded', () => {
   let selectedComboGalleryFiles = [];
   let existingComboGalleryUrls = [];
 
+  let comboCalcMode = 'original'; // 'original' (tổng giá gốc niêm yết: p.originalPrice || p.price) | 'sale' (tổng giá bán lẻ: p.price)
+
   // Nạp danh sách các sản phẩm lẻ vào bộ chọn Combo
-  function populateComboItemsSelector(selectedIds = []) {
+  function populateComboItemsSelector(selectedIds = [], preserveExistingOriginal = false) {
     if (!comboItemsContainer) return;
     const standaloneProducts = (currentProducts || []).filter(p => !p.is_combo && p.type !== 'combo' && p.categoryId !== 'combo');
     if (!standaloneProducts.length) {
@@ -1517,11 +1522,13 @@ document.addEventListener('DOMContentLoaded', () => {
     comboItemsContainer.innerHTML = standaloneProducts.map(p => {
       const isChecked = selectedIds.indexOf(p.id) !== -1;
       const priceStr = formatCurrency(p.price || 0);
+      const origPrice = (p.originalPrice && p.originalPrice > p.price) ? p.originalPrice : (p.price || 0);
+      const origPriceStr = (p.originalPrice && p.originalPrice > p.price) ? formatCurrency(p.originalPrice) : '';
       const imgUrl = p.previewImageUrl || '';
       return `
         <label style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: #ffffff; border: 1px solid ${isChecked ? '#10b981' : '#e2e8f0'}; border-radius: 8px; cursor: pointer; transition: all 0.15s ease;">
           <div style="display: flex; align-items: center; gap: 10px;">
-            <input type="checkbox" class="chk-combo-child" value="${escapeHtml(p.id)}" data-price="${p.price || 0}" ${isChecked ? 'checked' : ''} style="width: 18px; height: 18px; accent-color: #059669; cursor: pointer;">
+            <input type="checkbox" class="chk-combo-child" value="${escapeHtml(p.id)}" data-price="${p.price || 0}" data-original-price="${origPrice}" ${isChecked ? 'checked' : ''} style="width: 18px; height: 18px; accent-color: #059669; cursor: pointer;">
             <div style="width: 36px; height: 36px; border-radius: 6px; background-image: url('${escapeHtml(imgUrl)}'); background-size: cover; background-position: center; background-color: #f1f5f9; border: 1px solid #e2e8f0; flex-shrink: 0;"></div>
             <div>
               <div style="font-size: 0.86rem; font-weight: 600; color: #0f172a; line-height: 1.3;">${escapeHtml(p.name)}</div>
@@ -1530,6 +1537,7 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
           <div style="text-align: right; flex-shrink: 0;">
             <span style="font-size: 0.88rem; font-weight: 700; color: #059669;">${priceStr}</span>
+            ${origPriceStr ? `<div style="font-size: 0.74rem; color: #94a3b8; text-decoration: line-through;">${origPriceStr}</div>` : ''}
           </div>
         </label>
       `;
@@ -1537,48 +1545,120 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Lắng nghe sự kiện click checkbox để tự động cộng dồn giá gốc
     comboItemsContainer.querySelectorAll('.chk-combo-child').forEach(chk => {
-      chk.addEventListener('change', updateComboCalculatedOriginalPrice);
+      chk.addEventListener('change', () => updateComboCalculatedOriginalPrice());
     });
 
-    updateComboCalculatedOriginalPrice();
+    if (!preserveExistingOriginal) {
+      updateComboCalculatedOriginalPrice();
+    } else {
+      updateComboSavingsNotice();
+    }
   }
 
   // Tự động tính tổng tiền các file con được tích chọn
-  function updateComboCalculatedOriginalPrice() {
+  function updateComboCalculatedOriginalPrice(forceMode) {
     if (!comboItemsContainer) return;
+    if (forceMode) comboCalcMode = forceMode;
     const checkedBoxes = Array.from(comboItemsContainer.querySelectorAll('.chk-combo-child:checked'));
     let totalOriginal = 0;
+    let totalSale = 0;
     checkedBoxes.forEach(chk => {
-      totalOriginal += parseInt(chk.dataset.price || 0, 10);
+      totalOriginal += parseInt(chk.dataset.originalPrice || chk.dataset.price || 0, 10);
+      totalSale += parseInt(chk.dataset.price || 0, 10);
     });
 
+    const chosenVal = (comboCalcMode === 'sale') ? totalSale : totalOriginal;
+
     if (comboOriginalPriceInput) {
-      comboOriginalPriceInput.value = totalOriginal > 0 ? new Intl.NumberFormat('vi-VN').format(totalOriginal) : '';
+      comboOriginalPriceInput.value = chosenVal > 0 ? new Intl.NumberFormat('vi-VN').format(chosenVal) : '';
     }
     if (comboSelectedCountHint) {
-      comboSelectedCountHint.textContent = `Đã chọn: ${checkedBoxes.length} file`;
+      comboSelectedCountHint.textContent = `Đã chọn: ${checkedBoxes.length} file (Tổng gốc: ${formatCurrency(totalOriginal)} · Bán lẻ: ${formatCurrency(totalSale)})`;
       comboSelectedCountHint.style.color = checkedBoxes.length >= 2 ? '#059669' : '#dc2626';
     }
 
+    // Cập nhật giao diện nút mode
+    const btnOrig = document.getElementById('btnComboModeOriginal');
+    const btnSale = document.getElementById('btnComboModeSale');
+    if (btnOrig && btnSale) {
+      if (comboCalcMode === 'original') {
+        btnOrig.style.borderColor = '#059669';
+        btnOrig.style.background = '#ecfdf5';
+        btnOrig.style.color = '#065f46';
+        btnOrig.textContent = `✓ Tổng giá gốc niêm yết (${formatCurrency(totalOriginal)})`;
+        btnSale.style.borderColor = '#cbd5e1';
+        btnSale.style.background = '#ffffff';
+        btnSale.style.color = '#64748b';
+        btnSale.textContent = `Tổng giá bán lẻ (${formatCurrency(totalSale)})`;
+      } else {
+        btnSale.style.borderColor = '#059669';
+        btnSale.style.background = '#ecfdf5';
+        btnSale.style.color = '#065f46';
+        btnSale.textContent = `✓ Tổng giá bán lẻ (${formatCurrency(totalSale)})`;
+        btnOrig.style.borderColor = '#cbd5e1';
+        btnOrig.style.background = '#ffffff';
+        btnOrig.style.color = '#64748b';
+        btnOrig.textContent = `Tổng giá gốc niêm yết (${formatCurrency(totalOriginal)})`;
+      }
+    }
+
     // Tính % tiết kiệm hiển thị
-    updateComboSavingsNotice();
+    updateComboSavingsNotice(totalSale);
   }
 
-  function updateComboSavingsNotice() {
+  function updateComboSavingsNotice(customTotalSale) {
     if (!comboSavingsBadge || !comboPriceInput || !comboOriginalPriceInput) return;
     const promoRaw = comboPriceInput.value.replace(/\D/g, '');
     const originalRaw = comboOriginalPriceInput.value.replace(/\D/g, '');
     const promo = parseInt(promoRaw, 10) || 0;
     const original = parseInt(originalRaw, 10) || 0;
 
+    let totalSale = customTotalSale;
+    if (typeof totalSale !== 'number' && comboItemsContainer) {
+      const checkedBoxes = Array.from(comboItemsContainer.querySelectorAll('.chk-combo-child:checked'));
+      totalSale = 0;
+      checkedBoxes.forEach(chk => {
+        totalSale += parseInt(chk.dataset.price || 0, 10);
+      });
+    }
+
     if (promo > 0 && original > promo) {
       const savedAmt = original - promo;
       const savedPct = Math.round((savedAmt / original) * 100);
-      comboSavingsBadge.textContent = `Tiết kiệm: -${savedPct}% (${formatCurrency(savedAmt)} so với mua lẻ từng file)`;
+      let text = `Tiết kiệm: -${savedPct}% (${formatCurrency(savedAmt)}`;
+      if (totalSale && totalSale > promo) {
+        text += ` · Rẻ hơn ${formatCurrency(totalSale - promo)} so với nhặt lẻ từng file)`;
+      } else {
+        text += ` so với giá niêm yết)`;
+      }
+      comboSavingsBadge.textContent = text;
       comboSavingsBadge.style.display = 'block';
     } else {
       comboSavingsBadge.style.display = 'none';
     }
+  }
+
+  // Lắng nghe sự kiện chuyển đổi mode tính toán
+  const btnComboModeOriginal = document.getElementById('btnComboModeOriginal');
+  if (btnComboModeOriginal) {
+    btnComboModeOriginal.addEventListener('click', () => updateComboCalculatedOriginalPrice('original'));
+  }
+  const btnComboModeSale = document.getElementById('btnComboModeSale');
+  if (btnComboModeSale) {
+    btnComboModeSale.addEventListener('click', () => updateComboCalculatedOriginalPrice('sale'));
+  }
+
+  // Format giá gốc khi tự gõ tay
+  if (comboOriginalPriceInput) {
+    comboOriginalPriceInput.addEventListener('input', function(e) {
+      let val = e.target.value.replace(/\D/g, '');
+      if (val) {
+        e.target.value = new Intl.NumberFormat('vi-VN').format(parseInt(val, 10));
+      } else {
+        e.target.value = '';
+      }
+      updateComboSavingsNotice();
+    });
   }
 
   // Format giá khuyến mãi khi gõ

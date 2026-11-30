@@ -2631,9 +2631,17 @@
                   </div>
 
                   <div class="canvas-field-group">
-                    <label for="comboOriginalPrice" class="canvas-label">Giá gốc (Tự cộng dồn) <span class="req">*</span></label>
-                    <input type="text" id="comboOriginalPrice" class="canvas-input" readonly placeholder="Tự tính từ các file con" style="background: #f1f5f9; color: #64748b; font-weight: 600; cursor: not-allowed;">
+                    <label for="comboOriginalPrice" class="canvas-label">Giá gốc gạch đi <span class="req">*</span></label>
+                    <input type="text" id="comboOriginalPrice" class="canvas-input" placeholder="Tự tính từ các file con" style="font-weight: 600; color: #334155;">
                   </div>
+                </div>
+                <div style="display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap;">
+                  <button type="button" id="btnComboModeOriginal" class="btn-combo-calc-mode is-active" style="font-size: 0.74rem; padding: 4px 10px; border-radius: 6px; border: 1px solid #059669; background: #ecfdf5; color: #065f46; font-weight: 600; cursor: pointer; transition: all 0.15s ease;">
+                    ✓ Tổng giá gốc niêm yết (Khuyên dùng: -80% ~ -85%)
+                  </button>
+                  <button type="button" id="btnComboModeSale" class="btn-combo-calc-mode" style="font-size: 0.74rem; padding: 4px 10px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #64748b; font-weight: 500; cursor: pointer; transition: all 0.15s ease;">
+                    Tổng giá bán lẻ hiện tại
+                  </button>
                 </div>
                 <div id="comboSavingsBadge" style="margin-top: 8px; font-size: 0.8rem; font-weight: 600; color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 6px; padding: 6px 10px; display: none;"></div>
               </div>
