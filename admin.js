@@ -705,6 +705,8 @@ document.addEventListener('DOMContentLoaded', () => {
         formatHtml = '<span style="font-size:0.85rem; font-weight:500; color:#7c3aed;">Web App (Apps Script)</span>';
       } else if (p.type === 'combo') {
         formatHtml = '<span style="font-size:0.85rem; font-weight:500; color:#b45309;">Combo File</span>';
+      } else if (p.type === 'google_docs') {
+        formatHtml = '<span style="font-size:0.85rem; font-weight:500; color:#2563eb;">Google Docs</span>';
       } else if (p.type === 'google_sheets' || p.sheetUrl) {
         formatHtml = '<span style="font-size:0.85rem; font-weight:500; color:#059669;">Google Sheets</span>';
       }
@@ -1093,7 +1095,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function updateFormatFields() {
     const val = formatSelect ? formatSelect.value : 'google_sheets';
-    if (val === 'google_sheets' || val === 'apps_script') {
+    if (val === 'google_sheets' || val === 'google_docs' || val === 'apps_script') {
       if (sheetGroup) sheetGroup.style.display = 'block';
       if (fileGroup) fileGroup.style.display = 'none';
     } else if (val === 'excel') {
@@ -1406,9 +1408,11 @@ document.addEventListener('DOMContentLoaded', () => {
         delivery_link: sheetUrl || "",
         delivery: format === 'apps_script'
           ? "Nhận link tạo bản sao Google Sheets tích hợp Web App tự động vào Drive"
-          : (format === 'google_sheets' 
-            ? "Nhận link tạo bản sao Google Sheets vào Google Drive" 
-            : (format === 'combo' ? "Nhận trọn bộ link/file combo sau thanh toán" : "Tải file Excel (.xlsx) trực tiếp")),
+          : (format === 'google_docs'
+            ? "Nhận link tạo bản sao Google Docs vào Google Drive"
+            : (format === 'google_sheets' 
+              ? "Nhận link tạo bản sao Google Sheets vào Google Drive" 
+              : (format === 'combo' ? "Nhận trọn bộ link/file combo sau thanh toán" : "Tải file Excel (.xlsx) trực tiếp"))),
         fileCount: format === 'combo' ? 2 : 1,
         hasCoaching: hasCoaching,
         coachingPrice: hasCoaching && coachingPrice > 0 ? coachingPrice : null,
@@ -3020,6 +3024,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let totalDwellSamples = 0;
     let totalAddToCart = 0;
     let totalCheckoutOpened = 0;
+    let totalViewDetail = 0;
+    let totalAddHome = 0;
+    let totalAddDetail = 0;
+    let totalBuyNow = 0;
+    let totalOpenCart = 0;
+    let totalOpenCartF1 = 0;
+    let totalOpenCartF2 = 0;
 
     filteredAnalytics.forEach(m => {
       totalWebSessions += Number(m.page_views || m.unique_sessions || 0);
@@ -3027,6 +3038,13 @@ document.addEventListener('DOMContentLoaded', () => {
       totalDwellSamples += Number(m.dwell_samples || 0);
       totalAddToCart += Number(m.add_to_cart_count || 0);
       totalCheckoutOpened += Number(m.checkout_opened_count || 0);
+      totalViewDetail += Number(m.view_detail_count || 0);
+      totalAddHome += Number(m.add_to_cart_home || 0);
+      totalAddDetail += Number(m.add_to_cart_detail || 0);
+      totalBuyNow += Number(m.buy_now_count || 0);
+      totalOpenCart += Number(m.open_cart_count || 0);
+      totalOpenCartF1 += Number(m.open_cart_flow_1 || 0);
+      totalOpenCartF2 += Number(m.open_cart_flow_2 || 0);
     });
 
     // CHỈ HIỂN THỊ 100% SỐ THẬT QUÉT TỪ DB DO TRACKER GHI NHẬN (KHÔNG TỰ TÍNH / KHÔNG DỰ PHÓNG)
@@ -3589,111 +3607,126 @@ document.addEventListener('DOMContentLoaded', () => {
           });
         }
       } else if (statsActiveChartView === 'funnel') {
-        try {
-        // VIEW: PHỄU CHUYỂN ĐỔI 7 TẦNG (TIKTOK ADS → MỞ LINK WEB → BẤM MUA NGAY → TẠO ĐƠN QR → THANH TOÁN)
-        const avgCPM = totalAdsViews > 0 ? Math.round((totalAdsSpent / totalAdsViews) * 1000) : 0;
-        const totalEngagedViews = filteredAds.reduce((sum, a) => sum + (Number(a.focused_views || a.view_2s || 0) || Math.round((Number(a.views) || 0) * 0.414)), 0);
-        const totalIntentClicks = totalAdsClicks + totalAdsBio;
-        const avgCPC = totalIntentClicks > 0 ? Math.round(totalAdsSpent / totalIntentClicks) : 0;
+        // VIEW: MA TRẬN HÀNH TRÌNH KHÁCH HÀNG 3 LUỒNG (6 BƯỚC)
+        const fWeb = effectiveWebSessions;
+        const fDetail = totalViewDetail;
 
-        const fViews = totalAdsViews > 0 ? totalAdsViews : 7669;
-        const fEngaged = totalEngagedViews > 0 ? totalEngagedViews : Math.round(fViews * 0.414);
-        const fClicks = Math.max(totalIntentClicks, 865);
-        const fWebOpen = effectiveWebSessions;
-        const fCart = effectiveAddToCart;
-        const fOrdersCreated = (typeof ordersCreatedInPeriod !== 'undefined' && typeof ordersInTrackerPeriod !== 'undefined' && ordersInTrackerPeriod && ordersInTrackerPeriod.length > 0) ? ordersCreatedInPeriod : (totalOrdersInFilter > 0 ? totalOrdersInFilter : 0);
-        const fOrdersPaid = (typeof ordersPaidInPeriod !== 'undefined' && typeof ordersInTrackerPeriod !== 'undefined' && ordersInTrackerPeriod && ordersInTrackerPeriod.length > 0) ? ordersPaidInPeriod : (paidCount > 0 ? paidCount : 0);
+        const f1Orders = filteredOrders.filter(o => o.flow_type === 'flow_1');
+        const f2Orders = filteredOrders.filter(o => o.flow_type === 'flow_2');
+        const f3Orders = filteredOrders.filter(o => o.flow_type === 'flow_3');
 
-        const pEngaged = Math.round((fEngaged / fViews) * 100);
-        const pClicks = fEngaged > 0 ? ((fClicks / fEngaged) * 100).toFixed(1) : 0;
-        const pWebOpen = fClicks > 0 ? Math.round((fWebOpen / fClicks) * 100) : 92;
-        const pCart = fWebOpen > 0 ? Math.round((fCart / fWebOpen) * 100) : 18;
-        const pCreated = fCart > 0 ? Math.round((fOrdersCreated / fCart) * 100) : 42;
-        const pPaid = fOrdersCreated > 0 ? Math.round((fOrdersPaid / fOrdersCreated) * 100) : 25;
+        const f1Created = f1Orders.length;
+        const f1Paid = f1Orders.filter(o => String(o.status || '').toUpperCase() === 'PAID').length;
+        const f2Created = f2Orders.length;
+        const f2Paid = f2Orders.filter(o => String(o.status || '').toUpperCase() === 'PAID').length;
+        const f3Created = f3Orders.length;
+        const f3Paid = f3Orders.filter(o => String(o.status || '').toUpperCase() === 'PAID').length;
 
-        // Phễu 7 bậc tính độ rộng theo tỷ lệ số thực tế (dùng lũy thừa 0.35 để phản ánh đúng độ rơi mà vẫn đủ chỗ hiển thị chữ)
-        const calcFunnelW = (val) => {
-          if (!fViews || fViews <= 0 || !val || val <= 0) return '12%';
-          const ratio = Math.min(1, Math.max(0, val / fViews));
-          return Math.max(12, Math.round(Math.pow(ratio, 0.35) * 100)) + '%';
-        };
-        const stages = [
-          { name: '1. Tiếp cận TikTok', count: fViews.toLocaleString('vi-VN') + ' views', sub: 'CPM: ' + (avgCPM > 0 ? formatCurrency(avgCPM) : '4.232 đ'), width: '100%', bg: '#a7f3d0', color: '#065f46', stepRate: pEngaged + '% xem >2s' },
-          { name: '2. Xem sâu (>2s)', count: fEngaged.toLocaleString('vi-VN') + ' lượt', sub: pEngaged + '% giữ chân', width: calcFunnelW(fEngaged), bg: '#6ee7b7', color: '#065f46', stepRate: pClicks + '% nhấp link' },
-          { name: '3. Nhấp link (Clicks)', count: fClicks.toLocaleString('vi-VN') + ' click', sub: 'CPC: ' + (avgCPC > 0 ? formatCurrency(avgCPC) : '37 đ'), width: calcFunnelW(fClicks), bg: '#34d399', color: '#064e3b', stepRate: fWebOpen > 0 ? (pWebOpen + '% mở web') : null },
-          { name: '4. Mở link Web', count: fWebOpen > 0 ? (fWebOpen.toLocaleString('vi-VN') + ' lượt') : 'Đang quét thật...', sub: fWebOpen > 0 ? ('TB ở lại ' + avgDwellSeconds + 's') : 'Mới kích hoạt hôm nay', width: calcFunnelW(fWebOpen), bg: '#10b981', color: '#ffffff', stepRate: fCart > 0 ? (pCart + '% bấm mua') : null },
-          { name: '5. Bấm Mua ngay', count: fCart > 0 ? (fCart.toLocaleString('vi-VN') + ' lượt') : 'Đang quét thật...', sub: fCart > 0 ? (cartDropOffRate + '% chưa tạo đơn') : 'Mới kích hoạt hôm nay', width: calcFunnelW(fCart), bg: '#059669', color: '#ffffff', stepRate: pCreated + '% tạo đơn' },
-          { name: '6. Khởi tạo đơn (QR)', count: fOrdersCreated + ' đơn tạo', sub: (totalRevenue > 0 ? formatCurrency(grossRevenue) : 'Tạo mã QR'), width: calcFunnelW(fOrdersCreated), bg: '#047857', color: '#ffffff', stepRate: pPaid + '% hoàn tất' },
-          { name: '7. Đã thanh toán', count: fOrdersPaid + ' đơn chốt', sub: pPaid + '% hoàn tất (' + formatCurrency(totalRevenue) + ')', width: calcFunnelW(fOrdersPaid), bg: '#064e3b', color: '#ffffff', stepRate: null }
+        const allCreated = ordersCreatedInPeriod;
+        const allPaid = ordersPaidInPeriod;
+        const totalStep3 = Math.max(totalAddHome + totalAddDetail + totalBuyNow, effectiveAddToCart);
+        const totalStep4 = Math.max(totalOpenCart, totalOpenCartF1 + totalOpenCartF2);
+
+        const calcFlowRate = (paid, web) => web > 0 ? ((paid / web) * 100).toFixed(1) + '%' : '0.0%';
+        const fmtNum = (n) => Number(n || 0).toLocaleString('vi-VN');
+
+        const rows = [
+          {
+            title: 'LUỒNG 1',
+            sub: '(Trang chủ → Giỏ hàng)',
+            b1: fmtNum(fWeb),
+            b2: '<span style="color:#94a3b8;font-style:italic;">— (bỏ qua)</span>',
+            b3: '<b>' + fmtNum(totalAddHome) + '</b> lượt<div style="font-size:0.65rem;color:#64748b;font-weight:400;">(bấm + Thêm giỏ)</div>',
+            b4: fmtNum(totalOpenCartF1) + ' lượt',
+            b5: fmtNum(f1Created) + ' đơn',
+            b6: fmtNum(f1Paid) + ' đơn',
+            rate: calcFlowRate(f1Paid, fWeb),
+            isTotal: false
+          },
+          {
+            title: 'LUỒNG 2',
+            sub: '(Vào Chi tiết → Giỏ hàng)',
+            b1: fmtNum(fWeb),
+            b2: fmtNum(fDetail) + ' lượt',
+            b3: '<b>' + fmtNum(totalAddDetail) + '</b> lượt<div style="font-size:0.65rem;color:#64748b;font-weight:400;">(bấm + Thêm giỏ)</div>',
+            b4: fmtNum(totalOpenCartF2) + ' lượt',
+            b5: fmtNum(f2Created) + ' đơn',
+            b6: fmtNum(f2Paid) + ' đơn',
+            rate: calcFlowRate(f2Paid, fWeb),
+            isTotal: false
+          },
+          {
+            title: 'LUỒNG 3',
+            sub: '(Vào Chi tiết → Mua ngay)',
+            b1: fmtNum(fWeb),
+            b2: fmtNum(fDetail) + ' lượt',
+            b3: '<b>' + fmtNum(totalBuyNow) + '</b> lượt<div style="font-size:0.65rem;color:#64748b;font-weight:400;">(bấm Mua ngay)</div>',
+            b4: '<span style="color:#94a3b8;font-style:italic;">— (đi thẳng)</span>',
+            b5: fmtNum(f3Created) + ' đơn',
+            b6: fmtNum(f3Paid) + ' đơn',
+            rate: calcFlowRate(f3Paid, fWeb),
+            isTotal: false
+          },
+          {
+            title: 'TỔNG HỢP TOÀN WEB',
+            sub: '',
+            b1: fmtNum(fWeb),
+            b2: fmtNum(fDetail),
+            b3: fmtNum(totalStep3),
+            b4: fmtNum(totalStep4),
+            b5: fmtNum(allCreated) + ' đơn',
+            b6: fmtNum(allPaid) + ' đơn',
+            rate: calcFlowRate(allPaid, fWeb),
+            isTotal: true
+          }
         ];
 
-        let diagnosisText = 'Tỷ lệ thanh toán đạt ' + pPaid + '%. Tỷ lệ hoàn tất tốt, nên tiếp tục duy trì và tối ưu tốc độ tải trang thanh toán.';
-        if (cartDropOffRate > 50) {
-          diagnosisText = 'Tỷ lệ rơi sau khi bấm Mua ngay khá cao (' + cartDropOffRate + '% khách bấm Mua nhưng chưa hoàn tất gửi form tạo đơn) → Điểm nghẽn nằm ở form đặt hàng: Cần tinh gọn các trường thông tin (chỉ giữ Email + SĐT) hoặc bổ sung ưu đãi kích thích chốt đơn ngay.';
-        } else if (pPaid < 30) {
-          diagnosisText = 'Tỷ lệ thanh toán thấp dưới 30% → Điểm nghẽn ở bước quét VietQR. Cần bổ sung hướng dẫn quét mã 1 chạm hoặc hiển thị nút sao chép số tài khoản rõ ràng hơn.';
-        } else if (pEngaged < 15) {
-          diagnosisText = 'Tỷ lệ xem sâu dưới 15% → Điểm nghẽn ở 3 giây đầu video TikTok. Cần thay đổi đoạn mở đầu (Hook) để giữ chân khách.';
-        }
-
-        const stagesHtml = stages.map((st, idx) => {
-          const rowHtml = (
-            '<div class="funnel-row" style="display: flex; align-items: center; gap: 14px; margin-bottom: 3px;">' +
-              '<div class="funnel-label" style="width: 145px; font-size: 0.72rem; font-weight: 600; color: #1e293b; flex-shrink: 0;">' + st.name + '</div>' +
-              '<div class="funnel-bar-wrap" style="flex: 1; height: 28px; display: flex; align-items: center; justify-content: center; position: relative;">' +
-                '<div style="width: ' + st.width + '; height: 100%; background: ' + st.bg + '; border-radius: 5px; display: flex; align-items: center; justify-content: center; padding: 0 10px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); transition: width 0.3s ease;">' +
-                  '<span style="font-size: 0.72rem; font-weight: 700; color: ' + st.color + '; font-family: monospace; white-space: nowrap;">' + st.count + '</span>' +
-                '</div>' +
-              '</div>' +
-              '<div class="funnel-sub" style="width: 175px; text-align: right; font-size: 0.72rem; font-family: monospace; font-weight: 600; color: #475569; flex-shrink: 0;">' +
-                st.sub +
-              '</div>' +
-            '</div>'
+        const rowsHtml = rows.map(r => {
+          const rowBg = r.isTotal ? '#f8fafc' : '#ffffff';
+          const fw = r.isTotal ? '700' : '600';
+          const rateColor = r.isTotal ? '#059669' : '#0f172a';
+          return (
+            '<tr style="background:' + rowBg + ';border-bottom:1px solid #e2e8f0;">' +
+              '<td style="padding:10px 12px;text-align:left;vertical-align:middle;">' +
+                '<div style="font-size:0.74rem;font-weight:700;color:#0f172a;">' + r.title + '</div>' +
+                (r.sub ? '<div style="font-size:0.67rem;color:#64748b;font-style:italic;margin-top:2px;">' + r.sub + '</div>' : '') +
+              '</td>' +
+              '<td style="padding:10px 8px;text-align:center;font-family:monospace;font-size:0.76rem;font-weight:' + fw + ';color:#0f172a;vertical-align:middle;">' + r.b1 + '</td>' +
+              '<td style="padding:10px 8px;text-align:center;font-family:monospace;font-size:0.76rem;font-weight:' + fw + ';color:#0f172a;vertical-align:middle;">' + r.b2 + '</td>' +
+              '<td style="padding:10px 8px;text-align:center;font-family:monospace;font-size:0.76rem;font-weight:' + fw + ';color:#0f172a;vertical-align:middle;">' + r.b3 + '</td>' +
+              '<td style="padding:10px 8px;text-align:center;font-family:monospace;font-size:0.76rem;font-weight:' + fw + ';color:#0f172a;vertical-align:middle;">' + r.b4 + '</td>' +
+              '<td style="padding:10px 8px;text-align:center;font-family:monospace;font-size:0.76rem;font-weight:' + fw + ';color:#0f172a;vertical-align:middle;">' + r.b5 + '</td>' +
+              '<td style="padding:10px 8px;text-align:center;font-family:monospace;font-size:0.76rem;font-weight:700;color:#059669;vertical-align:middle;">' + r.b6 + '</td>' +
+              '<td style="padding:10px 12px;text-align:center;font-family:monospace;font-size:0.78rem;font-weight:700;color:' + rateColor + ';vertical-align:middle;">' + r.rate + '</td>' +
+            '</tr>'
           );
-
-          let stepConnectorHtml = '';
-          if (st.stepRate) {
-            stepConnectorHtml = (
-              '<div style="display: flex; align-items: center; justify-content: center; margin: 1px 0 2px 0;">' +
-                '<span style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.66rem; color: #64748b; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0 7px;">' +
-                  '<span style="color: #059669; font-weight: 700;">↓ ' + st.stepRate + '</span>' +
-                '</span>' +
-              '</div>'
-            );
-          }
-
-          if (idx === 5) {
-            return rowHtml + (
-              '<div style="display: flex; align-items: center; justify-content: center; margin: 2px 0 3px 0;">' +
-                '<span style="display: inline-flex; align-items: center; gap: 5px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 2px 10px; font-size: 0.68rem; font-weight: 600; color: #047857;">' +
-                  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>' +
-                  'Tốc độ chốt đơn: Trung vị ~' + (typeof medianMinStr !== 'undefined' ? medianMinStr : '1 phút') + ' • ' + (typeof fastPct !== 'undefined' ? fastPct : '77') + '% quét dưới 3 phút' +
-                '</span>' +
-              '</div>'
-            );
-          }
-          return rowHtml + stepConnectorHtml;
         }).join('');
 
         revenueChartContainer.innerHTML = (
-          '<div style="width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 4px 6px;">' +
-            '<div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; color: #64748b; margin-bottom: 6px;">' +
-              '<span style="font-weight: 600; color: #1e293b;">Phễu Chuyển Đổi 7 Tầng (TikTok Ads → Mở Web → Bấm Mua Ngay → Tạo Đơn → Quét VietQR)</span>' +
-              '<span>Tỷ lệ hoàn tất phễu: <b style="color: #059669; font-family: monospace;">' + pPaid + '%</b></span>' +
+          '<div style="width:100%;display:flex;flex-direction:column;gap:10px;padding:4px 2px;">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;font-size:0.74rem;color:#64748b;">' +
+              '<span style="font-weight:600;color:#0f172a;">Ma Trận Hành Trình Khách Hàng 3 Luồng (Bước 1 → Bước 6)</span>' +
+              '<span>Tỷ lệ chốt toàn web: <b style="color:#059669;font-family:monospace;">' + calcFlowRate(allPaid, fWeb) + '</b></span>' +
             '</div>' +
-            '<div style="display: flex; flex-direction: column; justify-content: center; flex: 1; padding: 2px 0;">' +
-              stagesHtml +
-            '</div>' +
-            '<div style="display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 7px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 0.73rem; color: #334155;">' +
-              '<svg width="15" height="15" fill="none" stroke="#059669" stroke-width="2" viewBox="0 0 24 24" style="flex-shrink:0;"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>' +
-              '<span><b>Chẩn đoán chuyển đổi:</b> ' + diagnosisText + '</span>' +
+            '<div style="width:100%;overflow-x:auto;border:1px solid #e2e8f0;border-radius:8px;">' +
+              '<table style="width:100%;border-collapse:collapse;min-width:680px;">' +
+                '<thead>' +
+                  '<tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0;">' +
+                    '<th style="padding:10px 12px;text-align:left;font-size:0.7rem;font-weight:700;color:#334155;">Luồng hành vi</th>' +
+                    '<th style="padding:10px 8px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Bước 1: Mở Web</th>' +
+                    '<th style="padding:10px 8px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Bước 2: Xem chi tiết</th>' +
+                    '<th style="padding:10px 8px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Bước 3: Thao tác chọn<br><span style="font-weight:500;color:#64748b;">(Thêm giỏ / Mua ngay)</span></th>' +
+                    '<th style="padding:10px 8px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Bước 4: Mở Giỏ hàng</th>' +
+                    '<th style="padding:10px 8px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Bước 5: Xác nhận tạo đơn<br><span style="font-weight:500;color:#64748b;">(ra QR)</span></th>' +
+                    '<th style="padding:10px 8px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Bước 6: Thanh toán<br><span style="font-weight:500;color:#64748b;">thành công</span></th>' +
+                    '<th style="padding:10px 12px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Tỷ lệ chốt toàn luồng<br><span style="font-weight:500;color:#64748b;">(B1 → B6)</span></th>' +
+                  '</tr>' +
+                '</thead>' +
+                '<tbody>' + rowsHtml + '</tbody>' +
+              '</table>' +
             '</div>' +
           '</div>'
         );
-        } catch (funnelErr) {
-          console.error('[Funnel Render Error]', funnelErr);
-          revenueChartContainer.innerHTML = '<div style="padding: 24px; color: #e11d48; font-size: 0.85rem;">Lỗi hiển thị Phễu Chuyển Đổi: ' + (funnelErr && funnelErr.message ? funnelErr.message : funnelErr) + '</div>';
-        }
       } else if (statsActiveChartView === 'velocity') {
         // VIEW: TỐC ĐỘ CHỐT ĐƠN (PAYMENT VELOCITY & TIME-TO-PAY DISTRIBUTION)
         const maxBinVal = Math.max(...velocityBins.map(b => b.count), 1);

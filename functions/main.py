@@ -59,6 +59,10 @@ get_zalo_chat_url = get_zalo_link
 
 def ensure_copy_link(url):
     raw = str(url or "").strip()
+    if "docs.google.com/document" in raw:
+        m = re.search(r"docs\.google\.com/document/(?:u/\d+/)?d/([a-zA-Z0-9_-]+)", raw)
+        if m:
+            return f"https://docs.google.com/document/d/{m.group(1)}/copy"
     if "docs.google.com/spreadsheets" in raw:
         m = re.search(r"docs\.google\.com/spreadsheets/(?:u/\d+/)?d/([a-zA-Z0-9_-]+)", raw)
         if m:
@@ -73,11 +77,14 @@ def normalize_product_type(ptype_str, name=""):
     """
     Chuẩn hoá định dạng sản phẩm:
     - apps_script / web_app -> 'apps_script'
+    - google_docs / docs / doc -> 'google_docs'
     - google_sheets / excel -> 'google_sheets'
     """
     raw = str(ptype_str or "").strip().lower().replace("-", "_").replace(" ", "_")
     if raw in ["apps_script", "appscript", "web_app", "webapp", "google_apps_script", "app_script"]:
         return "apps_script"
+    if raw in ["google_docs", "googledocs", "google_doc", "docs", "doc"]:
+        return "google_docs"
     if raw in ["google_sheets", "googlesheets", "sheet", "sheets", "excel", "xlsx", "google_sheet"]:
         return "google_sheets"
 
@@ -361,13 +368,23 @@ def send_single_delivery_email(customer_email, customer_name, order_id, file_ite
 
         file_ptype = normalize_product_type(file_item.get("product_type") or file_item.get("type"), product_name)
         has_appscript = (file_ptype == "apps_script")
+        is_google_docs = (file_ptype == "google_docs")
 
         # Nút bấm nhận file chuẩn Fintech 1-chạm cho đúng file này
-        btn_title = f"Đã đọc kỹ hướng dẫn &rarr; Bắt đầu Bước 1: Khởi động & Tạo bản sao ({product_name})" if has_appscript else f"Đã đọc kỹ hướng dẫn &rarr; Bắt đầu: Tạo bản sao Google Sheets ({product_name})"
+        if has_appscript:
+            btn_title = f"Đã đọc kỹ hướng dẫn &rarr; Bắt đầu Bước 1: Khởi động & Tạo bản sao ({product_name})"
+            box_label = "Link khởi động & Cấp quyền Web App (Mở trên máy tính):"
+        elif is_google_docs:
+            btn_title = f"Bắt đầu: Tạo bản sao Google Docs ({product_name})"
+            box_label = "Link tạo bản sao Google Docs:"
+        else:
+            btn_title = f"Đã đọc kỹ hướng dẫn &rarr; Bắt đầu: Tạo bản sao Google Sheets ({product_name})"
+            box_label = "Link tạo bản sao Google Sheets:"
+
         files_html = f"""
         <div style="margin: 24px 0 20px 0; padding: 22px 20px; background-color: #f0fdf4; border: 2px dashed #059669; border-radius: 10px; text-align: center;">
           <div style="font-size: 13px; font-weight: 700; color: #065f46; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.3px;">
-            {"Link khởi động & Cấp quyền Web App (Mở trên máy tính):" if has_appscript else "Link tạo bản sao Google Sheets:"}
+            {box_label}
           </div>
           <a href="{file_url}" target="_blank" rel="noopener noreferrer" style="display: block; text-align: center; background-color: #059669; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 15px 24px; border-radius: 8px; letter-spacing: 0.2px; box-shadow: 0 4px 6px -1px rgba(5, 150, 105, 0.25);">
             {btn_title}
@@ -2120,6 +2137,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "discount_amount": int(data.get("discount_amount") or 0),
             "package_type": req_package_type,
             "package_name": req_package_name,
+            "flow_type": str(data.get("flow_type") or "") if data.get("flow_type") in ("flow_1", "flow_2", "flow_3") else "",
             "status": "PENDING",
             "created_at": now
         }
@@ -2452,17 +2470,50 @@ def api(req: https_fn.Request) -> https_fn.Response:
                     "updated_at": now
                 }, merge=True)
                 
+        elif event_type == "view_detail":
+            daily_ref.set({
+                "date": today_str,
+                "view_detail_count": gc_firestore.Increment(1),
+                "updated_at": now
+            }, merge=True)
+
+        elif event_type == "buy_now":
+            daily_ref.set({
+                "date": today_str,
+                "buy_now_count": gc_firestore.Increment(1),
+                "add_to_cart_count": gc_firestore.Increment(1),
+                "updated_at": now
+            }, merge=True)
+
+        elif event_type == "open_cart_drawer":
+            flow_type = str(payload.get("flow_type") or "")
+            update_data = {
+                "date": today_str,
+                "open_cart_count": gc_firestore.Increment(1),
+                "updated_at": now
+            }
+            if flow_type == "flow_1":
+                update_data["open_cart_flow_1"] = gc_firestore.Increment(1)
+            elif flow_type == "flow_2":
+                update_data["open_cart_flow_2"] = gc_firestore.Increment(1)
+            daily_ref.set(update_data, merge=True)
+
         elif event_type == "add_to_cart":
             prod_id = str(payload.get("product_id") or "")
             prod_name = str(payload.get("product_name") or "")
             cart_total = int(payload.get("cart_total") or 0)
             items = payload.get("items") or []
+            action_source = str(payload.get("action_source") or "home")
             
             update_data = {
                 "date": today_str,
                 "add_to_cart_count": gc_firestore.Increment(1),
                 "updated_at": now
             }
+            if action_source == "detail":
+                update_data["add_to_cart_detail"] = gc_firestore.Increment(1)
+            else:
+                update_data["add_to_cart_home"] = gc_firestore.Increment(1)
             if prod_id:
                 safe_pid = re.sub(r'[^A-Za-z0-9_-]', '_', prod_id)
                 update_data[f"cart_products.{safe_pid}"] = gc_firestore.Increment(1)

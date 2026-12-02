@@ -890,10 +890,15 @@ function escapeHtml(value) {
       });
     }
 
-    if (openCartButton) openCartButton.addEventListener("click", openCheckout);
-    if (cartFab) cartFab.addEventListener("click", openCheckout);
+    function handleOpenCartClick() {
+      var currentFlow = getUserFlow();
+      trackCartEvent("open_cart_drawer", null, currentFlow ? { flow_type: currentFlow } : {});
+      openCheckout();
+    }
+    if (openCartButton) openCartButton.addEventListener("click", handleOpenCartClick);
+    if (cartFab) cartFab.addEventListener("click", handleOpenCartClick);
     var elOpenCartFromDetail = document.getElementById("openCartFromDetail");
-    if (elOpenCartFromDetail) elOpenCartFromDetail.addEventListener("click", openCheckout);
+    if (elOpenCartFromDetail) elOpenCartFromDetail.addEventListener("click", handleOpenCartClick);
     var elCloseCart = document.getElementById("closeCart");
     if (elCloseCart) elCloseCart.addEventListener("click", closeCart);
 
@@ -1903,7 +1908,24 @@ function escapeHtml(value) {
     } catch (e) {}
   }
 
-  function trackCartEvent(eventType, prodId) {
+  function setUserFlow(flow) {
+    try {
+      if (flow === "flow_1" || flow === "flow_2" || flow === "flow_3") {
+        sessionStorage.setItem("filedilam_user_flow", flow);
+      }
+    } catch (e) {}
+  }
+
+  function getUserFlow() {
+    try {
+      var f = sessionStorage.getItem("filedilam_user_flow");
+      return (f === "flow_1" || f === "flow_2" || f === "flow_3") ? f : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function trackCartEvent(eventType, prodId, extraPayload) {
     try {
       if (isAdminVisitor()) return; // Khong ghi nhan gio hang thu nghiem cua Admin
       var prod = prodId ? getProductById(prodId) : null;
@@ -1916,7 +1938,7 @@ function escapeHtml(value) {
           price: p ? p.price : 0
         };
       });
-      sendTelemetry({
+      var payload = Object.assign({
         type: eventType,
         session_id: telemetrySessionId,
         product_id: prodId || (cartItems[0] ? cartItems[0].product_id : ""),
@@ -1924,7 +1946,8 @@ function escapeHtml(value) {
         cart_total: getCartTotal(),
         items: cartItems,
         source: telemetrySource
-      });
+      }, extraPayload || {});
+      sendTelemetry(payload);
     } catch (e) {}
   }
 
@@ -2040,6 +2063,15 @@ function escapeHtml(value) {
 
   function getSafeDeliveryUrl(url, productType, productId) {
     var value = String(url || "").trim();
+    var isGoogleDoc = productType === "google_docs" || value.indexOf("docs.google.com/document") !== -1;
+    if (isGoogleDoc) {
+      var docMatch = value.match(/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/);
+      if (docMatch && docMatch[1]) {
+        return "https://docs.google.com/document/d/" + docMatch[1] + "/copy";
+      }
+      return value;
+    }
+
     var isGoogleSheet = productType === "google_sheets" || productId === "quan-ly-kho-mini-google-sheets-smart" || value.indexOf("docs.google.com/spreadsheets") !== -1 || value.indexOf("drive.google.com") !== -1;
     if (!isGoogleSheet) return value;
 
@@ -2269,6 +2301,11 @@ function escapeHtml(value) {
 
   function renderFolders() {
     var categoryOptions = (data.categories || []).slice();
+    categoryOptions.push({
+      id: "file-9k",
+      name: "File 9K",
+      description: "Các file tài liệu, prompt, SOP và checklist giá dưới 10.000đ."
+    });
     if (folderGrid) {
       folderGrid.innerHTML = categoryOptions
         .map(function (category) {
@@ -2276,6 +2313,11 @@ function escapeHtml(value) {
           var count = 0;
           if (category.id === "all") {
             count = (data.products || []).length;
+          } else if (category.id === "file-9k") {
+            count = (data.products || []).filter(function(p) {
+              var pr = Number(p.price) || 0;
+              return pr > 0 && pr < 10000;
+            }).length;
           } else {
             count = (data.products || []).filter(function(p) {
               var pCat = p.categoryId || p.category || 'kinh-doanh';
@@ -2370,10 +2412,15 @@ function escapeHtml(value) {
         return isPinnedB - isPinnedA; // 2. Ghim lên tiếp theo
       }
 
-      return 0; // 3. Giữ nguyên thứ tự tương đối
+      return (Number(b.price) || 0) - (Number(a.price) || 0); // 3. Giá cao -> thấp
     });
-    if (catalogTitle) catalogTitle.textContent = category ? category.name : "Tất cả sản phẩm";
-    if (catalogDescription) catalogDescription.textContent = category ? category.description : "Toàn bộ file Excel và Google Sheets đang có trên cửa hàng.";
+    if (state.activeCategoryId === "file-9k") {
+      if (catalogTitle) catalogTitle.textContent = "File 9K";
+      if (catalogDescription) catalogDescription.textContent = "Các file tài liệu, prompt, SOP và checklist giá dưới 10.000đ.";
+    } else {
+      if (catalogTitle) catalogTitle.textContent = category ? category.name : "Tất cả sản phẩm";
+      if (catalogDescription) catalogDescription.textContent = category ? category.description : "Toàn bộ file Excel và Google Sheets đang có trên cửa hàng.";
+    }
 
     var statTotalFilesEl = document.getElementById("statTotalFiles");
     if (statTotalFilesEl && data.products && data.products.length > 0) {
@@ -2769,7 +2816,79 @@ function escapeHtml(value) {
       });
     });
 
+    renderCheckoutOrderBump();
     renderCheckoutUpsell();
+  }
+
+  function renderCheckoutOrderBump() {
+    var bumpBox = document.getElementById("checkoutOrderBumpBox");
+    var bumpList = document.getElementById("checkoutOrderBumpList");
+    if (!bumpBox || !bumpList) return;
+
+    var cartIds = new Set();
+    var cartCats = new Set();
+    var comboChildIds = new Set();
+
+    (state.cart || []).forEach(function(item) {
+      cartIds.add(item.productId);
+      var p = getProductById(item.productId);
+      if (p) {
+        if (p.categoryId) cartCats.add(p.categoryId);
+        if (Array.isArray(p.combo_items)) {
+          p.combo_items.forEach(function(cId) { comboChildIds.add(cId); });
+        }
+      }
+    });
+
+    var bumpItems = (data.products || []).filter(function(prod) {
+      var pr = Number(prod.price) || 0;
+      return pr > 0 && pr < 10000 && !comboChildIds.has(prod.id);
+    });
+
+    if (!bumpItems.length) {
+      bumpBox.style.display = "none";
+      return;
+    }
+
+    // Ưu tiên file cùng ngành với giỏ hàng lên đầu, sau đó giữ thứ tự giá
+    bumpItems.sort(function(a, b) {
+      var matchA = cartCats.has(a.categoryId) ? 1 : 0;
+      var matchB = cartCats.has(b.categoryId) ? 1 : 0;
+      if (matchA !== matchB) return matchB - matchA;
+      return (Number(a.price) || 0) - (Number(b.price) || 0);
+    });
+
+    var displayBumps = bumpItems.slice(0, 4);
+    bumpBox.style.display = "block";
+
+    bumpList.innerHTML = displayBumps.map(function(item) {
+      var checked = cartIds.has(item.id) ? " checked" : "";
+      return (
+        '<label class="order-bump-item">' +
+          '<span class="order-bump-item-left">' +
+            '<input type="checkbox" class="order-bump-checkbox" data-bump-id="' + escapeHtml(item.id) + '"' + checked + ' />' +
+            '<span class="order-bump-name">' + escapeHtml(item.name) + '</span>' +
+          '</span>' +
+          '<span class="order-bump-price">+' + formatCurrency(item.price) + '</span>' +
+        '</label>'
+      );
+    }).join("");
+
+    Array.prototype.forEach.call(bumpList.querySelectorAll(".order-bump-checkbox"), function(cb) {
+      cb.addEventListener("change", function() {
+        var id = cb.getAttribute("data-bump-id");
+        if (!id) return;
+        if (cb.checked) {
+          addToCart(id, { openDrawer: false, sourceElement: cb });
+          showToast("Đã thêm file mua kèm vào đơn hàng!");
+        } else {
+          removeFromCart(id);
+        }
+        invalidateActiveOrderOnCartOrCouponChange("Đã cập nhật lại đơn hàng!");
+        renderCart();
+        renderCheckoutSummary();
+      });
+    });
   }
 
   function renderCheckoutUpsell() {
@@ -2811,7 +2930,7 @@ function escapeHtml(value) {
       return (
         '<div class="product-card" data-detail-id="' + escapeHtml(item.id) + '">' +
           '<div class="product-thumb" style="aspect-ratio:1/1; background-image:url(&quot;' + escapeHtml(itemImg) + '&quot;); background-size:cover; background-position:center; border-radius:12px; border:1px solid #e2e8f0; position:relative;">' +
-            '<span class="product-type-badge">' + (isCombo ? 'Combo' : (item.type === 'google_sheets' ? 'Sheets' : 'Web App')) + '</span>' +
+            '<span class="product-type-badge">' + (isCombo ? 'Combo' : (item.type === 'google_docs' ? 'Docs' : (item.type === 'google_sheets' ? 'Sheets' : 'Web App'))) + '</span>' +
           '</div>' +
           '<div class="product-info" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">' +
             '<h4 class="product-name" style="font-size:0.95rem; font-weight:600; color:#0f172a; margin:0; line-height:1.3; min-height:2.6em; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">' + escapeHtml(item.name) + '</h4>' +
@@ -2864,6 +2983,7 @@ function escapeHtml(value) {
   }
 
   function openDetail(productId) {
+    trackCartEvent("view_detail", productId);
     try {
       console.log('Opening detail for product:', productId);
     var product = getProductById(productId);
@@ -2883,9 +3003,10 @@ function escapeHtml(value) {
 
     var isPinned = (product.is_pinned === true || product.is_pinned === 'true');
     var isAppsScript = product.type === "apps_script" || product.type === "web_app";
-    var isGoogleSheet = !isAppsScript && (product.type === "google_sheets" || !!product.sheetUrl);
+    var isGoogleDocs = product.type === "google_docs";
+    var isGoogleSheet = !isAppsScript && !isGoogleDocs && (product.type === "google_sheets" || !!product.sheetUrl);
     var isCombo = product.categoryId === "combo" || product.type === "combo";
-    var typeLabel = isAppsScript ? "Web App" : (isCombo ? "Combo" : (isGoogleSheet ? "Google Sheets" : "Excel"));
+    var typeLabel = isAppsScript ? "Web App" : (isCombo ? "Combo" : (isGoogleDocs ? "Google Docs" : (isGoogleSheet ? "Google Sheets" : "Excel")));
 
     var effectiveOriginal = getEffectiveProductOriginalPrice(product);
     var hasDiscount = effectiveOriginal && effectiveOriginal > product.price;
@@ -3349,7 +3470,7 @@ function escapeHtml(value) {
     var btnDetailAdd = document.getElementById("detailAddToCart");
     if (btnDetailAdd) {
       btnDetailAdd.addEventListener("click", function () {
-        addToCart(product.id, { openDrawer: false, sourceElement: btnDetailAdd });
+        addToCart(product.id, { openDrawer: false, sourceElement: btnDetailAdd, actionSource: "detail" });
         // Update detail cart count
         var cB = document.getElementById("cartCountDetail");
         if (cB) cB.textContent = getCartCount();
@@ -3368,7 +3489,7 @@ function escapeHtml(value) {
     var btnStickyAdd = document.getElementById("detailStickyAddToCart");
     if (btnStickyAdd) {
       btnStickyAdd.addEventListener("click", function() {
-        addToCart(product.id, { openDrawer: false, sourceElement: btnStickyAdd });
+        addToCart(product.id, { openDrawer: false, sourceElement: btnStickyAdd, actionSource: "detail" });
         var cB = document.getElementById("cartCountDetail");
         if (cB) cB.textContent = getCartCount();
       });
@@ -3504,9 +3625,10 @@ function escapeHtml(value) {
   function renderProductThumb(product) {
     var isPinned = (product.is_pinned === true || product.is_pinned === 'true');
     var isAppsScript = product.type === "apps_script" || product.type === "web_app";
-    var isGoogleSheet = !isAppsScript && (product.type === "google_sheets" || !!product.sheetUrl);
+    var isGoogleDocs = product.type === "google_docs";
+    var isGoogleSheet = !isAppsScript && !isGoogleDocs && (product.type === "google_sheets" || !!product.sheetUrl);
     var isCombo = product.categoryId === "combo" || product.type === "combo";
-    var typeLabel = isAppsScript ? "Web App" : (isCombo ? "Combo" : (isGoogleSheet ? "Google Sheets" : "Excel"));
+    var typeLabel = isAppsScript ? "Web App" : (isCombo ? "Combo" : (isGoogleDocs ? "Google Docs" : (isGoogleSheet ? "Google Sheets" : "Excel")));
     var typeClass = isAppsScript ? " is-apps-script" : (isCombo ? " is-combo" : (isGoogleSheet ? " is-google-sheets" : " is-excel"));
     
     var effectiveOriginal = getEffectiveProductOriginalPrice(product);
@@ -4328,7 +4450,8 @@ function escapeHtml(value) {
       coupon_codes: state.appliedCoupons.map(function(coupon) { return coupon.code; }),
       discount_amount: state.discountAmount || 0,
       package_type: state.selectedPackage || "standard",
-      package_name: state.selectedPackage === "coaching" ? (product.coachingTitle || "Bản Kèm 1-1 (1 buổi 1 tiếng)") : "Bản Tự Dùng"
+      package_name: state.selectedPackage === "coaching" ? (product.coachingTitle || "Bản Kèm 1-1 (1 buổi 1 tiếng)") : "Bản Tự Dùng",
+      flow_type: getUserFlow() || null
     };
 
     if (comboItemsList.length > 0) {
@@ -4710,9 +4833,12 @@ function escapeHtml(value) {
       state.cart.unshift(item);
     }
 
+    var actionSource = (options && options.actionSource) || "home";
+    var flowType = actionSource === "detail" ? "flow_2" : "flow_1";
+    setUserFlow(flowType);
     persistCart();
     renderCart();
-    trackCartEvent("add_to_cart", productId);
+    trackCartEvent("add_to_cart", productId, { action_source: actionSource, flow_type: flowType });
 
     if (options.openDrawer === true) {
       openCheckout();
@@ -4731,10 +4857,11 @@ function escapeHtml(value) {
 
   function buyNow(productId) {
     // 1-Click Buy: Focus solely on this selected file
+    setUserFlow("flow_3");
     state.cart = [{ productId: productId, quantity: 1 }];
     persistCart();
     renderCart();
-    trackCartEvent("add_to_cart", productId);
+    trackCartEvent("buy_now", productId, { action_source: "detail", flow_type: "flow_3" });
     openCheckout();
   }
 
@@ -5868,7 +5995,10 @@ function escapeHtml(value) {
   function getFilteredProducts() {
     return data.products.filter(function (product) {
       // Category filter
-      if (state.activeCategoryId !== "all") {
+      if (state.activeCategoryId === "file-9k") {
+        var pPrice = Number(product.price) || 0;
+        if (pPrice <= 0 || pPrice >= 10000) return false;
+      } else if (state.activeCategoryId !== "all") {
         var pCat = product.categoryId || product.category || 'kinh-doanh';
         if (['ban-hang-online', 'quan-ly-kho', 'fnb-cost', 'combo'].indexOf(pCat) !== -1) pCat = 'kinh-doanh';
         if (['cong-no', 'thu-chi-dong-tien'].indexOf(pCat) !== -1) pCat = 'ke-toan';
