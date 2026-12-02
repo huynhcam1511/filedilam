@@ -340,6 +340,7 @@ function escapeHtml(value) {
 
   var hasAutoOpenedDirectProduct = false;
   var isHandlingDirectHash = false;
+  var lastDirectProductSignature = "";
 
   function checkAndHandleDirectProductHash() {
     if (isHandlingDirectHash) return;
@@ -351,7 +352,17 @@ function escapeHtml(value) {
     if (product) {
       hasAutoOpenedDirectProduct = true;
       initialProductDirectParam = null;
-      if (!detailModal || !detailModal.classList.contains("is-open") || state.selectedProductId !== product.id) {
+      var productSignature = JSON.stringify([
+        product.id,
+        product.name,
+        product.price,
+        product.previewImageUrl,
+        product.gallery,
+        product.images
+      ]);
+      var isCurrentlyOpen = detailModal && detailModal.classList.contains("is-open") && state.selectedProductId === product.id;
+      if (!isCurrentlyOpen || (hasFreshFirestoreProducts && lastDirectProductSignature !== productSignature)) {
+        lastDirectProductSignature = productSignature;
         isHandlingDirectHash = true;
         try {
           openDetail(product.id);
