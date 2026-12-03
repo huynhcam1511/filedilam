@@ -3258,28 +3258,21 @@ document.addEventListener('DOMContentLoaded', () => {
       const totalStep4 = Math.max(totalOpenCart, totalOpenCartF1 + totalOpenCartF2);
       const calcFlowRate = (paid, web) => web > 0 ? ((paid / web) * 100).toFixed(1) + '%' : '0.0%';
       const fmtNum = (n) => Number(n || 0).toLocaleString('vi-VN');
+      const dash = '<span style="color:#cbd5e1;">—</span>';
       const mRows = [
-        { title: 'Luồng trang chủ giỏ hàng', b1: fmtNum(fWeb), b2: '', b3: fmtNum(totalAddHome), b4: fmtNum(totalOpenCartF1), b5: fmtNum(f1Created), b6: fmtNum(f1Paid), rate: calcFlowRate(f1Paid, fWeb), isTotal: false },
+        { title: 'Luồng trang chủ giỏ hàng', b1: fmtNum(fWeb), b2: dash, b3: fmtNum(totalAddHome), b4: fmtNum(totalOpenCartF1), b5: fmtNum(f1Created), b6: fmtNum(f1Paid), rate: calcFlowRate(f1Paid, fWeb), isTotal: false },
         { title: 'Luồng chi tiết giỏ hàng', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(totalAddDetail), b4: fmtNum(totalOpenCartF2), b5: fmtNum(f2Created), b6: fmtNum(f2Paid), rate: calcFlowRate(f2Paid, fWeb), isTotal: false },
-        { title: 'Luồng chi tiết mua ngay', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(totalBuyNow), b4: '', b5: fmtNum(f3Created), b6: fmtNum(f3Paid), rate: calcFlowRate(f3Paid, fWeb), isTotal: false },
+        { title: 'Luồng chi tiết mua ngay', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(totalBuyNow), b4: dash, b5: fmtNum(f3Created), b6: fmtNum(f3Paid), rate: calcFlowRate(f3Paid, fWeb), isTotal: false },
         { title: 'Tổng hợp toàn web', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(totalStep3), b4: fmtNum(totalStep4), b5: fmtNum(allCreated), b6: fmtNum(allPaid), rate: calcFlowRate(allPaid, fWeb), isTotal: true }
       ];
-      const mRowsHtml = mRows.map((r, idx) => {
+      const mRowsHtml = mRows.map(r => {
         const fw = r.isTotal ? '700' : '500';
         const rateColor = r.isTotal ? '#059669' : '#0f172a';
         const tdBase = 'padding:9px 10px;text-align:center;font-family:monospace;font-size:0.76rem;vertical-align:middle;border-right:1px solid #f1f5f9;';
-        const b1Cell = idx === 0
-          ? '<td rowspan="3" style="' + tdBase + 'font-weight:600;color:#0f172a;">' + r.b1 + '</td>'
-          : (r.isTotal ? '<td style="' + tdBase + 'font-weight:700;color:#0f172a;">' + r.b1 + '</td>' : '');
-        const b2Cell = idx === 0
-          ? '<td style="' + tdBase + 'font-weight:500;color:#0f172a;">' + r.b2 + '</td>'
-          : (idx === 1
-            ? '<td rowspan="2" style="' + tdBase + 'font-weight:600;color:#0f172a;">' + r.b2 + '</td>'
-            : (r.isTotal ? '<td style="' + tdBase + 'font-weight:700;color:#0f172a;">' + r.b2 + '</td>' : ''));
         return '<tr>' +
           '<td style="padding:9px 12px;text-align:left;vertical-align:middle;font-size:0.74rem;font-weight:' + (r.isTotal ? '700' : '600') + ';color:#0f172a;border-right:1px solid #f1f5f9;">' + r.title + '</td>' +
-          b1Cell +
-          b2Cell +
+          '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b1 + '</td>' +
+          '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b2 + '</td>' +
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b3 + '</td>' +
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b4 + '</td>' +
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b5 + '</td>' +
