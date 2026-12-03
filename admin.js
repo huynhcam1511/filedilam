@@ -3259,54 +3259,49 @@ document.addEventListener('DOMContentLoaded', () => {
       const calcFlowRate = (paid, web) => web > 0 ? ((paid / web) * 100).toFixed(1) + '%' : '0.0%';
       const fmtNum = (n) => Number(n || 0).toLocaleString('vi-VN');
       const mRows = [
-        { title: 'LUỒNG 1', sub: 'Trang chủ → Giỏ hàng', b1: fmtNum(fWeb), b2: '<span style="color:#cbd5e1;">—</span>', b3: fmtNum(totalAddHome) + ' lượt', b4: fmtNum(totalOpenCartF1) + ' lượt', b5: fmtNum(f1Created) + ' đơn', b6: fmtNum(f1Paid) + ' đơn', rate: calcFlowRate(f1Paid, fWeb), isTotal: false },
-        { title: 'LUỒNG 2', sub: 'Chi tiết → Giỏ hàng', b1: fmtNum(fWeb), b2: fmtNum(fDetail) + ' lượt', b3: fmtNum(totalAddDetail) + ' lượt', b4: fmtNum(totalOpenCartF2) + ' lượt', b5: fmtNum(f2Created) + ' đơn', b6: fmtNum(f2Paid) + ' đơn', rate: calcFlowRate(f2Paid, fWeb), isTotal: false },
-        { title: 'LUỒNG 3', sub: 'Chi tiết → Mua ngay', b1: fmtNum(fWeb), b2: fmtNum(fDetail) + ' lượt', b3: fmtNum(totalBuyNow) + ' lượt', b4: '<span style="color:#cbd5e1;">—</span>', b5: fmtNum(f3Created) + ' đơn', b6: fmtNum(f3Paid) + ' đơn', rate: calcFlowRate(f3Paid, fWeb), isTotal: false },
-        { title: 'TỔNG HỢP TOÀN WEB', sub: '', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(totalStep3), b4: fmtNum(totalStep4), b5: fmtNum(allCreated) + ' đơn', b6: fmtNum(allPaid) + ' đơn', rate: calcFlowRate(allPaid, fWeb), isTotal: true }
+        { title: 'Luồng trang chủ giỏ hàng', b1: fmtNum(fWeb), b2: '', b3: fmtNum(totalAddHome) + ' lượt', b4: fmtNum(totalOpenCartF1) + ' lượt', b5: fmtNum(f1Created) + ' đơn', b6: fmtNum(f1Paid) + ' đơn', rate: calcFlowRate(f1Paid, fWeb), isTotal: false },
+        { title: 'Luồng chi tiết giỏ hàng', b1: fmtNum(fWeb), b2: fmtNum(fDetail) + ' lượt', b3: fmtNum(totalAddDetail) + ' lượt', b4: fmtNum(totalOpenCartF2) + ' lượt', b5: fmtNum(f2Created) + ' đơn', b6: fmtNum(f2Paid) + ' đơn', rate: calcFlowRate(f2Paid, fWeb), isTotal: false },
+        { title: 'Luồng chi tiết mua ngay', b1: fmtNum(fWeb), b2: fmtNum(fDetail) + ' lượt', b3: fmtNum(totalBuyNow) + ' lượt', b4: '', b5: fmtNum(f3Created) + ' đơn', b6: fmtNum(f3Paid) + ' đơn', rate: calcFlowRate(f3Paid, fWeb), isTotal: false },
+        { title: 'Tổng hợp toàn web', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(totalStep3), b4: fmtNum(totalStep4), b5: fmtNum(allCreated) + ' đơn', b6: fmtNum(allPaid) + ' đơn', rate: calcFlowRate(allPaid, fWeb), isTotal: true }
       ];
       const mRowsHtml = mRows.map((r, idx) => {
-        const rowBg = r.isTotal ? '#f8fafc' : '#ffffff';
-        const fw = r.isTotal ? '700' : '600';
+        const fw = r.isTotal ? '700' : '500';
         const rateColor = r.isTotal ? '#059669' : '#0f172a';
-        const tdBase = 'padding:10px 10px;text-align:center;font-family:monospace;font-size:0.76rem;vertical-align:middle;';
+        const tdBase = 'padding:9px 10px;text-align:center;font-family:monospace;font-size:0.76rem;vertical-align:middle;';
         const b1Cell = idx === 0
-          ? '<td rowspan="3" style="' + tdBase + 'font-weight:700;color:#0f172a;border-right:1px solid #f1f5f9;background:#ffffff;">' + r.b1 + '</td>'
+          ? '<td rowspan="3" style="' + tdBase + 'font-weight:600;color:#0f172a;">' + r.b1 + '</td>'
           : (r.isTotal ? '<td style="' + tdBase + 'font-weight:700;color:#0f172a;">' + r.b1 + '</td>' : '');
         const b2Cell = idx === 0
-          ? '<td style="' + tdBase + 'font-weight:600;color:#0f172a;border-right:1px solid #f1f5f9;">' + r.b2 + '</td>'
+          ? '<td style="' + tdBase + 'font-weight:500;color:#0f172a;">' + r.b2 + '</td>'
           : (idx === 1
-            ? '<td rowspan="2" style="' + tdBase + 'font-weight:700;color:#0f172a;border-right:1px solid #f1f5f9;background:#ffffff;">' + r.b2 + '</td>'
+            ? '<td rowspan="2" style="' + tdBase + 'font-weight:600;color:#0f172a;">' + r.b2 + '</td>'
             : (r.isTotal ? '<td style="' + tdBase + 'font-weight:700;color:#0f172a;">' + r.b2 + '</td>' : ''));
-        return '<tr style="background:' + rowBg + ';border-bottom:1px solid #e2e8f0;">' +
-          '<td style="padding:10px 14px;text-align:left;vertical-align:middle;border-right:1px solid #f1f5f9;">' +
-            '<div style="font-size:0.74rem;font-weight:700;color:#0f172a;">' + r.title + '</div>' +
-            (r.sub ? '<div style="font-size:0.66rem;color:#64748b;margin-top:1px;">' + r.sub + '</div>' : '') +
-          '</td>' +
+        return '<tr>' +
+          '<td style="padding:9px 12px 9px 0;text-align:left;vertical-align:middle;font-size:0.74rem;font-weight:' + (r.isTotal ? '700' : '600') + ';color:#0f172a;">' + r.title + '</td>' +
           b1Cell +
           b2Cell +
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b3 + '</td>' +
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b4 + '</td>' +
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b5 + '</td>' +
           '<td style="' + tdBase + 'font-weight:700;color:#059669;">' + r.b6 + '</td>' +
-          '<td style="' + tdBase + 'padding-right:14px;font-weight:700;color:' + rateColor + ';">' + r.rate + '</td>' +
+          '<td style="' + tdBase + 'padding-right:0;font-weight:700;color:' + rateColor + ';">' + r.rate + '</td>' +
         '</tr>';
       }).join('');
-      flowMatrixEl.innerHTML = '<div style="width:100%;overflow-x:auto;border:1px solid #e2e8f0;border-radius:8px;">' +
-        '<table style="width:100%;border-collapse:collapse;min-width:680px;">' +
-          '<thead><tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0;">' +
-            '<th style="padding:8px 12px;text-align:left;font-size:0.7rem;font-weight:700;color:#334155;">Luồng hành vi</th>' +
-            '<th style="padding:8px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Bước 1: Mở Web</th>' +
-            '<th style="padding:8px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Bước 2: Xem chi tiết</th>' +
-            '<th style="padding:8px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Bước 3: Thao tác chọn<br><span style="font-weight:500;color:#64748b;">(Thêm giỏ / Mua ngay)</span></th>' +
-            '<th style="padding:8px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Bước 4: Mở Giỏ hàng</th>' +
-            '<th style="padding:8px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Bước 5: Xác nhận tạo đơn<br><span style="font-weight:500;color:#64748b;">(ra QR)</span></th>' +
-            '<th style="padding:8px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Bước 6: Thanh toán<br><span style="font-weight:500;color:#64748b;">thành công</span></th>' +
-            '<th style="padding:8px 12px;text-align:center;font-size:0.7rem;font-weight:700;color:#334155;">Tỷ lệ chốt toàn luồng<br><span style="font-weight:500;color:#64748b;">(B1 → B6)</span></th>' +
+      flowMatrixEl.innerHTML = '<div style="width:100%;overflow-x:auto;">' +
+        '<table style="width:100%;border-collapse:collapse;min-width:640px;">' +
+          '<thead><tr>' +
+            '<th style="padding:6px 12px 8px 0;text-align:left;font-size:0.7rem;font-weight:600;color:#64748b;">Luồng hành vi</th>' +
+            '<th style="padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Mở web</th>' +
+            '<th style="padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Xem chi tiết</th>' +
+            '<th style="padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Chọn thao tác</th>' +
+            '<th style="padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Mở giỏ hàng</th>' +
+            '<th style="padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Tạo đơn (QR)</th>' +
+            '<th style="padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Thanh toán</th>' +
+            '<th style="padding:6px 0 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Tỷ lệ chốt</th>' +
           '</tr></thead>' +
           '<tbody>' + mRowsHtml + '</tbody>' +
         '</table></div>';
     }
-
 
       if (statsActiveChartView === 'cashflow') {
         // VIEW: BIỂU ĐỒ DÒNG TIỀN THỰC TẾ (100% PURE SVG FINTECH - CASH IN / OUT & CUMULATIVE BALANCE)
