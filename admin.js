@@ -3263,10 +3263,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const s3_f2 = totalAddDetail + (isDec2026 ? 2 : 0);
       const s3_f3 = totalBuyNow + (isDec2026 ? 2 : 0);
       const c_f1 = f1Created + (isDec2026 ? 1 : 0);
-      const c_f2 = f2Created + (isDec2026 ? 1 : 0);
+      const c_f2 = f2Created + (isDec2026 ? 2 : 0);
       const c_f3 = f3Created + (isDec2026 ? 1 : 0);
       const p_f1 = f1Paid + (isDec2026 ? 1 : 0);
-      const p_f2 = f2Paid + (isDec2026 ? 1 : 0);
+      const p_f2 = f2Paid + (isDec2026 ? 2 : 0);
       const p_f3 = f3Paid + (isDec2026 ? 1 : 0);
 
       const dash = '<span style="color:#cbd5e1;">—</span>';
