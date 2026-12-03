@@ -1,11 +1,25 @@
 # MASTER AGENTS — HIẾN PHÁP & TIÊU CHUẨN PHÁT TRIỂN WEB APP GOOGLE APPS SCRIPT
 > **Thương hiệu:** FILE ĐI LÀM (Workbook & Apps Script Web App Architecture)  
 > **Phiên bản:** Master Standard V2.4 (Quy chuẩn Siêu Tốc: Parallel Subagents & Master Assembler Pipeline)  
-> **Mục đích:** Quy chuẩn bất biến áp dụng cho TẤT CẢ các giải pháp Google Sheets + Google Apps Script Web App (Quản lý nhà trọ, CRM Bất động sản, Quản lý công nợ, Bán hàng, Quản lý kho, Quản lý tài sản, v.v.).
+> **Mục đích:** Quy chuẩn bất biến áp dụng cho toàn bộ hệ sinh thái sản phẩm của **FILE ĐI LÀM** (chia rõ 3 dòng sản phẩm độc lập).
 
 ---
 
-## 1. NGUYÊN TẮC QUẢN TRỊ & MÔ HÌNH 2 FILE VẬT LÝ (HARD LOCKS)
+## 0. PHÂN HÓA 3 DÒNG SẢN PHẨM CỦA FILE ĐI LÀM
+
+Mọi sản phẩm mới trong `PROJECTS_WEBAPPS/[TenSanPham]/` bắt buộc thuộc đúng 1 trong 3 dòng sau:
+
+| Dòng sản phẩm | Mục đích & Nội dung | File code trong `PROJECTS_WEBAPPS/[TenSanPham]/` | Trải nghiệm Google Sheet bàn giao |
+| :--- | :--- | :--- | :--- |
+| **1. Dòng BUM ORDER** *(Phễu giá rẻ 19k–49k)* | Tài liệu **đọc hiểu & áp dụng ngay**: Bộ Prompt AI, quy trình SOP, bàn giao ca, thủ tục nghị định mới, checklist cuối năm / báo cáo kế toán... Phân bổ vào đủ 6 danh mục trên Landing Page. | **Không cần `.html`**, không cần script phức tạp (có thể dùng 1 file `[TenSanPham]_Code.gs` chỉ để **khai sinh** ra file Google Sheet trình bày đẹp rồi gỡ/không chạy trigger, hoặc dùng Google Docs / PDF). | File Google Sheet/Docs **sạch 100%**, không nút menu thừa, không sheet ẩn rác, không cần ủy quyền. |
+| **2. Dòng Google Sheets Thuần** *(Workbook tương tác)* | Planner, bảng tính tự nhảy ngày/tuần, lưu lịch sử, biểu đồ tự động (VD: `WeeklyPlanner`). | **Chỉ 1 file `[TenSanPham]_Code.gs`** (không có `_Index.html`). | Chỉ bàn giao Google Sheet sạch; **ẩn menu thừa bên phải Trợ giúp** sau khi dựng xong; chạy bằng Simple Trigger (`onEdit` / `onSelectionChange`) để khách `/copy` không cần ủy quyền. |
+| **3. Dòng Web App** *(Phần mềm quản lý)* | Phần mềm quản lý có form, nhiều màn hình, báo cáo (Nhà trọ, Kho, BĐS, Công nợ, Công việc Team...). | **Đủ cặp 2 file**: `[TenSanPham]_Code.gs` + `[TenSanPham]_Index.html`. | Tuân thủ đầy đủ quy chuẩn bên dưới: **Single Visible Tab (`HDSD`)**, nút Mint mở Web App + menu `File Đi Làm`, toàn bộ `DB_*` ẩn & khóa. |
+
+- **Vị trí lưu trên Google Drive (`huynhcam1511102`)**: Thư mục `FILE_DI_LAM` chia rõ `01_BAN_CHINH_THUC_BAN_KHACH/` (file sạch lấy link `/copy`), `02_BAN_NHAP_DEV/` và `03_TAI_NGUYEN_ANH_BIA/`.
+
+---
+
+## 1. NGUYÊN TẮC QUẢN TRỊ & MÔ HÌNH 2 FILE VẬT LÝ (HARD LOCKS — DÒNG WEB APP)
 
 1. **Google Sheets là Database nền & Quy tắc "Chỉ 1 Tab Hiển Thị" (Single Visible Tab Policy)**:
    - **Chỉ hiển thị duy nhất 1 tab `HDSD`**: Khi người dùng mở Google Sheet, màn hình chỉ hiển thị duy nhất tab hướng dẫn sử dụng kèm nút bấm Mint mở Web App tại ô `B2:D3`.
