@@ -1911,14 +1911,14 @@ function escapeHtml(value) {
   function setUserFlow(flow) {
     try {
       if (flow === "flow_1" || flow === "flow_2" || flow === "flow_3") {
-        sessionStorage.setItem("filedilam_user_flow", flow);
+        localStorage.setItem("filedilam_user_flow", flow);
       }
     } catch (e) {}
   }
 
   function getUserFlow() {
     try {
-      var f = sessionStorage.getItem("filedilam_user_flow");
+      var f = localStorage.getItem("filedilam_user_flow");
       return (f === "flow_1" || f === "flow_2" || f === "flow_3") ? f : "";
     } catch (e) {
       return "";

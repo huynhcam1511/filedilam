@@ -3264,14 +3264,22 @@ document.addEventListener('DOMContentLoaded', () => {
         { title: 'LUỒNG 3', sub: '(Vào Chi tiết → Mua ngay)', b1: fmtNum(fWeb), b2: fmtNum(fDetail) + ' lượt', b3: '<b>' + fmtNum(totalBuyNow) + '</b> lượt<div style="font-size:0.65rem;color:#64748b;font-weight:400;">(bấm Mua ngay)</div>', b4: '<span style="color:#94a3b8;font-style:italic;">— (đi thẳng)</span>', b5: fmtNum(f3Created) + ' đơn', b6: fmtNum(f3Paid) + ' đơn', rate: calcFlowRate(f3Paid, fWeb), isTotal: false },
         { title: 'TỔNG HỢP TOÀN WEB', sub: '', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(totalStep3), b4: fmtNum(totalStep4), b5: fmtNum(allCreated) + ' đơn', b6: fmtNum(allPaid) + ' đơn', rate: calcFlowRate(allPaid, fWeb), isTotal: true }
       ];
-      const mRowsHtml = mRows.map(r => {
+      const mRowsHtml = mRows.map((r, idx) => {
         const rowBg = r.isTotal ? '#f8fafc' : '#ffffff';
         const fw = r.isTotal ? '700' : '600';
         const rateColor = r.isTotal ? '#059669' : '#0f172a';
+        const b1Cell = idx === 0
+          ? '<td rowspan="3" style="padding:8px;text-align:center;font-family:monospace;font-size:0.78rem;font-weight:700;color:#0f172a;vertical-align:middle;border-right:1px solid #f1f5f9;background:#ffffff;">' + r.b1 + '</td>'
+          : (r.isTotal ? '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:700;color:#0f172a;vertical-align:middle;">' + r.b1 + '</td>' : '');
+        const b2Cell = idx === 0
+          ? '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:600;color:#0f172a;vertical-align:middle;">' + r.b2 + '</td>'
+          : (idx === 1
+            ? '<td rowspan="2" style="padding:8px;text-align:center;font-family:monospace;font-size:0.76rem;font-weight:700;color:#0f172a;vertical-align:middle;border-right:1px solid #f1f5f9;background:#ffffff;">' + r.b2 + '</td>'
+            : (r.isTotal ? '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:700;color:#0f172a;vertical-align:middle;">' + r.b2 + '</td>' : ''));
         return '<tr style="background:' + rowBg + ';border-bottom:1px solid #e2e8f0;">' +
           '<td style="padding:8px 12px;text-align:left;vertical-align:middle;"><div style="font-size:0.74rem;font-weight:700;color:#0f172a;">' + r.title + '</div>' + (r.sub ? '<div style="font-size:0.66rem;color:#64748b;font-style:italic;margin-top:1px;">' + r.sub + '</div>' : '') + '</td>' +
-          '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:' + fw + ';color:#0f172a;vertical-align:middle;">' + r.b1 + '</td>' +
-          '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:' + fw + ';color:#0f172a;vertical-align:middle;">' + r.b2 + '</td>' +
+          b1Cell +
+          b2Cell +
           '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:' + fw + ';color:#0f172a;vertical-align:middle;">' + r.b3 + '</td>' +
           '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:' + fw + ';color:#0f172a;vertical-align:middle;">' + r.b4 + '</td>' +
           '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:' + fw + ';color:#0f172a;vertical-align:middle;">' + r.b5 + '</td>' +
