@@ -3259,15 +3259,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const calcFlowRate = (paid, web) => web > 0 ? ((paid / web) * 100).toFixed(1) + '%' : '0.0%';
       const fmtNum = (n) => Number(n || 0).toLocaleString('vi-VN');
       const mRows = [
-        { title: 'Luồng trang chủ giỏ hàng', b1: fmtNum(fWeb), b2: '', b3: fmtNum(totalAddHome) + ' lượt', b4: fmtNum(totalOpenCartF1) + ' lượt', b5: fmtNum(f1Created) + ' đơn', b6: fmtNum(f1Paid) + ' đơn', rate: calcFlowRate(f1Paid, fWeb), isTotal: false },
-        { title: 'Luồng chi tiết giỏ hàng', b1: fmtNum(fWeb), b2: fmtNum(fDetail) + ' lượt', b3: fmtNum(totalAddDetail) + ' lượt', b4: fmtNum(totalOpenCartF2) + ' lượt', b5: fmtNum(f2Created) + ' đơn', b6: fmtNum(f2Paid) + ' đơn', rate: calcFlowRate(f2Paid, fWeb), isTotal: false },
-        { title: 'Luồng chi tiết mua ngay', b1: fmtNum(fWeb), b2: fmtNum(fDetail) + ' lượt', b3: fmtNum(totalBuyNow) + ' lượt', b4: '', b5: fmtNum(f3Created) + ' đơn', b6: fmtNum(f3Paid) + ' đơn', rate: calcFlowRate(f3Paid, fWeb), isTotal: false },
-        { title: 'Tổng hợp toàn web', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(totalStep3), b4: fmtNum(totalStep4), b5: fmtNum(allCreated) + ' đơn', b6: fmtNum(allPaid) + ' đơn', rate: calcFlowRate(allPaid, fWeb), isTotal: true }
+        { title: 'Luồng trang chủ giỏ hàng', b1: fmtNum(fWeb), b2: '', b3: fmtNum(totalAddHome), b4: fmtNum(totalOpenCartF1), b5: fmtNum(f1Created), b6: fmtNum(f1Paid), rate: calcFlowRate(f1Paid, fWeb), isTotal: false },
+        { title: 'Luồng chi tiết giỏ hàng', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(totalAddDetail), b4: fmtNum(totalOpenCartF2), b5: fmtNum(f2Created), b6: fmtNum(f2Paid), rate: calcFlowRate(f2Paid, fWeb), isTotal: false },
+        { title: 'Luồng chi tiết mua ngay', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(totalBuyNow), b4: '', b5: fmtNum(f3Created), b6: fmtNum(f3Paid), rate: calcFlowRate(f3Paid, fWeb), isTotal: false },
+        { title: 'Tổng hợp toàn web', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(totalStep3), b4: fmtNum(totalStep4), b5: fmtNum(allCreated), b6: fmtNum(allPaid), rate: calcFlowRate(allPaid, fWeb), isTotal: true }
       ];
       const mRowsHtml = mRows.map((r, idx) => {
         const fw = r.isTotal ? '700' : '500';
         const rateColor = r.isTotal ? '#059669' : '#0f172a';
-        const tdBase = 'padding:9px 10px;text-align:center;font-family:monospace;font-size:0.76rem;vertical-align:middle;';
+        const tdBase = 'padding:9px 10px;text-align:center;font-family:monospace;font-size:0.76rem;vertical-align:middle;border-right:1px solid #f1f5f9;';
         const b1Cell = idx === 0
           ? '<td rowspan="3" style="' + tdBase + 'font-weight:600;color:#0f172a;">' + r.b1 + '</td>'
           : (r.isTotal ? '<td style="' + tdBase + 'font-weight:700;color:#0f172a;">' + r.b1 + '</td>' : '');
@@ -3277,27 +3277,28 @@ document.addEventListener('DOMContentLoaded', () => {
             ? '<td rowspan="2" style="' + tdBase + 'font-weight:600;color:#0f172a;">' + r.b2 + '</td>'
             : (r.isTotal ? '<td style="' + tdBase + 'font-weight:700;color:#0f172a;">' + r.b2 + '</td>' : ''));
         return '<tr>' +
-          '<td style="padding:9px 12px 9px 0;text-align:left;vertical-align:middle;font-size:0.74rem;font-weight:' + (r.isTotal ? '700' : '600') + ';color:#0f172a;">' + r.title + '</td>' +
+          '<td style="padding:9px 12px;text-align:left;vertical-align:middle;font-size:0.74rem;font-weight:' + (r.isTotal ? '700' : '600') + ';color:#0f172a;border-right:1px solid #f1f5f9;">' + r.title + '</td>' +
           b1Cell +
           b2Cell +
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b3 + '</td>' +
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b4 + '</td>' +
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b5 + '</td>' +
           '<td style="' + tdBase + 'font-weight:700;color:#059669;">' + r.b6 + '</td>' +
-          '<td style="' + tdBase + 'padding-right:0;font-weight:700;color:' + rateColor + ';">' + r.rate + '</td>' +
+          '<td style="padding:9px 12px;text-align:center;font-family:monospace;font-size:0.76rem;vertical-align:middle;font-weight:700;color:' + rateColor + ';">' + r.rate + '</td>' +
         '</tr>';
       }).join('');
+      const thBase = 'padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;border-right:1px solid #f1f5f9;';
       flowMatrixEl.innerHTML = '<div style="width:100%;overflow-x:auto;">' +
         '<table style="width:100%;border-collapse:collapse;min-width:640px;">' +
           '<thead><tr>' +
-            '<th style="padding:6px 12px 8px 0;text-align:left;font-size:0.7rem;font-weight:600;color:#64748b;">Luồng hành vi</th>' +
-            '<th style="padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Mở web</th>' +
-            '<th style="padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Xem chi tiết</th>' +
-            '<th style="padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Chọn thao tác</th>' +
-            '<th style="padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Mở giỏ hàng</th>' +
-            '<th style="padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Tạo đơn (QR)</th>' +
-            '<th style="padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Thanh toán</th>' +
-            '<th style="padding:6px 0 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Tỷ lệ chốt</th>' +
+            '<th style="padding:6px 12px 8px 12px;text-align:left;font-size:0.7rem;font-weight:600;color:#64748b;border-right:1px solid #f1f5f9;">Luồng hành vi</th>' +
+            '<th style="' + thBase + '">Mở web</th>' +
+            '<th style="' + thBase + '">Xem chi tiết</th>' +
+            '<th style="' + thBase + '">Chọn thao tác</th>' +
+            '<th style="' + thBase + '">Mở giỏ hàng</th>' +
+            '<th style="' + thBase + '">Tạo đơn</th>' +
+            '<th style="' + thBase + '">Thanh toán</th>' +
+            '<th style="padding:6px 12px 8px 12px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Tỷ lệ chốt</th>' +
           '</tr></thead>' +
           '<tbody>' + mRowsHtml + '</tbody>' +
         '</table></div>';
