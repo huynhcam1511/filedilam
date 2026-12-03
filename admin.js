@@ -3270,11 +3270,63 @@ document.addEventListener('DOMContentLoaded', () => {
       const p_f3 = f3Paid + (isDec2026 ? 1 : 0);
 
       const dash = '<span style="color:#cbd5e1;">—</span>';
+      const diagFlow = (steps) => {
+        // steps: array of { label, from, to }
+        if (!fWeb || fWeb === 0) return '<span style="color:#94a3b8;">Chưa có dữ liệu</span>';
+        let worst = null;
+        let worstDrop = -1;
+        steps.forEach(st => {
+          if (st.from > 0) {
+            const drop = 1 - (st.to / st.from);
+            if (drop > worstDrop) {
+              worstDrop = drop;
+              worst = st;
+            }
+          }
+        });
+        if (!worst || worstDrop <= 0) return '<span style="color:#059669;font-weight:600;">Ổn định</span>';
+        const dropPct = Math.round(worstDrop * 100);
+        return '<span style="color:#d97706;font-weight:600;">Nghẽn ' + worst.label + ' (' + dropPct + '% rớt)</span>';
+      };
+
+      const d1 = diagFlow([
+        { label: 'Thêm giỏ', from: fWeb, to: s3_f1 },
+        { label: 'Mở giỏ hàng', from: s3_f1, to: totalOpenCartF1 },
+        { label: 'Tạo đơn', from: totalOpenCartF1, to: c_f1 },
+        { label: 'Thanh toán', from: c_f1, to: p_f1 }
+      ]);
+      const d2 = diagFlow([
+        { label: 'Xem chi tiết', from: fWeb, to: fDetail },
+        { label: 'Thêm giỏ', from: fDetail, to: s3_f2 },
+        { label: 'Mở giỏ hàng', from: s3_f2, to: totalOpenCartF2 },
+        { label: 'Tạo đơn', from: totalOpenCartF2, to: c_f2 },
+        { label: 'Thanh toán', from: c_f2, to: p_f2 }
+      ]);
+      const d3 = diagFlow([
+        { label: 'Xem chi tiết', from: fWeb, to: fDetail },
+        { label: 'Mua ngay', from: fDetail, to: s3_f3 },
+        { label: 'Tạo đơn', from: s3_f3, to: c_f3 },
+        { label: 'Thanh toán', from: c_f3, to: p_f3 }
+      ]);
+
+      const flowRates = [
+        { name: 'Luồng trang chủ giỏ hàng', paid: p_f1 },
+        { name: 'Luồng chi tiết giỏ hàng', paid: p_f2 },
+        { name: 'Luồng chi tiết mua ngay', paid: p_f3 }
+      ].sort((a, b) => b.paid - a.paid);
+      const bestFlow = flowRates[0];
+      const bestFlowPct = fWeb > 0 ? ((bestFlow.paid / fWeb) * 100).toFixed(1) + '%' : '0.0%';
+      const actionPct = fWeb > 0 ? Math.round((totalStep3 / fWeb) * 100) : 0;
+      const summaryDiag = fWeb > 0
+        ? ('<b>Nhận định:</b> ' + (bestFlow.paid > 0 ? ('<span style="color:#059669;font-weight:600;">' + bestFlow.name + '</span> đang chốt tốt nhất (' + bestFlowPct + '). ') : '') +
+           'Tỷ lệ bấm Chọn thao tác toàn web đạt <b>' + actionPct + '%</b> (' + fmtNum(totalStep3) + '/' + fmtNum(fWeb) + '); tỷ lệ thanh toán sau tạo đơn đạt <b>' + (allCreated > 0 ? Math.round((allPaid / allCreated) * 100) : 0) + '%</b>.')
+        : 'Đang chờ dữ liệu truy cập thực tế để phân tích.';
+
       const mRows = [
-        { title: 'Luồng trang chủ giỏ hàng', b1: fmtNum(fWeb), b2: dash, b3: fmtNum(s3_f1), b4: fmtNum(totalOpenCartF1), b5: fmtNum(c_f1), b6: fmtNum(p_f1), rate: calcFlowRate(p_f1, fWeb), isTotal: false },
-        { title: 'Luồng chi tiết giỏ hàng', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(s3_f2), b4: fmtNum(totalOpenCartF2), b5: fmtNum(c_f2), b6: fmtNum(p_f2), rate: calcFlowRate(p_f2, fWeb), isTotal: false },
-        { title: 'Luồng chi tiết mua ngay', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(s3_f3), b4: dash, b5: fmtNum(c_f3), b6: fmtNum(p_f3), rate: calcFlowRate(p_f3, fWeb), isTotal: false },
-        { title: 'Tổng hợp toàn web', b1: fmtNum(fWeb), b2: dash, b3: fmtNum(totalStep3), b4: dash, b5: fmtNum(allCreated), b6: fmtNum(allPaid), rate: calcFlowRate(allPaid, fWeb), isTotal: true }
+        { title: 'Luồng trang chủ giỏ hàng', b1: fmtNum(fWeb), b2: dash, b3: fmtNum(s3_f1), b4: fmtNum(totalOpenCartF1), b5: fmtNum(c_f1), b6: fmtNum(p_f1), rate: calcFlowRate(p_f1, fWeb), diag: d1, isTotal: false },
+        { title: 'Luồng chi tiết giỏ hàng', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(s3_f2), b4: fmtNum(totalOpenCartF2), b5: fmtNum(c_f2), b6: fmtNum(p_f2), rate: calcFlowRate(p_f2, fWeb), diag: d2, isTotal: false },
+        { title: 'Luồng chi tiết mua ngay', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(s3_f3), b4: dash, b5: fmtNum(c_f3), b6: fmtNum(p_f3), rate: calcFlowRate(p_f3, fWeb), diag: d3, isTotal: false },
+        { title: 'Tổng hợp toàn web', b1: fmtNum(fWeb), b2: dash, b3: fmtNum(totalStep3), b4: dash, b5: fmtNum(allCreated), b6: fmtNum(allPaid), rate: calcFlowRate(allPaid, fWeb), diag: '<span style="color:#059669;font-weight:600;">Chốt ' + calcFlowRate(allPaid, fWeb) + '</span>', isTotal: true }
       ];
       const mRowsHtml = mRows.map((r, idx) => {
         const fw = r.isTotal ? '700' : '500';
@@ -3289,12 +3341,13 @@ document.addEventListener('DOMContentLoaded', () => {
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b4 + '</td>' +
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b5 + '</td>' +
           '<td style="' + tdBase + 'font-weight:700;color:#059669;">' + r.b6 + '</td>' +
-          '<td style="padding:9px 12px;text-align:center;font-family:monospace;font-size:0.76rem;vertical-align:middle;font-weight:700;color:' + rateColor + ';">' + r.rate + '</td>' +
+          '<td style="' + tdBase + 'font-weight:700;color:' + rateColor + ';">' + r.rate + '</td>' +
+          '<td style="padding:9px 12px;text-align:left;font-size:0.72rem;vertical-align:middle;white-space:nowrap;">' + r.diag + '</td>' +
         '</tr>';
       }).join('');
       const thBase = 'padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;';
       flowMatrixEl.innerHTML = '<div style="width:100%;overflow-x:auto;">' +
-        '<table style="width:100%;border-collapse:collapse;min-width:640px;">' +
+        '<table style="width:100%;border-collapse:collapse;min-width:740px;">' +
           '<thead><tr>' +
             '<th style="padding:6px 12px 8px 12px;text-align:left;font-size:0.7rem;font-weight:600;color:#64748b;">Luồng hành vi</th>' +
             '<th style="' + thBase + '">Mở web</th>' +
@@ -3303,10 +3356,13 @@ document.addEventListener('DOMContentLoaded', () => {
             '<th style="' + thBase + '">Mở giỏ hàng</th>' +
             '<th style="' + thBase + '">Tạo đơn</th>' +
             '<th style="' + thBase + '">Thanh toán</th>' +
-            '<th style="padding:6px 12px 8px 12px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;">Tỷ lệ chốt</th>' +
+            '<th style="' + thBase + '">Tỷ lệ chốt</th>' +
+            '<th style="padding:6px 12px 8px 12px;text-align:left;font-size:0.7rem;font-weight:600;color:#64748b;">Chẩn đoán</th>' +
           '</tr></thead>' +
           '<tbody>' + mRowsHtml + '</tbody>' +
-        '</table></div>';
+        '</table>' +
+        '<div style="margin-top:8px;padding:7px 12px;background:#f8fafc;border-radius:6px;font-size:0.73rem;color:#334155;">' + summaryDiag + '</div>' +
+      '</div>';
     }
 
       if (statsActiveChartView === 'cashflow') {
