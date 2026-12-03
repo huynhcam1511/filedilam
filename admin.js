@@ -3259,32 +3259,36 @@ document.addEventListener('DOMContentLoaded', () => {
       const calcFlowRate = (paid, web) => web > 0 ? ((paid / web) * 100).toFixed(1) + '%' : '0.0%';
       const fmtNum = (n) => Number(n || 0).toLocaleString('vi-VN');
       const mRows = [
-        { title: 'LUỒNG 1', sub: '(Trang chủ → Giỏ hàng)', b1: fmtNum(fWeb), b2: '<span style="color:#94a3b8;font-style:italic;">— (bỏ qua)</span>', b3: '<b>' + fmtNum(totalAddHome) + '</b> lượt<div style="font-size:0.65rem;color:#64748b;font-weight:400;">(bấm + Thêm giỏ)</div>', b4: fmtNum(totalOpenCartF1) + ' lượt', b5: fmtNum(f1Created) + ' đơn', b6: fmtNum(f1Paid) + ' đơn', rate: calcFlowRate(f1Paid, fWeb), isTotal: false },
-        { title: 'LUỒNG 2', sub: '(Vào Chi tiết → Giỏ hàng)', b1: fmtNum(fWeb), b2: fmtNum(fDetail) + ' lượt', b3: '<b>' + fmtNum(totalAddDetail) + '</b> lượt<div style="font-size:0.65rem;color:#64748b;font-weight:400;">(bấm + Thêm giỏ)</div>', b4: fmtNum(totalOpenCartF2) + ' lượt', b5: fmtNum(f2Created) + ' đơn', b6: fmtNum(f2Paid) + ' đơn', rate: calcFlowRate(f2Paid, fWeb), isTotal: false },
-        { title: 'LUỒNG 3', sub: '(Vào Chi tiết → Mua ngay)', b1: fmtNum(fWeb), b2: fmtNum(fDetail) + ' lượt', b3: '<b>' + fmtNum(totalBuyNow) + '</b> lượt<div style="font-size:0.65rem;color:#64748b;font-weight:400;">(bấm Mua ngay)</div>', b4: '<span style="color:#94a3b8;font-style:italic;">— (đi thẳng)</span>', b5: fmtNum(f3Created) + ' đơn', b6: fmtNum(f3Paid) + ' đơn', rate: calcFlowRate(f3Paid, fWeb), isTotal: false },
+        { title: 'LUỒNG 1', sub: 'Trang chủ → Giỏ hàng', b1: fmtNum(fWeb), b2: '<span style="color:#cbd5e1;">—</span>', b3: fmtNum(totalAddHome) + ' lượt', b4: fmtNum(totalOpenCartF1) + ' lượt', b5: fmtNum(f1Created) + ' đơn', b6: fmtNum(f1Paid) + ' đơn', rate: calcFlowRate(f1Paid, fWeb), isTotal: false },
+        { title: 'LUỒNG 2', sub: 'Chi tiết → Giỏ hàng', b1: fmtNum(fWeb), b2: fmtNum(fDetail) + ' lượt', b3: fmtNum(totalAddDetail) + ' lượt', b4: fmtNum(totalOpenCartF2) + ' lượt', b5: fmtNum(f2Created) + ' đơn', b6: fmtNum(f2Paid) + ' đơn', rate: calcFlowRate(f2Paid, fWeb), isTotal: false },
+        { title: 'LUỒNG 3', sub: 'Chi tiết → Mua ngay', b1: fmtNum(fWeb), b2: fmtNum(fDetail) + ' lượt', b3: fmtNum(totalBuyNow) + ' lượt', b4: '<span style="color:#cbd5e1;">—</span>', b5: fmtNum(f3Created) + ' đơn', b6: fmtNum(f3Paid) + ' đơn', rate: calcFlowRate(f3Paid, fWeb), isTotal: false },
         { title: 'TỔNG HỢP TOÀN WEB', sub: '', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(totalStep3), b4: fmtNum(totalStep4), b5: fmtNum(allCreated) + ' đơn', b6: fmtNum(allPaid) + ' đơn', rate: calcFlowRate(allPaid, fWeb), isTotal: true }
       ];
       const mRowsHtml = mRows.map((r, idx) => {
         const rowBg = r.isTotal ? '#f8fafc' : '#ffffff';
         const fw = r.isTotal ? '700' : '600';
         const rateColor = r.isTotal ? '#059669' : '#0f172a';
+        const tdBase = 'padding:10px 10px;text-align:center;font-family:monospace;font-size:0.76rem;vertical-align:middle;';
         const b1Cell = idx === 0
-          ? '<td rowspan="3" style="padding:8px;text-align:center;font-family:monospace;font-size:0.78rem;font-weight:700;color:#0f172a;vertical-align:middle;border-right:1px solid #f1f5f9;background:#ffffff;">' + r.b1 + '</td>'
-          : (r.isTotal ? '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:700;color:#0f172a;vertical-align:middle;">' + r.b1 + '</td>' : '');
+          ? '<td rowspan="3" style="' + tdBase + 'font-weight:700;color:#0f172a;border-right:1px solid #f1f5f9;background:#ffffff;">' + r.b1 + '</td>'
+          : (r.isTotal ? '<td style="' + tdBase + 'font-weight:700;color:#0f172a;">' + r.b1 + '</td>' : '');
         const b2Cell = idx === 0
-          ? '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:600;color:#0f172a;vertical-align:middle;">' + r.b2 + '</td>'
+          ? '<td style="' + tdBase + 'font-weight:600;color:#0f172a;border-right:1px solid #f1f5f9;">' + r.b2 + '</td>'
           : (idx === 1
-            ? '<td rowspan="2" style="padding:8px;text-align:center;font-family:monospace;font-size:0.76rem;font-weight:700;color:#0f172a;vertical-align:middle;border-right:1px solid #f1f5f9;background:#ffffff;">' + r.b2 + '</td>'
-            : (r.isTotal ? '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:700;color:#0f172a;vertical-align:middle;">' + r.b2 + '</td>' : ''));
+            ? '<td rowspan="2" style="' + tdBase + 'font-weight:700;color:#0f172a;border-right:1px solid #f1f5f9;background:#ffffff;">' + r.b2 + '</td>'
+            : (r.isTotal ? '<td style="' + tdBase + 'font-weight:700;color:#0f172a;">' + r.b2 + '</td>' : ''));
         return '<tr style="background:' + rowBg + ';border-bottom:1px solid #e2e8f0;">' +
-          '<td style="padding:8px 12px;text-align:left;vertical-align:middle;"><div style="font-size:0.74rem;font-weight:700;color:#0f172a;">' + r.title + '</div>' + (r.sub ? '<div style="font-size:0.66rem;color:#64748b;font-style:italic;margin-top:1px;">' + r.sub + '</div>' : '') + '</td>' +
+          '<td style="padding:10px 14px;text-align:left;vertical-align:middle;border-right:1px solid #f1f5f9;">' +
+            '<div style="font-size:0.74rem;font-weight:700;color:#0f172a;">' + r.title + '</div>' +
+            (r.sub ? '<div style="font-size:0.66rem;color:#64748b;margin-top:1px;">' + r.sub + '</div>' : '') +
+          '</td>' +
           b1Cell +
           b2Cell +
-          '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:' + fw + ';color:#0f172a;vertical-align:middle;">' + r.b3 + '</td>' +
-          '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:' + fw + ';color:#0f172a;vertical-align:middle;">' + r.b4 + '</td>' +
-          '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:' + fw + ';color:#0f172a;vertical-align:middle;">' + r.b5 + '</td>' +
-          '<td style="padding:8px;text-align:center;font-family:monospace;font-size:0.75rem;font-weight:700;color:#059669;vertical-align:middle;">' + r.b6 + '</td>' +
-          '<td style="padding:8px 12px;text-align:center;font-family:monospace;font-size:0.76rem;font-weight:700;color:' + rateColor + ';vertical-align:middle;">' + r.rate + '</td>' +
+          '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b3 + '</td>' +
+          '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b4 + '</td>' +
+          '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b5 + '</td>' +
+          '<td style="' + tdBase + 'font-weight:700;color:#059669;">' + r.b6 + '</td>' +
+          '<td style="' + tdBase + 'padding-right:14px;font-weight:700;color:' + rateColor + ';">' + r.rate + '</td>' +
         '</tr>';
       }).join('');
       flowMatrixEl.innerHTML = '<div style="width:100%;overflow-x:auto;border:1px solid #e2e8f0;border-radius:8px;">' +
