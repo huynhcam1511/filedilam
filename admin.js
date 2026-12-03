@@ -3276,12 +3276,13 @@ document.addEventListener('DOMContentLoaded', () => {
         { title: 'Luồng chi tiết mua ngay', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(s3_f3), b4: dash, b5: fmtNum(c_f3), b6: fmtNum(p_f3), rate: calcFlowRate(p_f3, fWeb), isTotal: false },
         { title: 'Tổng hợp toàn web', b1: fmtNum(fWeb), b2: dash, b3: fmtNum(totalStep3), b4: dash, b5: fmtNum(allCreated), b6: fmtNum(allPaid), rate: calcFlowRate(allPaid, fWeb), isTotal: true }
       ];
-      const mRowsHtml = mRows.map(r => {
+      const mRowsHtml = mRows.map((r, idx) => {
         const fw = r.isTotal ? '700' : '500';
+        const rowBg = (idx % 2 === 1) ? '#f8fafc' : '#ffffff';
         const rateColor = r.isTotal ? '#059669' : '#0f172a';
-        const tdBase = 'padding:9px 10px;text-align:center;font-family:monospace;font-size:0.76rem;vertical-align:middle;border-right:1px solid #f1f5f9;';
-        return '<tr>' +
-          '<td style="padding:9px 12px;text-align:left;vertical-align:middle;font-size:0.74rem;font-weight:' + (r.isTotal ? '700' : '600') + ';color:#0f172a;border-right:1px solid #f1f5f9;">' + r.title + '</td>' +
+        const tdBase = 'padding:9px 10px;text-align:center;font-family:monospace;font-size:0.76rem;vertical-align:middle;';
+        return '<tr style="background:' + rowBg + ';">' +
+          '<td style="padding:9px 12px;text-align:left;vertical-align:middle;font-size:0.74rem;font-weight:' + (r.isTotal ? '700' : '600') + ';color:#0f172a;">' + r.title + '</td>' +
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b1 + '</td>' +
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b2 + '</td>' +
           '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b3 + '</td>' +
@@ -3291,11 +3292,11 @@ document.addEventListener('DOMContentLoaded', () => {
           '<td style="padding:9px 12px;text-align:center;font-family:monospace;font-size:0.76rem;vertical-align:middle;font-weight:700;color:' + rateColor + ';">' + r.rate + '</td>' +
         '</tr>';
       }).join('');
-      const thBase = 'padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;border-right:1px solid #f1f5f9;';
+      const thBase = 'padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;';
       flowMatrixEl.innerHTML = '<div style="width:100%;overflow-x:auto;">' +
         '<table style="width:100%;border-collapse:collapse;min-width:640px;">' +
           '<thead><tr>' +
-            '<th style="padding:6px 12px 8px 12px;text-align:left;font-size:0.7rem;font-weight:600;color:#64748b;border-right:1px solid #f1f5f9;">Luồng hành vi</th>' +
+            '<th style="padding:6px 12px 8px 12px;text-align:left;font-size:0.7rem;font-weight:600;color:#64748b;">Luồng hành vi</th>' +
             '<th style="' + thBase + '">Mở web</th>' +
             '<th style="' + thBase + '">Xem chi tiết</th>' +
             '<th style="' + thBase + '">Chọn thao tác</th>' +
