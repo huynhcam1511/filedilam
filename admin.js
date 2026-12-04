@@ -3060,6 +3060,19 @@ document.addEventListener('DOMContentLoaded', () => {
         aggScreenDwell.checkout_sec += Number(m.screen_dwell.checkout_seconds || 0);
         aggScreenDwell.checkout_n += Number(m.screen_dwell.checkout_samples || 0);
       }
+      // Fallback đọc các field dạng chuỗi có dấu chấm nếu từng được ghi qua set(..., merge=True)
+      Object.keys(m).forEach(k => {
+        if (k.startsWith('button_clicks.')) {
+          const btnKey = k.slice('button_clicks.'.length);
+          if (btnKey) aggButtonClicks[btnKey] = (aggButtonClicks[btnKey] || 0) + Number(m[k] || 0);
+        }
+      });
+      aggScreenDwell.home_sec += Number(m['screen_dwell.home_seconds'] || 0);
+      aggScreenDwell.home_n += Number(m['screen_dwell.home_samples'] || 0);
+      aggScreenDwell.detail_sec += Number(m['screen_dwell.detail_seconds'] || 0);
+      aggScreenDwell.detail_n += Number(m['screen_dwell.detail_samples'] || 0);
+      aggScreenDwell.checkout_sec += Number(m['screen_dwell.checkout_seconds'] || 0);
+      aggScreenDwell.checkout_n += Number(m['screen_dwell.checkout_samples'] || 0);
     });
 
     // CHỈ HIỂN THỊ 100% SỐ THẬT QUÉT TỪ DB DO TRACKER GHI NHẬN (KHÔNG TỰ TÍNH / KHÔNG DỰ PHÓNG)
@@ -3325,28 +3338,136 @@ document.addEventListener('DOMContentLoaded', () => {
       ]);
 
       const flowRates = [
-        { name: 'Luồng trang chủ giỏ hàng', paid: p_f1 },
-        { name: 'Luồng chi tiết giỏ hàng', paid: p_f2 },
-        { name: 'Luồng chi tiết mua ngay', paid: p_f3 }
+        { name: 'Luồng 1 – Thêm giỏ từ Trang chủ', paid: p_f1 },
+        { name: 'Luồng 2 – Thêm giỏ từ Chi tiết', paid: p_f2 },
+        { name: 'Luồng 3 – Mua ngay', paid: p_f3 }
       ].sort((a, b) => b.paid - a.paid);
       const bestFlow = flowRates[0];
       const bestFlowPct = fWeb > 0 ? ((bestFlow.paid / fWeb) * 100).toFixed(1) + '%' : '0.0%';
-      const actionPct = fWeb > 0 ? Math.round((totalStep3 / fWeb) * 100) : 0;
-      const summaryDiag = fWeb > 0
-        ? ('<b>Nhận định:</b> ' + (bestFlow.paid > 0 ? ('<span style="color:#059669;font-weight:600;">' + bestFlow.name + '</span> đang chốt tốt nhất (' + bestFlowPct + '). ') : '') +
-           'Tỷ lệ bấm Chọn thao tác toàn web đạt <b>' + actionPct + '%</b> (' + fmtNum(totalStep3) + '/' + fmtNum(fWeb) + '); tỷ lệ thanh toán sau tạo đơn đạt <b>' + (allCreated > 0 ? Math.round((allPaid / allCreated) * 100) : 0) + '%</b>.')
-        : 'Đang chờ dữ liệu truy cập thực tế để phân tích.';
+      const actionPct = fWeb > 0 ? ((totalStep3 / fWeb) * 100).toFixed(1) : '0.0';
+      const totalFlowPaid = p_f1 + p_f2 + p_f3;
+      const overallConvPct = fWeb > 0 ? ((totalFlowPaid / fWeb) * 100).toFixed(1) : '0.0';
 
-      // SANKEY DIAGRAM (SVG) BẢO TOÀN LƯU LƯỢNG 100%
-      const maxBase = Math.max(fWeb, 1);
-      const H_TOTAL = 160;
-      const pxPerUser = H_TOTAL / maxBase;
-      const hVal = (val) => {
-        if (!val || val <= 0) return 0;
-        return Math.max(2, Math.round(val * pxPerUser));
+      const dropWeb = Math.max(0, fWeb - fDetail - s3_f1);
+      const dropDetail = Math.max(0, fDetail - s3_f2 - s3_f3);
+      const dropNoOpenCart = Math.max(0, s3_f1 - totalOpenCartF1) + Math.max(0, s3_f2 - totalOpenCartF2);
+      const dropNoCreateOrder = Math.max(0, totalOpenCartF1 - c_f1) + Math.max(0, totalOpenCartF2 - c_f2) + Math.max(0, s3_f3 - c_f3);
+      const dropNoPay = Math.max(0, c_f1 - p_f1) + Math.max(0, c_f2 - p_f2) + Math.max(0, c_f3 - p_f3);
+      const dropMid = dropNoOpenCart + dropNoCreateOrder + dropNoPay;
+
+      const dropPoints = [
+        { name: 'Thoát trang chủ', count: dropWeb },
+        { name: 'Thoát chi tiết', count: dropDetail },
+        { name: 'Không mở giỏ', count: dropNoOpenCart },
+        { name: 'Chưa tạo đơn', count: dropNoCreateOrder },
+        { name: 'Chưa thanh toán', count: dropNoPay }
+      ].sort((a, b) => b.count - a.count);
+      const worstDrop = dropPoints[0];
+      const worstDropPct = fWeb > 0 ? ((worstDrop.count / fWeb) * 100).toFixed(1) + '%' : '0.0%';
+
+      const summaryDiag = fWeb > 0
+        ? ('<div class="sankey-insight-grid">' +
+            '<div>' +
+              '<div class="sankey-insight-item-label">Luồng chuyển đổi tốt nhất</div>' +
+              '<div class="sankey-insight-item-val" style="color:#0d8a80;">' +
+                (bestFlow.paid > 0 ? (bestFlow.name + ' <span style="font-family:monospace;">(' + bestFlowPct + ')</span>') : 'Chưa có đơn chốt') +
+              '</div>' +
+            '</div>' +
+            '<div>' +
+              '<div class="sankey-insight-item-label">Điểm rơi khách hàng lớn nhất</div>' +
+              '<div class="sankey-insight-item-val" style="color:#cf5c68;">' +
+                (worstDrop.count > 0 ? (worstDrop.name + ' <span style="font-family:monospace;">(' + fmtNum(worstDrop.count) + ' · ' + worstDropPct + ')</span>') : 'Không có') +
+              '</div>' +
+            '</div>' +
+            '<div>' +
+              '<div class="sankey-insight-item-label">Tỷ lệ chọn mua</div>' +
+              '<div class="sankey-insight-item-val">' + actionPct + '% <span style="font-weight:500;color:#64748b;font-size:0.72rem;">(' + fmtNum(totalStep3) + '/' + fmtNum(fWeb) + ' lượt)</span></div>' +
+            '</div>' +
+            '<div>' +
+              '<div class="sankey-insight-item-label">Chuyển đổi toàn phễu</div>' +
+              '<div class="sankey-insight-item-val">' + overallConvPct + '% <span style="font-weight:500;color:#64748b;font-size:0.72rem;">(' + fmtNum(totalFlowPaid) + '/' + fmtNum(fWeb) + ' đơn chốt)</span></div>' +
+            '</div>' +
+          '</div>')
+        : '<div style="font-size:0.74rem;color:#64748b;">Đang chờ dữ liệu truy cập thực tế để phân tích.</div>';
+
+      // SANKEY DIAGRAM (CLEAN BI VERTICAL NODES + GRADIENT RIBBONS)
+      const COLORS = {
+        baseDark: '#1e293b',
+        baseMid: '#475569',
+        baseRibbon: '#94a3b8',
+        flow1: '#3b6fb6', // Blue
+        flow2: '#0d8a80', // Teal
+        flow3: '#7568c8', // Lavender
+        dropNode: '#cf5c68', // Muted Coral
+        dropRibbon: '#e07a84'
       };
 
-      const ribbon = (x1, y1, h1, x2, y2, h2, color, opacity = 0.35) => {
+      const pctOfWeb = (v) => fWeb > 0 ? ((v / fWeb) * 100).toFixed(1) + '%' : '0.0%';
+      const pctOfPrev = (v, prev) => prev > 0 ? ((v / prev) * 100).toFixed(1) + '%' : '0.0%';
+      const escAttr = (s) => String(s || '').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+      const secondaryMetaHtml = (() => {
+        const avgH = aggScreenDwell.home_n > 0 ? Math.round(aggScreenDwell.home_sec / aggScreenDwell.home_n) + 's' : '—';
+        const avgD = aggScreenDwell.detail_n > 0 ? Math.round(aggScreenDwell.detail_sec / aggScreenDwell.detail_n) + 's' : '—';
+        const avgC = aggScreenDwell.checkout_n > 0 ? Math.round(aggScreenDwell.checkout_sec / aggScreenDwell.checkout_n) + 's' : '—';
+        const btnLabels = {
+          sao_chep_link: 'Sao chép link',
+          nhan_zalo: 'Nhắn Zalo',
+          ap_ma_giam_gia: 'Áp mã giảm giá',
+          chon_danh_muc: 'Chọn danh mục',
+          hoi_dap: 'Hỏi đáp',
+          thiet_ke_rieng: 'Thiết kế riêng'
+        };
+        const topBtns = Object.entries(aggButtonClicks)
+          .filter(([k]) => Boolean(btnLabels[k]))
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 6)
+          .map(([k, v]) => btnLabels[k] + ': <b style="color:#334155;">' + v + '</b>')
+          .join(' · ');
+        return '<div class="sankey-meta-row">' +
+          '<span>Thời gian TB từng màn: Trang chủ <b style="color:#334155;font-family:monospace;">' + avgH + '</b> · Chi tiết <b style="color:#334155;font-family:monospace;">' + avgD + '</b> · Giỏ hàng/QR <b style="color:#334155;font-family:monospace;">' + avgC + '</b></span>' +
+          '<span>Nút phụ (ngoài phễu): ' + (topBtns || '<span style="color:#94a3b8;">Đang thu thập...</span>') + '</span>' +
+        '</div>';
+      })();
+
+      if (window._sankeyChartInstance) {
+        try { window._sankeyChartInstance.dispose(); } catch (_) {}
+        window._sankeyChartInstance = null;
+      }
+
+      // Balanced compact height (fits header + full Sankey + footer inside 1 laptop viewport)
+      const maxBase = Math.max(fWeb, 1);
+      const scaleVal = (v) => (v > 0 ? Math.pow(v, 0.65) : 0);
+      const H_TOTAL = 176;
+      const pxPerUnit = H_TOTAL / scaleVal(maxBase);
+      const hVal = (val) => {
+        if (!val || val <= 0) return 0;
+        return Math.max(14, Math.round(scaleVal(val) * pxPerUnit));
+      };
+
+      const NODE_W = 8;
+
+      const svgDefs = '<defs>' +
+        '<linearGradient id="g-base-l1" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#64748b" stop-opacity="0.18"/><stop offset="100%" stop-color="#3b6fb6" stop-opacity="0.32"/></linearGradient>' +
+        '<linearGradient id="g-base-base" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#64748b" stop-opacity="0.14"/><stop offset="100%" stop-color="#64748b" stop-opacity="0.20"/></linearGradient>' +
+        '<linearGradient id="g-base-drop" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#64748b" stop-opacity="0.16"/><stop offset="100%" stop-color="#e07a84" stop-opacity="0.30"/></linearGradient>' +
+        '<linearGradient id="g-l1" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#3b6fb6" stop-opacity="0.22"/><stop offset="100%" stop-color="#3b6fb6" stop-opacity="0.34"/></linearGradient>' +
+        '<linearGradient id="g-base-l2" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#64748b" stop-opacity="0.18"/><stop offset="100%" stop-color="#0d8a80" stop-opacity="0.32"/></linearGradient>' +
+        '<linearGradient id="g-l2" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#0d8a80" stop-opacity="0.22"/><stop offset="100%" stop-color="#0d8a80" stop-opacity="0.34"/></linearGradient>' +
+        '<linearGradient id="g-base-l3" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#64748b" stop-opacity="0.18"/><stop offset="100%" stop-color="#7568c8" stop-opacity="0.32"/></linearGradient>' +
+        '<linearGradient id="g-l3" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#7568c8" stop-opacity="0.22"/><stop offset="100%" stop-color="#7568c8" stop-opacity="0.34"/></linearGradient>' +
+        '<linearGradient id="g-mid-drop" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#94a3b8" stop-opacity="0.12"/><stop offset="100%" stop-color="#e07a84" stop-opacity="0.24"/></linearGradient>' +
+      '</defs>';
+
+      const LABEL_INK = {
+        base: '#1e293b',
+        flow1: '#1e3a8a',
+        flow2: '#064e3b',
+        flow3: '#4c1d95',
+        drop: '#881337'
+      };
+
+      const ribbon = (x1, y1, h1, x2, y2, h2, gradId, flowKey, tipTitle, val, prevVal, showInlineLabel = true) => {
         if (h1 <= 0 || h2 <= 0) return '';
         const cx = (x1 + x2) / 2;
         const path = [
@@ -3356,37 +3477,68 @@ document.addEventListener('DOMContentLoaded', () => {
           'C', cx, y2 + h2, cx, y1 + h1, x1, y1 + h1,
           'Z'
         ].join(' ');
-        return '<path d="' + path + '" fill="' + color + '" fill-opacity="' + opacity + '" />';
+        const tipSub = fmtNum(val) + ' lượt' + (prevVal > 0 ? ' · ' + pctOfPrev(val, prevVal) + ' từ bước trước' : '') + ' · ' + pctOfWeb(val) + ' tổng web';
+        let labelHtml = '';
+        if (showInlineLabel && val > 0) {
+          const midX = (x1 + x2) / 2;
+          const midY = ((y1 + h1 / 2) + (y2 + h2 / 2)) / 2 + 3.5;
+          const ink = LABEL_INK[flowKey] || '#0f172a';
+          const inlinePct = prevVal > 0 ? pctOfPrev(val, prevVal) : pctOfWeb(val);
+          labelHtml = '<text x="' + midX + '" y="' + midY + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="' + ink + '" font-family="Inter, system-ui, sans-serif" style="pointer-events:none;">' + fmtNum(val) + ' (' + inlinePct + ')</text>';
+        }
+        return '<g class="sankey-ribbon" data-flow="' + flowKey + '" data-tip-title="' + escAttr(tipTitle) + '" data-tip-sub="' + escAttr(tipSub) + '">' +
+          '<path d="' + path + '" fill="url(#' + gradId + ')" />' +
+          labelHtml +
+        '</g>';
       };
 
-      const nodeBox = (x, y, h, color, label, val, pctText, alignRight = false) => {
-        const drawH = Math.max(h, 3);
-        const w = 10;
-        const tx = alignRight ? (x - 6) : (x + w + 6);
-        const anchor = alignRight ? 'end' : 'start';
-        const ty = y + Math.max(drawH / 2, 8);
+      const nodeBox = (x, y, h, color, label, val, flowKey, prevVal, labelPos = 'top', showValOnNode = false) => {
+        const drawH = Math.max(h, 16);
+        const pctStr = prevVal > 0 ? pctOfPrev(val, prevVal) : pctOfWeb(val);
+        const tipSub = fmtNum(val) + ' lượt' + (prevVal > 0 ? ' · ' + pctOfPrev(val, prevVal) + ' từ bước trước' : '') + ' · ' + pctOfWeb(val) + ' tổng web';
+
+        let tx, ty1, ty2, anchor;
+        if (labelPos === 'top') {
+          tx = x;
+          anchor = 'start';
+          ty1 = showValOnNode ? (y - 17) : (y - 7);
+          ty2 = y - 4;
+        } else if (labelPos === 'left') {
+          tx = x - 10;
+          anchor = 'end';
+          const cy = y + drawH / 2;
+          ty1 = showValOnNode ? (cy - 2) : (cy + 4);
+          ty2 = cy + 13;
+        } else {
+          tx = x + NODE_W + 10;
+          anchor = 'start';
+          const cy = y + drawH / 2;
+          ty1 = showValOnNode ? (cy - 2) : (cy + 4);
+          ty2 = cy + 13;
+        }
+
+        const valSvg = showValOnNode
+          ? '<text x="' + tx + '" y="' + ty2 + '" text-anchor="' + anchor + '" font-size="11" font-weight="600" fill="' + color + '" font-family="ui-monospace, SFMono-Regular, monospace">' + fmtNum(val) + ' (' + pctStr + ')</text>'
+          : '';
+
         return (
-          '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + drawH + '" rx="2" fill="' + color + '" />' +
-          '<text x="' + tx + '" y="' + (ty - 3) + '" text-anchor="' + anchor + '" font-size="11" font-weight="600" fill="#0f172a" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round;">' + label + '</text>' +
-          '<text x="' + tx + '" y="' + (ty + 10) + '" text-anchor="' + anchor + '" font-size="11" font-weight="700" fill="' + color + '" font-family="monospace" style="paint-order:stroke;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round;">' + fmtNum(val) + (pctText ? ' (' + pctText + ')' : '') + '</text>'
+          '<g class="sankey-node" data-flow="' + flowKey + '" data-tip-title="' + escAttr(label) + '" data-tip-sub="' + escAttr(tipSub) + '">' +
+            '<rect x="' + x + '" y="' + y + '" width="' + NODE_W + '" height="' + drawH + '" rx="0" fill="' + color + '" />' +
+            '<text x="' + tx + '" y="' + ty1 + '" text-anchor="' + anchor + '" font-size="11.5" font-weight="600" fill="#0f172a" font-family="Inter, system-ui, sans-serif">' + label + '</text>' +
+            valSvg +
+          '</g>'
         );
       };
 
-      const pctOfWeb = (v) => fWeb > 0 ? ((v / fWeb) * 100).toFixed(1) + '%' : '0%';
-
-      const dropWeb = Math.max(0, fWeb - fDetail - s3_f1);
-      const dropDetail = Math.max(0, fDetail - s3_f2 - s3_f3);
-      const dropMid = Math.max(0, (s3_f1 - p_f1) + (s3_f2 - p_f2) + (s3_f3 - p_f3));
-
-      // Exact proportional heights
+      // Proportional heights using taller balanced scale
       const hS3_1 = hVal(s3_f1);
       const hDetail = hVal(fDetail);
       const hDropWeb = hVal(dropWeb);
-      const hWeb = Math.max(hS3_1 + hDetail + hDropWeb, 20);
+      const hWeb = Math.max(hS3_1 + hDetail + hDropWeb, 30);
 
       const hS3_2 = hVal(s3_f2);
       const hS3_3 = hVal(s3_f3);
-      const hDropDetail = Math.max(0, hDetail - hS3_2 - hS3_3);
+      const hDropDetail = Math.max(16, hDetail - hS3_2 - hS3_3);
 
       const hCart1 = hVal(totalOpenCartF1);
       const hCart2 = hVal(totalOpenCartF2);
@@ -3396,116 +3548,184 @@ document.addEventListener('DOMContentLoaded', () => {
       const hP1 = hVal(p_f1);
       const hP2 = hVal(p_f2);
       const hP3 = hVal(p_f3);
-      const hDropMid = hVal(dropMid);
 
-      // Y coordinates
-      const yWeb = 35;
-      const yS3_1 = 20;
-      const yDetail = 68;
-      const yDropWeb = 212;
+      // 6 stage-aligned columns with compact vertical spacing
+      const x1 = 98, x2 = 250, x3 = 412, x4 = 574, x5 = 736, x6 = 898;
+      const yL1 = 24;
+      const yL2 = 86;
+      const yL3 = 160;
+      const yWeb = 58;
+      const yDropDetail = 216;
+      const yDropWeb = 286;
+      const yDropCart = 286;
+      const yDropOrder = 286;
+      const yDropPay = 286;
 
-      const yCart1 = 20;
-      const yS3_2 = 68;
-      const yS3_3 = 112;
-      const yDropDetail = 165;
+      const buildDropRibbons = (segments, targetX, targetY, targetH) => {
+        if (!segments.length || targetH <= 0) return '';
+        const sumH = segments.reduce((acc, s) => acc + s.dh, 0);
+        const scale = sumH > 0 ? (targetH / sumH) : 1;
+        let curY = targetY;
+        return segments.map((seg, idx) => {
+          const destH = (idx === segments.length - 1)
+            ? Math.max(2, (targetY + targetH) - curY)
+            : Math.max(2, Math.round(seg.dh * scale));
+          const pathStr = ribbon(seg.fromX, seg.fromY, seg.dh, targetX, curY, destH, 'g-mid-drop', 'drop', seg.label, seg.diff, seg.fromVal, false);
+          curY += destH;
+          return pathStr;
+        }).join('');
+      };
 
-      const yC1 = 20;
-      const yCart2 = 68;
-      const yC3 = 112;
+      const makeSeg = (fromX, fromY, fromH, fromVal, toVal, label) => {
+        const diff = Math.max(0, fromVal - toVal);
+        if (diff <= 0) return null;
+        const dh = Math.max(4, fromH > 0 ? Math.min(fromH, Math.round(scaleVal(diff) * pxPerUnit * 0.45)) : 4);
+        return { fromX, fromY, dh, diff, fromVal, label };
+      };
 
-      const yP1 = 20;
-      const yC2 = 68;
-      const yP3 = 112;
+      const segNoOpenCart = [
+        makeSeg(x2 + NODE_W, yL1 + hCart1, hS3_1 - hCart1, s3_f1, totalOpenCartF1, 'Thêm giỏ (Trang chủ) → Không mở giỏ'),
+        makeSeg(x3 + NODE_W, yL2 + hCart2, hS3_2 - hCart2, s3_f2, totalOpenCartF2, 'Thêm giỏ (Chi tiết) → Không mở giỏ')
+      ].filter(Boolean);
 
-      const yP2 = 68;
-      const yDropMid = 228;
+      const segNoCreateOrder = [
+        makeSeg(x4 + NODE_W, yL1 + hC1, hCart1 - hC1, totalOpenCartF1, c_f1, 'Mở giỏ (L1) → Chưa tạo đơn'),
+        makeSeg(x4 + NODE_W, yL2 + hC2, hCart2 - hC2, totalOpenCartF2, c_f2, 'Mở giỏ (L2) → Chưa tạo đơn'),
+        makeSeg(x3 + NODE_W, yL3 + hC3, hS3_3 - hC3, s3_f3, c_f3, 'Mua ngay → Chưa tạo đơn')
+      ].filter(Boolean);
+
+      const segNoPay = [
+        makeSeg(x5 + NODE_W, yL1 + hP1, hC1 - hP1, c_f1, p_f1, 'Tạo đơn (L1) → Chưa thanh toán'),
+        makeSeg(x5 + NODE_W, yL2 + hP2, hC2 - hP2, c_f2, p_f2, 'Tạo đơn (L2) → Chưa thanh toán'),
+        makeSeg(x5 + NODE_W, yL3 + hP3, hC3 - hP3, c_f3, p_f3, 'Tạo đơn (L3) → Chưa thanh toán')
+      ].filter(Boolean);
+
+      const hDropCart = dropNoOpenCart > 0 ? Math.max(hVal(dropNoOpenCart), segNoOpenCart.reduce((a, s) => a + s.dh, 0)) : 0;
+      const hDropOrder = dropNoCreateOrder > 0 ? Math.max(hVal(dropNoCreateOrder), segNoCreateOrder.reduce((a, s) => a + s.dh, 0)) : 0;
+      const hDropPay = dropNoPay > 0 ? Math.max(hVal(dropNoPay), segNoPay.reduce((a, s) => a + s.dh, 0)) : 0;
+
+      const midDropSvg =
+        buildDropRibbons(segNoOpenCart, x4, yDropCart, hDropCart) +
+        buildDropRibbons(segNoCreateOrder, x5, yDropOrder, hDropOrder) +
+        buildDropRibbons(segNoPay, x6, yDropPay, hDropPay);
 
       const svgContent = [
-        // Col 1 -> Col 2 (exact split of hWeb)
-        ribbon(30, yWeb, hS3_1, 200, yS3_1, hS3_1, '#94a3b8', 0.35),
-        ribbon(30, yWeb + hS3_1, hDetail, 200, yDetail, hDetail, '#64748b', 0.25),
-        ribbon(30, yWeb + hS3_1 + hDetail, hDropWeb, 200, yDropWeb, hDropWeb, '#fda4af', 0.45),
+        svgDefs,
+        // Col 1 -> Col 2
+        ribbon(x1 + NODE_W, yWeb, hS3_1, x2, yL1, hS3_1, 'g-base-l1', 'flow1', 'Mở web → Thêm giỏ (Trang chủ)', s3_f1, fWeb),
+        ribbon(x1 + NODE_W, yWeb + hS3_1, hDetail, x2, yL2, hDetail, 'g-base-base', 'base', 'Mở web → Xem chi tiết', fDetail, fWeb),
+        ribbon(x1 + NODE_W, yWeb + hS3_1 + hDetail, hDropWeb, x2, yDropWeb, hDropWeb, 'g-base-drop', 'drop', 'Mở web → Thoát trang chủ', dropWeb, fWeb),
 
-        // Flow 1: Them gio (home) -> Mo gio -> Tao don -> Thanh toan
-        ribbon(210, yS3_1, hCart1, 390, yCart1, hCart1, '#94a3b8', 0.35),
-        ribbon(400, yCart1, hC1, 580, yC1, hC1, '#10b981', 0.3),
-        ribbon(590, yC1, hP1, 770, yP1, hP1, '#059669', 0.45),
+        // Flow 1
+        ribbon(x2 + NODE_W, yL1, hCart1, x4, yL1, hCart1, 'g-l1', 'flow1', 'Thêm giỏ (Trang chủ) → Mở giỏ', totalOpenCartF1, s3_f1),
+        ribbon(x4 + NODE_W, yL1, hC1, x5, yL1, hC1, 'g-l1', 'flow1', 'Mở giỏ → Tạo đơn', c_f1, totalOpenCartF1),
+        ribbon(x5 + NODE_W, yL1, hP1, x6, yL1, hP1, 'g-l1', 'flow1', 'Tạo đơn → Thanh toán', p_f1, c_f1),
 
-        // Flow 2: Xem chi tiet -> Them gio (detail) -> Mo gio -> Tao don -> Thanh toan
-        ribbon(210, yDetail, hS3_2, 390, yS3_2, hS3_2, '#94a3b8', 0.35),
-        ribbon(400, yS3_2, hCart2, 580, yCart2, hCart2, '#10b981', 0.25),
-        ribbon(590, yCart2, hC2, 770, yC2, hC2, '#10b981', 0.35),
-        ribbon(780, yC2, hP2, 950, yP2, hP2, '#059669', 0.45),
+        // Flow 2
+        ribbon(x2 + NODE_W, yL2, hS3_2, x3, yL2, hS3_2, 'g-base-l2', 'flow2', 'Xem chi tiết → Thêm giỏ (Chi tiết)', s3_f2, fDetail),
+        ribbon(x3 + NODE_W, yL2, hCart2, x4, yL2, hCart2, 'g-l2', 'flow2', 'Thêm giỏ (Chi tiết) → Mở giỏ', totalOpenCartF2, s3_f2),
+        ribbon(x4 + NODE_W, yL2, hC2, x5, yL2, hC2, 'g-l2', 'flow2', 'Mở giỏ → Tạo đơn', c_f2, totalOpenCartF2),
+        ribbon(x5 + NODE_W, yL2, hP2, x6, yL2, hP2, 'g-l2', 'flow2', 'Tạo đơn → Thanh toán', p_f2, c_f2),
 
-        // Flow 3: Xem chi tiet -> Mua ngay -> Tao don -> Thanh toan
-        ribbon(210, yDetail + hS3_2, hS3_3, 390, yS3_3, hS3_3, '#94a3b8', 0.35),
-        ribbon(400, yS3_3, hC3, 580, yC3, hC3, '#10b981', 0.3),
-        ribbon(590, yC3, hP3, 770, yP3, hP3, '#059669', 0.45),
+        // Flow 3
+        ribbon(x2 + NODE_W, yL2 + hS3_2, hS3_3, x3, yL3, hS3_3, 'g-base-l3', 'flow3', 'Xem chi tiết → Mua ngay', s3_f3, fDetail),
+        ribbon(x3 + NODE_W, yL3, hC3, x5, yL3, hC3, 'g-l3', 'flow3', 'Mua ngay → Tạo đơn', c_f3, s3_f3),
+        ribbon(x5 + NODE_W, yL3, hP3, x6, yL3, hP3, 'g-l3', 'flow3', 'Tạo đơn → Thanh toán', p_f3, c_f3),
 
-        // Drop from Xem chi tiet
-        ribbon(210, yDetail + hS3_2 + hS3_3, hDropDetail, 390, yDropDetail, hDropDetail, '#fda4af', 0.45),
+        // Drop from Xem chi tiết -> Thoát chi tiết (Col 3)
+        ribbon(x2 + NODE_W, yL2 + hS3_2 + hS3_3, hDropDetail, x3, yDropDetail, hDropDetail, 'g-base-drop', 'drop', 'Xem chi tiết → Thoát chi tiết', dropDetail, fDetail),
 
-        // Mid-funnel drops converging to Rớt giỏ / Tạo đơn
-        (s3_f1 > totalOpenCartF1 ? ribbon(210, yS3_1 + hCart1, Math.max(2, hS3_1 - hCart1), 580, yDropMid, Math.max(2, hS3_1 - hCart1), '#fda4af', 0.35) : ''),
-        (totalOpenCartF1 > c_f1 ? ribbon(400, yCart1 + hC1, Math.max(2, hCart1 - hC1), 580, yDropMid, Math.max(2, hCart1 - hC1), '#fda4af', 0.35) : ''),
-        (s3_f2 > totalOpenCartF2 ? ribbon(400, yS3_2 + hCart2, Math.max(2, hS3_2 - hCart2), 580, yDropMid, Math.max(2, hS3_2 - hCart2), '#fda4af', 0.35) : ''),
-        (totalOpenCartF2 > c_f2 ? ribbon(590, yCart2 + hC2, Math.max(2, hCart2 - hC2), 580, yDropMid, Math.max(2, hCart2 - hC2), '#fda4af', 0.35) : ''),
-        (s3_f3 > c_f3 ? ribbon(400, yS3_3 + hC3, Math.max(2, hS3_3 - hC3), 580, yDropMid, Math.max(2, hS3_3 - hC3), '#fda4af', 0.35) : ''),
+        // Independent per-stage drops
+        midDropSvg,
 
         // Nodes
-        nodeBox(20, yWeb, hWeb, '#0f172a', 'Mở web', fWeb, '100%'),
-        nodeBox(200, yS3_1, hS3_1, '#475569', 'Thêm giỏ (Trang chủ)', s3_f1, pctOfWeb(s3_f1)),
-        nodeBox(200, yDetail, hDetail, '#334155', 'Xem chi tiết', fDetail, pctOfWeb(fDetail)),
-        (dropWeb > 0 ? nodeBox(200, yDropWeb, hDropWeb, '#e11d48', 'Thoát trang chủ', dropWeb, pctOfWeb(dropWeb)) : ''),
+        nodeBox(x1, yWeb, hWeb, COLORS.baseDark, 'Mở web', fWeb, 'base', 0, 'left', true),
 
-        nodeBox(390, yCart1, hCart1, '#475569', 'Mở giỏ', totalOpenCartF1, ''),
-        nodeBox(390, yS3_2, hS3_2, '#475569', 'Thêm giỏ (Chi tiết)', s3_f2, ''),
-        nodeBox(390, yS3_3, hS3_3, '#475569', 'Mua ngay', s3_f3, ''),
-        (dropDetail > 0 ? nodeBox(390, yDropDetail, hDropDetail, '#e11d48', 'Thoát chi tiết', dropDetail, pctOfWeb(dropDetail)) : ''),
+        nodeBox(x2, yL1, hS3_1, COLORS.flow1, 'Thêm giỏ (Trang chủ)', s3_f1, 'flow1', fWeb, 'top', false),
+        nodeBox(x2, yL2, hDetail, COLORS.baseMid, 'Xem chi tiết', fDetail, 'base', fWeb, 'top', false),
+        (dropWeb > 0 ? nodeBox(x2, yDropWeb, hDropWeb, COLORS.dropNode, 'Thoát trang chủ', dropWeb, 'drop', fWeb, 'right', false) : ''),
 
-        nodeBox(580, yC1, hC1, '#059669', 'Tạo đơn (L1)', c_f1, ''),
-        nodeBox(580, yCart2, hCart2, '#475569', 'Mở giỏ (L2)', totalOpenCartF2, ''),
-        nodeBox(580, yC3, hC3, '#059669', 'Tạo đơn (L3)', c_f3, ''),
-        (dropMid > 0 ? nodeBox(580, yDropMid, hDropMid, '#e11d48', 'Rớt giỏ / Tạo đơn', dropMid, pctOfWeb(dropMid)) : ''),
+        nodeBox(x3, yL2, hS3_2, COLORS.flow2, 'Thêm giỏ (Chi tiết)', s3_f2, 'flow2', fDetail, 'top', false),
+        nodeBox(x3, yL3, hS3_3, COLORS.flow3, 'Mua ngay', s3_f3, 'flow3', fDetail, 'top', false),
+        (dropDetail > 0 ? nodeBox(x3, yDropDetail, hDropDetail, COLORS.dropNode, 'Thoát chi tiết', dropDetail, 'drop', fDetail, 'right', false) : ''),
 
-        nodeBox(770, yP1, hP1, '#059669', 'Thanh toán (L1)', p_f1, pctOfWeb(p_f1)),
-        nodeBox(770, yC2, hC2, '#059669', 'Tạo đơn (L2)', c_f2, ''),
-        nodeBox(770, yP3, hP3, '#059669', 'Thanh toán (L3)', p_f3, pctOfWeb(p_f3)),
+        nodeBox(x4, yL1, hCart1, COLORS.flow1, 'Mở giỏ', totalOpenCartF1, 'flow1', s3_f1, 'top', false),
+        nodeBox(x4, yL2, hCart2, COLORS.flow2, 'Mở giỏ', totalOpenCartF2, 'flow2', s3_f2, 'top', false),
+        (dropNoOpenCart > 0 ? nodeBox(x4, yDropCart, hDropCart, COLORS.dropNode, 'Không mở giỏ', dropNoOpenCart, 'drop', s3_f1 + s3_f2, 'right', true) : ''),
 
-        nodeBox(950, yP2, hP2, '#059669', 'Thanh toán (L2)', p_f2, pctOfWeb(p_f2), false)
+        nodeBox(x5, yL1, hC1, COLORS.flow1, 'Tạo đơn', c_f1, 'flow1', totalOpenCartF1, 'top', false),
+        nodeBox(x5, yL2, hC2, COLORS.flow2, 'Tạo đơn', c_f2, 'flow2', totalOpenCartF2, 'top', false),
+        nodeBox(x5, yL3, hC3, COLORS.flow3, 'Tạo đơn', c_f3, 'flow3', s3_f3, 'top', false),
+        (dropNoCreateOrder > 0 ? nodeBox(x5, yDropOrder, hDropOrder, COLORS.dropNode, 'Chưa tạo đơn', dropNoCreateOrder, 'drop', totalOpenCartF1 + totalOpenCartF2 + s3_f3, 'right', true) : ''),
+
+        nodeBox(x6, yL1, hP1, COLORS.flow1, 'Thanh toán', p_f1, 'flow1', c_f1, 'right', false),
+        nodeBox(x6, yL2, hP2, COLORS.flow2, 'Thanh toán', p_f2, 'flow2', c_f2, 'right', false),
+        nodeBox(x6, yL3, hP3, COLORS.flow3, 'Thanh toán', p_f3, 'flow3', c_f3, 'right', false),
+        (dropNoPay > 0 ? nodeBox(x6, yDropPay, hDropPay, COLORS.dropNode, 'Chưa thanh toán', dropNoPay, 'drop', c_f1 + c_f2 + c_f3, 'right', true) : '')
       ].join('');
 
-      flowMatrixEl.innerHTML = '<div style="width:100%;overflow-x:auto;">' +
-        '<svg viewBox="0 0 1080 285" style="width:100%;height:auto;display:block;">' + svgContent + '</svg>' +
-        '<div style="margin-top:8px;padding:7px 12px;background:#f8fafc;border-radius:6px;font-size:0.73rem;color:#334155;">' + summaryDiag + '</div>' +
-        (() => {
-          const avgH = aggScreenDwell.home_n > 0 ? Math.round(aggScreenDwell.home_sec / aggScreenDwell.home_n) + 's' : '—';
-          const avgD = aggScreenDwell.detail_n > 0 ? Math.round(aggScreenDwell.detail_sec / aggScreenDwell.detail_n) + 's' : '—';
-          const avgC = aggScreenDwell.checkout_n > 0 ? Math.round(aggScreenDwell.checkout_sec / aggScreenDwell.checkout_n) + 's' : '—';
-          const btnLabels = {
-            them_gio_trang_chu: 'Thêm giỏ (Trang chủ)',
-            them_gio_chi_tiet: 'Thêm giỏ (Chi tiết)',
-            mua_ngay_chi_tiet: 'Mua ngay',
-            mo_gio_hang: 'Mở giỏ hàng',
-            xac_nhan_tao_don: 'Xác nhận tạo đơn',
-            sao_chep_link: 'Sao chép link',
-            nhan_zalo: 'Nhắn Zalo',
-            ap_ma_giam_gia: 'Áp mã giảm giá',
-            chon_danh_muc: 'Chọn danh mục',
-            hoi_dap: 'Hỏi đáp',
-            thiet_ke_rieng: 'Thiết kế riêng'
-          };
-          const topBtns = Object.entries(aggButtonClicks)
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 6)
-            .map(([k, v]) => (btnLabels[k] || k) + ': <b>' + v + '</b>')
-            .join(' • ');
-          return '<div style="margin-top:6px;padding:6px 12px;background:#ffffff;border:1px solid #f1f5f9;border-radius:6px;font-size:0.71rem;color:#475569;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;">' +
-            '<span><b>Thời gian TB từng màn:</b> Trang chủ <b style="color:#0f172a;font-family:monospace;">' + avgH + '</b> • Chi tiết <b style="color:#0f172a;font-family:monospace;">' + avgD + '</b> • Giỏ hàng/QR <b style="color:#0f172a;font-family:monospace;">' + avgC + '</b></span>' +
-            '<span><b>Lượt bấm nút:</b> ' + (topBtns || '<span style="color:#94a3b8;">Đang thu thập...</span>') + '</span>' +
-          '</div>';
-        })() +
+      flowMatrixEl.innerHTML = '<div style="width:100%;">' +
+        '<div class="sankey-svg-wrap" id="sankeySvgWrap">' +
+          '<svg viewBox="0 0 1060 368" style="width:100%;max-width:1080px;max-height:365px;min-width:740px;height:auto;display:block;margin:0 auto;">' + svgContent + '</svg>' +
+          '<div id="sankeyTooltip" class="sankey-tooltip"></div>' +
+        '</div>' +
+        '<div class="sankey-footer-panel">' + summaryDiag + secondaryMetaHtml + '</div>' +
       '</div>';
+
+      // Interactive hover highlight & tooltip
+      const svgWrap = document.getElementById('sankeySvgWrap');
+      const tipEl = document.getElementById('sankeyTooltip');
+      const applyFlowFilter = (flowKey) => {
+        if (!svgWrap) return;
+        if (!flowKey) {
+          svgWrap.classList.remove('is-filtering');
+          svgWrap.querySelectorAll('.is-active').forEach(el => el.classList.remove('is-active'));
+          return;
+        }
+        svgWrap.classList.add('is-filtering');
+        svgWrap.querySelectorAll('[data-flow]').forEach(el => {
+          const k = el.getAttribute('data-flow');
+          if (k === flowKey || (flowKey !== 'drop' && flowKey !== 'base' && k === 'base')) {
+            el.classList.add('is-active');
+          } else {
+            el.classList.remove('is-active');
+          }
+        });
+      };
+
+      if (svgWrap && tipEl) {
+        svgWrap.querySelectorAll('[data-flow]').forEach(el => {
+          el.addEventListener('mouseenter', () => {
+            const fk = el.getAttribute('data-flow');
+            applyFlowFilter(fk);
+            const tTitle = el.getAttribute('data-tip-title') || '';
+            const tSub = el.getAttribute('data-tip-sub') || '';
+            if (tTitle) {
+              tipEl.innerHTML = '<div style="font-weight:600;margin-bottom:2px;">' + tTitle + '</div><div style="color:#cbd5e1;font-size:0.7rem;">' + tSub + '</div>';
+              tipEl.classList.add('visible');
+            }
+          });
+          el.addEventListener('mousemove', (e) => {
+            const pad = 14;
+            const left = Math.min(window.innerWidth - 270, e.clientX + pad);
+            const top = Math.max(10, e.clientY - 48);
+            tipEl.style.left = left + 'px';
+            tipEl.style.top = top + 'px';
+          });
+          el.addEventListener('mouseleave', () => {
+            applyFlowFilter(null);
+            tipEl.classList.remove('visible');
+          });
+        });
+      }
+
+      const legendBar = document.getElementById('sankeyLegendBar');
+      if (legendBar) {
+        legendBar.querySelectorAll('[data-flow-filter]').forEach(item => {
+          item.onmouseenter = () => applyFlowFilter(item.getAttribute('data-flow-filter'));
+          item.onmouseleave = () => applyFlowFilter(null);
+        });
+      }
     }
 
       if (statsActiveChartView === 'cashflow') {
@@ -9593,6 +9813,25 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (btn) { btn.disabled = true; btn.textContent = 'Đang lưu...'; }
     try {
+      if (list.length === 1 && list[0] && list[0].__clearTag) {
+        const targetTag = String(list[0].__clearTag);
+        const snap = await db.collection('products').where('tag', '==', targetTag).get();
+        let cleared = 0;
+        for (const docSnap of snap.docs) {
+          await docSnap.ref.update({
+            tag: null,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          const localItem = currentProducts.find(p => p.id === docSnap.id);
+          if (localItem) localItem.tag = null;
+          cleared++;
+        }
+        document.getElementById('bulkImportModal').style.display = 'none';
+        input.value = '';
+        showToast('Đã xóa nhãn trên ' + cleared + ' sản phẩm!');
+        loadProducts();
+        return;
+      }
       let savedCount = 0;
       for (const raw of list) {
         const existing = raw.slug ? currentProducts.find(p => p.slug === raw.slug) : null;
@@ -9604,7 +9843,7 @@ document.addEventListener('DOMContentLoaded', () => {
           categoryId: raw.categoryId || 'ke-toan',
           price: Number(raw.price) || 9000,
           originalPrice: raw.originalPrice ? Number(raw.originalPrice) : null,
-          tag: raw.tag || 'Sản phẩm phụ',
+          tag: raw.tag ? raw.tag : null,
           is_pinned: Boolean(raw.is_pinned),
           suitableFor: raw.suitableFor || null,
           description: raw.description || '',

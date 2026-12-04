@@ -729,7 +729,7 @@ def send_retention_voucher_email(customer_email, customer_name, order_id, order_
             direct_buy_url = f"https://filedilam.web.app/?add={p_id}&{user_params}"
 
             cards_html.append(f"""
-            <!-- Thẻ sản phẩm chuẩn Fintech: Đầy đủ 3 tầng giá từ gốc đến đặc quyền -->
+            <!-- Thẻ sản phẩm tối giản chuẩn Fintech: 1 dòng giá gọn + 1 nút CTA -->
             <div style="background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; text-align: left;">
               <div style="font-size: 14.5px; font-weight: 700; color: #0f172a; line-height: 1.35; margin-bottom: 2px;">
                 {escape(p_name)}
@@ -738,24 +738,15 @@ def send_retention_voucher_email(customer_email, customer_name, order_id, order_
                 &bull; {escape(p_type)}
               </div>
 
-              <!-- Dòng 1: Hành trình giá từ niêm yết về web: 89.000 đ -> 39.000 đ -->
-              <div style="font-size: 12.5px; color: #64748b; margin-bottom: 4px; line-height: 1.4;">
-                <span style="color: #94a3b8; text-decoration: line-through;">{orig_fmt}</span>
-                <span style="color: #cbd5e1; margin: 0 4px;">&rarr;</span>
-                <span style="color: #475569; font-weight: 600;">{price_fmt}</span>
-                <span style="font-size: 11px; color: #94a3b8; margin-left: 2px;">(trên web)</span>
-              </div>
-
-              <!-- Dòng 2: Đặc quyền thành viên 40%: 23.400 đ kèm tổng tiết kiệm so với giá gốc -->
               <div style="margin-bottom: 12px; line-height: 1.4;">
-                <span style="font-size: 18px; font-weight: 800; color: #059669; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">{member_fmt}</span>
-                <span style="font-size: 11px; font-weight: 700; color: #059669; background-color: #ecfdf5; border: 1px solid #a7f3d0; padding: 2px 6px; border-radius: 4px; margin-left: 6px;">MEMBER -40%</span>
-                <span style="font-size: 11.5px; color: #d97706; font-weight: 600; margin-left: 6px;">(Tiết kiệm {saved_fmt})</span>
+                <span style="font-size: 17px; font-weight: 700; color: #059669; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">{member_fmt}</span>
+                <span style="font-size: 13px; color: #94a3b8; text-decoration: line-through; margin-left: 6px;">{price_fmt}</span>
+                <span style="font-size: 12px; color: #059669; font-weight: 600; margin-left: 6px;">&bull; Ưu đãi 40%</span>
               </div>
 
               <div>
                 <a href="{direct_buy_url}" target="_blank" rel="noopener noreferrer" style="display: block; text-align: center; background-color: #059669; color: #ffffff; text-decoration: none; font-size: 13.5px; font-weight: 700; padding: 10px 14px; border-radius: 6px; letter-spacing: 0.1px;">
-                  Nhận đặc quyền {member_fmt} &rarr;
+                  Nhận ưu đãi ngay &rarr;
                 </a>
               </div>
             </div>
@@ -828,7 +819,7 @@ def send_retention_voucher_email(customer_email, customer_name, order_id, order_
       <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid #f1f5f9; font-size: 13.5px; color: #64748b; line-height: 1.65;">
         Chúc công việc của bạn luôn trôi chảy và đạt hiệu suất cao nhất mỗi ngày!<br><br>
         Thân mến,<br>
-        <strong style="color: #0f172a;">Kiên Cẩm &amp; Đội ngũ File Đi Làm</strong><br>
+        <strong style="color: #0f172a;">Kiến Cẩm &amp; Đội ngũ File Đi Làm</strong><br>
         <span style="font-size: 12.5px; color: #94a3b8;">Hotline / Zalo hỗ trợ: 0938 134 576</span>
       </div>
     </div>
@@ -856,7 +847,7 @@ Bạn có thể tham khảo thêm tại:
 
 Chúc công việc của bạn luôn trôi chảy và hiệu quả!
 Thân mến,
-Kiên Cẩm - File Đi Làm
+Kiến Cẩm - File Đi Làm
 Hotline/Zalo: 0938 134 576
 """
 
@@ -880,19 +871,218 @@ Hotline/Zalo: 0938 134 576
         print(f"[Email] Lỗi gửi thư cảm ơn tới {customer_email}: {e}")
         return False
 
+def format_vnd_email(val):
+    try:
+        num = int(round(float(val or 0)))
+        return f"{num:,}".replace(",", ".") + " đ"
+    except Exception:
+        return "0 đ"
+
+def send_order_invoice_email(customer_email, customer_name, order_id, order_data):
+    """
+    Gửi đúng 1 email Hóa đơn thanh toán tổng đơn hàng cho khách hàng:
+    - Hiển thị danh sách sản phẩm, giá từng món, giảm giá (nếu có) và Tổng thanh toán.
+    - Giải thích rõ các email hướng dẫn + link nhận từng file sẽ được gửi tách riêng ngay sau đó.
+    """
+    if not customer_email or "@" not in customer_email:
+        return False
+
+    try:
+        order_data = order_data or {}
+        now_vn = datetime.now(timezone(timedelta(hours=7))).strftime("%d/%m/%Y %H:%M")
+
+        raw_items = order_data.get("items")
+        line_items = []
+        if isinstance(raw_items, list) and len(raw_items) > 0:
+            for it in raw_items:
+                if not isinstance(it, dict):
+                    continue
+                it_name = str(it.get("product_name") or it.get("name") or it.get("title") or "Sản phẩm File Đi Làm")
+                qty = int(it.get("quantity") or it.get("qty") or 1)
+                unit_price = float(it.get("price") or it.get("unit_price") or 0)
+                line_total = float(it.get("total_price") or (unit_price * qty))
+                line_items.append({
+                    "name": it_name,
+                    "qty": qty,
+                    "total": line_total
+                })
+
+        if not line_items:
+            fallback_price = float(order_data.get("original_amount") or order_data.get("amount") or order_data.get("total_amount") or 0)
+            line_items.append({
+                "name": str(order_data.get("product_name") or "Gói sản phẩm File Đi Làm"),
+                "qty": 1,
+                "total": fallback_price
+            })
+
+        subtotal = sum(x["total"] for x in line_items)
+        final_amount = float(order_data.get("amount") or order_data.get("total_amount") or subtotal)
+        discount_amount = float(order_data.get("discount_amount") or max(0.0, subtotal - final_amount))
+        coupon_code = str(order_data.get("coupon_code") or "").strip()
+
+        rows_html = ""
+        rows_plain = ""
+        for idx, x in enumerate(line_items, 1):
+            rows_html += f"""
+            <tr>
+              <td style="padding: 10px 8px; border-bottom: 1px solid #f1f5f9; color: #0f172a; font-size: 13.5px; line-height: 1.45;">
+                {idx}. {escape(x['name'])}
+              </td>
+              <td style="padding: 10px 8px; border-bottom: 1px solid #f1f5f9; color: #475569; font-size: 13.5px; text-align: center; white-space: nowrap;">
+                {x['qty']}
+              </td>
+              <td style="padding: 10px 8px; border-bottom: 1px solid #f1f5f9; color: #0f172a; font-weight: 600; font-size: 13.5px; text-align: right; white-space: nowrap;">
+                {format_vnd_email(x['total'])}
+              </td>
+            </tr>"""
+            rows_plain += f"  {idx}. {x['name']} (SL: {x['qty']}) - {format_vnd_email(x['total'])}\n"
+
+        discount_row_html = ""
+        if discount_amount > 0:
+            code_label = f" ({escape(coupon_code)})" if coupon_code else ""
+            discount_row_html = f"""
+            <tr>
+              <td colspan="2" style="padding: 8px 8px; color: #64748b; font-size: 13px; text-align: right;">Giảm giá{code_label}:</td>
+              <td style="padding: 8px 8px; color: #059669; font-weight: 600; font-size: 13px; text-align: right; white-space: nowrap;">-{format_vnd_email(discount_amount)}</td>
+            </tr>"""
+
+        cust_display = escape(str(customer_name or "Quý khách"))
+        order_id_esc = escape(str(order_id or ""))
+
+        html_content = f"""<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin: 0; padding: 16px 8px; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #0f172a; line-height: 1.6; -webkit-font-smoothing: antialiased;">
+  <div style="max-width: 580px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+
+    <!-- Header chuẩn Fintech đồng bộ kèm Logo chính thức -->
+    <div style="padding: 24px 32px 20px 32px; border-bottom: 1px solid #f1f5f9;">
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="width: 44px; vertical-align: middle;">
+            <img src="https://filedilam.web.app/assets/logo.jpg" alt="Logo File Đi Làm" style="width: 42px; height: 42px; border-radius: 8px; display: block; border: 1px solid #e2e8f0;" />
+          </td>
+          <td style="padding-left: 12px; vertical-align: middle;">
+            <div style="font-size: 17px; font-weight: 700; color: #0f172a; letter-spacing: -0.3px; line-height: 1.2;">File Đi Làm</div>
+            <div style="font-size: 13px; color: #64748b; margin-top: 2px;">Hóa đơn thanh toán đơn hàng</div>
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- Body phẳng, tối giản, không bọc card thừa -->
+    <div style="padding: 24px 32px 28px 32px;">
+      <p style="margin: 0 0 18px; font-size: 14.5px; color: #334155; line-height: 1.6;">
+        Xin chào <strong>{cust_display}</strong>,<br>
+        Cảm ơn bạn đã tin tưởng sử dụng giải pháp từ File Đi Làm. Hệ thống xác nhận đơn hàng của bạn đã thanh toán thành công:
+      </p>
+
+      <!-- Bảng thông tin đơn hàng phẳng -->
+      <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 13.5px;">
+        <tbody>
+          <tr>
+            <td style="padding: 8px 0; color: #64748b; width: 130px; border-bottom: 1px solid #f1f5f9;">Mã đơn hàng:</td>
+            <td style="padding: 8px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 600; color: #0f172a; border-bottom: 1px solid #f1f5f9;">#{order_id_esc}</td>
+          </tr>
+          <tr>
+            <td style="padding: 8px 0; color: #64748b; border-bottom: 1px solid #f1f5f9;">Thời gian:</td>
+            <td style="padding: 8px 0; color: #0f172a; border-bottom: 1px solid #f1f5f9;">{now_vn}</td>
+          </tr>
+          <tr>
+            <td style="padding: 8px 0; color: #64748b; border-bottom: 1px solid #f1f5f9;">Email nhận file:</td>
+            <td style="padding: 8px 0; color: #0f172a; border-bottom: 1px solid #f1f5f9;">{escape(str(customer_email))}</td>
+          </tr>
+          <tr>
+            <td style="padding: 8px 0; color: #64748b; border-bottom: 1px solid #f1f5f9;">Trạng thái:</td>
+            <td style="padding: 8px 0; font-weight: 600; color: #059669; border-bottom: 1px solid #f1f5f9;">&#9679; Đã thanh toán</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- Bảng chi tiết sản phẩm phẳng -->
+      <table style="width: 100%; border-collapse: collapse; margin-bottom: 22px;">
+        <thead>
+          <tr>
+            <th style="padding: 8px 0; border-bottom: 1.5px solid #e2e8f0; text-align: left; font-size: 11.5px; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px;">Sản phẩm</th>
+            <th style="padding: 8px 8px; border-bottom: 1.5px solid #e2e8f0; text-align: center; font-size: 11.5px; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px;">SL</th>
+            <th style="padding: 8px 0; border-bottom: 1.5px solid #e2e8f0; text-align: right; font-size: 11.5px; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px;">Thành tiền</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows_html}
+          <tr>
+            <td colspan="2" style="padding: 12px 8px 4px 0; color: #64748b; font-size: 13px; text-align: right;">Tạm tính:</td>
+            <td style="padding: 12px 0 4px 0; color: #334155; font-size: 13px; text-align: right; white-space: nowrap;">{format_vnd_email(subtotal)}</td>
+          </tr>
+          {discount_row_html}
+          <tr>
+            <td colspan="2" style="padding: 10px 8px 0 0; border-top: 1.5px solid #e2e8f0; color: #0f172a; font-weight: 700; font-size: 14.5px; text-align: right;">Tổng thanh toán:</td>
+            <td style="padding: 10px 0 0 0; border-top: 1.5px solid #e2e8f0; color: #059669; font-weight: 700; font-size: 16px; text-align: right; white-space: nowrap;">{format_vnd_email(final_amount)}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- Ghi chú cách nhận file phẳng, không đóng khung bọc ngoài -->
+      <div style="margin-top: 20px; padding-top: 18px; border-top: 1px solid #e2e8f0; font-size: 13.5px; color: #334155; line-height: 1.6;">
+        <strong style="color: #0f172a;">Cách nhận file:</strong> Mỗi sản phẩm trong đơn hàng này sẽ được hệ thống gửi thành <strong>từng email riêng biệt</strong> (kèm nút tạo bản sao và hướng dẫn sử dụng chi tiết) ngay sau email hóa đơn này để bạn dễ tìm kiếm và lưu trữ.
+      </div>
+
+      <div style="margin-top: 18px; padding-top: 16px; border-top: 1px solid #f1f5f9; font-size: 13px; color: #64748b; line-height: 1.5;">
+        Nếu cần hỗ trợ kỹ thuật hoặc xuất chứng từ, bạn vui lòng liên hệ Zalo/Hotline: <strong style="color: #0f172a;">0938 134 576</strong> (làm việc cả Thứ 7 và Chủ Nhật).
+      </div>
+    </div>
+
+    <!-- Footer phẳng, tối giản -->
+    <div style="padding: 14px 18px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; font-size: 12px; color: #94a3b8; text-align: center; line-height: 1.5;">
+      File Đi Làm &middot; Hệ thống quản lý và tự động hoá quy trình trên Google Sheets<br>
+      Website: <a href="https://filedilam.web.app" target="_blank" style="color: #64748b; text-decoration: underline;">filedilam.web.app</a>
+    </div>
+  </div>
+</body>
+</html>"""
+
+        plain_text = (
+            f"Xin chào {customer_name or 'Quý khách'},\n\n"
+            f"Hệ thống File Đi Làm xác nhận đơn hàng #{order_id} đã thanh toán thành công.\n"
+            f"Chi tiết sản phẩm:\n{rows_plain}"
+            f"Tổng thanh toán: {format_vnd_email(final_amount)}\n\n"
+            f"Mỗi sản phẩm đã được tách gửi thành từng email bàn giao riêng biệt kèm hướng dẫn và link tạo bản sao ngay sau email này.\n"
+            f"Hỗ trợ Zalo/Hotline: 0938 134 576."
+        )
+
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = f"[File Đi Làm] Hóa đơn thanh toán đơn hàng #{order_id} ({format_vnd_email(final_amount)})"
+        msg["From"] = f"File Đi Làm <{SMTP_USER}>"
+        msg["To"] = customer_email
+        msg["Reply-To"] = "huynhkiencam151102@gmail.com"
+        msg["Date"] = email.utils.formatdate(localtime=True)
+        msg["Message-ID"] = email.utils.make_msgid(domain="gmail.com")
+        msg.attach(MIMEText(plain_text, "plain", "utf-8"))
+        msg.attach(MIMEText(html_content, "html", "utf-8"))
+
+        server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15)
+        server.login(SMTP_USER, SMTP_PASS)
+        server.sendmail(SMTP_USER, customer_email, msg.as_string())
+        server.quit()
+        print(f"[Email] Đã gửi hóa đơn tổng đơn #{order_id} tới {customer_email}")
+        return True
+    except Exception as e:
+        print(f"[Email] Lỗi gửi hóa đơn tổng đơn #{order_id}: {e}")
+        return False
+
+
 def send_order_success_email(customer_email, customer_name, order_id, order_data):
     """
     Xử lý gửi email bàn giao đơn hàng thành công:
-    - Nếu là đơn hàng COMBO (có danh sách combo_items gồm N file con):
-      BẮT BUỘC tách riêng chính xác N email độc lập cho từng file con.
-      TUYỆT ĐỐI KHÔNG gom chung dù các file cùng là Apps Script hay cùng là Google Sheets.
-    - Nếu là đơn hàng đơn lẻ: Gửi đúng 1 email cho sản phẩm đó.
+    1. Gửi 1 email Hóa đơn thanh toán tổng đơn hàng (giá từng món, tổng tiền).
+    2. Tách gửi N email bàn giao độc lập cho từng file con (chỉ có hướng dẫn + nút /copy, không hiện giá).
     """
     if not customer_email or "@" not in customer_email:
         print(f"[Email] Bỏ qua gửi email do địa chỉ không hợp lệ: {customer_email}")
         return False
 
     order_data = order_data or {}
+    send_order_invoice_email(customer_email, customer_name, order_id, order_data)
     combo_items = extract_combo_items(order_data)
 
     if combo_items and len(combo_items) > 1:
@@ -2548,7 +2738,9 @@ def api(req: https_fn.Request) -> https_fn.Response:
             btn_key = re.sub(r'[^a-zA-Z0-9_]', '_', str(payload.get("button_key") or "unknown"))[:40]
             daily_ref.set({
                 "date": today_str,
-                f"button_clicks.{btn_key}": gc_firestore.Increment(1),
+                "button_clicks": {
+                    btn_key: gc_firestore.Increment(1)
+                },
                 "updated_at": now
             }, merge=True)
 
@@ -2560,8 +2752,10 @@ def api(req: https_fn.Request) -> https_fn.Response:
             if 0 < sec <= 1800:
                 daily_ref.set({
                     "date": today_str,
-                    f"screen_dwell.{scr}_seconds": gc_firestore.Increment(sec),
-                    f"screen_dwell.{scr}_samples": gc_firestore.Increment(1),
+                    "screen_dwell": {
+                        f"{scr}_seconds": gc_firestore.Increment(sec),
+                        f"{scr}_samples": gc_firestore.Increment(1),
+                    },
                     "updated_at": now
                 }, merge=True)
 

@@ -2368,7 +2368,9 @@ function escapeHtml(value) {
           var activeClass = category.id === state.activeCategoryId ? " active" : "";
           var count = 0;
           if (category.id === "all") {
-            count = (data.products || []).length;
+            count = (data.products || []).filter(function(p) {
+              return (Number(p.price) || 0) >= 10000;
+            }).length;
           } else if (category.id === "file-9k") {
             count = (data.products || []).filter(function(p) {
               var pr = Number(p.price) || 0;
@@ -2376,6 +2378,8 @@ function escapeHtml(value) {
             }).length;
           } else {
             count = (data.products || []).filter(function(p) {
+              var pr = Number(p.price) || 0;
+              if (pr > 0 && pr < 10000) return false;
               var pCat = p.categoryId || p.category || 'kinh-doanh';
               if (['ban-hang-online', 'quan-ly-kho', 'fnb-cost', 'combo'].indexOf(pCat) !== -1) pCat = 'kinh-doanh';
               if (['cong-no', 'thu-chi-dong-tien'].indexOf(pCat) !== -1) pCat = 'ke-toan';
@@ -2619,9 +2623,10 @@ function escapeHtml(value) {
                   '</svg>' +
                 '</div>';
 
-            var hasOriginal = item.product.originalPrice && item.product.originalPrice > item.product.price;
+            var effectiveOrig = getEffectiveProductOriginalPrice(item.product);
+            var hasOriginal = effectiveOrig && effectiveOrig > item.product.price;
             var origPriceHtml = hasOriginal
-              ? '<span class="drawer-item-original-price">' + formatCurrency(item.product.originalPrice * item.quantity) + '</span>'
+              ? '<span class="drawer-item-original-price">' + formatCurrency(effectiveOrig * item.quantity) + '</span>'
               : '';
 
             return (
@@ -2700,25 +2705,12 @@ function escapeHtml(value) {
     var discount = state.discountAmount || 0;
 
     // Tính tổng giá gốc niêm yết (originalPrice) của toàn bộ sản phẩm trong giỏ
+    // Lưu ý: Các file mua kèm nhanh / phễu (< 10.000đ) không có giá gốc ảo hay giá giảm
     var originalSubtotal = 0;
     detailedCart.forEach(function(item) {
       var p = item.product;
-      var origP = 0;
-      if (p.originalPrice && p.originalPrice > p.price) {
-        origP = p.originalPrice;
-      } else if (isComboProduct(p)) {
-        // Nếu là combo, tính tổng giá gốc của các file con thành phần nếu có
-        var sumChildren = 0;
-        if (Array.isArray(p.combo_items) && p.combo_items.length > 0) {
-          p.combo_items.forEach(function(childId) {
-            var cp = getProductById(childId);
-            if (cp) sumChildren += (cp.originalPrice && cp.originalPrice > cp.price ? cp.originalPrice : (cp.price || 0));
-          });
-        }
-        origP = sumChildren > p.price ? sumChildren : (p.price * 2);
-      } else {
-        origP = p.price;
-      }
+      var effectiveOrig = getEffectiveProductOriginalPrice(p);
+      var origP = (effectiveOrig && effectiveOrig > p.price) ? effectiveOrig : p.price;
       originalSubtotal += (origP * item.quantity);
     });
 
@@ -2775,20 +2767,9 @@ function escapeHtml(value) {
         var productImage = p.previewImageUrl || p.thumbnailUrl || "";
         var isCombo = isComboProduct(p);
 
-        // Tính giá gốc (originalPrice)
-        var origPrice = 0;
-        if (p.originalPrice && p.originalPrice > p.price) {
-          origPrice = p.originalPrice;
-        } else if (isCombo) {
-          var sumChildren = 0;
-          if (Array.isArray(p.combo_items) && p.combo_items.length > 0) {
-            p.combo_items.forEach(function(childId) {
-              var cp = getProductById(childId);
-              if (cp) sumChildren += (cp.originalPrice && cp.originalPrice > cp.price ? cp.originalPrice : (cp.price || 0));
-            });
-          }
-          origPrice = sumChildren > p.price ? sumChildren : (p.price * 2);
-        }
+        // Tính giá gốc (originalPrice) - bỏ qua file mua kèm < 10.000đ
+        var effectiveItemOrig = getEffectiveProductOriginalPrice(p);
+        var origPrice = (effectiveItemOrig && effectiveItemOrig > p.price) ? effectiveItemOrig : 0;
 
         var removeBtnHtml = canRemove ? (
           '<button type="button" class="btn-checkout-remove-item" data-remove-id="' + escapeHtml(p.id) + '" title="Bỏ file này khỏi đơn" aria-label="Xóa file">' +
@@ -2882,19 +2863,27 @@ function escapeHtml(value) {
     if (!bumpBox || !bumpList) return;
 
     var cartIds = new Set();
-    var cartCats = new Set();
+    var mainCartCats = new Set();
+    var allCartCats = new Set();
     var comboChildIds = new Set();
 
     (state.cart || []).forEach(function(item) {
       cartIds.add(item.productId);
       var p = getProductById(item.productId);
       if (p) {
-        if (p.categoryId) cartCats.add(p.categoryId);
+        if (p.categoryId) {
+          allCartCats.add(p.categoryId);
+          if ((Number(p.price) || 0) >= 10000) {
+            mainCartCats.add(p.categoryId);
+          }
+        }
         if (Array.isArray(p.combo_items)) {
           p.combo_items.forEach(function(cId) { comboChildIds.add(cId); });
         }
       }
     });
+
+    var cartCats = mainCartCats.size > 0 ? mainCartCats : allCartCats;
 
     var bumpItems = (data.products || []).filter(function(prod) {
       var pr = Number(prod.price) || 0;
@@ -2906,16 +2895,46 @@ function escapeHtml(value) {
       return;
     }
 
-    // Ưu tiên file cùng ngành với giỏ hàng lên đầu, sau đó giữ thứ tự giá
-    bumpItems.sort(function(a, b) {
-      var matchA = cartCats.has(a.categoryId) ? 1 : 0;
-      var matchB = cartCats.has(b.categoryId) ? 1 : 0;
-      if (matchA !== matchB) return matchB - matchA;
+    // Phân nhóm: 2 sản phẩm cùng lĩnh vực + 2 sản phẩm khác lĩnh vực (bổ trợ chéo)
+    var sortByPriceAsc = function(a, b) {
       return (Number(a.price) || 0) - (Number(b.price) || 0);
-    });
+    };
+    var sameCatItems = bumpItems.filter(function(p) { return cartCats.has(p.categoryId); }).sort(sortByPriceAsc);
+    var crossCatItems = bumpItems.filter(function(p) { return !cartCats.has(p.categoryId); }).sort(sortByPriceAsc);
 
-    var displayBumps = bumpItems.slice(0, 4);
+    var pickedSame = sameCatItems.slice(0, 2);
+    var pickedCross = crossCatItems.slice(0, 2);
+    var displayBumps = pickedSame.concat(pickedCross);
+
+    // Nếu 1 nhóm chưa đủ 2 món, tự động bù từ nhóm còn lại để tối đa 4 món
+    if (displayBumps.length < 4) {
+      var extraPool = sameCatItems.slice(2).concat(crossCatItems.slice(2));
+      displayBumps = displayBumps.concat(extraPool.slice(0, 4 - displayBumps.length));
+    }
     bumpBox.style.display = "block";
+
+    var formatBumpName = function(rawName) {
+      var str = String(rawName || "").trim();
+      if (!str) return "";
+      var letters = str.replace(/[^A-Za-zÀ-ỹ]/g, "");
+      var upperLetters = str.replace(/[^A-ZÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚĂĐĨŨƠƯẠẢẤẦẨẪẬẮẰẲẴẶẸẺẼỀỀỂỄỆỈỊỌỎỐỒỔỖỘỚỜỞỠỢỤỦỨỪỬỮỰỲỴÝỶỸ]/g, "");
+      if (letters.length > 0 && upperLetters.length / letters.length >= 0.7) {
+        var lower = str.toLowerCase();
+        lower = lower.charAt(0).toUpperCase() + lower.slice(1);
+        var acronyms = ["SOP", "SME", "KPI", "HR", "BHXH", "BHYT", "VAT", "TNCN", "TNDN", "TT133", "TT200", "AI", "B2B", "B2C", "CEO", "CFO", "OKR", "CRM", "ERP", "ROI", "PDF", "CV"];
+        acronyms.forEach(function(acr) {
+          var re = new RegExp("(^|[^A-Za-zÀ-ỹ0-9])(" + acr.toLowerCase() + ")(?=[^A-Za-zÀ-ỹ0-9]|$)", "g");
+          lower = lower.replace(re, function(_, p1) { return p1 + acr; });
+        });
+        lower = lower.replace(/\bfreelancer\b/g, "Freelancer")
+                     .replace(/\bcontent\b/g, "Content")
+                     .replace(/\bchecklist\b/g, "Checklist")
+                     .replace(/\bexcel\b/g, "Excel")
+                     .replace(/\bgoogle sheets\b/g, "Google Sheets");
+        return lower;
+      }
+      return str;
+    };
 
     bumpList.innerHTML = displayBumps.map(function(item) {
       var checked = cartIds.has(item.id) ? " checked" : "";
@@ -2923,7 +2942,7 @@ function escapeHtml(value) {
         '<label class="order-bump-item">' +
           '<span class="order-bump-item-left">' +
             '<input type="checkbox" class="order-bump-checkbox" data-bump-id="' + escapeHtml(item.id) + '"' + checked + ' />' +
-            '<span class="order-bump-name">' + escapeHtml(item.name) + '</span>' +
+            '<span class="order-bump-name">' + escapeHtml(formatBumpName(item.name)) + '</span>' +
           '</span>' +
           '<span class="order-bump-price">+' + formatCurrency(item.price) + '</span>' +
         '</label>'
@@ -2964,8 +2983,10 @@ function escapeHtml(value) {
       }
     });
 
-    // 2. Lọc sản phẩm gợi ý: Không nằm trong danh sách đã có trong đơn
+    // 2. Lọc sản phẩm gợi ý: Không nằm trong danh sách đã có trong đơn và không trùng nhóm File 9K (< 10.000đ)
     var availableUpsells = (data.products || []).filter(function(prod) {
+      var pr = Number(prod.price) || 0;
+      if (pr > 0 && pr < 10000) return false;
       return !excludedProductIds.has(prod.id);
     });
 
@@ -2992,7 +3013,7 @@ function escapeHtml(value) {
             '<h4 class="product-name" style="font-size:0.95rem; font-weight:600; color:#0f172a; margin:0; line-height:1.3; min-height:2.6em; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">' + escapeHtml(item.name) + '</h4>' +
             '<div style="display:flex; align-items:baseline; gap:8px;">' +
               '<span style="font-size:1.05rem; font-weight:700; color:#0f172a; font-family:var(--font-mono);">' + formatCurrency(item.price) + '</span>' +
-              (item.originalPrice && item.originalPrice > item.price ? '<span style="font-size:0.8rem; color:#059669; text-decoration:line-through; font-weight:500;">' + formatCurrency(item.originalPrice) + '</span>' : '') +
+              (getEffectiveProductOriginalPrice(item) > item.price ? '<span style="font-size:0.8rem; color:#059669; text-decoration:line-through; font-weight:500;">' + formatCurrency(getEffectiveProductOriginalPrice(item)) + '</span>' : '') +
             '</div>' +
             '<div class="product-card-footer">' +
               '<div style="display:inline-flex; align-items:center; gap:4px; font-size:0.8rem;">' +
@@ -3177,6 +3198,77 @@ function escapeHtml(value) {
       ? '<div class="detail-combo-savings-pill"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Tiết kiệm thêm <strong>' + formatCurrency(childSavings) + '</strong> so với mua lẻ từng file</span></div>'
       : '';
 
+    // Tìm ưu đãi / mã giảm giá khả dụng ngay tại màn Chi tiết (ưu tiên URL/Member coupon -> Public coupon)
+    var detailPromoHtml = '';
+    try {
+      var prodPrice = Number(product.price || 0);
+      var urlAutoCode = typeof getActiveUrlAutoCoupon === "function" ? getActiveUrlAutoCoupon() : "";
+      var matchedPromo = null;
+      var matchedPromoSave = 0;
+
+      if (urlAutoCode && typeof findCachedCouponByCode === "function" && typeof evaluateCoupon === "function") {
+        var urlCouponObj = findCachedCouponByCode(urlAutoCode);
+        if (urlCouponObj) {
+          var urlEvalRes = evaluateCoupon(urlCouponObj, prodPrice);
+          if (!urlEvalRes.error && Number(urlEvalRes.amount || 0) > 0) {
+            matchedPromo = urlCouponObj;
+            matchedPromoSave = Number(urlEvalRes.amount || 0);
+          }
+        }
+      }
+
+      if (!matchedPromo && typeof findBestEligibleCoupon === "function" && typeof evaluateCoupon === "function") {
+        var promoCandidates = (typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons) && cachedActiveCoupons.length)
+          ? cachedActiveCoupons
+          : [];
+        var bestPublic = findBestEligibleCoupon(promoCandidates, prodPrice);
+        if (bestPublic) {
+          matchedPromo = bestPublic;
+          matchedPromoSave = Number(evaluateCoupon(bestPublic, prodPrice).amount || 0);
+        }
+      }
+
+      if (matchedPromo && matchedPromoSave > 0) {
+        var promoCodeText = escapeHtml(String(matchedPromo.code || matchedPromo.id || '').toUpperCase());
+        detailPromoHtml =
+          '<div class="detail-promo-inline">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>' +
+            '<span>Ưu đãi ngay: Mã <strong>' + promoCodeText + '</strong> giảm thêm <strong>' + formatCurrency(matchedPromoSave) + '</strong> khi bấm Mua ngay</span>' +
+          '</div>';
+      } else if (typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons) && cachedActiveCoupons.length) {
+        var upcomingCoupon = cachedActiveCoupons.find(function(c) {
+          return c && c.is_active !== false && c.is_public !== false && c.is_private !== true && Number(c.min_order || 0) > prodPrice;
+        });
+        if (upcomingCoupon) {
+          var upCode = escapeHtml(String(upcomingCoupon.code || upcomingCoupon.id || '').toUpperCase());
+          var upDesc = escapeHtml(upcomingCoupon.description || ('Giảm thêm khi đơn từ ' + formatCurrency(upcomingCoupon.min_order)));
+          detailPromoHtml =
+            '<div class="detail-promo-inline detail-promo-hint">' +
+              '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>' +
+              '<span>Mã <strong>' + upCode + '</strong>: ' + upDesc + '</span>' +
+            '</div>';
+        }
+      }
+    } catch (promoErr) {}
+
+    // Top 3 điểm nổi bật hiển thị ngay vùng nhìn đầu tiên ở cột phải
+    var topHighlightsHtml = '';
+    if (Array.isArray(product.highlights) && product.highlights.length > 0) {
+      var topItems = product.highlights.slice(0, 3);
+      topHighlightsHtml =
+        '<div class="detail-highlights-above">' +
+          '<div class="detail-highlights-above-title">File này giúp bạn làm được gì:</div>' +
+          '<ul class="detail-highlights-above-list">' +
+            topItems.map(function(item) {
+              return '<li>' +
+                '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
+                '<span>' + escapeHtml(item) + '</span>' +
+              '</li>';
+            }).join('') +
+          '</ul>' +
+        '</div>';
+    }
+
     var suitableHtml = (product.suitableFor && String(product.suitableFor).trim() !== '' && product.suitableFor !== 'undefined')
       ? '<div class="detail-spec-card"><div class="detail-spec-title">Phù hợp với</div><div class="detail-spec-val">' + escapeHtml(product.suitableFor) + '</div></div>'
       : '';
@@ -3309,29 +3401,39 @@ function escapeHtml(value) {
               originalPriceHtml +
             '</div>' +
             '<div class="detail-btn-group">' +
-              '<button class="detail-btn-cart" id="detailAddToCart" type="button" title="Thêm vào giỏ">' +
-                '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
-                '<span>Thêm vào giỏ</span>' +
+              '<button class="detail-btn-add-cart" id="detailAddToCart" type="button" title="Thêm vào giỏ hàng">' +
+                '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
+                '<span>Thêm giỏ</span>' +
+              '</button>' +
+              '<button class="detail-btn-buy" id="detailBuyNow" type="button" title="Mua ngay & nhận file qua Gmail">' +
+                '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>' +
+                '<span>Mua ngay</span>' +
               '</button>' +
             '</div>' +
           '</div>' +
           comboSavingsPillHtml +
+          detailPromoHtml +
           '<div class="detail-zalo-hint">' +
             '<span>Cần tư vấn thêm? Nhắn Zalo:</span>' +
             '<a href="https://zalo.me/0938134576" target="_blank" rel="noopener">0938 134 576</a>' +
           '</div>' +
-    
         '</div>' +
+
+        topHighlightsHtml +
 
         '<!-- Trust Badges (Chuẩn Fintech / Optimate) -->' +
         '<div class="detail-trust-badge-box">' +
           '<div class="detail-trust-item">' +
             '<svg class="detail-trust-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
-            '<span>Nhận link tải file & tạo bản sao tự động ngay sau khi thanh toán</span>' +
+            '<span><strong>Nhận file tự động qua Gmail sau 30 giây</strong> (kèm link tạo bản sao ngay)</span>' +
           '</div>' +
           '<div class="detail-trust-item">' +
             '<svg class="detail-trust-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
-            '<span>Đồng thời hệ thống tự động gửi file về email của bạn để lưu trữ vĩnh viễn</span>' +
+            '<span><strong>Mua 1 lần, sở hữu vĩnh viễn</strong> — không thu phí duy trì hàng tháng</span>' +
+          '</div>' +
+          '<div class="detail-trust-item">' +
+            '<svg class="detail-trust-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
+            '<span><strong>Hỗ trợ kỹ thuật 1-1 qua Zalo</strong> nếu cần hướng dẫn sử dụng</span>' +
           '</div>' +
         '</div>' +
 
@@ -3370,23 +3472,33 @@ function escapeHtml(value) {
         '</div>' +
       '</div>';
 
+    // Sticky Bottom Bar on Mobile/Tablet (luôn render độc lập với sản phẩm liên quan)
+    var stickyBarHtml =
+      '<div class="detail-sticky-bar" id="detailStickyBar">' +
+        '<div class="detail-sticky-bar-inner">' +
+          '<div class="detail-sticky-price">' +
+            '<span class="detail-sticky-price-current">' + priceFormatted + '</span>' +
+            originalPriceHtml +
+          '</div>' +
+          '<div class="detail-sticky-actions">' +
+            '<button class="detail-sticky-btn-cart" id="detailStickyAddToCart" type="button" aria-label="Thêm vào giỏ">' +
+              '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
+              '<span>Thêm giỏ</span>' +
+            '</button>' +
+            '<button class="detail-sticky-btn-buy" id="detailStickyBuyNow" type="button">' +
+              '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="margin-right:5px;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>' +
+              '<span>Mua ngay</span>' +
+            '</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
     // RELATED PRODUCTS BUILDER (Optimate style, clean card without button)
     var otherProducts = (data.products || []).filter(function(p) { return p.id !== product.id; });
     var relatedItems = otherProducts.slice(0, 4);
-    var relatedHtml = '';
+    var relatedHtml = stickyBarHtml;
     if (relatedItems.length > 0) {
-      relatedHtml =
-        '<!-- Sticky Bottom Bar on Mobile/Tablet -->' +
-        '<div class="detail-sticky-bar" id="detailStickyBar">' +
-          '<div class="detail-sticky-bar-inner">' +
-            '<div class="detail-sticky-actions">' +
-              '<button class="detail-sticky-btn-buy" id="detailStickyAddToCart" type="button">' +
-                '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="margin-right:6px;"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
-                '<span>Thêm vào giỏ</span>' +
-              '</button>' +
-            '</div>' +
-          '</div>' +
-        '</div>' +
+      relatedHtml +=
         '<div class="detail-related-section">' +
           '<h3 class="detail-related-title">Các file template liên quan khác</h3>' +
           '<div class="detail-related-grid">' +
@@ -3402,7 +3514,7 @@ function escapeHtml(value) {
                     '<h4 class="product-name" style="font-size:0.95rem; font-weight:600; color:#0f172a; margin:0; line-height:1.3; min-height:2.6em; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">' + escapeHtml(item.name) + '</h4>' +
                     '<div style="display:flex; align-items:baseline; gap:8px;">' +
                       '<span style="font-size:1.05rem; font-weight:700; color:#059669; font-family:var(--font-mono);">' + formatCurrency(item.price) + '</span>' +
-                      (item.originalPrice ? '<span style="font-size:0.8rem; color:#94a3b8; text-decoration:line-through;">' + formatCurrency(item.originalPrice) + '</span>' : '') +
+                      (getEffectiveProductOriginalPrice(item) > item.price ? '<span style="font-size:0.8rem; color:#94a3b8; text-decoration:line-through;">' + formatCurrency(getEffectiveProductOriginalPrice(item)) + '</span>' : '') +
                     '</div>' +
                     '<div class="product-card-footer">' +
                       '<div style="display:inline-flex; align-items:center; gap:4px; font-size:0.8rem;">' +
@@ -4682,7 +4794,8 @@ function escapeHtml(value) {
     }
     var originalTotal = state.cart.reduce(function(acc, item) {
       var p = getProductById(item.productId);
-      return acc + (p && p.originalPrice && p.originalPrice > p.price ? p.originalPrice * item.quantity : (p ? p.price * item.quantity : 0));
+      var effOrig = p ? getEffectiveProductOriginalPrice(p) : 0;
+      return acc + (p && effOrig > p.price ? effOrig * item.quantity : (p ? p.price * item.quantity : 0));
     }, 0);
 
     if (checkoutSummaryName && product) {
@@ -6052,16 +6165,19 @@ function escapeHtml(value) {
 
   function getFilteredProducts() {
     return data.products.filter(function (product) {
-      // Category filter
+      // Category filter: File 9K (< 10.000đ) chỉ hiện trong tab "File 9K", ẩn khỏi "Tất cả" và các danh mục chính
+      var pPrice = Number(product.price) || 0;
       if (state.activeCategoryId === "file-9k") {
-        var pPrice = Number(product.price) || 0;
         if (pPrice <= 0 || pPrice >= 10000) return false;
-      } else if (state.activeCategoryId !== "all") {
-        var pCat = product.categoryId || product.category || 'kinh-doanh';
-        if (['ban-hang-online', 'quan-ly-kho', 'fnb-cost', 'combo'].indexOf(pCat) !== -1) pCat = 'kinh-doanh';
-        if (['cong-no', 'thu-chi-dong-tien'].indexOf(pCat) !== -1) pCat = 'ke-toan';
-        if (pCat !== state.activeCategoryId && product.categoryId !== state.activeCategoryId) {
-          return false;
+      } else {
+        if (pPrice > 0 && pPrice < 10000) return false;
+        if (state.activeCategoryId !== "all") {
+          var pCat = product.categoryId || product.category || 'kinh-doanh';
+          if (['ban-hang-online', 'quan-ly-kho', 'fnb-cost', 'combo'].indexOf(pCat) !== -1) pCat = 'kinh-doanh';
+          if (['cong-no', 'thu-chi-dong-tien'].indexOf(pCat) !== -1) pCat = 'ke-toan';
+          if (pCat !== state.activeCategoryId && product.categoryId !== state.activeCategoryId) {
+            return false;
+          }
         }
       }
       
@@ -6330,6 +6446,9 @@ function escapeHtml(value) {
    */
   function getEffectiveProductOriginalPrice(product) {
     if (!product) return 0;
+    var pr = Number(product.price || 0);
+    // File mua kèm nhanh / phễu (< 10.000đ): bản chất giá bán chỉ vài ngàn, không có giá gốc ảo hay giá giảm
+    if (pr > 0 && pr < 10000 && !isComboProduct(product)) return 0;
     var orig = Number(product.originalPrice || 0);
     if (isComboProduct(product)) {
       var sumChildrenOrig = 0;
@@ -6426,7 +6545,13 @@ function escapeHtml(value) {
       return invalid('Chưa đủ sản phẩm phù hợp. ' + getCouponConditionText(c));
     }
     if (!count || count < required) return invalid('Chưa đủ sản phẩm phù hợp. ' + getCouponConditionText(c));
-    if (base < Number(c.min_order || 0)) return invalid('Giá trị sản phẩm đủ điều kiện chưa đạt ' + formatCurrency(c.min_order) + '.');
+    if (base < Number(c.min_order || 0)) {
+      const hasComboInCart = products.some(p => isComboProduct(p));
+      if (hasComboInCart && scope !== 'combo') {
+        return invalid('Sản phẩm lẻ & mua kèm mới đạt ' + formatCurrency(base) + ' / ' + formatCurrency(c.min_order) + ' (không tính Combo).');
+      }
+      return invalid('Giá trị sản phẩm đủ điều kiện chưa đạt ' + formatCurrency(c.min_order) + '.');
+    }
     const value = Number(c.value || 0);
     let amount = 0;
     let gift = null;
@@ -6559,7 +6684,7 @@ function escapeHtml(value) {
   
   function getProductRatingDisplay(product) {
     if (!product) {
-      return { score: "5.0", sales: 280, count: 68, downloads: 280, isCustom: false };
+      return { score: "4.75", sales: 24, count: 8, downloads: 24, isCustom: false };
     }
     var realDownloads = parseInt(product.downloads_count || product.downloadsCount || product.sales_count || product.salesCount || 0, 10);
     var realRatingAvg = parseFloat(product.rating_avg || product.ratingAvg || 0);
@@ -6572,29 +6697,39 @@ function escapeHtml(value) {
     }
     hash = Math.abs(hash);
 
-    // Điểm đánh giá: 4.9 hoặc 5.0 chuẩn uy tín cao
-    var ratingPalette = ["4.9", "5.0", "4.9", "5.0", "5.0", "4.9", "5.0"];
-    var score = realRatingCount > 0 && realRatingAvg > 0 ? realRatingAvg.toFixed(1) : ratingPalette[hash % ratingPalette.length];
+    // Điểm đánh giá: từ 4.40 đến 5.00 (2 chữ số thập phân tự nhiên)
+    var ratingStep = hash % 61; // 0..60 -> 4.40..5.00
+    var fallbackScore = (4.40 + ratingStep * 0.01).toFixed(2);
+    var score = realRatingCount > 0 && realRatingAvg > 0 ? realRatingAvg.toFixed(2) : fallbackScore;
     
     var isCombo = product.categoryId === "combo" || product.type === "combo" || (product.is_combo === true);
     var tagLower = String(product.tag || '').toLowerCase();
     var isHot = tagLower.includes('bán chạy') || tagLower.includes('best seller') || tagLower.includes('tiết kiệm') || (Number(product.price || 0) >= 79000);
 
-    // TÍNH SỐ LƯỢNG LƯỢT MUA / LƯỢT TẢI (SOCIAL PROOF UY TÍN CAO):
-    // Các gói Combo / Best Seller: từ 380 đến 860+ lượt mua
-    // Các sản phẩm đơn lẻ khác: từ 180 đến 490+ lượt mua
+    // TÍNH SỐ LƯỢNG LƯỢT MUA TỰ NHIÊN:
+    // - Combo / Best Seller: vài trăm (180 - 469)
+    // - Sản phẩm đơn lẻ: phân bổ tự nhiên gồm vài lượt mua (3-9), vài chục (14-85), và vài trăm (115-299)
     var baseSales = 0;
     if (isCombo || isHot) {
-      baseSales = 380 + (hash % 480); // VD: 420, 560, 680, 810...
+      baseSales = 180 + (hash % 290);
     } else {
-      baseSales = 180 + (hash % 310); // VD: 215, 290, 360, 470...
+      var tier = hash % 10;
+      if (tier < 4) {
+        baseSales = 3 + (hash % 7);       // Vài lượt mua: 3 - 9
+      } else if (tier < 8) {
+        baseSales = 14 + (hash % 72);     // Vài chục: 14 - 85
+      } else {
+        baseSales = 115 + (hash % 185);   // Vài trăm: 115 - 299
+      }
     }
 
     var salesCount = (product.custom_sales_count && parseInt(product.custom_sales_count, 10) > 0)
       ? parseInt(product.custom_sales_count, 10)
       : (baseSales + realDownloads);
 
-    var reviewCount = Math.round(salesCount * 0.35) + (hash % 15);
+    var reviewCount = salesCount < 15
+      ? Math.max(1, Math.round(salesCount * 0.45))
+      : Math.min(salesCount, Math.round(salesCount * 0.32) + (hash % 6));
 
     return {
       score: score,
