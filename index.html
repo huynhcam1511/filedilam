@@ -2830,6 +2830,28 @@
                   </div>
                 </div>
 
+<div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed #e2e8f0;">
+                <div class="checkout-calc-row checkout-subtotal-row">
+                  <span>Tổng số tiền</span>
+                  <span id="checkoutSubTotal">0 đ</span>
+                </div>
+                <div class="checkout-calc-row" id="checkoutDiscountRow" style="display: none;">
+                  <div class="checkout-discount-label">
+                    <span id="checkoutDiscountLabel">Giảm giá</span>
+                  </div>
+                  <span id="checkoutDiscountVal">-0 đ</span>
+                </div>
+                <div class="checkout-calc-row checkout-grand-row">
+                  <span>Tổng thanh toán</span>
+                  <div style="text-align: right;">
+                    <div id="checkoutGrandTotal">0 đ</div>
+                    <div class="checkout-savings-text" id="checkoutSavingsRow" style="display: none;">
+                      <span>Tiết kiệm</span> <strong id="checkoutSavingsVal" class="font-mono">0 đ</strong> <span>so với giá gốc</span>
+                    </div>
+                  </div>
+                </div>
+
+</div>
                 <!-- Submit Button -->
                 <button class="button-primary button-full btn-place-order" id="btnQuickSubmit" type="submit" style="margin-top: 14px;">
                   <span id="btnQuickSubmitText">Xác nhận thông tin &amp; tạo đơn</span>
@@ -3012,25 +3034,6 @@
                   <div class="order-bump-list" id="checkoutOrderBumpList"></div>
                 </div>
 
-                <div class="checkout-calc-row checkout-subtotal-row">
-                  <span>Tổng số tiền</span>
-                  <span id="checkoutSubTotal">0 đ</span>
-                </div>
-                <div class="checkout-calc-row" id="checkoutDiscountRow" style="display: none;">
-                  <div class="checkout-discount-label">
-                    <span id="checkoutDiscountLabel">Giảm giá</span>
-                  </div>
-                  <span id="checkoutDiscountVal">-0 đ</span>
-                </div>
-                <div class="checkout-calc-row checkout-grand-row">
-                  <span>Tổng thanh toán</span>
-                  <div style="text-align: right;">
-                    <div id="checkoutGrandTotal">0 đ</div>
-                    <div class="checkout-savings-text" id="checkoutSavingsRow" style="display: none;">
-                      <span>Tiết kiệm</span> <strong id="checkoutSavingsVal" class="font-mono">0 đ</strong> <span>so với giá gốc</span>
-                    </div>
-                  </div>
-                </div>
               </div>
               <div class="checkout-payment-notes">
                 <div id="qrCountdownContainer" aria-live="polite"><span>Mã có hiệu lực trong <strong id="qrTimerDisplay">10:00</strong></span></div>
