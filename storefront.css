@@ -6055,7 +6055,7 @@ body:not(.is-admin) #userProfile {
 }
 
 .detail-desc-content-inner {
-  max-height: 140px;
+  max-height: 360px;
   overflow: hidden;
   position: relative;
   transition: max-height 0.35s cubic-bezier(0.16, 1, 0.3, 1);
@@ -6073,7 +6073,7 @@ body:not(.is-admin) #userProfile {
   bottom: 46px;
   left: 0;
   right: 0;
-  height: 90px;
+  height: 70px;
   background: linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.98) 85%, #ffffff 100%);
   pointer-events: none;
   transition: opacity 0.25s ease;

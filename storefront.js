@@ -3175,7 +3175,7 @@ function escapeHtml(value) {
 
     var mediaHtml =
       '<div class="detail-col-media">' +
-        '<div class="detail-media-square">' +
+        '<div class="detail-media-square" id="detailMediaSquare">' +
           '<div class="detail-media-badges">' +
             '<span class="detail-media-badge-type">' + typeLabel + '</span>' +
             (hasDiscount ? '<span class="detail-media-badge-discount">-' + discountPercent + '%</span>' : '') +
@@ -3183,9 +3183,20 @@ function escapeHtml(value) {
           (initialImage
             ? '<img id="detailMainFeaturedImage" src="' + escapeHtml(initialImage) + '" alt="' + escapeHtml(product.name) + '" />'
             : '<div style="font-size:2.5rem; font-weight:800; color:#059669;">FILE</div>') +
+          '<div class="detail-zoom-lens" id="detailZoomLens"></div>' +
           arrowsHtml +
         '</div>' +
+        '<div class="detail-zoom-preview" id="detailZoomPreview"></div>' +
         thumbsHtml +
+        '<div style="margin-top: 10px; display: flex; justify-content: flex-start;">' +
+          '<button type="button" class="btn-detail-copy-link" id="detailHeaderCopyLinkBtn" onclick="window.copyStorefrontProductLink && window.copyStorefrontProductLink();" title="Sao chép link gửi khách">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+              '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>' +
+              '<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>' +
+            '</svg>' +
+            '<span>Sao chép link sản phẩm</span>' +
+          '</button>' +
+        '</div>' +
       '</div>';
 
     // RIGHT COLUMN: Info, Price, Actions, Full Specs
@@ -3251,23 +3262,8 @@ function escapeHtml(value) {
       }
     } catch (promoErr) {}
 
-    // Top 3 điểm nổi bật hiển thị ngay vùng nhìn đầu tiên ở cột phải
+    // Đã bỏ topHighlightsHtml theo yêu cầu (tránh render thô HTML/nội dung dài từ highlights)
     var topHighlightsHtml = '';
-    if (Array.isArray(product.highlights) && product.highlights.length > 0) {
-      var topItems = product.highlights.slice(0, 3);
-      topHighlightsHtml =
-        '<div class="detail-highlights-above">' +
-          '<div class="detail-highlights-above-title">File này giúp bạn làm được gì:</div>' +
-          '<ul class="detail-highlights-above-list">' +
-            topItems.map(function(item) {
-              return '<li>' +
-                '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
-                '<span>' + escapeHtml(item) + '</span>' +
-              '</li>';
-            }).join('') +
-          '</ul>' +
-        '</div>';
-    }
 
     var suitableHtml = (product.suitableFor && String(product.suitableFor).trim() !== '' && product.suitableFor !== 'undefined')
       ? '<div class="detail-spec-card"><div class="detail-spec-title">Phù hợp với</div><div class="detail-spec-val">' + escapeHtml(product.suitableFor) + '</div></div>'
@@ -3376,19 +3372,34 @@ function escapeHtml(value) {
       '</div>'
     ) : '';
 
+    var rawDescText = String(product.description || '').trim();
+    var descBullets = rawDescText
+      ? rawDescText
+          .split(/\n+|(?<=[.!?])\s+(?=[A-ZÀ-Ỹ0-9])/)
+          .map(function (s) { return s.replace(/^[-•✓✔]\s*/, '').trim(); })
+          .filter(Boolean)
+      : [];
+
+    var heading2Html = descBullets.length
+      ? '<ul class="detail-heading2-bullets" style="margin:8px 0 10px; padding:0; list-style:none; display:flex; flex-direction:column; gap:5px;">' +
+          descBullets.map(function (line) {
+            return '<li style="display:flex; align-items:flex-start; gap:7px; font-size:0.9rem; color:#475569; line-height:1.45;">' +
+              '<span style="color:#059669; display:inline-flex; align-items:center; flex-shrink:0; margin-top:3px;">' +
+                '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
+              '</span>' +
+              '<span>' + escapeHtml(line).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') + '</span>' +
+            '</li>';
+          }).join('') +
+        '</ul>'
+      : '';
+
     var infoHtml =
       '<div class="detail-col-info">' +
         '<div class="detail-header-group">' +
           '<div class="detail-title-copy-row">' +
-            '<h1 class="detail-product-title">' + escapeHtml(product.name) + '</h1>' +
-            '<button type="button" class="btn-detail-copy-link btn-detail-title-copy" id="detailHeaderCopyLinkBtn" onclick="window.copyStorefrontProductLink && window.copyStorefrontProductLink();" title="Sao chép link gửi khách">' +
-              '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-                '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>' +
-                '<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>' +
-              '</svg>' +
-              '<span>Sao chép link</span>' +
-            '</button>' +
+            '<h1 class="detail-product-title" style="flex:1;">' + escapeHtml(product.name) + '</h1>' +
           '</div>' +
+          heading2Html +
           '<div class="detail-rating-row">' +
             '<div class="detail-rating-pill"><span class="star-val">★ ' + ratingInfo.score + '</span><span class="sep">•</span><span class="sales-val">' + ratingInfo.sales + ' lượt mua</span></div>' +
           '</div>' +
@@ -3450,9 +3461,7 @@ function escapeHtml(value) {
       '<div class="detail-fullwidth-desc-section">' +
         '<div class="detail-desc-box" id="detailDescBox">' +
           '<div class="detail-desc-content-inner" id="detailDescContentInner">' +
-            '<div class="detail-desc-content">' +
-              '<p style="margin:0;">' + formattedDesc + '</p>' +
-            '</div>' +
+            '<h2 style="margin:0; padding-bottom:10px; border-bottom:1px solid #f1f5f9; font-size:1.05rem; font-weight:700; color:#0f172a; letter-spacing:-0.01em;">Thông tin chi tiết về sản phẩm này</h2>' +
             (product.usageGuide ? '<div style="background:#f1f5f9; padding:12px 16px; border-radius:10px; font-size:0.92rem; color:#334155;"><strong>Cách dùng nhanh:</strong> ' + escapeHtml(product.usageGuide) + '</div>' : '') +
             formatProductRichContent(product.featuresDetail, product.highlights) +
             (product.sheets && product.sheets.length ? '<div style="font-size:0.92rem; color:#475569;"><strong>Bao gồm các Sheet:</strong> ' + escapeHtml(product.sheets.join(', ')) + '</div>' : '') +
@@ -3583,10 +3592,10 @@ function escapeHtml(value) {
 
     detailBody.scrollTop = 0;
 
-    // Attach gallery switcher handlers
+    // Attach gallery switcher & Desktop Hover Zoom + Mobile Lightbox
+    var currentGalleryIdx = 0;
+    var mainImgEl = document.getElementById("detailMainFeaturedImage");
     if (hasMultipleImages) {
-      var currentGalleryIdx = 0;
-      var mainImgEl = document.getElementById("detailMainFeaturedImage");
       var thumbBtns = detailBody.querySelectorAll(".detail-thumb-btn");
 
       var switchGalleryImage = function(index) {
@@ -3634,6 +3643,121 @@ function escapeHtml(value) {
         });
       }
     }
+
+    // Desktop Hover Zoom + Mobile/Click Lightbox
+    (function setupProductZoomAndLightbox() {
+      var boxEl = document.getElementById("detailMediaSquare");
+      var lensEl = document.getElementById("detailZoomLens");
+      var previewEl = document.getElementById("detailZoomPreview");
+      if (!boxEl || !mainImgEl) return;
+
+      var hideDesktopZoom = function() {
+        if (lensEl) lensEl.style.display = "none";
+        if (previewEl) previewEl.style.display = "none";
+      };
+
+      boxEl.addEventListener("mousemove", function(e) {
+        if (window.innerWidth < 960 || !lensEl || !previewEl) {
+          hideDesktopZoom();
+          return;
+        }
+        if (e.target && e.target.closest && e.target.closest("button")) {
+          hideDesktopZoom();
+          return;
+        }
+        var rect = boxEl.getBoundingClientRect();
+        var lensW = 130;
+        var lensH = 130;
+        var x = e.clientX - rect.left - lensW / 2;
+        var y = e.clientY - rect.top - lensH / 2;
+        var maxX = Math.max(0, rect.width - lensW);
+        var maxY = Math.max(0, rect.height - lensH);
+        x = Math.max(0, Math.min(x, maxX));
+        y = Math.max(0, Math.min(y, maxY));
+
+        lensEl.style.display = "block";
+        lensEl.style.left = x + "px";
+        lensEl.style.top = y + "px";
+
+        var pctX = maxX > 0 ? (x / maxX) * 100 : 50;
+        var pctY = maxY > 0 ? (y / maxY) * 100 : 50;
+        previewEl.style.display = "block";
+        previewEl.style.backgroundImage = 'url("' + mainImgEl.src + '")';
+        previewEl.style.backgroundSize = "240% 240%";
+        previewEl.style.backgroundPosition = pctX.toFixed(2) + "% " + pctY.toFixed(2) + "%";
+      });
+      boxEl.addEventListener("mouseleave", hideDesktopZoom);
+
+      var openLightbox = function() {
+        var lb = document.getElementById("detailImageLightbox");
+        if (!lb) {
+          lb = document.createElement("div");
+          lb.id = "detailImageLightbox";
+          lb.className = "detail-lightbox";
+          lb.innerHTML =
+            '<div class="detail-lightbox-toolbar">' +
+              '<button type="button" class="detail-lightbox-btn" id="lbZoomOutBtn" title="Thu nhỏ"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>' +
+              '<button type="button" class="detail-lightbox-btn" id="lbZoomInBtn" title="Phóng to"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>' +
+              '<button type="button" class="detail-lightbox-btn" id="lbCloseBtn" title="Đóng"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>' +
+            '</div>' +
+            '<button type="button" class="detail-lightbox-nav" id="lbPrevBtn" style="left:14px;" title="Ảnh trước"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg></button>' +
+            '<div class="detail-lightbox-stage" id="lbStage"><img id="lbImg" src="" alt="Xem chi tiết ảnh" /></div>' +
+            '<button type="button" class="detail-lightbox-nav" id="lbNextBtn" style="right:14px;" title="Ảnh sau"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg></button>';
+          document.body.appendChild(lb);
+
+          var zoomLevel = 1;
+          var lbImg = document.getElementById("lbImg");
+          var applyZoom = function() {
+            if (!lbImg) return;
+            lbImg.style.transform = "scale(" + zoomLevel + ")";
+            lbImg.style.cursor = zoomLevel > 1 ? "zoom-out" : "zoom-in";
+          };
+          lb._resetZoom = function() { zoomLevel = 1; applyZoom(); };
+
+          document.getElementById("lbZoomInBtn").onclick = function(e) {
+            e.stopPropagation();
+            zoomLevel = Math.min(3, +(zoomLevel + 0.5).toFixed(1));
+            applyZoom();
+          };
+          document.getElementById("lbZoomOutBtn").onclick = function(e) {
+            e.stopPropagation();
+            zoomLevel = Math.max(1, +(zoomLevel - 0.5).toFixed(1));
+            applyZoom();
+          };
+          lbImg.onclick = function(e) {
+            e.stopPropagation();
+            zoomLevel = zoomLevel >= 2 ? 1 : 2;
+            applyZoom();
+          };
+          document.getElementById("lbCloseBtn").onclick = function() { lb.classList.remove("is-open"); };
+          lb.onclick = function(e) { if (e.target === lb || e.target.id === "lbStage") lb.classList.remove("is-open"); };
+        }
+
+        var lbImgEl = document.getElementById("lbImg");
+        var lbPrev = document.getElementById("lbPrevBtn");
+        var lbNext = document.getElementById("lbNextBtn");
+        var list = galleryList && galleryList.length ? galleryList : [mainImgEl.src];
+        var idx = currentGalleryIdx || 0;
+        var setLbSrc = function(i) {
+          idx = (i + list.length) % list.length;
+          if (lbImgEl) lbImgEl.src = list[idx];
+          if (lb._resetZoom) lb._resetZoom();
+        };
+        if (lbPrev && lbNext) {
+          lbPrev.style.display = list.length > 1 ? "inline-flex" : "none";
+          lbNext.style.display = list.length > 1 ? "inline-flex" : "none";
+          lbPrev.onclick = function(e) { e.stopPropagation(); setLbSrc(idx - 1); };
+          lbNext.onclick = function(e) { e.stopPropagation(); setLbSrc(idx + 1); };
+        }
+        setLbSrc(idx);
+        lb.classList.add("is-open");
+      };
+
+      boxEl.addEventListener("click", function(e) {
+        if (e.target && e.target.closest && e.target.closest("button")) return;
+        openLightbox();
+      });
+    })();
 
     // Attach button handlers inside detail
     var btnDetailAdd = document.getElementById("detailAddToCart");

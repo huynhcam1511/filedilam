@@ -32,7 +32,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./storefront.css?v=20261204_02" />
+    <link rel="stylesheet" href="./storefront.css?v=20261205_01" />
     <style>
     :root {
       --bg: #ffffff;
@@ -2334,6 +2334,114 @@
       }
     }
 
+    /* Product Image Hover Zoom (Desktop) & Lightbox (Mobile/Click) */
+    .detail-col-media {
+      position: relative;
+    }
+    .detail-media-square {
+      cursor: zoom-in;
+    }
+    .detail-zoom-lens {
+      position: absolute;
+      width: 130px;
+      height: 130px;
+      border: 1.5px solid #059669;
+      background: rgba(5, 150, 105, 0.10);
+      border-radius: 4px;
+      pointer-events: none;
+      display: none;
+      z-index: 15;
+    }
+    .detail-zoom-preview {
+      position: absolute;
+      left: calc(100% + 18px);
+      top: 0;
+      width: 440px;
+      height: 440px;
+      background-color: #ffffff;
+      background-repeat: no-repeat;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+      pointer-events: none;
+      display: none;
+      z-index: 80;
+    }
+    @media (max-width: 959px) {
+      .detail-zoom-lens,
+      .detail-zoom-preview {
+        display: none !important;
+      }
+    }
+    .detail-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 10050;
+      background: rgba(15, 23, 42, 0.92);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .detail-lightbox.is-open {
+      display: flex;
+    }
+    .detail-lightbox-toolbar {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 10052;
+    }
+    .detail-lightbox-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(30, 41, 59, 0.85);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .detail-lightbox-stage {
+      width: 100%;
+      height: calc(100vh - 90px);
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      -webkit-overflow-scrolling: touch;
+    }
+    .detail-lightbox-stage img {
+      max-width: 94vw;
+      max-height: 80vh;
+      border-radius: 8px;
+      object-fit: contain;
+      transition: transform 0.2s ease;
+      transform-origin: center center;
+    }
+    .detail-lightbox-nav {
+      position: fixed;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(15, 23, 42, 0.72);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 10052;
+    }
+
   </style>
   </head>
   <body>
@@ -3543,7 +3651,7 @@
     <script src="./storefront-data.js?v=22"></script>
     <script src="./storefront-products.generated.js?v=20261130_02"></script>
     <script src="assets/qrcode-generator-1.4.4.js" defer></script>
-    <script src="storefront.js?v=20261204_05"></script>
+    <script src="storefront.js?v=20261205_06"></script>
     <!-- Agentation: Visual Feedback & Annotation for AI agents -->
     <script src="./agentation-vanilla.js" defer></script>
 </body>

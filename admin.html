@@ -1587,6 +1587,144 @@
       }
     }
 
+    /* Enterprise BI Sankey Styles */
+    .sankey-header-bar {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #f1f5f9;
+      margin-bottom: 2px;
+    }
+    .sankey-title-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .sankey-legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 0.72rem;
+      color: #475569;
+    }
+    .sankey-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 5px;
+      transition: background-color 0.15s ease, opacity 0.15s ease;
+      user-select: none;
+    }
+    .sankey-legend-item:hover {
+      background-color: #f8fafc;
+    }
+    .sankey-legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .sankey-svg-wrap {
+      position: relative;
+      width: 100%;
+      overflow-x: auto;
+      padding: 10px 0 4px;
+    }
+    .sankey-svg-wrap svg .sankey-ribbon,
+    .sankey-svg-wrap svg .sankey-node {
+      transition: opacity 0.18s ease, fill-opacity 0.18s ease;
+      cursor: pointer;
+    }
+    .sankey-svg-wrap.is-filtering svg .sankey-ribbon,
+    .sankey-svg-wrap.is-filtering svg .sankey-node {
+      opacity: 0.15;
+    }
+    .sankey-svg-wrap.is-filtering svg .sankey-ribbon.is-active,
+    .sankey-svg-wrap.is-filtering svg .sankey-node.is-active {
+      opacity: 1;
+    }
+    .sankey-svg-wrap.is-filtering svg .sankey-ribbon.is-active {
+      fill-opacity: 0.52;
+    }
+    .sankey-tooltip {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 8px 11px;
+      border-radius: 6px;
+      font-size: 0.73rem;
+      line-height: 1.45;
+      min-width: 175px;
+      max-width: 265px;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.12s ease, transform 0.12s ease;
+    }
+    .sankey-tooltip.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .sankey-footer-panel {
+      margin-top: 8px;
+      padding: 10px 14px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+    }
+    .sankey-insight-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px 16px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .sankey-insight-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 540px) {
+      .sankey-insight-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .sankey-insight-item-label {
+      font-size: 0.68rem;
+      font-weight: 500;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 2px;
+    }
+    .sankey-insight-item-val {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #0f172a;
+      line-height: 1.35;
+    }
+    .sankey-meta-row {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px dashed #e2e8f0;
+      font-size: 0.7rem;
+      color: #64748b;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px 16px;
+      line-height: 1.4;
+    }
+
     .saas-kpi-card {
       background: #ffffff;
       border: 1px solid #e2e8f0;
@@ -2234,10 +2372,29 @@
               <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
               <span>Xuất Excel</span>
             </button>
+            <button type="button" class="btn-create-pill" id="btnOpenBulkImport" onclick="document.getElementById('bulkImportModal').style.display='flex'" style="background:#ffffff; color:#0f172a; border:1px solid #cbd5e1;" title="Nhập nhanh nhiều sản phẩm từ JSON">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+              <span>Nhập nhanh JSON</span>
+            </button>
             <button type="button" class="btn-create-pill" id="goAddProductBtn" title="Thêm file hoặc gói sản phẩm mới">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
               Thêm mới
             </button>
+          </div>
+        </div>
+
+        <!-- Modal Nhập nhanh JSON (Bulk Import) -->
+        <div id="bulkImportModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.5); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+          <div style="background:#fff; border-radius:14px; width:100%; max-width:680px; padding:24px; box-shadow:0 20px 50px rgba(15,23,42,0.2);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+              <h3 style="margin:0; font-size:1.1rem; color:#0f172a;">Nhập nhanh sản phẩm từ JSON</h3>
+              <button type="button" onclick="document.getElementById('bulkImportModal').style.display='none'" style="border:none; background:transparent; font-size:1.3rem; cursor:pointer; color:#64748b;">&times;</button>
+            </div>
+            <textarea id="bulkImportJsonInput" rows="12" style="width:100%; font-family:monospace; font-size:12px; padding:12px; border:1px solid #cbd5e1; border-radius:8px; margin-bottom:14px;" placeholder='Dán mảng JSON sản phẩm [{ "name": "...", "categoryId": "ke-toan", ... }] tại đây...'></textarea>
+            <div style="display:flex; justify-content:flex-end; gap:10px;">
+              <button type="button" onclick="document.getElementById('bulkImportModal').style.display='none'" class="btn-create-pill" style="background:#f1f5f9; color:#334155;">Đóng</button>
+              <button type="button" id="btnRunBulkImport" onclick="window.runBulkImportProducts && window.runBulkImportProducts()" class="btn-create-pill">Lưu lên Firestore</button>
+            </div>
           </div>
         </div>
 
@@ -3008,10 +3165,18 @@
             </div>
           </div>
 
-            <!-- SECTION 2.5: CLEAN MINIMALIST PHỄU CHUYỂN ĐỔI -->
-            <div class="saas-web-behavior-bar" style="padding: 14px 20px; border: none; border-top: 1px solid #f1f5f9; border-radius: 0; box-shadow: none;">
-            <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding-bottom: 8px; border-bottom: 1px dashed #f1f5f9; margin-bottom: 4px;">
-              <span style="font-size: 0.72rem; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.03em;">Hành vi khách hàng & Phễu chuyển đổi</span>
+            <!-- SECTION 2.5: ENTERPRISE BI SANKEY PHỄU CHUYỂN ĐỔI -->
+            <div class="saas-web-behavior-bar" style="padding: 16px 20px; border: none; border-top: 1px solid #f1f5f9; border-radius: 0; box-shadow: none;">
+            <div class="sankey-header-bar">
+              <div class="sankey-title-group">
+                <span style="font-size: 0.76rem; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.04em;">Hành vi khách hàng &amp; Phễu chuyển đổi</span>
+                <div id="sankeyLegendBar" class="sankey-legend">
+                  <span class="sankey-legend-item" data-flow-filter="flow1"><span class="sankey-legend-dot" style="background:#3b6fb6;"></span>L1: Giỏ Trang chủ</span>
+                  <span class="sankey-legend-item" data-flow-filter="flow2"><span class="sankey-legend-dot" style="background:#0d8a80;"></span>L2: Giỏ Chi tiết</span>
+                  <span class="sankey-legend-item" data-flow-filter="flow3"><span class="sankey-legend-dot" style="background:#7568c8;"></span>L3: Mua ngay</span>
+                  <span class="sankey-legend-item" data-flow-filter="drop"><span class="sankey-legend-dot" style="background:#cf5c68;"></span>Rời bỏ</span>
+                </div>
+              </div>
               <div style="display: flex; align-items: center; gap: 12px; font-size: 0.72rem;">
                 <span id="behaviorCompareLabel" style="color: #64748b;"></span>
               </div>
@@ -3493,7 +3658,7 @@
   <script src="/__/firebase/init.js"></script>
   
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="./admin.js?v=335"></script>
+  <script src="./admin.js?v=347"></script>
   <!-- Agentation: Visual Feedback & Annotation for AI agents -->
   <script src="./agentation-vanilla.js"></script>
 
