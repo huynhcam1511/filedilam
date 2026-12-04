@@ -3348,8 +3348,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const ty = y + Math.max(h / 2, 8);
         return (
           '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3" fill="' + color + '" />' +
-          '<text x="' + tx + '" y="' + (ty - 3) + '" text-anchor="' + anchor + '" font-size="11" font-weight="600" fill="#0f172a" font-family="system-ui, sans-serif">' + label + '</text>' +
-          '<text x="' + tx + '" y="' + (ty + 10) + '" text-anchor="' + anchor + '" font-size="11" font-weight="700" fill="' + color + '" font-family="monospace">' + fmtNum(val) + (pctText ? ' (' + pctText + ')' : '') + '</text>'
+          '<text x="' + tx + '" y="' + (ty - 3) + '" text-anchor="' + anchor + '" font-size="11" font-weight="600" fill="#0f172a" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round;">' + label + '</text>' +
+          '<text x="' + tx + '" y="' + (ty + 10) + '" text-anchor="' + anchor + '" font-size="11" font-weight="700" fill="' + color + '" font-family="monospace" style="paint-order:stroke;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round;">' + fmtNum(val) + (pctText ? ' (' + pctText + ')' : '') + '</text>'
         );
       };
 
@@ -3403,7 +3403,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ribbon(212, yDetail, Math.round(hDetail * 0.55), 390, yS3_2, hS3_2, '#94a3b8', 0.3),
         ribbon(402, yS3_2, hS3_2, 580, yCart2, hCart2, '#10b981', 0.25),
         ribbon(592, yCart2, hCart2, 760, yC2, hC2, '#10b981', 0.35),
-        ribbon(772, yC2, hC2, 910, yP2, hP2, '#059669', 0.45),
+        ribbon(772, yC2, hC2, 960, yP2, hP2, '#059669', 0.45),
 
         // Flow 3: Xem chi tiet -> Mua ngay -> Tao don -> Thanh toan
         ribbon(212, yDetail + Math.round(hDetail * 0.55), Math.round(hDetail * 0.45), 390, yS3_3, hS3_3, '#94a3b8', 0.25),
@@ -3427,11 +3427,11 @@ document.addEventListener('DOMContentLoaded', () => {
         nodeBox(760, yC2, hC2, '#059669', 'Tạo đơn (L2)', c_f2, ''),
         nodeBox(760, yP3, hP3, '#059669', 'Thanh toán (L3)', p_f3, pctOfWeb(p_f3)),
 
-        nodeBox(910, yP2, hP2, '#059669', 'Thanh toán (L2)', p_f2, pctOfWeb(p_f2), true)
+        nodeBox(960, yP2, hP2, '#059669', 'Thanh toán (L2)', p_f2, pctOfWeb(p_f2), false)
       ].join('');
 
       flowMatrixEl.innerHTML = '<div style="width:100%;overflow-x:auto;">' +
-        '<svg viewBox="0 0 960 235" style="width:100%;height:auto;min-width:740px;display:block;">' + svgContent + '</svg>' +
+        '<svg viewBox="0 0 1080 235" style="width:100%;height:auto;min-width:740px;display:block;">' + svgContent + '</svg>' +
         '<div style="margin-top:8px;padding:7px 12px;background:#f8fafc;border-radius:6px;font-size:0.73rem;color:#334155;">' + summaryDiag + '</div>' +
       '</div>';
     }
