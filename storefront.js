@@ -1951,6 +1951,62 @@ function escapeHtml(value) {
     } catch (e) {}
   }
 
+  // --- DO LUONG NUT BAM & THOI GIAN TUNG MAN HINH ---
+  var _currentScreen = "home";
+  var _screenEnterTime = Date.now();
+
+  function flushScreenDwell(nextScreen) {
+    try {
+      if (isAdminVisitor()) return;
+      var now = Date.now();
+      var sec = Math.round((now - _screenEnterTime) / 1000);
+      if (sec >= 2 && sec <= 1800) {
+        sendTelemetry({
+          type: "screen_dwell",
+          session_id: telemetrySessionId,
+          screen: _currentScreen,
+          seconds: sec,
+          source: telemetrySource
+        });
+      }
+      if (nextScreen) {
+        _currentScreen = nextScreen;
+        _screenEnterTime = now;
+      }
+    } catch (e) {}
+  }
+
+  window.addEventListener("pagehide", function() { flushScreenDwell(); });
+
+  document.addEventListener("click", function(e) {
+    try {
+      if (isAdminVisitor()) return;
+      var btn = e.target && e.target.closest ? e.target.closest("button, a") : null;
+      if (!btn) return;
+      var key = "";
+      if (btn.id === "detailAddToCart" || btn.id === "detailStickyAddToCart") key = "them_gio_chi_tiet";
+      else if (btn.id === "detailBuyNow" || btn.id === "detailStickyBuyNow") key = "mua_ngay_chi_tiet";
+      else if (btn.hasAttribute("data-cart-id")) key = "them_gio_trang_chu";
+      else if (btn.hasAttribute("data-buy-now-id")) key = "mua_ngay_trang_chu";
+      else if (btn.id === "openCartButton" || btn.id === "cartFab" || btn.id === "openCartFromDetail") key = "mo_gio_hang";
+      else if (btn.id === "checkoutButton" || btn.id === "confirmOrderBtn") key = "xac_nhan_tao_don";
+      else if (btn.id === "applyCouponBtn") key = "ap_ma_giam_gia";
+      else if (btn.id === "copyDetailLinkBtn" || (btn.textContent && btn.textContent.indexOf("Sao chép link") !== -1)) key = "sao_chep_link";
+      else if (btn.tagName === "A" && btn.href && btn.href.indexOf("zalo") !== -1) key = "nhan_zalo";
+      else if (btn.hasAttribute("data-cat-id")) key = "chon_danh_muc";
+      else if (btn.textContent && btn.textContent.indexOf("Hỏi đáp") !== -1) key = "hoi_dap";
+      else if (btn.textContent && btn.textContent.indexOf("Thiết kế file riêng") !== -1) key = "thiet_ke_rieng";
+      if (key) {
+        sendTelemetry({
+          type: "button_click",
+          session_id: telemetrySessionId,
+          button_key: key,
+          source: telemetrySource
+        });
+      }
+    } catch (err) {}
+  }, true);
+
   function normalizePhone(value) {
     return String(value || "").replace(/[^0-9]/g, "");
   }
@@ -2983,6 +3039,7 @@ function escapeHtml(value) {
   }
 
   function openDetail(productId) {
+    flushScreenDwell("detail");
     trackCartEvent("view_detail", productId);
     try {
       console.log('Opening detail for product:', productId);
@@ -3263,7 +3320,7 @@ function escapeHtml(value) {
             '<span>Cần tư vấn thêm? Nhắn Zalo:</span>' +
             '<a href="https://zalo.me/0938134576" target="_blank" rel="noopener">0938 134 576</a>' +
           '</div>' +
-          tiktokButtonHtml +
+    
         '</div>' +
 
         '<!-- Trust Badges (Chuẩn Fintech / Optimate) -->' +
@@ -4533,6 +4590,7 @@ function escapeHtml(value) {
   }
 
   function openCheckout(skipHistory) {
+    flushScreenDwell("checkout");
     cleanCart();
     if (!state.cart.length) {
       showToast("Giỏ hàng đang trống.");

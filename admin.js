@@ -3031,6 +3031,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let totalOpenCart = 0;
     let totalOpenCartF1 = 0;
     let totalOpenCartF2 = 0;
+    const aggButtonClicks = {};
+    const aggScreenDwell = { home_sec: 0, home_n: 0, detail_sec: 0, detail_n: 0, checkout_sec: 0, checkout_n: 0 };
 
     filteredAnalytics.forEach(m => {
       totalWebSessions += Number(m.page_views || m.unique_sessions || 0);
@@ -3045,6 +3047,19 @@ document.addEventListener('DOMContentLoaded', () => {
       totalOpenCart += Number(m.open_cart_count || 0);
       totalOpenCartF1 += Number(m.open_cart_flow_1 || 0);
       totalOpenCartF2 += Number(m.open_cart_flow_2 || 0);
+      if (m.button_clicks && typeof m.button_clicks === 'object') {
+        Object.keys(m.button_clicks).forEach(k => {
+          aggButtonClicks[k] = (aggButtonClicks[k] || 0) + Number(m.button_clicks[k] || 0);
+        });
+      }
+      if (m.screen_dwell && typeof m.screen_dwell === 'object') {
+        aggScreenDwell.home_sec += Number(m.screen_dwell.home_seconds || 0);
+        aggScreenDwell.home_n += Number(m.screen_dwell.home_samples || 0);
+        aggScreenDwell.detail_sec += Number(m.screen_dwell.detail_seconds || 0);
+        aggScreenDwell.detail_n += Number(m.screen_dwell.detail_samples || 0);
+        aggScreenDwell.checkout_sec += Number(m.screen_dwell.checkout_seconds || 0);
+        aggScreenDwell.checkout_n += Number(m.screen_dwell.checkout_samples || 0);
+      }
     });
 
     // CHỈ HIỂN THỊ 100% SỐ THẬT QUÉT TỪ DB DO TRACKER GHI NHẬN (KHÔNG TỰ TÍNH / KHÔNG DỰ PHÓNG)
@@ -3463,6 +3478,33 @@ document.addEventListener('DOMContentLoaded', () => {
       flowMatrixEl.innerHTML = '<div style="width:100%;overflow-x:auto;">' +
         '<svg viewBox="0 0 1080 285" style="width:100%;height:auto;display:block;">' + svgContent + '</svg>' +
         '<div style="margin-top:8px;padding:7px 12px;background:#f8fafc;border-radius:6px;font-size:0.73rem;color:#334155;">' + summaryDiag + '</div>' +
+        (() => {
+          const avgH = aggScreenDwell.home_n > 0 ? Math.round(aggScreenDwell.home_sec / aggScreenDwell.home_n) + 's' : '—';
+          const avgD = aggScreenDwell.detail_n > 0 ? Math.round(aggScreenDwell.detail_sec / aggScreenDwell.detail_n) + 's' : '—';
+          const avgC = aggScreenDwell.checkout_n > 0 ? Math.round(aggScreenDwell.checkout_sec / aggScreenDwell.checkout_n) + 's' : '—';
+          const btnLabels = {
+            them_gio_trang_chu: 'Thêm giỏ (Trang chủ)',
+            them_gio_chi_tiet: 'Thêm giỏ (Chi tiết)',
+            mua_ngay_chi_tiet: 'Mua ngay',
+            mo_gio_hang: 'Mở giỏ hàng',
+            xac_nhan_tao_don: 'Xác nhận tạo đơn',
+            sao_chep_link: 'Sao chép link',
+            nhan_zalo: 'Nhắn Zalo',
+            ap_ma_giam_gia: 'Áp mã giảm giá',
+            chon_danh_muc: 'Chọn danh mục',
+            hoi_dap: 'Hỏi đáp',
+            thiet_ke_rieng: 'Thiết kế riêng'
+          };
+          const topBtns = Object.entries(aggButtonClicks)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 6)
+            .map(([k, v]) => (btnLabels[k] || k) + ': <b>' + v + '</b>')
+            .join(' • ');
+          return '<div style="margin-top:6px;padding:6px 12px;background:#ffffff;border:1px solid #f1f5f9;border-radius:6px;font-size:0.71rem;color:#475569;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;">' +
+            '<span><b>Thời gian TB từng màn:</b> Trang chủ <b style="color:#0f172a;font-family:monospace;">' + avgH + '</b> • Chi tiết <b style="color:#0f172a;font-family:monospace;">' + avgD + '</b> • Giỏ hàng/QR <b style="color:#0f172a;font-family:monospace;">' + avgC + '</b></span>' +
+            '<span><b>Lượt bấm nút:</b> ' + (topBtns || '<span style="color:#94a3b8;">Đang thu thập...</span>') + '</span>' +
+          '</div>';
+        })() +
       '</div>';
     }
 
@@ -9533,6 +9575,72 @@ document.addEventListener('DOMContentLoaded', () => {
   window.exportCouponsOnlyToExcel = exportCouponsOnlyToExcel;
   window.exportPostsOnlyToExcel = exportPostsOnlyToExcel;
   window.exportAdsOnlyToExcel = exportAdsOnlyToExcel;
+
+  async function runBulkImportProducts() {
+    const input = document.getElementById('bulkImportJsonInput');
+    const btn = document.getElementById('btnRunBulkImport');
+    if (!input || !input.value.trim()) {
+      showToast('Vui lòng dán mảng JSON sản phẩm trước khi lưu.', true);
+      return;
+    }
+    let list;
+    try {
+      list = JSON.parse(input.value.trim());
+      if (!Array.isArray(list) || list.length === 0) throw new Error('JSON phải là mảng có ít nhất 1 sản phẩm.');
+    } catch (e) {
+      showToast('Lỗi cú pháp JSON: ' + e.message, true);
+      return;
+    }
+    if (btn) { btn.disabled = true; btn.textContent = 'Đang lưu...'; }
+    try {
+      let savedCount = 0;
+      for (const raw of list) {
+        const existing = raw.slug ? currentProducts.find(p => p.slug === raw.slug) : null;
+        const id = raw.id || (existing && existing.id) || generateUniqueProductId(currentProducts);
+        const docData = {
+          id,
+          name: raw.name,
+          slug: raw.slug || null,
+          categoryId: raw.categoryId || 'ke-toan',
+          price: Number(raw.price) || 9000,
+          originalPrice: raw.originalPrice ? Number(raw.originalPrice) : null,
+          tag: raw.tag || 'Sản phẩm phụ',
+          is_pinned: Boolean(raw.is_pinned),
+          suitableFor: raw.suitableFor || null,
+          description: raw.description || '',
+          featuresDetail: raw.featuresDetail || '',
+          highlights: Array.isArray(raw.highlights) ? raw.highlights : (raw.featuresDetail ? [raw.featuresDetail] : []),
+          sheetUrl: raw.sheetUrl || '',
+          delivery_link: raw.delivery_link || raw.sheetUrl || '',
+          type: raw.type || 'google_sheets',
+          delivery: raw.delivery || 'Nhận link tạo bản sao Google Sheets vào Google Drive',
+          fileCount: raw.fileCount || 1,
+          previewImageUrl: raw.previewImageUrl || '',
+          thumbnailUrl: raw.thumbnailUrl || raw.previewImageUrl || '',
+          gallery: Array.isArray(raw.gallery) ? raw.gallery : [],
+          images: Array.isArray(raw.images) ? raw.images : (Array.isArray(raw.gallery) ? raw.gallery : []),
+          hasCoaching: false,
+          coachingPrice: null,
+          coachingTitle: null,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+        if (!existing) docData.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+        await db.collection('products').doc(id).set(docData, { merge: true });
+        if (!existing) currentProducts.push(docData);
+        savedCount++;
+      }
+      document.getElementById('bulkImportModal').style.display = 'none';
+      input.value = '';
+      showToast('Đã nhập thành công ' + savedCount + ' sản phẩm!');
+      loadProducts();
+    } catch (err) {
+      console.error(err);
+      showToast('Lỗi khi nhập JSON: ' + err.message, true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Lưu lên Firestore'; }
+    }
+  }
+  window.runBulkImportProducts = runBulkImportProducts;
 
   // =========================================================================
   // MODULE QUẢN LÝ KHÁCH HÀNG (CUSTOMERS MODULE - SỬA EMAIL & CHĂM SÓC)

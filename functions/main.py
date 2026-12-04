@@ -2544,6 +2544,27 @@ def api(req: https_fn.Request) -> https_fn.Response:
                     "updated_at": now
                 }, merge=True)
 
+        elif event_type == "button_click":
+            btn_key = re.sub(r'[^a-zA-Z0-9_]', '_', str(payload.get("button_key") or "unknown"))[:40]
+            daily_ref.set({
+                "date": today_str,
+                f"button_clicks.{btn_key}": gc_firestore.Increment(1),
+                "updated_at": now
+            }, merge=True)
+
+        elif event_type == "screen_dwell":
+            scr = str(payload.get("screen") or "home")
+            if scr not in ("home", "detail", "checkout"):
+                scr = "home"
+            sec = int(payload.get("seconds") or 0)
+            if 0 < sec <= 1800:
+                daily_ref.set({
+                    "date": today_str,
+                    f"screen_dwell.{scr}_seconds": gc_firestore.Increment(sec),
+                    f"screen_dwell.{scr}_samples": gc_firestore.Increment(1),
+                    "updated_at": now
+                }, merge=True)
+
         return json_response({"status": "ok"})
 
     elif path == "/admin/analytics" and method == "GET":
