@@ -3388,6 +3388,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const yP3 = 178;
 
       const yP2 = 100;
+      const dropWeb = Math.max(0, fWeb - fDetail - s3_f1);
+      const dropDetail = Math.max(0, fDetail - s3_f2 - s3_f3);
+      const hDropWeb = scaleH(dropWeb, 4, 24);
+      const hDropDetail = scaleH(dropDetail, 6, 48);
+      const yDropWeb = 198;
+      const yDropDetail = 228;
 
       const svgContent = [
         // Ribbons: Web -> Trang chu & Xem chi tiet
@@ -3427,11 +3433,13 @@ document.addEventListener('DOMContentLoaded', () => {
         nodeBox(760, yC2, hC2, '#059669', 'Tạo đơn (L2)', c_f2, ''),
         nodeBox(760, yP3, hP3, '#059669', 'Thanh toán (L3)', p_f3, pctOfWeb(p_f3)),
 
-        nodeBox(960, yP2, hP2, '#059669', 'Thanh toán (L2)', p_f2, pctOfWeb(p_f2), false)
+        nodeBox(960, yP2, hP2, '#059669', 'Thanh toán (L2)', p_f2, pctOfWeb(p_f2), false),
+        (dropWeb > 0 ? ribbon(32, yWeb + hWeb - 14, 14, 200, yDropWeb, hDropWeb, '#fda4af', 0.45) + nodeBox(200, yDropWeb, hDropWeb, '#e11d48', 'Thoát trang chủ', dropWeb, pctOfWeb(dropWeb)) : ''),
+        (dropDetail > 0 ? ribbon(212, yDetail + hDetail - 18, 18, 390, yDropDetail, hDropDetail, '#fda4af', 0.45) + nodeBox(390, yDropDetail, hDropDetail, '#e11d48', 'Thoát chi tiết', dropDetail, pctOfWeb(dropDetail)) : '')
       ].join('');
 
       flowMatrixEl.innerHTML = '<div style="width:100%;overflow-x:auto;">' +
-        '<svg viewBox="0 0 1080 235" style="width:100%;height:auto;min-width:740px;display:block;">' + svgContent + '</svg>' +
+        '<svg viewBox="0 0 1080 285" style="width:100%;height:auto;display:block;">' + svgContent + '</svg>' +
         '<div style="margin-top:8px;padding:7px 12px;background:#f8fafc;border-radius:6px;font-size:0.73rem;color:#334155;">' + summaryDiag + '</div>' +
       '</div>';
     }
