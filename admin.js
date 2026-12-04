@@ -3322,45 +3322,116 @@ document.addEventListener('DOMContentLoaded', () => {
            'Tỷ lệ bấm Chọn thao tác toàn web đạt <b>' + actionPct + '%</b> (' + fmtNum(totalStep3) + '/' + fmtNum(fWeb) + '); tỷ lệ thanh toán sau tạo đơn đạt <b>' + (allCreated > 0 ? Math.round((allPaid / allCreated) * 100) : 0) + '%</b>.')
         : 'Đang chờ dữ liệu truy cập thực tế để phân tích.';
 
-      const mRows = [
-        { title: 'Luồng trang chủ giỏ hàng', b1: fmtNum(fWeb), b2: dash, b3: fmtNum(s3_f1), b4: fmtNum(totalOpenCartF1), b5: fmtNum(c_f1), b6: fmtNum(p_f1), rate: calcFlowRate(p_f1, fWeb), diag: d1, isTotal: false },
-        { title: 'Luồng chi tiết giỏ hàng', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(s3_f2), b4: fmtNum(totalOpenCartF2), b5: fmtNum(c_f2), b6: fmtNum(p_f2), rate: calcFlowRate(p_f2, fWeb), diag: d2, isTotal: false },
-        { title: 'Luồng chi tiết mua ngay', b1: fmtNum(fWeb), b2: fmtNum(fDetail), b3: fmtNum(s3_f3), b4: dash, b5: fmtNum(c_f3), b6: fmtNum(p_f3), rate: calcFlowRate(p_f3, fWeb), diag: d3, isTotal: false },
-        { title: 'Tổng hợp toàn web', b1: fmtNum(fWeb), b2: dash, b3: fmtNum(totalStep3), b4: dash, b5: fmtNum(allCreated), b6: fmtNum(allPaid), rate: calcFlowRate(allPaid, fWeb), diag: '<span style="color:#059669;font-weight:600;">Chốt ' + calcFlowRate(allPaid, fWeb) + '</span>', isTotal: true }
-      ];
-      const mRowsHtml = mRows.map((r, idx) => {
-        const fw = r.isTotal ? '700' : '500';
-        const rowBg = (idx % 2 === 1) ? '#f8fafc' : '#ffffff';
-        const rateColor = r.isTotal ? '#059669' : '#0f172a';
-        const tdBase = 'padding:9px 10px;text-align:center;font-family:monospace;font-size:0.76rem;vertical-align:middle;';
-        return '<tr style="background:' + rowBg + ';">' +
-          '<td style="padding:9px 12px;text-align:left;vertical-align:middle;font-size:0.74rem;font-weight:' + (r.isTotal ? '700' : '600') + ';color:#0f172a;">' + r.title + '</td>' +
-          '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b1 + '</td>' +
-          '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b2 + '</td>' +
-          '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b3 + '</td>' +
-          '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b4 + '</td>' +
-          '<td style="' + tdBase + 'font-weight:' + fw + ';color:#0f172a;">' + r.b5 + '</td>' +
-          '<td style="' + tdBase + 'font-weight:700;color:#059669;">' + r.b6 + '</td>' +
-          '<td style="' + tdBase + 'font-weight:700;color:' + rateColor + ';">' + r.rate + '</td>' +
-          '<td style="padding:9px 12px;text-align:left;font-size:0.72rem;vertical-align:middle;white-space:nowrap;">' + r.diag + '</td>' +
-        '</tr>';
-      }).join('');
-      const thBase = 'padding:6px 10px 8px 10px;text-align:center;font-size:0.7rem;font-weight:600;color:#64748b;';
+      // SANKEY DIAGRAM (SVG) CHO 3 LUỒNG HÀNH TRÌNH
+      const maxBase = Math.max(fWeb, 1);
+      const scaleH = (val, minH = 4, maxH = 120) => {
+        if (!val || val <= 0) return minH;
+        return Math.max(minH, Math.min(maxH, Math.round((val / maxBase) * maxH)));
+      };
+
+      const ribbon = (x1, y1, h1, x2, y2, h2, color, opacity = 0.35) => {
+        const cx = (x1 + x2) / 2;
+        const path = [
+          'M', x1, y1,
+          'C', cx, y1, cx, y2, x2, y2,
+          'L', x2, y2 + h2,
+          'C', cx, y2 + h2, cx, y1 + h1, x1, y1 + h1,
+          'Z'
+        ].join(' ');
+        return '<path d="' + path + '" fill="' + color + '" fill-opacity="' + opacity + '" />';
+      };
+
+      const nodeBox = (x, y, h, color, label, val, pctText, alignRight = false) => {
+        const w = 12;
+        const tx = alignRight ? (x - 6) : (x + w + 6);
+        const anchor = alignRight ? 'end' : 'start';
+        const ty = y + Math.max(h / 2, 8);
+        return (
+          '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3" fill="' + color + '" />' +
+          '<text x="' + tx + '" y="' + (ty - 3) + '" text-anchor="' + anchor + '" font-size="11" font-weight="600" fill="#0f172a" font-family="system-ui, sans-serif">' + label + '</text>' +
+          '<text x="' + tx + '" y="' + (ty + 10) + '" text-anchor="' + anchor + '" font-size="11" font-weight="700" fill="' + color + '" font-family="monospace">' + fmtNum(val) + (pctText ? ' (' + pctText + ')' : '') + '</text>'
+        );
+      };
+
+      const pctOfWeb = (v) => fWeb > 0 ? ((v / fWeb) * 100).toFixed(1) + '%' : '0%';
+
+      // Node heights
+      const hWeb = 140;
+      const hDetail = scaleH(fDetail, 12, 95);
+      const hS3_1 = scaleH(s3_f1, 6, 32);
+      const hS3_2 = scaleH(s3_f2, 6, 36);
+      const hS3_3 = scaleH(s3_f3, 6, 28);
+      const hCart1 = scaleH(totalOpenCartF1, 5, 26);
+      const hCart2 = scaleH(totalOpenCartF2, 5, 30);
+      const hC1 = scaleH(c_f1, 5, 22);
+      const hC2 = scaleH(c_f2, 5, 26);
+      const hC3 = scaleH(c_f3, 5, 22);
+      const hP1 = scaleH(p_f1, 5, 22);
+      const hP2 = scaleH(p_f2, 5, 26);
+      const hP3 = scaleH(p_f3, 5, 22);
+
+      // Y positions
+      const yWeb = 45;
+      const yS3_1 = 22;
+      const yDetail = 105;
+
+      const yCart1 = 22;
+      const yS3_2 = 100;
+      const yS3_3 = 178;
+
+      const yC1 = 22;
+      const yCart2 = 100;
+      const yC3 = 178;
+
+      const yP1 = 22;
+      const yC2 = 100;
+      const yP3 = 178;
+
+      const yP2 = 100;
+
+      const svgContent = [
+        // Ribbons: Web -> Trang chu & Xem chi tiet
+        ribbon(32, yWeb, Math.min(hS3_1, 30), 200, yS3_1, hS3_1, '#94a3b8', 0.28),
+        ribbon(32, yWeb + 30, hWeb - 30, 200, yDetail, hDetail, '#64748b', 0.25),
+
+        // Flow 1: Them gio (home) -> Mo gio -> Tao don -> Thanh toan
+        ribbon(212, yS3_1, hS3_1, 390, yCart1, hCart1, '#94a3b8', 0.3),
+        ribbon(402, yCart1, hCart1, 580, yC1, hC1, '#10b981', 0.28),
+        ribbon(592, yC1, hC1, 760, yP1, hP1, '#059669', 0.4),
+
+        // Flow 2: Xem chi tiet -> Them gio (detail) -> Mo gio -> Tao don -> Thanh toan
+        ribbon(212, yDetail, Math.round(hDetail * 0.55), 390, yS3_2, hS3_2, '#94a3b8', 0.3),
+        ribbon(402, yS3_2, hS3_2, 580, yCart2, hCart2, '#10b981', 0.25),
+        ribbon(592, yCart2, hCart2, 760, yC2, hC2, '#10b981', 0.35),
+        ribbon(772, yC2, hC2, 910, yP2, hP2, '#059669', 0.45),
+
+        // Flow 3: Xem chi tiet -> Mua ngay -> Tao don -> Thanh toan
+        ribbon(212, yDetail + Math.round(hDetail * 0.55), Math.round(hDetail * 0.45), 390, yS3_3, hS3_3, '#94a3b8', 0.25),
+        ribbon(402, yS3_3, hS3_3, 580, yC3, hC3, '#10b981', 0.28),
+        ribbon(592, yC3, hC3, 760, yP3, hP3, '#059669', 0.4),
+
+        // Nodes
+        nodeBox(20, yWeb, hWeb, '#0f172a', 'Mở web', fWeb, '100%'),
+        nodeBox(200, yS3_1, hS3_1, '#475569', 'Thêm giỏ (Trang chủ)', s3_f1, pctOfWeb(s3_f1)),
+        nodeBox(200, yDetail, hDetail, '#334155', 'Xem chi tiết', fDetail, pctOfWeb(fDetail)),
+
+        nodeBox(390, yCart1, hCart1, '#475569', 'Mở giỏ', totalOpenCartF1, ''),
+        nodeBox(390, yS3_2, hS3_2, '#475569', 'Thêm giỏ (Chi tiết)', s3_f2, ''),
+        nodeBox(390, yS3_3, hS3_3, '#475569', 'Mua ngay', s3_f3, ''),
+
+        nodeBox(580, yC1, hC1, '#059669', 'Tạo đơn (L1)', c_f1, ''),
+        nodeBox(580, yCart2, hCart2, '#475569', 'Mở giỏ (L2)', totalOpenCartF2, ''),
+        nodeBox(580, yC3, hC3, '#059669', 'Tạo đơn (L3)', c_f3, ''),
+
+        nodeBox(760, yP1, hP1, '#059669', 'Thanh toán (L1)', p_f1, pctOfWeb(p_f1)),
+        nodeBox(760, yC2, hC2, '#059669', 'Tạo đơn (L2)', c_f2, ''),
+        nodeBox(760, yP3, hP3, '#059669', 'Thanh toán (L3)', p_f3, pctOfWeb(p_f3)),
+
+        nodeBox(910, yP2, hP2, '#059669', 'Thanh toán (L2)', p_f2, pctOfWeb(p_f2), true)
+      ].join('');
+
       flowMatrixEl.innerHTML = '<div style="width:100%;overflow-x:auto;">' +
-        '<table style="width:100%;border-collapse:collapse;min-width:740px;">' +
-          '<thead><tr>' +
-            '<th style="padding:6px 12px 8px 12px;text-align:left;font-size:0.7rem;font-weight:600;color:#64748b;">Luồng hành vi</th>' +
-            '<th style="' + thBase + '">Mở web</th>' +
-            '<th style="' + thBase + '">Xem chi tiết</th>' +
-            '<th style="' + thBase + '">Chọn thao tác</th>' +
-            '<th style="' + thBase + '">Mở giỏ hàng</th>' +
-            '<th style="' + thBase + '">Tạo đơn</th>' +
-            '<th style="' + thBase + '">Thanh toán</th>' +
-            '<th style="' + thBase + '">Tỷ lệ chốt</th>' +
-            '<th style="padding:6px 12px 8px 12px;text-align:left;font-size:0.7rem;font-weight:600;color:#64748b;">Chẩn đoán</th>' +
-          '</tr></thead>' +
-          '<tbody>' + mRowsHtml + '</tbody>' +
-        '</table>' +
+        '<svg viewBox="0 0 960 235" style="width:100%;height:auto;min-width:740px;display:block;">' + svgContent + '</svg>' +
         '<div style="margin-top:8px;padding:7px 12px;background:#f8fafc;border-radius:6px;font-size:0.73rem;color:#334155;">' + summaryDiag + '</div>' +
       '</div>';
     }
