@@ -3322,14 +3322,17 @@ document.addEventListener('DOMContentLoaded', () => {
            'Tỷ lệ bấm Chọn thao tác toàn web đạt <b>' + actionPct + '%</b> (' + fmtNum(totalStep3) + '/' + fmtNum(fWeb) + '); tỷ lệ thanh toán sau tạo đơn đạt <b>' + (allCreated > 0 ? Math.round((allPaid / allCreated) * 100) : 0) + '%</b>.')
         : 'Đang chờ dữ liệu truy cập thực tế để phân tích.';
 
-      // SANKEY DIAGRAM (SVG) CHO 3 LUỒNG HÀNH TRÌNH
+      // SANKEY DIAGRAM (SVG) BẢO TOÀN LƯU LƯỢNG 100%
       const maxBase = Math.max(fWeb, 1);
-      const scaleH = (val, minH = 4, maxH = 120) => {
-        if (!val || val <= 0) return minH;
-        return Math.max(minH, Math.min(maxH, Math.round((val / maxBase) * maxH)));
+      const H_TOTAL = 160;
+      const pxPerUser = H_TOTAL / maxBase;
+      const hVal = (val) => {
+        if (!val || val <= 0) return 0;
+        return Math.max(2, Math.round(val * pxPerUser));
       };
 
       const ribbon = (x1, y1, h1, x2, y2, h2, color, opacity = 0.35) => {
+        if (h1 <= 0 || h2 <= 0) return '';
         const cx = (x1 + x2) / 2;
         const path = [
           'M', x1, y1,
@@ -3342,12 +3345,13 @@ document.addEventListener('DOMContentLoaded', () => {
       };
 
       const nodeBox = (x, y, h, color, label, val, pctText, alignRight = false) => {
-        const w = 12;
+        const drawH = Math.max(h, 3);
+        const w = 10;
         const tx = alignRight ? (x - 6) : (x + w + 6);
         const anchor = alignRight ? 'end' : 'start';
-        const ty = y + Math.max(h / 2, 8);
+        const ty = y + Math.max(drawH / 2, 8);
         return (
-          '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3" fill="' + color + '" />' +
+          '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + drawH + '" rx="2" fill="' + color + '" />' +
           '<text x="' + tx + '" y="' + (ty - 3) + '" text-anchor="' + anchor + '" font-size="11" font-weight="600" fill="#0f172a" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round;">' + label + '</text>' +
           '<text x="' + tx + '" y="' + (ty + 10) + '" text-anchor="' + anchor + '" font-size="11" font-weight="700" fill="' + color + '" font-family="monospace" style="paint-order:stroke;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round;">' + fmtNum(val) + (pctText ? ' (' + pctText + ')' : '') + '</text>'
         );
@@ -3355,87 +3359,105 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const pctOfWeb = (v) => fWeb > 0 ? ((v / fWeb) * 100).toFixed(1) + '%' : '0%';
 
-      // Node heights
-      const hWeb = 140;
-      const hDetail = scaleH(fDetail, 12, 95);
-      const hS3_1 = scaleH(s3_f1, 6, 32);
-      const hS3_2 = scaleH(s3_f2, 6, 36);
-      const hS3_3 = scaleH(s3_f3, 6, 28);
-      const hCart1 = scaleH(totalOpenCartF1, 5, 26);
-      const hCart2 = scaleH(totalOpenCartF2, 5, 30);
-      const hC1 = scaleH(c_f1, 5, 22);
-      const hC2 = scaleH(c_f2, 5, 26);
-      const hC3 = scaleH(c_f3, 5, 22);
-      const hP1 = scaleH(p_f1, 5, 22);
-      const hP2 = scaleH(p_f2, 5, 26);
-      const hP3 = scaleH(p_f3, 5, 22);
-
-      // Y positions
-      const yWeb = 45;
-      const yS3_1 = 22;
-      const yDetail = 105;
-
-      const yCart1 = 22;
-      const yS3_2 = 100;
-      const yS3_3 = 178;
-
-      const yC1 = 22;
-      const yCart2 = 100;
-      const yC3 = 178;
-
-      const yP1 = 22;
-      const yC2 = 100;
-      const yP3 = 178;
-
-      const yP2 = 100;
       const dropWeb = Math.max(0, fWeb - fDetail - s3_f1);
       const dropDetail = Math.max(0, fDetail - s3_f2 - s3_f3);
-      const hDropWeb = scaleH(dropWeb, 4, 24);
-      const hDropDetail = scaleH(dropDetail, 6, 48);
-      const yDropWeb = 198;
-      const yDropDetail = 228;
+      const dropMid = Math.max(0, (s3_f1 - p_f1) + (s3_f2 - p_f2) + (s3_f3 - p_f3));
+
+      // Exact proportional heights
+      const hS3_1 = hVal(s3_f1);
+      const hDetail = hVal(fDetail);
+      const hDropWeb = hVal(dropWeb);
+      const hWeb = Math.max(hS3_1 + hDetail + hDropWeb, 20);
+
+      const hS3_2 = hVal(s3_f2);
+      const hS3_3 = hVal(s3_f3);
+      const hDropDetail = Math.max(0, hDetail - hS3_2 - hS3_3);
+
+      const hCart1 = hVal(totalOpenCartF1);
+      const hCart2 = hVal(totalOpenCartF2);
+      const hC1 = hVal(c_f1);
+      const hC2 = hVal(c_f2);
+      const hC3 = hVal(c_f3);
+      const hP1 = hVal(p_f1);
+      const hP2 = hVal(p_f2);
+      const hP3 = hVal(p_f3);
+      const hDropMid = hVal(dropMid);
+
+      // Y coordinates
+      const yWeb = 35;
+      const yS3_1 = 20;
+      const yDetail = 68;
+      const yDropWeb = 212;
+
+      const yCart1 = 20;
+      const yS3_2 = 68;
+      const yS3_3 = 112;
+      const yDropDetail = 165;
+
+      const yC1 = 20;
+      const yCart2 = 68;
+      const yC3 = 112;
+
+      const yP1 = 20;
+      const yC2 = 68;
+      const yP3 = 112;
+
+      const yP2 = 68;
+      const yDropMid = 228;
 
       const svgContent = [
-        // Ribbons: Web -> Trang chu & Xem chi tiet
-        ribbon(32, yWeb, Math.min(hS3_1, 30), 200, yS3_1, hS3_1, '#94a3b8', 0.28),
-        ribbon(32, yWeb + 30, hWeb - 30, 200, yDetail, hDetail, '#64748b', 0.25),
+        // Col 1 -> Col 2 (exact split of hWeb)
+        ribbon(30, yWeb, hS3_1, 200, yS3_1, hS3_1, '#94a3b8', 0.35),
+        ribbon(30, yWeb + hS3_1, hDetail, 200, yDetail, hDetail, '#64748b', 0.25),
+        ribbon(30, yWeb + hS3_1 + hDetail, hDropWeb, 200, yDropWeb, hDropWeb, '#fda4af', 0.45),
 
         // Flow 1: Them gio (home) -> Mo gio -> Tao don -> Thanh toan
-        ribbon(212, yS3_1, hS3_1, 390, yCart1, hCart1, '#94a3b8', 0.3),
-        ribbon(402, yCart1, hCart1, 580, yC1, hC1, '#10b981', 0.28),
-        ribbon(592, yC1, hC1, 760, yP1, hP1, '#059669', 0.4),
+        ribbon(210, yS3_1, hCart1, 390, yCart1, hCart1, '#94a3b8', 0.35),
+        ribbon(400, yCart1, hC1, 580, yC1, hC1, '#10b981', 0.3),
+        ribbon(590, yC1, hP1, 770, yP1, hP1, '#059669', 0.45),
 
         // Flow 2: Xem chi tiet -> Them gio (detail) -> Mo gio -> Tao don -> Thanh toan
-        ribbon(212, yDetail, Math.round(hDetail * 0.55), 390, yS3_2, hS3_2, '#94a3b8', 0.3),
-        ribbon(402, yS3_2, hS3_2, 580, yCart2, hCart2, '#10b981', 0.25),
-        ribbon(592, yCart2, hCart2, 760, yC2, hC2, '#10b981', 0.35),
-        ribbon(772, yC2, hC2, 960, yP2, hP2, '#059669', 0.45),
+        ribbon(210, yDetail, hS3_2, 390, yS3_2, hS3_2, '#94a3b8', 0.35),
+        ribbon(400, yS3_2, hCart2, 580, yCart2, hCart2, '#10b981', 0.25),
+        ribbon(590, yCart2, hC2, 770, yC2, hC2, '#10b981', 0.35),
+        ribbon(780, yC2, hP2, 950, yP2, hP2, '#059669', 0.45),
 
         // Flow 3: Xem chi tiet -> Mua ngay -> Tao don -> Thanh toan
-        ribbon(212, yDetail + Math.round(hDetail * 0.55), Math.round(hDetail * 0.45), 390, yS3_3, hS3_3, '#94a3b8', 0.25),
-        ribbon(402, yS3_3, hS3_3, 580, yC3, hC3, '#10b981', 0.28),
-        ribbon(592, yC3, hC3, 760, yP3, hP3, '#059669', 0.4),
+        ribbon(210, yDetail + hS3_2, hS3_3, 390, yS3_3, hS3_3, '#94a3b8', 0.35),
+        ribbon(400, yS3_3, hC3, 580, yC3, hC3, '#10b981', 0.3),
+        ribbon(590, yC3, hP3, 770, yP3, hP3, '#059669', 0.45),
+
+        // Drop from Xem chi tiet
+        ribbon(210, yDetail + hS3_2 + hS3_3, hDropDetail, 390, yDropDetail, hDropDetail, '#fda4af', 0.45),
+
+        // Mid-funnel drops converging to Rớt giỏ / Tạo đơn
+        (s3_f1 > totalOpenCartF1 ? ribbon(210, yS3_1 + hCart1, Math.max(2, hS3_1 - hCart1), 580, yDropMid, Math.max(2, hS3_1 - hCart1), '#fda4af', 0.35) : ''),
+        (totalOpenCartF1 > c_f1 ? ribbon(400, yCart1 + hC1, Math.max(2, hCart1 - hC1), 580, yDropMid, Math.max(2, hCart1 - hC1), '#fda4af', 0.35) : ''),
+        (s3_f2 > totalOpenCartF2 ? ribbon(400, yS3_2 + hCart2, Math.max(2, hS3_2 - hCart2), 580, yDropMid, Math.max(2, hS3_2 - hCart2), '#fda4af', 0.35) : ''),
+        (totalOpenCartF2 > c_f2 ? ribbon(590, yCart2 + hC2, Math.max(2, hCart2 - hC2), 580, yDropMid, Math.max(2, hCart2 - hC2), '#fda4af', 0.35) : ''),
+        (s3_f3 > c_f3 ? ribbon(400, yS3_3 + hC3, Math.max(2, hS3_3 - hC3), 580, yDropMid, Math.max(2, hS3_3 - hC3), '#fda4af', 0.35) : ''),
 
         // Nodes
         nodeBox(20, yWeb, hWeb, '#0f172a', 'Mở web', fWeb, '100%'),
         nodeBox(200, yS3_1, hS3_1, '#475569', 'Thêm giỏ (Trang chủ)', s3_f1, pctOfWeb(s3_f1)),
         nodeBox(200, yDetail, hDetail, '#334155', 'Xem chi tiết', fDetail, pctOfWeb(fDetail)),
+        (dropWeb > 0 ? nodeBox(200, yDropWeb, hDropWeb, '#e11d48', 'Thoát trang chủ', dropWeb, pctOfWeb(dropWeb)) : ''),
 
         nodeBox(390, yCart1, hCart1, '#475569', 'Mở giỏ', totalOpenCartF1, ''),
         nodeBox(390, yS3_2, hS3_2, '#475569', 'Thêm giỏ (Chi tiết)', s3_f2, ''),
         nodeBox(390, yS3_3, hS3_3, '#475569', 'Mua ngay', s3_f3, ''),
+        (dropDetail > 0 ? nodeBox(390, yDropDetail, hDropDetail, '#e11d48', 'Thoát chi tiết', dropDetail, pctOfWeb(dropDetail)) : ''),
 
         nodeBox(580, yC1, hC1, '#059669', 'Tạo đơn (L1)', c_f1, ''),
         nodeBox(580, yCart2, hCart2, '#475569', 'Mở giỏ (L2)', totalOpenCartF2, ''),
         nodeBox(580, yC3, hC3, '#059669', 'Tạo đơn (L3)', c_f3, ''),
+        (dropMid > 0 ? nodeBox(580, yDropMid, hDropMid, '#e11d48', 'Rớt giỏ / Tạo đơn', dropMid, pctOfWeb(dropMid)) : ''),
 
-        nodeBox(760, yP1, hP1, '#059669', 'Thanh toán (L1)', p_f1, pctOfWeb(p_f1)),
-        nodeBox(760, yC2, hC2, '#059669', 'Tạo đơn (L2)', c_f2, ''),
-        nodeBox(760, yP3, hP3, '#059669', 'Thanh toán (L3)', p_f3, pctOfWeb(p_f3)),
+        nodeBox(770, yP1, hP1, '#059669', 'Thanh toán (L1)', p_f1, pctOfWeb(p_f1)),
+        nodeBox(770, yC2, hC2, '#059669', 'Tạo đơn (L2)', c_f2, ''),
+        nodeBox(770, yP3, hP3, '#059669', 'Thanh toán (L3)', p_f3, pctOfWeb(p_f3)),
 
-        nodeBox(960, yP2, hP2, '#059669', 'Thanh toán (L2)', p_f2, pctOfWeb(p_f2), false),
-        (dropWeb > 0 ? ribbon(32, yWeb + hWeb - 14, 14, 200, yDropWeb, hDropWeb, '#fda4af', 0.45) + nodeBox(200, yDropWeb, hDropWeb, '#e11d48', 'Thoát trang chủ', dropWeb, pctOfWeb(dropWeb)) : ''),
-        (dropDetail > 0 ? ribbon(212, yDetail + hDetail - 18, 18, 390, yDropDetail, hDropDetail, '#fda4af', 0.45) + nodeBox(390, yDropDetail, hDropDetail, '#e11d48', 'Thoát chi tiết', dropDetail, pctOfWeb(dropDetail)) : '')
+        nodeBox(950, yP2, hP2, '#059669', 'Thanh toán (L2)', p_f2, pctOfWeb(p_f2), false)
       ].join('');
 
       flowMatrixEl.innerHTML = '<div style="width:100%;overflow-x:auto;">' +
