@@ -7466,3 +7466,7 @@ body,
 #openCartButton #cartCount, #openCartNav .cart-count { position: absolute !important; top: -4px !important; right: -4px !important; min-width: 18px !important; height: 18px !important; font-size: 0.68rem !important; padding: 0 4px !important; }
 
 @media (max-width: 768px) { #detailModal .detail-media-col, #detailModal .detail-gallery-stage, #detailModal .detail-gallery-main, #detailModal #detailMainImg { padding: 0 !important; border-radius: 0 !important; width: 100vw !important; max-width: 100vw !important; } }
+
+/* Super-compact 1-line voucher pill in product detail */
+#detailPromoBox > div { padding: 6px 10px !important; border-radius: 8px !important; }
+#detailPromoBox [style*="border-top"] { display: none !important; }
