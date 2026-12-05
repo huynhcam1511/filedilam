@@ -3429,7 +3429,7 @@ function escapeHtml(value) {
       } catch (promoErr) {}
       return html;
     };
-    var detailPromoHtml = '<div id="detailPromoBox">' + buildDetailPromoHtml() + '</div>';
+    var detailPromoHtml = isCombo ? '' : ('<div id="detailPromoBox">' + buildDetailPromoHtml() + '</div>');
 
     // Đã bỏ topHighlightsHtml theo yêu cầu (tránh render thô HTML/nội dung dài từ highlights)
     var topHighlightsHtml = '';
