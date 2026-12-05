@@ -7459,3 +7459,8 @@ body,
 @media (max-width: 768px) { .detail-gallery, .detail-gallery-main { margin-bottom: 0 !important; padding-bottom: 0 !important; } .detail-conversion-card, .detail-flash-sale-bar { margin-top: 0 !important; } }
 
 #detailModal .detail-topbar-actions button, #detailModal .detail-gallery-top-actions button, #detailShareBtn, #closeDetailTopBtn, #openCartFromDetail { background: rgba(255, 255, 255, 0.92) !important; background-color: rgba(255, 255, 255, 0.92) !important; color: #0f172a !important; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14) !important; }
+
+/* Make homepage cart button match compact icon + badge style of detail cart */
+#openCartButton, #openCartNav { position: relative !important; width: 40px !important; height: 40px !important; padding: 0 !important; border-radius: 999px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; background: #ffffff !important; border: 1px solid #e2e8f0 !important; color: #0f172a !important; }
+#openCartButton .cart-label, #openCartNav .cart-label { display: none !important; }
+#openCartButton #cartCount, #openCartNav .cart-count { position: absolute !important; top: -4px !important; right: -4px !important; min-width: 18px !important; height: 18px !important; font-size: 0.68rem !important; padding: 0 4px !important; }
