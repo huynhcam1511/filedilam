@@ -6147,8 +6147,10 @@ body:not(.is-admin) #userProfile {
     gap: 10px;
   }
   .detail-conversion-card .detail-btn-group > button {
-    flex: 1;
-    min-width: 0;
+    flex: 1 1 0% !important;
+    width: auto !important;
+    min-width: 0 !important;
+    padding: 0 12px !important;
   }
 
   .detail-btn-group {
