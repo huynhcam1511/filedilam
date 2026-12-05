@@ -7431,3 +7431,5 @@ body,
 @media (max-width: 640px) { .container, .page-shell, .catalog-shell, .topbar-inner { padding-left: 10px !important; padding-right: 10px !important; } }
 
 .detail-zoom-lens, .zoom-lens, .img-zoom-lens, #detailZoomLens { display: none !important; }
+
+.detail-gallery-thumbs, .detail-thumbs-row, #detailThumbnails { display: none !important; }
