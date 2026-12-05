@@ -6939,3 +6939,5 @@ body:not(.is-admin) #userProfile {
     justify-content: center !important;
   }
 }
+
+@media (max-width: 768px) { #detailConversionCard .detail-btn-group { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 10px !important; width: 100% !important; } #detailConversionCard .detail-btn-group > button { width: 100% !important; max-width: none !important; min-width: 0 !important; padding: 0 10px !important; } }
