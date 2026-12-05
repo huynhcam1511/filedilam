@@ -3269,10 +3269,11 @@ function escapeHtml(value) {
     var currentCartQty = getCartCount();
     var cartBadgeText = currentCartQty > 99 ? "99+" : String(currentCartQty);
     var mobileOverlayNavHtml =
-      '<div class="detail-mobile-overlay-nav">' +
+      '<div class="detail-mobile-overlay-nav" id="detailMobileOverlayNav">' +
         '<button type="button" class="detail-overlay-icon-btn" id="detailMobileBackBtn" onclick="window.closeDetailModal && window.closeDetailModal();" aria-label="Quay lại">' +
           '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>' +
         '</button>' +
+        '<div class="detail-overlay-scroll-title">' + escapeHtml(product.name) + '</div>' +
         '<div class="detail-overlay-right-group">' +
           '<button type="button" class="detail-overlay-icon-btn btn-detail-copy-link" id="detailMobileShareBtn" aria-label="Chia sẻ sản phẩm" title="Sao chép link sản phẩm">' +
             '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>' +
@@ -3784,6 +3785,17 @@ function escapeHtml(value) {
 
     detailBody.scrollTop = 0;
 
+    var overlayNavEl = document.getElementById("detailMobileOverlayNav");
+    if (overlayNavEl) {
+      detailBody.onscroll = function() {
+        if (detailBody.scrollTop > 40) {
+          overlayNavEl.classList.add("is-scrolled");
+        } else {
+          overlayNavEl.classList.remove("is-scrolled");
+        }
+      };
+    }
+
     var mobileCartBtnEl = document.getElementById("detailMobileCartBtn");
     if (mobileCartBtnEl) {
       mobileCartBtnEl.addEventListener("click", function(e) {
@@ -4100,6 +4112,17 @@ function escapeHtml(value) {
 
     // Đảm bảo sau khi modal mở thì cuộn lên đỉnh 0s mượt mà trên Mobile Safari / Chrome
     detailBody.scrollTop = 0;
+
+    var overlayNavEl = document.getElementById("detailMobileOverlayNav");
+    if (overlayNavEl) {
+      detailBody.onscroll = function() {
+        if (detailBody.scrollTop > 40) {
+          overlayNavEl.classList.add("is-scrolled");
+        } else {
+          overlayNavEl.classList.remove("is-scrolled");
+        }
+      };
+    }
     detailModal.scrollTop = 0;
     requestAnimationFrame(function() {
       if (detailBody) detailBody.scrollTop = 0;

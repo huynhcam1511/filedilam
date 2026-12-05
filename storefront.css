@@ -7058,12 +7058,49 @@ body,
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
-    position: absolute !important;
-    top: 12px !important;
-    left: 12px !important;
-    right: 12px !important;
-    z-index: 25 !important;
+    gap: 8px !important;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    padding: 10px 12px !important;
+    z-index: 70 !important;
     pointer-events: none !important;
+    background: transparent !important;
+    transition: background-color 0.2s ease, box-shadow 0.2s ease !important;
+  }
+
+  #detailModal .detail-mobile-overlay-nav.is-scrolled {
+    background: rgba(255, 255, 255, 0.96) !important;
+    backdrop-filter: blur(10px) !important;
+    -webkit-backdrop-filter: blur(10px) !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
+    pointer-events: auto !important;
+  }
+
+  #detailModal .detail-overlay-scroll-title {
+    flex: 1 !important;
+    min-width: 0 !important;
+    font-size: 0.9rem !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    opacity: 0 !important;
+    transition: opacity 0.2s ease !important;
+  }
+
+  #detailModal .detail-mobile-overlay-nav.is-scrolled .detail-overlay-scroll-title {
+    opacity: 1 !important;
+  }
+
+  #detailModal .detail-mobile-overlay-nav.is-scrolled .detail-overlay-icon-btn {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    color: #059669 !important;
   }
 
   #detailModal .detail-overlay-right-group {
