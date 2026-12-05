@@ -2716,6 +2716,11 @@ function escapeHtml(value) {
     if (cartFabCountEl) {
       cartFabCountEl.textContent = String(totalCount);
     }
+    var mobileCartBadge = document.getElementById("detailMobileCartBadge");
+    if (mobileCartBadge) {
+      mobileCartBadge.textContent = totalCount > 99 ? "99+" : String(totalCount);
+      mobileCartBadge.style.display = totalCount > 0 ? "inline-flex" : "none";
+    }
     if (cartFabEl) {
       if (totalCount >= 1) {
         cartFabEl.classList.add("is-visible");
@@ -3261,9 +3266,32 @@ function escapeHtml(value) {
         '</div>' +
       '</div>';
 
+    var currentCartQty = getCartCount();
+    var cartBadgeText = currentCartQty > 99 ? "99+" : String(currentCartQty);
+    var mobileOverlayNavHtml =
+      '<div class="detail-mobile-overlay-nav">' +
+        '<button type="button" class="detail-overlay-icon-btn" id="detailMobileBackBtn" onclick="window.closeDetailModal && window.closeDetailModal();" aria-label="Quay lại">' +
+          '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>' +
+        '</button>' +
+        '<div class="detail-overlay-right-group">' +
+          '<button type="button" class="detail-overlay-icon-btn btn-detail-copy-link" id="detailMobileShareBtn" aria-label="Chia sẻ sản phẩm" title="Sao chép link sản phẩm">' +
+            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>' +
+          '</button>' +
+          '<button type="button" class="detail-overlay-icon-btn detail-overlay-cart-btn" id="detailMobileCartBtn" aria-label="Giỏ hàng">' +
+            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
+            '<span class="detail-overlay-cart-badge" id="detailMobileCartBadge" style="display:' + (currentCartQty > 0 ? 'inline-flex' : 'none') + ';">' + cartBadgeText + '</span>' +
+          '</button>' +
+        '</div>' +
+      '</div>';
+
+    var mediaCounterHtml = hasMultipleImages
+      ? '<span class="detail-media-counter" id="detailMediaCounter">1/' + galleryList.length + '</span>'
+      : '';
+
     var mediaHtml =
       '<div class="detail-col-media">' +
         '<div class="detail-media-square" id="detailMediaSquare">' +
+          mobileOverlayNavHtml +
           '<div class="detail-media-badges">' +
             '<span class="detail-media-badge-type">' + typeLabel + '</span>' +
             (hasDiscount ? '<span class="detail-media-badge-discount">-' + discountPercent + '%</span>' : '') +
@@ -3273,6 +3301,7 @@ function escapeHtml(value) {
             : '<div style="font-size:2.5rem; font-weight:800; color:#059669;">FILE</div>') +
           '<div class="detail-zoom-lens" id="detailZoomLens"></div>' +
           arrowsHtml +
+          mediaCounterHtml +
         '</div>' +
         '<div class="detail-zoom-preview" id="detailZoomPreview"></div>' +
         thumbsHtml +
@@ -3709,6 +3738,15 @@ function escapeHtml(value) {
 
     detailBody.scrollTop = 0;
 
+    var mobileCartBtnEl = document.getElementById("detailMobileCartBtn");
+    if (mobileCartBtnEl) {
+      mobileCartBtnEl.addEventListener("click", function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof openCart === "function") openCart();
+      });
+    }
+
     // Attach gallery switcher & Desktop Hover Zoom + Mobile Lightbox
     var currentGalleryIdx = 0;
     var mainImgEl = document.getElementById("detailMainFeaturedImage");
@@ -3721,6 +3759,10 @@ function escapeHtml(value) {
         currentGalleryIdx = index;
         if (mainImgEl) {
           mainImgEl.src = galleryList[index];
+        }
+        var mediaCounterEl = document.getElementById("detailMediaCounter");
+        if (mediaCounterEl) {
+          mediaCounterEl.textContent = (index + 1) + "/" + galleryList.length;
         }
         Array.prototype.forEach.call(thumbBtns, function(btn, i) {
           if (i === index) {
