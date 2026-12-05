@@ -440,9 +440,9 @@ body.cart-drawer-open .page-layout {
 .product-badge-inline {
   display: inline-block;
   vertical-align: middle;
-  background: #fef2f2;
-  color: #ef4444;
-  border: 1px solid #fecaca;
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
   font-size: 0.65rem;
   font-weight: 700;
   padding: 1px 5px;
@@ -454,15 +454,15 @@ body.cart-drawer-open .page-layout {
 }
 
 .product-badge-inline.is-combo {
-  background: #fffbeb;
-  color: #b45309;
-  border-color: #fde68a;
+  background: #ecfdf5;
+  color: #059669;
+  border-color: #a7f3d0;
 }
 
 .product-badge-inline.is-bestseller {
-  background: #fef2f2;
-  color: #dc2626;
-  border-color: #fca5a5;
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #6ee7b7;
 }
 
 .product-price-row {
@@ -490,9 +490,9 @@ body.cart-drawer-open .page-layout {
 .product-discount-pill {
   font-size: 0.65rem;
   font-weight: 700;
-  color: #ef4444;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
+  color: #059669;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
   padding: 1px 4px;
   border-radius: 4px;
   line-height: 1.1;
