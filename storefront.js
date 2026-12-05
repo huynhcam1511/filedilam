@@ -3346,7 +3346,7 @@ function escapeHtml(value) {
             var nextCode = escapeHtml(String(nextTierCoupon.code || nextTierCoupon.id || '').toUpperCase());
             if (needExtra > 0) {
               nextTierHintHtml =
-                '<div class="detail-coupon-next-tier" style="padding:8px 12px;border-top:1px dashed #cbd5e1;background:#ffffff;font-size:0.78rem;color:#475569;line-height:1.4;">' +
+                '<div class="detail-coupon-next-tier" style="padding:6px 12px;border-top:1px dashed #cbd5e1;background:#ffffff;font-size:0.71rem;color:#64748b;line-height:1.35;">' +
                   'Thêm <strong style="color:#0f172a;">' + formatCurrency(needExtra) + '</strong> nữa vào giỏ để mở khóa mã <strong style="color:#059669;">' + nextCode + '</strong>' +
                 '</div>';
             }
