@@ -7424,3 +7424,5 @@ body,
   transform: scale(1.15);
   display: inline-block;
 }
+
+.horizontal-filter-row, .category-pills-wrap { margin-top: 6px !important; margin-bottom: 8px !important; padding-top: 2px !important; padding-bottom: 2px !important; }
