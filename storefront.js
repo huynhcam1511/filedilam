@@ -2557,7 +2557,6 @@ function escapeHtml(value) {
                 '<div class="product-name">' + inlineTagHtml + escapeHtml(product.name) + '</div>' +
               '</div>' +
               '<div class="product-price-row">' +
-                (hasDiscount ? '<span class="product-discount-pct" style="color:#e11d48;font-weight:700;font-size:0.75rem;margin-right:4px;">-' + discountPercent + '%</span>' : '') +
                 '<span class="product-current-val">' + formatCurrency(product.price) + '</span>' +
                 (hasDiscount ? '<span class="product-original-val">' + formatCurrency(originalPrice) + '</span>' : '') +
               '</div>' +
