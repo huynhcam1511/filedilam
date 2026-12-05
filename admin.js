@@ -6125,7 +6125,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 8px;">
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 0.78rem;">
             <div>
-              <span style="color: #64748b; display: block;">Đã thu (View-only)</span>
+              <span style="color: #64748b; display: block;">Đã thu</span>
               <strong style="color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.88rem; white-space: nowrap;">${formatCurrency(paidAmt)}</strong>
             </div>
             <div style="text-align: right;">
@@ -6192,17 +6192,36 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
       ` : ''}
 
-      <!-- Section 2: Mã QR Chuyển khoản (Flat Section, không đóng khung card lồng) -->
-      <div class="inspector-flat-section">
-        <div class="inspector-flat-title">
-          <span>Mã QR Chuyển khoản</span>
+      <!-- Section 2: Thẻ VietQR Chuyển khoản Đầy Đủ (Phiếu chụp gửi khách hàng) -->
+      <div class="inspector-flat-section" style="padding: 0; overflow: hidden; border: 1px solid #cbd5e1; border-radius: 10px; background: #ffffff;">
+        <div style="background: #047857; color: #ffffff; text-align: center; padding: 9px 12px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;">
+          XÁC NHẬN THANH TOÁN ĐƠN HÀNG
         </div>
-        <div style="padding: 8px 0 10px; text-align: center;">
-          <a id="inspectorQrLink_${escapeHtml(orderId)}" href="${qrImgUrl}" target="_blank" title="Nhấp xem ảnh lớn" style="display: inline-block;">
-            <img id="inspectorQrImg_${escapeHtml(orderId)}" src="${qrImgUrl}" alt="QR #${escapeHtml(orderId)}" style="width: 100%; max-width: 220px; height: auto; object-fit: contain; display: block; margin: 0 auto; border-radius: 8px;" />
+        <div style="padding: 10px 14px; border-bottom: 1px solid #e2e8f0; font-size: 0.76rem; display: flex; flex-direction: column; gap: 5px;">
+          <div style="display: flex; justify-content: space-between; gap: 8px;">
+            <span style="color: #64748b;">Khách hàng:</span>
+            <strong style="color: #0f172a; text-align: right;">${escapeHtml(customerName || 'Khách hàng')}</strong>
+          </div>
+          ${phoneDisplay ? `
+          <div style="display: flex; justify-content: space-between; gap: 8px;">
+            <span style="color: #64748b;">Số điện thoại:</span>
+            <strong style="color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${escapeHtml(phoneDisplay)}</strong>
+          </div>` : ''}
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
+            <span style="color: #64748b; white-space: nowrap;">Sản phẩm:</span>
+            <strong style="color: #047857; text-align: right; flex: 1; min-width: 0; line-height: 1.35; white-space: normal; word-break: break-word;" title="${escapeHtml(order.product_name || 'File')}">${escapeHtml(order.product_name || 'File')}</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between; gap: 8px;">
+            <span style="color: #64748b;">Mã đơn:</span>
+            <strong style="color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">#${escapeHtml(orderId)}</strong>
+          </div>
+        </div>
+        <div style="padding: 10px 12px 6px; text-align: center;">
+          <a id="inspectorQrLink_${escapeHtml(orderId)}" href="${qrImgUrl}" target="_blank" title="Nhấp xem ảnh lớn" style="display: block;">
+            <img id="inspectorQrImg_${escapeHtml(orderId)}" src="${qrImgUrl}" alt="QR #${escapeHtml(orderId)}" style="width: 100%; max-width: 240px; height: auto; object-fit: contain; display: block; margin: 0 auto;" />
           </a>
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+        <div style="padding: 8px 12px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border-top: 1px solid #f1f5f9;">
           <button type="button" class="btn-copy-qr-img" data-order="${escapeHtml(orderId)}" style="height: 36px; border: none; border-radius: 8px; background: #059669; color: #ffffff; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;">
             <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
             <span>Chép ảnh</span>
