@@ -3513,6 +3513,7 @@ function escapeHtml(value) {
         '</div>' +
 
         '<div class="detail-conversion-card" id="detailConversionCard">' +
+          detailPromoHtml +
           '<div class="detail-action-row">' +
             '<div class="detail-price-block">' +
               discountTagHtml +
@@ -3530,7 +3531,6 @@ function escapeHtml(value) {
             '</div>' +
           '</div>' +
           comboSavingsPillHtml +
-          detailPromoHtml +
         '</div>' +
 
         topHighlightsHtml +
