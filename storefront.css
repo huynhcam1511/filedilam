@@ -6863,3 +6863,37 @@ body:not(.is-admin) #userProfile {
   white-space: nowrap;
   flex-shrink: 0;
 }
+
+/* Mobile Product Card Polish: single-line rating, compact Add to Cart, Mint type badge */
+.product-social-proof {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  font-size: 0.72rem !important;
+}
+.product-social-proof .star-rating {
+  white-space: nowrap !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+}
+.product-card-footer {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 4px !important;
+}
+.btn-card-add-cart {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  padding: 5px 8px !important;
+  font-size: 0.72rem !important;
+}
+.product-thumb-badge,
+.product-type-badge,
+.thumb-badge {
+  background: rgba(5, 150, 105, 0.92) !important;
+  color: #ffffff !important;
+}
