@@ -2821,25 +2821,27 @@ h2 { letter-spacing: -1.03px !important; }
   .category-list-horizontal .category-item {
     flex-shrink: 0 !important;
     white-space: nowrap !important;
-    padding: 6px 11px !important;
-    font-size: 0.76rem !important;
+    padding: 7px 13px !important;
+    font-size: 0.78rem !important;
+    font-weight: 500 !important;
     border-radius: 6px !important;
-    border: 1px solid #e2e8f0 !important;
-    background: #e9edf2 !important;
-    color: #334155 !important;
+    border: 1px solid transparent !important;
+    background: #f3f4f6 !important;
+    color: #1e293b !important;
   }
   .category-list-horizontal .category-item .cat-count {
-    font-size: 0.7rem !important;
-    color: #64748b !important;
-    margin-left: 2px !important;
+    font-size: 0.68rem !important;
+    color: #94a3b8 !important;
+    margin-left: 1px !important;
   }
   .category-list-horizontal .category-item.active {
-    background: #0f172a !important;
-    color: #ffffff !important;
-    border-color: #0f172a !important;
+    background: #ecfdf5 !important;
+    color: #059669 !important;
+    border-color: #10b981 !important;
+    font-weight: 600 !important;
   }
   .category-list-horizontal .category-item.active .cat-count {
-    color: #cbd5e1 !important;
+    color: #059669 !important;
   }
 }
 
