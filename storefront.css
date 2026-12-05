@@ -2846,12 +2846,16 @@ h2 { letter-spacing: -1.03px !important; }
 /* Product Card Styling on Flat Canvas (3 Cards per Row on Desktop) */
 .product-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr) !important;
-  gap: 16px !important;
+  grid-template-columns: repeat(5, 1fr) !important;
+  gap: 14px !important;
 }
 
-@media (max-width: 1100px) {
-  .product-grid { grid-template-columns: repeat(3, 1fr) !important; gap: 14px !important; }
+@media (max-width: 1200px) {
+  .product-grid { grid-template-columns: repeat(4, 1fr) !important; gap: 14px !important; }
+}
+
+@media (max-width: 960px) {
+  .product-grid { grid-template-columns: repeat(3, 1fr) !important; gap: 12px !important; }
 }
 
 @media (max-width: 768px) {
