@@ -71,9 +71,12 @@
    - Trong môi trường Google Apps Script Web App (chạy qua link `/exec`), trình duyệt rất dễ lưu cache hoặc người dùng không biết bản deploy trên Google có thực sự là bản mới nhất hay không.
    - **Bắt buộc**:
      1. Mọi bản nâng cấp trong file `Index.html` **BẮT BUỘC phải dập nổi Huy hiệu phiên bản (Visual Version Badge)** tại 2 vị trí trực quan:
-        - Trên thanh Header Topbar cạnh tiêu đề chính: `<span class="text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">Bản XX</span>`.
-        - Dưới chân Sidebar đáy màn hình: `<span id="appBuildVersionBadge" class="text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Phiên bản XX (Active)</span>`.
-     2. Số phiên bản `Bản XX` phải tăng lũy tiến đồng bộ với số phiên bản của Google Apps Script Deployment (VD: Deploy bản 44 thì code đóng dấu `Bản 44`).
+        - Trên thanh Header Topbar cạnh tiêu đề chính: `<span class="text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">vX.Y.Z</span>`.
+        - Dưới chân Sidebar đáy màn hình: `<span id="appBuildVersionBadge" class="text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Phiên bản vX.Y.Z (Active)</span>`.
+     2. Phiên bản tuân thủ chuẩn **Semantic Versioning (`vX.Y.Z`)** và **bắt buộc tự động tăng ngay trong cùng turn sửa `Index.html`**:
+        - Thay đổi nhỏ (bug/UI/mapping): `+0.0.1` (`v1.0.0` → `v1.0.1`).
+        - Thay đổi trung bình (module): `+0.1.0` (`v1.0.1` → `v1.1.0`).
+        - Thay đổi toàn bộ / kiến trúc: `+1.0.0` (`v1.1.0` → `v2.0.0`).
      3. Nhờ đó, người dùng và lập trình viên chỉ cần nhìn lướt qua màn hình Web App trong 0.1 giây là biết ngay link đang chạy đúng bản mới hay bị kẹt cache bản cũ.
 
 
@@ -100,6 +103,7 @@
       - `ModuleTeamProjects.render('projects')`
       - `ModuleCatalogs.render()`
     - Nếu bất kỳ hàm nào ném lỗi runtime, coi như CHƯA ĐẠT và cấm tuyệt đối báo hoàn tất cho người dùng.
+    - **Interactive E2E Browser Dry-Run:** Ngoài Node VM `render()`, phải kiểm tra tương tác thật trên trình duyệt (bấm chuyển từng sub-tab xác nhận dữ liệu lọc thay đổi, bấm Thêm/Sửa trong Drawer xác nhận không reload GET, kiểm tra Toast không đè Topbar và không rớt dòng đơn vị `đ`).
 
 12. **Quy tắc "Single Source of Truth for Web App Deployment URL" (Bất biến URL Web App & Tự Động Đồng Bộ)**:
     - **URL Web App là hằng số duy nhất (`WEB_APP_URL`)**:

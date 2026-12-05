@@ -31,7 +31,7 @@
       margin: 0;
       padding: 0 !important;
       padding-top: 0 !important;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
       color: var(--slate-text);
       overflow: hidden;
       height: 100vh;
@@ -857,7 +857,7 @@
     }
     .orders-canvas-2col {
       display: grid;
-      grid-template-columns: 1fr 380px;
+      grid-template-columns: 1fr 370px;
       width: 100%;
       flex: 1;
       min-height: 0;
@@ -891,35 +891,32 @@
         height: auto;
       }
     }
-    /* Cột Phải: Drawer / Inspector thu gọn chuẩn 380px, cố định 100% viewport */
+    /* Thanh Phải cố định: Full-bleed Inspector */
     .orders-col-detail {
-      background: #fafafa;
+      background: #ffffff;
       height: 100%;
       overflow-y: auto;
-      padding: 20px 22px 32px;
+      padding: 16px 18px 28px !important;
       box-sizing: border-box;
       -webkit-overflow-scrolling: touch;
     }
     @media (max-width: 900px) {
       .orders-col-detail {
         height: auto;
-        padding: 20px 18px 32px;
+        padding: 18px 16px 28px !important;
       }
     }
     
     /* Compact Table Typography & Padding for Canvas */
     .orders-table-canvas th {
-      padding: 10px 14px !important;
+      padding: 10px 10px !important;
       font-size: 0.70rem !important;
       letter-spacing: 0.04em !important;
     }
     .orders-table-canvas td {
-      padding: 9px 14px !important;
+      padding: 9px 10px !important;
       font-size: 0.78rem !important;
       line-height: 1.4 !important;
-    }
-    .orders-col-detail {
-      padding: 16px 18px 24px !important;
     }
 
     .orders-table-canvas {
@@ -2488,10 +2485,25 @@
                   </div>
                 </div>
 
-                <!-- Ghim sản phẩm (Tối đa 3) -->
-                <div class="canvas-field-group" style="margin-top: 10px; display: flex; align-items: center; gap: 8px;">
-                  <input type="checkbox" id="productIsPinned" style="width: 17px; height: 17px; accent-color: #059669; cursor: pointer; flex-shrink: 0;" />
-                  <label for="productIsPinned" style="font-size: 0.88rem; font-weight: 600; color: #0f172a; margin: 0; cursor: pointer;">Ghim lên đầu trang chủ</label>
+                <!-- Ghim sản phẩm (Tối đa 3) & Ẩn khỏi trang chủ -->
+                <div class="canvas-field-group" style="margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px;">
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <input type="checkbox" id="productIsPinned" style="width: 17px; height: 17px; accent-color: #059669; cursor: pointer; flex-shrink: 0;" />
+                    <label for="productIsPinned" style="font-size: 0.88rem; font-weight: 600; color: #0f172a; margin: 0; cursor: pointer;">Ghim lên đầu trang chủ</label>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <input type="checkbox" id="productIsHidden" style="width: 17px; height: 17px; accent-color: #059669; cursor: pointer; flex-shrink: 0;" />
+                    <label for="productIsHidden" style="font-size: 0.88rem; font-weight: 600; color: #475569; margin: 0; cursor: pointer;">Ẩn khỏi trang chủ (Chỉ dùng link trực tiếp)</label>
+                  </div>
+                </div>
+
+                <!-- Liên kết vào Đơn hàng Custom (tự hiện khi tích Ẩn khỏi trang chủ) -->
+                <div id="productLinkedOrderWrap" class="canvas-field-group" style="display: none; margin-top: 10px; padding: 12px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px;">
+                  <label for="productLinkedOrderId" class="canvas-label" style="color: #065f46;">Gắn vào Đơn hàng Custom (#DH... đã cọc / đang chờ Final)</label>
+                  <select id="productLinkedOrderId" class="canvas-input" style="background: #ffffff;">
+                    <option value="">-- Không gắn đơn hàng (Chỉ ẩn trang chủ) --</option>
+                  </select>
+                  <div style="font-size: 0.75rem; color: #047857; margin-top: 5px;">Khi lưu sản phẩm, link /copy, tên và ảnh sẽ tự động cập nhật sang đơn hàng được chọn.</div>
                 </div>
               </div>
 
@@ -2838,6 +2850,10 @@
               <p class="canvas-sub">Toàn bộ giao dịch đặt mua file trên cửa hàng.</p>
             </div>
             <div class="canvas-actions">
+              <button type="button" id="btnCreateCustomOrder" onclick="window.openCustomOrderModal && window.openCustomOrderModal()" style="height: 34px; padding: 0 12px; border-radius: 6px; border: none; background: #059669; color: #ffffff; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
+                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
+                <span>Tạo đơn Custom</span>
+              </button>
               <div class="search-box-pill" style="min-width: 220px; max-width: 260px;">
                 <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                 <input type="search" id="orderSearchInput" placeholder="Tìm theo Mã đơn, SĐT..." style="height: 34px; font-size: 0.80rem;" />
@@ -2858,9 +2874,9 @@
             </div>
           </div>
 
-          <!-- 2-Column Flat Canvas Body -->
+          <!-- Full-bleed Canvas Body + Right Slide-over Drawer -->
           <div class="orders-canvas-2col">
-            <!-- Left Column: Master Order List -->
+            <!-- Full-bleed Master Order List -->
             <div class="orders-col-list">
               <div class="table-responsive" style="border: none;">
                 <table class="alocal-table orders-table-canvas">
@@ -2885,7 +2901,7 @@
               </div>
             </div>
 
-            <!-- Right Column: Sticky Detail Inspector Panel -->
+            <!-- Right Column: Sticky Detail Inspector Panel (Thanh phải cố định) -->
             <div class="orders-col-detail" id="orderDetailPanel">
               <div class="order-inspector-empty" id="orderInspectorEmpty">
                 <svg width="40" height="40" fill="none" stroke="#cbd5e1" stroke-width="1.5" viewBox="0 0 24 24">
@@ -2982,15 +2998,15 @@
         <div class="cust-kpi-strip">
           <div class="cust-kpi-cell">
             <div style="font-size: 0.72rem; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;">Tổng số khách hàng</div>
-            <div id="statTotalCustomers" style="font-size: 1.35rem; font-weight: 700; color: #0f172a; margin-top: 4px; font-family: ui-monospace, monospace;">0</div>
+            <div id="statTotalCustomers" style="font-size: 1.35rem; font-weight: 700; color: #0f172a; margin-top: 4px; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">0</div>
           </div>
           <div class="cust-kpi-cell">
             <div style="font-size: 0.72rem; color: #059669; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;">Khách đã thanh toán</div>
-            <div id="statPaidCustomers" style="font-size: 1.35rem; font-weight: 700; color: #059669; margin-top: 4px; font-family: ui-monospace, monospace;">0</div>
+            <div id="statPaidCustomers" style="font-size: 1.35rem; font-weight: 700; color: #059669; margin-top: 4px; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">0</div>
           </div>
           <div class="cust-kpi-cell">
             <div style="font-size: 0.72rem; color: #b45309; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;">Email cần chú ý</div>
-            <div id="statSuspectCustomers" style="font-size: 1.35rem; font-weight: 700; color: #d97706; margin-top: 4px; font-family: ui-monospace, monospace;">0</div>
+            <div id="statSuspectCustomers" style="font-size: 1.35rem; font-weight: 700; color: #d97706; margin-top: 4px; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">0</div>
           </div>
         </div>
 
@@ -3039,7 +3055,7 @@
                 </div>
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                   <span style="font-size: 0.78rem; color: #64748b; font-weight: 600;">Tổng đơn đã thanh toán</span>
-                  <span id="custDrawerPaidStats" style="font-size: 0.85rem; font-weight: 700; color: #059669; font-family: ui-monospace, monospace;">0 đơn — 0 đ</span>
+                  <span id="custDrawerPaidStats" style="font-size: 0.85rem; font-weight: 700; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">0 đơn — 0 đ</span>
                 </div>
               </div>
 
@@ -3052,7 +3068,7 @@
                     Email nhận file <span style="color: #ef4444;">*</span>
                   </label>
                   <input type="email" id="custDrawerEmailInput" required placeholder="nhapemail@gmail.com"
-                    style="width: 100%; height: 44px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 12px; font-size: 0.90rem; color: #0f172a; font-family: ui-monospace, monospace; box-sizing: border-box; outline: none;"
+                    style="width: 100%; height: 44px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 12px; font-size: 0.90rem; color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; box-sizing: border-box; outline: none;"
                     onfocus="this.style.borderColor='#059669'" onblur="this.style.borderColor='#cbd5e1'" />
                 </div>
                 <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #334155; cursor: pointer;">
@@ -3187,8 +3203,8 @@
             <div style="border-right: 1px solid #f1f5f9; padding-right: 12px;">
               <div style="font-size: 0.68rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.02em;">Lượt mở Web</div>
               <div style="display: flex; align-items: baseline; gap: 6px; margin-top: 3px; flex-wrap: wrap;">
-                <span style="font-size: 1.25rem; font-weight: 700; color: #0f172a; font-family: monospace;" id="behaviorWebSessions">0 lượt</span>
-                <span id="behaviorWebSessionsDelta" style="font-size: 0.7rem; font-weight: 600; font-family: monospace;"></span>
+                <span style="font-size: 1.25rem; font-weight: 700; color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;" id="behaviorWebSessions">0 lượt</span>
+                <span id="behaviorWebSessionsDelta" style="font-size: 0.7rem; font-weight: 600; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;"></span>
               </div>
               <div id="behaviorWebSessionsSub" style="font-size: 0.7rem; color: #64748b; margin-top: 2px;">Khách thật (Đã trừ Admin)</div>
             </div>
@@ -3197,8 +3213,8 @@
             <div style="border-right: 1px solid #f1f5f9; padding-right: 12px;">
               <div style="font-size: 0.68rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.02em;">Thời gian ở lại TB</div>
               <div style="display: flex; align-items: baseline; gap: 6px; margin-top: 3px; flex-wrap: wrap;">
-                <span style="font-size: 1.25rem; font-weight: 700; color: #0f172a; font-family: monospace;" id="behaviorAvgDwell">0s</span>
-                <span id="behaviorAvgDwellDelta" style="font-size: 0.7rem; font-weight: 600; font-family: monospace;"></span>
+                <span style="font-size: 1.25rem; font-weight: 700; color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;" id="behaviorAvgDwell">0s</span>
+                <span id="behaviorAvgDwellDelta" style="font-size: 0.7rem; font-weight: 600; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;"></span>
               </div>
               <div id="behaviorAvgDwellSub" style="font-size: 0.7rem; color: #64748b; margin-top: 2px;">Thời gian xem thực tế</div>
             </div>
@@ -3207,8 +3223,8 @@
             <div style="border-right: 1px solid #f1f5f9; padding-right: 12px;">
               <div style="font-size: 0.68rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.02em;">Lượt bấm Mua ngay</div>
               <div style="display: flex; align-items: baseline; gap: 6px; margin-top: 3px; flex-wrap: wrap;">
-                <span style="font-size: 1.25rem; font-weight: 700; color: #059669; font-family: monospace;" id="behaviorAddToCart">0 lượt</span>
-                <span id="behaviorAddToCartDelta" style="font-size: 0.7rem; font-weight: 600; font-family: monospace;"></span>
+                <span style="font-size: 1.25rem; font-weight: 700; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;" id="behaviorAddToCart">0 lượt</span>
+                <span id="behaviorAddToCartDelta" style="font-size: 0.7rem; font-weight: 600; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;"></span>
               </div>
               <div id="behaviorAddToCartSub" style="font-size: 0.7rem; color: #64748b; margin-top: 2px;">0% từ mở web</div>
             </div>
@@ -3217,8 +3233,8 @@
             <div style="border-right: 1px solid #f1f5f9; padding-right: 12px;">
               <div style="font-size: 0.68rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.02em;">Khởi tạo đơn (Chờ QR)</div>
               <div style="display: flex; align-items: baseline; gap: 6px; margin-top: 3px; flex-wrap: wrap;">
-                <span style="font-size: 1.25rem; font-weight: 700; color: #d97706; font-family: monospace;" id="behaviorOrdersCreated">0 đơn</span>
-                <span id="behaviorOrdersCreatedDelta" style="font-size: 0.7rem; font-weight: 600; font-family: monospace;"></span>
+                <span style="font-size: 1.25rem; font-weight: 700; color: #d97706; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;" id="behaviorOrdersCreated">0 đơn</span>
+                <span id="behaviorOrdersCreatedDelta" style="font-size: 0.7rem; font-weight: 600; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;"></span>
               </div>
               <div id="behaviorOrdersCreatedSub" style="font-size: 0.7rem; color: #64748b; margin-top: 2px;">0% từ bấm mua</div>
             </div>
@@ -3227,8 +3243,8 @@
             <div style="border-right: 1px solid #f1f5f9; padding-right: 12px;">
               <div style="font-size: 0.68rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.02em;">Thanh toán thành công</div>
               <div style="display: flex; align-items: baseline; gap: 6px; margin-top: 3px; flex-wrap: wrap;">
-                <span style="font-size: 1.25rem; font-weight: 700; color: #059669; font-family: monospace;" id="behaviorOrdersPaid">0 đơn</span>
-                <span id="behaviorOrdersPaidDelta" style="font-size: 0.7rem; font-weight: 600; font-family: monospace;"></span>
+                <span style="font-size: 1.25rem; font-weight: 700; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;" id="behaviorOrdersPaid">0 đơn</span>
+                <span id="behaviorOrdersPaidDelta" style="font-size: 0.7rem; font-weight: 600; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;"></span>
               </div>
               <div id="behaviorOrdersPaidSub" style="font-size: 0.7rem; color: #64748b; margin-top: 2px;">0% từ tạo đơn</div>
             </div>
@@ -3237,7 +3253,7 @@
             <div>
               <div style="font-size: 0.68rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.02em;">Chuyển đổi tổng</div>
               <div style="display: flex; align-items: baseline; gap: 6px; margin-top: 3px; flex-wrap: wrap;">
-                <span style="font-size: 1.25rem; font-weight: 700; color: #059669; font-family: monospace;" id="behaviorOverallConv">0%</span>
+                <span style="font-size: 1.25rem; font-weight: 700; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;" id="behaviorOverallConv">0%</span>
               </div>
               <div id="behaviorOverallConvSub" style="font-size: 0.7rem; color: #64748b; margin-top: 2px;">Thanh toán / Mở web</div>
             </div>
@@ -3427,7 +3443,7 @@
 
               <div>
                 <label style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 6px;">Mã Voucher (Code) <span style="color: #ef4444;">*</span></label>
-                <input type="text" id="couponCodeInput" placeholder="Ví dụ: FILEDILAM, TRIAN20..." required style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 14px; font-family: monospace; font-size: 0.95rem; font-weight: 700; text-transform: uppercase; color: #0f172a;" />
+                <input type="text" id="couponCodeInput" placeholder="Ví dụ: FILEDILAM, TRIAN20..." required style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 14px; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.95rem; font-weight: 700; text-transform: uppercase; color: #0f172a;" />
               </div>
 
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
@@ -3539,7 +3555,7 @@
 
           <div class="toolbar-right">
             <div class="toolbar-meta-text" style="color: #64748b; font-size: 0.85rem;">
-              Tổng cộng: <strong id="postsTotalCount" style="color: #0f172a; font-family: monospace;">0</strong> bài đăng
+              Tổng cộng: <strong id="postsTotalCount" style="color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">0</strong> bài đăng
             </div>
             <button type="button" class="btn-create-pill" id="btnExportPostsExcel" onclick="window.exportPostsOnlyToExcel && window.exportPostsOnlyToExcel()" style="background:#ffffff; color:#047857; border:1px solid #cbd5e1;" title="Xuất danh sách bài đăng ra Excel">
               <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
@@ -3607,7 +3623,7 @@
 
           <div class="toolbar-right">
             <div class="toolbar-meta-text" style="color: #64748b; font-size: 0.85rem;">
-              Tổng chi phí: <strong id="adsTotalSpent" style="color: #0f172a; font-family: monospace;">0 đ</strong>
+              Tổng chi phí: <strong id="adsTotalSpent" style="color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">0 đ</strong>
             </div>
             <button type="button" class="btn-create-pill" id="btnExportAdsExcel" onclick="window.exportAdsOnlyToExcel && window.exportAdsOnlyToExcel()" style="background:#ffffff; color:#047857; border:1px solid #cbd5e1;" title="Xuất danh sách chiến dịch quảng cáo ra Excel">
               <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
@@ -3658,7 +3674,7 @@
   <script src="/__/firebase/init.js"></script>
   
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="./admin.js?v=347"></script>
+  <script src="./admin.js?v=349"></script>
   <!-- Agentation: Visual Feedback & Annotation for AI agents -->
   <script src="./agentation-vanilla.js"></script>
 
@@ -3752,7 +3768,7 @@
                   <!-- Hộp dán nhanh từ TikTok Promote (ẩn/hiện) -->
                   <div id="adsTikTokPasteBox" style="display: none; flex-direction: column; gap: 8px; background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 10px;">
                     <div style="font-size: 0.73rem; font-weight: 600; color: #475569;">Dán nguyên văn danh sách video từ TikTok Promote (Chi tiết đơn hàng):</div>
-                    <textarea id="adsTikTokPasteInput" rows="4" placeholder="Ví dụ:&#10;🚨 LÀM CHỦ TRỌ HAY LÀM KẾ TOÁN FULL-TIME? 🚨&#10;Số lượt xem video 2.652&#10;Chi phí quảng cáo 31.311đ&#10;Chi phí mỗi Lượt xem trang đích 1.423đ&#10;&#10;File quản lý đơn hàng shop nhỏ...&#10;Số lượt xem video 1.842&#10;Chi phí quảng cáo 27.705đ..." style="width: 100%; border: 1px solid #cbd5e1; border-radius: 5px; padding: 8px; font-size: 0.78rem; font-family: monospace; resize: vertical; box-sizing: border-box;"></textarea>
+                    <textarea id="adsTikTokPasteInput" rows="4" placeholder="Ví dụ:&#10;🚨 LÀM CHỦ TRỌ HAY LÀM KẾ TOÁN FULL-TIME? 🚨&#10;Số lượt xem video 2.652&#10;Chi phí quảng cáo 31.311đ&#10;Chi phí mỗi Lượt xem trang đích 1.423đ&#10;&#10;File quản lý đơn hàng shop nhỏ...&#10;Số lượt xem video 1.842&#10;Chi phí quảng cáo 27.705đ..." style="width: 100%; border: 1px solid #cbd5e1; border-radius: 5px; padding: 8px; font-size: 0.78rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; resize: vertical; box-sizing: border-box;"></textarea>
                     <div style="display: flex; justify-content: flex-end; gap: 8px;">
                       <button type="button" id="btnCancelTikTokPaste" style="padding: 5px 10px; font-size: 0.74rem; border: 1px solid #cbd5e1; background: #ffffff; color: #64748b; border-radius: 4px; cursor: pointer;">Hủy</button>
                       <button type="button" id="btnDoParseTikTokPaste" style="padding: 5px 12px; font-size: 0.74rem; font-weight: 600; border: none; background: #059669; color: #ffffff; border-radius: 4px; cursor: pointer;">Trích xuất & Điền video</button>
@@ -3765,7 +3781,7 @@
                   <!-- Footer tổng kết phân bổ -->
                   <div id="adsSubVideosSummaryBar" style="font-size: 0.75rem; font-weight: 600; color: #047857; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between;">
                     <span>Đã phân bổ: <strong id="adsSubVideosCountSummary">0 video</strong></span>
-                    <span>Tổng tiền: <strong id="adsSubVideosSpentSummary" style="font-family: monospace;">0 đ</strong> • Views: <strong id="adsSubVideosViewsSummary" style="font-family: monospace;">0</strong></span>
+                    <span>Tổng tiền: <strong id="adsSubVideosSpentSummary" style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">0 đ</strong> • Views: <strong id="adsSubVideosViewsSummary" style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">0</strong></span>
                   </div>
                 </div>
 
@@ -3799,7 +3815,7 @@
 
                 <div>
                   <label style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 6px;">Link Báo cáo / Chi tiết đơn Ads</label>
-                  <input type="url" id="adsManagerUrlInput" placeholder="https://www.tiktok.com/promote/web/detail?order_id=..." style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 14px; font-family: monospace; font-size: 0.85rem; color: #0f172a; box-sizing: border-box; background: #ffffff;" />
+                  <input type="url" id="adsManagerUrlInput" placeholder="https://www.tiktok.com/promote/web/detail?order_id=..." style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 14px; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.85rem; color: #0f172a; box-sizing: border-box; background: #ffffff;" />
                 </div>
               </div>
 
@@ -3812,7 +3828,7 @@
                 <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px;">
                   <div>
                     <label style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 6px;">Chi phí ngân sách (VNĐ) <span style="color: #ef4444;">*</span></label>
-                    <input type="text" id="adsSpentInput" inputmode="numeric" placeholder="VD: 74.763" required style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 14px; font-size: 0.95rem; font-weight: 700; color: #059669; font-family: monospace; box-sizing: border-box; background: #ffffff;" />
+                    <input type="text" id="adsSpentInput" inputmode="numeric" placeholder="VD: 74.763" required style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 14px; font-size: 0.95rem; font-weight: 700; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; box-sizing: border-box; background: #ffffff;" />
                   </div>
                   <div>
                     <label style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 6px;">Trạng thái</label>
@@ -3830,13 +3846,13 @@
                     <label style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 6px;">Từ: Ngày &amp; Giờ bắt đầu <span style="color: #ef4444;">*</span></label>
                     <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px;">
                       <div style="position: relative; display: flex; align-items: center;">
-                        <input type="text" id="adsStartDateInputText" placeholder="dd/mm/yyyy" pattern="\d{2}/\d{2}/\d{4}" required style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 34px 0 12px; font-size: 0.88rem; font-family: monospace; color: #0f172a; box-sizing: border-box; background: #ffffff;" />
+                        <input type="text" id="adsStartDateInputText" placeholder="dd/mm/yyyy" pattern="\d{2}/\d{2}/\d{4}" required style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 34px 0 12px; font-size: 0.88rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; color: #0f172a; box-sizing: border-box; background: #ffffff;" />
                         <input type="date" id="adsStartDateInput" style="position: absolute; right: 6px; width: 24px; height: 24px; opacity: 0; cursor: pointer; z-index: 2;" />
                         <span style="position: absolute; right: 8px; pointer-events: none; color: #64748b;">
                           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                         </span>
                       </div>
-                      <select id="adsStartTimeInput" required style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 8px; font-size: 0.88rem; font-family: monospace; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff; cursor: pointer;">
+                      <select id="adsStartTimeInput" required style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 8px; font-size: 0.88rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff; cursor: pointer;">
                         <option value="00:00" selected>00:00</option>
                         <option value="00:30">00:30</option>
                         <option value="01:00">01:00</option>
@@ -3920,23 +3936,23 @@
                 <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;">
                   <div>
                     <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #475569; margin-bottom: 4px;">Lượt xem (Views)</label>
-                    <input type="number" id="adsViewsInput" min="0" placeholder="6131" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 4px; font-size: 0.86rem; font-family: monospace; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
+                    <input type="number" id="adsViewsInput" min="0" placeholder="6131" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 4px; font-size: 0.86rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
                   </div>
                   <div>
                     <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #475569; margin-bottom: 4px;">Xem tập trung</label>
-                    <input type="number" id="adsFocusedViewsInput" min="0" placeholder="1277" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 4px; font-size: 0.86rem; font-family: monospace; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
+                    <input type="number" id="adsFocusedViewsInput" min="0" placeholder="1277" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 4px; font-size: 0.86rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
                   </div>
                   <div>
                     <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #2563eb; margin-bottom: 4px;">Lượt nhấp nút</label>
-                    <input type="number" id="adsButtonClicksInput" min="0" placeholder="15" style="width: 100%; height: 38px; border: 1px solid #93c5fd; border-radius: 6px; padding: 0 4px; font-size: 0.86rem; font-family: monospace; font-weight: 600; color: #1d4ed8; box-sizing: border-box; background: #eff6ff; text-align: center;" />
+                    <input type="number" id="adsButtonClicksInput" min="0" placeholder="15" style="width: 100%; height: 38px; border: 1px solid #93c5fd; border-radius: 6px; padding: 0 4px; font-size: 0.86rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 600; color: #1d4ed8; box-sizing: border-box; background: #eff6ff; text-align: center;" />
                   </div>
                   <div>
                     <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #059669; margin-bottom: 4px;" title="Chi phí mỗi 1.000 lượt hiển thị (Tự động tính)">CPM (1K view)</label>
-                    <input type="text" id="adsCpmInput" readonly placeholder="Tự tính..." style="width: 100%; height: 38px; border: 1px solid #a7f3d0; border-radius: 6px; padding: 0 4px; font-size: 0.82rem; font-family: monospace; font-weight: 700; color: #059669; box-sizing: border-box; background: #f0fdf4; text-align: center; cursor: default;" />
+                    <input type="text" id="adsCpmInput" readonly placeholder="Tự tính..." style="width: 100%; height: 38px; border: 1px solid #a7f3d0; border-radius: 6px; padding: 0 4px; font-size: 0.82rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 700; color: #059669; box-sizing: border-box; background: #f0fdf4; text-align: center; cursor: default;" />
                   </div>
                   <div>
                     <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #059669; margin-bottom: 4px;" title="Chi phí mỗi lượt nhấp nút (Tự động tính)">CPC (Mỗi nhấp)</label>
-                    <input type="text" id="adsCpcInput" readonly placeholder="Tự tính..." style="width: 100%; height: 38px; border: 1px solid #a7f3d0; border-radius: 6px; padding: 0 4px; font-size: 0.82rem; font-family: monospace; font-weight: 700; color: #059669; box-sizing: border-box; background: #f0fdf4; text-align: center; cursor: default;" />
+                    <input type="text" id="adsCpcInput" readonly placeholder="Tự tính..." style="width: 100%; height: 38px; border: 1px solid #a7f3d0; border-radius: 6px; padding: 0 4px; font-size: 0.82rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 700; color: #059669; box-sizing: border-box; background: #f0fdf4; text-align: center; cursor: default;" />
                   </div>
                 </div>
 
@@ -3944,23 +3960,23 @@
                 <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;">
                   <div>
                     <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #475569; margin-bottom: 4px;">Xem hồ sơ</label>
-                    <input type="number" id="adsProfileVisitsInput" min="0" placeholder="29" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 3px; font-size: 0.85rem; font-family: monospace; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
+                    <input type="number" id="adsProfileVisitsInput" min="0" placeholder="29" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 3px; font-size: 0.85rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
                   </div>
                   <div>
                     <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #475569; margin-bottom: 4px;">Follow mới</label>
-                    <input type="number" id="adsFollowersInput" min="0" placeholder="3" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 3px; font-size: 0.85rem; font-family: monospace; font-weight: 600; color: #059669; box-sizing: border-box; background: #ffffff; text-align: center;" />
+                    <input type="number" id="adsFollowersInput" min="0" placeholder="3" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 3px; font-size: 0.85rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 600; color: #059669; box-sizing: border-box; background: #ffffff; text-align: center;" />
                   </div>
                   <div>
                     <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #475569; margin-bottom: 4px;">Lượt thích</label>
-                    <input type="number" id="adsLikesInput" min="0" placeholder="11" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 3px; font-size: 0.85rem; font-family: monospace; font-weight: 600; color: #e11d48; box-sizing: border-box; background: #ffffff; text-align: center;" />
+                    <input type="number" id="adsLikesInput" min="0" placeholder="11" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 3px; font-size: 0.85rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 600; color: #e11d48; box-sizing: border-box; background: #ffffff; text-align: center;" />
                   </div>
                   <div>
                     <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #475569; margin-bottom: 4px;">Bình luận</label>
-                    <input type="number" id="adsCommentsInput" min="0" placeholder="1" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 3px; font-size: 0.85rem; font-family: monospace; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
+                    <input type="number" id="adsCommentsInput" min="0" placeholder="1" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 3px; font-size: 0.85rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
                   </div>
                   <div>
                     <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #475569; margin-bottom: 4px;">Lượt chia sẻ</label>
-                    <input type="number" id="adsSharesInput" min="0" placeholder="2" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 3px; font-size: 0.85rem; font-family: monospace; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
+                    <input type="number" id="adsSharesInput" min="0" placeholder="2" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 3px; font-size: 0.85rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
                   </div>
                 </div>
 
@@ -3968,19 +3984,19 @@
                 <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;">
                   <div>
                     <label style="display: block; font-size: 0.75rem; font-weight: 600; color: #475569; margin-bottom: 4px;">Xem 2 giây (%)</label>
-                    <input type="text" id="adsView2sInput" placeholder="28.4%" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 4px; font-size: 0.82rem; font-family: monospace; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
+                    <input type="text" id="adsView2sInput" placeholder="28.4%" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 4px; font-size: 0.82rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
                   </div>
                   <div>
                     <label style="display: block; font-size: 0.75rem; font-weight: 600; color: #475569; margin-bottom: 4px;">Xem 6 giây (%)</label>
-                    <input type="text" id="adsView6sInput" placeholder="8.6%" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 4px; font-size: 0.82rem; font-family: monospace; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
+                    <input type="text" id="adsView6sInput" placeholder="8.6%" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 4px; font-size: 0.82rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
                   </div>
                   <div>
                     <label style="display: block; font-size: 0.75rem; font-weight: 600; color: #475569; margin-bottom: 4px;">Xem hết video (%)</label>
-                    <input type="text" id="adsWatchFullInput" placeholder="0.5%" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 4px; font-size: 0.82rem; font-family: monospace; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
+                    <input type="text" id="adsWatchFullInput" placeholder="0.5%" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 4px; font-size: 0.82rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
                   </div>
                   <div>
                     <label style="display: block; font-size: 0.75rem; font-weight: 600; color: #475569; margin-bottom: 4px;">Tỷ lệ thích (%)</label>
-                    <input type="text" id="adsLikeRateInput" placeholder="15.0%" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 4px; font-size: 0.82rem; font-family: monospace; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
+                    <input type="text" id="adsLikeRateInput" placeholder="15.0%" style="width: 100%; height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 4px; font-size: 0.82rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; color: #0f172a; box-sizing: border-box; background: #ffffff; text-align: center;" />
                   </div>
                 </div>
               </div>
@@ -4049,7 +4065,7 @@
               <!-- NHÓM 3: Đường dẫn link -->
               <div>
                 <label style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 6px;">Link bài viết / video (URL)</label>
-                <input type="url" id="postUrlInput" placeholder="https://www.tiktok.com/@.../video/..." style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 14px; font-family: monospace; font-size: 0.85rem; color: #0f172a; box-sizing: border-box; background: #ffffff;" />
+                <input type="url" id="postUrlInput" placeholder="https://www.tiktok.com/@.../video/..." style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 14px; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.85rem; color: #0f172a; box-sizing: border-box; background: #ffffff;" />
                 <span style="display: block; font-size: 0.74rem; color: #64748b; margin-top: 4px;">Dán link TikTok, Reels, YouTube Shorts hoặc bài post Facebook để bấm mở nhanh.</span>
               </div>
 
@@ -4067,7 +4083,7 @@
                 <div>
                   <label style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 6px;">Ngày đăng trên MXH</label>
                   <div style="position: relative; display: flex; align-items: center;">
-                    <input type="text" id="postDateInputText" placeholder="dd/mm/yyyy" pattern="\d{2}/\d{2}/\d{4}" style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 34px 0 12px; font-size: 0.88rem; font-family: monospace; color: #0f172a; box-sizing: border-box; background: #ffffff;" />
+                    <input type="text" id="postDateInputText" placeholder="dd/mm/yyyy" pattern="\d{2}/\d{2}/\d{4}" style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 34px 0 12px; font-size: 0.88rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; color: #0f172a; box-sizing: border-box; background: #ffffff;" />
                     <input type="date" id="postDateInput" style="position: absolute; right: 6px; width: 24px; height: 24px; opacity: 0; cursor: pointer; z-index: 2;" />
                     <span style="position: absolute; right: 8px; pointer-events: none; color: #64748b;">
                       <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
@@ -4097,6 +4113,61 @@
               </div>
             </form>
           </div>
+        </div>
+      </div>
+
+      <!-- MODAL TẠO ĐƠN CUSTOM (DỰ THU + ĐỢT THU QR) -->
+      <div id="customOrderModal" style="display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.5); align-items: center; justify-content: center; padding: 16px;">
+        <div style="background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.15);">
+          <div style="padding: 16px 20px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between;">
+            <div>
+              <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: #0f172a;">Tạo Đơn Hàng Thiết Kế Riêng (Custom)</h3>
+              <p style="margin: 2px 0 0; font-size: 0.78rem; color: #64748b;">Nhập Dự thu &amp; Số tiền thu đợt này để sinh mã QR gửi khách</p>
+            </div>
+            <button type="button" onclick="document.getElementById('customOrderModal').style.display='none'" style="width: 30px; height: 30px; border: none; background: #f1f5f9; border-radius: 6px; cursor: pointer; font-size: 1rem; color: #475569;">&times;</button>
+          </div>
+          <form id="customOrderForm" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 12px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <div>
+                <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 4px;">Họ tên khách hàng</label>
+                <input type="text" id="coCustomerName" placeholder="VD: Anh Tuấn MITCO" style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.84rem; box-sizing: border-box;" />
+              </div>
+              <div>
+                <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 4px;">Số điện thoại / Zalo</label>
+                <input type="text" id="coCustomerPhone" inputmode="tel" placeholder="VD: 0912345678" style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.84rem; box-sizing: border-box;" />
+              </div>
+            </div>
+            <div>
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 4px;">Gmail nhận file (khi thanh toán đủ)</label>
+              <input type="email" id="coCustomerEmail" placeholder="VD: khach@gmail.com" style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.84rem; box-sizing: border-box;" />
+            </div>
+            <div>
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 4px;">Tên dự án / Phần mềm Custom <span style="color: #ef4444;">*</span></label>
+              <input type="text" id="coProductName" required placeholder="VD: Web App Quản lý Vận tải &amp; Kho MITCO" style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.84rem; box-sizing: border-box;" />
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
+              <div>
+                <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #0f172a; margin-bottom: 4px;">Dự thu (Tổng giá) <span style="color: #ef4444;">*</span></label>
+                <input type="text" id="coExpectedAmount" inputmode="numeric" required value="900.000" style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.86rem; font-weight: 700; color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; box-sizing: border-box;" />
+              </div>
+              <div>
+                <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #059669; margin-bottom: 4px;">Thu đợt này (Vào QR) <span style="color: #ef4444;">*</span></label>
+                <input type="text" id="coCurrentAmount" inputmode="numeric" required value="450.000" style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid #10b981; border-radius: 6px; font-size: 0.86rem; font-weight: 700; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; box-sizing: border-box;" />
+              </div>
+            </div>
+            <div>
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 4px;">Link Demo (/exec) để khách test trước</label>
+              <input type="url" id="coDemoUrl" placeholder="https://script.google.com/macros/s/.../exec" style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.82rem; box-sizing: border-box;" />
+            </div>
+            <div>
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 4px;">Link File Final (/copy) — có thể gắn sau khi code xong</label>
+              <input type="url" id="coFileUrl" placeholder="https://docs.google.com/spreadsheets/d/.../copy" style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.82rem; box-sizing: border-box;" />
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; padding-top: 8px; border-top: 1px solid #e2e8f0;">
+              <button type="button" onclick="document.getElementById('customOrderModal').style.display='none'" style="height: 40px; padding: 0 16px; border: 1px solid #cbd5e1; background: #ffffff; border-radius: 6px; font-weight: 600; font-size: 0.84rem; color: #475569; cursor: pointer;">Hủy</button>
+              <button type="submit" id="btnSubmitCustomOrder" style="height: 40px; padding: 0 20px; border: none; background: #059669; color: #ffffff; border-radius: 6px; font-weight: 600; font-size: 0.86rem; cursor: pointer;">Tạo đơn &amp; Sinh QR</button>
+            </div>
+          </form>
         </div>
       </div>
 </body>

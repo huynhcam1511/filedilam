@@ -1936,6 +1936,135 @@ def api(req: https_fn.Request) -> https_fn.Response:
     if method == "OPTIONS":
         return https_fn.Response(status=204, headers=cors_headers())
 
+    if path == "/custom-order" and method == "GET":
+        order_id = str(req.args.get("id") or "").strip().upper()
+        if not order_id:
+            return json_response({"error": "MISSING_ORDER_ID"}, 400)
+        doc = db.collection("orders").document(order_id).get()
+        if not doc.exists:
+            return json_response({"error": "ORDER_NOT_FOUND"}, 404)
+        od = doc.to_dict() or {}
+        st = str(od.get("status") or "PENDING").upper()
+        is_paid_full = (st == "PAID")
+
+        linked_prod = None
+        lpid = str(od.get("linked_product_id") or od.get("product_id") or "").strip()
+        if lpid:
+            pdoc = db.collection("products").document(lpid).get()
+            if pdoc.exists:
+                pd = pdoc.to_dict() or {}
+                linked_prod = {
+                    "id": lpid,
+                    "name": pd.get("name") or od.get("product_name") or "",
+                    "subtitle": pd.get("subtitle") or pd.get("heading2") or "",
+                    "description": pd.get("description") or pd.get("heading3") or "",
+                    "image": pd.get("image") or pd.get("cover_url") or "",
+                    "gallery": pd.get("gallery") or pd.get("images") or pd.get("screenshots") or []
+                }
+
+        return json_response({
+            "success": True,
+            "order": {
+                "order_id": od.get("order_id") or order_id,
+                "order_type": od.get("order_type") or "custom",
+                "status": st,
+                "customer_name": od.get("customer_name") or "",
+                "customer_phone": od.get("customer_phone") or "",
+                "customer_email": "" if str(od.get("customer_email") or "").endswith("@khachhang.filedilam.vn") else (od.get("customer_email") or ""),
+                "product_name": od.get("product_name") or "Thiết kế File & Web App riêng",
+                "expected_amount": int(od.get("expected_amount") or od.get("amount") or 0),
+                "paid_amount": int(od.get("paid_amount") or 0),
+                "amount": int(od.get("amount") or 0),
+                "demo_url": od.get("demo_url") or "",
+                "product_file_url": ensure_copy_link(od.get("product_file_url") or "") if is_paid_full else "",
+                "payment_history": od.get("payment_history") or [],
+                "linked_product": linked_prod
+            }
+        })
+
+    if path == "/admin/create-custom-order" and method == "POST":
+        user = require_user(req)
+        if not user or user.get("email") != "huynhkiencam151102@gmail.com":
+            return json_response({"error": "ADMIN_AUTH_REQUIRED"}, 403)
+        data = req.get_json(silent=True) or {}
+        expected_amount = int(float(data.get("expected_amount") or 0))
+        amount = int(float(data.get("amount") or 0))
+        if expected_amount <= 0 and amount > 0:
+            expected_amount = amount
+        if amount <= 0:
+            amount = max(0, expected_amount // 2)
+        if expected_amount <= 0:
+            return json_response({"error": "INVALID_EXPECTED_AMOUNT"}, 400)
+
+        import random
+        order_id = ""
+        for _ in range(10):
+            cand = "DH" + str(random.randint(100000, 999999))
+            if not db.collection("orders").document(cand).get().exists:
+                order_id = cand
+                break
+        if not order_id:
+            order_id = "DH" + str(int(datetime.now(timezone.utc).timestamp()))[-6:]
+
+        now = datetime.now(timezone.utc)
+        cust_phone = str(data.get("customer_phone") or "").strip()
+        cust_email = str(data.get("customer_email") or "").strip()
+
+        order_doc = {
+            "id": order_id,
+            "order_id": order_id,
+            "order_type": "custom",
+            "status": "PENDING_DEPOSIT",
+            "customer_name": str(data.get("customer_name") or "").strip() or "Khách thiết kế riêng",
+            "customer_phone": cust_phone,
+            "customer_email": cust_email,
+            "product_id": str(data.get("linked_product_id") or "").strip(),
+            "linked_product_id": str(data.get("linked_product_id") or "").strip(),
+            "product_name": str(data.get("product_name") or "").strip() or "Thiết kế File & Web App riêng",
+            "product_file_url": str(data.get("product_file_url") or "").strip(),
+            "demo_url": str(data.get("demo_url") or "").strip(),
+            "expected_amount": expected_amount,
+            "paid_amount": 0,
+            "amount": amount,
+            "payment_history": [],
+            "created_at": now,
+            "created_by": user.get("email")
+        }
+        db.collection("orders").document(order_id).set(order_doc)
+        return json_response({"success": True, "order_id": order_id, "order": {**order_doc, "created_at": now.isoformat()}})
+
+    if path == "/admin/update-custom-order" and method == "POST":
+        user = require_user(req)
+        if not user or user.get("email") != "huynhkiencam151102@gmail.com":
+            return json_response({"error": "ADMIN_AUTH_REQUIRED"}, 403)
+        data = req.get_json(silent=True) or {}
+        order_id = str(data.get("order_id") or "").strip().upper()
+        if not order_id:
+            return json_response({"error": "MISSING_ORDER_ID"}, 400)
+        doc_ref = db.collection("orders").document(order_id)
+        doc = doc_ref.get()
+        if not doc.exists:
+            return json_response({"error": "ORDER_NOT_FOUND"}, 404)
+        od = doc.to_dict() or {}
+        updates = {}
+        for fld in ["customer_name", "customer_phone", "customer_email", "product_name", "demo_url", "product_file_url", "linked_product_id"]:
+            if fld in data and data.get(fld) is not None:
+                updates[fld] = str(data.get(fld)).strip()
+                if fld == "linked_product_id" and updates[fld]:
+                    updates["product_id"] = updates[fld]
+        if "expected_amount" in data and data.get("expected_amount") is not None:
+            updates["expected_amount"] = int(float(data.get("expected_amount") or 0))
+        if "amount" in data and data.get("amount") is not None:
+            updates["amount"] = max(0, int(float(data.get("amount") or 0)))
+
+        cur_status = str(od.get("status") or "").upper()
+        new_amt = updates.get("amount", int(od.get("amount") or 0))
+        if cur_status == "DEPOSIT_PAID" and new_amt > 0:
+            updates["status"] = "PENDING_FINAL"
+        updates["updated_at"] = datetime.now(timezone.utc)
+        doc_ref.update(updates)
+        return json_response({"success": True, "order_id": order_id, "status": updates.get("status", cur_status)})
+
     if path == "/admin/confirm-payment" and method == "POST":
         user = require_user(req)
         if not user or user.get("email") != "huynhkiencam151102@gmail.com":
@@ -1952,8 +2081,44 @@ def api(req: https_fn.Request) -> https_fn.Response:
         
         order_data = doc.to_dict()
         now = datetime.now(timezone.utc)
+        collected_amt = int(float(data.get("collected_amount") or order_data.get("amount") or 0))
+        is_custom = (order_data.get("order_type") == "custom") or (str(order_data.get("status") or "").upper() in ("PENDING_DEPOSIT", "DEPOSIT_PAID", "PENDING_FINAL"))
+        history = list(order_data.get("payment_history") or [])
+        expected_amt = int(order_data.get("expected_amount") or order_data.get("amount") or collected_amt)
+        prev_paid = int(order_data.get("paid_amount") or 0)
+        new_paid = prev_paid + collected_amt
+        history.append({
+            "amount": collected_amt,
+            "paid_at": now.isoformat(),
+            "method": "Thủ công (Admin)",
+            "reference_code": "",
+            "sepay_id": "",
+            "note": "Thanh toán đủ" if (not is_custom or new_paid >= expected_amt) else f"Thu đợt {len(history) + 1}"
+        })
+
+        if is_custom and new_paid < expected_amt:
+            next_remaining = max(0, expected_amt - new_paid)
+            doc_ref.update({
+                "status": "DEPOSIT_PAID",
+                "paid_amount": new_paid,
+                "amount": next_remaining,
+                "payment_history": history,
+                "deposit_paid_at": now,
+                "manual_confirm_by": user.get("email")
+            })
+            return json_response({
+                "success": True,
+                "order_id": order_id,
+                "status": "DEPOSIT_PAID",
+                "paid_amount": new_paid,
+                "remaining_amount": next_remaining
+            })
+
         doc_ref.update({
             "status": "PAID",
+            "paid_amount": new_paid if is_custom else collected_amt,
+            "amount": 0 if is_custom else int(order_data.get("amount") or collected_amt),
+            "payment_history": history,
             "paid_at": now,
             "manual_confirm_by": user.get("email")
         })
@@ -2805,17 +2970,17 @@ def api(req: https_fn.Request) -> https_fn.Response:
             matched_doc = None
             matched_order = None
 
-            # Stream all PENDING orders
-            pending_orders = list(db.collection("orders").where("status", "==", "PENDING").stream())
+            # Stream all PENDING / PENDING_DEPOSIT / PENDING_FINAL orders
+            pending_orders = list(db.collection("orders").where("status", "in", ["PENDING", "PENDING_DEPOSIT", "PENDING_FINAL"]).stream())
 
             # TIER 1: Match by exact Order ID (e.g. DH120289 or DH324085)
             for doc in pending_orders:
                 order = doc.to_dict()
-                order_id = str(order.get("id", "")).upper()
+                order_id = str(order.get("id") or order.get("order_id") or "").upper()
                 compact_order_id = re.sub(r'[^A-Z0-9]', '', order_id)
-                
+                expected_cur = int(order.get("amount", 0))
                 if compact_order_id and compact_order_id in compact_content:
-                    if amount_paid >= int(order.get("amount", 0)):
+                    if expected_cur > 0 and amount_paid >= expected_cur:
                         matched_doc = doc
                         matched_order = order
                         print(f"[SePay] Tier 1 matched Order ID: {order_id}")
@@ -2845,8 +3010,47 @@ def api(req: https_fn.Request) -> https_fn.Response:
 
             if matched_doc and matched_order:
                 now = datetime.now(timezone.utc)
+                cur_st = str(matched_order.get("status") or "PENDING").upper()
+                is_custom = (matched_order.get("order_type") == "custom") or (cur_st in ("PENDING_DEPOSIT", "PENDING_FINAL"))
+                history = list(matched_order.get("payment_history") or [])
+                expected_amt = int(matched_order.get("expected_amount") or matched_order.get("amount") or amount_paid)
+                prev_paid = int(matched_order.get("paid_amount") or 0)
+                new_paid = prev_paid + amount_paid
+                history.append({
+                    "amount": amount_paid,
+                    "paid_at": now.isoformat(),
+                    "method": "SePay",
+                    "reference_code": str(payload.get("referenceCode") or ""),
+                    "sepay_id": str(payload.get("id") or ""),
+                    "note": "Thanh toán đủ" if (not is_custom or new_paid >= expected_amt) else f"Thu đợt {len(history) + 1}"
+                })
+
+                if is_custom and new_paid < expected_amt:
+                    next_rem = max(0, expected_amt - new_paid)
+                    matched_doc.reference.update({
+                        "status": "DEPOSIT_PAID",
+                        "paid_amount": new_paid,
+                        "amount": next_rem,
+                        "payment_history": history,
+                        "deposit_paid_at": now,
+                        "sepay_transaction_id": payload.get("id"),
+                        "reference_code": payload.get("referenceCode")
+                    })
+                    try:
+                        send_admin_payment_success_notification(
+                            order_id=matched_order.get("id") or matched_order.get("order_id"),
+                            order_data={**matched_order, "amount": amount_paid, "paid_amount": new_paid},
+                            payment_details=payload
+                        )
+                    except Exception as admin_notify_err:
+                        print(f"[Admin Notify] Lỗi email cọc đơn {matched_order.get('id')}: {admin_notify_err}")
+                    return json_response({"success": True, "status": "DEPOSIT_PAID", "paid_amount": new_paid})
+
                 matched_doc.reference.update({
                     "status": "PAID",
+                    "paid_amount": new_paid if is_custom else amount_paid,
+                    "amount": 0 if is_custom else int(matched_order.get("amount") or amount_paid),
+                    "payment_history": history,
                     "paid_at": now,
                     "sepay_transaction_id": payload.get("id"),
                     "reference_code": payload.get("referenceCode")

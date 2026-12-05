@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Thanh Toán &amp; Nhận File Thiết Kế Riêng | File Đi Làm</title>
+  <link rel="icon" type="image/jpeg" href="./assets/logo.jpg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      <a href="/" class="flex items-center gap-2.5 text-slate-900 no-underline">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-sm">FĐL</div>
+        <div>
+          <div class="text-sm font-bold leading-tight">FILE ĐI LÀM</div>
+          <div class="text-[11px] text-slate-500">Cổng thanh toán &amp; Bàn giao thiết kế riêng</div>
+        </div>
+      </a>
+      <a href="https://zalo.me/0369772237" target="_blank" rel="noopener noreferrer" class="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5">
+        <i data-lucide="message-circle" class="w-4 h-4 text-emerald-600"></i>
+        <span>Hỗ trợ Zalo</span>
+      </a>
+    </div>
+  </header>
+
+  <main id="app" class="max-w-4xl mx-auto px-4 py-6 sm:py-8 space-y-6">
+    <div class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
+      Đang tải thông tin đơn hàng...
+    </div>
+  </main>
+
+  <script>
+    const API_BASE = 'https://us-central1-filedilam.cloudfunctions.net/api';
+    let pollTimer = null;
+
+    function esc(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function fmtVND(v) {
+      return new Intl.NumberFormat('vi-VN').format(Math.round(Number(v) || 0)) + ' đ';
+    }
+
+    function fmtDateTime(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso);
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function copyText(text, label) {
+      navigator.clipboard.writeText(String(text || '')).then(() => {
+        const el = document.getElementById('copy-toast');
+        if (el) {
+          el.textContent = label || 'Đã sao chép';
+          el.classList.remove('hidden');
+          setTimeout(() => el.classList.add('hidden'), 2200);
+        }
+      });
+    }
+
+    async function loadOrder() {
+      const params = new URLSearchParams(window.location.search);
+      const orderId = (params.get('order') || params.get('id') || '').trim().toUpperCase();
+      const app = document.getElementById('app');
+
+      if (!orderId) {
+        app.innerHTML = `<div class="bg-white border border-rose-200 rounded-2xl p-6 text-center text-sm text-rose-700">Thiếu mã đơn hàng trên đường dẫn (VD: <code>?order=DH123456</code>).</div>`;
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/custom-order?id=${encodeURIComponent(orderId)}&t=${Date.now()}`);
+        const json = await res.json();
+        if (!res.ok || !json.success || !json.order) {
+          throw new Error(json.error || 'Không tìm thấy đơn hàng');
+        }
+        renderOrder(json.order);
+
+        const st = String(json.order.status || '').toUpperCase();
+        if (st !== 'PAID') {
+          if (!pollTimer) {
+            pollTimer = setInterval(loadOrder, 5000);
+          }
+        } else if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+      } catch (err) {
+        app.innerHTML = `<div class="bg-white border border-rose-200 rounded-2xl p-6 text-center text-sm text-rose-700">Không thể tải đơn hàng #${esc(orderId)}: ${esc(err.message)}</div>`;
+      }
+    }
+
+    function renderOrder(o) {
+      const app = document.getElementById('app');
+      const st = String(o.status || '').toUpperCase();
+      const isPaid = st === 'PAID';
+      const expected = Number(o.expected_amount || o.amount || 0);
+      const paid = Number(o.paid_amount || 0);
+      const remaining = Math.max(0, expected - paid);
+      const curAmount = Number(o.amount || 0);
+      const qrUrl = `https://img.vietqr.io/image/TPB-59215112002-compact2.png?amount=${curAmount}&addInfo=${encodeURIComponent(o.order_id)}&accountName=${encodeURIComponent('HUYNH KIEN CAM')}`;
+
+      const statusInfo = {
+        PENDING_DEPOSIT: { label: 'Chờ thanh toán cọc', cls: 'text-amber-700 bg-amber-50 border-amber-200', step: 1 },
+        DEPOSIT_PAID: { label: 'Đã nhận cọc · Đang hoàn thiện', cls: 'text-sky-700 bg-sky-50 border-sky-200', step: 2 },
+        PENDING_FINAL: { label: 'Chờ thanh toán tất toán', cls: 'text-amber-700 bg-amber-50 border-amber-200', step: 3 },
+        PAID: { label: 'Đã thanh toán đủ · Mở khóa file', cls: 'text-emerald-700 bg-emerald-50 border-emerald-200', step: 4 }
+      }[st] || { label: st, cls: 'text-slate-700 bg-slate-100 border-slate-200', step: 1 };
+
+      const lp = o.linked_product;
+      const history = Array.isArray(o.payment_history) ? o.payment_history : [];
+
+      app.innerHTML = `
+        <div id="copy-toast" class="hidden fixed top-20 right-4 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg"></div>
+
+        <!-- Order Header & Progress -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-mono font-semibold text-slate-500">MÃ ĐƠN: #${esc(o.order_id)}</div>
+              <h1 class="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">${esc(o.product_name)}</h1>
+              <div class="text-xs text-slate-500 mt-1">Khách hàng: <strong class="text-slate-800">${esc(o.customer_name || o.customer_phone || 'Quý khách')}</strong>${o.customer_email ? ' &middot; ' + esc(o.customer_email) : ''}</div>
+            </div>
+            <span class="px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap self-start ${statusInfo.cls}">${esc(statusInfo.label)}</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-[11px] text-slate-500">Tổng dự thu</div>
+              <div class="text-base sm:text-lg font-bold text-slate-900 mt-0.5">${fmtVND(expected)}</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+              <div class="text-[11px] text-emerald-700">Đã thanh toán</div>
+              <div class="text-base sm:text-lg font-bold text-emerald-700 mt-0.5">${fmtVND(paid)}</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-white border border-slate-200">
+              <div class="text-[11px] text-slate-500">Còn lại</div>
+              <div class="text-base sm:text-lg font-bold ${remaining > 0 ? 'text-rose-600' : 'text-emerald-600'} mt-0.5">${fmtVND(remaining)}</div>
+            </div>
+          </div>
+        </section>
+
+        ${isPaid ? `
+        <!-- Unlocked Final Delivery Section -->
+        <section class="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+              <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h2 class="text-base font-bold text-emerald-950">Đơn hàng đã thanh toán đủ 100%</h2>
+              <p class="text-xs text-emerald-800 mt-1">Link tạo bản sao Google Sheets &amp; hướng dẫn sử dụng đã được mở khóa bên dưới và gửi về email ${esc(o.customer_email || 'của bạn')}.</p>
+            </div>
+          </div>
+          ${o.product_file_url ? `
+          <a href="${esc(o.product_file_url)}" target="_blank" rel="noopener noreferrer" class="w-full sm:w-auto h-[46px] px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm">
+            <i data-lucide="copy-plus" class="w-4 h-4"></i>
+            <span>Tạo Bản Sao Google Sheets (/copy)</span>
+          </a>` : `
+          <div class="text-xs text-emerald-900 font-medium">Quản trị viên đang hoàn tất link bàn giao, vui lòng liên hệ Zalo để nhận ngay nếu cần gấp.</div>`}
+        </section>
+        ` : `
+        <!-- Payment & Demo Section -->
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          ${curAmount > 0 ? `
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 text-center">
+            <div class="text-left">
+              <div class="text-xs font-semibold text-emerald-700 uppercase">Thanh toán đợt hiện tại</div>
+              <div class="text-2xl font-bold text-slate-900 mt-0.5">${fmtVND(curAmount)}</div>
+              <p class="text-xs text-slate-500 mt-1">Quét mã VietQR bằng app ngân hàng bất kỳ, hệ thống tự động xác nhận sau 3-5 giây.</p>
+            </div>
+            <div class="inline-block p-3 bg-white border border-slate-200 rounded-xl">
+              <img src="${qrUrl}" alt="VietQR #${esc(o.order_id)}" class="w-48 h-48 object-contain mx-auto" />
+            </div>
+            <div class="text-left bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-slate-500">Ngân hàng / STK:</span>
+                <button type="button" onclick="copyText('59215112002', 'Đã copy STK TPBank')" class="font-mono font-bold text-slate-900 hover:text-emerald-700">TPBank · 59215112002</button>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-slate-500">Chủ tài khoản:</span>
+                <span class="font-semibold text-slate-900">HUYNH KIEN CAM</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-slate-500">Nội dung CK:</span>
+                <button type="button" onclick="copyText('${esc(o.order_id)}', 'Đã copy nội dung CK')" class="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">${esc(o.order_id)}</button>
+              </div>
+            </div>
+          </div>` : ''}
+
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+            <div class="space-y-3">
+              <h2 class="text-sm font-bold text-slate-900">Bản Demo &amp; Quy trình bàn giao</h2>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                1. Trải nghiệm bản Demo để kiểm tra đúng nghiệp vụ.<br/>
+                2. Thanh toán cọc để đội ngũ hoàn thiện bản Final theo góp ý.<br/>
+                3. Xem ảnh &amp; chi tiết bản Final bên dưới, thanh toán phần còn lại để tự động mở khóa file <code>/copy</code> về Google Drive của bạn.
+              </p>
+              ${o.demo_url ? `
+              <a href="${esc(o.demo_url)}" target="_blank" rel="noopener noreferrer" class="w-full h-[44px] px-4 rounded-xl border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-xs font-semibold inline-flex items-center justify-center gap-2">
+                <i data-lucide="external-link" class="w-4 h-4"></i>
+                <span>Mở bản Demo Web App (/exec)</span>
+              </a>` : ''}
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 flex items-center gap-2">
+              <i data-lucide="lock" class="w-4 h-4 text-slate-400 shrink-0"></i>
+              <span>Link bàn giao file gốc <code>/copy</code> sẽ tự động mở khóa ngay khi đủ ${fmtVND(expected)}.</span>
+            </div>
+          </div>
+        </section>
+        `}
+
+        ${lp ? `
+        <!-- Linked Final Product Preview -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-base font-bold text-slate-900">Chi tiết Bản Final đã đính kèm</h2>
+            <span class="text-xs font-mono text-slate-500">${esc(lp.id)}</span>
+          </div>
+          ${lp.image ? `<img src="${esc(lp.image)}" alt="${esc(lp.name)}" class="w-full max-h-80 object-cover rounded-xl border border-slate-200" />` : ''}
+          ${lp.subtitle ? `<p class="text-sm font-semibold text-slate-800">${esc(lp.subtitle)}</p>` : ''}
+          ${lp.description ? `<p class="text-xs text-slate-600 whitespace-pre-line leading-relaxed">${esc(lp.description)}</p>` : ''}
+          ${Array.isArray(lp.gallery) && lp.gallery.length ? `
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2">
+            ${lp.gallery.map(img => `<a href="${esc(img)}" target="_blank"><img src="${esc(img)}" class="w-full h-32 object-cover rounded-xl border border-slate-200 hover:opacity-90" /></a>`).join('')}
+          </div>` : ''}
+        </section>
+        ` : ''}
+
+        <!-- Payment History -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-3">
+          <h2 class="text-sm font-bold text-slate-900">Lịch sử thanh toán</h2>
+          ${history.length ? `
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500">
+                  <th class="py-2 pr-3">Thời gian</th>
+                  <th class="py-2 px-3">Hình thức / Ghi chú</th>
+                  <th class="py-2 pl-3 text-right">Số tiền</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${history.map(h => `
+                <tr>
+                  <td class="py-2.5 pr-3 font-mono text-slate-700 whitespace-nowrap">${esc(fmtDateTime(h.paid_at))}</td>
+                  <td class="py-2.5 px-3 text-slate-600">${esc(h.method || 'SePay')}${h.note ? ' &middot; ' + esc(h.note) : ''}</td>
+                  <td class="py-2.5 pl-3 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">+${fmtVND(h.amount)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : `<div class="text-xs text-slate-400">Chưa có giao dịch thanh toán nào được ghi nhận.</div>`}
+        </section>
+      `;
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    document.addEventListener('DOMContentLoaded', loadOrder);
+  </script>
+</body>
+</html>

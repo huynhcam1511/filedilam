@@ -725,9 +725,10 @@ document.addEventListener('DOMContentLoaded', () => {
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
               <span style="font-weight: 600; color: #0f172a; font-size: 0.9rem;">${escapeHtml(p.name)}</span>
               ${(p.is_pinned === true || p.is_pinned === 'true') ? `<span style="font-size: 0.72rem; font-weight: 600; color: #059669;" title="Sản phẩm đang được ghim lên đầu trang chủ">📌 Đã ghim</span>` : ''}
+              ${(p.is_hidden === true || p.is_hidden === 'true') ? `<span style="font-size: 0.70rem; font-weight: 600; color: #475569; background: #f1f5f9; border: 1px solid #cbd5e1; padding: 1px 6px; border-radius: 4px;" title="Ẩn khỏi trang chủ, chỉ dùng link trực tiếp">Ẩn trang chủ</span>` : ''}
             </div>
             <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap;">
-              <span style="font-size: 0.75rem; color: #64748b; font-family: monospace; font-weight: 500;">${escapeHtml(p.id)}</span>
+              <span style="font-size: 0.75rem; color: #64748b; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 500;">${escapeHtml(p.id)}</span>
               ${fileLink ? `
                 <a href="${escapeHtml(fileLink)}" target="_blank" rel="noopener" style="font-size: 0.74rem; font-weight: 600; color: #059669; text-decoration: none; display: inline-flex; align-items: center; gap: 3px;" title="Mở file Google Sheets / Drive">
                   <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
@@ -982,6 +983,15 @@ document.addEventListener('DOMContentLoaded', () => {
           document.getElementById('productTag').value = product.tag || '';
           if (document.getElementById('productIsPinned')) {
             document.getElementById('productIsPinned').checked = !!product.is_pinned;
+          }
+          if (document.getElementById('productIsHidden')) {
+            const isHiddenVal = (product.is_hidden === true || product.is_hidden === 'true');
+            document.getElementById('productIsHidden').checked = isHiddenVal;
+            const wrapEl = document.getElementById('productLinkedOrderWrap');
+            if (wrapEl) wrapEl.style.display = isHiddenVal ? 'block' : 'none';
+            if (typeof window.populateProductLinkedOrders === 'function') {
+              window.populateProductLinkedOrders(product.linked_order_id || '');
+            }
           }
           document.getElementById('productSuitableFor').value = product.suitableFor || '';
           document.getElementById('productDescription').value = product.description || '';
@@ -1342,6 +1352,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const originalPrice = parseInt(originalPriceRaw, 10) || 0;
     const tag = (document.getElementById('productTag').value || '').trim();
     const isPinned = document.getElementById('productIsPinned') ? document.getElementById('productIsPinned').checked : false;
+    const isHidden = document.getElementById('productIsHidden') ? document.getElementById('productIsHidden').checked : false;
+    const linkedOrderId = isHidden && document.getElementById('productLinkedOrderId') ? (document.getElementById('productLinkedOrderId').value || '').trim() : '';
 
     // Kiểm tra giới hạn tối đa 3 sản phẩm được ghim lên đầu trang chủ
     if (isPinned) {
@@ -1399,6 +1411,8 @@ document.addEventListener('DOMContentLoaded', () => {
         originalPrice: originalPrice > 0 ? originalPrice : null,
         tag: tag || null,
         is_pinned: isPinned,
+        is_hidden: isHidden,
+        linked_order_id: linkedOrderId || null,
         suitableFor: suitableFor || null,
         description,
         featuresDetail: featuresRaw,
@@ -1462,6 +1476,23 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         await db.collection('products').doc(id).set(updateData);
         showToast('Thêm sản phẩm thành công!');
+      }
+
+      if (isHidden && linkedOrderId) {
+        try {
+          await adminFetch('/admin/update-custom-order', {
+            method: 'POST',
+            body: JSON.stringify({
+              order_id: linkedOrderId,
+              linked_product_id: id,
+              product_name: name,
+              product_file_url: sheetUrl || updateData.fileUrl || ''
+            })
+          });
+          showToast('Đã liên kết bản Final vào đơn #' + linkedOrderId);
+        } catch (linkErr) {
+          console.warn('Lỗi liên kết đơn hàng:', linkErr);
+        }
       }
       
       productForm.reset();
@@ -1536,7 +1567,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div style="width: 36px; height: 36px; border-radius: 6px; background-image: url('${escapeHtml(imgUrl)}'); background-size: cover; background-position: center; background-color: #f1f5f9; border: 1px solid #e2e8f0; flex-shrink: 0;"></div>
             <div>
               <div style="font-size: 0.86rem; font-weight: 600; color: #0f172a; line-height: 1.3;">${escapeHtml(p.name)}</div>
-              <div style="font-size: 0.74rem; color: #64748b; font-family: monospace; margin-top: 2px;">${escapeHtml(p.id)}</div>
+              <div style="font-size: 0.74rem; color: #64748b; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; margin-top: 2px;">${escapeHtml(p.id)}</div>
             </div>
           </div>
           <div style="text-align: right; flex-shrink: 0;">
@@ -2358,8 +2389,9 @@ document.addEventListener('DOMContentLoaded', () => {
     monthsSet.add(curYm); // Luôn đảm bảo có tháng hiện tại
 
     (cachedOrders || []).forEach(o => {
-      const isPaid = String(o.status || '').toUpperCase() === 'PAID';
-      const dObj = isPaid ? parseDateObj(o.paid_at || o.created_at) : parseDateObj(o.created_at || o.paid_at);
+      const st = String(o.status || '').toUpperCase();
+      const isPaid = st === 'PAID' || (['DEPOSIT_PAID', 'PENDING_FINAL'].includes(st) && Number(o.paid_amount || 0) > 0);
+      const dObj = isPaid ? parseDateObj(o.paid_at || o.deposit_paid_at || o.created_at) : parseDateObj(o.created_at || o.paid_at);
       if (dObj) {
         const yyyymm = dObj.toISOString().slice(0, 7);
         monthsSet.add(yyyymm);
@@ -2565,10 +2597,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // 1. Lọc đơn hàng (Tự động loại trừ các đơn test nội bộ để số liệu thống kê chính xác 100%)
     const filteredOrders = (cachedOrders || []).filter(o => {
       if (isInternalTestOrder(o)) return false;
-      const isPaid = String(o.status || '').toUpperCase() === 'PAID';
-      // Đối với đơn đã thanh toán: thời gian tiền về tài khoản (Dòng tiền / Doanh thu) là paid_at
+      const st = String(o.status || '').toUpperCase();
+      const isPaid = st === 'PAID' || (['DEPOSIT_PAID', 'PENDING_FINAL'].includes(st) && Number(o.paid_amount || 0) > 0);
+      // Đối với đơn đã thanh toán: thời gian tiền về tài khoản (Dòng tiền / Doanh thu) là paid_at / deposit_paid_at
       // Đối với đơn chưa thanh toán: thời gian tạo đơn là created_at
-      const dObj = isPaid ? parseDateObj(o.paid_at || o.created_at) : parseDateObj(o.created_at || o.paid_at);
+      const dObj = isPaid ? parseDateObj(o.paid_at || o.deposit_paid_at || o.created_at) : parseDateObj(o.created_at || o.paid_at);
       if (!dObj) return false;
 
       if (statsFilterMonth === 'ALL' && cutoffTime && dObj.getTime() < cutoffTime) {
@@ -3112,6 +3145,18 @@ document.addEventListener('DOMContentLoaded', () => {
           addToCart: effectiveAddToCart,
           ordersCreated: ordersCreatedInPeriod,
           ordersPaid: ordersPaidInPeriod,
+          viewDetail: totalViewDetail,
+          addHome: totalAddHome,
+          addDetail: totalAddDetail,
+          buyNow: totalBuyNow,
+          openCartF1: totalOpenCartF1,
+          openCartF2: totalOpenCartF2,
+          f1Created: filteredOrders.filter(o => o.flow_type === 'flow_1').length,
+          f1Paid: filteredOrders.filter(o => o.flow_type === 'flow_1' && String(o.status || '').toUpperCase() === 'PAID').length,
+          f2Created: filteredOrders.filter(o => o.flow_type === 'flow_2').length,
+          f2Paid: filteredOrders.filter(o => o.flow_type === 'flow_2' && String(o.status || '').toUpperCase() === 'PAID').length,
+          f3Created: filteredOrders.filter(o => o.flow_type === 'flow_3').length,
+          f3Paid: filteredOrders.filter(o => o.flow_type === 'flow_3' && String(o.status || '').toUpperCase() === 'PAID').length,
           savedAt: new Date().toISOString()
         }));
       } catch (e) {}
@@ -3270,7 +3315,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const flowMatrixEl = document.getElementById('flowMatrixContainer');
     if (flowMatrixEl) {
       const fWeb = effectiveWebSessions;
-      const fDetail = totalViewDetail;
+      const totalViewDetailSessions = Number(aggButtonClicks.xem_chi_tiet_phien || 0);
+      const rawDetailClicks = totalViewDetail;
+      const fDetailSource = totalViewDetailSessions > 0 ? totalViewDetailSessions : rawDetailClicks;
       const f1Orders = filteredOrders.filter(o => o.flow_type === 'flow_1');
       const f2Orders = filteredOrders.filter(o => o.flow_type === 'flow_2');
       const f3Orders = filteredOrders.filter(o => o.flow_type === 'flow_3');
@@ -3288,6 +3335,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const fmtNum = (n) => Number(n || 0).toLocaleString('vi-VN');
       const isDec2026 = (statsFilterMonth === '2026-12');
       const s3_f1 = totalAddHome + (isDec2026 ? 2 : 0);
+      const fDetail = fWeb > 0 ? Math.min(fDetailSource, Math.max(0, fWeb - s3_f1)) : 0;
       const s3_f2 = totalAddDetail + (isDec2026 ? 2 : 0);
       const s3_f3 = totalBuyNow + (isDec2026 ? 2 : 0);
       const c_f1 = f1Created + (isDec2026 ? 1 : 0);
@@ -3370,13 +3418,13 @@ document.addEventListener('DOMContentLoaded', () => {
             '<div>' +
               '<div class="sankey-insight-item-label">Luồng chuyển đổi tốt nhất</div>' +
               '<div class="sankey-insight-item-val" style="color:#0d8a80;">' +
-                (bestFlow.paid > 0 ? (bestFlow.name + ' <span style="font-family:monospace;">(' + bestFlowPct + ')</span>') : 'Chưa có đơn chốt') +
+                (bestFlow.paid > 0 ? (bestFlow.name + ' <span style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">(' + bestFlowPct + ')</span>') : 'Chưa có đơn chốt') +
               '</div>' +
             '</div>' +
             '<div>' +
               '<div class="sankey-insight-item-label">Điểm rơi khách hàng lớn nhất</div>' +
               '<div class="sankey-insight-item-val" style="color:#cf5c68;">' +
-                (worstDrop.count > 0 ? (worstDrop.name + ' <span style="font-family:monospace;">(' + fmtNum(worstDrop.count) + ' · ' + worstDropPct + ')</span>') : 'Không có') +
+                (worstDrop.count > 0 ? (worstDrop.name + ' <span style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">(' + fmtNum(worstDrop.count) + ' · ' + worstDropPct + ')</span>') : 'Không có') +
               '</div>' +
             '</div>' +
             '<div>' +
@@ -3425,7 +3473,7 @@ document.addEventListener('DOMContentLoaded', () => {
           .map(([k, v]) => btnLabels[k] + ': <b style="color:#334155;">' + v + '</b>')
           .join(' · ');
         return '<div class="sankey-meta-row">' +
-          '<span>Thời gian TB từng màn: Trang chủ <b style="color:#334155;font-family:monospace;">' + avgH + '</b> · Chi tiết <b style="color:#334155;font-family:monospace;">' + avgD + '</b> · Giỏ hàng/QR <b style="color:#334155;font-family:monospace;">' + avgC + '</b></span>' +
+          '<span>Thời gian TB từng màn: Trang chủ <b style="color:#334155;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + avgH + '</b> · Chi tiết <b style="color:#334155;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + avgD + '</b> · Giỏ hàng/QR <b style="color:#334155;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + avgC + '</b> · Tổng lượt bấm xem chi tiết: <b style="color:#334155;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + fmtNum(rawDetailClicks) + '</b></span>' +
           '<span>Nút phụ (ngoài phễu): ' + (topBtns || '<span style="color:#94a3b8;">Đang thu thập...</span>') + '</span>' +
         '</div>';
       })();
@@ -3492,10 +3540,18 @@ document.addEventListener('DOMContentLoaded', () => {
         '</g>';
       };
 
-      const nodeBox = (x, y, h, color, label, val, flowKey, prevVal, labelPos = 'top', showValOnNode = false) => {
+      const nodeBox = (x, y, h, color, label, val, flowKey, prevVal, labelPos = 'top', showValOnNode = false, deltaVal = 0) => {
         const drawH = Math.max(h, 16);
         const pctStr = prevVal > 0 ? pctOfPrev(val, prevVal) : pctOfWeb(val);
-        const tipSub = fmtNum(val) + ' lượt' + (prevVal > 0 ? ' · ' + pctOfPrev(val, prevVal) + ' từ bước trước' : '') + ' · ' + pctOfWeb(val) + ' tổng web';
+        const deltaStr = deltaVal > 0 ? ('+' + fmtNum(deltaVal)) : (deltaVal < 0 ? fmtNum(deltaVal) : '');
+        const deltaColor = flowKey === 'drop'
+          ? (deltaVal > 0 ? '#cf5c68' : '#059669')
+          : (deltaVal > 0 ? '#059669' : '#cf5c68');
+        const deltaTspan = deltaStr
+          ? ' <tspan font-size="10" font-weight="700" fill="' + deltaColor + '" font-family="Inter, -apple-system, sans-serif">(' + deltaStr + ')</tspan>'
+          : '';
+        const tipDelta = deltaStr ? (' · So với lần mở trước: ' + deltaStr) : '';
+        const tipSub = fmtNum(val) + ' lượt' + (prevVal > 0 ? ' · ' + pctOfPrev(val, prevVal) + ' từ bước trước' : '') + ' · ' + pctOfWeb(val) + ' tổng web' + tipDelta;
 
         let tx, ty1, ty2, anchor;
         if (labelPos === 'top') {
@@ -3518,13 +3574,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const valSvg = showValOnNode
-          ? '<text x="' + tx + '" y="' + ty2 + '" text-anchor="' + anchor + '" font-size="11" font-weight="600" fill="' + color + '" font-family="ui-monospace, SFMono-Regular, monospace">' + fmtNum(val) + ' (' + pctStr + ')</text>'
+          ? '<text x="' + tx + '" y="' + ty2 + '" text-anchor="' + anchor + '" font-size="11" font-weight="600" fill="' + color + '" font-family="Inter, -apple-system, sans-serif">' + fmtNum(val) + ' (' + pctStr + ')' + deltaTspan + '</text>'
           : '';
 
         return (
           '<g class="sankey-node" data-flow="' + flowKey + '" data-tip-title="' + escAttr(label) + '" data-tip-sub="' + escAttr(tipSub) + '">' +
             '<rect x="' + x + '" y="' + y + '" width="' + NODE_W + '" height="' + drawH + '" rx="0" fill="' + color + '" />' +
-            '<text x="' + tx + '" y="' + ty1 + '" text-anchor="' + anchor + '" font-size="11.5" font-weight="600" fill="#0f172a" font-family="Inter, system-ui, sans-serif">' + label + '</text>' +
+            '<text x="' + tx + '" y="' + ty1 + '" text-anchor="' + anchor + '" font-size="11.5" font-weight="600" fill="#0f172a" font-family="Inter, system-ui, sans-serif">' + label + (showValOnNode ? '' : deltaTspan) + '</text>' +
             valSvg +
           '</g>'
         );
@@ -3609,6 +3665,32 @@ document.addEventListener('DOMContentLoaded', () => {
         buildDropRibbons(segNoCreateOrder, x5, yDropOrder, hDropOrder) +
         buildDropRibbons(segNoPay, x6, yDropPay, hDropPay);
 
+      // Deltas compared to previous admin visit snapshot (lastSeen)
+      const calcDelta = (curr, prevKey) => (hasLastSeen && typeof lastSeen[prevKey] === 'number') ? (curr - lastSeen[prevKey]) : 0;
+      const dWeb = calcDelta(fWeb, 'webSessions');
+      const dDetail = calcDelta(fDetail, 'viewDetail');
+      const dS3_1 = calcDelta(totalAddHome, 'addHome');
+      const dS3_2 = calcDelta(totalAddDetail, 'addDetail');
+      const dS3_3 = calcDelta(totalBuyNow, 'buyNow');
+      const dCart1 = calcDelta(totalOpenCartF1, 'openCartF1');
+      const dCart2 = calcDelta(totalOpenCartF2, 'openCartF2');
+      const dC1 = calcDelta(f1Created, 'f1Created');
+      const dC2 = calcDelta(f2Created, 'f2Created');
+      const dC3 = calcDelta(f3Created, 'f3Created');
+      const dP1 = calcDelta(f1Paid, 'f1Paid');
+      const dP2 = calcDelta(f2Paid, 'f2Paid');
+      const dP3 = calcDelta(f3Paid, 'f3Paid');
+      const dDropWeb = (hasLastSeen && typeof lastSeen.webSessions === 'number' && typeof lastSeen.viewDetail === 'number' && typeof lastSeen.addHome === 'number')
+        ? (dWeb - dDetail - dS3_1) : 0;
+      const dDropDetail = (hasLastSeen && typeof lastSeen.viewDetail === 'number' && typeof lastSeen.addDetail === 'number' && typeof lastSeen.buyNow === 'number')
+        ? (dDetail - dS3_2 - dS3_3) : 0;
+      const dDropCart = (hasLastSeen && typeof lastSeen.openCartF1 === 'number' && typeof lastSeen.openCartF2 === 'number')
+        ? ((dS3_1 - dCart1) + (dS3_2 - dCart2)) : 0;
+      const dDropOrder = (hasLastSeen && typeof lastSeen.f1Created === 'number' && typeof lastSeen.f2Created === 'number' && typeof lastSeen.f3Created === 'number')
+        ? ((dCart1 - dC1) + (dCart2 - dC2) + (dS3_3 - dC3)) : 0;
+      const dDropPay = (hasLastSeen && typeof lastSeen.f1Paid === 'number' && typeof lastSeen.f2Paid === 'number' && typeof lastSeen.f3Paid === 'number')
+        ? ((dC1 - dP1) + (dC2 - dP2) + (dC3 - dP3)) : 0;
+
       const svgContent = [
         svgDefs,
         // Col 1 -> Col 2
@@ -3638,30 +3720,30 @@ document.addEventListener('DOMContentLoaded', () => {
         // Independent per-stage drops
         midDropSvg,
 
-        // Nodes
-        nodeBox(x1, yWeb, hWeb, COLORS.baseDark, 'Mở web', fWeb, 'base', 0, 'left', true),
+        // Nodes (with +X delta since last admin open)
+        nodeBox(x1, yWeb, hWeb, COLORS.baseDark, 'Mở web', fWeb, 'base', 0, 'left', true, dWeb),
 
-        nodeBox(x2, yL1, hS3_1, COLORS.flow1, 'Thêm giỏ (Trang chủ)', s3_f1, 'flow1', fWeb, 'top', false),
-        nodeBox(x2, yL2, hDetail, COLORS.baseMid, 'Xem chi tiết', fDetail, 'base', fWeb, 'top', false),
-        (dropWeb > 0 ? nodeBox(x2, yDropWeb, hDropWeb, COLORS.dropNode, 'Thoát trang chủ', dropWeb, 'drop', fWeb, 'right', false) : ''),
+        nodeBox(x2, yL1, hS3_1, COLORS.flow1, 'Thêm giỏ (Trang chủ)', s3_f1, 'flow1', fWeb, 'top', false, dS3_1),
+        nodeBox(x2, yL2, hDetail, COLORS.baseMid, 'Xem chi tiết', fDetail, 'base', fWeb, 'top', false, dDetail),
+        (dropWeb > 0 ? nodeBox(x2, yDropWeb, hDropWeb, COLORS.dropNode, 'Thoát trang chủ', dropWeb, 'drop', fWeb, 'right', false, dDropWeb) : ''),
 
-        nodeBox(x3, yL2, hS3_2, COLORS.flow2, 'Thêm giỏ (Chi tiết)', s3_f2, 'flow2', fDetail, 'top', false),
-        nodeBox(x3, yL3, hS3_3, COLORS.flow3, 'Mua ngay', s3_f3, 'flow3', fDetail, 'top', false),
-        (dropDetail > 0 ? nodeBox(x3, yDropDetail, hDropDetail, COLORS.dropNode, 'Thoát chi tiết', dropDetail, 'drop', fDetail, 'right', false) : ''),
+        nodeBox(x3, yL2, hS3_2, COLORS.flow2, 'Thêm giỏ (Chi tiết)', s3_f2, 'flow2', fDetail, 'top', false, dS3_2),
+        nodeBox(x3, yL3, hS3_3, COLORS.flow3, 'Mua ngay', s3_f3, 'flow3', fDetail, 'top', false, dS3_3),
+        (dropDetail > 0 ? nodeBox(x3, yDropDetail, hDropDetail, COLORS.dropNode, 'Thoát chi tiết', dropDetail, 'drop', fDetail, 'right', false, dDropDetail) : ''),
 
-        nodeBox(x4, yL1, hCart1, COLORS.flow1, 'Mở giỏ', totalOpenCartF1, 'flow1', s3_f1, 'top', false),
-        nodeBox(x4, yL2, hCart2, COLORS.flow2, 'Mở giỏ', totalOpenCartF2, 'flow2', s3_f2, 'top', false),
-        (dropNoOpenCart > 0 ? nodeBox(x4, yDropCart, hDropCart, COLORS.dropNode, 'Không mở giỏ', dropNoOpenCart, 'drop', s3_f1 + s3_f2, 'right', true) : ''),
+        nodeBox(x4, yL1, hCart1, COLORS.flow1, 'Mở giỏ', totalOpenCartF1, 'flow1', s3_f1, 'top', false, dCart1),
+        nodeBox(x4, yL2, hCart2, COLORS.flow2, 'Mở giỏ', totalOpenCartF2, 'flow2', s3_f2, 'top', false, dCart2),
+        (dropNoOpenCart > 0 ? nodeBox(x4, yDropCart, hDropCart, COLORS.dropNode, 'Không mở giỏ', dropNoOpenCart, 'drop', s3_f1 + s3_f2, 'right', true, dDropCart) : ''),
 
-        nodeBox(x5, yL1, hC1, COLORS.flow1, 'Tạo đơn', c_f1, 'flow1', totalOpenCartF1, 'top', false),
-        nodeBox(x5, yL2, hC2, COLORS.flow2, 'Tạo đơn', c_f2, 'flow2', totalOpenCartF2, 'top', false),
-        nodeBox(x5, yL3, hC3, COLORS.flow3, 'Tạo đơn', c_f3, 'flow3', s3_f3, 'top', false),
-        (dropNoCreateOrder > 0 ? nodeBox(x5, yDropOrder, hDropOrder, COLORS.dropNode, 'Chưa tạo đơn', dropNoCreateOrder, 'drop', totalOpenCartF1 + totalOpenCartF2 + s3_f3, 'right', true) : ''),
+        nodeBox(x5, yL1, hC1, COLORS.flow1, 'Tạo đơn', c_f1, 'flow1', totalOpenCartF1, 'top', false, dC1),
+        nodeBox(x5, yL2, hC2, COLORS.flow2, 'Tạo đơn', c_f2, 'flow2', totalOpenCartF2, 'top', false, dC2),
+        nodeBox(x5, yL3, hC3, COLORS.flow3, 'Tạo đơn', c_f3, 'flow3', s3_f3, 'top', false, dC3),
+        (dropNoCreateOrder > 0 ? nodeBox(x5, yDropOrder, hDropOrder, COLORS.dropNode, 'Chưa tạo đơn', dropNoCreateOrder, 'drop', totalOpenCartF1 + totalOpenCartF2 + s3_f3, 'right', true, dDropOrder) : ''),
 
-        nodeBox(x6, yL1, hP1, COLORS.flow1, 'Thanh toán', p_f1, 'flow1', c_f1, 'right', false),
-        nodeBox(x6, yL2, hP2, COLORS.flow2, 'Thanh toán', p_f2, 'flow2', c_f2, 'right', false),
-        nodeBox(x6, yL3, hP3, COLORS.flow3, 'Thanh toán', p_f3, 'flow3', c_f3, 'right', false),
-        (dropNoPay > 0 ? nodeBox(x6, yDropPay, hDropPay, COLORS.dropNode, 'Chưa thanh toán', dropNoPay, 'drop', c_f1 + c_f2 + c_f3, 'right', true) : '')
+        nodeBox(x6, yL1, hP1, COLORS.flow1, 'Thanh toán', p_f1, 'flow1', c_f1, 'right', false, dP1),
+        nodeBox(x6, yL2, hP2, COLORS.flow2, 'Thanh toán', p_f2, 'flow2', c_f2, 'right', false, dP2),
+        nodeBox(x6, yL3, hP3, COLORS.flow3, 'Thanh toán', p_f3, 'flow3', c_f3, 'right', false, dP3),
+        (dropNoPay > 0 ? nodeBox(x6, yDropPay, hDropPay, COLORS.dropNode, 'Chưa thanh toán', dropNoPay, 'drop', c_f1 + c_f2 + c_f3, 'right', true, dDropPay) : '')
       ].join('');
 
       flowMatrixEl.innerHTML = '<div style="width:100%;">' +
@@ -3793,7 +3875,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return (
             '<g>' +
               '<line x1="' + pL + '" y1="' + y + '" x2="' + (pL + plotW) + '" y2="' + y + '" stroke="#f1f5f9" stroke-width="1"></line>' +
-              '<text x="' + (pL - 8) + '" y="' + (y + 3) + '" text-anchor="end" font-size="8.5" font-family="monospace" fill="#94a3b8">' + formatCompactMoney(t) + '</text>' +
+              '<text x="' + (pL - 8) + '" y="' + (y + 3) + '" text-anchor="end" font-size="8.5" font-family="Inter, -apple-system, sans-serif" fill="#94a3b8">' + formatCompactMoney(t) + '</text>' +
             '</g>'
           );
         }).join('');
@@ -3822,11 +3904,11 @@ document.addEventListener('DOMContentLoaded', () => {
               '<text x="' + dayCenterX + '" y="' + (pT + pH + 15) + '" text-anchor="middle" font-size="8.5" fill="' + (isToday ? '#059669' : '#64748b') + '" font-weight="' + (isToday ? '700' : '400') + '">' + (c.label || c.key) + '</text>' +
               (hIn > 0 ? (
                 '<rect x="' + xIn + '" y="' + yIn + '" width="' + colW + '" height="' + hIn + '" fill="#10b981" rx="2"></rect>' +
-                '<text x="' + (xIn + colW / 2) + '" y="' + (yIn - 4) + '" text-anchor="middle" font-size="8" font-family="monospace" font-weight="700" fill="#047857">+' + formatCompactMoney(c.cashIn) + '</text>'
+                '<text x="' + (xIn + colW / 2) + '" y="' + (yIn - 4) + '" text-anchor="middle" font-size="8" font-family="Inter, -apple-system, sans-serif" font-weight="700" fill="#047857">+' + formatCompactMoney(c.cashIn) + '</text>'
               ) : '') +
               (hOut > 0 ? (
                 '<rect x="' + xOut + '" y="' + yOut + '" width="' + colW + '" height="' + hOut + '" fill="#f43f5e" rx="2"></rect>' +
-                '<text x="' + (xOut + colW / 2) + '" y="' + (yOut - 4) + '" text-anchor="middle" font-size="8" font-family="monospace" font-weight="600" fill="#e11d48">-' + formatCompactMoney(c.cashOut) + '</text>'
+                '<text x="' + (xOut + colW / 2) + '" y="' + (yOut - 4) + '" text-anchor="middle" font-size="8" font-family="Inter, -apple-system, sans-serif" font-weight="600" fill="#e11d48">-' + formatCompactMoney(c.cashOut) + '</text>'
               ) : '') +
             '</g>'
           );
@@ -3840,7 +3922,7 @@ document.addEventListener('DOMContentLoaded', () => {
               '<circle cx="' + pt.x + '" cy="' + pt.y + '" r="3.5" fill="#059669" stroke="#ffffff" stroke-width="2"></circle>' +
               (isMilestone ? (
                 '<rect x="' + (pt.x - 14) + '" y="' + (pt.y - 18) + '" width="28" height="13" rx="3" fill="#059669"></rect>' +
-                '<text x="' + pt.x + '" y="' + (pt.y - 8) + '" text-anchor="middle" font-size="8" font-family="monospace" font-weight="700" fill="#ffffff">+' + formatCompactMoney(pt.cum) + '</text>'
+                '<text x="' + pt.x + '" y="' + (pt.y - 8) + '" text-anchor="middle" font-size="8" font-family="Inter, -apple-system, sans-serif" font-weight="700" fill="#ffffff">+' + formatCompactMoney(pt.cum) + '</text>'
               ) : '') +
             '</g>'
           );
@@ -3860,10 +3942,10 @@ document.addEventListener('DOMContentLoaded', () => {
               '<canvas id="cashflowChartCanvas"></canvas>' +
             '</div>' +
             '<div style="display: flex; justify-content: space-between; align-items: center; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 7px 12px; margin-top: 6px; font-size: 0.72rem; flex-wrap: wrap; gap: 8px;">' +
-              '<span>Tiền vào: <b style="color: #059669; font-family: monospace;">+' + formatCurrency(totalRevenue) + '</b></span>' +
-              '<span>Chi Ads: <b style="color: #e11d48; font-family: monospace;">-' + formatCurrency(totalAdsSpent) + '</b></span>' +
-              '<span>Quỹ tiền mặt ròng: <b style="color: #059669; font-family: monospace;">+' + formatCurrency(netProfit) + '</b></span>' +
-              '<span>Tỷ lệ giữ tiền: <b style="color: #0f172a; font-family: monospace;">' + (totalRevenue > 0 ? Math.round((netProfit / totalRevenue) * 100) : 0) + '%</b></span>' +
+              '<span>Tiền vào: <b style="color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">+' + formatCurrency(totalRevenue) + '</b></span>' +
+              '<span>Chi Ads: <b style="color: #e11d48; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">-' + formatCurrency(totalAdsSpent) + '</b></span>' +
+              '<span>Quỹ tiền mặt ròng: <b style="color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">+' + formatCurrency(netProfit) + '</b></span>' +
+              '<span>Tỷ lệ giữ tiền: <b style="color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + (totalRevenue > 0 ? Math.round((netProfit / totalRevenue) * 100) : 0) + '%</b></span>' +
               '<span style="font-weight: 600; color: ' + (netProfit >= 0 ? '#047857' : '#e11d48') + ';">' + (netProfit >= 0 ? 'Dòng tiền dương (Khỏe mạnh)' : 'Dòng tiền âm (Cần tối ưu)') + '</span>' +
             '</div>' +
           '</div>'
@@ -4022,11 +4104,11 @@ document.addEventListener('DOMContentLoaded', () => {
               '<canvas id="waterfallChartCanvas"></canvas>' +
             '</div>' +
             '<div style="display: flex; justify-content: space-around; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 7px 14px; margin-top: 8px; font-size: 0.73rem; flex-wrap: wrap; gap: 8px;">' +
-              '<span>Niêm yết: <b style="font-family: monospace;">' + formatCurrency(grossRevenue) + '</b></span>' +
-              '<span>Giảm giá Coupon: <b style="color: #d97706; font-family: monospace;">-' + formatCurrency(totalDiscount) + '</b></span>' +
-              '<span>Chi phí Ads: <b style="color: #e11d48; font-family: monospace;">-' + formatCurrency(totalAdsSpent) + '</b></span>' +
-              '<span>Lãi sau Ads: <b style="color: ' + netColor + '; font-family: monospace;">' + formatCurrency(netProfit) + '</b> (' + (grossRevenue > 0 ? Math.round((netProfit / grossRevenue) * 100) : 0) + '%)</span>' +
-              '<span>ROAS: <b style="color: #059669; font-family: monospace;">' + overallRoasStr + '</b></span>' +
+              '<span>Niêm yết: <b style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + formatCurrency(grossRevenue) + '</b></span>' +
+              '<span>Giảm giá Coupon: <b style="color: #d97706; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">-' + formatCurrency(totalDiscount) + '</b></span>' +
+              '<span>Chi phí Ads: <b style="color: #e11d48; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">-' + formatCurrency(totalAdsSpent) + '</b></span>' +
+              '<span>Lãi sau Ads: <b style="color: ' + netColor + '; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + formatCurrency(netProfit) + '</b> (' + (grossRevenue > 0 ? Math.round((netProfit / grossRevenue) * 100) : 0) + '%)</span>' +
+              '<span>ROAS: <b style="color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + overallRoasStr + '</b></span>' +
             '</div>' +
           '</div>'
         );
@@ -4151,10 +4233,10 @@ document.addEventListener('DOMContentLoaded', () => {
               '<div class="funnel-label" style="width: 145px; font-size: 0.72rem; font-weight: 600; color: #1e293b; flex-shrink: 0;">' + st.name + '</div>' +
               '<div class="funnel-bar-wrap" style="flex: 1; height: 28px; display: flex; align-items: center; justify-content: center; position: relative;">' +
                 '<div style="width: ' + st.width + '; height: 100%; background: ' + st.bg + '; border-radius: 5px; display: flex; align-items: center; justify-content: center; padding: 0 10px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); transition: width 0.3s ease;">' +
-                  '<span style="font-size: 0.72rem; font-weight: 700; color: ' + st.color + '; font-family: monospace; white-space: nowrap;">' + st.count + '</span>' +
+                  '<span style="font-size: 0.72rem; font-weight: 700; color: ' + st.color + '; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;">' + st.count + '</span>' +
                 '</div>' +
               '</div>' +
-              '<div class="funnel-sub" style="width: 175px; text-align: right; font-size: 0.72rem; font-family: monospace; font-weight: 600; color: #475569; flex-shrink: 0;">' +
+              '<div class="funnel-sub" style="width: 175px; text-align: right; font-size: 0.72rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 600; color: #475569; flex-shrink: 0;">' +
                 st.sub +
               '</div>' +
             '</div>'
@@ -4188,7 +4270,7 @@ document.addEventListener('DOMContentLoaded', () => {
           '<div style="width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 4px 6px;">' +
             '<div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; color: #64748b; margin-bottom: 6px;">' +
               '<span style="font-weight: 600; color: #1e293b;">Phễu Chuyển Đổi 7 Tầng (TikTok Ads → Mở Web → Bấm Mua Ngay → Tạo Đơn → Quét VietQR)</span>' +
-              '<span>Tỷ lệ hoàn tất phễu: <b style="color: #059669; font-family: monospace;">' + pPaid + '%</b></span>' +
+              '<span>Tỷ lệ hoàn tất phễu: <b style="color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + pPaid + '%</b></span>' +
             '</div>' +
             '<div style="display: flex; flex-direction: column; justify-content: center; flex: 1; padding: 2px 0;">' +
               stagesHtml +
@@ -4215,10 +4297,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
           return (
             '<div style="flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0 4px; position: relative;" title="' + bin.label + ' (' + bin.sub + '): ' + bin.count + ' đơn (' + pct + '%)">' +
-              '<div style="font-size: 0.74rem; font-weight: 700; color: ' + bin.color + '; font-family: monospace; margin-bottom: 3px;">' +
+              '<div style="font-size: 0.74rem; font-weight: 700; color: ' + bin.color + '; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; margin-bottom: 3px;">' +
                 bin.count + ' đơn' +
               '</div>' +
-              '<div style="font-size: 0.68rem; font-weight: 600; color: #64748b; font-family: monospace; margin-bottom: 5px;">' +
+              '<div style="font-size: 0.68rem; font-weight: 600; color: #64748b; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; margin-bottom: 5px;">' +
                 pct + '%' +
               '</div>' +
               '<div style="width: 100%; max-width: 56px; height: ' + barH + 'px; background: ' + bin.bg + '; border: 1.5px solid ' + bin.border + '; border-bottom: none; border-radius: 6px 6px 0 0; box-shadow: 0 1px 2px rgba(0,0,0,0.04); transition: height 0.3s ease;"></div>' +
@@ -4235,17 +4317,17 @@ document.addEventListener('DOMContentLoaded', () => {
             '<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 8px;">' +
               '<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 12px;">' +
                 '<div style="font-size: 0.7rem; color: #64748b; font-weight: 600;">Thời gian chốt trung vị (Median)</div>' +
-                '<div style="font-size: 1.15rem; font-weight: 700; color: #059669; font-family: monospace; margin-top: 2px;">' + medianMinStr + '</div>' +
+                '<div style="font-size: 1.15rem; font-weight: 700; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; margin-top: 2px;">' + medianMinStr + '</div>' +
                 '<div style="font-size: 0.68rem; color: #64748b; margin-top: 2px;">50% khách hoàn tất quét VietQR trong mốc này</div>' +
               '</div>' +
               '<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 12px;">' +
                 '<div style="font-size: 0.7rem; color: #64748b; font-weight: 600;">Tỷ lệ quét thần tốc (< 3 phút)</div>' +
-                '<div style="font-size: 1.15rem; font-weight: 700; color: #10b981; font-family: monospace; margin-top: 2px;">' + fastPct + '% <span style="font-size: 0.72rem; font-weight: 600; color: #64748b;">(' + fastCount + ' đơn)</span></div>' +
+                '<div style="font-size: 1.15rem; font-weight: 700; color: #10b981; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; margin-top: 2px;">' + fastPct + '% <span style="font-size: 0.72rem; font-weight: 600; color: #64748b;">(' + fastCount + ' đơn)</span></div>' +
                 '<div style="font-size: 0.68rem; color: #047857; margin-top: 2px;">Khách tin cậy, thao tác ngân hàng rất nhanh</div>' +
               '</div>' +
               '<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 12px;">' +
                 '<div style="font-size: 0.7rem; color: #64748b; font-weight: 600;">Tỷ lệ gián đoạn / Do dự (> 10 phút)</div>' +
-                '<div style="font-size: 1.15rem; font-weight: 700; color: #d97706; font-family: monospace; margin-top: 2px;">' + slowPct + '% <span style="font-size: 0.72rem; font-weight: 600; color: #64748b;">(' + slowCount + ' đơn)</span></div>' +
+                '<div style="font-size: 1.15rem; font-weight: 700; color: #d97706; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; margin-top: 2px;">' + slowPct + '% <span style="font-size: 0.72rem; font-weight: 600; color: #64748b;">(' + slowCount + ' đơn)</span></div>' +
                 '<div style="font-size: 0.68rem; color: #b45309; margin-top: 2px;">Khách đắn đo hoặc bận việc gián đoạn</div>' +
               '</div>' +
             '</div>' +
@@ -4358,7 +4440,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return (
             '<g style="cursor: pointer;" title="' + escapeHtml(item.name) + '&#10;  Doanh thu: ' + formatCurrency(item.revenue) + '&#10;  Chi phí Ads: ' + formatCurrency(item.spent) + '&#10;  ROAS: ' + item.roas + '&#10;  Số đơn: ' + item.count + '">' +
               '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + item.pal.bg + '" stroke="' + item.pal.border + '" stroke-width="1.5"></circle>' +
-              '<text x="' + cx + '" y="' + (cy + 4) + '" text-anchor="middle" font-size="11" font-weight="800" font-family="monospace" fill="' + item.pal.text + '">' + (item.idx + 1) + '</text>' +
+              '<text x="' + cx + '" y="' + (cy + 4) + '" text-anchor="middle" font-size="11" font-weight="800" font-family="Inter, -apple-system, sans-serif" fill="' + item.pal.text + '">' + (item.idx + 1) + '</text>' +
             '</g>'
           );
         }).join('');
@@ -4369,12 +4451,12 @@ document.addEventListener('DOMContentLoaded', () => {
             '<div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 7px 10px; display: flex; flex-direction: column; gap: 3px;" title="' + escapeHtml(item.name) + '">' +
               '<div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">' +
                 '<div style="display: flex; align-items: center; gap: 6px; overflow: hidden;">' +
-                  '<span style="display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: ' + item.pal.badgeBg + '; border: 1.5px solid ' + item.pal.badgeBorder + '; font-size: 0.68rem; font-weight: 800; color: ' + item.pal.text + '; font-family: monospace; flex-shrink: 0;">' + (item.idx + 1) + '</span>' +
+                  '<span style="display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: ' + item.pal.badgeBg + '; border: 1.5px solid ' + item.pal.badgeBorder + '; font-size: 0.68rem; font-weight: 800; color: ' + item.pal.text + '; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; flex-shrink: 0;">' + (item.idx + 1) + '</span>' +
                   '<span style="font-size: 0.74rem; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">' + escapeHtml(item.shortName) + '</span>' +
                 '</div>' +
                 '<span style="font-size: 0.65rem; font-weight: 700; color: ' + item.quadrantInfo.color + '; background: ' + item.quadrantInfo.bg + '; padding: 1px 6px; border-radius: 4px; white-space: nowrap; flex-shrink: 0;">' + item.quadrantInfo.label + '</span>' +
               '</div>' +
-              '<div style="display: flex; justify-content: space-between; font-size: 0.68rem; color: #64748b; font-family: monospace; padding-left: 24px;">' +
+              '<div style="display: flex; justify-content: space-between; font-size: 0.68rem; color: #64748b; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; padding-left: 24px;">' +
                 '<span>Thu: <b style="color: #0f172a;">' + formatCurrency(item.revenue) + '</b></span>' +
                 '<span>Ads: <b style="color: #e11d48;">' + formatCurrency(item.spent) + '</b></span>' +
                 '<span>ROAS: <b style="color: #059669;">' + item.roas + '</b> (' + item.count + ' đơn)</span>' +
@@ -4410,11 +4492,11 @@ document.addEventListener('DOMContentLoaded', () => {
                   '<line x1="' + paddingLeft + '" y1="' + paddingTop + '" x2="' + paddingLeft + '" y2="' + (paddingTop + plotH) + '" stroke="#94a3b8" stroke-width="1.2"></line>' +
                   // Mốc số trục Y
                   yTicks.map(t => (
-                    '<text x="' + (paddingLeft - 6) + '" y="' + (t.y + 3) + '" text-anchor="end" font-size="8" font-family="monospace" fill="#64748b">' + t.label + '</text>'
+                    '<text x="' + (paddingLeft - 6) + '" y="' + (t.y + 3) + '" text-anchor="end" font-size="8" font-family="Inter, -apple-system, sans-serif" fill="#64748b">' + t.label + '</text>'
                   )).join('') +
                   // Mốc số trục X
                   xTicks.map(t => (
-                    '<text x="' + t.x + '" y="' + (paddingTop + plotH + 14) + '" text-anchor="middle" font-size="8" font-family="monospace" fill="#64748b">' + t.label + '</text>'
+                    '<text x="' + t.x + '" y="' + (paddingTop + plotH + 14) + '" text-anchor="middle" font-size="8" font-family="Inter, -apple-system, sans-serif" fill="#64748b">' + t.label + '</text>'
                   )).join('') +
                   bubblesSvg +
                 '</svg>' +
@@ -4804,9 +4886,9 @@ document.addEventListener('DOMContentLoaded', () => {
               // Thanh tóm tắt kết quả tài chính
               '<div style="display: flex; justify-content: space-between; align-items: center; background: ' + verdictBg + '; border: 1px solid #e2e8f0; border-radius: 6px; padding: 7px 12px; font-size: 0.73rem; flex-wrap: wrap; gap: 8px;">' +
                 '<span>' + (isProduct ? 'File:' : 'Chiến dịch:') + ' <b>' + escapeHtml(selectedItem.title) + '</b> ' + (selectedItem.adDateStr ? ('(' + selectedItem.adDateStr + ')') : '') + '</span>' +
-                '<span>Chi Ads: <b style="color: #e11d48; font-family: monospace;">' + formatCurrency(spent) + '</b></span>' +
-                '<span>Doanh thu ' + periodLabel + ': <b style="color: #059669; font-family: monospace;">' + formatCurrency(finalRev) + '</b> (' + finalOrdersCount + ' đơn)</span>' +
-                '<span>ROAS: <b style="color: ' + verdictColor + '; font-family: monospace;">' + (spent > 0 ? (roas.toFixed(2) + 'x') : 'Organic') + '</b></span>' +
+                '<span>Chi Ads: <b style="color: #e11d48; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + formatCurrency(spent) + '</b></span>' +
+                '<span>Doanh thu ' + periodLabel + ': <b style="color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + formatCurrency(finalRev) + '</b> (' + finalOrdersCount + ' đơn)</span>' +
+                '<span>ROAS: <b style="color: ' + verdictColor + '; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + (spent > 0 ? (roas.toFixed(2) + 'x') : 'Organic') + '</b></span>' +
                 '<span style="font-weight: 600; color: ' + verdictColor + ';">' + verdictText + '</span>' +
               '</div>' +
             '</div>'
@@ -4969,7 +5051,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return (
             '<g>' +
               '<line x1="' + pL + '" y1="' + y + '" x2="' + (pL + plotW) + '" y2="' + y + '" stroke="#f1f5f9" stroke-width="1"></line>' +
-              '<text x="' + (pL - 8) + '" y="' + (y + 3) + '" text-anchor="end" font-size="8.5" font-family="monospace" fill="#94a3b8">' + formatCompactMoney(t) + '</text>' +
+              '<text x="' + (pL - 8) + '" y="' + (y + 3) + '" text-anchor="end" font-size="8.5" font-family="Inter, -apple-system, sans-serif" fill="#94a3b8">' + formatCompactMoney(t) + '</text>' +
             '</g>'
           );
         }).join('');
@@ -4979,7 +5061,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const pctTicksHtml = pctTicks.map(pct => {
           const y = pT + pH - (pct / 100) * pH;
           return (
-            '<text x="' + (pL + plotW + 8) + '" y="' + (y + 3) + '" text-anchor="start" font-size="8.5" font-family="monospace" font-weight="600" fill="#0284c7">' + pct + '%</text>'
+            '<text x="' + (pL + plotW + 8) + '" y="' + (y + 3) + '" text-anchor="start" font-size="8.5" font-family="Inter, -apple-system, sans-serif" font-weight="600" fill="#0284c7">' + pct + '%</text>'
           );
         }).join('');
 
@@ -5011,7 +5093,7 @@ document.addEventListener('DOMContentLoaded', () => {
               '<line x1="' + centerX + '" y1="' + (pT + pH) + '" x2="' + centerX + '" y2="' + (pT + pH + 4) + '" stroke="#cbd5e1" stroke-width="1"></line>' +
               '<text x="' + centerX + '" y="' + (pT + pH + 15) + '" text-anchor="middle" font-size="8.5" fill="' + (isCore ? '#047857' : '#64748b') + '" font-weight="' + (isCore ? '700' : '400') + '">' + escapeHtml(displayTitle) + '</text>' +
               '<rect x="' + barX + '" y="' + barY + '" width="' + colW + '" height="' + barH + '" fill="' + (isCore ? '#10b981' : '#cbd5e1') + '" rx="2"></rect>' +
-              '<text x="' + centerX + '" y="' + (barY - 4) + '" text-anchor="middle" font-size="8" font-family="monospace" font-weight="700" fill="' + (isCore ? '#047857' : '#64748b') + '">' + formatCompactMoney(item.revenue) + '</text>' +
+              '<text x="' + centerX + '" y="' + (barY - 4) + '" text-anchor="middle" font-size="8" font-family="Inter, -apple-system, sans-serif" font-weight="700" fill="' + (isCore ? '#047857' : '#64748b') + '">' + formatCompactMoney(item.revenue) + '</text>' +
             '</g>'
           );
         }).join('');
@@ -5021,7 +5103,7 @@ document.addEventListener('DOMContentLoaded', () => {
           '<g>' +
             '<circle cx="' + pt.x + '" cy="' + pt.y + '" r="3.5" fill="#0284c7" stroke="#ffffff" stroke-width="2"></circle>' +
             '<rect x="' + (pt.x - 12) + '" y="' + (pt.y - 18) + '" width="24" height="13" rx="3" fill="#0284c7"></rect>' +
-            '<text x="' + pt.x + '" y="' + (pt.y - 8) + '" text-anchor="middle" font-size="8" font-family="monospace" font-weight="700" fill="#ffffff">' + pt.cumPct + '%</text>' +
+            '<text x="' + pt.x + '" y="' + (pt.y - 8) + '" text-anchor="middle" font-size="8" font-family="Inter, -apple-system, sans-serif" font-weight="700" fill="#ffffff">' + pt.cumPct + '%</text>' +
           '</g>'
         )).join('');
 
@@ -5200,7 +5282,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return (
               '<g>' +
                 '<line x1="' + pL + '" y1="' + y + '" x2="' + (pL + plotW) + '" y2="' + y + '" stroke="#f1f5f9" stroke-width="1"></line>' +
-                '<text x="' + (pL - 8) + '" y="' + (y + 3) + '" text-anchor="end" font-size="8.5" font-family="monospace" fill="#94a3b8">' + formatCompactMoney(t) + '</text>' +
+                '<text x="' + (pL - 8) + '" y="' + (y + 3) + '" text-anchor="end" font-size="8.5" font-family="Inter, -apple-system, sans-serif" fill="#94a3b8">' + formatCompactMoney(t) + '</text>' +
               '</g>'
             );
           }).join('');
@@ -5209,7 +5291,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const countTicksHtml = countAxis.ticks.map(c => {
             const y = pT + pH - (c / countAxis.max) * pH;
             return (
-              '<text x="' + (pL + plotW + 8) + '" y="' + (y + 3) + '" text-anchor="start" font-size="8.5" font-family="monospace" font-weight="600" fill="#059669">' + c + '</text>'
+              '<text x="' + (pL + plotW + 8) + '" y="' + (y + 3) + '" text-anchor="start" font-size="8.5" font-family="Inter, -apple-system, sans-serif" font-weight="600" fill="#059669">' + c + '</text>'
             );
           }).join('');
 
@@ -5246,12 +5328,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Cột Doanh thu
                 (hRev > 0 ? (
                   '<rect x="' + xRev + '" y="' + yRev + '" width="' + colW + '" height="' + hRev + '" fill="#10b981" rx="2"></rect>' +
-                  '<text x="' + (xRev + colW / 2) + '" y="' + (yRev - 4) + '" text-anchor="middle" font-size="8" font-family="monospace" font-weight="700" fill="#047857">' + revText + '</text>'
+                  '<text x="' + (xRev + colW / 2) + '" y="' + (yRev - 4) + '" text-anchor="middle" font-size="8" font-family="Inter, -apple-system, sans-serif" font-weight="700" fill="#047857">' + revText + '</text>'
                 ) : '') +
                 // Cột Chi Ads
                 (hAds > 0 ? (
                   '<rect x="' + xAds + '" y="' + yAds + '" width="' + colW + '" height="' + hAds + '" fill="#94a3b8" rx="2"></rect>' +
-                  '<text x="' + (xAds + colW / 2) + '" y="' + (yAds - 4) + '" text-anchor="middle" font-size="8" font-family="monospace" font-weight="600" fill="#475569">' + adsText + '</text>'
+                  '<text x="' + (xAds + colW / 2) + '" y="' + (yAds - 4) + '" text-anchor="middle" font-size="8" font-family="Inter, -apple-system, sans-serif" font-weight="600" fill="#475569">' + adsText + '</text>'
                 ) : '') +
               '</g>'
             );
@@ -5267,7 +5349,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 '<circle cx="' + pt.x + '" cy="' + pt.y + '" r="3.5" fill="#059669" stroke="#ffffff" stroke-width="2"></circle>' +
                 (hasOrder ? (
                   '<rect x="' + (pt.x - 8) + '" y="' + (pt.y - 18) + '" width="16" height="13" rx="3" fill="#047857"></rect>' +
-                  '<text x="' + pt.x + '" y="' + (pt.y - 8) + '" text-anchor="middle" font-size="8" font-family="monospace" font-weight="700" fill="#ffffff">' + pt.count + '</text>'
+                  '<text x="' + pt.x + '" y="' + (pt.y - 8) + '" text-anchor="middle" font-size="8" font-family="Inter, -apple-system, sans-serif" font-weight="700" fill="#ffffff">' + pt.count + '</text>'
                 ) : '') +
               '</g>'
             );
@@ -5531,10 +5613,10 @@ document.addEventListener('DOMContentLoaded', () => {
             '<div style="margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #f1f5f9;">' +
               '<div style="display: flex; justify-content: space-between; align-items: baseline; font-size: 0.77rem; margin-bottom: 4px;">' +
                 '<div style="min-width: 0; flex: 1; margin-right: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">' +
-                  '<span style="font-weight: 700; color: #475569; font-family: monospace; margin-right: 6px;">0' + rank + '</span>' +
+                  '<span style="font-weight: 700; color: #475569; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; margin-right: 6px;">0' + rank + '</span>' +
                   '<span style="font-weight: 600; color: #1e293b;" title="' + escapeHtml(item.name) + '">' + escapeHtml(item.name) + '</span>' +
                 '</div>' +
-                '<div style="font-weight: 700; color: ' + netColor + '; font-family: monospace; font-size: 0.82rem; flex-shrink: 0;" title="Lợi nhuận sau Ads">' +
+                '<div style="font-weight: 700; color: ' + netColor + '; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.82rem; flex-shrink: 0;" title="Lợi nhuận sau Ads">' +
                   netLabel +
                 '</div>' +
               '</div>' +
@@ -5550,7 +5632,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ) : '') +
               '</div>' +
               // Micro stats line
-              '<div style="display: flex; justify-content: space-between; font-size: 0.69rem; color: #64748b; margin-top: 4px; font-family: monospace;">' +
+              '<div style="display: flex; justify-content: space-between; font-size: 0.69rem; color: #64748b; margin-top: 4px; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' +
                 '<span>DT: <b>' + formatCurrency(item.revenue) + '</b> (' + orderCountDetail + ')</span>' +
                 '<span>Ads: <b>' + (item.spent > 0 ? formatCurrency(item.spent) : '0 đ') + '</b> • ROAS: <b style="color:' + (item.spent > 0 && item.net >= 0 ? '#059669' : '#475569') + '">' + item.roas + '</b></span>' +
               '</div>' +
@@ -5586,7 +5668,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // 24 Hour headers
       const hourHeaders = Array.from({ length: 24 }).map((_, h) => {
         const isMajor = h % 3 === 0;
-        return '<div style="flex: 1; text-align: center; font-size: 0.63rem; color: #64748b; font-family: monospace;">' + (isMajor ? (h + 'h') : '') + '</div>';
+        return '<div style="flex: 1; text-align: center; font-size: 0.63rem; color: #64748b; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + (isMajor ? (h + 'h') : '') + '</div>';
       }).join('');
 
       // 7 Day rows
@@ -5626,14 +5708,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
           return (
             '<div style="flex: 1; height: 18px; margin: 1px; background: ' + cellBg + '; border: 1px solid ' + borderCol + '; border-radius: 3px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.15s ease;" title="' + tipText + '">' +
-              (cnt > 0 ? '<span style="font-size: 0.6rem; font-weight: 700; color: ' + textColor + '; font-family: monospace;">' + cnt + '</span>' : '') +
+              (cnt > 0 ? '<span style="font-size: 0.6rem; font-weight: 700; color: ' + textColor + '; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + cnt + '</span>' : '') +
             '</div>'
           );
         }).join('');
 
         return (
           '<div style="display: flex; align-items: center; margin-bottom: 2px;">' +
-            '<div style="width: 28px; font-size: 0.68rem; font-weight: 700; color: #475569; font-family: monospace; flex-shrink: 0;">' + dayLabel + '</div>' +
+            '<div style="width: 28px; font-size: 0.68rem; font-weight: 700; color: #475569; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; flex-shrink: 0;">' + dayLabel + '</div>' +
             '<div style="flex: 1; display: flex;">' + cellsHtml + '</div>' +
           '</div>'
         );
@@ -5654,7 +5736,7 @@ document.addEventListener('DOMContentLoaded', () => {
               '<span style="display:inline-block; width:12px; height:10px; background:#6ee7b7; border-radius:2px;" title="2 đơn"></span>' +
               '<span style="display:inline-block; width:12px; height:10px; background:#34d399; border-radius:2px;" title="3 đơn"></span>' +
               '<span style="display:inline-block; width:12px; height:10px; background:#059669; border-radius:2px;" title="4+ đơn (Giờ vàng)"></span>' +
-              '<span style="color: #059669; font-weight: 700; margin-left: 4px; font-family: monospace;">Đỉnh: ' + dayFullNames[peakDow] + ' ' + peakHr + 'h (' + peakVal + ' đơn)</span>' +
+              '<span style="color: #059669; font-weight: 700; margin-left: 4px; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">Đỉnh: ' + dayFullNames[peakDow] + ' ' + peakHr + 'h (' + peakVal + ' đơn)</span>' +
             '</div>' +
             '<div style="color: #475569; font-size: 0.7rem;">' +
               'Khung giờ vàng: <b>' + dayFullNames[peakDow] + ' lúc ' + peakHr + 'h - ' + (peakHr + 1) + 'h</b>' +
@@ -5690,7 +5772,7 @@ document.addEventListener('DOMContentLoaded', () => {
           '<svg width="100" height="100" viewBox="0 0 100 100" style="flex-shrink: 0;">' +
             '<circle cx="50" cy="50" r="' + radius + '" fill="transparent" stroke="#f1f5f9" stroke-width="12"></circle>' +
             donutSlicesSvg +
-            '<text x="50" y="47" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a" font-family="monospace">' + catList.length + '</text>' +
+            '<text x="50" y="47" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a" font-family="Inter, -apple-system, sans-serif">' + catList.length + '</text>' +
             '<text x="50" y="60" text-anchor="middle" font-size="8" fill="#64748b">nhóm</text>' +
           '</svg>'
         );
@@ -5705,8 +5787,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 '<span style="font-weight: 500; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">' + escapeHtml(c.label) + '</span>' +
               '</div>' +
               '<div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: 6px;">' +
-                '<span style="font-weight: 700; color: #0f172a; font-family: monospace;">' + pct + '%</span>' +
-                '<span style="font-size: 0.68rem; color: #64748b; font-family: monospace;">' + formatCurrency(c.revenue) + '</span>' +
+                '<span style="font-weight: 700; color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + pct + '%</span>' +
+                '<span style="font-size: 0.68rem; color: #64748b; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + formatCurrency(c.revenue) + '</span>' +
               '</div>' +
             '</div>'
           );
@@ -5723,7 +5805,7 @@ document.addEventListener('DOMContentLoaded', () => {
             '<div style="margin-top: 6px;" title="' + escapeHtml(p.name) + '">' +
               '<div style="display: flex; justify-content: space-between; font-size: 0.7rem; margin-bottom: 2px;">' +
                 '<span style="font-weight: 600; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px;">' + escapeHtml(p.name) + '</span>' +
-                '<span style="font-family: monospace; font-weight: 700; color: #059669;">' + formatCurrency(p.revenue) + ' (' + pPct + '%)</span>' +
+                '<span style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 700; color: #059669;">' + formatCurrency(p.revenue) + ' (' + pPct + '%)</span>' +
               '</div>' +
               '<div style="width: 100%; height: 5px; background: #f1f5f9; border-radius: 999px; overflow: hidden;">' +
                 '<div style="width: ' + barW + '%; height: 100%; background: #10b981; border-radius: 999px;"></div>' +
@@ -5757,7 +5839,7 @@ document.addEventListener('DOMContentLoaded', () => {
             '<div>' +
               '<div style="display: flex; justify-content: space-between; font-size: 0.78rem; margin-bottom: 4px;">' +
                 '<span style="font-weight: 500; color: #1e293b;">Tỉ lệ thanh toán thành công (VietQR)</span>' +
-                '<span style="font-weight: 700; color: #059669; font-family: monospace;">' + payRate + '% (' + paidCount + '/' + totalOrdersInFilter + ' đơn)</span>' +
+                '<span style="font-weight: 700; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + payRate + '% (' + paidCount + '/' + totalOrdersInFilter + ' đơn)</span>' +
               '</div>' +
               '<div style="width: 100%; height: 7px; background: #f1f5f9; border-radius: 999px; overflow: hidden; display: flex;">' +
                 '<div style="width: ' + payRate + '%; background: #10b981; border-radius: 999px;"></div>' +
@@ -5767,7 +5849,7 @@ document.addEventListener('DOMContentLoaded', () => {
             '<div>' +
               '<div style="display: flex; justify-content: space-between; font-size: 0.78rem; margin-bottom: 4px;">' +
                 '<span style="font-weight: 500; color: #1e293b;">Khách quay lại mua lặp lại (Retention)</span>' +
-                '<span style="font-weight: 700; color: #0284c7; font-family: monospace;">' + repeatRate + '% (' + returningCount + '/' + totalUniqueCust + ' khách)</span>' +
+                '<span style="font-weight: 700; color: #0284c7; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + repeatRate + '% (' + returningCount + '/' + totalUniqueCust + ' khách)</span>' +
               '</div>' +
               '<div style="width: 100%; height: 7px; background: #f1f5f9; border-radius: 999px; overflow: hidden; display: flex;">' +
                 '<div style="width: ' + repeatRate + '%; background: #0284c7; border-radius: 999px;"></div>' +
@@ -5777,7 +5859,7 @@ document.addEventListener('DOMContentLoaded', () => {
             '<div>' +
               '<div style="display: flex; justify-content: space-between; font-size: 0.78rem; margin-bottom: 4px;">' +
                 '<span style="font-weight: 500; color: #1e293b;">Tỷ lệ chọn gói Kèm Coaching 1-1</span>' +
-                '<span style="font-weight: 700; color: #d97706; font-family: monospace;">' + coachingRate + '% (' + coachingCount + ' đơn Kèm 1-1)</span>' +
+                '<span style="font-weight: 700; color: #d97706; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + coachingRate + '% (' + coachingCount + ' đơn Kèm 1-1)</span>' +
               '</div>' +
               '<div style="width: 100%; height: 7px; background: #f1f5f9; border-radius: 999px; overflow: hidden; display: flex;">' +
                 '<div style="width: ' + coachingRate + '%; background: #d97706; border-radius: 999px;"></div>' +
@@ -5896,7 +5978,14 @@ document.addEventListener('DOMContentLoaded', () => {
     emptyBox.style.display = 'none';
     contentBox.style.display = 'block';
 
-    const isPaid = (order.status || '').toUpperCase() === 'PAID';
+    const statusUpper = String(order.status || '').toUpperCase();
+    const isPaid = statusUpper === 'PAID';
+    const isCustomOrder = order.order_type === 'custom' || ['PENDING_DEPOSIT', 'DEPOSIT_PAID', 'PENDING_FINAL'].includes(statusUpper);
+    const expectedAmt = parseInt(order.expected_amount || order.amount || 0, 10);
+    const paidAmt = parseInt(order.paid_amount || (isPaid ? (order.amount || 0) : 0), 10);
+    const remainingAmt = Math.max(0, expectedAmt - paidAmt);
+    const paymentHistory = Array.isArray(order.payment_history) ? order.payment_history : [];
+    const customOrderLink = `${window.location.origin}/custom-order.html?order=${encodeURIComponent(order.order_id || '')}`;
     const isTest = isInternalTestOrder(order);
     const testBadge = isTest 
       ? '<span style="display:inline-block; font-size:0.67rem; font-weight:600; background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; padding:1px 6px; border-radius:4px; vertical-align:middle;">Test nội bộ</span>'
@@ -5905,11 +5994,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const orderId = order.order_id || '';
     const cleanPhone = normalizePhoneNumber(order.customer_phone);
     const transferNote = orderId;
-    const qrImgUrl = `https://img.vietqr.io/image/TPB-59215112002-compact.png?amount=${amountVal}&addInfo=${encodeURIComponent(transferNote)}&accountName=${encodeURIComponent("HUYNH KIEN CAM")}`;
+    const qrImgUrl = `https://img.vietqr.io/image/TPB-59215112002-compact2.png?amount=${amountVal}&addInfo=${encodeURIComponent(transferNote)}&accountName=${encodeURIComponent("HUYNH KIEN CAM")}`;
     const createdTimeObj = formatDateTime(order.created_at);
     const paidTimeObj = order.paid_at ? formatDateTime(order.paid_at) : null;
     const fileUrl = order.product_file_url || '';
-    const isCoaching = order.package_type === 'coaching' || parseInt(order.amount || 0, 10) >= 199000;
+    const isCoaching = !isCustomOrder && (order.package_type === 'coaching' || parseInt(order.amount || 0, 10) >= 199000);
     const rawEmail = order.customer_email || '';
     const isVirtualEmail = rawEmail.endsWith('@khachhang.filedilam.vn');
     const cleanEmail = isVirtualEmail ? '' : rawEmail;
@@ -5931,14 +6020,14 @@ document.addEventListener('DOMContentLoaded', () => {
       <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--slate-border);">
         <div>
           <div style="font-size: 0.72rem; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em;">Đơn hàng</div>
-          <div style="font-size: 1.05rem; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; letter-spacing: -0.01em; margin-top: 2px;">#${escapeHtml(orderId)}</div>
+          <div style="font-size: 1.05rem; font-weight: 700; color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; margin-top: 2px;">#${escapeHtml(orderId)}</div>
         </div>
-        <div style="display: flex; align-items: center; gap: 8px;">
+        <div style="display: flex; align-items: center; gap: 10px;">
           ${testBadge}
           ${isPaid 
-            ? '<span class="badge-status badge-status-paid"><span class="status-dot"></span>Đã thanh toán</span>'
-            : '<span class="badge-status badge-status-pending"><span class="status-dot"></span>Chờ thanh toán</span>'}
-          <button type="button" class="btn-export-single-order" data-order="${escapeHtml(orderId)}" style="height: 26px; padding: 0 8px; border-radius: 4px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #047857; font-size: 0.75rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Xuất toàn bộ chi tiết đơn hàng này ra Excel">
+            ? '<span style="color: #059669; font-size: 0.78rem; font-weight: 600; white-space: nowrap;">● Đã thanh toán</span>'
+            : '<span style="color: #d97706; font-size: 0.78rem; font-weight: 600; white-space: nowrap;">● Chờ thanh toán</span>'}
+          <button type="button" class="btn-export-single-order" data-order="${escapeHtml(orderId)}" style="height: 26px; padding: 0 8px; border-radius: 5px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; font-size: 0.74rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Xuất toàn bộ chi tiết đơn hàng này ra Excel">
             <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
             <span>Xuất Excel</span>
           </button>
@@ -5952,12 +6041,12 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         <div class="inspector-row">
           <span class="inspector-label">Thời gian lên đơn</span>
-          <span class="inspector-val" style="font-size: 0.80rem; color: #475569; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">${escapeHtml(createdTimeObj.full || '-')}</span>
+          <span class="inspector-val" style="font-size: 0.80rem; color: #475569; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${escapeHtml(createdTimeObj.full || '-')}</span>
         </div>
         ${paidTimeObj ? `
         <div class="inspector-row">
           <span class="inspector-label">Khách thanh toán lúc</span>
-          <span class="inspector-val" style="font-size: 0.80rem; color: #059669; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">${escapeHtml(paidTimeObj.full)}</span>
+          <span class="inspector-val" style="font-size: 0.80rem; color: #059669; font-weight: 600; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${escapeHtml(paidTimeObj.full)}</span>
         </div>` : `
         <div class="inspector-row">
           <span class="inspector-label">Trạng thái thu</span>
@@ -5971,7 +6060,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="inspector-row" style="align-items: center;">
           <span class="inspector-label">Số điện thoại</span>
           <div class="inspector-val" style="display: flex; align-items: center; justify-content: flex-end; gap: 6px;">
-            <span style="font-weight: 600; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">${escapeHtml(order.customer_phone || 'Khách vãng lai')}</span>
+            <span style="font-weight: 600; color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${escapeHtml(order.customer_phone || 'Khách vãng lai')}</span>
             ${cleanPhone ? `
               <a href="https://zalo.me/${cleanPhone}" target="_blank" rel="noopener noreferrer" class="btn-zalo-badge" title="Mở Zalo ${cleanPhone}">
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
@@ -5983,8 +6072,8 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="inspector-row" style="align-items: center;">
           <span class="inspector-label">Email nhận file</span>
           <div class="inspector-val" style="display: flex; align-items: center; justify-content: flex-end; gap: 6px;">
-            <span style="font-size: 0.8rem; color: #0f172a; font-weight: 600; font-family: ui-monospace, monospace;" id="inspectorCurrentEmail">${escapeHtml(order.customer_email || 'Chưa có email')}</span>
-            <button type="button" class="btn-edit-order-email" data-order="${escapeHtml(orderId)}" data-email="${escapeHtml(order.customer_email || '')}" style="height: 22px; padding: 0 6px; font-size: 0.72rem; border-radius: 4px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;" title="Sửa lại email khi khách nhập sai">
+            <span style="font-size: 0.8rem; color: #0f172a; font-weight: 600; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;" id="inspectorCurrentEmail">${escapeHtml(cleanEmail || 'Chưa có email')}</span>
+            <button type="button" class="btn-edit-order-email" data-order="${escapeHtml(orderId)}" data-email="${escapeHtml(order.customer_email || '')}" style="height: 22px; padding: 0 8px; font-size: 0.72rem; border-radius: 4px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; flex-shrink: 0;" title="Sửa lại email khi khách nhập sai">
               <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
               <span>Sửa</span>
             </button>
@@ -6021,7 +6110,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ${order.coupon_code ? `
         <div class="inspector-row">
           <span class="inspector-label">Mã giảm giá</span>
-          <span class="inspector-val" style="font-family: monospace; font-size: 0.82rem; font-weight: 700; color: #059669;">${escapeHtml(order.coupon_code)}</span>
+          <span class="inspector-val" style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.82rem; font-weight: 700; color: #059669;">${escapeHtml(order.coupon_code)}</span>
         </div>` : ''}
         ${Number(order.discount_amount || 0) > 0 ? `
         <div class="inspector-row">
@@ -6029,24 +6118,99 @@ document.addEventListener('DOMContentLoaded', () => {
           <span class="inspector-val" style="font-size: 0.86rem; color: #ef4444; font-weight: 600;">-${formatCurrency(order.discount_amount)}</span>
         </div>` : ''}
         <div class="inspector-row" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e2e8f0; align-items: baseline;">
-          <span class="inspector-label" style="font-size: 0.84rem; font-weight: 500; color: #334155;">Thành tiền</span>
-          <span class="inspector-val" style="font-size: 0.98rem; color: var(--mint-primary); font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">${formatCurrency(amountVal)}</span>
+          <span class="inspector-label" style="font-size: 0.84rem; font-weight: 500; color: #334155;">${isCustomOrder ? 'Thu đợt này (Vào QR)' : 'Thành tiền'}</span>
+          <span class="inspector-val" style="font-size: 0.98rem; color: var(--mint-primary); font-weight: 700; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${formatCurrency(amountVal)}</span>
         </div>
+        ${isCustomOrder ? `
+        <div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 0.78rem;">
+            <div>
+              <span style="color: #64748b; display: block;">Đã thu (View-only)</span>
+              <strong style="color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.88rem; white-space: nowrap;">${formatCurrency(paidAmt)}</strong>
+            </div>
+            <div style="text-align: right;">
+              <span style="color: #64748b; display: block;">Còn lại</span>
+              <strong style="color: #dc2626; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.88rem; white-space: nowrap;">${formatCurrency(remainingAmt)}</strong>
+            </div>
+          </div>
+          ${!isPaid ? `
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 4px;">
+            <div>
+              <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #475569; margin-bottom: 3px;">Dự thu (Tổng)</label>
+              <input type="text" inputmode="numeric" id="inspectorExpectedAmount_${escapeHtml(orderId)}" value="${new Intl.NumberFormat('vi-VN').format(expectedAmt)}" style="width: 100%; height: 34px; padding: 0 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.8rem; font-weight: 600; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; box-sizing: border-box;" />
+            </div>
+            <div>
+              <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #059669; margin-bottom: 3px;">Thu đợt này (Vào QR)</label>
+              <input type="text" inputmode="numeric" id="inspectorCustomAmount_${escapeHtml(orderId)}" value="${new Intl.NumberFormat('vi-VN').format(amountVal)}" style="width: 100%; height: 34px; padding: 0 8px; border: 1px solid #10b981; border-radius: 6px; font-size: 0.8rem; font-weight: 700; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; box-sizing: border-box;" />
+            </div>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" class="btn-save-custom-round" data-order="${escapeHtml(orderId)}" style="flex: 1; height: 36px; border: none; border-radius: 8px; background: #059669; color: #ffffff; font-size: 0.78rem; font-weight: 600; cursor: pointer;">Lưu đợt thu &amp; Đổi QR</button>
+            <button type="button" class="btn-copy-custom-link" data-link="${escapeHtml(customOrderLink)}" style="height: 36px; padding: 0 12px; border: 1px solid #a7f3d0; border-radius: 8px; background: #ecfdf5; color: #047857; font-size: 0.76rem; font-weight: 600; cursor: pointer; white-space: nowrap;">Copy link khách</button>
+          </div>
+          ` : `
+          <button type="button" class="btn-copy-custom-link" data-link="${escapeHtml(customOrderLink)}" style="height: 36px; padding: 0 12px; border: 1px solid #a7f3d0; border-radius: 8px; background: #ecfdf5; color: #047857; font-size: 0.76rem; font-weight: 600; cursor: pointer;">Copy link hóa đơn khách</button>
+          `}
+        </div>
+        ` : ''}
       </div>
 
-      <!-- Section 2: Mã QR Chuyển khoản VietQR -->
-      <div class="inspector-flat-section" style="text-align: center;">
-        <div class="inspector-flat-title" style="text-align: left;">
-          <span>Mã QR Chuyển khoản</span>
-          <span style="font-size: 0.72rem; font-weight: 600; color: #059669; font-family: ui-monospace, monospace;">TPBank 59215112002</span>
+      <!-- Bảng Lịch sử thanh toán (gắn chặt thời gian thực) -->
+      ${(paymentHistory.length > 0 || isPaid) ? `
+      <div class="inspector-flat-section">
+        <div class="inspector-flat-title">
+          <span>Lịch sử thanh toán (${paymentHistory.length || (isPaid ? 1 : 0)} đợt)</span>
         </div>
-        <div style="background: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #e2e8f0; display: inline-block; margin: 4px auto 8px;">
-          <a href="${qrImgUrl}" target="_blank" title="Nhấp xem ảnh lớn">
-            <img src="${qrImgUrl}" alt="QR #${escapeHtml(orderId)}" style="width: 96px; height: 96px; object-fit: contain; display: block;" />
+        <div style="border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 0.74rem;">
+            <thead>
+              <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #64748b; text-align: left;">
+                <th style="padding: 6px 8px;">Thời gian</th>
+                <th style="padding: 6px 8px;">Nguồn / Ghi chú</th>
+                <th style="padding: 6px 8px; text-align: right;">Số tiền</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${paymentHistory.length > 0 ? paymentHistory.map(ph => {
+                const phTime = formatDateTime(ph.paid_at);
+                const tStr = phTime.date ? `${phTime.time} ${phTime.date}` : (phTime.time || '-');
+                return `<tr style="border-bottom: 1px solid #f1f5f9;">
+                  <td style="padding: 6px 8px; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; color: #334155; white-space: nowrap;">${escapeHtml(tStr)}</td>
+                  <td style="padding: 6px 8px; color: #475569;">${escapeHtml(ph.method || 'SePay')}${ph.note ? ' · ' + escapeHtml(ph.note) : ''}</td>
+                  <td style="padding: 6px 8px; text-align: right; font-weight: 700; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;">+${formatCurrency(ph.amount || 0)}</td>
+                </tr>`;
+              }).join('') : `
+                <tr>
+                  <td style="padding: 6px 8px; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; color: #334155; white-space: nowrap;">${escapeHtml(paidTimeObj ? (paidTimeObj.time + ' ' + paidTimeObj.date) : '-')}</td>
+                  <td style="padding: 6px 8px; color: #475569;">${escapeHtml(order.manual_confirm_by ? 'Thủ công (Admin)' : 'SePay')}</td>
+                  <td style="padding: 6px 8px; text-align: right; font-weight: 700; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;">+${formatCurrency(amountVal)}</td>
+                </tr>
+              `}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      ` : ''}
+
+      <!-- Section 2: Mã QR Chuyển khoản (Flat Section, không đóng khung card lồng) -->
+      <div class="inspector-flat-section">
+        <div class="inspector-flat-title">
+          <span>Mã QR Chuyển khoản</span>
+        </div>
+        <div style="padding: 8px 0 10px; text-align: center;">
+          <a id="inspectorQrLink_${escapeHtml(orderId)}" href="${qrImgUrl}" target="_blank" title="Nhấp xem ảnh lớn" style="display: inline-block;">
+            <img id="inspectorQrImg_${escapeHtml(orderId)}" src="${qrImgUrl}" alt="QR #${escapeHtml(orderId)}" style="width: 100%; max-width: 220px; height: auto; object-fit: contain; display: block; margin: 0 auto; border-radius: 8px;" />
           </a>
         </div>
-        <div style="font-size: 0.78rem; color: #64748b;">
-          Nội dung CK: <span style="color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.86rem; font-weight: 700; background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">${escapeHtml(orderId)}</span>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <button type="button" class="btn-copy-qr-img" data-order="${escapeHtml(orderId)}" style="height: 36px; border: none; border-radius: 8px; background: #059669; color: #ffffff; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;">
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+            <span>Chép ảnh</span>
+          </button>
+          <button type="button" class="btn-download-qr-img" data-order="${escapeHtml(orderId)}" style="height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; background: #ffffff; color: #334155; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;">
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+            <span>Tải ảnh</span>
+          </button>
         </div>
       </div>
 
@@ -6249,16 +6413,20 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.addEventListener('click', async (e) => {
         e.stopPropagation();
         const oId = btn.dataset.order || '';
-        if (!confirm(`Xác nhận khách đã thanh toán cho đơn hàng #${oId}?\n\nHệ thống sẽ chuyển trạng thái sang PAID và tự động gửi email bàn giao link file cho khách.`)) {
+        const customAmtEl = document.getElementById('inspectorCustomAmount_' + oId);
+        const collectedAmt = customAmtEl ? parseInt(String(customAmtEl.value || '').replace(/\D/g, ''), 10) : null;
+        if (!confirm(`Xác nhận đã nhận tiền${collectedAmt ? ' (' + formatCurrency(collectedAmt) + ')' : ''} cho đơn hàng #${oId}?`)) {
           return;
         }
         const originalHtml = btn.innerHTML;
         btn.disabled = true;
         btn.innerHTML = '<span>Đang duyệt đơn...</span>';
         try {
+          const payload = { order_id: oId };
+          if (collectedAmt && collectedAmt > 0) payload.collected_amount = collectedAmt;
           const res = await adminFetch('/admin/confirm-payment', {
             method: 'POST',
-            body: JSON.stringify({ order_id: oId })
+            body: JSON.stringify(payload)
           });
           if (res && res.success) {
             showToast(`Đơn hàng #${oId} đã được duyệt thanh toán thành công!`);
@@ -6356,14 +6524,27 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     orderListBody.innerHTML = filtered.map(order => {
-      const isPaid = (order.status || '').toUpperCase() === 'PAID';
+      const statusUpper = String(order.status || '').toUpperCase();
+      const isPaid = statusUpper === 'PAID';
+      const isDepositPaid = statusUpper === 'DEPOSIT_PAID' || statusUpper === 'PENDING_FINAL';
+      const isCustomOrder = order.order_type === 'custom' || ['PENDING_DEPOSIT', 'DEPOSIT_PAID', 'PENDING_FINAL'].includes(statusUpper);
       const isTest = isInternalTestOrder(order);
       const testBadge = isTest
         ? '<span style="display:inline-block; font-size:0.67rem; font-weight:600; background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; padding:1px 5px; border-radius:4px; margin-left:4px; vertical-align:middle;" title="Đơn test nội bộ của ban quản trị">Test nội bộ</span>'
         : '';
-      const statusBadge = isPaid
-        ? '<span class="badge-status badge-status-paid"><span class="status-dot"></span>Đã thanh toán</span>'
-        : '<span class="badge-status badge-status-pending"><span class="status-dot"></span>Chờ thanh toán</span>';
+      const customTag = isCustomOrder
+        ? '<span style="display:inline-block; font-size:0.65rem; font-weight:700; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:1px 5px; border-radius:4px; margin-left:4px; vertical-align:middle;">Custom</span>'
+        : '';
+      let statusBadge = '<span class="badge-status badge-status-pending"><span class="status-dot"></span>Chờ thanh toán</span>';
+      if (isPaid) {
+        statusBadge = '<span class="badge-status badge-status-paid"><span class="status-dot"></span>Đã thanh toán</span>';
+      } else if (statusUpper === 'DEPOSIT_PAID') {
+        statusBadge = '<span class="badge-status" style="background:#e0f2fe;color:#0369a1;"><span class="status-dot" style="background:#0284c7;"></span>Đã cọc · Đang dev</span>';
+      } else if (statusUpper === 'PENDING_FINAL') {
+        statusBadge = '<span class="badge-status badge-status-pending"><span class="status-dot"></span>Chờ tất toán</span>';
+      } else if (statusUpper === 'PENDING_DEPOSIT') {
+        statusBadge = '<span class="badge-status badge-status-pending"><span class="status-dot"></span>Chờ cọc</span>';
+      }
 
       const createdTimeObj = formatDateTime(order.created_at);
       const createdTimeHtml = createdTimeObj.date 
@@ -6397,7 +6578,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const phoneWeight = customerName ? 'font-weight: 500; color: #64748b; font-size: 0.74rem;' : 'font-weight: 600; color: #0f172a; font-size: 0.79rem;';
       const phoneLineHtml = `
         <div style="display: flex; align-items: center; gap: 6px; margin-top: 1px;">
-          <span style="${phoneWeight} font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">${escapeHtml(phoneDisplay)}</span>
+          <span style="${phoneWeight} font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${escapeHtml(phoneDisplay)}</span>
           ${zaloBtnHtml}
         </div>
       `;
@@ -6414,7 +6595,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isDeliveryFailed) {
           customerHtml += `
             <div style="display: flex; align-items: center; gap: 4px; margin-top: 1px;">
-              <span style="font-size: 0.70rem; color: #dc2626; max-width: 125px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace; text-decoration: line-through;" title="Gửi mail thất bại: ${escapeHtml(cleanEmail)}">${escapeHtml(cleanEmail)}</span>
+              <span style="font-size: 0.70rem; color: #dc2626; max-width: 125px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; text-decoration: line-through;" title="Gửi mail thất bại: ${escapeHtml(cleanEmail)}">${escapeHtml(cleanEmail)}</span>
               <span style="font-size: 0.65rem; font-weight: 700; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 1px 4px; border-radius: 4px; white-space: nowrap;" title="Email lỗi / Chưa nhận được file. Nhắn Zalo ngay!">⚠️ Lỗi mail</span>
             </div>`;
         } else {
@@ -6430,7 +6611,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const orderId = order.order_id || '';
       const amountVal = order.amount || 0;
       const transferNote = orderId;
-      const qrImgUrl = `https://img.vietqr.io/image/TPB-59215112002-compact.png?amount=${amountVal}&addInfo=${encodeURIComponent(transferNote)}&accountName=${encodeURIComponent("HUYNH KIEN CAM")}`;
+      const qrImgUrl = `https://img.vietqr.io/image/TPB-59215112002-compact2.png?amount=${amountVal}&addInfo=${encodeURIComponent(transferNote)}&accountName=${encodeURIComponent("HUYNH KIEN CAM")}`;
 
       // Cột Mã QR VietQR thu nhỏ
       const qrThumbHtml = isPaid
@@ -6439,7 +6620,7 @@ document.addEventListener('DOMContentLoaded', () => {
              <img src="${qrImgUrl}" alt="QR #${escapeHtml(orderId)}" style="width:32px; height:32px; object-fit:contain; display:block; cursor:pointer;" />
            </a>`;
 
-      const isCoaching = order.package_type === 'coaching' || parseInt(order.amount || 0, 10) >= 199000;
+      const isCoaching = !isCustomOrder && (order.package_type === 'coaching' || parseInt(order.amount || 0, 10) >= 199000);
       const coachingBadge = isCoaching
         ? '<span style="display: inline-block; margin-left: 4px; font-size: 0.68rem; font-weight: 700; background: #fef3c7; color: #b45309; padding: 1px 6px; border-radius: 4px; border: 1px solid #fde68a; vertical-align: middle;">🎓 Kèm 1-1</span>'
         : '';
@@ -6449,7 +6630,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const discountVal = Number(order.discount_amount || 0);
 
       const couponHtml = couponCode 
-        ? `<span style="font-family: monospace; font-size: 0.8rem; font-weight: 700; color: #059669; background: #ecfdf5; padding: 2px 6px; border-radius: 4px; border: 1px solid #a7f3d0;">${escapeHtml(couponCode)}</span>`
+        ? `<span style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.8rem; font-weight: 700; color: #059669; background: #ecfdf5; padding: 2px 6px; border-radius: 4px; border: 1px solid #a7f3d0;">${escapeHtml(couponCode)}</span>`
         : `<span style="color: #cbd5e1; font-size: 0.85rem;">-</span>`;
 
       const discountHtml = discountVal > 0
@@ -6458,14 +6639,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
       return `
         <tr data-order-id="${escapeHtml(orderId)}" class="${isSelected ? 'selected-row' : ''}">
-          <td><strong style="font-size: 0.80rem; color: #1e293b; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">#${escapeHtml(orderId)}</strong></td>
+          <td><strong style="font-size: 0.80rem; color: #1e293b; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">#${escapeHtml(orderId)}</strong></td>
           <td style="white-space: nowrap;">${createdTimeHtml}</td>
           <td style="white-space: nowrap;">${paidTimeHtml}</td>
           <td>${customerHtml}</td>
           <td><div style="font-weight: 600; color: #1e293b; font-size: 0.79rem; line-height: 1.35; max-height: 2.7em; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;" title="${escapeHtml(order.product_name || 'File')}">${escapeHtml(order.product_name || 'File')}</div>${coachingBadge}</td>
           <td style="text-align: center;">${couponHtml}</td>
           <td style="text-align: right;">${discountHtml}</td>
-          <td style="text-align: right;"><strong style="color: var(--mint-primary); font-size: 0.82rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">${formatCurrency(order.amount || 0)}</strong></td>
+          <td style="text-align: right;"><strong style="color: var(--mint-primary); font-size: 0.82rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${formatCurrency(order.amount || 0)}</strong></td>
           <td style="text-align: center;"><div style="display:inline-flex; align-items:center; gap:4px; justify-content:center;">${statusBadge}${testBadge}</div></td>
           <td style="text-align: center; vertical-align: middle;">${qrThumbHtml}</td>
         </tr>
@@ -6780,7 +6961,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return `
         <tr>
           <td style="min-width: 260px; max-width: 340px;">
-            <div style="font-family: monospace; font-size: 0.92rem; font-weight: 700; color: #0f172a; letter-spacing: 0.05em;">${escapeHtml(c.code)}</div>
+            <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.92rem; font-weight: 700; color: #0f172a; letter-spacing: 0.05em;">${escapeHtml(c.code)}</div>
             ${c.description ? `<div style="font-size: 0.75rem; color: #64748b; margin-top: 3px; line-height: 1.45;">${escapeHtml(c.description)}</div>` : ''}
           </td>
           <td><span style="color: #475569; font-size: 0.86rem;">${escapeHtml([...couponTypeSelect.options].find(o => o.value === c.type)?.text || c.type)}</span></td>
@@ -7746,13 +7927,13 @@ document.addEventListener('DOMContentLoaded', () => {
         prodCellHtml = `<span style="font-size: 0.86rem; color: #334155; font-weight: 500;">${escapeHtml(prodName)}</span>`;
       }
 
-      let spentCellHtml = `<strong style="color: #0f172a; font-family: monospace; font-size: 0.95rem;">${formatCurrency(a.spent || 0)}</strong>`;
+      let spentCellHtml = `<strong style="color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.95rem;">${formatCurrency(a.spent || 0)}</strong>`;
       if (isMulti && productVal !== 'ALL') {
         const matchingSub = (a.sub_videos || []).find(sv => sv.product_id === productVal);
         if (matchingSub) {
           spentCellHtml = `
             <div>
-              <strong style="color: #059669; font-family: monospace; font-size: 0.95rem;">${formatCurrency(matchingSub.spent || 0)}</strong>
+              <strong style="color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.95rem;">${formatCurrency(matchingSub.spent || 0)}</strong>
               <div style="font-size: 0.7rem; color: #94a3b8; margin-top: 1px;">(Phần của file / Tổng: ${formatCurrency(a.spent || 0)})</div>
             </div>
           `;
@@ -7897,8 +8078,8 @@ document.addEventListener('DOMContentLoaded', () => {
               }
 
               return `
-                ${p1.length ? `<div style="font-size: 0.82rem; font-weight: 600; color: #0f172a; font-family: monospace;">${escapeHtml(p1.join(' • '))}</div>` : ''}
-                ${pRetention.length ? `<div style="font-size: 0.74rem; font-weight: 600; color: #047857; margin-top: 2px; font-family: monospace;">${escapeHtml(pRetention.join(' • '))}</div>` : ''}
+                ${p1.length ? `<div style="font-size: 0.82rem; font-weight: 600; color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${escapeHtml(p1.join(' • '))}</div>` : ''}
+                ${pRetention.length ? `<div style="font-size: 0.74rem; font-weight: 600; color: #047857; margin-top: 2px; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${escapeHtml(pRetention.join(' • '))}</div>` : ''}
                 ${pEngagement.length ? `<div style="font-size: 0.72rem; color: #64748b; margin-top: 2px;">${escapeHtml(pEngagement.join(' • '))}</div>` : ''}
               `;
             })()}
@@ -8092,15 +8273,15 @@ document.addEventListener('DOMContentLoaded', () => {
       <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
         <div>
           <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #059669; margin-bottom: 3px;">Chi phí ads (VND) <span style="color: #ef4444;">*</span></label>
-          <input type="text" class="sub-video-spent" inputmode="numeric" value="${escapeHtml(spentVal)}" placeholder="VD: 31.311" required style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 5px; padding: 0 8px; font-size: 0.84rem; font-weight: 700; font-family: monospace; color: #059669; box-sizing: border-box; background: #ffffff;" />
+          <input type="text" class="sub-video-spent" inputmode="numeric" value="${escapeHtml(spentVal)}" placeholder="VD: 31.311" required style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 5px; padding: 0 8px; font-size: 0.84rem; font-weight: 700; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; color: #059669; box-sizing: border-box; background: #ffffff;" />
         </div>
         <div>
           <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #475569; margin-bottom: 3px;">Lượt xem (Views)</label>
-          <input type="number" class="sub-video-views" value="${escapeHtml(viewsVal)}" placeholder="VD: 2652" min="0" style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 5px; padding: 0 8px; font-size: 0.84rem; font-family: monospace; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff;" />
+          <input type="number" class="sub-video-views" value="${escapeHtml(viewsVal)}" placeholder="VD: 2652" min="0" style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 5px; padding: 0 8px; font-size: 0.84rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 600; color: #0f172a; box-sizing: border-box; background: #ffffff;" />
         </div>
         <div>
           <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #2563eb; margin-bottom: 3px;">Giá/xem trang đích (đ)</label>
-          <input type="text" class="sub-video-cpc" value="${escapeHtml(cpcVal)}" placeholder="VD: 1.423" style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 5px; padding: 0 8px; font-size: 0.84rem; font-family: monospace; color: #2563eb; box-sizing: border-box; background: #ffffff;" />
+          <input type="text" class="sub-video-cpc" value="${escapeHtml(cpcVal)}" placeholder="VD: 1.423" style="width: 100%; height: 36px; border: 1px solid #cbd5e1; border-radius: 5px; padding: 0 8px; font-size: 0.84rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; color: #2563eb; box-sizing: border-box; background: #ffffff;" />
         </div>
       </div>
     `;
@@ -8983,7 +9164,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div>
             <div style="display: flex; align-items: center; gap: 6px;">
               <span style="width: 6px; height: 6px; border-radius: 50%; background: #10b981; flex-shrink: 0;"></span>
-              <span style="font-size: 0.85rem; font-weight: 700; color: #0f172a; font-family: monospace;">${adsCount} đợt • ${formatCurrency(totalAdsSpentOnPost)}</span>
+              <span style="font-size: 0.85rem; font-weight: 700; color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${adsCount} đợt • ${formatCurrency(totalAdsSpentOnPost)}</span>
             </div>
             <div style="font-size: 0.72rem; color: #64748b; margin-top: 2px; padding-left: 12px;">${formatNumber(totalAdsViewsOnPost)} lượt xem Ads</div>
           </div>
@@ -9006,13 +9187,13 @@ document.addEventListener('DOMContentLoaded', () => {
             <div style="font-size: 0.74rem; color: #64748b; margin-top: 2px;">${formatLabel}</div>
           </td>
           <td>
-            <div style="font-family: monospace; font-size: 0.74rem; font-weight: 600; color: #64748b; margin-bottom: 2px;">${escapeHtml(p.id)}</div>
+            <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.74rem; font-weight: 600; color: #64748b; margin-bottom: 2px;">${escapeHtml(p.id)}</div>
             <div style="font-weight: 600; color: #0f172a; font-size: 0.88rem; line-height: 1.35; margin-bottom: 3px;" title="${escapeHtml(p.title || '')}">
               ${escapeHtml(p.title || 'Không có tiêu đề')}
             </div>
             ${p.url ? `
               <div style="display: flex; align-items: center; gap: 6px;">
-                <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener" style="font-size: 0.74rem; color: #059669; font-family: monospace; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="Mở link bài viết">
+                <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener" style="font-size: 0.74rem; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="Mở link bài viết">
                   ${escapeHtml(p.url)}
                   <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
                 </a>
@@ -9021,13 +9202,13 @@ document.addEventListener('DOMContentLoaded', () => {
             ${p.notes ? `<div style="font-size: 0.72rem; color: #64748b; margin-top: 3px; font-style: italic; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(p.notes)}</div>` : ''}
           </td>
           <td>
-            ${prodId ? `<div style="font-family: monospace; font-size: 0.74rem; font-weight: 600; color: #64748b; margin-bottom: 2px;">${escapeHtml(prodId)}</div>` : ''}
+            ${prodId ? `<div style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.74rem; font-weight: 600; color: #64748b; margin-bottom: 2px;">${escapeHtml(prodId)}</div>` : ''}
             <div style="font-size: 0.85rem; font-weight: 500; color: #0f172a; line-height: 1.35;" title="${escapeHtml(prodName)}">
               ${escapeHtml(prodName)}
             </div>
           </td>
           <td>
-            <div style="font-size: 0.82rem; font-family: monospace; color: #475569;">${dateStr}</div>
+            <div style="font-size: 0.82rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; color: #475569;">${dateStr}</div>
           </td>
           <td>
             ${adsHtml}
@@ -9298,9 +9479,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
   // =============================================================================
-  // MODULE: EXPORT TOÀN BỘ DỮ LIỆU CÁC PHÂN HỆ THÀNH FILE EXCEL (.XLSX)
-  // Chuẩn Table List phẳng (Flat Table) theo tiêu chuẩn FILE ĐI LÀM
-  // =============================================================================
+
 
   function formatDateTimeVN(val) {
     if (!val) return '';
@@ -9399,7 +9578,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function prepareSingleOrderDetailData(order) {
     if (!order) return [];
     const isPaid = (order.status === 'PAID' || order.paid === true);
-    const isCoaching = order.package_type === 'coaching' || parseInt(order.amount || 0, 10) >= 199000;
+    const isCoaching = !isCustomOrder && (order.package_type === 'coaching' || parseInt(order.amount || 0, 10) >= 199000);
     const cleanPhone = normalizePhoneNumber(order.customer_phone);
     const rawEmail = order.customer_email || '';
     const isVirtualEmail = rawEmail.endsWith('@khachhang.filedilam.vn');
@@ -10038,19 +10217,19 @@ document.addEventListener('DOMContentLoaded', () => {
           </td>
           <td>
             ${cleanPhone
-              ? `<a href="tel:${escapeHtml(cleanPhone)}" class="cust-tel-link" onclick="event.stopPropagation();" style="font-family: ui-monospace, monospace; font-size: 0.82rem; font-weight: 600; color: #334155; text-decoration: none;">${escapeHtml(c.phone)}</a>`
+              ? `<a href="tel:${escapeHtml(cleanPhone)}" class="cust-tel-link" onclick="event.stopPropagation();" style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.82rem; font-weight: 600; color: #334155; text-decoration: none;">${escapeHtml(c.phone)}</a>`
               : '<span style="color: #94a3b8;">-</span>'}
           </td>
           <td>
             <div style="display: flex; align-items: center; flex-wrap: wrap;">
-              <span style="font-family: ui-monospace, monospace; font-size: 0.82rem; color: ${c.email ? '#0f172a' : '#94a3b8'}; font-weight: 500;" id="custEmailDisplay_${safeKey}">${escapeHtml(c.email || 'Chưa cung cấp')}</span>
+              <span style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.82rem; color: ${c.email ? '#0f172a' : '#94a3b8'}; font-weight: 500;" id="custEmailDisplay_${safeKey}">${escapeHtml(c.email || 'Chưa cung cấp')}</span>
               ${suspectWarning}
             </div>
           </td>
           <td style="text-align: center;">
-            <span style="font-weight: 700; color: ${c.paidOrdersCount > 0 ? '#059669' : '#94a3b8'}; font-size: 0.86rem; font-family: ui-monospace, monospace;">${c.paidOrdersCount}</span>
+            <span style="font-weight: 700; color: ${c.paidOrdersCount > 0 ? '#059669' : '#94a3b8'}; font-size: 0.86rem; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${c.paidOrdersCount}</span>
           </td>
-          <td style="text-align: right; font-weight: 700; color: #059669; font-family: ui-monospace, monospace; font-size: 0.86rem;">
+          <td style="text-align: right; font-weight: 700; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.86rem;">
             ${formatCurrency(c.totalSpent)}
           </td>
           <td>
@@ -10107,11 +10286,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div style="font-weight: 600; color: #0f172a; font-size: 0.90rem;">${escapeHtml(c.name)}</div>
                 <div style="font-size: 0.74rem; color: #64748b;">${c.paidOrdersCount}/${c.orders.length} đơn đã thanh toán</div>
               </div>
-              <div style="font-weight: 700; color: #059669; font-family: ui-monospace, monospace; font-size: 0.90rem;">
+              <div style="font-weight: 700; color: #059669; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.90rem;">
                 ${formatCurrency(c.totalSpent)}
               </div>
             </div>
-            <div style="font-family: ui-monospace, monospace; font-size: 0.80rem; color: #334155;">
+            <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.80rem; color: #334155;">
               ${cleanPhone ? `<a href="tel:${escapeHtml(cleanPhone)}" onclick="event.stopPropagation();" style="color: #334155; text-decoration: none; font-weight: 600;">${escapeHtml(c.phone)}</a>` : '-'}
               <span style="color: #cbd5e1; margin: 0 6px;">|</span>
               <span style="color: ${c.email ? '#0f172a' : '#94a3b8'};">${escapeHtml(c.email || 'Chưa cung cấp')}</span>${suspectWarning}
@@ -10176,7 +10355,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const phoneWrap = document.getElementById('custDrawerPhoneWrap');
     if (phoneWrap) {
       phoneWrap.innerHTML = cleanPhone
-        ? `<a href="tel:${escapeHtml(cleanPhone)}" style="font-family: ui-monospace, monospace; font-size: 0.86rem; font-weight: 600; color: #0f172a; text-decoration: none;">${escapeHtml(cust.phone)}</a>
+        ? `<a href="tel:${escapeHtml(cleanPhone)}" style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.86rem; font-weight: 600; color: #0f172a; text-decoration: none;">${escapeHtml(cust.phone)}</a>
            <a href="https://zalo.me/${escapeHtml(cleanPhone)}" target="_blank" rel="noopener noreferrer" style="font-size: 0.78rem; font-weight: 600; color: #0284c7; text-decoration: none;">Mở Zalo</a>`
         : '<span style="color: #94a3b8; font-size: 0.84rem;">Chưa có SĐT</span>';
     }
@@ -10197,12 +10376,12 @@ document.addEventListener('DOMContentLoaded', () => {
           return `
             <div style="padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 8px; display: flex; flex-direction: column; gap: 6px;">
               <div style="display: flex; justify-content: space-between; align-items: center;">
-                <span style="font-family: ui-monospace, monospace; font-size: 0.78rem; font-weight: 600; color: #334155;">#${escapeHtml(oId)}</span>
+                <span style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.78rem; font-weight: 600; color: #334155;">#${escapeHtml(oId)}</span>
                 ${statusHtml}
               </div>
               <div style="font-size: 0.82rem; font-weight: 600; color: #0f172a;">${escapeHtml(prodName)}</div>
               <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 2px;">
-                <span style="font-family: ui-monospace, monospace; font-size: 0.82rem; font-weight: 700; color: #059669;">${formatCurrency(Number(o.amount || 0))}</span>
+                <span style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-size: 0.82rem; font-weight: 700; color: #059669;">${formatCurrency(Number(o.amount || 0))}</span>
                 ${isPaid && oId ? `
                   <button type="button" class="btn-drawer-resend-order" data-order="${escapeHtml(oId)}"
                     style="height: 30px; padding: 0 10px; font-size: 0.74rem; font-weight: 600; border-radius: 6px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #047857; cursor: pointer;">
@@ -10348,6 +10527,185 @@ document.addEventListener('click', () => {
   });
 
 
+// =============================================================================
+
+// =============================================================================
+// CUSTOM ORDER (DỰ THU + ĐỢT THU QR) & HIDDEN PRODUCT LINKING
+// =============================================================================
+window.populateProductLinkedOrders = function (selectedOrderId = '') {
+  const sel = document.getElementById('productLinkedOrderId');
+  if (!sel) return;
+  const openOrders = (cachedOrders || []).filter(o => {
+    const st = String(o.status || '').toUpperCase();
+    return o.order_type === 'custom' || ['PENDING_DEPOSIT', 'DEPOSIT_PAID', 'PENDING_FINAL'].includes(st);
+  });
+  sel.innerHTML = '<option value="">-- Không gắn đơn hàng (Chỉ ẩn trang chủ) --</option>' +
+    openOrders.map(o => {
+      const oId = o.order_id || o.id;
+      const exp = parseInt(o.expected_amount || o.amount || 0, 10);
+      const paid = parseInt(o.paid_amount || 0, 10);
+      const rem = Math.max(0, exp - paid);
+      return `<option value="${escapeHtml(oId)}" ${oId === selectedOrderId ? 'selected' : ''}>#${escapeHtml(oId)} — ${escapeHtml(o.customer_name || o.customer_phone || 'Khách')} — Còn lại ${formatCurrency(rem)}</option>`;
+    }).join('');
+};
+
+document.getElementById('productIsHidden')?.addEventListener('change', (e) => {
+  const wrap = document.getElementById('productLinkedOrderWrap');
+  if (wrap) wrap.style.display = e.target.checked ? 'block' : 'none';
+  if (e.target.checked && typeof window.populateProductLinkedOrders === 'function') {
+    window.populateProductLinkedOrders(document.getElementById('productLinkedOrderId')?.value || '');
+  }
+});
+
+function parseVndDigits(val) {
+  return parseInt(String(val || '').replace(/\D/g, ''), 10) || 0;
+}
+function formatVndInputEl(el) {
+  if (!el) return 0;
+  const num = parseVndDigits(el.value);
+  el.value = num > 0 ? new Intl.NumberFormat('vi-VN').format(num) : '';
+  return num;
+}
+
+window.openCustomOrderModal = function () {
+  const modal = document.getElementById('customOrderModal');
+  if (!modal) return;
+  const form = document.getElementById('customOrderForm');
+  if (form) form.reset();
+  const expEl = document.getElementById('coExpectedAmount');
+  const curEl = document.getElementById('coCurrentAmount');
+  if (expEl && curEl) {
+    expEl.value = '900.000';
+    curEl.value = '450.000';
+    expEl.oninput = () => {
+      const v = formatVndInputEl(expEl);
+      if (v > 0) curEl.value = new Intl.NumberFormat('vi-VN').format(Math.round(v / 2));
+    };
+    curEl.oninput = () => formatVndInputEl(curEl);
+  }
+  modal.style.display = 'flex';
+};
+
+document.getElementById('customOrderForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('btnSubmitCustomOrder');
+  if (btn) { btn.disabled = true; btn.textContent = 'Đang tạo...'; }
+  try {
+    const payload = {
+      customer_name: (document.getElementById('coCustomerName')?.value || '').trim(),
+      customer_phone: (document.getElementById('coCustomerPhone')?.value || '').trim(),
+      customer_email: (document.getElementById('coCustomerEmail')?.value || '').trim(),
+      product_name: (document.getElementById('coProductName')?.value || '').trim(),
+      expected_amount: parseVndDigits(document.getElementById('coExpectedAmount')?.value),
+      amount: parseVndDigits(document.getElementById('coCurrentAmount')?.value),
+      demo_url: (document.getElementById('coDemoUrl')?.value || '').trim(),
+      product_file_url: (document.getElementById('coFileUrl')?.value || '').trim()
+    };
+    const res = await adminFetch('/admin/create-custom-order', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    if (res && res.success) {
+      document.getElementById('customOrderModal').style.display = 'none';
+      showToast('Đã tạo đơn Custom #' + res.order_id + '!');
+      await loadAdminOrders();
+      selectOrder(res.order_id);
+    } else {
+      throw new Error(res?.error || 'Không thể tạo đơn Custom');
+    }
+  } catch (err) {
+    showToast('Lỗi tạo đơn Custom: ' + (err.message || err), true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Tạo đơn & Sinh QR'; }
+  }
+});
+
+// Event delegation cho Inspector Custom Order (Format VN + Lưu đợt thu & đổi QR live + Copy link khách)
+document.getElementById('orderDetailInspector')?.addEventListener('input', (e) => {
+  const expInp = e.target.closest('input[id^="inspectorExpectedAmount_"]');
+  if (expInp) { formatVndInputEl(expInp); return; }
+  const inp = e.target.closest('input[id^="inspectorCustomAmount_"]');
+  if (!inp) return;
+  const oId = inp.id.replace('inspectorCustomAmount_', '');
+  const amt = formatVndInputEl(inp);
+  const newQr = `https://img.vietqr.io/image/TPB-59215112002-compact2.png?amount=${amt}&addInfo=${encodeURIComponent(oId)}&accountName=${encodeURIComponent("HUYNH KIEN CAM")}`;
+  const imgEl = document.getElementById('inspectorQrImg_' + oId);
+  const linkEl = document.getElementById('inspectorQrLink_' + oId);
+  if (imgEl) imgEl.src = newQr;
+  if (linkEl) linkEl.href = newQr;
+});
+
+document.getElementById('orderDetailInspector')?.addEventListener('click', async (e) => {
+  const copyQrBtn = e.target.closest('.btn-copy-qr-img');
+  if (copyQrBtn) {
+    const oId = copyQrBtn.dataset.order;
+    const imgEl = document.getElementById('inspectorQrImg_' + oId);
+    if (!imgEl || !imgEl.src) return;
+    try {
+      const resp = await fetch(imgEl.src);
+      const blob = await resp.blob();
+      await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
+      showToast('Đã chép ảnh mã QR vào khay nhớ tạm!');
+    } catch (err) {
+      window.open(imgEl.src, '_blank');
+      showToast('Trình duyệt chặn chép ảnh trực tiếp — đã mở ảnh QR để bạn chép/lưu!');
+    }
+    return;
+  }
+  const dlQrBtn = e.target.closest('.btn-download-qr-img');
+  if (dlQrBtn) {
+    const oId = dlQrBtn.dataset.order;
+    const imgEl = document.getElementById('inspectorQrImg_' + oId);
+    if (!imgEl || !imgEl.src) return;
+    try {
+      const resp = await fetch(imgEl.src);
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `VietQR_${oId}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Đã tải ảnh QR #' + oId);
+    } catch (err) {
+      window.open(imgEl.src, '_blank');
+    }
+    return;
+  }
+  const copyBtn = e.target.closest('.btn-copy-custom-link');
+  if (copyBtn) {
+    const link = copyBtn.dataset.link || '';
+    navigator.clipboard.writeText(link).then(() => showToast('Đã sao chép link thanh toán cho khách!'));
+    return;
+  }
+  const saveBtn = e.target.closest('.btn-save-custom-round');
+  if (saveBtn) {
+    const oId = saveBtn.dataset.order;
+    const exp = parseVndDigits(document.getElementById('inspectorExpectedAmount_' + oId)?.value);
+    const amt = parseVndDigits(document.getElementById('inspectorCustomAmount_' + oId)?.value);
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Đang lưu...';
+    try {
+      const res = await adminFetch('/admin/update-custom-order', {
+        method: 'POST',
+        body: JSON.stringify({ order_id: oId, expected_amount: exp, amount: amt })
+      });
+      if (res && res.success) {
+        showToast('Đã cập nhật đợt thu mới cho #' + oId);
+        await loadAdminOrders();
+        selectOrder(oId);
+      } else {
+        throw new Error(res?.error || 'Lỗi cập nhật');
+      }
+    } catch (err) {
+      showToast('Lỗi: ' + (err.message || err), true);
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Lưu đợt thu & Đổi QR';
+    }
+  }
+});
 // =============================================================================
 
 

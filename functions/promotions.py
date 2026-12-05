@@ -1,21 +1,47 @@
 """Quote checkout promotions using catalog records and server-side prices."""
 
 
+def is_combo_product(p):
+    if not p:
+        return False
+    name_lower = str(p.get("name") or "").strip().lower()
+    return (
+        p.get("is_combo") is True
+        or p.get("type") == "combo"
+        or p.get("categoryId") == "combo"
+        or bool(p.get("combo_items"))
+        or len(p.get("child_links") or []) > 1
+        or name_lower.startswith("combo ")
+        or name_lower.startswith("combo-")
+        or name_lower.startswith("combo:")
+        or "[combo]" in name_lower
+    )
+
+
 def quote_coupon(coupon, products, quantities, subtotal):
     scope = coupon.get("scope") or "all"
     rewards = coupon.get("reward_ids") or []
-    eligible = {
-        pid: p for pid, p in products.items()
-        if p["price"] > 0 and pid not in rewards and (
-            scope == "all" or scope == "product:" + pid
+    eligible = {}
+    for pid, p in products.items():
+        if p["price"] <= 0 or pid in rewards:
+            continue
+        is_combo = is_combo_product(p)
+        if scope == "combo":
+            if is_combo:
+                eligible[pid] = p
+            continue
+        # Mặc định (all, single, category:..., product:...): LOẠI TRỪ sản phẩm Combo
+        if is_combo:
+            continue
+        if (
+            scope in ("all", "single")
+            or scope == "product:" + pid
             or scope == "category:" + str(p.get("categoryId", ""))
-            or (scope == "combo" and p.get("type") == "combo")
-            or (scope == "single" and p.get("type") != "combo")
-        )
-    }
+        ):
+            eligible[pid] = p
     count = len(eligible)
     required = int(coupon.get("min_items") or 0)
-    base = subtotal if scope == "all" and not rewards else sum(
+    base = sum(
         p["price"] * quantities[pid] for pid, p in eligible.items()
     )
     if not count or count < required or base < int(coupon.get("min_order") or 0):
@@ -50,7 +76,7 @@ def quote_coupon(coupon, products, quantities, subtotal):
     cap = int(coupon.get("max_discount") or 0)
     if cap and (kind in ("percent", "cheapest") or (kind == "fixed" and scope == "all" and not required)):
         amount = min(amount, cap)
-    return min(amount, base), None
+    return min(amount, subtotal if kind in ("choice", "addon") else base), None
 
 
 def build_promotion_order(db, data, codes, today, user_id, now):
