@@ -2559,6 +2559,7 @@ function escapeHtml(value) {
               '<div class="product-price-row">' +
                 '<span class="product-current-val">' + formatCurrency(product.price) + '</span>' +
                 (hasDiscount ? '<span class="product-original-val">' + formatCurrency(originalPrice) + '</span>' : '') +
+                (hasDiscount && discountPercent > 0 ? '<span class="product-discount-pill">-' + discountPercent + '%</span>' : '') +
               '</div>' +
               comboSavingsHtml +
               '<div class="product-card-footer">' +
