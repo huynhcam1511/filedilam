@@ -3599,7 +3599,7 @@ function escapeHtml(value) {
       '<div class="detail-fullwidth-desc-section">' +
         '<div class="detail-desc-box" id="detailDescBox">' +
           '<div class="detail-desc-content-inner" id="detailDescContentInner">' +
-            '<h2 style="margin:0; font-size:1.25rem; font-weight:600; color:#64748b; letter-spacing:0;">Thông tin chi tiết về sản phẩm này</h2>' +
+            '<h2 style="font-family:var(--font-main); margin:0 0 12px 0; padding-left:12px; border-left:3px solid #059669; font-size:1.125rem; font-weight:700; color:#0f172a; letter-spacing:0; line-height:1.35;">Thông tin chi tiết về sản phẩm này</h2>' +
             (product.usageGuide ? '<div style="background:#f1f5f9; padding:12px 16px; border-radius:10px; font-size:0.92rem; color:#334155;"><strong>Cách dùng nhanh:</strong> ' + escapeHtml(product.usageGuide) + '</div>' : '') +
             formatProductRichContent(product.featuresDetail, product.highlights) +
             (product.sheets && product.sheets.length ? '<div style="font-size:0.92rem; color:#475569;"><strong>Bao gồm các Sheet:</strong> ' + escapeHtml(product.sheets.join(', ')) + '</div>' : '') +
