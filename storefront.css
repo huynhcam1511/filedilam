@@ -6812,8 +6812,8 @@ body:not(.is-admin) #userProfile {
 .product-combo-saving-hint {
   font-size: 0.68rem;
   color: #059669;
-  background: #ecfdf5;
-  border: 1px solid #34d399;
+  background: transparent;
+  border: 1px solid #10b981;
   border-radius: 4px;
   padding: 2px 6px;
   font-weight: 600;
