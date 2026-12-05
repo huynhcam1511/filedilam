@@ -31,8 +31,8 @@
     <meta http-equiv="Expires" content="0" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./storefront.css?v=1796492225708" />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./storefront.css?v=286" />
     <style>
     :root {
       --bg: #ffffff;
@@ -57,7 +57,7 @@
       --shadow-md: 0 4px 20px -2px rgba(0,0,0,0.05);
       --shadow-lg: 0 10px 30px -5px rgba(0,0,0,0.08);
       --font-main: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
-      --font-mono: 'JetBrains Mono', monospace;
+      --font-mono: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -2376,7 +2376,7 @@
     .detail-lightbox {
       position: fixed;
       inset: 0;
-      z-index: 10050;
+      z-index: 200000 !important;
       background: rgba(15, 23, 42, 0.92);
       display: none;
       flex-direction: column;
@@ -2394,7 +2394,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      z-index: 10052;
+      z-index: 200002 !important;
     }
     .detail-lightbox-btn {
       width: 38px;
@@ -2439,7 +2439,7 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      z-index: 10052;
+      z-index: 200002 !important;
     }
 
     /* Detail CRO: Price Discount, Action Layout & Clean Accordions (AGENTS_MASTER Compliant) */
@@ -4039,7 +4039,7 @@
     <script src="./storefront-data.js?v=22"></script>
     <script src="./storefront-products.generated.js?v=20261130_02"></script>
     <script src="assets/qrcode-generator-1.4.4.js" defer></script>
-    <script src="storefront.js?v=1796492225708"></script>
+    <script src="storefront.js?v=286"></script>
     <!-- Agentation: Visual Feedback & Annotation for AI agents -->
     <script src="./agentation-vanilla.js" defer></script>
 </body>

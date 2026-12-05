@@ -3276,15 +3276,6 @@ function escapeHtml(value) {
         '</div>' +
         '<div class="detail-zoom-preview" id="detailZoomPreview"></div>' +
         thumbsHtml +
-        '<div style="margin-top: 10px; display: flex; justify-content: flex-start;">' +
-          '<button type="button" class="btn-detail-copy-link" id="detailHeaderCopyLinkBtn" onclick="window.copyStorefrontProductLink && window.copyStorefrontProductLink();" title="Sao chép link gửi khách">' +
-            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-              '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>' +
-              '<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>' +
-            '</svg>' +
-            '<span>Sao chép link sản phẩm</span>' +
-          '</button>' +
-        '</div>' +
       '</div>';
 
     // RIGHT COLUMN: Info, Price, Actions, Full Specs
@@ -3349,23 +3340,30 @@ function escapeHtml(value) {
           var isAlreadyApplied = Array.isArray(state.appliedCoupons) && state.appliedCoupons.some(function(c) {
             return String(c.code || c.id || '').toUpperCase() === promoCodeRaw;
           });
-          html +=
-            '<div class="detail-promo-inline">' +
-              '<span style="display:inline-flex;align-items:center;gap:6px;">' +
-                '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>' +
-                '<span>Mã <strong>' + promoCodeText + '</strong> giảm thêm <strong>' + formatCurrency(matchedPromoSave) + '</strong></span>' +
-              '</span>' +
-              '<button type="button" class="detail-promo-apply-btn' + (isAlreadyApplied ? ' is-applied' : '') + '" id="detailApplyCouponBtn" data-coupon-code="' + promoCodeText + '">' +
-                (isAlreadyApplied ? 'Đã lưu mã' : 'Lưu &amp; Áp mã') +
-              '</button>' +
-            '</div>';
+          var nextTierHintHtml = '';
           if (nextTierCoupon) {
             var needExtra = Math.max(0, Number(nextTierCoupon.min_order || 0) - effectiveBase);
             var nextCode = escapeHtml(String(nextTierCoupon.code || nextTierCoupon.id || '').toUpperCase());
             if (needExtra > 0) {
-              html += '<div style="font-size:0.78rem; color:#475569; padding:2px 4px;">Thêm <strong>' + formatCurrency(needExtra) + '</strong> nữa vào giỏ để mở khóa mã <strong>' + nextCode + '</strong></div>';
+              nextTierHintHtml =
+                '<div class="detail-coupon-next-tier" style="padding:8px 12px;border-top:1px dashed #cbd5e1;background:#ffffff;font-size:0.78rem;color:#475569;line-height:1.4;">' +
+                  'Thêm <strong style="color:#0f172a;">' + formatCurrency(needExtra) + '</strong> nữa vào giỏ để mở khóa mã <strong style="color:#059669;">' + nextCode + '</strong>' +
+                '</div>';
             }
           }
+          html +=
+            '<div class="detail-coupon-card" style="border:1px dashed #94a3b8;border-radius:12px;background:#f8fafc;overflow:hidden;">' +
+              '<div class="detail-promo-inline" style="background:transparent;border:none;border-radius:0;padding:10px 12px;justify-content:space-between;gap:8px;">' +
+                '<span style="display:inline-flex;align-items:center;gap:6px;min-width:0;">' +
+                  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>' +
+                  '<span>Mã <strong>' + promoCodeText + '</strong> giảm thêm <strong>' + formatCurrency(matchedPromoSave) + '</strong></span>' +
+                '</span>' +
+                '<button type="button" class="detail-promo-apply-btn' + (isAlreadyApplied ? ' is-applied' : '') + '" id="detailApplyCouponBtn" data-coupon-code="' + promoCodeText + '" style="flex-shrink:0;">' +
+                  (isAlreadyApplied ? 'Đã lưu mã' : 'Lưu &amp; Áp mã') +
+                '</button>' +
+              '</div>' +
+              nextTierHintHtml +
+            '</div>';
         } else if (nextTierCoupon) {
           var upCodeRaw = String(nextTierCoupon.code || nextTierCoupon.id || '').toUpperCase();
           var upCode = escapeHtml(upCodeRaw);
@@ -3522,8 +3520,14 @@ function escapeHtml(value) {
             '<h1 class="detail-product-title" style="flex:1;">' + escapeHtml(product.name) + '</h1>' +
           '</div>' +
           heading2Html +
-          '<div class="detail-rating-row">' +
+          '<div class="detail-rating-row" style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">' +
             '<div class="detail-rating-pill" style="background:transparent;border:none;padding:0;gap:6px;">' + renderStarRatingSvg(ratingInfo.score, 14) + '<span class="star-val" style="color:#0f172a;">' + ratingInfo.score + '</span><span class="sep">•</span><span class="sales-val">' + ratingInfo.sales + ' lượt mua</span></div>' +
+            '<button type="button" class="btn-detail-copy-link" id="detailHeaderCopyLinkBtn" title="Sao chép link sản phẩm" aria-label="Sao chép link sản phẩm" style="width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid #e2e8f0;background:#ffffff;color:#059669;flex-shrink:0;">' +
+              '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+                '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>' +
+                '<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>' +
+              '</svg>' +
+            '</button>' +
           '</div>' +
         '</div>' +
 
@@ -3595,7 +3599,7 @@ function escapeHtml(value) {
       '<div class="detail-fullwidth-desc-section">' +
         '<div class="detail-desc-box" id="detailDescBox">' +
           '<div class="detail-desc-content-inner" id="detailDescContentInner">' +
-            '<h2 style="margin:0; font-size:1.25rem; font-weight:600; color:#64748b; letter-spacing:-0.01em;">Thông tin chi tiết về sản phẩm này</h2>' +
+            '<h2 style="margin:0; font-size:1.25rem; font-weight:600; color:#64748b; letter-spacing:0;">Thông tin chi tiết về sản phẩm này</h2>' +
             (product.usageGuide ? '<div style="background:#f1f5f9; padding:12px 16px; border-radius:10px; font-size:0.92rem; color:#334155;"><strong>Cách dùng nhanh:</strong> ' + escapeHtml(product.usageGuide) + '</div>' : '') +
             formatProductRichContent(product.featuresDetail, product.highlights) +
             (product.sheets && product.sheets.length ? '<div style="font-size:0.92rem; color:#475569;"><strong>Bao gồm các Sheet:</strong> ' + escapeHtml(product.sheets.join(', ')) + '</div>' : '') +
