@@ -10554,7 +10554,7 @@ document.addEventListener('click', () => {
 window.populateProductLinkedOrders = function (selectedOrderId = '') {
   const sel = document.getElementById('productLinkedOrderId');
   if (!sel) return;
-  const openOrders = (cachedOrders || []).filter(o => {
+  const openOrders = ((typeof cachedOrders !== 'undefined' ? cachedOrders : (window.cachedOrders || [])) || []).filter(o => {
     const st = String(o.status || '').toUpperCase();
     return o.order_type === 'custom' || ['PENDING_DEPOSIT', 'DEPOSIT_PAID', 'PENDING_FINAL'].includes(st);
   });
