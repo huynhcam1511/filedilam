@@ -7451,3 +7451,5 @@ body,
 /* Compact 1-line voucher strip (TikTok Shop style) */
 .detail-promo-box, .detail-coupon-card { border: none !important; padding: 6px 0 !important; background: transparent !important; box-shadow: none !important; }
 .detail-promo-upsell, .detail-coupon-upsell { display: none !important; }
+
+#closeDetailTopBtn, #openCartFromDetail, #detailModal .detail-mobile-topbar button, #detailModal .detail-mobile-topbar a { background: rgba(255, 255, 255, 0.92) !important; backdrop-filter: blur(8px) !important; color: #0f172a !important; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12) !important; border: 1px solid rgba(226, 232, 240, 0.8) !important; }
