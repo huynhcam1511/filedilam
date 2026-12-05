@@ -7434,3 +7434,14 @@ body,
 .btn-detail-back-left, .btn-detail-share-top, .btn-detail-cart-top, .detail-float-btn { background: rgba(255, 255, 255, 0.92) !important; backdrop-filter: blur(8px) !important; color: #0f172a !important; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12) !important; border: 1px solid rgba(226, 232, 240, 0.8) !important; }
 
 #detailThumbnailsRow, .detail-thumbnails-row { display: none !important; }
+
+/* Smooth Skeleton Shimmer while product thumbnail is loading */
+@keyframes fdlShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.product-thumb {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%) !important;
+  background-size: 200% 100% !important;
+  animation: fdlShimmer 1.4s infinite linear;
+}
