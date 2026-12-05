@@ -2534,8 +2534,11 @@ function escapeHtml(value) {
         var hasDiscount = originalPrice && originalPrice > product.price;
         var discountPercent = hasDiscount ? Math.round((1 - product.price / originalPrice) * 100) : 0;
         var childSavings = isCombo ? getComboChildSavings(product) : 0;
+        var childSavingsShort = childSavings >= 1000 && childSavings % 1000 === 0
+          ? (childSavings / 1000) + 'k'
+          : formatCurrencyHtml(childSavings);
         var comboSavingsHtml = childSavings > 0
-          ? '<div class="product-combo-saving-hint">Tiết kiệm thêm ' + formatCurrencyHtml(childSavings) + ' so với mua lẻ</div>'
+          ? '<div class="product-combo-saving-hint">Tiết kiệm thêm ' + childSavingsShort + '</div>'
           : '';
         
         var ratingInfo = getProductRatingDisplay(product);
