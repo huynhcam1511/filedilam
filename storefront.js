@@ -1970,7 +1970,7 @@ function escapeHtml(value) {
     var overlay = document.createElement("div");
     overlay.id = "fdlImgLightbox";
     overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.88);display:flex;align-items:center;justify-content:center;padding:20px;cursor:zoom-out;";
-    overlay.innerHTML = '<img src="' + img.src + '" style="max-width:95vw;max-height:92vh;border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,0.4);object-fit:contain;" />' +
+    overlay.innerHTML = '<img decoding="async" loading="lazy" src="' + img.src + '" style="max-width:95vw;max-height:92vh;border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,0.4);object-fit:contain;" />' +
       '<button type="button" aria-label="Đóng" style="position:fixed;top:16px;right:16px;width:36px;height:36px;border-radius:999px;border:none;background:rgba(255,255,255,0.18);color:#fff;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;">×</button>';
     overlay.addEventListener("click", function() { overlay.remove(); });
     document.body.appendChild(overlay);
@@ -2663,7 +2663,7 @@ function escapeHtml(value) {
           .map(function (item) {
             var imgUrl = item.product.previewImageUrl || item.product.thumbnailUrl;
             var thumbHtml = imgUrl
-              ? '<div class="drawer-item-thumb"><img src="' + escapeHtml(imgUrl) + '" alt="' + escapeHtml(item.product.name) + '" loading="lazy" /></div>'
+              ? '<div class="drawer-item-thumb"><img decoding="async" loading="lazy" src="' + escapeHtml(imgUrl) + '" alt="' + escapeHtml(item.product.name) + '" loading="lazy" /></div>'
               : '<div class="drawer-item-thumb drawer-item-thumb-placeholder">' +
                   '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
                     '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>' +
@@ -3235,7 +3235,7 @@ function escapeHtml(value) {
       thumbsHtml = '<div class="detail-thumbnails-row" id="detailThumbnailsRow">' +
         galleryList.map(function(url, idx) {
           return '<button type="button" class="detail-thumb-btn ' + (idx === 0 ? 'active' : '') + '" data-index="' + idx + '" aria-label="Xem ảnh ' + (idx + 1) + '">' +
-            '<img src="' + escapeHtml(url) + '" alt="Thumb ' + (idx + 1) + '" loading="lazy" />' +
+            '<img decoding="async" loading="lazy" src="' + escapeHtml(url) + '" alt="Thumb ' + (idx + 1) + '" loading="lazy" />' +
           '</button>';
         }).join('') +
       '</div>';
@@ -4181,7 +4181,7 @@ function escapeHtml(value) {
     if (coverImg) {
       return (
         '<div class="detail-thumb-container" style="background:#0f172a; border-radius:12px; overflow:hidden; border:1px solid var(--line); display:flex; align-items:center; justify-content:center; max-height:380px; width:100%; aspect-ratio:16/9;">' +
-        '<img src="' + escapeHtml(coverImg) + '" alt="' + escapeHtml(product.name) + '" style="width:100%; height:100%; object-fit:contain; display:block;" />' +
+        '<img decoding="async" loading="lazy" src="' + escapeHtml(coverImg) + '" alt="' + escapeHtml(product.name) + '" style="width:100%; height:100%; object-fit:contain; display:block;" />' +
         '</div>'
       );
     }
