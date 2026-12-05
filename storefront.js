@@ -3733,7 +3733,53 @@ function escapeHtml(value) {
       detailFooterHtml;
 
     if (detailFooter) {
-      detailFooter.style.display = 'none';
+      var stickyBasePrice = Number(product.price || 0);
+      var stickySave = 0;
+      try {
+        if (typeof findBestEligibleCoupon === "function" && typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons)) {
+          var stickyCandidates = cachedActiveCoupons.filter(function(c) {
+            return c && c.is_active !== false && c.is_public !== false && c.is_private !== true;
+          });
+          var stickyCoupon = findBestEligibleCoupon(stickyCandidates, stickyBasePrice);
+          if (stickyCoupon) {
+            stickySave = Number(evaluateCoupon(stickyCoupon, stickyBasePrice).amount || 0);
+          }
+        }
+      } catch (e) {}
+      var stickyFinalPrice = Math.max(0, stickyBasePrice - stickySave);
+      var stickyBuyTitle = stickySave > 0 ? "Mua với voucher" : "Mua ngay";
+
+      detailFooter.style.display = "";
+      detailFooter.innerHTML =
+        '<div class="detail-mobile-bottom-bar">' +
+          '<button type="button" class="detail-bottom-add-btn" id="detailStickyAddToCart" aria-label="Thêm vào giỏ hàng">' +
+            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' +
+              '<circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle>' +
+              '<path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>' +
+            '</svg>' +
+            '<span>Thêm vào giỏ</span>' +
+          '</button>' +
+          '<button type="button" class="detail-bottom-buy-btn" id="detailStickyBuyNow">' +
+            '<span class="detail-bottom-buy-label">' + stickyBuyTitle + '</span>' +
+            '<span class="detail-bottom-buy-price">' + formatCurrency(stickyFinalPrice) + '</span>' +
+          '</button>' +
+        '</div>';
+
+      var stickyAddBtn = document.getElementById("detailStickyAddToCart");
+      if (stickyAddBtn) {
+        stickyAddBtn.addEventListener("click", function() {
+          addToCart(product.id, { openDrawer: false, sourceElement: stickyAddBtn, actionSource: "detail" });
+          var cB = document.getElementById("cartCountDetail");
+          if (cB) cB.textContent = getCartCount();
+        });
+      }
+      var stickyBuyBtn = document.getElementById("detailStickyBuyNow");
+      if (stickyBuyBtn) {
+        stickyBuyBtn.addEventListener("click", function() {
+          closeDetail();
+          buyNow(product.id);
+        });
+      }
     }
 
     detailBody.scrollTop = 0;
