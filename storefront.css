@@ -4293,6 +4293,10 @@ body.checkout-page-open {
 
 /* Optimized 2-Column Mobile Card Layout (Shopee standard) */
 @media (max-width: 640px) {
+  #catalog,
+  #catalog.catalog-section-wrap {
+    background: #f1f5f9 !important;
+  }
   #catalog .container {
     padding-left: 6px !important;
     padding-right: 6px !important;
@@ -4309,8 +4313,9 @@ body.checkout-page-open {
   .product-card {
     padding: 0 !important;
     gap: 0 !important;
+    background: #ffffff !important;
     border-radius: 8px !important;
-    border: 1px solid #f1f5f9 !important;
+    border: 1px solid #e2e8f0 !important;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
     overflow: hidden !important;
   }
