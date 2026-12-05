@@ -7184,7 +7184,8 @@ body,
   }
 
   #detailModal .detail-conversion-card .detail-btn-group,
-  #detailConversionCard .detail-btn-group {
+  #detailConversionCard .detail-btn-group,
+  #detailModal #detailHeaderCopyLinkBtn {
     display: none !important;
   }
 
