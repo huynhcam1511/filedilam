@@ -3182,7 +3182,7 @@ function escapeHtml(value) {
     }
 
     state.selectedProductId = product.id;
-    if (detailTitle) detailTitle.innerHTML = '<h1 class="detail-h1-title">' + escapeHtml(product.name) + '</h1>';
+    if (detailTitle) detailTitle.innerHTML = '<h1 class="detail-h1-title">' + ((product.tag || isCombo || product.price >= 80000) ? '<span class="product-badge-inline' + (isCombo ? ' is-combo' : '') + '" style="vertical-align:middle;margin-right:6px;">' + escapeHtml(product.tag || (isCombo ? 'TIẾT KIỆM' : 'BÁN CHẠY')) + '</span>' : '') + escapeHtml(product.name) + '</h1>';
 
     // Update cart badge in detail topbar if present
     var cartBadgeDetail = document.getElementById("cartCountDetail");
