@@ -6917,3 +6917,25 @@ body:not(.is-admin) #userProfile {
     transform: scale(1.06) !important;
   }
 }
+
+/* Mobile Detail Conversion Card: 50/50 Grid Buttons & Generous Spacing */
+@media (max-width: 768px) {
+  .detail-conversion-card {
+    gap: 14px !important;
+  }
+  .detail-action-row {
+    gap: 14px !important;
+  }
+  .detail-conversion-card .detail-btn-group {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 10px !important;
+    width: 100% !important;
+  }
+  .detail-conversion-card .detail-btn-group > button {
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 0 12px !important;
+    justify-content: center !important;
+  }
+}
