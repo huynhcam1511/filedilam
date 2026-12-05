@@ -7035,6 +7035,13 @@ body:not(.is-admin) #userProfile {
   }
 }
 
+.currency-unit {
+  font-size: 0.74em;
+  font-weight: 600;
+  margin-left: 1px;
+  vertical-align: baseline;
+}
+
 /* Clean zero everywhere (no dotted or slashed zero) */
 body,
 .product-current-val,

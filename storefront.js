@@ -2557,8 +2557,8 @@ function escapeHtml(value) {
                 '<div class="product-name">' + inlineTagHtml + escapeHtml(product.name) + '</div>' +
               '</div>' +
               '<div class="product-price-row">' +
-                '<span class="product-current-val">' + formatCurrency(product.price) + '</span>' +
-                (hasDiscount ? '<span class="product-original-val">' + formatCurrency(originalPrice) + '</span>' : '') +
+                '<span class="product-current-val">' + formatCurrencyHtml(product.price) + '</span>' +
+                (hasDiscount ? '<span class="product-original-val">' + formatCurrencyHtml(originalPrice) + '</span>' : '') +
                 (hasDiscount && discountPercent > 0 ? '<span class="product-discount-pill">-' + discountPercent + '%</span>' : '') +
               '</div>' +
               comboSavingsHtml +
@@ -3756,7 +3756,7 @@ function escapeHtml(value) {
           '</button>' +
           '<button type="button" class="detail-bottom-buy-btn" id="detailStickyBuyNow">' +
             '<span class="detail-bottom-buy-label">' + stickyBuyTitle + '</span>' +
-            '<span class="detail-bottom-buy-price">' + formatCurrency(stickyFinalPrice) + '</span>' +
+            '<span class="detail-bottom-buy-price">' + formatCurrencyHtml(stickyFinalPrice) + '</span>' +
           '</button>' +
         '</div>';
 
@@ -7069,6 +7069,11 @@ function escapeHtml(value) {
       currency: "VND",
       maximumFractionDigits: 0,
     }).format(value);
+  }
+
+  function formatCurrencyHtml(value) {
+    var num = Math.round(Number(value) || 0);
+    return num.toLocaleString("vi-VN") + '<span class="currency-unit">đ</span>';
   }
 
   
