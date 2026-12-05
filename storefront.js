@@ -2539,10 +2539,11 @@ function escapeHtml(value) {
           : '';
         
         var ratingInfo = getProductRatingDisplay(product);
+        var flameSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="#059669" style="flex-shrink:0;" aria-hidden="true"><path d="M12 2c.5 3.2-1.5 5.2-3 7 1.2-.2 2.2.4 2.7 1.3.4-.9 1.3-1.8 2.3-2.3-.3 1.7.6 3.2 1.8 4.4 1.1 1.1 1.7 2.5 1.7 4.1 0 3.1-2.5 5.5-5.5 5.5S6.5 19.6 6.5 16.5c0-2.6 1.5-4.7 3.2-6.8C11.1 8 12.2 5.4 12 2z"/></svg>';
         var socialProofHtml = '<div class="product-social-proof">' +
           '<span class="star-rating">' + renderStarRatingSvg(ratingInfo.score, 11) + '<span>' + ratingInfo.score + '</span></span>' +
           '<span class="rating-sep" aria-hidden="true">|</span>' +
-          '<span class="download-count">' + ratingInfo.sales + ' đã bán</span>' +
+          '<span class="download-count" style="display:inline-flex;align-items:center;gap:3px;">' + flameSvg + '<span>Đã bán ' + ratingInfo.sales + '</span></span>' +
         '</div>';
         
         var isHot = product.price >= 80000;
