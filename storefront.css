@@ -6999,6 +6999,9 @@ body:not(.is-admin) #userProfile {
     white-space: nowrap !important;
     flex-shrink: 0 !important;
   }
+  .product-card .star-rating-group svg:not(:first-child) {
+    display: none !important;
+  }
   .btn-card-add-cart,
   .btn-card-cart-pill {
     padding: 3px 7px !important;
