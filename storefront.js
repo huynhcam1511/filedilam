@@ -1963,7 +1963,7 @@ function escapeHtml(value) {
 
   // --- LIGHTBOX XEM ANH PHONG TO ---
   document.addEventListener("click", function(e) {
-    var img = e.target && e.target.closest ? e.target.closest("#detailMainImg, .detail-gallery-main img, .detail-main-img-wrap img") : null;
+    var img = e.target && e.target.closest ? e.target.closest("#detailModal .detail-media-main img, #detailModal .detail-gallery-stage img, #detailMainImg, .detail-gallery-main img") : null;
     if (!img || !img.src) return;
     var existing = document.getElementById("fdlImgLightbox");
     if (existing) existing.remove();
