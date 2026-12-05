@@ -3583,12 +3583,12 @@ function escapeHtml(value) {
         '<div class="detail-conversion-card" id="detailConversionCard">' +
           '<div class="detail-flash-sale-bar" style="background:repeating-linear-gradient(115deg,rgba(255,255,255,0.05) 0px,rgba(255,255,255,0.05) 18px,transparent 18px,transparent 42px),linear-gradient(135deg,#059669 0%,#047857 100%);padding:9px 14px;color:#ffffff;display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
             '<div style="min-width:0;">' +
-              '<div style="display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;">' +
+              '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">' +
                 (discountPercent > 0 ? '<span style="background:#ffffff;color:#059669;font-weight:800;font-size:0.74rem;padding:2px 6px;border-radius:5px;line-height:1.2;">-' + discountPercent + '%</span>' : '') +
                 '<span style="font-size:1.55rem;font-weight:800;color:#ffffff;line-height:1.05;letter-spacing:-0.01em;">' + priceFormatted + '</span>' +
                 (hasDiscount ? '<span style="font-size:0.78rem;color:rgba(255,255,255,0.75);text-decoration:line-through;">' + formatCurrency(product.originalPrice) + '</span>' : '') +
               '</div>' +
-              (isCombo && comboSavingsPillHtml ? '<div style="font-size:0.72rem;color:#d1fae5;margin-top:3px;">' + comboSavingsPillHtml.replace(/<[^>]+>/g, '').trim() + '</div>' : '') +
+              (isCombo && comboSavingsPillHtml ? '<div style="font-size:0.72rem;color:#d1fae5;margin-top:3px;">' + comboSavingsPillHtml.replace(/<[^>]+>/g, '').replace(/so với mua lẻ.*/i, '').trim() + '</div>' : '') +
             '</div>' +
             '<div style="text-align:right;flex-shrink:0;">' +
               '<div style="font-size:0.76rem;font-weight:700;color:#ffffff;display:inline-flex;align-items:center;gap:4px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg><span>Flash Sale</span></div>' +
