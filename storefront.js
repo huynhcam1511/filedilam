@@ -3140,9 +3140,29 @@ function escapeHtml(value) {
     });
   }
 
+
+  var _flashSaleInterval = null;
+  function startFlashSaleCountdown() {
+    if (_flashSaleInterval) clearInterval(_flashSaleInterval);
+    function updateTimer() {
+      var el = document.getElementById("detailFlashSaleTimer");
+      if (!el) return;
+      var now = new Date();
+      var end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+      var diff = Math.max(0, Math.floor((end.getTime() - now.getTime()) / 1000));
+      var h = String(Math.floor(diff / 3600)).padStart(2, "0");
+      var m = String(Math.floor((diff % 3600) / 60)).padStart(2, "0");
+      var s = String(diff % 60).padStart(2, "0");
+      el.textContent = h + ":" + m + ":" + s;
+    }
+    updateTimer();
+    _flashSaleInterval = setInterval(updateTimer, 1000);
+  }
+
   function openDetail(productId) {
     flushScreenDwell("detail");
     trackCartEvent("view_detail", productId);
+    setTimeout(startFlashSaleCountdown, 50);
     try {
       if (!isAdminVisitor() && !sessionStorage.getItem("fdl_detail_session_sent")) {
         sessionStorage.setItem("fdl_detail_session_sent", "1");
@@ -3561,13 +3581,21 @@ function escapeHtml(value) {
         '</div>' +
 
         '<div class="detail-conversion-card" id="detailConversionCard">' +
+          '<div class="detail-flash-sale-bar" style="background:linear-gradient(135deg,#059669 0%,#047857 100%);border-radius:12px;padding:12px 14px;color:#ffffff;display:flex;justify-content:space-between;align-items:center;gap:12px;">' +
+            '<div>' +
+              '<div style="display:flex;align-items:center;gap:8px;">' +
+                (discountPercent > 0 ? '<span style="background:#ffffff;color:#059669;font-weight:800;font-size:0.75rem;padding:2px 7px;border-radius:6px;">-' + discountPercent + '%</span>' : '') +
+                '<span style="font-size:1.38rem;font-weight:800;color:#ffffff;line-height:1.1;">' + priceFormatted + '</span>' +
+              '</div>' +
+              (hasDiscount ? '<div style="font-size:0.78rem;color:rgba(255,255,255,0.78);text-decoration:line-through;margin-top:3px;">' + formatCurrency(product.originalPrice) + '</div>' : '') +
+            '</div>' +
+            '<div style="text-align:right;flex-shrink:0;">' +
+              '<div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;color:#d1fae5;">Ưu đãi hôm nay</div>' +
+              '<div style="font-size:0.78rem;font-weight:700;color:#ffffff;font-family:monospace;margin-top:2px;">Kết thúc sau <span id="detailFlashSaleTimer">00:00:00</span></div>' +
+            '</div>' +
+          '</div>' +
           detailPromoHtml +
           '<div class="detail-action-row">' +
-            '<div class="detail-price-block">' +
-              discountTagHtml +
-              '<span class="detail-price-current">' + priceFormatted + '</span>' +
-              originalPriceHtml +
-            '</div>' +
             '<div class="detail-btn-group">' +
               '<button class="detail-btn-add-cart" id="detailAddToCart" type="button" title="Thêm vào giỏ hàng">' +
                 '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
