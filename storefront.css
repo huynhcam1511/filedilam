@@ -7457,3 +7457,5 @@ body,
 @media (max-width: 768px) { .detail-gallery, .detail-gallery-main, .detail-flash-sale-bar { width: 100vw !important; max-width: 100vw !important; margin-left: calc(50% - 50vw) !important; margin-right: calc(50% - 50vw) !important; border-radius: 0 !important; box-sizing: border-box !important; } }
 
 @media (max-width: 768px) { .detail-gallery, .detail-gallery-main { margin-bottom: 0 !important; padding-bottom: 0 !important; } .detail-conversion-card, .detail-flash-sale-bar { margin-top: 0 !important; } }
+
+#detailModal .detail-topbar-actions button, #detailModal .detail-gallery-top-actions button, #detailShareBtn, #closeDetailTopBtn, #openCartFromDetail { background: rgba(255, 255, 255, 0.92) !important; background-color: rgba(255, 255, 255, 0.92) !important; color: #0f172a !important; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14) !important; }
