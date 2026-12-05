@@ -6944,8 +6944,8 @@ body:not(.is-admin) #userProfile {
   .detail-conversion-card .detail-btn-group,
   #detailConversionCard .detail-btn-group {
     display: grid !important;
-    grid-template-columns: 1fr 1fr !important;
-    gap: 10px !important;
+    grid-template-columns: 25fr 75fr !important;
+    gap: 8px !important;
     width: 100% !important;
     max-width: 100% !important;
     flex: none !important;
@@ -6958,6 +6958,18 @@ body:not(.is-admin) #userProfile {
     padding: 0 10px !important;
     justify-content: center !important;
     white-space: nowrap !important;
+  }
+  .detail-conversion-card .detail-btn-group .detail-btn-add-cart,
+  #detailConversionCard .detail-btn-group .detail-btn-add-cart {
+    padding: 0 5px !important;
+    font-size: 0.72rem !important;
+    gap: 3px !important;
+  }
+  .detail-conversion-card .detail-btn-group .detail-btn-add-cart svg,
+  #detailConversionCard .detail-btn-group .detail-btn-add-cart svg {
+    width: 13px !important;
+    height: 13px !important;
+    flex-shrink: 0 !important;
   }
 
   /* Mobile Product Card Footer: prevent star/score wrapping */
