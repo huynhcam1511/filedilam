@@ -6897,3 +6897,23 @@ body:not(.is-admin) #userProfile {
   background: rgba(5, 150, 105, 0.92) !important;
   color: #ffffff !important;
 }
+
+/* Detail Image Hover Zoom (Desktop) & Click Lightbox */
+.detail-gallery-main,
+.detail-main-img-wrap {
+  overflow: hidden !important;
+  cursor: zoom-in !important;
+}
+.detail-gallery-main img,
+.detail-main-img-wrap img,
+#detailMainImg {
+  transition: transform 0.25s ease !important;
+  cursor: zoom-in !important;
+}
+@media (min-width: 769px) {
+  .detail-gallery-main:hover img,
+  .detail-main-img-wrap:hover img,
+  #detailMainImg:hover {
+    transform: scale(1.06) !important;
+  }
+}

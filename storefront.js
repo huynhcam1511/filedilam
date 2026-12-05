@@ -1960,6 +1960,22 @@ function escapeHtml(value) {
     } catch (e) {}
   }
 
+
+  // --- LIGHTBOX XEM ANH PHONG TO ---
+  document.addEventListener("click", function(e) {
+    var img = e.target && e.target.closest ? e.target.closest("#detailMainImg, .detail-gallery-main img, .detail-main-img-wrap img") : null;
+    if (!img || !img.src) return;
+    var existing = document.getElementById("fdlImgLightbox");
+    if (existing) existing.remove();
+    var overlay = document.createElement("div");
+    overlay.id = "fdlImgLightbox";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.88);display:flex;align-items:center;justify-content:center;padding:20px;cursor:zoom-out;";
+    overlay.innerHTML = '<img src="' + img.src + '" style="max-width:95vw;max-height:92vh;border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,0.4);object-fit:contain;" />' +
+      '<button type="button" aria-label="Đóng" style="position:fixed;top:16px;right:16px;width:36px;height:36px;border-radius:999px;border:none;background:rgba(255,255,255,0.18);color:#fff;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;">×</button>';
+    overlay.addEventListener("click", function() { overlay.remove(); });
+    document.body.appendChild(overlay);
+  });
+
   // --- DO LUONG NUT BAM & THOI GIAN TUNG MAN HINH ---
   var _currentScreen = "home";
   var _screenEnterTime = Date.now();
