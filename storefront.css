@@ -7384,9 +7384,6 @@ body,
   }
 }
 
-/* Skeleton bg for product-thumb */
-.product-thumb { background: #f1f5f9 !important; }
-
 /* Discount badge hugging top-right corner (Shopee style) & Nổi bật on left */
 .product-thumb-discount,
 .thumb-discount-badge,
