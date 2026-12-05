@@ -3616,7 +3616,7 @@ function escapeHtml(value) {
       '</div>';
 
     // RELATED PRODUCTS BUILDER (Optimate style, clean card without button)
-    var otherProducts = (data.products || []).filter(function(p) { return p.id !== product.id; });
+    var otherProducts = (data.products || []).filter(function(p) { return p.id !== product.id && Number(p.price || 0) > 9000 && !p.is_order_bump; });
     var relatedItems = otherProducts.slice(0, 4);
     var relatedHtml = "";
     if (relatedItems.length > 0) {
