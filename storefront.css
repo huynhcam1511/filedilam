@@ -7386,3 +7386,20 @@ body,
 
 /* Skeleton bg for product-thumb */
 .product-thumb { background: #f1f5f9 !important; }
+
+/* Discount badge hugging top-right corner (Shopee style) & Nổi bật on left */
+.product-thumb-discount,
+.thumb-discount-badge,
+.product-discount-badge {
+  top: 0 !important;
+  right: 0 !important;
+  border-radius: 0 0 0 8px !important;
+  padding: 3px 7px !important;
+  margin: 0 !important;
+}
+.product-thumb-pinned,
+.thumb-pinned-badge {
+  left: 8px !important;
+  right: auto !important;
+  top: 34px !important;
+}
