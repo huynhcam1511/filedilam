@@ -2540,8 +2540,9 @@ function escapeHtml(value) {
         
         var ratingInfo = getProductRatingDisplay(product);
         var socialProofHtml = '<div class="product-social-proof">' +
-          '<span class="star-rating" style="display:inline-flex;align-items:center;gap:4px;">' + renderStarRatingSvg(ratingInfo.score, 12) + '<span style="font-weight:600;color:#0f172a;">' + ratingInfo.score + '</span></span>' +
-          '<span class="download-count">(' + ratingInfo.sales + ')</span>' +
+          '<span class="star-rating">' + renderStarRatingSvg(ratingInfo.score, 11) + '<span>' + ratingInfo.score + '</span></span>' +
+          '<span class="rating-sep" aria-hidden="true">|</span>' +
+          '<span class="download-count">' + ratingInfo.sales + ' đã bán</span>' +
         '</div>';
         
         var isHot = product.price >= 80000;
