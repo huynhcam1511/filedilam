@@ -32,7 +32,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./storefront.css?v=20261205_01" />
+    <link rel="stylesheet" href="./storefront.css?v=1796479819673" />
     <style>
     :root {
       --bg: #ffffff;
@@ -2442,6 +2442,372 @@
       z-index: 10052;
     }
 
+    /* Detail CRO: Price Discount, Action Layout & Clean Accordions (AGENTS_MASTER Compliant) */
+    .detail-price-current,
+    .detail-price-original,
+    .detail-price-discount-tag,
+    .detail-sticky-price-current,
+    .price-current,
+    .price-original,
+    .drawer-item-price,
+    .drawer-item-original-price,
+    .cart-total strong,
+    .mb-cart-total {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+      font-variant-numeric: tabular-nums;
+    }
+    .detail-price-block {
+      display: flex !important;
+      flex-direction: row !important;
+      flex-wrap: nowrap !important;
+      align-items: baseline !important;
+      gap: 8px !important;
+    }
+    .detail-price-discount-tag {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #e11d48;
+      margin-right: 4px;
+    }
+    .detail-conversion-card .detail-action-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 12px;
+    }
+    @media (max-width: 960px) {
+      .detail-conversion-card .detail-btn-group,
+      .detail-btn-group {
+        display: flex !important;
+        flex-direction: row !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        gap: 10px !important;
+      }
+      .detail-conversion-card .detail-btn-group .detail-btn-cart {
+        flex: 0 0 38% !important;
+        width: 38% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+      }
+      .detail-conversion-card .detail-btn-group .detail-btn-buy {
+        flex: 1 1 62% !important;
+        width: 62% !important;
+        min-width: 0 !important;
+      }
+      .detail-sticky-bar {
+        transform: translateY(105%) !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease !important;
+      }
+      .detail-sticky-bar.is-visible {
+        transform: translateY(0) !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+      }
+    }
+
+    /* Enhanced Cart Highlight & Add-to-Cart Impact Animation */
+    #openCartNav.is-has-items,
+    #openCartButton.is-has-items,
+    .header-cart-btn.is-has-items {
+      background: #ecfdf5 !important;
+      border-color: #6ee7b7 !important;
+      color: #047857 !important;
+      box-shadow: 0 2px 8px rgba(5, 150, 105, 0.12);
+    }
+    #openCartNav,
+    #openCartButton,
+    .header-cart-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.25s ease;
+    }
+    .cart-nav-label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+    @media (max-width: 767px) {
+      .cart-nav-label {
+        display: none !important;
+      }
+    }
+    .cart-fab {
+      display: none !important;
+    }
+    .floating-cart-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 14px;
+      transform: translate(-50%, 140%);
+      width: calc(100% - 24px);
+      max-width: 540px;
+      background: rgba(255, 255, 255, 0.97);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid #a7f3d0;
+      border-radius: 14px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(5, 150, 105, 0.12);
+      padding: 9px 10px 9px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 9998;
+      opacity: 0;
+      pointer-events: none;
+      cursor: pointer;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease, box-shadow 0.2s ease;
+    }
+    .floating-cart-bar.is-visible {
+      transform: translate(-50%, 0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .floating-cart-bar.is-pulsing {
+      animation: floatingCartPulse 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes floatingCartPulse {
+      0% { transform: translate(-50%, 0) scale(1); }
+      40% { transform: translate(-50%, -4px) scale(1.03); box-shadow: 0 14px 32px rgba(5, 150, 105, 0.22); }
+      100% { transform: translate(-50%, 0) scale(1); }
+    }
+    .floating-cart-bar-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .floating-cart-bar-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: #ecfdf5;
+      color: #059669;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .floating-cart-bar-text {
+      min-width: 0;
+    }
+    .floating-cart-bar-main {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: #0f172a;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .floating-cart-bar-sub {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: #059669;
+      margin-top: 1px;
+    }
+    .floating-cart-bar-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 40px;
+      padding: 0 16px;
+      border-radius: 10px;
+      border: none;
+      background: #059669;
+      color: #ffffff;
+      font-size: 0.88rem;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease;
+    }
+    .floating-cart-bar-cta:hover {
+      background: #047857;
+    }
+    .cart-impact-glow {
+      animation: cartImpactBounce 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important;
+      box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.24), 0 8px 20px rgba(5, 150, 105, 0.28) !important;
+      background: #d1fae5 !important;
+      border-color: #059669 !important;
+    }
+    .cart-impact-glow::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: inherit;
+      border: 2px solid #10b981;
+      pointer-events: none;
+      animation: cartRippleExpand 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes cartImpactBounce {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.18) rotate(-4deg); }
+      65% { transform: scale(0.95) rotate(2deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+    @keyframes cartRippleExpand {
+      0% { transform: scale(0.92); opacity: 0.9; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    .cart-plus-one {
+      position: fixed;
+      z-index: 2000005;
+      pointer-events: none;
+      font-family: 'Inter', system-ui, sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      color: #ffffff;
+      background: #059669;
+      padding: 2px 7px;
+      border-radius: 999px;
+      box-shadow: 0 4px 12px rgba(5, 150, 105, 0.35);
+      animation: cartPlusOneFloat 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes cartPlusOneFloat {
+      0% { opacity: 0; transform: translate(-50%, 4px) scale(0.7); }
+      25% { opacity: 1; transform: translate(-50%, -8px) scale(1.08); }
+      100% { opacity: 0; transform: translate(-50%, -26px) scale(0.95); }
+    }
+    .cart-flyer {
+      border: 2px solid #059669 !important;
+      box-shadow: 0 10px 24px rgba(5, 150, 105, 0.28) !important;
+      background: #ffffff !important;
+      border-radius: 10px !important;
+      overflow: hidden !important;
+    }
+    .btn-added-flash {
+      background: #ecfdf5 !important;
+      border-color: #059669 !important;
+      color: #047857 !important;
+    }
+    .detail-conversion-card .detail-btn-group {
+      width: 100%;
+      display: flex;
+      gap: 10px;
+    }
+    .detail-conversion-card .detail-btn-add-cart {
+      flex: 0 0 35%;
+      height: 46px;
+      padding: 0 12px;
+    }
+    .detail-conversion-card .detail-btn-buy {
+      flex: 1;
+      height: 46px;
+      font-size: 0.96rem;
+    }
+    .detail-combo-savings-pill {
+      background: transparent !important;
+      border: none !important;
+      padding: 2px 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+    #detailPromoBox {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .detail-promo-inline {
+      background: #f8fafc !important;
+      border: none !important;
+      border-radius: 8px !important;
+      padding: 8px 12px !important;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .detail-promo-apply-btn {
+      background: #ffffff;
+      color: #059669;
+      border: 1px solid #059669;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .detail-promo-apply-btn:hover {
+      background: #ecfdf5;
+    }
+    .detail-promo-apply-btn.is-applied {
+      background: #ecfdf5;
+      color: #047857;
+      border-color: #a7f3d0;
+      cursor: default;
+    }
+    .detail-etsy-accordions {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .detail-acc-item {
+      border: none;
+      border-radius: 8px;
+      transition: background-color 0.15s ease;
+    }
+    .detail-acc-item:hover,
+    .detail-acc-item[open] {
+      background: #f8fafc;
+    }
+    .detail-acc-summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #0f172a;
+      cursor: pointer;
+      user-select: none;
+    }
+    .detail-acc-summary::-webkit-details-marker {
+      display: none;
+    }
+    .detail-acc-chevron {
+      color: #64748b;
+      transition: transform 0.2s ease;
+      flex-shrink: 0;
+    }
+    .detail-acc-item[open] .detail-acc-chevron {
+      transform: rotate(180deg);
+    }
+    .detail-acc-body {
+      padding: 0 10px 12px;
+      font-size: 0.85rem;
+      color: #475569;
+      line-height: 1.55;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .star-rating-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      vertical-align: middle;
+    }
+    .detail-desc-content-inner h2,
+    .detail-desc-content-inner h3,
+    .detail-desc-content-inner h4 {
+      border-bottom: none !important;
+      padding-bottom: 0 !important;
+    }
+
   </style>
   </head>
   <body>
@@ -2477,6 +2843,7 @@
               <line x1="3" y1="6" x2="21" y2="6"></line>
               <path d="M16 10a4 4 0 0 1-8 0"></path>
             </svg>
+            <span class="cart-nav-label" id="cartNavLabel">Giỏ hàng</span>
             <span class="cart-badge-pill" id="cartCount">0</span>
           </button>
 
@@ -2499,10 +2866,10 @@
         <h1 class="catalog-hero-title">
           Google Sheet &amp; Web App <span class="gradient-text">dành cho người Phải Đi Làm</span>
         </h1>
-        <!-- Horizontal Category Bar populated by storefront.js -->
+        <!-- Horizontal Category Bar populated by storefront.js?v=1796479819673 -->
         <div class="horizontal-filter-row">
           <ul class="category-list-horizontal" id="folderGrid">
-            <!-- Rendered dynamically by storefront.js from Firestore -->
+            <!-- Rendered dynamically by storefront.js?v=1796479819673 from Firestore -->
           </ul>
           
           <!-- Hidden fallback elements to maintain 100% JS compatibility -->
@@ -2511,7 +2878,7 @@
           <ul id="priceGrid" style="display:none;"><li data-price-id="all"></li></ul>
         </div>
 
-        <!-- Main Product Grid rendered dynamically by storefront.js from Firestore -->
+        <!-- Main Product Grid rendered dynamically by storefront.js?v=1796479819673 from Firestore -->
         <div class="product-grid" id="productGrid">
           <!-- Products rendered dynamically -->
         </div>
@@ -3641,6 +4008,30 @@
       <span class="cart-fab-badge" id="cartFabCount">0</span>
     </button>
 
+    <!-- Floating Cart Bar (GrabFood/ShopeeFood style, visible when cart >= 1) -->
+    <div class="floating-cart-bar" id="floatingCartBar" role="region" aria-label="Giỏ hàng hiện tại">
+      <div class="floating-cart-bar-info">
+        <span class="floating-cart-bar-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <path d="M16 10a4 4 0 0 1-8 0"></path>
+          </svg>
+        </span>
+        <div class="floating-cart-bar-text">
+          <div class="floating-cart-bar-main" id="floatingCartMainText">0 file · 0 đ</div>
+          <div class="floating-cart-bar-sub" id="floatingCartSubText" style="display:none;"></div>
+        </div>
+      </div>
+      <button type="button" class="floating-cart-bar-cta" id="floatingCartOpenBtn">
+        <span>Mở giỏ</span>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+          <polyline points="12 5 19 12 12 19"></polyline>
+        </svg>
+      </button>
+    </div>
+
     <div class="toast" id="toast"></div>
     <!-- Firebase SDK (CDN with local fallback) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
@@ -3651,7 +4042,7 @@
     <script src="./storefront-data.js?v=22"></script>
     <script src="./storefront-products.generated.js?v=20261130_02"></script>
     <script src="assets/qrcode-generator-1.4.4.js" defer></script>
-    <script src="storefront.js?v=20261205_06"></script>
+    <script src="storefront.js?v=1796479819673"></script>
     <!-- Agentation: Visual Feedback & Annotation for AI agents -->
     <script src="./agentation-vanilla.js" defer></script>
 </body>
