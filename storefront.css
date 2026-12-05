@@ -4379,9 +4379,9 @@ body.checkout-page-open {
     white-space: nowrap !important;
     font-size: 0.64rem !important;
     font-weight: 700 !important;
-    color: #e11d48 !important;
-    background: #fef2f2 !important;
-    border: 1px solid #fecdd3 !important;
+    color: #059669 !important;
+    background: #ecfdf5 !important;
+    border: 1px solid #a7f3d0 !important;
     padding: 1px 4px !important;
     border-radius: 4px !important;
     line-height: 1.15 !important;
@@ -6942,12 +6942,12 @@ body:not(.is-admin) #userProfile {
   display: inline-flex !important;
   align-items: center !important;
   gap: 3px !important;
-  background: #fef9c3 !important;
-  border: 1px solid #fde047 !important;
+  background: transparent !important;
+  border: none !important;
   color: #0f172a !important;
   font-weight: 700 !important;
-  padding: 1px 5px !important;
-  border-radius: 4px !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
   line-height: 1.2 !important;
 }
 .product-card .star-rating-group svg:not(:first-child) {
