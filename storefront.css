@@ -8688,3 +8688,12 @@ body,
     gap: 14px !important;
   }
 }
+
+/* Scrollable #checkoutItems on Desktop so adding items never pushes voucher/order-bump down */
+@media (min-width: 769px) {
+  #checkoutItems {
+    max-height: 360px !important;
+    overflow-y: auto !important;
+    padding-right: 6px !important;
+  }
+}
