@@ -6900,39 +6900,35 @@ body:not(.is-admin) #userProfile {
 }
 
 
-/* Order Bump (< 10.000đ) in Checkout — Single Hairline-Divided List */
+/* Order Bump (< 10.000đ) in Checkout — Borderless Hidden Grid */
 .checkout-order-bump-box {
-  margin: 12px 0 8px;
-  padding-top: 12px;
-  border-top: 1px solid #f1f5f9;
+  margin: 8px 0 4px;
+  padding-top: 4px;
+  border-top: none;
 }
 .order-bump-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
+  display: none;
 }
 .order-bump-title {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: #475569;
+  display: none;
 }
 .order-bump-list {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  overflow: hidden;
-  background: #ffffff;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
 }
 .order-bump-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 9px 12px;
+  padding: 6px 4px;
   background: transparent;
-  border-bottom: 1px solid #f1f5f9;
+  border: none;
+  border-radius: 8px;
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
