@@ -8683,10 +8683,34 @@ body,
   }
 }
 @media (min-width: 1025px) {
-  #detailModal .detail-related-grid {
+  #detailModal .detail-related-grid,
+  #checkoutModal .detail-related-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
     gap: 14px !important;
   }
+}
+
+/* Sync Checkout topbar padding and related card spacing with Homepage & Detail */
+@media (min-width: 769px) {
+  #checkoutModal .checkout-nav-container {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+}
+#checkoutModal .product-info {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  gap: 3px !important;
+}
+#checkoutModal .product-info .product-combo-saving-hint {
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1.2 !important;
+}
+#checkoutModal .product-info .product-card-footer {
+  margin-top: auto !important;
+  padding-top: 0 !important;
 }
 
 /* Scrollable #checkoutItems on Desktop so adding items never pushes voucher/order-bump down */
