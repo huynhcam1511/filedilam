@@ -8641,3 +8641,11 @@ body,
   margin-top: auto !important;
   padding-top: 0 !important;
 }
+
+/* Keep product detail image square (1:1) on iPad / Tablet */
+@media (max-width: 1024px) {
+  #detailModal .detail-media-square {
+    aspect-ratio: 1 / 1 !important;
+    max-height: none !important;
+  }
+}
