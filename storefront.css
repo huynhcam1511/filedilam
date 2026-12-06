@@ -7483,3 +7483,36 @@ body,
 #openCartButton #cartCount, #openCartNav .cart-count, #openCartFromDetail #cartCountDetail { position: absolute !important; top: -4px !important; right: -4px !important; min-width: 18px !important; height: 18px !important; border-radius: 999px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; font-size: 0.68rem !important; font-weight: 700 !important; background: #059669 !important; color: #ffffff !important; border: 2px solid #ffffff !important; }
 
 @media (min-width: 769px) { #closeDetailTopBtn { background: transparent !important; border: none !important; box-shadow: none !important; } }
+
+/* Approved Fix: Frosted White Glass Overlay Buttons & True 100% Edge-to-Edge Full-Bleed on Mobile */
+#detailMobileOverlayNav .detail-overlay-icon-btn {
+  background: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(226, 232, 240, 0.85) !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12) !important;
+}
+@media (max-width: 768px) {
+  #detailModal .detail-page-wrapper,
+  #detailModal .detail-hero-grid,
+  #detailModal .detail-col-media,
+  #detailModal .detail-col-info,
+  #detailModal .detail-media-gallery {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    gap: 0 !important;
+  }
+  #detailModal #detailMainImg,
+  #detailModal .detail-flash-sale-bar {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+  }
+  #detailModal .detail-col-info > *:not(#detailConversionCard),
+  #detailModal #detailConversionCard > *:not(.detail-flash-sale-bar) {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+}
