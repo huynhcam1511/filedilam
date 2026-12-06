@@ -2861,7 +2861,7 @@ function escapeHtml(value) {
         }
         priceBlockHtml += '</div>';
 
-        // NẾU LÀ SẢN PHẨM COMBO: Render dạng thẻ phẳng tinh gọn kèm danh sách file thành phần
+        // NẾU LÀ SẢN PHẨM COMBO: Render theo cấu trúc khung nét đứt + thumbnail món con + hàng giá đáy
         if (isCombo) {
           var childrenHtml = '';
           var comboChildList = resolveComboItems(p);
@@ -2869,9 +2869,11 @@ function escapeHtml(value) {
             childrenHtml = '<div class="checkout-combo-children-list">' +
               comboChildList.map(function(child) {
                 var cName = child.product_name || child.name || "File đã mua";
+                var cProd = child.product_id ? getProductById(child.product_id) : null;
+                var cImg = (cProd && (cProd.previewImageUrl || cProd.thumbnailUrl)) || "";
                 return '<div class="checkout-combo-child-item">' +
                   '<div class="checkout-combo-child-left">' +
-                    '<span class="checkout-combo-child-bullet"></span>' +
+                    '<div class="checkout-combo-child-thumb"' + (cImg ? ' style="background-image:url(&quot;' + escapeHtml(cImg) + '&quot;)"' : '') + '></div>' +
                     '<span class="checkout-combo-child-title" title="' + escapeHtml(cName) + '">' + escapeHtml(cName) + '</span>' +
                   '</div>' +
                   '<span class="checkout-combo-child-qty">x1</span>' +
@@ -2880,20 +2882,29 @@ function escapeHtml(value) {
             '</div>';
           }
 
+          var comboFooterPriceHtml =
+            '<div class="checkout-combo-footer-row">' +
+              '<div class="checkout-combo-footer-prices">' +
+                '<span class="checkout-combo-price-now font-mono">' + formatCurrency(item.total) + '</span>' +
+                (origPrice && origPrice > p.price ? '<span class="checkout-combo-price-orig font-mono">' + formatCurrency(origPrice * item.quantity) + '</span>' : '') +
+                '<span class="checkout-combo-promo-tag">Ưu đãi</span>' +
+              '</div>' +
+              '<span class="checkout-combo-footer-qty">x' + (item.quantity || 1) + '</span>' +
+            '</div>';
+
           return (
             '<div class="checkout-combo-container">' +
-              '<div class="checkout-combo-main-row">' +
-                '<div class="checkout-product-avatar"' + (productImage ? ' style="background-image:url(&quot;' + escapeHtml(productImage) + '&quot;)"' : '') + '></div>' +
-                '<div class="checkout-product-copy">' +
-                  '<div class="checkout-product-heading-1">' + escapeHtml(p.name) + '</div>' +
-                  '<div class="checkout-combo-subtitle">Bao gồm ' + (comboChildList.length || 2) + ' file thành phần:</div>' +
-                '</div>' +
-                '<div class="checkout-combo-action-wrap">' +
-                  priceBlockHtml +
+              '<div class="checkout-combo-dashed-box">' +
+                '<div class="checkout-combo-main-row">' +
+                  '<div class="checkout-product-avatar"' + (productImage ? ' style="background-image:url(&quot;' + escapeHtml(productImage) + '&quot;)"' : '') + '></div>' +
+                  '<div class="checkout-product-copy">' +
+                    '<div class="checkout-combo-header-title">' + escapeHtml(p.name) + '</div>' +
+                  '</div>' +
                   removeBtnHtml +
                 '</div>' +
+                childrenHtml +
               '</div>' +
-              childrenHtml +
+              comboFooterPriceHtml +
             '</div>'
           );
         }
@@ -3079,7 +3090,8 @@ function escapeHtml(value) {
 
       return (
         '<div class="product-card" data-detail-id="' + escapeHtml(item.id) + '">' +
-          '<div class="product-thumb" style="aspect-ratio:1/1; background-image:url(&quot;' + escapeHtml(itemImg) + '&quot;); background-size:cover; background-position:center; border-radius:12px; border:1px solid #e2e8f0; position:relative;">' +
+          '<div class="product-thumb' + (itemImg ? '' : ' is-placeholder') + '" style="aspect-ratio:1/1; border-radius:12px; border:1px solid #e2e8f0; position:relative;">' +
+            buildProductThumbImgHtml(itemImg, item.previewImageUrl || item.thumbnailUrl, item.name) +
             '<span class="product-type-badge">' + (isCombo ? 'Combo' : (item.type === 'google_docs' ? 'Docs' : (item.type === 'google_sheets' ? 'Sheets' : 'Web App'))) + '</span>' +
           '</div>' +
           '<div class="product-info" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">' +
@@ -3724,7 +3736,8 @@ function escapeHtml(value) {
               var itemRating = getProductRatingDisplay(item);
               return (
                 '<div class="product-card" data-detail-id="' + escapeHtml(item.id) + '">' +
-                  '<div class="product-thumb" style="aspect-ratio:1/1; background-image:url(&quot;' + escapeHtml(itemImg) + '&quot;); background-size:cover; background-position:center; border-radius:12px; border:1px solid #e2e8f0; position:relative;">' +
+                  '<div class="product-thumb' + (itemImg ? '' : ' is-placeholder') + '" style="aspect-ratio:1/1; border-radius:12px; border:1px solid #e2e8f0; position:relative;">' +
+                    buildProductThumbImgHtml(itemImg, item.previewImageUrl || item.thumbnailUrl, item.name) +
                     '<span class="product-type-badge">' + (item.type === 'google_sheets' ? 'Sheets' : 'Web App') + '</span>' +
                   '</div>' +
                   '<div class="product-info" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">' +
@@ -4426,6 +4439,21 @@ function escapeHtml(value) {
     }
   }
 
+  function buildProductThumbImgHtml(primaryUrl, fallbackUrl, altText) {
+    var src = primaryUrl || fallbackUrl || '';
+    if (!src) {
+      return '<span class="thumb-placeholder-text">FILE</span>';
+    }
+    var fbAttr = (fallbackUrl && fallbackUrl !== src) ? ' data-fallback="' + escapeHtml(fallbackUrl) + '"' : '';
+    return (
+      '<img class="product-thumb-img" src="' + escapeHtml(src) + '"' + fbAttr +
+      ' alt="' + escapeHtml(altText || '') + '" loading="lazy" decoding="async"' +
+      ' onload="if(this.parentElement)this.parentElement.classList.add(\'is-loaded\');"' +
+      ' onerror="var fb=this.getAttribute(\'data-fallback\');if(fb&&this.src!==fb){this.removeAttribute(\'data-fallback\');this.src=fb;}else{this.style.display=\'none\';if(this.parentElement){this.parentElement.classList.add(\'is-loaded\',\'is-placeholder\');}}" />' +
+      '<span class="thumb-placeholder-text thumb-fallback-label">FILE</span>'
+    );
+  }
+
   function renderProductThumb(product) {
     var isPinned = (product.is_pinned === true || product.is_pinned === 'true');
     var isAppsScript = product.type === "apps_script" || product.type === "web_app";
@@ -4448,7 +4476,8 @@ function escapeHtml(value) {
     var cardImg = product.previewImageUrl || product.thumbnailUrl;
     if (cardImg) {
       return (
-        '<div class="product-thumb" style="background-image:url(&quot;' + escapeHtml(cardImg) + '&quot;);">' +
+        '<div class="product-thumb">' +
+          buildProductThumbImgHtml(cardImg, product.thumbnailUrl || product.previewImageUrl, product.name) +
           '<span class="product-type-badge' + typeClass + '">' + typeLabel + '</span>' +
           pinBadgeHtml +
           discountBadgeHtml +
