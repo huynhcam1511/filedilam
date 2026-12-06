@@ -2463,6 +2463,16 @@ function escapeHtml(value) {
     }
   }
 
+  function buildInlineProductBadgeHtml(product) {
+    if (!product) return '';
+    var isCombo = product.categoryId === "combo" || product.type === "combo";
+    var isHot = Number(product.price || 0) >= 80000;
+    var inlineTag = product.tag || (isCombo ? "Combo" : (isHot ? "Bán chạy" : ""));
+    if (!inlineTag) return '';
+    var inlineTagClass = isCombo ? " is-combo" : (inlineTag === "Bán chạy" ? " is-bestseller" : "");
+    return '<span class="product-badge-inline' + inlineTagClass + '">' + escapeHtml(inlineTag) + '</span> ';
+  }
+
   function renderProducts() {
     var category = getActiveCategory();
     var items = getFilteredProducts().filter(matchesSearch);
@@ -2536,10 +2546,7 @@ function escapeHtml(value) {
           '<span class="download-count" style="display:inline-flex;align-items:center;gap:3px;">' + flameSvg + '<span>Đã bán online ' + ratingInfo.sales + '</span></span>' +
         '</div>';
         
-        var isHot = product.price >= 80000;
-        var inlineTag = product.tag || (isCombo ? "Combo" : (isHot ? "Bán chạy" : ""));
-        var inlineTagClass = isCombo ? " is-combo" : (inlineTag === "Bán chạy" ? " is-bestseller" : "");
-        var inlineTagHtml = inlineTag ? '<span class="product-badge-inline' + inlineTagClass + '">' + escapeHtml(inlineTag) + '</span> ' : '';
+        var inlineTagHtml = buildInlineProductBadgeHtml(product);
 
         return (
           '<div class="product-card" data-detail-id="' + escapeHtml(product.id) + '">' +
@@ -3595,7 +3602,7 @@ function escapeHtml(value) {
       : [];
 
     var heading2Html = descBullets.length
-      ? '<ul class="detail-heading2-bullets" style="margin:8px 0 10px; padding:0; list-style:none; display:flex; flex-direction:column; gap:5px;">' +
+      ? '<ul class="detail-heading2-bullets" style="margin:0 0 8px; padding:0; list-style:none; display:flex; flex-direction:column; gap:5px;">' +
           descBullets.map(function (line) {
             return '<li style="display:flex; align-items:flex-start; gap:7px; font-size:0.9rem; color:#475569; line-height:1.45;">' +
               '<span style="color:#059669; display:inline-flex; align-items:center; flex-shrink:0; margin-top:3px;">' +
@@ -3611,7 +3618,7 @@ function escapeHtml(value) {
       '<div class="detail-col-info">' +
         '<div class="detail-header-group">' +
           '<div class="detail-title-copy-row">' +
-            '<h1 class="detail-product-title" style="flex:1;">' + escapeHtml(product.name) + '</h1>' +
+            '<h1 class="detail-product-title" style="flex:1;">' + buildInlineProductBadgeHtml(product) + escapeHtml(product.name) + '</h1>' +
           '</div>' +
           heading2Html +
           '<div class="detail-rating-row" style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">' +
@@ -3766,32 +3773,9 @@ function escapeHtml(value) {
         '</div>';
     }
 
-    // FOOTER INSIDE DETAIL FULLPAGE
-    var detailFooterHtml =
-      '<footer class="detail-page-footer">' +
-        '<div style="max-width:1280px; margin:0 auto; display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:32px;">' +
-          '<div>' +
-            '<div style="font-size:1.25rem; font-weight:700; color:#0f172a; margin-bottom:12px;">File Đi Làm</div>' +
-            '<p style="font-size:0.88rem; color:#64748b; line-height:1.6;">Giải pháp Google Sheets & Web App tự động hoá quy trình làm việc cho cá nhân và doanh nghiệp.</p>' +
-          '</div>' +
-          '<div>' +
-            '<h4 style="font-size:0.95rem; font-weight:700; color:#0f172a; margin-bottom:12px;">Liên hệ hỗ trợ</h4>' +
-            '<p style="font-size:0.88rem; color:#64748b; line-height:1.6; margin-bottom:6px;">Hotline/Zalo: <strong style="color:#0f172a;">0938 134 576</strong></p>' +
-            '<p style="font-size:0.88rem; color:#64748b; line-height:1.6;">Email: kiencam.work@gmail.com</p>' +
-          '</div>' +
-          '<div>' +
-            '<h4 style="font-size:0.95rem; font-weight:700; color:#0f172a; margin-bottom:12px;">Chính sách</h4>' +
-            '<div style="display:flex; flex-direction:column; gap:8px; font-size:0.88rem; color:#64748b;">' +
-              '<a href="/chinh-sach.html#dieu-khoan-su-dung" style="color:#64748b; text-decoration:none;">Điều khoản sử dụng</a>' +
-              '<a href="/chinh-sach.html#bao-mat-thong-tin" style="color:#64748b; text-decoration:none;">Bảo mật thông tin</a>' +
-              '<a href="/chinh-sach.html#giao-hang" style="color:#64748b; text-decoration:none;">Chính sách giao hàng</a>' +
-            '</div>' +
-          '</div>' +
-        '</div>' +
-        '<div style="max-width:1280px; margin:32px auto 0; padding-top:20px; border-top:1px solid #f1f5f9; text-align:center; font-size:0.82rem; color:#94a3b8;">' +
-          '© 2026 File Đi Làm. All rights reserved.' +
-        '</div>' +
-      '</footer>';
+    // FOOTER INSIDE DETAIL FULLPAGE — Đồng bộ 100% với footer Trang chủ
+    var homeFooterEl = document.querySelector("body > footer.footer");
+    var detailFooterHtml = homeFooterEl ? homeFooterEl.outerHTML : '';
 
     // Mount into detailBody: Back Bar + Hero Top (Trái 1, Phải 1) + Merged Full-Width Desc (Dưới 2) + Related + Footer
     detailBody.innerHTML =

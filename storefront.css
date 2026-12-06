@@ -4966,7 +4966,7 @@ body:not(.is-admin) #userProfile {
 .detail-header-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .detail-product-title {
@@ -4975,7 +4975,7 @@ body:not(.is-admin) #userProfile {
   color: #0f172a;
   line-height: 1.25;
   letter-spacing: -0.02em;
-  margin: 0;
+  margin: 0 !important;
 }
 
 .detail-rating-row {
@@ -5425,7 +5425,8 @@ body:not(.is-admin) #userProfile {
 
   .detail-product-title {
     font-size: 1.25rem !important;
-    line-height: 1.35 !important;
+    line-height: 1.28 !important;
+    margin: 0 !important;
   }
 
   .detail-price-current {
@@ -7639,14 +7640,28 @@ body,
 
 @media (max-width: 768px) { #detailModal [class*="gallery"], #detailModal [class*="media"], #detailModal #detailMainImg { padding: 0 !important; border-radius: 0 !important; } }
 
-.detail-h1-title { letter-spacing: -0.01em !important; line-height: 1.32 !important; font-weight: 700 !important; }
+.detail-product-title .product-badge-inline {
+  vertical-align: middle;
+  position: relative;
+  top: -1.5px;
+  margin-right: 6px;
+  padding: 2px 7px !important;
+  font-size: 0.72rem !important;
+  background: #ecfdf5 !important;
+  color: #059669 !important;
+  border: none !important;
+  border-radius: 5px !important;
+}
+
+.detail-h1-title { letter-spacing: -0.01em !important; line-height: 1.32 !important; font-weight: 700 !important; margin-bottom: 4px !important; }
 
 @media (max-width: 768px) { .detail-desc-section, .detail-description-card, .detail-rich-content, .detail-body-section { padding-left: 0 !important; padding-right: 0 !important; } }
 
 /* Global unified circular shopping cart icon + top-right green badge (Desktop, iPad, Mobile) */
-#openCartButton, #openCartNav, #openCartFromDetail { position: relative !important; width: 40px !important; height: 40px !important; min-width: 40px !important; padding: 0 !important; border-radius: 999px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
-#openCartButton > span:not(.cart-count):not(#cartCount), #openCartNav > span:not(.cart-count) { display: none !important; }
-#openCartButton #cartCount, #openCartNav .cart-count, #openCartFromDetail #cartCountDetail { position: absolute !important; top: -4px !important; right: -4px !important; min-width: 18px !important; height: 18px !important; border-radius: 999px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; font-size: 0.68rem !important; font-weight: 700 !important; background: #059669 !important; color: #ffffff !important; border: 2px solid #ffffff !important; }
+#openCartButton, #openCartNav, #openCartFromDetail { position: relative !important; width: 40px !important; height: 40px !important; min-width: 40px !important; padding: 0 !important; gap: 0 !important; border-radius: 999px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
+#openCartButton svg, #openCartNav svg, #openCartFromDetail svg { width: 20px !important; height: 20px !important; margin: 0 !important; flex-shrink: 0 !important; }
+#openCartButton > span:not(.cart-count):not(#cartCount):not(.cart-badge-pill), #openCartNav > span:not(.cart-count):not(#cartCount):not(.cart-badge-pill), #openCartFromDetail > span:not(#cartCountDetail):not(.cart-badge-pill) { display: none !important; }
+#openCartButton #cartCount, #openCartNav #cartCount, #openCartNav .cart-count, #openCartNav .cart-badge-pill, #openCartFromDetail #cartCountDetail { position: absolute !important; top: -4px !important; right: -4px !important; min-width: 18px !important; height: 18px !important; padding: 0 5px !important; margin: 0 !important; border-radius: 999px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; font-size: 0.68rem !important; font-weight: 700 !important; line-height: 1 !important; background: #059669 !important; color: #ffffff !important; border: 2px solid #ffffff !important; }
 
 @media (min-width: 769px) { #closeDetailTopBtn { background: transparent !important; border: none !important; box-shadow: none !important; } }
 
@@ -7758,8 +7773,8 @@ body,
     padding-right: 16px !important;
   }
   #detailModal .detail-col-info > .detail-header-group {
-    padding-top: 14px !important;
-    padding-bottom: 10px !important;
+    padding-top: 22px !important;
+    padding-bottom: 6px !important;
   }
   #detailModal .detail-col-info > .detail-etsy-accordions {
     padding-top: 8px !important;
@@ -8189,8 +8204,8 @@ body,
     margin-bottom: 0 !important;
   }
   #detailModal .detail-col-info > .detail-header-group {
-    padding-top: 8px !important;
-    padding-bottom: 6px !important;
+    padding-top: 18px !important;
+    padding-bottom: 4px !important;
   }
 }
 
@@ -8199,7 +8214,7 @@ body,
 #detailPromoBox > .detail-promo-inline.detail-promo-hint {
   background: #ffffff !important;
   background-color: #ffffff !important;
-  border: 1px solid #34d399 !important;
+  border: 1px dashed #34d399 !important;
   border-radius: 8px !important;
   padding: 7px 11px !important;
   box-shadow: none !important;
@@ -8241,4 +8256,18 @@ body,
 #detailPromoBox #detailApplyCouponBtn.is-applied {
   color: #059669 !important;
   opacity: 0.85 !important;
+}
+
+/* Synced Homepage Footer inside Detail Modal */
+#detailBody > footer.footer {
+  margin-top: 32px !important;
+}
+@media (max-width: 768px) {
+  #detailBody > footer.footer {
+    padding: 36px 16px 84px !important;
+    margin-top: 20px !important;
+  }
+  #detailBody > footer.footer .container {
+    padding: 0 !important;
+  }
 }
