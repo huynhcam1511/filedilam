@@ -440,12 +440,12 @@ body.cart-drawer-open .page-layout {
 .product-badge-inline {
   display: inline-block;
   vertical-align: middle;
-  background: #ecfdf5;
-  color: #059669;
-  border: 1px solid #a7f3d0;
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
+  border: none !important;
   font-size: 0.65rem;
   font-weight: 700;
-  padding: 1px 5px;
+  padding: 2px 6px;
   border-radius: 4px;
   margin-right: 4px;
   line-height: 1.2;
@@ -454,15 +454,15 @@ body.cart-drawer-open .page-layout {
 }
 
 .product-badge-inline.is-combo {
-  background: #ecfdf5;
-  color: #059669;
-  border-color: #a7f3d0;
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
+  border: none !important;
 }
 
 .product-badge-inline.is-bestseller {
-  background: #ecfdf5;
-  color: #047857;
-  border-color: #6ee7b7;
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
+  border: none !important;
 }
 
 .product-price-row {
@@ -488,13 +488,13 @@ body.cart-drawer-open .page-layout {
 }
 
 .product-discount-pill {
-  font-size: 0.65rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  color: #059669;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  padding: 1px 4px;
-  border-radius: 4px;
+  color: #dc2626 !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  border-radius: 0;
   line-height: 1.1;
 }
 
@@ -4383,13 +4383,13 @@ body.checkout-page-open {
     flex-shrink: 0 !important;
     margin-left: auto !important;
     white-space: nowrap !important;
-    font-size: 0.64rem !important;
+    font-size: 0.68rem !important;
     font-weight: 700 !important;
-    color: #059669 !important;
-    background: #ecfdf5 !important;
-    border: 1px solid #a7f3d0 !important;
-    padding: 1px 4px !important;
-    border-radius: 4px !important;
+    color: #dc2626 !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
     line-height: 1.15 !important;
   }
   .product-thumb-discount-tag {
@@ -7353,7 +7353,7 @@ body,
     height: 18px !important;
     padding: 0 4px !important;
     border-radius: 9999px !important;
-    background: #059669 !important;
+    background: #b91c1c !important;
     color: #ffffff !important;
     border: 2px solid #ffffff !important;
     font-size: 10px !important;
@@ -7673,10 +7673,14 @@ body,
   margin-right: 6px;
   padding: 2px 7px !important;
   font-size: 0.72rem !important;
-  background: #ecfdf5 !important;
-  color: #059669 !important;
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
   border: none !important;
   border-radius: 5px !important;
+}
+.detail-product-title .product-badge-inline.is-bestseller {
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
 }
 
 .detail-h1-title { letter-spacing: -0.01em !important; line-height: 1.32 !important; font-weight: 700 !important; margin-bottom: 4px !important; }
@@ -7687,7 +7691,7 @@ body,
 #openCartButton, #openCartNav, #openCartFromDetail { position: relative !important; width: 40px !important; height: 40px !important; min-width: 40px !important; padding: 0 !important; gap: 0 !important; border-radius: 999px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
 #openCartButton svg, #openCartNav svg, #openCartFromDetail svg { width: 20px !important; height: 20px !important; margin: 0 !important; flex-shrink: 0 !important; }
 #openCartButton > span:not(.cart-count):not(#cartCount):not(.cart-badge-pill), #openCartNav > span:not(.cart-count):not(#cartCount):not(.cart-badge-pill), #openCartFromDetail > span:not(#cartCountDetail):not(.cart-badge-pill) { display: none !important; }
-#openCartButton #cartCount, #openCartNav #cartCount, #openCartNav .cart-count, #openCartNav .cart-badge-pill, #openCartFromDetail #cartCountDetail { position: absolute !important; top: -4px !important; right: -4px !important; min-width: 18px !important; height: 18px !important; padding: 0 5px !important; margin: 0 !important; border-radius: 999px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; font-size: 0.68rem !important; font-weight: 700 !important; line-height: 1 !important; background: #059669 !important; color: #ffffff !important; border: 2px solid #ffffff !important; }
+#openCartButton #cartCount, #openCartNav #cartCount, #openCartNav .cart-count, #openCartNav .cart-badge-pill, #openCartFromDetail #cartCountDetail { position: absolute !important; top: -4px !important; right: -4px !important; min-width: 18px !important; height: 18px !important; padding: 0 5px !important; margin: 0 !important; border-radius: 999px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; font-size: 0.68rem !important; font-weight: 700 !important; line-height: 1 !important; background: #b91c1c !important; color: #ffffff !important; border: 2px solid #ffffff !important; }
 
 @media (min-width: 769px) { #closeDetailTopBtn { background: transparent !important; border: none !important; box-shadow: none !important; } }
 
@@ -8011,7 +8015,7 @@ body,
     height: 18px;
     padding: 0 5px;
     border-radius: 999px;
-    background: #059669;
+    background: #b91c1c;
     color: #ffffff;
     font-size: 0.68rem;
     font-weight: 800;
@@ -8298,4 +8302,48 @@ body,
   #detailBody > footer.footer .container {
     padding: 0 !important;
   }
+}
+
+/* Unified Minimalist Cart Icon + Mint Badge matching Detail Page */
+#openCartButton,
+#openCartNav,
+#openCartButton.is-has-items,
+#openCartNav.is-has-items {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  padding: 0 !important;
+  border-radius: 9999px !important;
+  color: #0f172a !important;
+}
+#openCartButton:hover,
+#openCartNav:hover {
+  background: rgba(15, 23, 42, 0.05) !important;
+}
+#openCartButton svg,
+#openCartNav svg {
+  width: 20px !important;
+  height: 20px !important;
+}
+#openCartButton #cartCount,
+#openCartNav #cartCount,
+#openCartNav .cart-count,
+#openCartNav .cart-badge-pill,
+#openCartFromDetail #cartCountDetail {
+  top: -2px !important;
+  right: -2px !important;
+  min-width: 18px !important;
+  height: 18px !important;
+  padding: 0 4px !important;
+  background: #059669 !important;
+  color: #ffffff !important;
+  border: 2px solid #ffffff !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  box-sizing: border-box !important;
 }
