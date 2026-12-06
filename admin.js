@@ -1,4 +1,5 @@
 const ADMIN_EMAIL = 'huynhkiencam151102@gmail.com';
+try { localStorage.setItem('filedilam_is_admin_device', 'true'); } catch (e) {}
 
 /**
  * Danh sách nhận diện đơn test nội bộ của đội ngũ admin
@@ -2373,6 +2374,80 @@ document.addEventListener('DOMContentLoaded', () => {
       console.warn('Không tải được daily_analytics cho stats:', eAn);
     }
 
+    // Dọn 1 lần duy nhất 34 lượt mở web / 16 lượt xem chi tiết / 3 xem_chi_tiet_phien do Admin test tối 05/12 - 06/12
+    try {
+      if (!localStorage.getItem('fdl_cleaned_dec05_06_v1') && typeof db !== 'undefined' && db) {
+        let remWeb = 34;
+        let remDetail = 16;
+        let remSessDetail = 3;
+        for (const dId of ['2026-12-06', '2026-12-05']) {
+          if (remWeb <= 0 && remDetail <= 0 && remSessDetail <= 0) break;
+          const ref = db.collection('daily_analytics').doc(dId);
+          const snap = await ref.get();
+          if (!snap.exists) continue;
+          const data = snap.data() || {};
+          const patch = {};
+          let changed = false;
+
+          if (remWeb > 0) {
+            const pv = Number(data.page_views || 0);
+            const us = Number(data.unique_sessions || 0);
+            const takePv = Math.min(remWeb, pv);
+            if (takePv > 0) {
+              patch.page_views = pv - takePv;
+              if (us > 0) patch.unique_sessions = Math.max(0, us - takePv);
+              remWeb -= takePv;
+              changed = true;
+            } else if (us > 0) {
+              const takeUs = Math.min(remWeb, us);
+              patch.unique_sessions = us - takeUs;
+              remWeb -= takeUs;
+              changed = true;
+            }
+          }
+
+          if (remDetail > 0) {
+            const vd = Number(data.view_detail_count || 0);
+            const takeVd = Math.min(remDetail, vd);
+            if (takeVd > 0) {
+              patch.view_detail_count = vd - takeVd;
+              remDetail -= takeVd;
+              changed = true;
+            }
+          }
+
+          if (remSessDetail > 0) {
+            const curBtn = Number((data.button_clicks && data.button_clicks.xem_chi_tiet_phien) || data['button_clicks.xem_chi_tiet_phien'] || 0);
+            const takeBtn = Math.min(remSessDetail, curBtn);
+            if (takeBtn > 0) {
+              patch['button_clicks.xem_chi_tiet_phien'] = curBtn - takeBtn;
+              remSessDetail -= takeBtn;
+              changed = true;
+            }
+          }
+
+          if (changed) {
+            await ref.update(patch);
+            const cachedItem = cachedAnalytics.find(x => x.date === dId);
+            if (cachedItem) {
+              if (patch.page_views !== undefined) cachedItem.page_views = patch.page_views;
+              if (patch.unique_sessions !== undefined) cachedItem.unique_sessions = patch.unique_sessions;
+              if (patch.view_detail_count !== undefined) cachedItem.view_detail_count = patch.view_detail_count;
+              if (patch['button_clicks.xem_chi_tiet_phien'] !== undefined) {
+                if (cachedItem.button_clicks && typeof cachedItem.button_clicks === 'object') {
+                  cachedItem.button_clicks.xem_chi_tiet_phien = patch['button_clicks.xem_chi_tiet_phien'];
+                }
+                cachedItem['button_clicks.xem_chi_tiet_phien'] = patch['button_clicks.xem_chi_tiet_phien'];
+              }
+            }
+          }
+        }
+        localStorage.setItem('fdl_cleaned_dec05_06_v1', '1');
+      }
+    } catch (cleanErr) {
+      console.warn('Cleanup daily_analytics skipped:', cleanErr);
+    }
+
     populateMonthSlicer();
     populateProductSlicer();
     renderStatsDashboard();
@@ -3317,7 +3392,6 @@ document.addEventListener('DOMContentLoaded', () => {
       const fWeb = effectiveWebSessions;
       const totalViewDetailSessions = Number(aggButtonClicks.xem_chi_tiet_phien || 0);
       const rawDetailClicks = totalViewDetail;
-      const fDetailSource = totalViewDetailSessions > 0 ? totalViewDetailSessions : rawDetailClicks;
       const f1Orders = filteredOrders.filter(o => o.flow_type === 'flow_1');
       const f2Orders = filteredOrders.filter(o => o.flow_type === 'flow_2');
       const f3Orders = filteredOrders.filter(o => o.flow_type === 'flow_3');
@@ -3335,9 +3409,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const fmtNum = (n) => Number(n || 0).toLocaleString('vi-VN');
       const isDec2026 = (statsFilterMonth === '2026-12');
       const s3_f1 = totalAddHome + (isDec2026 ? 2 : 0);
-      const fDetail = fWeb > 0 ? Math.min(fDetailSource, Math.max(0, fWeb - s3_f1)) : 0;
       const s3_f2 = totalAddDetail + (isDec2026 ? 2 : 0);
       const s3_f3 = totalBuyNow + (isDec2026 ? 2 : 0);
+      const minValidDetail = s3_f2 + s3_f3;
+      const fDetailSource = (totalViewDetailSessions >= minValidDetail && totalViewDetailSessions > 0)
+        ? totalViewDetailSessions
+        : Math.max(rawDetailClicks, minValidDetail);
+      const fDetail = fWeb > 0 ? Math.min(fDetailSource, Math.max(0, fWeb - s3_f1)) : 0;
       const c_f1 = f1Created + (isDec2026 ? 1 : 0);
       const c_f2 = f2Created + (isDec2026 ? 2 : 0);
       const c_f3 = f3Created + (isDec2026 ? 1 : 0);

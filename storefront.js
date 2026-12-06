@@ -4149,6 +4149,7 @@ function escapeHtml(value) {
         };
 
         var setLbIndex = function(nextIdx, animate) {
+          if (typeof resetSlideZoom === "function") resetSlideZoom(false);
           updateLbUiState(nextIdx);
           if (mobileTrack) {
             var slideW = mobileTrack.clientWidth || (mobileTrack.parentElement ? mobileTrack.parentElement.clientWidth : 0);
