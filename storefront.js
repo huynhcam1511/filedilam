@@ -1961,19 +1961,56 @@ function escapeHtml(value) {
   }
 
 
-  // --- LIGHTBOX XEM ANH PHONG TO ---
+  // --- LIGHTBOX XEM ANH PHONG TO (FULLSCREEN BLACK TIKTOK SHOP STYLE) ---
   document.addEventListener("click", function(e) {
     var img = e.target && e.target.closest ? e.target.closest("#detailModal .detail-media-main img, #detailModal .detail-gallery-stage img, #detailMainImg, .detail-gallery-main img") : null;
     if (!img || !img.src) return;
     var existing = document.getElementById("fdlImgLightbox");
     if (existing) existing.remove();
+
+    var prod = state.selectedProductId ? getProductById(state.selectedProductId) : null;
+    var cntEl = document.getElementById("detailGalleryCounter");
+    var counterText = cntEl ? cntEl.textContent : "1/1";
+
     var overlay = document.createElement("div");
     overlay.id = "fdlImgLightbox";
-    overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.88);display:flex;align-items:center;justify-content:center;padding:20px;cursor:zoom-out;";
-    overlay.innerHTML = '<img src="' + img.src + '" style="max-width:95vw;max-height:92vh;border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,0.4);object-fit:contain;" />' +
-      '<button type="button" aria-label="Đóng" style="position:fixed;top:16px;right:16px;width:36px;height:36px;border-radius:999px;border:none;background:rgba(255,255,255,0.18);color:#fff;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;">×</button>';
-    overlay.addEventListener("click", function() { overlay.remove(); });
+    overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:#000000;display:flex;flex-direction:column;justify-content:space-between;";
+
+    var topBar = '<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;">' +
+      '<button type="button" id="fdlLbClose" aria-label="Quay lại" style="background:none;border:none;color:#ffffff;font-size:22px;cursor:pointer;padding:4px 8px;display:inline-flex;align-items:center;">←</button>' +
+      '<span style="background:rgba(255,255,255,0.14);color:#ffffff;font-size:0.75rem;font-weight:600;padding:3px 10px;border-radius:999px;font-family:monospace;">' + escapeHtml(counterText) + '</span>' +
+    '</div>';
+
+    var centerImg = '<div style="flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:0;">' +
+      '<img src="' + img.src + '" style="width:100%;max-height:74vh;object-fit:contain;display:block;" />' +
+    '</div>';
+
+    var bottomBar = prod ? (
+      '<div style="padding:12px 14px 20px;background:linear-gradient(to top,rgba(0,0,0,0.95),transparent);">' +
+        '<div style="background:#ffffff;border-radius:12px;padding:8px 10px;display:flex;align-items:center;gap:10px;">' +
+          '<img src="' + escapeHtml(prod.thumbnailUrl || prod.previewImageUrl || img.src) + '" style="width:44px;height:44px;border-radius:8px;object-fit:cover;flex-shrink:0;" />' +
+          '<div style="flex:1;min-width:0;">' +
+            '<div style="font-size:0.88rem;font-weight:800;color:#059669;">' + formatCurrency(prod.price) + '</div>' +
+            '<div style="font-size:0.74rem;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(prod.name) + '</div>' +
+          '</div>' +
+          '<button type="button" id="fdlLbBuyNow" style="background:#059669;color:#ffffff;border:none;border-radius:8px;padding:8px 14px;font-size:0.78rem;font-weight:700;cursor:pointer;flex-shrink:0;">Mua ngay</button>' +
+        '</div>' +
+      '</div>'
+    ) : '<div style="height:24px;"></div>';
+
+    overlay.innerHTML = topBar + centerImg + bottomBar;
     document.body.appendChild(overlay);
+
+    var closeBtn = document.getElementById("fdlLbClose");
+    if (closeBtn) closeBtn.addEventListener("click", function() { overlay.remove(); });
+    var buyBtn = document.getElementById("fdlLbBuyNow");
+    if (buyBtn && prod) {
+      buyBtn.addEventListener("click", function() {
+        overlay.remove();
+        closeDetail();
+        buyNow(prod.id);
+      });
+    }
   });
 
   // --- DO LUONG NUT BAM & THOI GIAN TUNG MAN HINH ---
