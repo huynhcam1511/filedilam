@@ -2529,7 +2529,7 @@ function escapeHtml(value) {
           : '';
         
         var ratingInfo = getProductRatingDisplay(product);
-        var flameSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="#059669" style="flex-shrink:0;" aria-hidden="true"><path d="M12 2c.5 3.2-1.5 5.2-3 7 1.2-.2 2.2.4 2.7 1.3.4-.9 1.3-1.8 2.3-2.3-.3 1.7.6 3.2 1.8 4.4 1.1 1.1 1.7 2.5 1.7 4.1 0 3.1-2.5 5.5-5.5 5.5S6.5 19.6 6.5 16.5c0-2.6 1.5-4.7 3.2-6.8C11.1 8 12.2 5.4 12 2z"/></svg>';
+        var flameSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="#dc2626" style="flex-shrink:0;transform:translateY(-0.5px);" aria-hidden="true"><path d="M12 2c.5 3.2-1.5 5.2-3 7 1.2-.2 2.2.4 2.7 1.3.4-.9 1.3-1.8 2.3-2.3-.3 1.7.6 3.2 1.8 4.4 1.1 1.1 1.7 2.5 1.7 4.1 0 3.1-2.5 5.5-5.5 5.5S6.5 19.6 6.5 16.5c0-2.6 1.5-4.7 3.2-6.8C11.1 8 12.2 5.4 12 2z"/></svg>';
         var socialProofHtml = '<div class="product-social-proof">' +
           '<span class="star-rating">' + renderStarRatingSvg(ratingInfo.score, 11) + '<span>' + ratingInfo.score + '</span></span>' +
           '<span class="rating-sep" aria-hidden="true">|</span>' +
@@ -2795,18 +2795,18 @@ function escapeHtml(value) {
     if (checkoutSubTotal) checkoutSubTotal.textContent = formatCurrency(subtotal);
     if (checkoutGrandTotal) checkoutGrandTotal.textContent = formatCurrency(grandTotal);
 
-    // Cập nhật dòng Giảm giá (Voucher) - Gọn sạch, không lặp lại giải thích thừa
+    // Cập nhật dòng Khuyến mãi (Voucher) - Luôn hiển thị 3 hàng: Tạm tính / Khuyến mãi / Tổng cộng
     var discountRow = document.getElementById("checkoutDiscountRow");
     var discountVal = document.getElementById("checkoutDiscountVal");
     var discountLabel = document.getElementById("checkoutDiscountLabel");
     if (discountRow) {
+      discountRow.style.display = "flex";
       if (discount > 0 && state.appliedCoupons.length) {
-        discountRow.style.display = "flex";
         if (discountVal) discountVal.textContent = "-" + formatCurrency(discount);
-        if (discountLabel) discountLabel.textContent = "Giảm giá (" + state.appliedCoupons[0].code + ")";
+        if (discountLabel) discountLabel.textContent = "Khuyến mãi (" + state.appliedCoupons[0].code + ")";
       } else {
-        discountRow.style.display = "none";
         if (discountVal) discountVal.textContent = "0 đ";
+        if (discountLabel) discountLabel.textContent = "Khuyến mãi";
       }
     }
 
