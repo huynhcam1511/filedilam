@@ -1976,7 +1976,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const curInitDate = new Date();
   const currentInitialYm = curInitDate.getFullYear() + '-' + String(curInitDate.getMonth() + 1).padStart(2, '0');
   let statsFilterPeriod = 'month'; // '7', '14', '30', 'all', 'month'
-  let statsFilterMonth = currentInitialYm;  // Mặc định tháng hiện tại (vd '2026-11')
+  let statsFilterMonth = currentInitialYm;  // Mặc định tháng hiện tại (vd '2026-12')
+let statsFilterMonths = [currentInitialYm]; // Hỗ trợ chọn nhiều tháng cùng lúc ([] = tất cả)
+let statsCustomStartDate = ''; // YYYY-MM-DD
+let statsCustomEndDate = '';   // YYYY-MM-DD
   let statsFilterType = 'ALL';   // 'ALL', 'STANDARD', 'COACHING'
   let statsFilterProduct = 'ALL'; // 'ALL' hoặc product_id
   let statsFilterActiveOnly = true; // Mặc định chỉ hiển thị sản phẩm đang kinh doanh trong danh mục
@@ -2485,20 +2488,116 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const sortedMonths = Array.from(monthsSet).sort().reverse();
-    // Ưu tiên giá trị statsFilterMonth (mặc định là curYm khi vừa vào), nếu không hợp lệ thì gán curYm
-    if (!statsFilterMonth || (!monthsSet.has(statsFilterMonth) && statsFilterMonth !== 'ALL')) {
-      statsFilterMonth = curYm;
+    if (!statsFilterMonths.length && !statsCustomStartDate && !statsCustomEndDate && statsFilterMonth && statsFilterMonth !== 'ALL') {
+      statsFilterMonths = [statsFilterMonth];
     }
-    const currentVal = statsFilterMonth;
-    
-    let html = '<option value="ALL">Tất cả các tháng</option>';
+
+    const menu = document.getElementById('statsMonthMenu');
+    const labelEl = document.getElementById('statsMonthFilterLabel');
+    const btn = document.getElementById('statsMonthFilterBtn');
+
+    const updateLabel = () => {
+      if (!labelEl) return;
+      if (statsCustomStartDate || statsCustomEndDate) {
+        const fmt = (s) => s ? s.split('-').reverse().join('/') : '...';
+        labelEl.textContent = fmt(statsCustomStartDate) + ' – ' + fmt(statsCustomEndDate);
+        if (btn) btn.classList.add('active');
+      } else if (statsFilterMonths.length === 0) {
+        labelEl.textContent = 'Tất cả các tháng';
+        if (btn) btn.classList.remove('active');
+      } else if (statsFilterMonths.length === 1) {
+        const p = statsFilterMonths[0].split('-');
+        labelEl.textContent = 'Tháng ' + p[1] + '/' + p[0];
+        if (btn) btn.classList.add('active');
+      } else {
+        labelEl.textContent = statsFilterMonths.length + ' tháng đã chọn';
+        if (btn) btn.classList.add('active');
+      }
+    };
+    updateLabel();
+
+    if (!menu) return;
+
+    let html = '<div class="filter-popover-item' + (statsFilterMonths.length === 0 && !statsCustomStartDate && !statsCustomEndDate ? ' selected' : '') + '" data-month="ALL" style="font-weight:600;border-bottom:1px solid #f1f5f9;margin-bottom:4px;padding-bottom:6px;">Tất cả các tháng</div>';
     sortedMonths.forEach(m => {
       const parts = m.split('-');
-      const isSelected = (m === currentVal) ? ' selected' : '';
-      html += '<option value="' + m + '"' + isSelected + '>Tháng ' + parts[1] + '/' + parts[0] + '</option>';
+      const checked = statsFilterMonths.includes(m) ? ' checked' : '';
+      html += '<label class="filter-popover-item" style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:5px 8px;border-radius:6px;">' +
+        '<input type="checkbox" class="stats-month-cb" value="' + m + '"' + checked + ' style="accent-color:#059669;width:15px;height:15px;cursor:pointer;" />' +
+        '<span>Tháng ' + parts[1] + '/' + parts[0] + '</span>' +
+      '</label>';
     });
-    monthSelect.innerHTML = html;
-    monthSelect.value = currentVal;
+    html += '<div style="border-top:1px solid #e2e8f0;margin-top:6px;padding-top:8px;">' +
+      '<div style="font-size:0.74rem;font-weight:600;color:#64748b;margin-bottom:6px;">Hoặc chọn khoảng ngày:</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">' +
+        '<input type="date" id="statsCustomStartInput" value="' + escapeHtml(statsCustomStartDate) + '" style="font-size:0.76rem;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;width:100%;box-sizing:border-box;" />' +
+        '<input type="date" id="statsCustomEndInput" value="' + escapeHtml(statsCustomEndDate) + '" style="font-size:0.76rem;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;width:100%;box-sizing:border-box;" />' +
+      '</div>' +
+      '<button type="button" id="statsApplyCustomDateBtn" style="width:100%;padding:6px;border:none;border-radius:6px;background:#059669;color:#ffffff;font-size:0.78rem;font-weight:600;cursor:pointer;">Áp dụng khoảng ngày</button>' +
+    '</div>';
+    menu.innerHTML = html;
+
+    const clearPeriodPills = () => {
+      const pg = document.getElementById('statsPeriodSlicer');
+      if (pg) pg.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    };
+
+    const allItem = menu.querySelector('[data-month="ALL"]');
+    if (allItem) {
+      allItem.addEventListener('click', (e) => {
+        e.stopPropagation();
+        statsFilterMonths = [];
+        statsFilterMonth = 'ALL';
+        statsCustomStartDate = '';
+        statsCustomEndDate = '';
+        menu.querySelectorAll('.stats-month-cb').forEach(cb => { cb.checked = false; });
+        const sIn = document.getElementById('statsCustomStartInput');
+        const eIn = document.getElementById('statsCustomEndInput');
+        if (sIn) sIn.value = '';
+        if (eIn) eIn.value = '';
+        updateLabel();
+        menu.classList.remove('show');
+        renderStatsDashboard();
+      });
+    }
+
+    menu.querySelectorAll('.stats-month-cb').forEach(cb => {
+      cb.addEventListener('change', (e) => {
+        e.stopPropagation();
+        const checkedVals = Array.from(menu.querySelectorAll('.stats-month-cb:checked')).map(el => el.value);
+        statsFilterMonths = checkedVals;
+        statsFilterMonth = checkedVals.length === 1 ? checkedVals[0] : (checkedVals.length === 0 ? 'ALL' : 'MULTI');
+        statsCustomStartDate = '';
+        statsCustomEndDate = '';
+        if (checkedVals.length > 0) {
+          statsFilterPeriod = 'month';
+          clearPeriodPills();
+        }
+        updateLabel();
+        renderStatsDashboard();
+      });
+    });
+
+    const applyCustomBtn = document.getElementById('statsApplyCustomDateBtn');
+    if (applyCustomBtn) {
+      applyCustomBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const sIn = document.getElementById('statsCustomStartInput');
+        const eIn = document.getElementById('statsCustomEndInput');
+        statsCustomStartDate = sIn ? sIn.value : '';
+        statsCustomEndDate = eIn ? eIn.value : '';
+        if (statsCustomStartDate || statsCustomEndDate) {
+          statsFilterMonths = [];
+          statsFilterMonth = 'CUSTOM';
+          statsFilterPeriod = 'custom';
+          menu.querySelectorAll('.stats-month-cb').forEach(cb => { cb.checked = false; });
+          clearPeriodPills();
+        }
+        updateLabel();
+        menu.classList.remove('show');
+        renderStatsDashboard();
+      });
+    }
   }
 
   
@@ -2679,13 +2778,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const dObj = isPaid ? parseDateObj(o.paid_at || o.deposit_paid_at || o.created_at) : parseDateObj(o.created_at || o.paid_at);
       if (!dObj) return false;
 
-      if (statsFilterMonth === 'ALL' && cutoffTime && dObj.getTime() < cutoffTime) {
-        return false;
-      }
-
-      if (statsFilterMonth !== 'ALL') {
+      if (statsCustomStartDate || statsCustomEndDate) {
+        const ymd = dObj.toISOString().slice(0, 10);
+        if (statsCustomStartDate && ymd < statsCustomStartDate) return false;
+        if (statsCustomEndDate && ymd > statsCustomEndDate) return false;
+      } else if (statsFilterMonths.length > 0) {
         const yyyymm = dObj.toISOString().slice(0, 7);
-        if (yyyymm !== statsFilterMonth) return false;
+        if (!statsFilterMonths.includes(yyyymm)) return false;
+      } else if (cutoffTime && dObj.getTime() < cutoffTime) {
+        return false;
       }
 
       const isCoaching = o.package_type === 'coaching' || parseInt(o.amount || 0, 10) >= 199000;
@@ -2708,13 +2809,14 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!adDateStr) return false;
       const adDateObj = new Date(adDateStr + 'T00:00:00Z');
 
-      if (statsFilterMonth === 'ALL' && cutoffTime && adDateObj.getTime() < cutoffTime) {
-        return false;
-      }
-
-      if (statsFilterMonth !== 'ALL') {
+      if (statsCustomStartDate || statsCustomEndDate) {
+        if (statsCustomStartDate && adDateStr < statsCustomStartDate) return false;
+        if (statsCustomEndDate && adDateStr > statsCustomEndDate) return false;
+      } else if (statsFilterMonths.length > 0) {
         const yyyymm = adDateStr.slice(0, 7);
-        if (yyyymm !== statsFilterMonth) return false;
+        if (!statsFilterMonths.includes(yyyymm)) return false;
+      } else if (cutoffTime && adDateObj.getTime() < cutoffTime) {
+        return false;
       }
 
       if (statsFilterProduct && statsFilterProduct !== 'ALL') {
@@ -3114,15 +3216,14 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!item.date) return false;
       const dateStr = String(item.date).trim().slice(0, 10);
 
-      // Lọc theo số ngày (7, 14, 30 ngày)
-      if (statsFilterMonth === 'ALL' && behaviorCutoffDateStr) {
-        if (dateStr < behaviorCutoffDateStr || dateStr > todayStr) return false;
-      }
-
-      // Lọc theo tháng (VD: 2026-11)
-      if (statsFilterMonth !== 'ALL') {
+      if (statsCustomStartDate || statsCustomEndDate) {
+        if (statsCustomStartDate && dateStr < statsCustomStartDate) return false;
+        if (statsCustomEndDate && dateStr > statsCustomEndDate) return false;
+      } else if (statsFilterMonths.length > 0) {
         const yyyymm = dateStr.slice(0, 7);
-        if (yyyymm !== statsFilterMonth) return false;
+        if (!statsFilterMonths.includes(yyyymm)) return false;
+      } else if (behaviorCutoffDateStr) {
+        if (dateStr < behaviorCutoffDateStr || dateStr > todayStr) return false;
       }
       return true;
     });
@@ -6800,35 +6901,33 @@ document.addEventListener('DOMContentLoaded', () => {
       statsPeriodGroup.querySelectorAll('button').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       statsFilterPeriod = btn.dataset.period;
-      // Khi chọn số ngày, đồng bộ lại dropdown tháng về ALL
-      const monthSel = document.getElementById('statsMonthSlicer');
-      if (monthSel) monthSel.value = 'ALL';
+      // Khi chọn số ngày, đồng bộ lại bộ lọc tháng/ngày về ALL
+      statsFilterMonths = [];
       statsFilterMonth = 'ALL';
+      statsCustomStartDate = '';
+      statsCustomEndDate = '';
+      const monthLabel = document.getElementById('statsMonthFilterLabel');
+      const monthBtn = document.getElementById('statsMonthFilterBtn');
+      const monthMenu = document.getElementById('statsMonthMenu');
+      if (monthLabel) monthLabel.textContent = 'Tất cả các tháng';
+      if (monthBtn) monthBtn.classList.remove('active');
+      if (monthMenu) monthMenu.querySelectorAll('.stats-month-cb').forEach(cb => { cb.checked = false; });
       renderStatsDashboard();
     });
   }
 
-  // Bộ lọc doanh thu theo tháng
-  const statsMonthSel = document.getElementById('statsMonthSlicer');
-  if (statsMonthSel) {
-    statsMonthSel.addEventListener('change', (e) => {
-      statsFilterMonth = e.target.value;
-      if (statsFilterMonth !== 'ALL') {
-        statsFilterPeriod = 'month';
-        if (statsPeriodGroup) {
-          statsPeriodGroup.querySelectorAll('button').forEach(b => b.classList.remove('active'));
-        }
-      } else {
-        if (statsPeriodGroup) {
-          const defaultBtn = statsPeriodGroup.querySelector('button[data-period="14"]') || statsPeriodGroup.querySelector('button[data-period="all"]');
-          if (defaultBtn) {
-            statsPeriodGroup.querySelectorAll('button').forEach(b => b.classList.remove('active'));
-            defaultBtn.classList.add('active');
-            statsFilterPeriod = defaultBtn.dataset.period;
-          }
-        }
+  // Toggle popover chọn nhiều tháng / khoảng ngày tùy chỉnh
+  const statsMonthFilterBtn = document.getElementById('statsMonthFilterBtn');
+  const statsMonthMenuEl = document.getElementById('statsMonthMenu');
+  if (statsMonthFilterBtn && statsMonthMenuEl) {
+    statsMonthFilterBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      statsMonthMenuEl.classList.toggle('show');
+    });
+    document.addEventListener('click', (e) => {
+      if (!statsMonthMenuEl.contains(e.target) && e.target !== statsMonthFilterBtn && !statsMonthFilterBtn.contains(e.target)) {
+        statsMonthMenuEl.classList.remove('show');
       }
-      renderStatsDashboard();
     });
   }
 

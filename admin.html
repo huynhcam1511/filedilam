@@ -3105,14 +3105,13 @@
               <button type="button" class="pill-btn" data-period="all">Tất cả</button>
             </div>
 
-            <select id="statsMonthSlicer" class="pill-select">
-              <option value="ALL">Tất cả các tháng</option>
-              <option value="2026-11" selected>Tháng 11/2026</option>
-              <option value="2026-10">Tháng 10/2026</option>
-              <option value="2026-09">Tháng 09/2026</option>
-              <option value="2026-08">Tháng 08/2026</option>
-              <option value="2026-07">Tháng 07/2026</option>
-            </select>
+            <div class="filter-popover-wrap" id="statsMonthFilterWrap" style="position: relative;">
+              <button type="button" class="pill-select" id="statsMonthFilterBtn" style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                <span id="statsMonthFilterLabel">Tất cả các tháng</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </button>
+              <div class="filter-popover-menu" id="statsMonthMenu" style="min-width: 265px; padding: 8px; z-index: 999;"></div>
+            </div>
 
             <select id="statsTypeSlicer" class="pill-select">
               <option value="ALL">Tất cả gói bán</option>
