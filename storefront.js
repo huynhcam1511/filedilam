@@ -3640,7 +3640,7 @@ function escapeHtml(value) {
                 '<span style="font-size:1.55rem;font-weight:800;color:#ffffff;line-height:1.05;letter-spacing:-0.01em;">' + priceFormatted + '</span>' +
                 (hasDiscount ? '<span style="font-size:0.78rem;color:rgba(255,255,255,0.75);text-decoration:line-through;">' + formatCurrency(product.originalPrice) + '</span>' : '') +
               '</div>' +
-              (isCombo && childSavings > 0 ? '<div style="font-size:0.76rem;color:#d1fae5;margin-top:3px;">Tiết kiệm thêm <strong>' + ((childSavings >= 1000 && childSavings % 1000 === 0) ? (Math.round(childSavings / 1000) + 'k') : formatCurrency(childSavings)) + '</strong> so với mua file lẻ</div>' : '') +
+              (isCombo && childSavings > 0 ? '<div style="font-size:0.68rem;color:#d1fae5;margin-top:3px;">Tiết kiệm thêm <strong>' + ((childSavings >= 1000 && childSavings % 1000 === 0) ? (Math.round(childSavings / 1000) + 'k') : formatCurrency(childSavings)) + '</strong> so với mua file lẻ</div>' : '') +
             '</div>' +
             '<div style="text-align:right;flex-shrink:0;">' +
               '<div style="font-size:0.88rem;font-weight:700;color:#ffffff;display:inline-flex;align-items:center;gap:4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg><span>Flash Sale</span></div>' +
@@ -4248,21 +4248,150 @@ function escapeHtml(value) {
           };
         }
 
-        // Native Scroll Snap sync cho Mobile Lightbox Carousel (60fps GPU)
-        if (mobileTrack && list.length > 1) {
-          var lbScrollRaf = 0;
-          mobileTrack.addEventListener("scroll", function() {
-            if (lbScrollRaf) cancelAnimationFrame(lbScrollRaf);
-            lbScrollRaf = requestAnimationFrame(function() {
-              var slideW = mobileTrack.clientWidth;
-              if (!slideW) return;
-              var snappedIdx = Math.round(mobileTrack.scrollLeft / slideW);
-              snappedIdx = Math.max(0, Math.min(snappedIdx, list.length - 1));
-              if (snappedIdx !== idx) {
-                updateLbUiState(snappedIdx);
-              }
+        // Native Scroll Snap sync + Pinch-to-Zoom 2 ngón + Pan + Double-tap cho Mobile Lightbox
+        if (mobileTrack) {
+          if (list.length > 1) {
+            var lbScrollRaf = 0;
+            mobileTrack.addEventListener("scroll", function() {
+              if (lbScrollRaf) cancelAnimationFrame(lbScrollRaf);
+              lbScrollRaf = requestAnimationFrame(function() {
+                var slideW = mobileTrack.clientWidth;
+                if (!slideW) return;
+                var snappedIdx = Math.round(mobileTrack.scrollLeft / slideW);
+                snappedIdx = Math.max(0, Math.min(snappedIdx, list.length - 1));
+                if (snappedIdx !== idx) {
+                  updateLbUiState(snappedIdx);
+                  resetSlideZoom(false);
+                }
+              });
+            }, { passive: true });
+          }
+
+          var zoomScale = 1;
+          var panX = 0;
+          var panY = 0;
+          var pinchStartDist = 0;
+          var pinchStartScale = 1;
+          var panStartX = 0;
+          var panStartY = 0;
+          var panOriginX = 0;
+          var panOriginY = 0;
+          var isPinching = false;
+          var isPanning = false;
+          var lastTapTime = 0;
+
+          var getActiveSlideImg = function() {
+            var slide = mobileTrack.children[idx];
+            return slide ? slide.querySelector("img") : null;
+          };
+
+          var clampPan = function(img, nextX, nextY, scale) {
+            if (!img || scale <= 1) return { x: 0, y: 0 };
+            var maxX = (img.clientWidth * (scale - 1)) / 2;
+            var maxY = (img.clientHeight * (scale - 1)) / 2;
+            return {
+              x: Math.max(-maxX, Math.min(maxX, nextX)),
+              y: Math.max(-maxY, Math.min(maxY, nextY))
+            };
+          };
+
+          var applySlideZoom = function(animate) {
+            var img = getActiveSlideImg();
+            if (!img) return;
+            var clamped = clampPan(img, panX, panY, zoomScale);
+            panX = clamped.x;
+            panY = clamped.y;
+            img.style.transition = animate ? "transform 0.2s cubic-bezier(0.25, 1, 0.5, 1)" : "none";
+            img.style.transform = zoomScale > 1.01
+              ? "translate3d(" + panX + "px, " + panY + "px, 0) scale(" + zoomScale + ")"
+              : "translateZ(0)";
+            if (zoomScale > 1.05) {
+              mobileTrack.style.overflowX = "hidden";
+              mobileTrack.style.touchAction = "none";
+            } else {
+              mobileTrack.style.overflowX = "auto";
+              mobileTrack.style.touchAction = "pan-x pinch-zoom";
+            }
+          };
+
+          var resetSlideZoom = function(animate) {
+            zoomScale = 1;
+            panX = 0;
+            panY = 0;
+            Array.prototype.forEach.call(mobileTrack.querySelectorAll(".lb-mobile-slide img"), function(im) {
+              im.style.transition = animate ? "transform 0.2s cubic-bezier(0.25, 1, 0.5, 1)" : "none";
+              im.style.transform = "translateZ(0)";
             });
+            mobileTrack.style.overflowX = "auto";
+            mobileTrack.style.touchAction = "pan-x pinch-zoom";
+          };
+
+          mobileTrack.addEventListener("touchstart", function(e) {
+            if (!e.touches) return;
+            if (e.touches.length === 2) {
+              isPinching = true;
+              isPanning = false;
+              var dx = e.touches[0].clientX - e.touches[1].clientX;
+              var dy = e.touches[0].clientY - e.touches[1].clientY;
+              pinchStartDist = Math.hypot(dx, dy) || 1;
+              pinchStartScale = zoomScale;
+              mobileTrack.style.overflowX = "hidden";
+              mobileTrack.style.touchAction = "none";
+            } else if (e.touches.length === 1) {
+              if (zoomScale > 1.05) {
+                isPanning = true;
+                panStartX = e.touches[0].clientX;
+                panStartY = e.touches[0].clientY;
+                panOriginX = panX;
+                panOriginY = panY;
+              }
+              var now = Date.now();
+              if (now - lastTapTime < 280) {
+                lastTapTime = 0;
+                if (zoomScale > 1.05) {
+                  resetSlideZoom(true);
+                } else {
+                  zoomScale = 2.2;
+                  panX = 0;
+                  panY = 0;
+                  applySlideZoom(true);
+                }
+              } else {
+                lastTapTime = now;
+              }
+            }
           }, { passive: true });
+
+          mobileTrack.addEventListener("touchmove", function(e) {
+            if (!e.touches) return;
+            if (isPinching && e.touches.length === 2) {
+              if (e.cancelable) e.preventDefault();
+              var dx = e.touches[0].clientX - e.touches[1].clientX;
+              var dy = e.touches[0].clientY - e.touches[1].clientY;
+              var dist = Math.hypot(dx, dy) || 1;
+              zoomScale = Math.max(1, Math.min(3.5, pinchStartScale * (dist / pinchStartDist)));
+              applySlideZoom(false);
+            } else if (isPanning && e.touches.length === 1 && zoomScale > 1.05) {
+              if (e.cancelable) e.preventDefault();
+              panX = panOriginX + (e.touches[0].clientX - panStartX);
+              panY = panOriginY + (e.touches[0].clientY - panStartY);
+              applySlideZoom(false);
+            }
+          }, { passive: false });
+
+          mobileTrack.addEventListener("touchend", function(e) {
+            if (isPinching && (!e.touches || e.touches.length < 2)) {
+              isPinching = false;
+              if (zoomScale <= 1.08) {
+                resetSlideZoom(true);
+              } else {
+                applySlideZoom(true);
+              }
+            }
+            if (isPanning && (!e.touches || e.touches.length === 0)) {
+              isPanning = false;
+            }
+          });
         }
       };
 
