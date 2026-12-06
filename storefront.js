@@ -3809,17 +3809,29 @@ function escapeHtml(value) {
     if (detailFooter) {
       var stickyBasePrice = Number(product.price || 0);
       var stickySave = 0;
-      try {
-        if (typeof findBestEligibleCoupon === "function" && typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons)) {
-          var stickyCandidates = cachedActiveCoupons.filter(function(c) {
-            return c && c.is_active !== false && c.is_public !== false && c.is_private !== true;
-          });
-          var stickyCoupon = findBestEligibleCoupon(stickyCandidates, stickyBasePrice);
-          if (stickyCoupon) {
-            stickySave = Number(evaluateCoupon(stickyCoupon, stickyBasePrice).amount || 0);
+      if (!isCombo) {
+        try {
+          if (typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons)) {
+            var nowYMDSticky = typeof getLocalDateKey === "function" ? getLocalDateKey() : "";
+            cachedActiveCoupons.forEach(function(c) {
+              if (!c || c.is_active === false || c.is_public === false || c.is_private === true) return;
+              var code = String(c.code || c.id || "").toUpperCase();
+              if (code === "TRIAN20" || code === "TRIAN" || code === "GIUCHANG10" || code === "GIUCHAN" || c.type === "returning") return;
+              if (nowYMDSticky && c.start_date && nowYMDSticky < c.start_date) return;
+              if (nowYMDSticky && c.end_date && nowYMDSticky > c.end_date) return;
+              var scope = c.scope || "all";
+              if (scope === "combo") return;
+              if (scope.indexOf("category:") === 0 && scope !== ("category:" + product.categoryId)) return;
+              if (scope.indexOf("product:") === 0 && scope !== ("product:" + product.id)) return;
+              if (Number(c.min_items || 0) > 1) return;
+              if (stickyBasePrice < Number(c.min_order || 0)) return;
+              var val = Number(c.value || 0);
+              var amt = c.type === "fixed" ? val : (c.type === "percent" ? Math.round(stickyBasePrice * val / 100) : 0);
+              if (amt > stickySave) stickySave = amt;
+            });
           }
-        }
-      } catch (e) {}
+        } catch (e) {}
+      }
       var stickyFinalPrice = Math.max(0, stickyBasePrice - stickySave);
       var stickyBuyTitle = stickySave > 0 ? "Mua với voucher" : "Mua ngay";
 
