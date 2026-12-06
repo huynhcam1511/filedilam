@@ -8623,7 +8623,14 @@ body,
   margin-top: 0 !important;
   margin-bottom: 0 !important;
 }
+#catalog .product-info .product-combo-saving-hint {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  line-height: 1.2 !important;
+}
 #catalog .product-info .product-card-footer {
   margin-top: auto !important;
-  padding-top: 2px !important;
+  padding-top: 0 !important;
 }
