@@ -8353,3 +8353,22 @@ body,
 .floating-cart-bar {
   display: none !important;
 }
+
+/* Tighten spacing between sticky topbar and category filter bar */
+#catalog,
+#catalog.catalog-section-wrap {
+  padding-top: 10px !important;
+}
+#catalog .horizontal-filter-row,
+.horizontal-filter-row,
+.category-pills-wrap {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+  margin-bottom: 12px !important;
+}
+@media (max-width: 768px) {
+  #catalog,
+  #catalog.catalog-section-wrap {
+    padding-top: 6px !important;
+  }
+}
