@@ -7472,3 +7472,5 @@ body,
 #detailPromoBox [style*="border-top"] { display: none !important; }
 
 @media (max-width: 768px) { #detailModal [class*="gallery"], #detailModal [class*="media"], #detailModal #detailMainImg { padding: 0 !important; border-radius: 0 !important; } }
+
+.detail-h1-title { letter-spacing: -0.01em !important; line-height: 1.32 !important; font-weight: 700 !important; }
