@@ -339,6 +339,18 @@ body.cart-drawer-open .page-layout {
   transform: scale(0.985);
 }
 
+.product-card-skeleton {
+  pointer-events: none;
+}
+.skeleton-shimmer {
+  background: linear-gradient(110deg, #eef2f6 20%, #dbe3ed 45%, #eef2f6 70%) !important;
+  background-size: 200% 100% !important;
+  animation: fdlShimmer 1.25s infinite linear;
+}
+.skeleton-line {
+  border-radius: 6px;
+}
+
 .product-thumb {
   position: relative;
   width: 100%;
@@ -2114,7 +2126,19 @@ body.cart-drawer-open .page-layout {
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
   }
   
-  .product-thumb {
+  .product-card-skeleton {
+  pointer-events: none;
+}
+.skeleton-shimmer {
+  background: linear-gradient(110deg, #eef2f6 20%, #dbe3ed 45%, #eef2f6 70%) !important;
+  background-size: 200% 100% !important;
+  animation: fdlShimmer 1.25s infinite linear;
+}
+.skeleton-line {
+  border-radius: 6px;
+}
+
+.product-thumb {
     aspect-ratio: 1 / 1 !important;
     height: auto !important;
     width: 100% !important;
@@ -2887,6 +2911,18 @@ h2 { letter-spacing: -1.03px !important; }
   transform: translateY(-3px) !important;
   box-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.08) !important;
   border-color: #cbd5e1 !important;
+}
+
+.product-card-skeleton {
+  pointer-events: none;
+}
+.skeleton-shimmer {
+  background: linear-gradient(110deg, #eef2f6 20%, #dbe3ed 45%, #eef2f6 70%) !important;
+  background-size: 200% 100% !important;
+  animation: fdlShimmer 1.25s infinite linear;
+}
+.skeleton-line {
+  border-radius: 6px;
 }
 
 .product-thumb {
@@ -4335,7 +4371,19 @@ body.checkout-page-open {
     box-shadow: none !important;
     overflow: visible !important;
   }
-  .product-thumb {
+  .product-card-skeleton {
+  pointer-events: none;
+}
+.skeleton-shimmer {
+  background: linear-gradient(110deg, #eef2f6 20%, #dbe3ed 45%, #eef2f6 70%) !important;
+  background-size: 200% 100% !important;
+  animation: fdlShimmer 1.25s infinite linear;
+}
+.skeleton-line {
+  border-radius: 6px;
+}
+
+.product-thumb {
     aspect-ratio: 1 / 1 !important;
     border-radius: 10px !important;
     border: 1px solid #f1f5f9 !important;
@@ -4421,9 +4469,12 @@ body.checkout-page-open {
     color: #64748b !important;
   }
   .product-social-proof .download-count {
-    display: inline !important;
-    font-size: 0.66rem !important;
-    color: #94a3b8 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 3px !important;
+    line-height: 1.2 !important;
+    font-size: 0.68rem !important;
+    color: #64748b !important;
   }
   .btn-card-add-cart,
   .btn-card-cart-pill {
@@ -7092,6 +7143,10 @@ body:not(.is-admin) #userProfile {
   line-height: 1 !important;
 }
 .product-social-proof .download-count {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  line-height: 1.2 !important;
   color: #475569 !important;
   font-weight: 500 !important;
 }
@@ -7500,7 +7555,19 @@ body,
     padding: 0 !important;
   }
 
-  #catalog .product-thumb {
+  #catalog .product-card-skeleton {
+  pointer-events: none;
+}
+.skeleton-shimmer {
+  background: linear-gradient(110deg, #eef2f6 20%, #dbe3ed 45%, #eef2f6 70%) !important;
+  background-size: 200% 100% !important;
+  animation: fdlShimmer 1.25s infinite linear;
+}
+.skeleton-line {
+  border-radius: 6px;
+}
+
+.product-thumb {
     border-radius: 12px !important;
     border: 1px solid #f1f5f9 !important;
     overflow: hidden !important;
@@ -7603,6 +7670,18 @@ body,
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+.product-card-skeleton {
+  pointer-events: none;
+}
+.skeleton-shimmer {
+  background: linear-gradient(110deg, #eef2f6 20%, #dbe3ed 45%, #eef2f6 70%) !important;
+  background-size: 200% 100% !important;
+  animation: fdlShimmer 1.25s infinite linear;
+}
+.skeleton-line {
+  border-radius: 6px;
+}
+
 .product-thumb {
   background: #f1f5f9;
 }
@@ -8224,6 +8303,56 @@ body,
   }
 }
 
+/* Flash Sale Animated Diagonal Stripes & Opening Sweep */
+.detail-flash-sale-bar {
+  position: relative !important;
+  overflow: hidden !important;
+}
+.detail-flash-sale-bar > * {
+  position: relative;
+  z-index: 2;
+}
+@keyframes fdlFlashStripesMove {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-46.34px, 0, 0); }
+}
+@keyframes fdlFlashSweepOnce {
+  0% { transform: translate3d(-120%, 0, 0) skewX(-20deg); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translate3d(220%, 0, 0) skewX(-20deg); opacity: 0; }
+}
+.detail-flash-sale-bar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(100% + 96px);
+  background: repeating-linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0.08) 0px,
+    rgba(255, 255, 255, 0.08) 18px,
+    transparent 18px,
+    transparent 42px
+  );
+  animation: fdlFlashStripesMove 2.2s linear infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+.detail-flash-sale-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.28) 50%, transparent 100%);
+  animation: fdlFlashSweepOnce 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.15s 1 both;
+  pointer-events: none;
+  z-index: 1;
+}
+
 /* ==========================================================================
    MOBILE FULL-BLEED SCROLLBAR HIDE & COMPACT GREEN-BORDERED PROMO CARD
    ========================================================================== */
@@ -8478,4 +8607,23 @@ body,
   #catalog.catalog-section-wrap {
     padding-top: 6px !important;
   }
+}
+
+/* Solution 1: Anchor price tightly under product heading, keep rating footer aligned at bottom */
+#catalog .product-info {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+}
+#catalog .product-info .product-card-price-row,
+#catalog .product-info .product-price-row,
+#catalog .product-info .product-title,
+#catalog .product-info h3 {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+#catalog .product-info .product-card-footer {
+  margin-top: auto !important;
+  padding-top: 2px !important;
 }
