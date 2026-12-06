@@ -2469,8 +2469,54 @@ function escapeHtml(value) {
     var isHot = Number(product.price || 0) >= 80000;
     var inlineTag = product.tag || (isCombo ? "Combo" : (isHot ? "Bán chạy" : ""));
     if (!inlineTag) return '';
-    var inlineTagClass = isCombo ? " is-combo" : (inlineTag === "Bán chạy" ? " is-bestseller" : "");
+    var tagUpper = String(inlineTag).toUpperCase();
+    var isBestSeller = tagUpper === "BÁN CHẠY" || tagUpper === "BEST SELLER" || tagUpper === "HOT";
+    var inlineTagClass = isBestSeller ? " is-bestseller" : (isCombo ? " is-combo" : "");
     return '<span class="product-badge-inline' + inlineTagClass + '">' + escapeHtml(inlineTag) + '</span> ';
+  }
+
+  function buildStorefrontProductCardHtml(product) {
+    var isCombo = product.categoryId === "combo" || product.type === "combo";
+    var originalPrice = getEffectiveProductOriginalPrice(product);
+    var hasDiscount = originalPrice && originalPrice > product.price;
+    var discountPercent = hasDiscount ? Math.round((1 - product.price / originalPrice) * 100) : 0;
+    var childSavings = isCombo ? getComboChildSavings(product) : 0;
+    var childSavingsShort = childSavings >= 1000 && childSavings % 1000 === 0
+      ? (childSavings / 1000) + 'k'
+      : formatCurrencyHtml(childSavings);
+    var comboSavingsHtml = childSavings > 0
+      ? '<div class="product-combo-saving-hint">Tiết kiệm thêm ' + childSavingsShort + '</div>'
+      : '';
+
+    var ratingInfo = getProductRatingDisplay(product);
+    var flameSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="#dc2626" style="flex-shrink:0;transform:translateY(-0.5px);" aria-hidden="true"><path d="M12 2c.5 3.2-1.5 5.2-3 7 1.2-.2 2.2.4 2.7 1.3.4-.9 1.3-1.8 2.3-2.3-.3 1.7.6 3.2 1.8 4.4 1.1 1.1 1.7 2.5 1.7 4.1 0 3.1-2.5 5.5-5.5 5.5S6.5 19.6 6.5 16.5c0-2.6 1.5-4.7 3.2-6.8C11.1 8 12.2 5.4 12 2z"/></svg>';
+    var socialProofHtml = '<div class="product-social-proof">' +
+      '<span class="star-rating">' + renderStarRatingSvg(ratingInfo.score, 11) + '<span>' + ratingInfo.score + '</span></span>' +
+      '<span class="rating-sep" aria-hidden="true">|</span>' +
+      '<span class="download-count" style="display:inline-flex;align-items:center;gap:3px;">' + flameSvg + '<span>Đã bán online ' + ratingInfo.sales + '</span></span>' +
+    '</div>';
+
+    var inlineTagHtml = buildInlineProductBadgeHtml(product);
+
+    return (
+      '<div class="product-card" data-detail-id="' + escapeHtml(product.id) + '">' +
+        renderProductThumb(product) +
+        '<div class="product-info">' +
+          '<div class="product-main">' +
+            '<div class="product-name">' + inlineTagHtml + escapeHtml(product.name) + '</div>' +
+          '</div>' +
+          '<div class="product-price-row">' +
+            '<span class="product-current-val">' + formatCurrencyHtml(product.price) + '</span>' +
+            (hasDiscount ? '<span class="product-original-val">' + formatCurrencyHtml(originalPrice) + '</span>' : '') +
+            (hasDiscount && discountPercent > 0 ? '<span class="product-discount-pill">-' + discountPercent + '%</span>' : '') +
+          '</div>' +
+          comboSavingsHtml +
+          '<div class="product-card-footer">' +
+            socialProofHtml +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
   }
 
   function renderProducts() {
@@ -2526,47 +2572,7 @@ function escapeHtml(value) {
 
     productGrid.innerHTML = items
       .map(function (product) {
-        var isCombo = product.categoryId === "combo" || product.type === "combo";
-        var originalPrice = getEffectiveProductOriginalPrice(product);
-        var hasDiscount = originalPrice && originalPrice > product.price;
-        var discountPercent = hasDiscount ? Math.round((1 - product.price / originalPrice) * 100) : 0;
-        var childSavings = isCombo ? getComboChildSavings(product) : 0;
-        var childSavingsShort = childSavings >= 1000 && childSavings % 1000 === 0
-          ? (childSavings / 1000) + 'k'
-          : formatCurrencyHtml(childSavings);
-        var comboSavingsHtml = childSavings > 0
-          ? '<div class="product-combo-saving-hint">Tiết kiệm thêm ' + childSavingsShort + '</div>'
-          : '';
-        
-        var ratingInfo = getProductRatingDisplay(product);
-        var flameSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="#dc2626" style="flex-shrink:0;transform:translateY(-0.5px);" aria-hidden="true"><path d="M12 2c.5 3.2-1.5 5.2-3 7 1.2-.2 2.2.4 2.7 1.3.4-.9 1.3-1.8 2.3-2.3-.3 1.7.6 3.2 1.8 4.4 1.1 1.1 1.7 2.5 1.7 4.1 0 3.1-2.5 5.5-5.5 5.5S6.5 19.6 6.5 16.5c0-2.6 1.5-4.7 3.2-6.8C11.1 8 12.2 5.4 12 2z"/></svg>';
-        var socialProofHtml = '<div class="product-social-proof">' +
-          '<span class="star-rating">' + renderStarRatingSvg(ratingInfo.score, 11) + '<span>' + ratingInfo.score + '</span></span>' +
-          '<span class="rating-sep" aria-hidden="true">|</span>' +
-          '<span class="download-count" style="display:inline-flex;align-items:center;gap:3px;">' + flameSvg + '<span>Đã bán online ' + ratingInfo.sales + '</span></span>' +
-        '</div>';
-        
-        var inlineTagHtml = buildInlineProductBadgeHtml(product);
-
-        return (
-          '<div class="product-card" data-detail-id="' + escapeHtml(product.id) + '">' +
-            renderProductThumb(product) +
-            '<div class="product-info">' +
-              '<div class="product-main">' +
-                '<div class="product-name">' + inlineTagHtml + escapeHtml(product.name) + '</div>' +
-              '</div>' +
-              '<div class="product-price-row">' +
-                '<span class="product-current-val">' + formatCurrencyHtml(product.price) + '</span>' +
-                (hasDiscount ? '<span class="product-original-val">' + formatCurrencyHtml(originalPrice) + '</span>' : '') +
-                (hasDiscount && discountPercent > 0 ? '<span class="product-discount-pill">-' + discountPercent + '%</span>' : '') +
-              '</div>' +
-              comboSavingsHtml +
-              '<div class="product-card-footer">' +
-                socialProofHtml +
-              '</div>' +
-            '</div>' +
-          '</div>'
-        );
+        return buildStorefrontProductCardHtml(product);
       })
       .join("");
 
@@ -2916,16 +2922,22 @@ function escapeHtml(value) {
           );
         }
 
-        // SẢN PHẨM ĐƠN LẺ BÌNH THƯỜNG
+        // SẢN PHẨM ĐƠN LẺ BÌNH THƯỜNG: Đồng bộ bố cục 2 hàng (Tên + × ở trên, Giá + x1 ở dưới giống Combo)
         return (
-          '<div class="checkout-product-row">' +
-            '<div class="checkout-product-avatar"' + (productImage ? ' style="background-image:url(&quot;' + escapeHtml(productImage) + '&quot;)"' : '') + '></div>' +
-            '<div class="checkout-product-copy">' +
-              '<div class="checkout-product-heading-1">' + escapeHtml(p.name) + '</div>' +
-            '</div>' +
-            '<div class="checkout-product-action-col" style="display: flex; align-items: center; justify-content: flex-end; gap: 10px;">' +
-              priceBlockHtml +
+          '<div class="checkout-product-row checkout-product-row-stacked">' +
+            '<div class="checkout-product-top-row">' +
+              '<div class="checkout-product-avatar"' + (productImage ? ' style="background-image:url(&quot;' + escapeHtml(productImage) + '&quot;)"' : '') + '></div>' +
+              '<div class="checkout-product-copy">' +
+                '<div class="checkout-product-heading-1">' + escapeHtml(p.name) + '</div>' +
+              '</div>' +
               removeBtnHtml +
+            '</div>' +
+            '<div class="checkout-combo-footer-row">' +
+              '<div class="checkout-combo-footer-prices">' +
+                '<span class="checkout-combo-price-now font-mono">' + formatCurrency(item.total) + '</span>' +
+                (origPrice && origPrice > p.price ? '<span class="checkout-combo-price-orig font-mono">' + formatCurrency(origPrice * item.quantity) + '</span>' : '') +
+              '</div>' +
+              '<span class="checkout-combo-footer-qty">x' + (item.quantity || 1) + '</span>' +
             '</div>' +
           '</div>'
         );
@@ -3633,18 +3645,18 @@ function escapeHtml(value) {
         '</div>' +
 
         '<div class="detail-conversion-card" id="detailConversionCard">' +
-          '<div class="detail-flash-sale-bar" style="background:repeating-linear-gradient(115deg,rgba(255,255,255,0.05) 0px,rgba(255,255,255,0.05) 18px,transparent 18px,transparent 42px),linear-gradient(135deg,#059669 0%,#047857 100%);padding:9px 14px;color:#ffffff;display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
+          '<div class="detail-flash-sale-bar" style="background:repeating-linear-gradient(115deg,rgba(255,255,255,0.08) 0px,rgba(255,255,255,0.08) 18px,transparent 18px,transparent 42px),linear-gradient(135deg,#f97316 0%,#ea580c 100%);padding:9px 14px;color:#ffffff;display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
             '<div style="min-width:0;">' +
               '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">' +
-                (discountPercent > 0 ? '<span style="background:#ffffff;color:#059669;font-weight:800;font-size:0.74rem;padding:2px 6px;border-radius:5px;line-height:1.2;">-' + discountPercent + '%</span>' : '') +
+                (discountPercent > 0 ? '<span style="background:#ffffff;color:#ea580c;font-weight:800;font-size:0.74rem;padding:2px 6px;border-radius:5px;line-height:1.2;">-' + discountPercent + '%</span>' : '') +
                 '<span style="font-size:1.55rem;font-weight:800;color:#ffffff;line-height:1.05;letter-spacing:-0.01em;">' + priceFormatted + '</span>' +
-                (hasDiscount ? '<span style="font-size:0.78rem;color:rgba(255,255,255,0.75);text-decoration:line-through;">' + formatCurrency(product.originalPrice) + '</span>' : '') +
+                (hasDiscount ? '<span style="font-size:0.78rem;color:rgba(255,255,255,0.82);text-decoration:line-through;">' + formatCurrency(product.originalPrice) + '</span>' : '') +
               '</div>' +
-              (isCombo && childSavings > 0 ? '<div style="font-size:0.68rem;color:#d1fae5;margin-top:3px;">Tiết kiệm thêm <strong>' + ((childSavings >= 1000 && childSavings % 1000 === 0) ? (Math.round(childSavings / 1000) + 'k') : formatCurrency(childSavings)) + '</strong> so với mua file lẻ</div>' : '') +
+              (isCombo && childSavings > 0 ? '<div style="font-size:0.68rem;color:#ffedd5;margin-top:3px;">Tiết kiệm thêm <strong>' + ((childSavings >= 1000 && childSavings % 1000 === 0) ? (Math.round(childSavings / 1000) + 'k') : formatCurrency(childSavings)) + '</strong> so với mua file lẻ</div>' : '') +
             '</div>' +
             '<div style="text-align:right;flex-shrink:0;">' +
               '<div style="font-size:0.88rem;font-weight:700;color:#ffffff;display:inline-flex;align-items:center;gap:4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg><span>Flash Sale</span></div>' +
-              '<div style="font-size:0.84rem;font-weight:600;color:rgba(255,255,255,0.95);font-variant-numeric:tabular-nums;margin-top:3px;">Kết thúc sau <b id="detailFlashSaleTimer" style="font-family:var(--font-mono,monospace);font-weight:700;">00:00:00</b></div>' +
+              '<div style="font-size:0.84rem;font-weight:600;color:rgba(255,255,255,0.95);font-variant-numeric:tabular-nums;margin-top:3px;">Kết thúc sau <b id="detailFlashSaleTimer" style="font-family:var(--font-mono,monospace);font-weight:700;color:#ffffff;">00:00:00</b></div>' +
             '</div>' +
           '</div>' +
           detailPromoHtml +
@@ -3739,35 +3751,7 @@ function escapeHtml(value) {
           '<h3 class="detail-related-title">Các file template liên quan khác</h3>' +
           '<div class="detail-related-grid">' +
             relatedItems.map(function(item) {
-              var itemImg = item.thumbnailUrl || item.previewImageUrl || '';
-              var itemRating = getProductRatingDisplay(item);
-              return (
-                '<div class="product-card" data-detail-id="' + escapeHtml(item.id) + '">' +
-                  '<div class="product-thumb' + (itemImg ? '' : ' is-placeholder') + '" style="aspect-ratio:1/1; border-radius:12px; border:1px solid #e2e8f0; position:relative;">' +
-                    buildProductThumbImgHtml(itemImg, item.previewImageUrl || item.thumbnailUrl, item.name) +
-                    '<span class="product-type-badge">' + (item.type === 'google_sheets' ? 'Sheets' : 'Web App') + '</span>' +
-                  '</div>' +
-                  '<div class="product-info" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">' +
-                    '<h4 class="product-name" style="font-size:0.95rem; font-weight:600; color:#0f172a; margin:0; line-height:1.3; min-height:2.6em; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">' + escapeHtml(item.name) + '</h4>' +
-                    '<div style="display:flex; align-items:baseline; gap:8px;">' +
-                      '<span style="font-size:1.05rem; font-weight:700; color:#059669; font-family:var(--font-mono);">' + formatCurrency(item.price) + '</span>' +
-                      (getEffectiveProductOriginalPrice(item) > item.price ? '<span style="font-size:0.8rem; color:#94a3b8; text-decoration:line-through;">' + formatCurrency(getEffectiveProductOriginalPrice(item)) + '</span>' : '') +
-                    '</div>' +
-                    '<div class="product-card-footer">' +
-                      '<div style="display:inline-flex; align-items:center; gap:4px; font-size:0.8rem;">' +
-                        '<span style="color:#d97706; font-weight:700;">⭐ ' + itemRating.score + '</span>' +
-                        '<span style="color:#64748b; font-weight:500;">(' + itemRating.sales + ')</span>' +
-                      '</div>' +
-                      '<button class="btn-card-add-cart" type="button" data-cart-id="' + escapeHtml(item.id) + '" title="Thêm vào giỏ hàng" aria-label="Thêm vào giỏ">' +
-                        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
-                          '<circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>' +
-                        '</svg>' +
-                        '<span>Thêm giỏ</span>' +
-                      '</button>' +
-                    '</div>' +
-                  '</div>' +
-                '</div>'
-              );
+              return buildStorefrontProductCardHtml(item);
             }).join('') +
           '</div>' +
         '</div>';

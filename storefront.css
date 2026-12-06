@@ -440,28 +440,30 @@ body.cart-drawer-open .page-layout {
 .product-badge-inline {
   display: inline-block;
   vertical-align: middle;
-  background: #fef2f2 !important;
-  color: #dc2626 !important;
+  background: #dc2626 !important;
+  color: #ffffff !important;
   border: none !important;
-  font-size: 0.65rem;
-  font-weight: 700;
-  padding: 2px 6px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 0.68rem !important;
+  font-weight: 700 !important;
+  padding: 2px 7px !important;
   border-radius: 4px;
-  margin-right: 4px;
-  line-height: 1.2;
+  margin-right: 5px;
+  line-height: 1.3;
   text-transform: uppercase;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em !important;
+  -webkit-font-smoothing: antialiased;
 }
 
 .product-badge-inline.is-combo {
-  background: #fef2f2 !important;
-  color: #dc2626 !important;
+  background: #dc2626 !important;
+  color: #ffffff !important;
   border: none !important;
 }
 
 .product-badge-inline.is-bestseller {
-  background: #fef2f2 !important;
-  color: #dc2626 !important;
+  background: #dc2626 !important;
+  color: #ffffff !important;
   border: none !important;
 }
 
@@ -488,14 +490,14 @@ body.cart-drawer-open .page-layout {
 }
 
 .product-discount-pill {
-  font-size: 0.7rem;
+  font-size: 0.78rem !important;
   font-weight: 700;
-  color: #dc2626 !important;
-  background: transparent !important;
+  color: #047857 !important;
+  background: #ecfdf5 !important;
   border: none !important;
-  padding: 0 !important;
-  border-radius: 0;
-  line-height: 1.1;
+  padding: 3px 7px !important;
+  border-radius: 5px !important;
+  line-height: 1.15;
 }
 
 .product-digital-perks {
@@ -4383,13 +4385,13 @@ body.checkout-page-open {
     flex-shrink: 0 !important;
     margin-left: auto !important;
     white-space: nowrap !important;
-    font-size: 0.68rem !important;
+    font-size: 0.75rem !important;
     font-weight: 700 !important;
-    color: #dc2626 !important;
-    background: transparent !important;
+    color: #047857 !important;
+    background: #ecfdf5 !important;
     border: none !important;
-    padding: 0 !important;
-    border-radius: 0 !important;
+    padding: 2px 6px !important;
+    border-radius: 4px !important;
     line-height: 1.15 !important;
   }
   .product-thumb-discount-tag {
@@ -6946,14 +6948,14 @@ body:not(.is-admin) #userProfile {
 
 /* Combo Savings Hint & Badges */
 .product-combo-saving-hint {
-  font-size: 0.68rem;
+  font-size: 0.64rem !important;
   color: #059669;
-  background: transparent;
-  border: 1px solid #10b981;
-  border-radius: 4px;
-  padding: 2px 6px;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0;
+  padding: 0 !important;
   font-weight: 600;
-  margin-top: 3px;
+  margin-top: -2px !important;
   line-height: 1.25;
   display: inline-block;
   width: fit-content;
@@ -7671,16 +7673,20 @@ body,
   position: relative;
   top: -1.5px;
   margin-right: 6px;
-  padding: 2px 7px !important;
+  padding: 3px 8px !important;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
   font-size: 0.72rem !important;
-  background: #fef2f2 !important;
-  color: #dc2626 !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  background: #dc2626 !important;
+  color: #ffffff !important;
   border: none !important;
-  border-radius: 5px !important;
+  border-radius: 4px !important;
+  -webkit-font-smoothing: antialiased;
 }
 .detail-product-title .product-badge-inline.is-bestseller {
-  background: #fef2f2 !important;
-  color: #dc2626 !important;
+  background: #dc2626 !important;
+  color: #ffffff !important;
 }
 
 .detail-h1-title { letter-spacing: -0.01em !important; line-height: 1.32 !important; font-weight: 700 !important; margin-bottom: 4px !important; }
@@ -8348,10 +8354,111 @@ body,
   box-sizing: border-box !important;
 }
 
-/* Hide redundant floating pill cart bar on homepage (cart is already in sticky header) */
+/* Redesigned Minimalist Fintech Floating/Docked Cart Bar on Homepage */
 #floatingCartBar,
 .floating-cart-bar {
-  display: none !important;
+  display: flex !important;
+  position: fixed !important;
+  right: 24px !important;
+  bottom: 20px !important;
+  left: auto !important;
+  width: auto !important;
+  min-width: 310px !important;
+  max-width: 390px !important;
+  transform: translateY(140%) !important;
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.10) !important;
+  padding: 10px 12px 10px 14px !important;
+  gap: 14px !important;
+  z-index: 9998 !important;
+}
+#floatingCartBar.is-visible,
+.floating-cart-bar.is-visible {
+  transform: translateY(0) !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+#floatingCartBar.is-pulsing,
+.floating-cart-bar.is-pulsing {
+  animation: none !important;
+}
+#floatingCartBar .floating-cart-bar-icon {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 8px !important;
+  background: #f1f5f9 !important;
+  color: #059669 !important;
+}
+#floatingCartBar .floating-cart-bar-main {
+  font-size: 0.9rem !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+}
+#floatingCartBar .floating-cart-bar-sub {
+  font-size: 0.72rem !important;
+  color: #059669 !important;
+}
+#floatingCartBar .floating-cart-bar-cta {
+  height: 38px !important;
+  padding: 0 14px !important;
+  border-radius: 8px !important;
+  background: #059669 !important;
+  color: #ffffff !important;
+  font-size: 0.84rem !important;
+  font-weight: 600 !important;
+}
+@media (max-width: 768px) {
+  #floatingCartBar,
+  .floating-cart-bar {
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    border-radius: 0 !important;
+    border: none !important;
+    border-top: 1px solid #e2e8f0 !important;
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06) !important;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    transform: translateY(115%) !important;
+  }
+  #floatingCartBar.is-visible,
+  .floating-cart-bar.is-visible {
+    transform: translateY(0) !important;
+  }
+}
+
+/* Normal single product row in Step 1 Checkout: stacked 2-row layout matching Combo */
+.checkout-product-row.checkout-product-row-stacked {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 0 !important;
+  padding: 10px 0 12px !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+}
+.checkout-product-row.checkout-product-row-stacked:last-child {
+  border-bottom: none !important;
+}
+.checkout-product-top-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.checkout-product-top-row .checkout-product-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+.checkout-product-top-row .checkout-product-copy {
+  flex: 1;
+  min-width: 0;
 }
 
 /* Tighten spacing between sticky topbar and category filter bar */
