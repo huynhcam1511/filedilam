@@ -3633,11 +3633,11 @@ function escapeHtml(value) {
                 '<span style="font-size:1.55rem;font-weight:800;color:#ffffff;line-height:1.05;letter-spacing:-0.01em;">' + priceFormatted + '</span>' +
                 (hasDiscount ? '<span style="font-size:0.78rem;color:rgba(255,255,255,0.75);text-decoration:line-through;">' + formatCurrency(product.originalPrice) + '</span>' : '') +
               '</div>' +
-              (isCombo && comboSavingsPillHtml ? '<div style="font-size:0.72rem;color:#d1fae5;margin-top:3px;">' + comboSavingsPillHtml.replace(/<[^>]+>/g, '').replace(/so với mua lẻ.*/i, '').trim() + '</div>' : '') +
+              (isCombo && childSavings > 0 ? '<div style="font-size:0.76rem;color:#d1fae5;margin-top:3px;">Tiết kiệm thêm <strong>' + formatCurrency(childSavings) + '</strong> so với mua file lẻ</div>' : '') +
             '</div>' +
             '<div style="text-align:right;flex-shrink:0;">' +
-              '<div style="font-size:0.76rem;font-weight:700;color:#ffffff;display:inline-flex;align-items:center;gap:4px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg><span>Flash Sale</span></div>' +
-              '<div style="font-size:0.74rem;font-weight:500;color:rgba(255,255,255,0.92);font-family:monospace;margin-top:2px;">Kết thúc sau <b id="detailFlashSaleTimer">00:00:00</b></div>' +
+              '<div style="font-size:0.88rem;font-weight:700;color:#ffffff;display:inline-flex;align-items:center;gap:4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg><span>Flash Sale</span></div>' +
+              '<div style="font-size:0.84rem;font-weight:600;color:rgba(255,255,255,0.95);font-variant-numeric:tabular-nums;margin-top:3px;">Kết thúc sau <b id="detailFlashSaleTimer" style="font-family:var(--font-mono,monospace);font-weight:700;">00:00:00</b></div>' +
             '</div>' +
           '</div>' +
           detailPromoHtml +
@@ -4549,7 +4549,7 @@ function escapeHtml(value) {
     if (quickPhone) quickPhone.placeholder = "";
     if (quickEmailGroup) quickEmailGroup.style.display = "block";
     if (quickPassGroup) quickPassGroup.style.display = "none";
-    if (btnQuickSubmitText) btnQuickSubmitText.textContent = "Xác nhận thông tin & tạo đơn";
+    if (btnQuickSubmitText) btnQuickSubmitText.textContent = "Tiếp tục thanh toán";
   }
 
   function handleBackToInfo() {
@@ -4997,7 +4997,7 @@ function escapeHtml(value) {
     var submitSafetyTimer = setTimeout(function() {
       if (btnQuickSubmit && btnQuickSubmit.disabled) {
         btnQuickSubmit.disabled = false;
-        if (btnQuickSubmitText) btnQuickSubmitText.textContent = 'Xác nhận thông tin & tạo đơn';
+        if (btnQuickSubmitText) btnQuickSubmitText.textContent = 'Tiếp tục thanh toán';
       }
     }, 8000);
 
@@ -5023,7 +5023,7 @@ function escapeHtml(value) {
       });
       if (btnQuickSubmit) {
         btnQuickSubmit.disabled = false;
-        if (btnQuickSubmitText) btnQuickSubmitText.textContent = "Xác nhận thông tin & tạo đơn";
+        if (btnQuickSubmitText) btnQuickSubmitText.textContent = "Tiếp tục thanh toán";
       }
     }
 
@@ -5073,7 +5073,7 @@ function escapeHtml(value) {
             clearTimeout(submitSafetyTimer);
             if (btnQuickSubmit) {
               btnQuickSubmit.disabled = false;
-              if (btnQuickSubmitText) btnQuickSubmitText.textContent = "Xác nhận thông tin & tạo đơn";
+              if (btnQuickSubmitText) btnQuickSubmitText.textContent = "Tiếp tục thanh toán";
             }
           }
         }
@@ -5081,7 +5081,7 @@ function escapeHtml(value) {
         clearTimeout(submitSafetyTimer);
         if (btnQuickSubmit) {
           btnQuickSubmit.disabled = false;
-          if (btnQuickSubmitText) btnQuickSubmitText.textContent = "Xác nhận thông tin & tạo đơn";
+          if (btnQuickSubmitText) btnQuickSubmitText.textContent = "Tiếp tục thanh toán";
         }
       });
   }
@@ -5535,7 +5535,7 @@ function escapeHtml(value) {
       currentQrImageUrl = "";
       if (bankTransferNote) bankTransferNote.textContent = "Tạo sau khi đặt hàng";
       if (qrBox) {
-        qrBox.innerHTML = '<div class="empty-state" style="padding:40px 16px;"><div style="font-weight:600; font-size:0.95rem; color:#475569; margin-bottom:5px;">Mã thanh toán chưa được tạo</div><div style="font-size:0.8rem; color:#64748b;">Xác nhận thông tin để nhận mã đơn DH và mã QR.</div></div>';
+        qrBox.innerHTML = '<div class="empty-state" style="padding:40px 16px;"><div style="font-weight:600; font-size:0.95rem; color:#475569; margin-bottom:5px;">Mã thanh toán chưa được tạo</div><div style="font-size:0.8rem; color:#64748b;">Bấm Tiếp tục thanh toán để nhận mã đơn DH và mã QR.</div></div>';
       }
       var timerDisplay = document.getElementById("qrTimerDisplay");
       if (timerDisplay) timerDisplay.textContent = "--:--";
@@ -5596,7 +5596,7 @@ function escapeHtml(value) {
       });
     }
 
-    if (btnQuickSubmitText) btnQuickSubmitText.textContent = "Xác nhận thông tin & tạo đơn";
+    if (btnQuickSubmitText) btnQuickSubmitText.textContent = "Tiếp tục thanh toán";
     if (checkoutAuthStep) checkoutAuthStep.style.display = "grid";
     if (checkoutPaymentStep) checkoutPaymentStep.style.display = "none";
     if (checkoutModal) checkoutModal.scrollTop = 0;
@@ -7883,7 +7883,7 @@ function escapeHtml(value) {
       currentQrImageUrl = "";
       if (bankTransferNote) bankTransferNote.textContent = "Tạo sau khi đặt hàng";
       if (qrBox) {
-        qrBox.innerHTML = '<div class="empty-state" style="padding:40px 16px;"><div style="font-weight:600; font-size:0.95rem; color:#475569; margin-bottom:5px;">Mã thanh toán chưa được tạo</div><div style="font-size:0.8rem; color:#64748b;">' + (message || "Đơn hàng đã thay đổi. Vui lòng bấm Xác nhận thông tin để tạo lại mã QR mới.") + '</div></div>';
+        qrBox.innerHTML = '<div class="empty-state" style="padding:40px 16px;"><div style="font-weight:600; font-size:0.95rem; color:#475569; margin-bottom:5px;">Mã thanh toán chưa được tạo</div><div style="font-size:0.8rem; color:#64748b;">' + (message || "Đơn hàng đã thay đổi. Vui lòng bấm Tiếp tục thanh toán để tạo lại mã QR mới.") + '</div></div>';
       }
       var timerDisplay = document.getElementById("qrTimerDisplay");
       if (timerDisplay) timerDisplay.textContent = "--:--";
@@ -8126,7 +8126,7 @@ function escapeHtml(value) {
       state.discountAmount = evaluateCoupon(coupon, getCartSubtotal()).amount;
 
       // Hủy mã QR cũ ngay lập tức nếu khách đã tạo đơn trước đó
-      invalidateActiveOrderOnCartOrCouponChange("Đã áp dụng mã giảm giá mới! Vui lòng bấm Xác nhận thông tin để tạo lại mã QR.");
+      invalidateActiveOrderOnCartOrCouponChange("Đã áp dụng mã giảm giá mới! Vui lòng bấm Tiếp tục thanh toán để tạo lại mã QR.");
 
       if (replacedCode && replacedCode !== rawCode && !options.silentSwitch) {
         showCouponMessage("Đã đổi từ " + replacedCode + " sang " + rawCode + " (mỗi đơn chỉ áp dụng tối đa 1 mã).", false);
