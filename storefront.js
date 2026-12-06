@@ -3342,43 +3342,82 @@ function escapeHtml(value) {
       ? '<div class="detail-combo-savings-pill"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Tiết kiệm thêm <strong>' + formatCurrency(childSavings) + '</strong> so với mua lẻ từng file</span></div>'
       : '';
 
-    // Tìm ưu đãi / mã giảm giá khả dụng realtime theo giá sản phẩm & tổng giỏ hàng hiện tại
+    // Tìm ưu đãi / mã giảm giá khả dụng realtime theo sản phẩm đang xem & giỏ hàng hiện tại
     var buildDetailPromoHtml = function() {
       var html = '';
       try {
         var prodPrice = Number(product.price || 0);
         var cartSubtotal = typeof getCartTotal === "function" ? Number(getCartTotal() || 0) : 0;
         var effectiveBase = Math.max(prodPrice, cartSubtotal);
+        var nowYMD = typeof getLocalDateKey === "function" ? getLocalDateKey() : "";
         var urlAutoCode = typeof getActiveUrlAutoCoupon === "function" ? getActiveUrlAutoCoupon() : "";
         var matchedPromo = null;
         var matchedPromoSave = 0;
 
-        if (urlAutoCode && typeof findCachedCouponByCode === "function" && typeof evaluateCoupon === "function") {
+        var evalSingleProductCoupon = function(c) {
+          if (!c || c.is_active === false || c.is_public === false || c.is_private === true) return 0;
+          var code = String(c.code || c.id || "").toUpperCase();
+          if (code === "TRIAN20" || code === "TRIAN" || code === "GIUCHANG10" || code === "GIUCHAN" || c.type === "returning") return 0;
+          if (nowYMD && c.start_date && nowYMD < c.start_date) return 0;
+          if (nowYMD && c.end_date && nowYMD > c.end_date) return 0;
+          var scope = c.scope || "all";
+          if (scope === "combo" && !isCombo) return 0;
+          if (scope !== "combo" && isCombo) return 0;
+          if (scope.indexOf("category:") === 0 && scope !== ("category:" + product.categoryId)) return 0;
+          if (scope.indexOf("product:") === 0 && scope !== ("product:" + product.id)) return 0;
+          if (Number(c.min_items || 0) > 1 && (!state.cart || state.cart.length < Number(c.min_items || 0))) return 0;
+          if (effectiveBase < Number(c.min_order || 0)) return 0;
+          var val = Number(c.value || 0);
+          if (c.type === "fixed") return val;
+          if (c.type === "percent") return Math.round(effectiveBase * val / 100);
+          return 0;
+        };
+
+        if (urlAutoCode && typeof findCachedCouponByCode === "function") {
           var urlCouponObj = findCachedCouponByCode(urlAutoCode);
           if (urlCouponObj) {
-            var urlEvalRes = evaluateCoupon(urlCouponObj, effectiveBase);
-            if (!urlEvalRes.error && Number(urlEvalRes.amount || 0) > 0) {
+            var urlSave = (state.cart && state.cart.length > 0 && typeof evaluateCoupon === "function")
+              ? Number((evaluateCoupon(urlCouponObj, effectiveBase) || {}).amount || 0)
+              : evalSingleProductCoupon(urlCouponObj);
+            if (urlSave <= 0) urlSave = evalSingleProductCoupon(urlCouponObj);
+            if (urlSave > 0) {
               matchedPromo = urlCouponObj;
-              matchedPromoSave = Number(urlEvalRes.amount || 0);
+              matchedPromoSave = urlSave;
             }
           }
         }
 
-        if (!matchedPromo && typeof findBestEligibleCoupon === "function" && typeof evaluateCoupon === "function") {
-          var promoCandidates = (typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons) && cachedActiveCoupons.length)
-            ? cachedActiveCoupons
-            : [];
-          var bestPublic = findBestEligibleCoupon(promoCandidates, effectiveBase);
-          if (bestPublic) {
-            matchedPromo = bestPublic;
-            matchedPromoSave = Number(evaluateCoupon(bestPublic, effectiveBase).amount || 0);
+        var promoCandidates = (typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons) && cachedActiveCoupons.length)
+          ? cachedActiveCoupons
+          : [];
+
+        if (!matchedPromo && state.cart && state.cart.length > 0 && typeof findBestEligibleCoupon === "function" && typeof evaluateCoupon === "function") {
+          var bestCartCoupon = findBestEligibleCoupon(promoCandidates, effectiveBase);
+          if (bestCartCoupon) {
+            matchedPromo = bestCartCoupon;
+            matchedPromoSave = Number(evaluateCoupon(bestCartCoupon, effectiveBase).amount || 0);
           }
         }
 
+        if (!matchedPromo && promoCandidates.length) {
+          var bestSingleAmt = 0;
+          promoCandidates.forEach(function(c) {
+            var amt = evalSingleProductCoupon(c);
+            if (amt > bestSingleAmt) {
+              bestSingleAmt = amt;
+              matchedPromo = c;
+              matchedPromoSave = amt;
+            }
+          });
+        }
+
         var nextTierCoupon = null;
-        if (typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons) && cachedActiveCoupons.length) {
-          var higherList = cachedActiveCoupons.filter(function(c) {
-            return c && c.is_active !== false && c.is_public !== false && c.is_private !== true && Number(c.min_order || 0) > effectiveBase;
+        if (!matchedPromo && promoCandidates.length) {
+          var higherList = promoCandidates.filter(function(c) {
+            if (!c || c.is_active === false || c.is_public === false || c.is_private === true) return false;
+            var code = String(c.code || c.id || "").toUpperCase();
+            if (code === "TRIAN20" || code === "TRIAN" || code === "GIUCHANG10" || code === "GIUCHAN" || c.type === "returning") return false;
+            return Number(c.min_order || 0) > effectiveBase;
           }).sort(function(a, b) {
             return Number(a.min_order || 0) - Number(b.min_order || 0);
           });
@@ -3391,20 +3430,9 @@ function escapeHtml(value) {
           var isAlreadyApplied = Array.isArray(state.appliedCoupons) && state.appliedCoupons.some(function(c) {
             return String(c.code || c.id || '').toUpperCase() === promoCodeRaw;
           });
-          var nextTierHintHtml = '';
-          if (nextTierCoupon) {
-            var needExtra = Math.max(0, Number(nextTierCoupon.min_order || 0) - effectiveBase);
-            var nextCode = escapeHtml(String(nextTierCoupon.code || nextTierCoupon.id || '').toUpperCase());
-            if (needExtra > 0) {
-              nextTierHintHtml =
-                '<div class="detail-coupon-next-tier" style="padding:6px 12px;border-top:1px dashed #cbd5e1;background:#ffffff;font-size:0.71rem;color:#64748b;line-height:1.35;">' +
-                  'Thêm <strong style="color:#0f172a;">' + formatCurrency(needExtra) + '</strong> nữa vào giỏ để mở khóa mã <strong style="color:#059669;">' + nextCode + '</strong>' +
-                '</div>';
-            }
-          }
           html +=
-            '<div class="detail-coupon-card" style="border:1px dashed #94a3b8;border-radius:12px;background:#f8fafc;overflow:hidden;">' +
-              '<div class="detail-promo-inline" style="background:transparent;border:none;border-radius:0;padding:10px 12px;justify-content:space-between;gap:8px;">' +
+            '<div class="detail-coupon-card">' +
+              '<div class="detail-promo-inline" style="justify-content:space-between;gap:8px;">' +
                 '<span style="display:inline-flex;align-items:center;gap:6px;min-width:0;">' +
                   '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>' +
                   '<span>Mã <strong>' + promoCodeText + '</strong> giảm thêm <strong>' + formatCurrency(matchedPromoSave) + '</strong></span>' +
@@ -3413,12 +3441,11 @@ function escapeHtml(value) {
                   (isAlreadyApplied ? 'Đã lưu mã' : 'Lưu &amp; Áp mã') +
                 '</button>' +
               '</div>' +
-              nextTierHintHtml +
             '</div>';
         } else if (nextTierCoupon) {
           var upCodeRaw = String(nextTierCoupon.code || nextTierCoupon.id || '').toUpperCase();
           var upCode = escapeHtml(upCodeRaw);
-          var needMore = Math.max(0, Number(nextTierCoupon.min_order || 0) - effectiveBase);
+          var minOrderVal = Number(nextTierCoupon.min_order || 0);
           var upVal = Number(nextTierCoupon.value || 0);
           var upBenefit = upVal > 0
             ? (nextTierCoupon.type === 'percent' ? ('Giảm ' + upVal + '%') : ('Giảm ' + formatCurrency(upVal)))
@@ -3427,7 +3454,7 @@ function escapeHtml(value) {
             '<div class="detail-promo-inline detail-promo-hint" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
               '<span style="display:inline-flex;align-items:center;gap:6px;min-width:0;">' +
                 '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>' +
-                '<span>Thêm <strong>' + formatCurrency(needMore) + '</strong> để dùng <strong>' + upCode + '</strong></span>' +
+                '<span>Mã <strong>' + upCode + '</strong> (đơn từ ' + formatCurrency(minOrderVal) + ')</span>' +
               '</span>' +
               (upBenefit ? '<span style="color:#059669;font-weight:700;white-space:nowrap;flex-shrink:0;">' + upBenefit + '</span>' : '') +
             '</div>';
