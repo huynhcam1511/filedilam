@@ -7470,3 +7470,5 @@ body,
 /* Super-compact 1-line voucher pill in product detail */
 #detailPromoBox > div { padding: 6px 10px !important; border-radius: 8px !important; }
 #detailPromoBox [style*="border-top"] { display: none !important; }
+
+@media (max-width: 768px) { #detailModal [class*="gallery"], #detailModal [class*="media"], #detailModal #detailMainImg { padding: 0 !important; border-radius: 0 !important; } }
