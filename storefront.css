@@ -8347,3 +8347,9 @@ body,
   line-height: 1 !important;
   box-sizing: border-box !important;
 }
+
+/* Hide redundant floating pill cart bar on homepage (cart is already in sticky header) */
+#floatingCartBar,
+.floating-cart-bar {
+  display: none !important;
+}
