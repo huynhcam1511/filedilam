@@ -7518,3 +7518,43 @@ body,
 }
 
 @media (max-width: 768px) { #detailModal, #detailModal .modal-dialog, #detailModal .modal-content, #detailBody { padding-left: 0 !important; padding-right: 0 !important; } }
+
+/* Final Mobile Detail Polish: Transparent Drop-Shadow Icons, Transparent 1/N Counter, True 0px Full-Bleed */
+#detailMobileOverlayNav .detail-overlay-icon-btn {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.7)) !important;
+}
+#detailMobileOverlayNav.is-scrolled .detail-overlay-icon-btn {
+  color: #0f172a !important;
+  filter: none !important;
+}
+#detailGalleryCounter {
+  background: transparent !important;
+  padding: 2px 4px !important;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85) !important;
+}
+@media (max-width: 768px) {
+  #detailModal,
+  #detailModal .detail-fullpage-card,
+  #detailModal #detailBody,
+  #detailModal .detail-etsy-container,
+  #detailModal .detail-page-wrapper,
+  #detailModal .detail-hero-grid,
+  #detailModal .detail-col-media,
+  #detailModal .detail-col-info {
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  #detailModal .detail-col-info > *:not(#detailConversionCard),
+  #detailModal #detailConversionCard > *:not(.detail-flash-sale-bar) {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+}
