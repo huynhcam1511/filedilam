@@ -8649,3 +8649,19 @@ body,
     max-height: none !important;
   }
 }
+
+/* Sync Desktop Detail Topbar & Container Margin/Max-Width with Homepage (1340px) */
+@media (min-width: 769px) {
+  #detailModal .detail-nav-container,
+  #detailModal .detail-back-bar-container,
+  #detailModal .detail-fullpage-layout,
+  #detailModal .detail-related-section {
+    max-width: 1340px !important;
+    width: 100% !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+    box-sizing: border-box !important;
+  }
+}
