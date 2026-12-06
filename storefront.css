@@ -6731,7 +6731,6 @@ body:not(.is-admin) #userProfile {
   border-radius: 10px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-left: 3px solid #059669;
   padding: 12px 12px 10px;
 }
 
