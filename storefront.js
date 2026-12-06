@@ -3633,7 +3633,7 @@ function escapeHtml(value) {
                 '<span style="font-size:1.55rem;font-weight:800;color:#ffffff;line-height:1.05;letter-spacing:-0.01em;">' + priceFormatted + '</span>' +
                 (hasDiscount ? '<span style="font-size:0.78rem;color:rgba(255,255,255,0.75);text-decoration:line-through;">' + formatCurrency(product.originalPrice) + '</span>' : '') +
               '</div>' +
-              (isCombo && childSavings > 0 ? '<div style="font-size:0.76rem;color:#d1fae5;margin-top:3px;">Tiết kiệm thêm <strong>' + formatCurrency(childSavings) + '</strong> so với mua file lẻ</div>' : '') +
+              (isCombo && childSavings > 0 ? '<div style="font-size:0.74rem;color:#d1fae5;margin-top:3px;">Tiết kiệm <strong>' + formatCurrency(childSavings) + '</strong></div>' : '') +
             '</div>' +
             '<div style="text-align:right;flex-shrink:0;">' +
               '<div style="font-size:0.88rem;font-weight:700;color:#ffffff;display:inline-flex;align-items:center;gap:4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg><span>Flash Sale</span></div>' +
