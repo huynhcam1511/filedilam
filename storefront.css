@@ -8614,7 +8614,7 @@ body,
   display: flex !important;
   flex-direction: column !important;
   justify-content: flex-start !important;
-  gap: 6px !important;
+  gap: 3px !important;
 }
 #catalog .product-info .product-card-price-row,
 #catalog .product-info .product-price-row,
