@@ -8609,8 +8609,9 @@ body,
   }
 }
 
-/* Solution 1: Anchor price tightly under product heading, keep rating footer aligned at bottom */
-#catalog .product-info {
+/* Solution 1: Anchor price tightly under product heading, keep rating footer aligned at bottom (Homepage + Detail Related) */
+#catalog .product-info,
+#detailModal .product-info {
   display: flex !important;
   flex-direction: column !important;
   justify-content: flex-start !important;
@@ -8619,18 +8620,24 @@ body,
 #catalog .product-info .product-card-price-row,
 #catalog .product-info .product-price-row,
 #catalog .product-info .product-title,
-#catalog .product-info h3 {
+#catalog .product-info h3,
+#detailModal .product-info .product-card-price-row,
+#detailModal .product-info .product-price-row,
+#detailModal .product-info .product-title,
+#detailModal .product-info h3 {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
 }
-#catalog .product-info .product-combo-saving-hint {
+#catalog .product-info .product-combo-saving-hint,
+#detailModal .product-info .product-combo-saving-hint {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
   padding-top: 0 !important;
   padding-bottom: 0 !important;
   line-height: 1.2 !important;
 }
-#catalog .product-info .product-card-footer {
+#catalog .product-info .product-card-footer,
+#detailModal .product-info .product-card-footer {
   margin-top: auto !important;
   padding-top: 0 !important;
 }
