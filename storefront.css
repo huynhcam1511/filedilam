@@ -7558,3 +7558,5 @@ body,
     padding-right: 16px !important;
   }
 }
+
+.btn-detail-back-left { background: transparent !important; border: none !important; box-shadow: none !important; backdrop-filter: none !important; padding: 4px 0 !important; }
