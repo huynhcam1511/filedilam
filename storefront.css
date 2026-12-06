@@ -7481,3 +7481,5 @@ body,
 #openCartButton, #openCartNav, #openCartFromDetail { position: relative !important; width: 40px !important; height: 40px !important; min-width: 40px !important; padding: 0 !important; border-radius: 999px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
 #openCartButton > span:not(.cart-count):not(#cartCount), #openCartNav > span:not(.cart-count) { display: none !important; }
 #openCartButton #cartCount, #openCartNav .cart-count, #openCartFromDetail #cartCountDetail { position: absolute !important; top: -4px !important; right: -4px !important; min-width: 18px !important; height: 18px !important; border-radius: 999px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; font-size: 0.68rem !important; font-weight: 700 !important; background: #059669 !important; color: #ffffff !important; border: 2px solid #ffffff !important; }
+
+@media (min-width: 769px) { #closeDetailTopBtn { background: transparent !important; border: none !important; box-shadow: none !important; } }
