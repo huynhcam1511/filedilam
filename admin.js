@@ -3895,7 +3895,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const x1 = 148, x2 = 294, x3 = 448, x4 = 602, x5 = 756, x6 = 910;
       const yL1 = 24;
       const yL2 = Math.max(96, yL1 + hS3_1 + 28);
-      const yL3 = Math.max(176, yL2 + Math.max(hDet, hS3_2) + 28);
+      const yL3 = Math.max(176, yL2 + Math.max(hDetail, hS3_2) + 28);
       const yWeb = 58;
       const yDropDetail = Math.max(232, yL3 + hS3_3 + 26);
       const yDropWeb = 286;
