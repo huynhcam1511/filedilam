@@ -2904,6 +2904,9 @@ function escapeHtml(value) {
         }
         priceBlockHtml += '</div>';
 
+        var itemDiscountPct = (origPrice && origPrice > p.price) ? Math.round((1 - p.price / origPrice) * 100) : 0;
+        var discountTagHtml = itemDiscountPct > 0 ? '<span class="checkout-combo-promo-tag">-' + itemDiscountPct + '%</span>' : '';
+
         // NẾU LÀ SẢN PHẨM COMBO: Render theo cấu trúc khung nét đứt + thumbnail món con + hàng giá đáy
         if (isCombo) {
           var childrenHtml = '';
@@ -2928,7 +2931,7 @@ function escapeHtml(value) {
             '<div class="checkout-combo-footer-row">' +
               '<div class="checkout-combo-footer-prices">' +
                 (origPrice && origPrice > p.price ? '<span class="checkout-combo-price-orig font-mono">' + formatCurrency(origPrice * item.quantity) + '</span>' : '') +
-                '<span class="checkout-combo-promo-tag">Ưu đãi</span>' +
+                discountTagHtml +
               '</div>' +
               '<span class="checkout-combo-price-now font-mono">' + formatCurrency(item.total) + '</span>' +
             '</div>';
@@ -2963,6 +2966,7 @@ function escapeHtml(value) {
             '<div class="checkout-combo-footer-row">' +
               '<div class="checkout-combo-footer-prices">' +
                 (origPrice && origPrice > p.price ? '<span class="checkout-combo-price-orig font-mono">' + formatCurrency(origPrice * item.quantity) + '</span>' : '') +
+                discountTagHtml +
               '</div>' +
               '<span class="checkout-combo-price-now font-mono">' + formatCurrency(item.total) + '</span>' +
             '</div>' +
@@ -5380,7 +5384,8 @@ function escapeHtml(value) {
       discount_amount: state.discountAmount || 0,
       package_type: state.selectedPackage || "standard",
       package_name: state.selectedPackage === "coaching" ? (product.coachingTitle || "Bản Kèm 1-1 (1 buổi 1 tiếng)") : "Bản Tự Dùng",
-      flow_type: getUserFlow() || null
+      flow_type: getUserFlow() || null,
+      checkout_method: (state.user && !state.user.isAnonymous && Array.isArray(state.user.providerData) && state.user.providerData.some(function (p) { return p && p.providerId === "google.com"; })) ? "google" : "manual"
     };
 
     if (comboItemsList.length > 0) {
@@ -5396,6 +5401,26 @@ function escapeHtml(value) {
       var parsedCreatedAt = resData.created_at ? new Date(resData.created_at).getTime() : NaN;
       var orderStartTime = resData.reused && Number.isFinite(parsedCreatedAt) ? parsedCreatedAt : Date.now();
       currentActiveOrderId = resData.order_id;
+      try {
+        if (!resData.reused && resData.order_id && !isAdminVisitor()) {
+          var ordTrackKey = "fdl_ord_method_" + resData.order_id;
+          if (!sessionStorage.getItem(ordTrackKey)) {
+            sessionStorage.setItem(ordTrackKey, "1");
+            var isGoogleOrder = !!(
+              state.user &&
+              !state.user.isAnonymous &&
+              Array.isArray(state.user.providerData) &&
+              state.user.providerData.some(function (p) { return p && p.providerId === "google.com"; })
+            );
+            sendTelemetry({
+              type: "button_click",
+              session_id: telemetrySessionId,
+              button_key: isGoogleOrder ? "don_tao_google" : "don_tao_tu_nhap",
+              source: telemetrySource
+            });
+          }
+        }
+      } catch (trackOrdErr) {}
       try {
         localStorage.setItem("filedilam_pending_order_id", resData.order_id);
         localStorage.setItem("filedilam_active_order", JSON.stringify({

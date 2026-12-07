@@ -3661,9 +3661,15 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
           .slice(0, 6)
           .map(([k, v]) => btnLabels[k] + ': <b style="color:#334155;">' + v + '</b>')
           .join(' · ');
+        const ordGoogle = Number(aggButtonClicks.don_tao_google || 0);
+        const ordManual = Number(aggButtonClicks.don_tao_tu_nhap || 0);
+        const ordMethodTotal = ordGoogle + ordManual;
+        const ordMethodHtml = ordMethodTotal > 0
+          ? ('Google: <b style="color:#059669;">' + ordGoogle + ' (' + ((ordGoogle / ordMethodTotal) * 100).toFixed(0) + '%)</b> · Tự nhập: <b style="color:#334155;">' + ordManual + ' (' + ((ordManual / ordMethodTotal) * 100).toFixed(0) + '%)</b>')
+          : '<span style="color:#94a3b8;">Đang thu thập từ đơn mới...</span>';
         return '<div class="sankey-meta-row">' +
           '<span>Thời gian TB từng màn: Trang chủ <b style="color:#334155;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + avgH + '</b> · Chi tiết <b style="color:#334155;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + avgD + '</b> · Giỏ hàng/QR <b style="color:#334155;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + avgC + '</b> · Tổng lượt bấm xem chi tiết: <b style="color:#334155;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + fmtNum(rawDetailClicks) + '</b></span>' +
-          '<span>Nút phụ (ngoài phễu): ' + (topBtns || '<span style="color:#94a3b8;">Đang thu thập...</span>') + '</span>' +
+          '<span>Tạo đơn: ' + ordMethodHtml + (topBtns ? ' &nbsp;|&nbsp; Nút phụ: ' + topBtns : '') + '</span>' +
         '</div>';
       })();
 
