@@ -1505,9 +1505,11 @@
     .saas-dashboard-grid {
       display: grid;
       grid-template-columns: repeat(12, 1fr);
-      gap: 18px;
+      gap: 0;
       width: 100%;
-      padding: 20px 28px 36px 28px;
+      padding: 0;
+      background: #ffffff;
+      border-top: 1px solid #e2e8f0;
       box-sizing: border-box;
     }
 
@@ -1676,7 +1678,7 @@
       display: grid;
       grid-template-columns: minmax(0, 4fr) minmax(240px, 1fr);
       gap: 16px;
-      align-items: stretch;
+      align-items: start;
       width: 100%;
     }
     .sankey-footer-panel {
@@ -1687,7 +1689,7 @@
       border-radius: 8px;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      justify-content: flex-start;
       gap: 10px;
     }
     .sankey-insight-grid {
@@ -1736,16 +1738,15 @@
       line-height: 1.35;
     }
     .sankey-meta-row {
-      margin-top: 8px;
-      padding-top: 7px;
+      margin-top: 4px;
+      padding-top: 8px;
       border-top: 1px dashed #e2e8f0;
-      font-size: 0.7rem;
+      font-size: 0.72rem;
       color: #64748b;
       display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 6px 16px;
-      line-height: 1.4;
+      flex-direction: column;
+      gap: 6px;
+      line-height: 1.45;
     }
 
     .saas-kpi-card {
@@ -1798,20 +1799,18 @@
       text-overflow: ellipsis;
     }
 
-    /* SAAS CARD CONTAINER & COLUMN SPANS */
+    /* SAAS FULL-BLEED CANVAS SECTIONS & COLUMN SPANS */
     .saas-card {
       background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 20px 22px;
+      border: none;
+      border-right: 1px solid #e2e8f0;
+      border-bottom: 1px solid #e2e8f0;
+      border-radius: 0;
+      padding: 22px 26px;
       display: flex;
       flex-direction: column;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+      box-shadow: none;
       min-width: 0;
-      transition: border-color 0.15s ease;
-    }
-    .saas-card:hover {
-      border-color: #cbd5e1;
     }
 
     .col-span-12 { grid-column: span 12; }
@@ -3159,7 +3158,7 @@
         <div class="saas-dashboard-grid">
           
           <!-- SECTION 2 & 2.5: UNIFIED 6x2 KPI & FUNNEL TABLE -->
-          <div style="grid-column: span 12; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02); overflow: hidden;">
+          <div style="grid-column: span 12; background: #ffffff; border: none; border-bottom: 1px solid #e2e8f0; border-radius: 0; box-shadow: none; overflow: hidden;">
             <div class="saas-kpi-bar" style="border: none; border-radius: 0; box-shadow: none;">
             <!-- KPI 1: DOANH THU THUẦN -->
             <div class="saas-kpi-item">
