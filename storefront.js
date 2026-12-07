@@ -3029,21 +3029,21 @@ function escapeHtml(value) {
       return;
     }
 
-    // Phân nhóm: 2 sản phẩm cùng lĩnh vực + 2 sản phẩm khác lĩnh vực (bổ trợ chéo)
+    // Phân nhóm: 1 sản phẩm cùng lĩnh vực + 1 sản phẩm khác lĩnh vực (tối đa 2 món gọn gàng)
     var sortByPriceAsc = function(a, b) {
       return (Number(a.price) || 0) - (Number(b.price) || 0);
     };
     var sameCatItems = bumpItems.filter(function(p) { return cartCats.has(p.categoryId); }).sort(sortByPriceAsc);
     var crossCatItems = bumpItems.filter(function(p) { return !cartCats.has(p.categoryId); }).sort(sortByPriceAsc);
 
-    var pickedSame = sameCatItems.slice(0, 2);
-    var pickedCross = crossCatItems.slice(0, 2);
+    var pickedSame = sameCatItems.slice(0, 1);
+    var pickedCross = crossCatItems.slice(0, 1);
     var displayBumps = pickedSame.concat(pickedCross);
 
-    // Nếu 1 nhóm chưa đủ 2 món, tự động bù từ nhóm còn lại để tối đa 4 món
-    if (displayBumps.length < 4) {
-      var extraPool = sameCatItems.slice(2).concat(crossCatItems.slice(2));
-      displayBumps = displayBumps.concat(extraPool.slice(0, 4 - displayBumps.length));
+    // Nếu 1 nhóm chưa đủ 1 món, tự động bù từ nhóm còn lại để tối đa 2 món
+    if (displayBumps.length < 2) {
+      var extraPool = sameCatItems.slice(1).concat(crossCatItems.slice(1));
+      displayBumps = displayBumps.concat(extraPool.slice(0, 2 - displayBumps.length));
     }
     bumpBox.style.display = "block";
 
