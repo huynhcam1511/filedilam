@@ -2919,7 +2919,6 @@ function escapeHtml(value) {
                     '<div class="checkout-combo-child-thumb"' + (cImg ? ' style="background-image:url(&quot;' + escapeHtml(cImg) + '&quot;)"' : '') + '></div>' +
                     '<span class="checkout-combo-child-title" title="' + escapeHtml(cName) + '">' + escapeHtml(cName) + '</span>' +
                   '</div>' +
-                  '<span class="checkout-combo-child-qty">x1</span>' +
                 '</div>';
               }).join('') +
             '</div>';
@@ -2932,7 +2931,6 @@ function escapeHtml(value) {
                 (origPrice && origPrice > p.price ? '<span class="checkout-combo-price-orig font-mono">' + formatCurrency(origPrice * item.quantity) + '</span>' : '') +
                 '<span class="checkout-combo-promo-tag">Ưu đãi</span>' +
               '</div>' +
-              '<span class="checkout-combo-footer-qty">x' + (item.quantity || 1) + '</span>' +
             '</div>';
 
           return (
@@ -2967,7 +2965,6 @@ function escapeHtml(value) {
                 '<span class="checkout-combo-price-now font-mono">' + formatCurrency(item.total) + '</span>' +
                 (origPrice && origPrice > p.price ? '<span class="checkout-combo-price-orig font-mono">' + formatCurrency(origPrice * item.quantity) + '</span>' : '') +
               '</div>' +
-              '<span class="checkout-combo-footer-qty">x' + (item.quantity || 1) + '</span>' +
             '</div>' +
           '</div>'
         );
