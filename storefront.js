@@ -1733,12 +1733,18 @@ function escapeHtml(value) {
 
   function authFetch(path, options) {
     if (!state.user) return Promise.reject(new Error("AUTH_REQUIRED"));
-    return state.user.getIdToken().then(function(token) {
+    var tokenPromise = typeof state.user.getIdToken === "function"
+      ? state.user.getIdToken()
+      : Promise.resolve("");
+    return tokenPromise.then(function(token) {
       var request = Object.assign({}, options || {});
-      request.headers = Object.assign({}, request.headers || {}, {
-        "Authorization": "Bearer " + token,
+      var headers = Object.assign({}, request.headers || {}, {
         "Content-Type": "application/json"
       });
+      if (token) {
+        headers["Authorization"] = "Bearer " + token;
+      }
+      request.headers = headers;
       return fetch(apiUrl(path), request);
     }).then(function(response) {
       if (!response.ok) {
