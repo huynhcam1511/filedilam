@@ -2874,8 +2874,8 @@ h2 { letter-spacing: -1.03px !important; }
 /* Product Card Styling on Flat Canvas (3 Cards per Row on Desktop) */
 .product-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  gap: 16px !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  gap: 14px !important;
 }
 
 @media (max-width: 1200px) {
@@ -8730,8 +8730,8 @@ body:has(#floatingCartBar.is-visible) {
 @media (min-width: 1025px) {
   #detailModal .detail-related-grid,
   #checkoutModal .detail-related-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 16px !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 14px !important;
   }
 }
 
