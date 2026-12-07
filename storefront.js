@@ -2886,6 +2886,14 @@ function escapeHtml(value) {
 
     if (!checkoutItems) return;
     if (!detailedCart.length) {
+      if (!state.products || !state.products.length) {
+        checkoutItems.innerHTML =
+          '<div style="display:flex;flex-direction:column;gap:12px;padding:4px 0;">' +
+            '<div style="display:flex;align-items:center;gap:10px;"><div class="product-thumb" style="width:40px;height:40px;border-radius:7px;flex-shrink:0;"></div><div style="flex:1;display:flex;flex-direction:column;gap:6px;"><div class="product-thumb" style="height:14px;width:72%;border-radius:4px;"></div><div class="product-thumb" style="height:12px;width:34%;border-radius:4px;"></div></div></div>' +
+            '<div style="display:flex;align-items:center;gap:10px;"><div class="product-thumb" style="width:40px;height:40px;border-radius:7px;flex-shrink:0;"></div><div style="flex:1;display:flex;flex-direction:column;gap:6px;"><div class="product-thumb" style="height:14px;width:64%;border-radius:4px;"></div><div class="product-thumb" style="height:12px;width:28%;border-radius:4px;"></div></div></div>' +
+          '</div>';
+        return;
+      }
       checkoutItems.innerHTML =
         '<div class="empty-state" style="padding: 16px 0; color: #64748b; font-size: 0.9rem;">Chưa có file nào trong đơn hàng.</div>';
       return;
