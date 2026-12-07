@@ -577,22 +577,25 @@ function escapeHtml(value) {
     localStorage.removeItem("filedilam_cached_products_v4");
     localStorage.removeItem("filedilam_cached_products_v5");
 
-    // 1. Khởi tạo ngay lập tức từ bộ sản phẩm tĩnh đã build để nạp 0s (Zero-Blocking UI)
+    // 1. Giữ bộ sản phẩm tĩnh/cache làm fallback, chờ Firestore trả bản mới nhất để tránh nháy tên/giá cũ
     if (Array.isArray(window.GeneratedStorefrontProducts) && window.GeneratedStorefrontProducts.length > 0) {
       data.products = window.GeneratedStorefrontProducts;
-      isFirestoreProductsLoaded = true;
-      window.isFirestoreProductsLoaded = true;
     } else {
       var cachedProductsStr = localStorage.getItem("filedilam_cached_products_v6");
       if (cachedProductsStr) {
         var cachedList = JSON.parse(cachedProductsStr);
         if (Array.isArray(cachedList) && cachedList.length > 0) {
           data.products = cachedList;
-          isFirestoreProductsLoaded = true;
-          window.isFirestoreProductsLoaded = true;
         }
       }
     }
+    window.setTimeout(function() {
+      if (!isFirestoreProductsLoaded && Array.isArray(data.products) && data.products.length > 0) {
+        isFirestoreProductsLoaded = true;
+        window.isFirestoreProductsLoaded = true;
+        if (typeof renderProducts === "function") renderProducts();
+      }
+    }, 2500);
   } catch(e) {}
 
   var URL_PREFILL_STORAGE_KEY = "filedilam_prefill_customer";
@@ -2475,7 +2478,8 @@ function escapeHtml(value) {
     return '<span class="product-badge-inline' + inlineTagClass + '">' + escapeHtml(inlineTag) + '</span> ';
   }
 
-  function buildStorefrontProductCardHtml(product) {
+  function buildStorefrontProductCardHtml(product, options) {
+    options = options || {};
     var isCombo = product.categoryId === "combo" || product.type === "combo";
     var originalPrice = getEffectiveProductOriginalPrice(product);
     var hasDiscount = originalPrice && originalPrice > product.price;
@@ -2489,12 +2493,21 @@ function escapeHtml(value) {
       : '';
 
     var ratingInfo = getProductRatingDisplay(product);
-    var flameSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="#dc2626" style="flex-shrink:0;transform:translateY(-0.5px);" aria-hidden="true"><path d="M12 2c.5 3.2-1.5 5.2-3 7 1.2-.2 2.2.4 2.7 1.3.4-.9 1.3-1.8 2.3-2.3-.3 1.7.6 3.2 1.8 4.4 1.1 1.1 1.7 2.5 1.7 4.1 0 3.1-2.5 5.5-5.5 5.5S6.5 19.6 6.5 16.5c0-2.6 1.5-4.7 3.2-6.8C11.1 8 12.2 5.4 12 2z"/></svg>';
+    var flameSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block;" aria-hidden="true"><path d="M12.5 2C12.5 2 18.5 6.8 18.5 13.5C18.5 17.6 15.6 21 12 21C8.4 21 5.5 17.6 5.5 13.5C5.5 10.6 7.1 8.1 8.4 6.7C8.4 6.7 8.2 9.4 9.8 10.5C9.5 7.4 12.5 2 12.5 2Z" fill="#dc2626"/><path d="M12.2 12.5C12.2 12.5 14.8 14.5 14.8 17.1C14.8 18.9 13.5 20.2 12 20.2C10.5 20.2 9.2 18.9 9.2 17.1C9.2 15.8 10 14.7 10.6 14.1C10.6 14.1 10.6 15.2 11.4 15.7C11.3 14.4 12.2 12.5 12.2 12.5Z" fill="#fde047"/></svg>';
     var socialProofHtml = '<div class="product-social-proof">' +
       '<span class="star-rating">' + renderStarRatingSvg(ratingInfo.score, 11) + '<span>' + ratingInfo.score + '</span></span>' +
       '<span class="rating-sep" aria-hidden="true">|</span>' +
       '<span class="download-count" style="display:inline-flex;align-items:center;gap:3px;">' + flameSvg + '<span>Đã bán online ' + ratingInfo.sales + '</span></span>' +
     '</div>';
+
+    var footerAddCartHtml = options.showAddToCart
+      ? '<button class="btn-card-add-cart btn-checkout-related-add" type="button" data-cart-id="' + escapeHtml(product.id) + '" title="Thêm vào đơn hàng" aria-label="Thêm vào đơn hàng">' +
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>' +
+          '</svg>' +
+          '<span>Thêm giỏ</span>' +
+        '</button>'
+      : '';
 
     var inlineTagHtml = buildInlineProductBadgeHtml(product);
 
@@ -2513,6 +2526,7 @@ function escapeHtml(value) {
           comboSavingsHtml +
           '<div class="product-card-footer">' +
             socialProofHtml +
+            footerAddCartHtml +
           '</div>' +
         '</div>' +
       '</div>'
@@ -2554,6 +2568,24 @@ function escapeHtml(value) {
     if (statTotalFilesEl && data.products && data.products.length > 0) {
       statTotalFilesEl.setAttribute("data-target", data.products.length);
       statTotalFilesEl.textContent = data.products.length;
+    }
+
+    if (!isFirestoreProductsLoaded) {
+      var skeletonCardsHtml = '';
+      for (var sk = 0; sk < 6; sk++) {
+        skeletonCardsHtml +=
+          '<div class="product-card product-card-skeleton" aria-hidden="true">' +
+            '<div class="product-thumb skeleton-shimmer"></div>' +
+            '<div class="product-info">' +
+              '<div class="skeleton-line skeleton-shimmer" style="width:92%;height:14px;margin-top:4px;"></div>' +
+              '<div class="skeleton-line skeleton-shimmer" style="width:68%;height:14px;margin-top:6px;"></div>' +
+              '<div class="skeleton-line skeleton-shimmer" style="width:52%;height:18px;margin-top:10px;"></div>' +
+              '<div class="skeleton-line skeleton-shimmer" style="width:76%;height:12px;margin-top:8px;"></div>' +
+            '</div>' +
+          '</div>';
+      }
+      productGrid.innerHTML = skeletonCardsHtml;
+      return;
     }
 
     if (!items.length) {
@@ -3103,37 +3135,7 @@ function escapeHtml(value) {
     upsellBox.style.display = "block";
 
     upsellList.innerHTML = upsellItems.map(function(item) {
-      var itemImg = item.thumbnailUrl || item.previewImageUrl || '';
-      var itemRating = getProductRatingDisplay(item);
-      var isCombo = isComboProduct(item);
-
-      return (
-        '<div class="product-card" data-detail-id="' + escapeHtml(item.id) + '">' +
-          '<div class="product-thumb' + (itemImg ? '' : ' is-placeholder') + '" style="aspect-ratio:1/1; border-radius:12px; border:1px solid #e2e8f0; position:relative;">' +
-            buildProductThumbImgHtml(itemImg, item.previewImageUrl || item.thumbnailUrl, item.name) +
-            '<span class="product-type-badge">' + (isCombo ? 'Combo' : (item.type === 'google_docs' ? 'Docs' : (item.type === 'google_sheets' ? 'Sheets' : 'Web App'))) + '</span>' +
-          '</div>' +
-          '<div class="product-info" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">' +
-            '<h4 class="product-name" style="font-size:0.95rem; font-weight:600; color:#0f172a; margin:0; line-height:1.3; min-height:2.6em; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">' + escapeHtml(item.name) + '</h4>' +
-            '<div style="display:flex; align-items:baseline; gap:8px;">' +
-              '<span style="font-size:1.05rem; font-weight:700; color:#0f172a; font-family:var(--font-mono);">' + formatCurrency(item.price) + '</span>' +
-              (getEffectiveProductOriginalPrice(item) > item.price ? '<span style="font-size:0.8rem; color:#059669; text-decoration:line-through; font-weight:500;">' + formatCurrency(getEffectiveProductOriginalPrice(item)) + '</span>' : '') +
-            '</div>' +
-            '<div class="product-card-footer">' +
-              '<div style="display:inline-flex; align-items:center; gap:4px; font-size:0.8rem;">' +
-                '<span style="display:inline-flex;align-items:center;gap:4px;color:#0f172a;font-weight:700;">' + renderStarRatingSvg(itemRating.score, 12) + '<span>' + itemRating.score + '</span></span>' +
-                '<span style="color:#64748b; font-weight:500;">(' + itemRating.sales + ')</span>' +
-              '</div>' +
-              '<button class="btn-card-add-cart btn-checkout-related-add" type="button" data-cart-id="' + escapeHtml(item.id) + '" title="Thêm vào đơn hàng" aria-label="Thêm vào đơn hàng">' +
-                '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
-                  '<circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>' +
-                '</svg>' +
-                '<span>Thêm giỏ</span>' +
-              '</button>' +
-            '</div>' +
-          '</div>' +
-        '</div>'
-      );
+      return buildStorefrontProductCardHtml(item, { showAddToCart: true });
     }).join("");
 
     // Bấm nút "Thêm giỏ" trên thẻ: Tự động cập nhật vào đơn hàng ở trên
@@ -3645,7 +3647,7 @@ function escapeHtml(value) {
         '</div>' +
 
         '<div class="detail-conversion-card" id="detailConversionCard">' +
-          '<div class="detail-flash-sale-bar" style="background:repeating-linear-gradient(115deg,rgba(255,255,255,0.08) 0px,rgba(255,255,255,0.08) 18px,transparent 18px,transparent 42px),linear-gradient(135deg,#f97316 0%,#ea580c 100%);padding:9px 14px;color:#ffffff;display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
+          '<div class="detail-flash-sale-bar" style="background:linear-gradient(135deg,#f97316 0%,#ea580c 100%);padding:9px 14px;color:#ffffff;display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
             '<div style="min-width:0;">' +
               '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">' +
                 (discountPercent > 0 ? '<span style="background:#ffffff;color:#ea580c;font-weight:800;font-size:0.74rem;padding:2px 6px;border-radius:5px;line-height:1.2;">-' + discountPercent + '%</span>' : '') +
@@ -4573,24 +4575,12 @@ function escapeHtml(value) {
     var typeLabel = isAppsScript ? "Web App" : (isCombo ? "Combo" : (isGoogleDocs ? "Google Docs" : (isGoogleSheet ? "Google Sheets" : "Excel")));
     var typeClass = isAppsScript ? " is-apps-script" : (isCombo ? " is-combo" : (isGoogleSheet ? " is-google-sheets" : " is-excel"));
     
-    var effectiveOriginal = getEffectiveProductOriginalPrice(product);
-    var hasDiscount = effectiveOriginal && effectiveOriginal > product.price;
-    var discountPercent = hasDiscount ? Math.round((1 - product.price / effectiveOriginal) * 100) : 0;
-    var discountBadgeHtml = hasDiscount
-      ? '<span class="product-thumb-discount-tag">-' + discountPercent + '%</span>'
-      : '';
-    var pinBadgeHtml = isPinned
-      ? '<span class="product-thumb-pin-tag" title="Sản phẩm nổi bật được ghim">📌 Nổi bật</span>'
-      : '';
-
     var cardImg = product.previewImageUrl || product.thumbnailUrl;
     if (cardImg) {
       return (
         '<div class="product-thumb">' +
           buildProductThumbImgHtml(cardImg, product.thumbnailUrl || product.previewImageUrl, product.name) +
           '<span class="product-type-badge' + typeClass + '">' + typeLabel + '</span>' +
-          pinBadgeHtml +
-          discountBadgeHtml +
         '</div>'
       );
     }
@@ -4598,8 +4588,6 @@ function escapeHtml(value) {
       '<div class="product-thumb is-placeholder">' +
         '<span class="thumb-placeholder-text">FILE</span>' +
         '<span class="product-type-badge' + typeClass + '">' + typeLabel + '</span>' +
-        pinBadgeHtml +
-        discountBadgeHtml +
       '</div>'
     );
   }

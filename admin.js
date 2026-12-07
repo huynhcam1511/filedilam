@@ -3234,6 +3234,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     let totalAddToCart = 0;
     let totalCheckoutOpened = 0;
     let totalViewDetail = 0;
+    let totalViewDetailFlow = 0;
     let totalAddHome = 0;
     let totalAddDetail = 0;
     let totalBuyNow = 0;
@@ -3250,6 +3251,16 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       totalAddToCart += Number(m.add_to_cart_count || 0);
       totalCheckoutOpened += Number(m.checkout_opened_count || 0);
       totalViewDetail += Number(m.view_detail_count || 0);
+      const dayWeb = Number(m.page_views || m.unique_sessions || 0);
+      const dayAddHome = Number(m.add_to_cart_home || 0);
+      const dayRawDetail = Number(m.view_detail_count || 0);
+      const daySessDetail = Number(
+        (m.button_clicks && m.button_clicks.xem_chi_tiet_phien) ||
+        m['button_clicks.xem_chi_tiet_phien'] || 0
+      );
+      totalViewDetailFlow += daySessDetail > 0
+        ? Math.min(daySessDetail, Math.max(0, dayWeb - dayAddHome))
+        : Math.min(dayRawDetail, Math.max(0, dayWeb - dayAddHome));
       totalAddHome += Number(m.add_to_cart_home || 0);
       totalAddDetail += Number(m.add_to_cart_detail || 0);
       totalBuyNow += Number(m.buy_now_count || 0);
@@ -3322,6 +3333,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
           ordersCreated: ordersCreatedInPeriod,
           ordersPaid: ordersPaidInPeriod,
           viewDetail: totalViewDetail,
+          viewDetailFlow: totalViewDetailFlow,
           addHome: totalAddHome,
           addDetail: totalAddDetail,
           buyNow: totalBuyNow,
@@ -3513,9 +3525,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const s3_f2 = totalAddDetail + (isDec2026 ? 2 : 0);
       const s3_f3 = totalBuyNow + (isDec2026 ? 2 : 0);
       const minValidDetail = s3_f2 + s3_f3;
-      const fDetailSource = (totalViewDetailSessions >= minValidDetail && totalViewDetailSessions > 0)
-        ? totalViewDetailSessions
-        : Math.max(rawDetailClicks, minValidDetail);
+      const fDetailSource = Math.max(totalViewDetailFlow, minValidDetail);
       const fDetail = fWeb > 0 ? Math.min(fDetailSource, Math.max(0, fWeb - s3_f1)) : 0;
       const c_f1 = f1Created + (isDec2026 ? 1 : 0);
       const c_f2 = f2Created + (isDec2026 ? 2 : 0);
@@ -3847,7 +3857,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       // Deltas compared to previous admin visit snapshot (lastSeen)
       const calcDelta = (curr, prevKey) => (hasLastSeen && typeof lastSeen[prevKey] === 'number') ? (curr - lastSeen[prevKey]) : 0;
       const dWeb = calcDelta(fWeb, 'webSessions');
-      const dDetail = calcDelta(fDetail, 'viewDetail');
+      const dDetail = calcDelta(fDetail, 'viewDetailFlow');
       const dS3_1 = calcDelta(totalAddHome, 'addHome');
       const dS3_2 = calcDelta(totalAddDetail, 'addDetail');
       const dS3_3 = calcDelta(totalBuyNow, 'buyNow');
@@ -3859,9 +3869,9 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const dP1 = calcDelta(f1Paid, 'f1Paid');
       const dP2 = calcDelta(f2Paid, 'f2Paid');
       const dP3 = calcDelta(f3Paid, 'f3Paid');
-      const dDropWeb = (hasLastSeen && typeof lastSeen.webSessions === 'number' && typeof lastSeen.viewDetail === 'number' && typeof lastSeen.addHome === 'number')
+      const dDropWeb = (hasLastSeen && typeof lastSeen.webSessions === 'number' && typeof lastSeen.viewDetailFlow === 'number' && typeof lastSeen.addHome === 'number')
         ? (dWeb - dDetail - dS3_1) : 0;
-      const dDropDetail = (hasLastSeen && typeof lastSeen.viewDetail === 'number' && typeof lastSeen.addDetail === 'number' && typeof lastSeen.buyNow === 'number')
+      const dDropDetail = (hasLastSeen && typeof lastSeen.viewDetailFlow === 'number' && typeof lastSeen.addDetail === 'number' && typeof lastSeen.buyNow === 'number')
         ? (dDetail - dS3_2 - dS3_3) : 0;
       const dDropCart = (hasLastSeen && typeof lastSeen.openCartF1 === 'number' && typeof lastSeen.openCartF2 === 'number')
         ? ((dS3_1 - dCart1) + (dS3_2 - dCart2)) : 0;
