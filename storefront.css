@@ -6884,10 +6884,10 @@ body:not(.is-admin) #userProfile {
 
 .checkout-combo-children-list {
   margin: 8px 0 2px 18px;
-  padding: 8px 10px;
-  border: 1px dashed #cbd5e1;
+  padding: 7px 10px;
+  border: 1px dashed #e2e8f0;
   border-radius: 8px;
-  background: #f8fafc;
+  background: #fafbfc;
   display: flex;
   flex-direction: column;
   gap: 5px;
