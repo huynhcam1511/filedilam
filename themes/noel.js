@@ -13,7 +13,7 @@
       var style = document.createElement('style');
       style.id = 'noelThemeStyle';
       style.textContent = [
-        '.noel-bg-layer{position:fixed;inset:0;z-index:9989;pointer-events:none;background:url("./assets/noel-bg.jpg") center top / 420px auto repeat;opacity:0.10;mix-blend-mode:multiply;}',
+        '.noel-bg-layer{position:fixed;inset:0;z-index:9989;pointer-events:none;background:url("./assets/noel-bg.jpg") center center / cover no-repeat;opacity:0.22;mix-blend-mode:multiply;}',
         '.noel-bg-layer::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 80% 45% at 50% 0%,rgba(224,242,254,0.25) 0%,transparent 70%);}',
         '.noel-snow-layer{position:fixed;inset:0;z-index:9990;pointer-events:none;overflow:hidden;}',
         '.noel-flake{position:absolute;top:-24px;display:inline-flex;align-items:center;justify-content:center;animation:noelSnowFall linear infinite;will-change:transform,opacity;}',
