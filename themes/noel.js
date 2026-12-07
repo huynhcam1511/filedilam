@@ -14,6 +14,7 @@
       style.id = 'noelThemeStyle';
       style.textContent = [
         '.noel-bg-layer{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse 80% 45% at 50% 0%,rgba(224,242,254,0.5) 0%,rgba(240,249,255,0.2) 55%,transparent 100%),radial-gradient(ellipse 65% 35% at 15% 100%,rgba(209,250,229,0.28) 0%,transparent 70%),radial-gradient(ellipse 65% 35% at 85% 100%,rgba(224,242,254,0.35) 0%,transparent 70%);}',
+        '.noel-bg-layer::after{content:"";position:absolute;inset:0;opacity:0.065;background-image:url("data:image/svg+xml,%3Csvg viewBox=\'0 0 180 180\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cfilter id=\'g\'%3E%3CfeTurbulence type=\'fractalNoise\' baseFrequency=\'0.85\' numOctaves=\'2\' stitchTiles=\'stitch\'/%3E%3C/filter%3E%3Crect width=\'100%25\' height=\'100%25\' filter=\'url(%23g)\' opacity=\'0.9\'/%3E%3C/svg%3E");background-size:180px 180px;}',
         '.noel-snow-layer{position:fixed;inset:0;z-index:9990;pointer-events:none;overflow:hidden;}',
         '.noel-flake{position:absolute;top:-24px;display:inline-flex;align-items:center;justify-content:center;animation:noelSnowFall linear infinite;will-change:transform,opacity;}',
         '.noel-flake--crystal{color:#7dd3fc;filter:drop-shadow(0 0 4px rgba(56,189,248,0.45));}',
