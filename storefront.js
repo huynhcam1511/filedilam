@@ -5195,50 +5195,12 @@ function escapeHtml(value) {
       return;
     }
 
-    auth.createUserWithEmailAndPassword(authEmail, autoPassword)
-      .then(function(result) {
-        finalizeOrder(result.user);
-      })
-      .catch(function(error) {
-        var code = error && error.code ? String(error.code) : "";
-        if (code.indexOf("email-already-in-use") !== -1) {
-          auth.signInWithEmailAndPassword(authEmail, autoPassword)
-            .then(function(result) {
-              finalizeOrder(result.user);
-            })
-            .catch(function(signInErr) {
-              console.warn("Auto-login failed, falling back to anonymous auth:", signInErr);
-              if (auth.signInAnonymously) {
-                auth.signInAnonymously().then(function(result) {
-                  finalizeOrder(result.user);
-                }).catch(function(anonErr) {
-                  console.warn("Anonymous auth restricted, proceeding as guest:", anonErr);
-                  finalizeOrder({ uid: "guest_" + Date.now(), email: authEmail, isAnonymous: true });
-                });
-              } else {
-                finalizeOrder({ uid: "guest_" + Date.now(), email: authEmail, isAnonymous: true });
-              }
-            });
-        } else {
-          console.warn("createUser failed, falling back to anonymous auth:", error);
-          if (auth.signInAnonymously) {
-            auth.signInAnonymously().then(function(result) {
-              finalizeOrder(result.user);
-            }).catch(function(anonErr) {
-              console.warn("Anonymous auth restricted, proceeding as guest:", anonErr);
-              finalizeOrder({ uid: "guest_" + Date.now(), email: authEmail, isAnonymous: true });
-            });
-          } else {
-            finalizeOrder({ uid: "guest_" + Date.now(), email: authEmail, isAnonymous: true });
-          }
-        }
-      }).catch(function(unexpectedErr) {
-        clearTimeout(submitSafetyTimer);
-        if (btnQuickSubmit) {
-          btnQuickSubmit.disabled = false;
-          if (btnQuickSubmitText) btnQuickSubmitText.textContent = "Tiếp tục thanh toán";
-        }
-      });
+    // Không chặn khách bằng Firebase Auth khi nhập Gmail thủ công — đi thẳng vào tạo đơn & VietQR ngay lập tức
+    finalizeOrder({
+      uid: "guest_" + Date.now(),
+      email: rawEmail,
+      isAnonymous: true
+    });
   }
 
   function signInWithGoogleCheckout() {
