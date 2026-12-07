@@ -5212,13 +5212,11 @@ function escapeHtml(value) {
                 auth.signInAnonymously().then(function(result) {
                   finalizeOrder(result.user);
                 }).catch(function(anonErr) {
-                  console.error("Anonymous auth failed:", anonErr);
-                  showToast("Vui lòng thử lại sau giây lát: " + (anonErr.message || ""));
-                  if (btnQuickSubmit) btnQuickSubmit.disabled = false;
+                  console.warn("Anonymous auth restricted, proceeding as guest:", anonErr);
+                  finalizeOrder({ uid: "guest_" + Date.now(), email: authEmail, isAnonymous: true });
                 });
               } else {
-                showToast("Vui lòng thử lại sau giây lát.");
-                if (btnQuickSubmit) btnQuickSubmit.disabled = false;
+                finalizeOrder({ uid: "guest_" + Date.now(), email: authEmail, isAnonymous: true });
               }
             });
         } else {
@@ -5227,17 +5225,12 @@ function escapeHtml(value) {
             auth.signInAnonymously().then(function(result) {
               finalizeOrder(result.user);
             }).catch(function(anonErr) {
-              console.error("Anonymous auth failed:", anonErr);
-              showToast(authErrorMessage(error, "register"));
-              if (btnQuickSubmit) btnQuickSubmit.disabled = false;
+              console.warn("Anonymous auth restricted, proceeding as guest:", anonErr);
+              finalizeOrder({ uid: "guest_" + Date.now(), email: authEmail, isAnonymous: true });
             });
           } else {
-            showToast(authErrorMessage(error, "register"));
-            clearTimeout(submitSafetyTimer);
-            if (btnQuickSubmit) {
-              btnQuickSubmit.disabled = false;
-              if (btnQuickSubmitText) btnQuickSubmitText.textContent = "Tiếp tục thanh toán";
-            }
+            finalizeOrder({ uid: "guest_" + Date.now(), email: authEmail, isAnonymous: true });
+          }
           }
         }
       }).catch(function(unexpectedErr) {
