@@ -2738,8 +2738,12 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     const bestSellersSubTitle = document.getElementById('bestSellersSubTitle');
     const slicerNotice = document.getElementById('slicerSummaryNotice');
 
+    const toLocalYMD = (d) => {
+      if (!d || isNaN(d.getTime())) return '';
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    };
     const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
+    const todayStr = toLocalYMD(now);
 
     let periodDays = statsFilterPeriod === '7' ? 7 : (statsFilterPeriod === '14' ? 14 : (statsFilterPeriod === '30' ? 30 : null));
     let cutoffTime = periodDays ? now.getTime() - periodDays * 24 * 60 * 60 * 1000 : null;
@@ -2852,7 +2856,8 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     const paymentLatencies = [];
 
     // Khởi tạo trục thời gian cho biểu đồ
-    if (statsFilterMonth !== 'ALL') {
+    const isSingleMonth = /^\d{4}-\d{2}$/.test(String(statsFilterMonth || ''));
+    if (isSingleMonth) {
       const parts = statsFilterMonth.split('-').map(Number);
       const y = parts[0];
       const m = parts[1];
@@ -2863,10 +2868,16 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       }
       if (chartTitle) chartTitle.textContent = 'Biểu đồ Doanh thu & Chi phí Marketing (Tháng ' + m + '/' + y + ')';
       if (chartSubTitle) chartSubTitle.textContent = 'Thời gian: Tháng ' + m + '/' + y + ' • So sánh Doanh thu (Cột Mint), Ads (Cột Slate) & Số đơn (Line)';
+    } else if (statsFilterMonth === 'CUSTOM' && (statsCustomStartDate || statsCustomEndDate)) {
+      if (chartTitle) chartTitle.textContent = 'Biểu đồ Doanh thu & Chi phí Marketing (Khoảng ngày tùy chỉnh)';
+      if (chartSubTitle) chartSubTitle.textContent = 'Thời gian: ' + (statsCustomStartDate || '...') + ' → ' + (statsCustomEndDate || todayStr) + ' • So sánh Doanh thu vs Ads';
+    } else if (statsFilterMonth === 'MULTI' && statsFilterMonths.length > 1) {
+      if (chartTitle) chartTitle.textContent = 'Biểu đồ Doanh thu & Chi phí Marketing (' + statsFilterMonths.length + ' tháng đã chọn)';
+      if (chartSubTitle) chartSubTitle.textContent = 'Các tháng: ' + statsFilterMonths.join(', ') + ' • So sánh Doanh thu vs Ads';
     } else if (periodDays) {
       for (let i = periodDays - 1; i >= 0; i--) {
         const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-        const ds = d.toISOString().slice(0, 10);
+        const ds = toLocalYMD(d);
         chartDataMap[ds] = { key: ds, label: String(parseInt(ds.slice(8, 10), 10)), monthStr: ds.slice(5, 7), fullDate: ds, revenue: 0, adsSpent: 0, count: 0 };
       }
       const startDateObj = new Date(now.getTime() - (periodDays - 1) * 24 * 60 * 60 * 1000);
@@ -3209,7 +3220,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     let behaviorCutoffDateStr = null;
     if (statsFilterMonth === 'ALL' && periodDays) {
       const cDate = new Date(now.getTime() - (periodDays - 1) * 24 * 60 * 60 * 1000);
-      behaviorCutoffDateStr = cDate.toISOString().slice(0, 10);
+      behaviorCutoffDateStr = toLocalYMD(cDate);
     }
 
     const filteredAnalytics = (cachedAnalytics || []).filter(item => {
@@ -3727,7 +3738,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const pxPerUnit = H_TOTAL / scaleVal(maxBase);
       const hVal = (val) => {
         if (!val || val <= 0) return 0;
-        return Math.max(14, Math.round(scaleVal(val) * pxPerUnit));
+        return Math.max(16, Math.round(scaleVal(val) * pxPerUnit));
       };
 
       const NODE_W = 8;
@@ -7015,6 +7026,10 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const monthLabel = document.getElementById('statsMonthFilterLabel');
       const monthBtn = document.getElementById('statsMonthFilterBtn');
       const monthMenu = document.getElementById('statsMonthMenu');
+      const sIn = document.getElementById('statsCustomStartInput');
+      const eIn = document.getElementById('statsCustomEndInput');
+      if (sIn) sIn.value = '';
+      if (eIn) eIn.value = '';
       if (monthLabel) monthLabel.textContent = 'Tất cả các tháng';
       if (monthBtn) monthBtn.classList.remove('active');
       if (monthMenu) monthMenu.querySelectorAll('.stats-month-cb').forEach(cb => { cb.checked = false; });
