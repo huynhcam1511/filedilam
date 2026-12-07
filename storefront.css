@@ -8815,3 +8815,16 @@ body,
 #quickBuyForm .checkout-calc-row { margin-bottom: 6px !important; }
 #quickBuyForm .checkout-grand-row { margin-top: 6px !important; margin-bottom: 0 !important; padding-top: 6px !important; }
 
+/* Freeze Pane (Sticky) Category Filter Bar below 56px Topbar */
+#catalog .horizontal-filter-row {
+  position: sticky !important;
+  top: 56px !important;
+  z-index: 90 !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+  margin-bottom: 10px !important;
+}
+

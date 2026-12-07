@@ -13,8 +13,8 @@
       var style = document.createElement('style');
       style.id = 'noelThemeStyle';
       style.textContent = [
-        '.noel-bg-layer{position:fixed;inset:0;z-index:0;pointer-events:none;background:url("./assets/noel-bg.jpg") center center / cover no-repeat;opacity:0.42;}',
-        '.noel-bg-layer::after{content:"";position:absolute;inset:0;background:rgba(255,255,255,0.28);}',
+        '.noel-bg-layer{position:fixed;top:0;left:0;width:100%;height:100lvh;z-index:0;pointer-events:none;background:url("./assets/noel-bg.jpg") center top / cover no-repeat;opacity:0.22;}',
+        '.noel-bg-layer::after{content:"";position:absolute;inset:0;background:transparent;}',
         'body{background:transparent!important;}',
         '#catalog,#catalog.catalog-section-wrap,main{background:transparent!important;position:relative;z-index:1;}',
         '#catalog .product-card,#detailModal .product-card,#checkoutModal .product-card{background:#ffffff!important;border:none!important;border-radius:12px!important;padding:0!important;overflow:hidden!important;}',
