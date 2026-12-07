@@ -3602,6 +3602,13 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const worstDrop = dropPoints[0];
       const worstDropPct = fWeb > 0 ? ((worstDrop.count / fWeb) * 100).toFixed(1) + '%' : '0.0%';
 
+      const ordGoogleCount = Number(aggButtonClicks.don_tao_google || 0);
+      const ordManualCount = Number(aggButtonClicks.don_tao_tu_nhap || 0);
+      const ordMethodSum = ordGoogleCount + ordManualCount;
+      const ordMethodInsightHtml = ordMethodSum > 0
+        ? ('Google: <span style="color:#059669;">' + fmtNum(ordGoogleCount) + ' (' + ((ordGoogleCount / ordMethodSum) * 100).toFixed(0) + '%)</span> · Tự nhập: ' + fmtNum(ordManualCount) + ' (' + ((ordManualCount / ordMethodSum) * 100).toFixed(0) + '%)')
+        : '<span style="color:#94a3b8;font-weight:500;font-size:0.74rem;">Đang thu thập từ đơn mới...</span>';
+
       const summaryDiag = fWeb > 0
         ? ('<div class="sankey-insight-grid">' +
             '<div>' +
@@ -3623,6 +3630,10 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
             '<div>' +
               '<div class="sankey-insight-item-label">Chuyển đổi toàn phễu</div>' +
               '<div class="sankey-insight-item-val">' + overallConvPct + '% <span style="font-weight:500;color:#64748b;font-size:0.72rem;">(' + fmtNum(totalFlowPaid) + '/' + fmtNum(fWeb) + ' đơn chốt)</span></div>' +
+            '</div>' +
+            '<div>' +
+              '<div class="sankey-insight-item-label">Phương thức tạo đơn</div>' +
+              '<div class="sankey-insight-item-val" style="font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + ordMethodInsightHtml + '</div>' +
             '</div>' +
           '</div>')
         : '<div style="font-size:0.74rem;color:#64748b;">Đang chờ dữ liệu truy cập thực tế để phân tích.</div>';
