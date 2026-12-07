@@ -13,8 +13,8 @@
       var style = document.createElement('style');
       style.id = 'noelThemeStyle';
       style.textContent = [
-        '.noel-bg-layer{position:fixed;inset:0;z-index:9989;pointer-events:none;background:radial-gradient(ellipse 80% 45% at 50% 0%,rgba(186,230,253,0.22) 0%,rgba(224,242,254,0.08) 55%,transparent 100%),radial-gradient(ellipse 65% 35% at 15% 100%,rgba(167,243,208,0.16) 0%,transparent 70%),radial-gradient(ellipse 65% 35% at 85% 100%,rgba(186,230,253,0.18) 0%,transparent 70%);}',
-        '.noel-bg-layer::after{content:"";position:absolute;inset:0;opacity:0.08;background-image:url("data:image/svg+xml,%3Csvg viewBox=\'0 0 180 180\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cfilter id=\'g\'%3E%3CfeTurbulence type=\'fractalNoise\' baseFrequency=\'0.85\' numOctaves=\'2\' stitchTiles=\'stitch\'/%3E%3C/filter%3E%3Crect width=\'100%25\' height=\'100%25\' filter=\'url(%23g)\' opacity=\'0.9\'/%3E%3C/svg%3E");background-size:180px 180px;}',
+        '.noel-bg-layer{position:fixed;inset:0;z-index:9989;pointer-events:none;background:url("./assets/noel-bg.jpg") center center / cover no-repeat;opacity:0.12;mix-blend-mode:multiply;}',
+        '.noel-bg-layer::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 80% 45% at 50% 0%,rgba(224,242,254,0.25) 0%,transparent 70%);}',
         '.noel-snow-layer{position:fixed;inset:0;z-index:9990;pointer-events:none;overflow:hidden;}',
         '.noel-flake{position:absolute;top:-24px;display:inline-flex;align-items:center;justify-content:center;animation:noelSnowFall linear infinite;will-change:transform,opacity;}',
         '.noel-flake--crystal{color:#7dd3fc;filter:drop-shadow(0 0 4px rgba(56,189,248,0.45));}',
