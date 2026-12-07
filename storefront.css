@@ -8828,3 +8828,20 @@ body,
   margin-bottom: 10px !important;
 }
 
+/* Clamp product card heading to max 2 lines & 4 cards/row on iPad (portrait & landscape) */
+.product-card .product-title,
+.product-card h3 {
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+}
+@media (min-width: 641px) and (max-width: 1200px) {
+  #catalog .product-grid,
+  #detailModal .detail-related-grid,
+  #checkoutModal .detail-related-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
+}
+
