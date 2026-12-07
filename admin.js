@@ -3961,9 +3961,9 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         (dropNoPay > 0 ? nodeBox(x6, yDropPay, hDropPay, COLORS.dropNode, 'Chưa thanh toán', dropNoPay, 'drop', c_f1 + c_f2 + c_f3, 'right', true, dDropPay) : '')
       ].join('');
 
-      flowMatrixEl.innerHTML = '<div style="width:100%;">' +
-        '<div class="sankey-svg-wrap" id="sankeySvgWrap">' +
-          '<svg viewBox="0 0 1060 368" style="width:100%;max-width:1080px;max-height:365px;min-width:740px;height:auto;display:block;margin:0 auto;">' + svgContent + '</svg>' +
+      flowMatrixEl.innerHTML = '<div class="sankey-split-layout">' +
+        '<div class="sankey-svg-wrap" id="sankeySvgWrap" style="display:flex;align-items:center;">' +
+          '<svg viewBox="0 0 1060 368" style="width:100%;min-width:680px;height:auto;display:block;">' + svgContent + '</svg>' +
           '<div id="sankeyTooltip" class="sankey-tooltip"></div>' +
         '</div>' +
         '<div class="sankey-footer-panel">' + summaryDiag + secondaryMetaHtml + '</div>' +
