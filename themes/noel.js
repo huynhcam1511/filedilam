@@ -13,8 +13,12 @@
       var style = document.createElement('style');
       style.id = 'noelThemeStyle';
       style.textContent = [
-        '.noel-bg-layer{position:fixed;inset:0;z-index:9989;pointer-events:none;background:url("./assets/noel-bg.jpg") center center / cover no-repeat;opacity:0.22;mix-blend-mode:multiply;}',
-        '.noel-bg-layer::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 80% 45% at 50% 0%,rgba(224,242,254,0.25) 0%,transparent 70%);}',
+        '.noel-bg-layer{position:fixed;inset:0;z-index:0;pointer-events:none;background:url("./assets/noel-bg.jpg") center center / cover no-repeat;opacity:0.42;}',
+        '.noel-bg-layer::after{content:"";position:absolute;inset:0;background:rgba(255,255,255,0.28);}',
+        'body{background:transparent!important;}',
+        '#catalog,#catalog.catalog-section-wrap,main{background:transparent!important;position:relative;z-index:1;}',
+        '#catalog .product-card{background:#ffffff!important;border:1px solid #f1f5f9!important;border-radius:12px!important;padding:8px!important;}',
+        '.top-nav,footer.footer,#detailModal .detail-fullpage-card,#checkoutModal .checkout-form-card{background:#ffffff!important;position:relative;z-index:2;}',
         '.noel-snow-layer{position:fixed;inset:0;z-index:9990;pointer-events:none;overflow:hidden;}',
         '.noel-flake{position:absolute;top:-24px;display:inline-flex;align-items:center;justify-content:center;animation:noelSnowFall linear infinite;will-change:transform,opacity;}',
         '.noel-flake--crystal{color:#7dd3fc;filter:drop-shadow(0 0 4px rgba(56,189,248,0.45));}',
