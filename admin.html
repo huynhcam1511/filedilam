@@ -2174,6 +2174,9 @@
       .funnel-sub { width: auto !important; text-align: right; }
       .funnel-bar-wrap { order: 3; flex-basis: 100% !important; width: 100% !important; }
     }
+    @keyframes fdlShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    .skeleton-shimmer { background: linear-gradient(110deg, #eef2f6 20%, #dbe3ed 45%, #eef2f6 70%); background-size: 200% 100%; animation: fdlShimmer 1.25s infinite linear; }
+    .skeleton-line { border-radius: 6px; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 </head>

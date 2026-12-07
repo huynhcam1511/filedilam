@@ -2166,7 +2166,17 @@ function escapeHtml(value) {
 
   function loadMyPurchases() {
     if (!state.user || !purchasesItems) return;
-    purchasesItems.innerHTML = '<div class="empty-state">Đang tải dữ liệu...</div>';
+    purchasesItems.innerHTML =
+      '<div class="skeleton-row-card" aria-hidden="true">' +
+        '<div class="skeleton-line skeleton-shimmer" style="width:72%;height:14px;"></div>' +
+        '<div class="skeleton-line skeleton-shimmer" style="width:45%;height:12px;margin-top:8px;"></div>' +
+        '<div class="skeleton-line skeleton-shimmer" style="width:36%;height:30px;margin-top:12px;border-radius:8px;"></div>' +
+      '</div>' +
+      '<div class="skeleton-row-card" aria-hidden="true" style="margin-top:10px;">' +
+        '<div class="skeleton-line skeleton-shimmer" style="width:64%;height:14px;"></div>' +
+        '<div class="skeleton-line skeleton-shimmer" style="width:52%;height:12px;margin-top:8px;"></div>' +
+        '<div class="skeleton-line skeleton-shimmer" style="width:36%;height:30px;margin-top:12px;border-radius:8px;"></div>' +
+      '</div>';
     
     authFetch("/my-orders")
       .then(function(rawOrders) {
@@ -2693,8 +2703,8 @@ function escapeHtml(value) {
           .map(function (item) {
             var imgUrl = item.product.previewImageUrl || item.product.thumbnailUrl;
             var thumbHtml = imgUrl
-              ? '<div class="drawer-item-thumb"><img src="' + escapeHtml(imgUrl) + '" alt="' + escapeHtml(item.product.name) + '" loading="lazy" /></div>'
-              : '<div class="drawer-item-thumb drawer-item-thumb-placeholder">' +
+              ? '<div class="drawer-item-thumb"><img src="' + escapeHtml(imgUrl) + '" alt="' + escapeHtml(item.product.name) + '" loading="lazy" onload="this.parentElement.classList.add(\'is-loaded\')" onerror="this.parentElement.classList.add(\'is-loaded\',\'is-placeholder\')" /></div>'
+              : '<div class="drawer-item-thumb drawer-item-thumb-placeholder is-placeholder is-loaded">' +
                   '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
                     '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>' +
                     '<polyline points="14 2 14 8 20 8"></polyline>' +
@@ -3210,6 +3220,25 @@ function escapeHtml(value) {
       console.log('Opening detail for product:', productId);
     var product = getProductById(productId);
     if (!product) {
+      var targetBody = detailBody || detailContent;
+      if (state.isLoadingProducts && targetBody) {
+        if (detailTitle) detailTitle.innerHTML = '<div class="skeleton-line skeleton-shimmer" style="width:220px;height:18px;"></div>';
+        targetBody.innerHTML =
+          '<div class="detail-fullpage-layout" style="padding-top:16px;">' +
+            '<div class="detail-skeleton-grid" aria-hidden="true">' +
+              '<div class="detail-media-square skeleton-shimmer" style="border-radius:14px;"></div>' +
+              '<div style="display:flex;flex-direction:column;gap:12px;">' +
+                '<div class="skeleton-line skeleton-shimmer" style="width:82%;height:26px;"></div>' +
+                '<div class="skeleton-line skeleton-shimmer" style="width:94%;height:14px;"></div>' +
+                '<div class="skeleton-line skeleton-shimmer" style="width:76%;height:14px;"></div>' +
+                '<div class="skeleton-line skeleton-shimmer" style="width:100%;height:110px;border-radius:12px;margin-top:6px;"></div>' +
+                '<div class="skeleton-line skeleton-shimmer" style="width:100%;height:44px;border-radius:10px;margin-top:4px;"></div>' +
+                '<div class="skeleton-line skeleton-shimmer" style="width:100%;height:44px;border-radius:10px;"></div>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+        setActiveScreen("detail");
+      }
       return;
     }
 
@@ -3344,18 +3373,19 @@ function escapeHtml(value) {
     if (hasMultipleImages) {
       mediaStageHtml = '<div class="detail-media-track" id="detailMediaTrack">' +
         galleryList.map(function(src, idx) {
-          return '<div class="detail-media-slide"><img ' + (idx === 0 ? 'id="detailMainFeaturedImage" ' : '') + 'src="' + escapeHtml(src) + '" alt="' + escapeHtml(product.name) + '" decoding="async" draggable="false" /></div>';
+          return '<div class="detail-media-slide"><img ' + (idx === 0 ? 'id="detailMainFeaturedImage" ' : '') + 'src="' + escapeHtml(src) + '" alt="' + escapeHtml(product.name) + '" decoding="async" draggable="false" ' + (idx === 0 ? 'onload="var sq=document.getElementById(\'detailMediaSquare\');if(sq)sq.classList.add(\'is-loaded\')" onerror="var sq=document.getElementById(\'detailMediaSquare\');if(sq)sq.classList.add(\'is-loaded\',\'is-placeholder\')" ' : '') + '/></div>';
         }).join('') +
       '</div>';
     } else if (initialImage) {
-      mediaStageHtml = '<img id="detailMainFeaturedImage" src="' + escapeHtml(initialImage) + '" alt="' + escapeHtml(product.name) + '" />';
+      mediaStageHtml = '<img id="detailMainFeaturedImage" src="' + escapeHtml(initialImage) + '" alt="' + escapeHtml(product.name) + '" onload="var sq=document.getElementById(\'detailMediaSquare\');if(sq)sq.classList.add(\'is-loaded\')" onerror="var sq=document.getElementById(\'detailMediaSquare\');if(sq)sq.classList.add(\'is-loaded\',\'is-placeholder\')" />';
     } else {
       mediaStageHtml = '<div style="font-size:2.5rem; font-weight:800; color:#059669;">FILE</div>';
     }
 
+    var detailSquareCls = (!hasMultipleImages && !initialImage) ? 'detail-media-square is-placeholder is-loaded' : 'detail-media-square';
     var mediaHtml =
       '<div class="detail-col-media">' +
-        '<div class="detail-media-square" id="detailMediaSquare">' +
+        '<div class="' + detailSquareCls + '" id="detailMediaSquare">' +
           mobileOverlayNavHtml +
           '<div class="detail-media-badges">' +
             '<span class="detail-media-badge-type">' + typeLabel + '</span>' +
@@ -3783,6 +3813,13 @@ function escapeHtml(value) {
       '</div>' +
       relatedHtml +
       detailFooterHtml;
+
+    var mainFeaturedEl = document.getElementById("detailMainFeaturedImage");
+    var detailSquareEl = document.getElementById("detailMediaSquare");
+    if (mainFeaturedEl && detailSquareEl && mainFeaturedEl.complete) {
+      detailSquareEl.classList.add("is-loaded");
+      if (mainFeaturedEl.naturalWidth === 0) detailSquareEl.classList.add("is-placeholder");
+    }
 
     if (detailFooter) {
       var stickyBasePrice = Number(product.price || 0);
@@ -5836,11 +5873,19 @@ function escapeHtml(value) {
   }
 
   function buyNow(productId) {
-    // 1-Click Buy: Focus solely on this selected file
+    // Add to cart if not present (never overwrite previously selected files) & open checkout
     setUserFlow("flow_3");
-    state.cart = [{ productId: productId, quantity: 1 }];
+    var exists = state.cart.some(function (item) {
+      return item.productId === productId;
+    });
+    if (!exists) {
+      state.cart.push({ productId: productId, quantity: 1 });
+    }
     persistCart();
     renderCart();
+    if (typeof autoApplyBestCouponIfEligible === "function") {
+      autoApplyBestCouponIfEligible();
+    }
     trackCartEvent("buy_now", productId, { action_source: "detail", flow_type: "flow_3" });
     openCheckout();
   }
@@ -7848,7 +7893,15 @@ function escapeHtml(value) {
     initCheckoutCouponBox();
     if (!checkoutCouponList) return;
     var requestId = ++checkoutCouponLoadId;
-    checkoutCouponList.innerHTML = '<div class="checkout-coupon-empty">Đang tải mã giảm giá...</div>';
+    checkoutCouponList.innerHTML =
+      '<div class="skeleton-row-card" aria-hidden="true" style="padding:10px 12px;">' +
+        '<div class="skeleton-line skeleton-shimmer" style="width:45%;height:13px;"></div>' +
+        '<div class="skeleton-line skeleton-shimmer" style="width:78%;height:11px;margin-top:6px;"></div>' +
+      '</div>' +
+      '<div class="skeleton-row-card" aria-hidden="true" style="padding:10px 12px;margin-top:8px;">' +
+        '<div class="skeleton-line skeleton-shimmer" style="width:38%;height:13px;"></div>' +
+        '<div class="skeleton-line skeleton-shimmer" style="width:68%;height:11px;margin-top:6px;"></div>' +
+      '</div>';
 
     try {
       if (typeof firebase === "undefined" || !firebase.firestore) throw new Error("FIRESTORE_UNAVAILABLE");

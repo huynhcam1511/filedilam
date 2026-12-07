@@ -6152,7 +6152,9 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
   async function loadAdminOrders() {
     const orderListBody = document.getElementById('orderListBody');
     if (!orderListBody) return;
-    orderListBody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: var(--muted); padding: 32px;">Đang tải danh sách đơn hàng...</td></tr>';
+    orderListBody.innerHTML = Array.from({ length: 4 }, function () {
+      return '<tr aria-hidden="true"><td colspan="8" style="padding:12px 14px;"><div class="skeleton-line skeleton-shimmer" style="width:100%;height:18px;border-radius:6px;"></div></td></tr>';
+    }).join('');
 
     try {
       try {
@@ -7093,7 +7095,9 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
   async function loadCoupons() {
     try {
       if (couponsListBody) {
-        couponsListBody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 32px; color: var(--slate-muted);">Đang tải dữ liệu từ Firestore...</td></tr>';
+        couponsListBody.innerHTML = Array.from({ length: 4 }, function () {
+          return '<tr aria-hidden="true"><td colspan="7" style="padding:12px 14px;"><div class="skeleton-line skeleton-shimmer" style="width:100%;height:18px;border-radius:6px;"></div></td></tr>';
+        }).join('');
       }
       const snapshot = await db.collection('coupons').get();
       currentCoupons = [];
@@ -8050,7 +8054,9 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
   async function loadAdsCampaigns() {
     try {
       if (adsListBody) {
-        adsListBody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 36px; color: var(--slate-muted);">Đang tải dữ liệu từ Firestore...</td></tr>';
+        adsListBody.innerHTML = Array.from({ length: 4 }, function () {
+          return '<tr aria-hidden="true"><td colspan="7" style="padding:12px 14px;"><div class="skeleton-line skeleton-shimmer" style="width:100%;height:18px;border-radius:6px;"></div></td></tr>';
+        }).join('');
       }
       populateAdsProductDropdowns();
 
@@ -9257,7 +9263,9 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
   async function loadSocialPosts() {
     try {
       if (postsListBody) {
-        postsListBody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 36px; color: var(--slate-muted);">Đang tải dữ liệu bài đăng MXH...</td></tr>';
+        postsListBody.innerHTML = Array.from({ length: 4 }, function () {
+          return '<tr aria-hidden="true"><td colspan="6" style="padding:12px 14px;"><div class="skeleton-line skeleton-shimmer" style="width:100%;height:18px;border-radius:6px;"></div></td></tr>';
+        }).join('');
       }
       populatePostProductDropdowns();
 
