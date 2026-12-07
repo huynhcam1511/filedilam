@@ -1,4 +1,4 @@
-// Standalone Noel Seasonal Theme (auto-active through 2026-12-25)
+// Standalone Noel Frost Theme (auto-active through 2026-12-25)
 (function initNoelThemePlugin() {
   try {
     var now = new Date();
@@ -8,32 +8,30 @@
     var todayKey = y + '-' + m + '-' + d;
     if (todayKey > '2026-12-25') return;
 
-    // 1. Inject scoped Noel CSS
+    // 1. Inject Frost / Icy Winter CSS
     if (!document.getElementById('noelThemeStyle')) {
       var style = document.createElement('style');
       style.id = 'noelThemeStyle';
       style.textContent = [
-        '.noel-bg-layer{position:fixed;inset:0;z-index:0;pointer-events:none;display:flex;align-items:flex-end;justify-content:center;overflow:hidden;opacity:0.045;}',
-        '.noel-bg-layer svg{width:100%;max-width:1600px;height:auto;display:block;}',
+        '.noel-bg-layer{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse 80% 45% at 50% 0%,rgba(224,242,254,0.45) 0%,rgba(240,249,255,0.18) 55%,transparent 100%),radial-gradient(ellipse 65% 35% at 15% 100%,rgba(209,250,229,0.28) 0%,transparent 70%),radial-gradient(ellipse 65% 35% at 85% 100%,rgba(224,242,254,0.32) 0%,transparent 70%);}',
         '.noel-snow-layer{position:fixed;inset:0;z-index:9990;pointer-events:none;overflow:hidden;}',
-        '.noel-flake{position:absolute;top:-12px;width:4px;height:4px;border-radius:50%;background:rgba(148,163,184,0.55);box-shadow:0 0 4px rgba(255,255,255,0.8);animation:noelSnowFall linear infinite;will-change:transform;}',
-        '@keyframes noelSnowFall{0%{transform:translate3d(0,-10px,0);opacity:0;}10%{opacity:0.55;}90%{opacity:0.45;}100%{transform:translate3d(24px,102vh,0);opacity:0;}}',
+        '.noel-flake{position:absolute;top:-14px;border-radius:50%;background:#ffffff;box-shadow:0 0 6px rgba(186,230,253,0.95),0 0 2px rgba(56,189,248,0.45);animation:noelSnowFall linear infinite;will-change:transform;}',
+        '@keyframes noelSnowFall{0%{transform:translate3d(0,-10px,0);opacity:0;}12%{opacity:0.92;}88%{opacity:0.8;}100%{transform:translate3d(20px,102vh,0);opacity:0;}}',
         '@media (prefers-reduced-motion:reduce){.noel-snow-layer{display:none!important;}}'
       ].join('');
       document.head.appendChild(style);
     }
 
-    // 2. Inject minimalist snow-mountain & pine silhouette behind everything
+    // 2. Inject subtle icy-frost atmosphere behind everything
     if (!document.getElementById('noelBgLayer')) {
       var bg = document.createElement('div');
       bg.className = 'noel-bg-layer';
       bg.id = 'noelBgLayer';
       bg.setAttribute('aria-hidden', 'true');
-      bg.innerHTML = '<svg viewBox="0 0 1440 260" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0 260L180 130L340 210L560 70L760 190L980 95L1200 200L1440 110V260H0Z" fill="#059669"/><path d="M0 260L260 165L460 230L720 120L960 225L1240 145L1440 215V260H0Z" fill="#334155"/><path d="M110 260L128 195L146 260H110ZM155 260L170 210L185 260H155ZM1250 260L1270 185L1290 260H1250ZM1300 260L1316 205L1332 260H1300Z" fill="#047857"/></svg>';
       document.body.insertBefore(bg, document.body.firstChild);
     }
 
-    // 3. Inject 18 sparse, lightweight snowflakes
+    // 3. Inject 18 bright white/icy-blue frost snowflakes
     if (!document.getElementById('noelSnowLayer')) {
       var snow = document.createElement('div');
       snow.className = 'noel-snow-layer';
@@ -43,7 +41,7 @@
       for (var i = 0; i < 18; i++) {
         var f = document.createElement('span');
         f.className = 'noel-flake';
-        var size = (3 + (i % 3)) + 'px';
+        var size = (4 + (i % 3) * 1.5) + 'px';
         f.style.width = size;
         f.style.height = size;
         f.style.left = ((i * 5.7 + (i % 3) * 2.1) % 98).toFixed(1) + '%';
