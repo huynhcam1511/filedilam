@@ -4584,6 +4584,25 @@ body.checkout-page-open {
   background: #f1f5f9 !important;
   border-color: #cbd5e1 !important;
 }
+#openMobileMenu,
+.menu-burger-btn {
+  display: none !important;
+}
+.cart-nav-label {
+  display: inline !important;
+}
+.cart-button.shopping-bag-btn.has-items {
+  background: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+  color: #047857 !important;
+}
+.cart-button.shopping-bag-btn.has-items:hover {
+  background: #d1fae5 !important;
+  border-color: #6ee7b7 !important;
+}
+.cart-button.shopping-bag-btn.has-items svg.cart-bag-icon {
+  color: #059669 !important;
+}
 .cart-button.shopping-bag-btn svg.cart-bag-icon {
   width: 20px !important;
   height: 20px !important;
@@ -8545,97 +8564,10 @@ body,
   box-sizing: border-box !important;
 }
 
-/* Minimalist Fintech Floating Cart Bar (Desktop, Tablet & Mobile) */
+/* Floating bottom cart bar removed — Topbar cart/checkout button is always visible */
 #floatingCartBar,
 .floating-cart-bar {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  position: fixed !important;
-  left: 50% !important;
-  right: auto !important;
-  bottom: 18px !important;
-  width: min(400px, calc(100vw - 24px)) !important;
-  min-width: 0 !important;
-  max-width: calc(100vw - 24px) !important;
-  transform: translate(-50%, 150%) !important;
-  background: rgba(255, 255, 255, 0.96) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
-  border: 1px solid #e2e8f0 !important;
-  border-radius: 14px !important;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04) !important;
-  padding: 6px 6px 6px 14px !important;
-  gap: 12px !important;
-  z-index: 9998 !important;
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease !important;
-}
-#floatingCartBar.is-visible,
-.floating-cart-bar.is-visible {
-  transform: translate(-50%, 0) !important;
-  opacity: 1 !important;
-  pointer-events: auto !important;
-}
-body:has(#floatingCartBar.is-visible) {
-  padding-bottom: 84px;
-}
-#floatingCartBar.is-pulsing,
-.floating-cart-bar.is-pulsing {
-  animation: none !important;
-}
-#floatingCartBar .floating-cart-bar-icon {
-  width: 34px !important;
-  height: 34px !important;
-  border-radius: 10px !important;
-  background: #f8fafc !important;
-  border: none !important;
-  color: #059669 !important;
-  flex-shrink: 0 !important;
-}
-#floatingCartBar .floating-cart-bar-main {
-  font-family: inherit !important;
-  font-size: 0.92rem !important;
-  font-weight: 700 !important;
-  color: #0f172a !important;
-  font-variant-numeric: tabular-nums !important;
-  letter-spacing: -0.01em !important;
-  white-space: nowrap !important;
-}
-#floatingCartBar .floating-cart-bar-sub {
-  font-family: inherit !important;
-  font-size: 0.72rem !important;
-  color: #64748b !important;
-}
-#floatingCartBar .floating-cart-bar-cta {
-  height: 44px !important;
-  padding: 0 18px !important;
-  border-radius: 10px !important;
-  background: #059669 !important;
-  color: #ffffff !important;
-  font-family: inherit !important;
-  font-size: 0.86rem !important;
-  font-weight: 600 !important;
-  white-space: nowrap !important;
-  flex-shrink: 0 !important;
-}
-#floatingCartBar .floating-cart-bar-cta:hover {
-  background: #047857 !important;
-}
-@media (max-width: 768px) {
-  #floatingCartBar,
-  .floating-cart-bar {
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
-    width: calc(100vw - 24px) !important;
-    max-width: calc(100vw - 24px) !important;
-    padding: 6px 6px 6px 12px !important;
-    border-radius: 14px !important;
-    border: 1px solid #e2e8f0 !important;
-    transform: translate(-50%, 150%) !important;
-  }
-  #floatingCartBar.is-visible,
-  .floating-cart-bar.is-visible {
-    transform: translate(-50%, 0) !important;
-  }
+  display: none !important;
 }
 
 /* Normal single product row in Step 1 Checkout: stacked 2-row layout matching Combo */

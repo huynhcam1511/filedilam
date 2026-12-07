@@ -2740,6 +2740,15 @@ function escapeHtml(value) {
     if (checkoutSummaryPrice) checkoutSummaryPrice.textContent = formatCurrency(getCartTotal());
 
     var totalCount = getCartCount();
+    var cartNavLabelEl = document.getElementById("cartNavLabel");
+    if (cartNavLabelEl) {
+      cartNavLabelEl.textContent = totalCount > 0 ? "Thanh toán" : "Giỏ hàng";
+    }
+    var openCartNavEl = document.getElementById("openCartNav");
+    if (openCartNavEl) {
+      openCartNavEl.classList.toggle("has-items", totalCount > 0);
+      openCartNavEl.setAttribute("aria-label", totalCount > 0 ? ("Thanh toán (" + totalCount + ")") : "Giỏ hàng");
+    }
     var cartFabEl = document.getElementById("cartFab");
     var cartFabCountEl = document.getElementById("cartFabCount");
     if (cartFabCountEl) {
