@@ -2542,6 +2542,9 @@ function escapeHtml(value) {
   }
 
   function renderProducts() {
+    if (typeof checkoutModal !== "undefined" && checkoutModal && checkoutModal.classList.contains("is-open")) {
+      try { renderCheckoutSummary(); } catch (e) {}
+    }
     var category = getActiveCategory();
     var items = getFilteredProducts().filter(matchesSearch);
     
@@ -2888,9 +2891,15 @@ function escapeHtml(value) {
     if (!detailedCart.length) {
       if (!state.products || !state.products.length) {
         checkoutItems.innerHTML =
-          '<div style="display:flex;flex-direction:column;gap:12px;padding:4px 0;">' +
-            '<div style="display:flex;align-items:center;gap:10px;"><div class="product-thumb" style="width:40px;height:40px;border-radius:7px;flex-shrink:0;"></div><div style="flex:1;display:flex;flex-direction:column;gap:6px;"><div class="product-thumb" style="height:14px;width:72%;border-radius:4px;"></div><div class="product-thumb" style="height:12px;width:34%;border-radius:4px;"></div></div></div>' +
-            '<div style="display:flex;align-items:center;gap:10px;"><div class="product-thumb" style="width:40px;height:40px;border-radius:7px;flex-shrink:0;"></div><div style="flex:1;display:flex;flex-direction:column;gap:6px;"><div class="product-thumb" style="height:14px;width:64%;border-radius:4px;"></div><div class="product-thumb" style="height:12px;width:28%;border-radius:4px;"></div></div></div>' +
+          '<div style="display:flex;flex-direction:column;gap:14px;padding:4px 0;">' +
+            '<div style="display:flex;flex-direction:column;gap:8px;padding-bottom:12px;border-bottom:1px solid #f1f5f9;">' +
+              '<div style="display:flex;align-items:center;gap:10px;"><div class="product-thumb" style="width:42px;height:42px;border-radius:8px;flex-shrink:0;"></div><div style="flex:1;display:flex;flex-direction:column;gap:6px;"><div class="product-thumb" style="height:13px;width:78%;border-radius:4px;"></div><div class="product-thumb" style="height:13px;width:48%;border-radius:4px;"></div></div></div>' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;"><div class="product-thumb" style="height:14px;width:76px;border-radius:4px;"></div><div class="product-thumb" style="height:12px;width:20px;border-radius:4px;"></div></div>' +
+            '</div>' +
+            '<div style="display:flex;flex-direction:column;gap:8px;">' +
+              '<div style="display:flex;align-items:center;gap:10px;"><div class="product-thumb" style="width:42px;height:42px;border-radius:8px;flex-shrink:0;"></div><div style="flex:1;display:flex;flex-direction:column;gap:6px;"><div class="product-thumb" style="height:13px;width:68%;border-radius:4px;"></div><div class="product-thumb" style="height:13px;width:40%;border-radius:4px;"></div></div></div>' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;"><div class="product-thumb" style="height:14px;width:76px;border-radius:4px;"></div><div class="product-thumb" style="height:12px;width:20px;border-radius:4px;"></div></div>' +
+            '</div>' +
           '</div>';
         return;
       }
