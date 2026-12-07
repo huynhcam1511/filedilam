@@ -6883,36 +6883,36 @@ body:not(.is-admin) #userProfile {
 }
 
 .checkout-combo-children-list {
-  margin-top: 8px;
+  margin-top: 6px;
   padding-top: 0;
   border-top: none;
   padding-left: 0;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
 }
 
 .checkout-combo-child-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  font-size: 0.78rem;
+  gap: 8px;
+  font-size: 0.72rem;
   color: #64748b;
 }
 
 .checkout-combo-child-left {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
   flex: 1;
 }
 
 .checkout-combo-child-thumb {
-  width: 34px;
-  height: 34px;
-  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
   background-color: #e2e8f0;
   background-size: cover;
   background-position: center;
@@ -6926,8 +6926,9 @@ body:not(.is-admin) #userProfile {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  font-size: 0.72rem;
   font-weight: 500;
-  color: #0f172a;
+  color: #475569;
   line-height: 1.3;
 }
 
