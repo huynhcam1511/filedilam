@@ -2927,10 +2927,10 @@ function escapeHtml(value) {
           var comboFooterPriceHtml =
             '<div class="checkout-combo-footer-row">' +
               '<div class="checkout-combo-footer-prices">' +
-                '<span class="checkout-combo-price-now font-mono">' + formatCurrency(item.total) + '</span>' +
                 (origPrice && origPrice > p.price ? '<span class="checkout-combo-price-orig font-mono">' + formatCurrency(origPrice * item.quantity) + '</span>' : '') +
                 '<span class="checkout-combo-promo-tag">Ưu đãi</span>' +
               '</div>' +
+              '<span class="checkout-combo-price-now font-mono">' + formatCurrency(item.total) + '</span>' +
             '</div>';
 
           return (
@@ -2962,9 +2962,9 @@ function escapeHtml(value) {
             '</div>' +
             '<div class="checkout-combo-footer-row">' +
               '<div class="checkout-combo-footer-prices">' +
-                '<span class="checkout-combo-price-now font-mono">' + formatCurrency(item.total) + '</span>' +
                 (origPrice && origPrice > p.price ? '<span class="checkout-combo-price-orig font-mono">' + formatCurrency(origPrice * item.quantity) + '</span>' : '') +
               '</div>' +
+              '<span class="checkout-combo-price-now font-mono">' + formatCurrency(item.total) + '</span>' +
             '</div>' +
           '</div>'
         );
