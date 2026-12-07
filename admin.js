@@ -3776,6 +3776,21 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       };
 
       // Proportional heights using taller balanced scale
+      const splitH = (totalH, weights) => {
+        const sumW = weights.reduce((a, b) => a + Math.max(0, b), 0);
+        if (totalH <= 0 || sumW <= 0) return weights.map(() => 0);
+        let used = 0;
+        const lastNonZero = weights.reduce((idx, w, i) => (w > 0 ? i : idx), -1);
+        return weights.map((w, i) => {
+          if (w <= 0) return 0;
+          if (i === lastNonZero) return Math.max(1, totalH - used);
+          const part = Math.max(1, Math.round(totalH * (w / sumW)));
+          const clamped = Math.min(part, Math.max(1, totalH - used));
+          used += clamped;
+          return clamped;
+        });
+      };
+
       const hS3_1 = hVal(s3_f1);
       const hDetail = hVal(fDetail);
       const hDropWeb = hVal(dropWeb);
@@ -3783,7 +3798,10 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
 
       const hS3_2 = hVal(s3_f2);
       const hS3_3 = hVal(s3_f3);
-      const hDropDetail = Math.max(16, hDetail - hS3_2 - hS3_3);
+      const hDropDetail = dropDetail > 0 ? hVal(dropDetail) : 0;
+
+      const [srcW_1, srcW_d, srcW_drop] = splitH(hWeb, [s3_f1, fDetail, dropWeb]);
+      const [srcD_2, srcD_3, srcD_drop] = splitH(hDetail, [s3_f2, s3_f3, dropDetail]);
 
       const hCart1 = hVal(totalOpenCartF1);
       const hCart2 = hVal(totalOpenCartF2);
@@ -3793,6 +3811,15 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const hP1 = hVal(p_f1);
       const hP2 = hVal(p_f2);
       const hP3 = hVal(p_f3);
+
+      const [srcF1_cart, srcF1_dropCart] = splitH(hS3_1, [totalOpenCartF1, Math.max(0, s3_f1 - totalOpenCartF1)]);
+      const [srcF2_cart, srcF2_dropCart] = splitH(hS3_2, [totalOpenCartF2, Math.max(0, s3_f2 - totalOpenCartF2)]);
+      const [srcF1_ord, srcF1_dropOrd] = splitH(hCart1, [c_f1, Math.max(0, totalOpenCartF1 - c_f1)]);
+      const [srcF2_ord, srcF2_dropOrd] = splitH(hCart2, [c_f2, Math.max(0, totalOpenCartF2 - c_f2)]);
+      const [srcF3_ord, srcF3_dropOrd] = splitH(hS3_3, [c_f3, Math.max(0, s3_f3 - c_f3)]);
+      const [srcF1_pay, srcF1_dropPay] = splitH(hC1, [p_f1, Math.max(0, c_f1 - p_f1)]);
+      const [srcF2_pay, srcF2_dropPay] = splitH(hC2, [p_f2, Math.max(0, c_f2 - p_f2)]);
+      const [srcF3_pay, srcF3_dropPay] = splitH(hC3, [p_f3, Math.max(0, c_f3 - p_f3)]);
 
       // 6 stage-aligned columns with compact vertical spacing
       const x1 = 98, x2 = 250, x3 = 412, x4 = 574, x5 = 736, x6 = 898;
@@ -3821,28 +3848,27 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         }).join('');
       };
 
-      const makeSeg = (fromX, fromY, fromH, fromVal, toVal, label) => {
+      const makeSeg = (fromX, fromY, segH, fromVal, toVal, label) => {
         const diff = Math.max(0, fromVal - toVal);
-        if (diff <= 0) return null;
-        const dh = Math.max(4, fromH > 0 ? Math.min(fromH, Math.round(scaleVal(diff) * pxPerUnit * 0.45)) : 4);
-        return { fromX, fromY, dh, diff, fromVal, label };
+        if (diff <= 0 || segH <= 0) return null;
+        return { fromX, fromY, dh: segH, diff, fromVal, label };
       };
 
       const segNoOpenCart = [
-        makeSeg(x2 + NODE_W, yL1 + hCart1, hS3_1 - hCart1, s3_f1, totalOpenCartF1, 'Thêm giỏ (Trang chủ) → Không mở giỏ'),
-        makeSeg(x3 + NODE_W, yL2 + hCart2, hS3_2 - hCart2, s3_f2, totalOpenCartF2, 'Thêm giỏ (Chi tiết) → Không mở giỏ')
+        makeSeg(x2 + NODE_W, yL1 + srcF1_cart, srcF1_dropCart, s3_f1, totalOpenCartF1, 'Thêm giỏ (Trang chủ) → Không mở giỏ'),
+        makeSeg(x3 + NODE_W, yL2 + srcF2_cart, srcF2_dropCart, s3_f2, totalOpenCartF2, 'Thêm giỏ (Chi tiết) → Không mở giỏ')
       ].filter(Boolean);
 
       const segNoCreateOrder = [
-        makeSeg(x4 + NODE_W, yL1 + hC1, hCart1 - hC1, totalOpenCartF1, c_f1, 'Mở giỏ (L1) → Chưa tạo đơn'),
-        makeSeg(x4 + NODE_W, yL2 + hC2, hCart2 - hC2, totalOpenCartF2, c_f2, 'Mở giỏ (L2) → Chưa tạo đơn'),
-        makeSeg(x3 + NODE_W, yL3 + hC3, hS3_3 - hC3, s3_f3, c_f3, 'Mua ngay → Chưa tạo đơn')
+        makeSeg(x4 + NODE_W, yL1 + srcF1_ord, srcF1_dropOrd, totalOpenCartF1, c_f1, 'Mở giỏ (L1) → Chưa tạo đơn'),
+        makeSeg(x4 + NODE_W, yL2 + srcF2_ord, srcF2_dropOrd, totalOpenCartF2, c_f2, 'Mở giỏ (L2) → Chưa tạo đơn'),
+        makeSeg(x3 + NODE_W, yL3 + srcF3_ord, srcF3_dropOrd, s3_f3, c_f3, 'Mua ngay → Chưa tạo đơn')
       ].filter(Boolean);
 
       const segNoPay = [
-        makeSeg(x5 + NODE_W, yL1 + hP1, hC1 - hP1, c_f1, p_f1, 'Tạo đơn (L1) → Chưa thanh toán'),
-        makeSeg(x5 + NODE_W, yL2 + hP2, hC2 - hP2, c_f2, p_f2, 'Tạo đơn (L2) → Chưa thanh toán'),
-        makeSeg(x5 + NODE_W, yL3 + hP3, hC3 - hP3, c_f3, p_f3, 'Tạo đơn (L3) → Chưa thanh toán')
+        makeSeg(x5 + NODE_W, yL1 + srcF1_pay, srcF1_dropPay, c_f1, p_f1, 'Tạo đơn (L1) → Chưa thanh toán'),
+        makeSeg(x5 + NODE_W, yL2 + srcF2_pay, srcF2_dropPay, c_f2, p_f2, 'Tạo đơn (L2) → Chưa thanh toán'),
+        makeSeg(x5 + NODE_W, yL3 + srcF3_pay, srcF3_dropPay, c_f3, p_f3, 'Tạo đơn (L3) → Chưa thanh toán')
       ].filter(Boolean);
 
       const hDropCart = dropNoOpenCart > 0 ? Math.max(hVal(dropNoOpenCart), segNoOpenCart.reduce((a, s) => a + s.dh, 0)) : 0;
@@ -3883,28 +3909,28 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const svgContent = [
         svgDefs,
         // Col 1 -> Col 2
-        ribbon(x1 + NODE_W, yWeb, hS3_1, x2, yL1, hS3_1, 'g-base-l1', 'flow1', 'Mở web → Thêm giỏ (Trang chủ)', s3_f1, fWeb),
-        ribbon(x1 + NODE_W, yWeb + hS3_1, hDetail, x2, yL2, hDetail, 'g-base-base', 'base', 'Mở web → Xem chi tiết', fDetail, fWeb),
-        ribbon(x1 + NODE_W, yWeb + hS3_1 + hDetail, hDropWeb, x2, yDropWeb, hDropWeb, 'g-base-drop', 'drop', 'Mở web → Thoát trang chủ', dropWeb, fWeb),
+        ribbon(x1 + NODE_W, yWeb, srcW_1, x2, yL1, hS3_1, 'g-base-l1', 'flow1', 'Mở web → Thêm giỏ (Trang chủ)', s3_f1, fWeb),
+        ribbon(x1 + NODE_W, yWeb + srcW_1, srcW_d, x2, yL2, hDetail, 'g-base-base', 'base', 'Mở web → Xem chi tiết', fDetail, fWeb),
+        ribbon(x1 + NODE_W, yWeb + srcW_1 + srcW_d, srcW_drop, x2, yDropWeb, hDropWeb, 'g-base-drop', 'drop', 'Mở web → Thoát trang chủ', dropWeb, fWeb),
 
         // Flow 1
-        ribbon(x2 + NODE_W, yL1, hCart1, x4, yL1, hCart1, 'g-l1', 'flow1', 'Thêm giỏ (Trang chủ) → Mở giỏ', totalOpenCartF1, s3_f1),
-        ribbon(x4 + NODE_W, yL1, hC1, x5, yL1, hC1, 'g-l1', 'flow1', 'Mở giỏ → Tạo đơn', c_f1, totalOpenCartF1),
-        ribbon(x5 + NODE_W, yL1, hP1, x6, yL1, hP1, 'g-l1', 'flow1', 'Tạo đơn → Thanh toán', p_f1, c_f1),
+        ribbon(x2 + NODE_W, yL1, srcF1_cart, x4, yL1, hCart1, 'g-l1', 'flow1', 'Thêm giỏ (Trang chủ) → Mở giỏ', totalOpenCartF1, s3_f1),
+        ribbon(x4 + NODE_W, yL1, srcF1_ord, x5, yL1, hC1, 'g-l1', 'flow1', 'Mở giỏ → Tạo đơn', c_f1, totalOpenCartF1),
+        ribbon(x5 + NODE_W, yL1, srcF1_pay, x6, yL1, hP1, 'g-l1', 'flow1', 'Tạo đơn → Thanh toán', p_f1, c_f1),
 
         // Flow 2
-        ribbon(x2 + NODE_W, yL2, hS3_2, x3, yL2, hS3_2, 'g-base-l2', 'flow2', 'Xem chi tiết → Thêm giỏ (Chi tiết)', s3_f2, fDetail),
-        ribbon(x3 + NODE_W, yL2, hCart2, x4, yL2, hCart2, 'g-l2', 'flow2', 'Thêm giỏ (Chi tiết) → Mở giỏ', totalOpenCartF2, s3_f2),
-        ribbon(x4 + NODE_W, yL2, hC2, x5, yL2, hC2, 'g-l2', 'flow2', 'Mở giỏ → Tạo đơn', c_f2, totalOpenCartF2),
-        ribbon(x5 + NODE_W, yL2, hP2, x6, yL2, hP2, 'g-l2', 'flow2', 'Tạo đơn → Thanh toán', p_f2, c_f2),
+        ribbon(x2 + NODE_W, yL2, srcD_2, x3, yL2, hS3_2, 'g-base-l2', 'flow2', 'Xem chi tiết → Thêm giỏ (Chi tiết)', s3_f2, fDetail),
+        ribbon(x3 + NODE_W, yL2, srcF2_cart, x4, yL2, hCart2, 'g-l2', 'flow2', 'Thêm giỏ (Chi tiết) → Mở giỏ', totalOpenCartF2, s3_f2),
+        ribbon(x4 + NODE_W, yL2, srcF2_ord, x5, yL2, hC2, 'g-l2', 'flow2', 'Mở giỏ → Tạo đơn', c_f2, totalOpenCartF2),
+        ribbon(x5 + NODE_W, yL2, srcF2_pay, x6, yL2, hP2, 'g-l2', 'flow2', 'Tạo đơn → Thanh toán', p_f2, c_f2),
 
         // Flow 3
-        ribbon(x2 + NODE_W, yL2 + hS3_2, hS3_3, x3, yL3, hS3_3, 'g-base-l3', 'flow3', 'Xem chi tiết → Mua ngay', s3_f3, fDetail),
-        ribbon(x3 + NODE_W, yL3, hC3, x5, yL3, hC3, 'g-l3', 'flow3', 'Mua ngay → Tạo đơn', c_f3, s3_f3),
-        ribbon(x5 + NODE_W, yL3, hP3, x6, yL3, hP3, 'g-l3', 'flow3', 'Tạo đơn → Thanh toán', p_f3, c_f3),
+        ribbon(x2 + NODE_W, yL2 + srcD_2, srcD_3, x3, yL3, hS3_3, 'g-base-l3', 'flow3', 'Xem chi tiết → Mua ngay', s3_f3, fDetail),
+        ribbon(x3 + NODE_W, yL3, srcF3_ord, x5, yL3, hC3, 'g-l3', 'flow3', 'Mua ngay → Tạo đơn', c_f3, s3_f3),
+        ribbon(x5 + NODE_W, yL3, srcF3_pay, x6, yL3, hP3, 'g-l3', 'flow3', 'Tạo đơn → Thanh toán', p_f3, c_f3),
 
         // Drop from Xem chi tiết -> Thoát chi tiết (Col 3)
-        ribbon(x2 + NODE_W, yL2 + hS3_2 + hS3_3, hDropDetail, x3, yDropDetail, hDropDetail, 'g-base-drop', 'drop', 'Xem chi tiết → Thoát chi tiết', dropDetail, fDetail),
+        ribbon(x2 + NODE_W, yL2 + srcD_2 + srcD_3, srcD_drop, x3, yDropDetail, hDropDetail, 'g-base-drop', 'drop', 'Xem chi tiết → Thoát chi tiết', dropDetail, fDetail),
 
         // Independent per-stage drops
         midDropSvg,

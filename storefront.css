@@ -8516,82 +8516,94 @@ body,
   box-sizing: border-box !important;
 }
 
-/* Redesigned Minimalist Fintech Floating/Docked Cart Bar on Homepage */
+/* Unified Minimalist Mint Floating Cart Bar (Desktop, Tablet & Mobile) */
 #floatingCartBar,
 .floating-cart-bar {
   display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
   position: fixed !important;
-  right: 24px !important;
-  bottom: 20px !important;
-  left: auto !important;
-  width: auto !important;
-  min-width: 310px !important;
-  max-width: 390px !important;
-  transform: translateY(140%) !important;
-  background: #ffffff !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border: 1px solid #e2e8f0 !important;
-  border-radius: 12px !important;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.10) !important;
-  padding: 10px 12px 10px 14px !important;
-  gap: 14px !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: 16px !important;
+  width: min(440px, calc(100vw - 24px)) !important;
+  min-width: 0 !important;
+  max-width: calc(100vw - 24px) !important;
+  transform: translate(-50%, 150%) !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid #a7f3d0 !important;
+  border-radius: 16px !important;
+  box-shadow: 0 10px 28px rgba(5, 150, 105, 0.12), 0 2px 8px rgba(15, 23, 42, 0.06) !important;
+  padding: 8px 8px 8px 12px !important;
+  gap: 12px !important;
   z-index: 9998 !important;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease !important;
 }
 #floatingCartBar.is-visible,
 .floating-cart-bar.is-visible {
-  transform: translateY(0) !important;
+  transform: translate(-50%, 0) !important;
   opacity: 1 !important;
   pointer-events: auto !important;
+}
+body:has(#floatingCartBar.is-visible) {
+  padding-bottom: 80px;
 }
 #floatingCartBar.is-pulsing,
 .floating-cart-bar.is-pulsing {
   animation: none !important;
 }
 #floatingCartBar .floating-cart-bar-icon {
-  width: 34px !important;
-  height: 34px !important;
-  border-radius: 8px !important;
-  background: #f1f5f9 !important;
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 10px !important;
+  background: #ecfdf5 !important;
+  border: 1px solid #a7f3d0 !important;
   color: #059669 !important;
+  flex-shrink: 0 !important;
 }
 #floatingCartBar .floating-cart-bar-main {
-  font-size: 0.9rem !important;
+  font-family: inherit !important;
+  font-size: 0.92rem !important;
   font-weight: 700 !important;
   color: #0f172a !important;
+  white-space: nowrap !important;
 }
 #floatingCartBar .floating-cart-bar-sub {
+  font-family: inherit !important;
   font-size: 0.72rem !important;
   color: #059669 !important;
 }
 #floatingCartBar .floating-cart-bar-cta {
-  height: 38px !important;
-  padding: 0 14px !important;
-  border-radius: 8px !important;
+  height: 42px !important;
+  padding: 0 18px !important;
+  border-radius: 12px !important;
   background: #059669 !important;
   color: #ffffff !important;
-  font-size: 0.84rem !important;
+  font-family: inherit !important;
+  font-size: 0.86rem !important;
   font-weight: 600 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+#floatingCartBar .floating-cart-bar-cta:hover {
+  background: #047857 !important;
 }
 @media (max-width: 768px) {
   #floatingCartBar,
   .floating-cart-bar {
-    left: 0 !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    min-width: 0 !important;
-    border-radius: 0 !important;
-    border: none !important;
-    border-top: 1px solid #e2e8f0 !important;
-    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06) !important;
-    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
-    transform: translateY(115%) !important;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    padding: 8px 8px 8px 12px !important;
+    border-radius: 16px !important;
+    border: 1px solid #a7f3d0 !important;
+    transform: translate(-50%, 150%) !important;
   }
   #floatingCartBar.is-visible,
   .floating-cart-bar.is-visible {
-    transform: translateY(0) !important;
+    transform: translate(-50%, 0) !important;
   }
 }
 
