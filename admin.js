@@ -2457,8 +2457,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
   }
 
   function populateMonthSlicer() {
-    const monthSelect = document.getElementById('statsMonthSlicer');
-    if (!monthSelect) return;
+    if (!document.getElementById('statsMonthMenu')) return;
     
     const curNow = new Date();
     const curYm = curNow.getFullYear() + '-' + String(curNow.getMonth() + 1).padStart(2, '0');
@@ -2869,8 +2868,21 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       if (chartTitle) chartTitle.textContent = 'Biểu đồ Doanh thu & Chi phí Marketing (Tháng ' + m + '/' + y + ')';
       if (chartSubTitle) chartSubTitle.textContent = 'Thời gian: Tháng ' + m + '/' + y + ' • So sánh Doanh thu (Cột Mint), Ads (Cột Slate) & Số đơn (Line)';
     } else if (statsFilterMonth === 'CUSTOM' && (statsCustomStartDate || statsCustomEndDate)) {
+      const cStart = statsCustomStartDate ? new Date(statsCustomStartDate + 'T00:00:00') : new Date((statsCustomEndDate || todayStr) + 'T00:00:00');
+      const cEnd = new Date((statsCustomEndDate || todayStr) + 'T00:00:00');
+      if (!isNaN(cStart.getTime()) && !isNaN(cEnd.getTime()) && cStart <= cEnd) {
+        const cur = new Date(cStart);
+        let guard = 0;
+        while (cur <= cEnd && guard < 366) {
+          const ds = toLocalYMD(cur);
+          chartDataMap[ds] = { key: ds, label: String(cur.getDate()) + '/' + String(cur.getMonth() + 1), monthStr: ds.slice(5, 7), fullDate: ds, revenue: 0, adsSpent: 0, count: 0 };
+          cur.setDate(cur.getDate() + 1);
+          guard++;
+        }
+      }
       if (chartTitle) chartTitle.textContent = 'Biểu đồ Doanh thu & Chi phí Marketing (Khoảng ngày tùy chỉnh)';
-      if (chartSubTitle) chartSubTitle.textContent = 'Thời gian: ' + (statsCustomStartDate || '...') + ' → ' + (statsCustomEndDate || todayStr) + ' • So sánh Doanh thu vs Ads';
+      const fmtD = (s) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s)) ? s.split('-').reverse().join('/') : (s || '...');
+      if (chartSubTitle) chartSubTitle.textContent = 'Thời gian: ' + fmtD(statsCustomStartDate) + ' → ' + fmtD(statsCustomEndDate || todayStr) + ' • So sánh Doanh thu vs Ads';
     } else if (statsFilterMonth === 'MULTI' && statsFilterMonths.length > 1) {
       if (chartTitle) chartTitle.textContent = 'Biểu đồ Doanh thu & Chi phí Marketing (' + statsFilterMonths.length + ' tháng đã chọn)';
       if (chartSubTitle) chartSubTitle.textContent = 'Các tháng: ' + statsFilterMonths.join(', ') + ' • So sánh Doanh thu vs Ads';
@@ -2884,7 +2896,8 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const startStr = String(startDateObj.getDate()).padStart(2, '0') + '/' + String(startDateObj.getMonth() + 1).padStart(2, '0') + '/' + startDateObj.getFullYear();
       const endStr = String(now.getDate()).padStart(2, '0') + '/' + String(now.getMonth() + 1).padStart(2, '0') + '/' + now.getFullYear();
       if (chartTitle) chartTitle.textContent = 'Biểu đồ Doanh thu & Chi phí Marketing (' + periodDays + ' ngày qua)';
-      if (chartSubTitle) chartSubTitle.textContent = 'Thời gian: ' + startStr + ' - ' + endStr + ' • So sánh Doanh thu vs Ads';
+      const fmtD2 = (s) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s)) ? s.split('-').reverse().join('/') : (s || '...');
+      if (chartSubTitle) chartSubTitle.textContent = 'Thời gian: ' + fmtD2(startStr) + ' → ' + fmtD2(endStr) + ' • So sánh Doanh thu vs Ads';
     } else {
       if (chartTitle) chartTitle.textContent = 'Biểu đồ Doanh thu & Chi phí Marketing (Toàn thời gian theo Tháng)';
       if (chartSubTitle) chartSubTitle.textContent = 'Doanh số (Cột Mint), Chi phí Ads (Cột Slate) & Số lượng đơn hàng (Đường trend)';
@@ -3898,10 +3911,10 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const yL3 = Math.max(176, yL2 + Math.max(hDetail, hS3_2) + 28);
       const yWeb = 58;
       const yDropDetail = Math.max(232, yL3 + hS3_3 + 26);
-      const yDropWeb = 286;
-      const yDropCart = 286;
-      const yDropOrder = 286;
-      const yDropPay = 286;
+      const yDropWeb = 365;
+      const yDropCart = 365;
+      const yDropOrder = 365;
+      const yDropPay = 365;
 
       const buildDropRibbons = (segments, targetX, targetY, targetH) => {
         if (!segments.length || targetH <= 0) return '';
@@ -3978,10 +3991,14 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
 
       const svgContent = [
         svgDefs,
+        // Drop-off ribbons (rendered behind main flows)
+        ribbon(x1 + NODE_W, yWeb + srcW_1 + srcW_d, srcW_drop, x2, yDropWeb, hDropWeb, 'g-base-drop', 'drop', 'Mở web → Thoát trang chủ', dropWeb, fWeb),
+        ribbon(x2 + NODE_W, yL2 + srcD_2 + srcD_3, srcD_drop, x3, yDropDetail, hDropDetail, 'g-base-drop', 'drop', 'Xem chi tiết → Thoát chi tiết', dropDetail, fDetail),
+        midDropSvg,
+
         // Col 1 -> Col 2
         ribbon(x1 + NODE_W, yWeb, srcW_1, x2, yL1, hS3_1, 'g-base-l1', 'flow1', 'Mở web → Thêm giỏ (Trang chủ)', s3_f1, fWeb),
         ribbon(x1 + NODE_W, yWeb + srcW_1, srcW_d, x2, yL2, hDetail, 'g-base-base', 'base', 'Mở web → Xem chi tiết', fDetail, fWeb),
-        ribbon(x1 + NODE_W, yWeb + srcW_1 + srcW_d, srcW_drop, x2, yDropWeb, hDropWeb, 'g-base-drop', 'drop', 'Mở web → Thoát trang chủ', dropWeb, fWeb),
 
         // Flow 1
         ribbon(x2 + NODE_W, yL1, srcF1_cart, x4, yL1, hCart1, 'g-l1', 'flow1', 'Thêm giỏ (Trang chủ) → Mở giỏ', totalOpenCartF1, s3_f1),
@@ -3998,12 +4015,6 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         ribbon(x2 + NODE_W, yL2 + srcD_2, srcD_3, x3, yL3, hS3_3, 'g-base-l3', 'flow3', 'Xem chi tiết → Mua ngay', s3_f3, fDetail),
         ribbon(x3 + NODE_W, yL3, srcF3_ord, x5, yL3, hC3, 'g-l3', 'flow3', 'Mua ngay → Tạo đơn', c_f3, s3_f3),
         ribbon(x5 + NODE_W, yL3, srcF3_pay, x6, yL3, hP3, 'g-l3', 'flow3', 'Tạo đơn → Thanh toán', p_f3, c_f3),
-
-        // Drop from Xem chi tiết -> Thoát chi tiết (Col 3)
-        ribbon(x2 + NODE_W, yL2 + srcD_2 + srcD_3, srcD_drop, x3, yDropDetail, hDropDetail, 'g-base-drop', 'drop', 'Xem chi tiết → Thoát chi tiết', dropDetail, fDetail),
-
-        // Independent per-stage drops
-        midDropSvg,
 
         // Nodes (with +X delta since last admin open)
         nodeBox(x1, yWeb, hWeb, COLORS.baseDark, 'Mở web', fWeb, 'base', 0, 'left', true, dWeb),
@@ -7033,6 +7044,10 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       if (monthLabel) monthLabel.textContent = 'Tất cả các tháng';
       if (monthBtn) monthBtn.classList.remove('active');
       if (monthMenu) monthMenu.querySelectorAll('.stats-month-cb').forEach(cb => { cb.checked = false; });
+      const drLabel = document.getElementById('statsDateRangeLabel');
+      const drBtn = document.getElementById('statsDateRangeBtn');
+      if (drLabel) drLabel.textContent = 'Từ ngày – Đến ngày';
+      if (drBtn) drBtn.classList.remove('active');
       renderStatsDashboard();
     });
   }
@@ -7043,12 +7058,119 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
   if (statsMonthFilterBtn && statsMonthMenuEl) {
     statsMonthFilterBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      const drMenu = document.getElementById('statsDateRangeMenu');
+      if (drMenu) drMenu.classList.remove('show');
       statsMonthMenuEl.classList.toggle('show');
     });
     document.addEventListener('click', (e) => {
       if (!statsMonthMenuEl.contains(e.target) && e.target !== statsMonthFilterBtn && !statsMonthFilterBtn.contains(e.target)) {
         statsMonthMenuEl.classList.remove('show');
       }
+    });
+  }
+
+  // Popover chọn khoảng ngày riêng (Từ ngày – Đến ngày)
+  const statsDateRangeBtn = document.getElementById('statsDateRangeBtn');
+  const statsDateRangeMenu = document.getElementById('statsDateRangeMenu');
+  const statsDateRangeLabel = document.getElementById('statsDateRangeLabel');
+  const statsRangeStartInput = document.getElementById('statsRangeStartInput');
+  const statsRangeEndInput = document.getElementById('statsRangeEndInput');
+  const statsRangeApplyBtn = document.getElementById('statsRangeApplyBtn');
+  const statsRangeClearBtn = document.getElementById('statsRangeClearBtn');
+
+  const parseVNDateToISO = (val) => {
+    const s = String(val || '').trim();
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (!m) return '';
+    return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+  };
+  const formatISOToVNDate = (iso) => {
+    const s = String(iso || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const p = s.split('-');
+    return p[2] + '/' + p[1] + '/' + p[0];
+  };
+  [statsRangeStartInput, statsRangeEndInput].forEach(inp => {
+    if (!inp) return;
+    if (typeof flatpickr === 'function') {
+      flatpickr(inp, {
+        dateFormat: 'd/m/Y',
+        allowInput: true,
+        disableMobile: true
+      });
+    }
+    inp.addEventListener('input', () => {
+      let digits = inp.value.replace(/\D/g, '').slice(0, 8);
+      if (digits.length > 4) inp.value = digits.slice(0, 2) + '/' + digits.slice(2, 4) + '/' + digits.slice(4);
+      else if (digits.length > 2) inp.value = digits.slice(0, 2) + '/' + digits.slice(2);
+      else inp.value = digits;
+    });
+  });
+
+  const syncDateRangeBtnLabel = () => {
+    if (!statsDateRangeLabel || !statsDateRangeBtn) return;
+    if (statsCustomStartDate || statsCustomEndDate) {
+      const fmt = (s) => s ? s.split('-').reverse().join('/') : '...';
+      statsDateRangeLabel.textContent = fmt(statsCustomStartDate) + ' – ' + fmt(statsCustomEndDate);
+      statsDateRangeBtn.classList.add('active');
+    } else {
+      statsDateRangeLabel.textContent = 'Từ ngày – Đến ngày';
+      statsDateRangeBtn.classList.remove('active');
+    }
+  };
+
+  if (statsDateRangeBtn && statsDateRangeMenu) {
+    statsDateRangeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (statsMonthMenuEl) statsMonthMenuEl.classList.remove('show');
+      if (statsRangeStartInput) statsRangeStartInput.value = formatISOToVNDate(statsCustomStartDate || '');
+      if (statsRangeEndInput) statsRangeEndInput.value = formatISOToVNDate(statsCustomEndDate || '');
+      statsDateRangeMenu.classList.toggle('show');
+    });
+    document.addEventListener('click', (e) => {
+      if (e.target.closest && e.target.closest('.flatpickr-calendar')) return;
+      if (!statsDateRangeMenu.contains(e.target) && e.target !== statsDateRangeBtn && !statsDateRangeBtn.contains(e.target)) {
+        statsDateRangeMenu.classList.remove('show');
+      }
+    });
+  }
+
+  if (statsRangeApplyBtn) {
+    statsRangeApplyBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      statsCustomStartDate = statsRangeStartInput ? parseVNDateToISO(statsRangeStartInput.value) : '';
+      statsCustomEndDate = statsRangeEndInput ? parseVNDateToISO(statsRangeEndInput.value) : '';
+      if (statsCustomStartDate || statsCustomEndDate) {
+        statsFilterMonths = [];
+        statsFilterMonth = 'CUSTOM';
+        statsFilterPeriod = 'custom';
+        const pg = document.getElementById('statsPeriodSlicer');
+        if (pg) pg.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+        if (statsMonthMenuEl) statsMonthMenuEl.querySelectorAll('.stats-month-cb').forEach(cb => { cb.checked = false; });
+        const mLabel = document.getElementById('statsMonthFilterLabel');
+        const mBtn = document.getElementById('statsMonthFilterBtn');
+        if (mLabel) mLabel.textContent = 'Tất cả các tháng';
+        if (mBtn) mBtn.classList.remove('active');
+      }
+      syncDateRangeBtnLabel();
+      if (statsDateRangeMenu) statsDateRangeMenu.classList.remove('show');
+      renderStatsDashboard();
+    });
+  }
+
+  if (statsRangeClearBtn) {
+    statsRangeClearBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      statsCustomStartDate = '';
+      statsCustomEndDate = '';
+      if (statsRangeStartInput) statsRangeStartInput.value = '';
+      if (statsRangeEndInput) statsRangeEndInput.value = '';
+      if (statsFilterPeriod === 'custom') statsFilterPeriod = 'all';
+      syncDateRangeBtnLabel();
+      if (statsDateRangeMenu) statsDateRangeMenu.classList.remove('show');
+      renderStatsDashboard();
     });
   }
 

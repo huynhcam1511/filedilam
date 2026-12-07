@@ -461,8 +461,10 @@
       border-color: var(--mint-primary);
       box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.1);
     }
-    .pill-select {
+    .pill-select,
+    select.pill-select {
       height: 34px !important;
+      line-height: 32px !important;
       padding: 0 30px 0 12px !important;
       border-radius: 6px !important;
       border: 1px solid var(--slate-border) !important;
@@ -1697,10 +1699,11 @@
     }
     .sankey-footer-panel {
       margin-top: 0;
-      padding: 12px 14px;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
+      padding: 4px 0 4px 18px;
+      background: transparent;
+      border: none;
+      border-left: 1px solid #e2e8f0;
+      border-radius: 0;
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
@@ -2192,6 +2195,8 @@
     .skeleton-line { border-radius: 6px; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 </head>
 <body>
 
@@ -3152,6 +3157,29 @@
                 <span id="statsMonthFilterLabel">Tất cả các tháng</span>
               </button>
               <div class="filter-popover-menu" id="statsMonthMenu" style="min-width: 265px; padding: 8px; z-index: 999;"></div>
+            </div>
+
+            <div class="filter-popover-wrap" id="statsDateRangeWrap" style="position: relative; display: inline-flex; align-items: center; margin: 0;">
+              <button type="button" class="pill-select" id="statsDateRangeBtn" style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin: 0;">
+                <span id="statsDateRangeLabel">Từ ngày – Đến ngày</span>
+              </button>
+              <div class="filter-popover-menu" id="statsDateRangeMenu" style="min-width: 265px; padding: 12px; z-index: 999;">
+                <div style="font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:8px;">Chọn khoảng ngày tùy chỉnh</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+                  <div>
+                    <label style="display:block;font-size:0.7rem;color:#64748b;margin-bottom:3px;">Từ ngày</label>
+                    <input type="text" id="statsRangeStartInput" placeholder="dd/mm/yyyy" maxlength="10" inputmode="numeric" style="font-size:0.78rem;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;width:100%;box-sizing:border-box;" />
+                  </div>
+                  <div>
+                    <label style="display:block;font-size:0.7rem;color:#64748b;margin-bottom:3px;">Đến ngày</label>
+                    <input type="text" id="statsRangeEndInput" placeholder="dd/mm/yyyy" maxlength="10" inputmode="numeric" style="font-size:0.78rem;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;width:100%;box-sizing:border-box;" />
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" id="statsRangeClearBtn" style="flex:1;padding:6px;border:1px solid #cbd5e1;border-radius:6px;background:#ffffff;color:#475569;font-size:0.78rem;font-weight:600;cursor:pointer;">Xóa lọc</button>
+                  <button type="button" id="statsRangeApplyBtn" style="flex:2;padding:6px;border:none;border-radius:6px;background:#059669;color:#ffffff;font-size:0.78rem;font-weight:600;cursor:pointer;">Áp dụng</button>
+                </div>
+              </div>
             </div>
 
             <select id="statsTypeSlicer" class="pill-select" style="margin: 0; vertical-align: middle;">

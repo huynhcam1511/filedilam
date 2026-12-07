@@ -3949,11 +3949,39 @@ body.checkout-page-open {
 }
 
 .checkout-form-card {
+  --checkout-card-pad: 24px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
-  padding: 24px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  padding: var(--checkout-card-pad);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+  position: relative;
+  overflow: hidden;
+}
+
+.checkout-ticket-divider {
+  position: relative;
+}
+.checkout-ticket-divider::before,
+.checkout-ticket-divider::after {
+  content: "";
+  position: absolute;
+  bottom: -11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  pointer-events: none;
+  z-index: 3;
+}
+.checkout-ticket-divider::before {
+  left: calc(-1 * var(--checkout-card-pad) - 11px);
+  box-shadow: inset -2px 0 4px rgba(15, 23, 42, 0.04);
+}
+.checkout-ticket-divider::after {
+  right: calc(-1 * var(--checkout-card-pad) - 11px);
+  box-shadow: inset 2px 0 4px rgba(15, 23, 42, 0.04);
 }
 
 .checkout-recipient-heading {
@@ -4338,9 +4366,10 @@ body.checkout-page-open {
   }
 
   .checkout-form-card {
+    --checkout-card-pad: 16px;
     width: 100% !important;
     max-width: 100% !important;
-    padding: 20px 16px !important;
+    padding: 20px var(--checkout-card-pad) !important;
     margin: 18px 0 0 !important;
     border: 1px solid #e2e8f0 !important;
     border-radius: 16px !important;
@@ -7228,17 +7257,19 @@ body:not(.is-admin) #userProfile {
   min-width: 30px !important;
   padding: 0 !important;
   border-radius: 9999px !important;
-  background: #059669 !important;
-  color: #ffffff !important;
-  border: 1.5px solid #ffffff !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  color: #059669 !important;
+  border: 1px solid rgba(5, 150, 105, 0.25) !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.20) !important;
-  transition: background 0.15s ease, transform 0.12s ease !important;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18) !important;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease !important;
 }
 .btn-card-add-cart.btn-checkout-related-add:hover {
-  background: #047857 !important;
+  background: #059669 !important;
+  color: #ffffff !important;
+  border-color: #059669 !important;
   transform: scale(1.06) !important;
 }
 .btn-card-add-cart.btn-checkout-related-add:active {
