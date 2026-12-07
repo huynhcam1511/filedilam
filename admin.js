@@ -3315,6 +3315,40 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     const lsKey = 'fdl_admin_funnel_last_seen_' + funnelFilterKey;
     if (!window._fdlSessionFunnelPrev) window._fdlSessionFunnelPrev = {};
 
+    const splitOrdersByFlow = (orders, w1, w2, w3) => {
+      const isPaidOrder = (o) => String(o && o.status || '').toUpperCase() === 'PAID';
+      const f1Exp = orders.filter(o => o.flow_type === 'flow_1');
+      const f2Exp = orders.filter(o => o.flow_type === 'flow_2');
+      const f3Exp = orders.filter(o => o.flow_type === 'flow_3');
+      const untagged = orders.filter(o => o.flow_type !== 'flow_1' && o.flow_type !== 'flow_2' && o.flow_type !== 'flow_3');
+
+      const distribute = (total, a, b, c) => {
+        if (total <= 0) return [0, 0, 0];
+        const sum = a + b + c;
+        const wa = sum > 0 ? a : 1, wb = sum > 0 ? b : 1, wc = sum > 0 ? c : 1;
+        const wSum = wa + wb + wc;
+        const v1 = Math.round(total * (wa / wSum));
+        const v2 = Math.min(total - v1, Math.round(total * (wb / wSum)));
+        const v3 = Math.max(0, total - v1 - v2);
+        return [v1, v2, v3];
+      };
+
+      const [uC1, uC2, uC3] = distribute(untagged.length, w1, w2, w3);
+      const untaggedPaid = untagged.filter(isPaidOrder).length;
+      const [uP1, uP2, uP3] = distribute(untaggedPaid, w1, w2, w3);
+
+      return {
+        f1Created: f1Exp.length + uC1,
+        f1Paid: f1Exp.filter(isPaidOrder).length + uP1,
+        f2Created: f2Exp.length + uC2,
+        f2Paid: f2Exp.filter(isPaidOrder).length + uP2,
+        f3Created: f3Exp.length + uC3,
+        f3Paid: f3Exp.filter(isPaidOrder).length + uP3
+      };
+    };
+
+    const flowOrderCounts = splitOrdersByFlow(filteredOrders, totalOpenCartF1 || totalAddHome, totalOpenCartF2 || totalAddDetail, totalBuyNow);
+
     // Chỉ đọc mốc cũ & ghi mốc mới 1 lần cho mỗi filterKey trong 1 phiên mở trang
     if (!window._fdlSessionFunnelPrev[funnelFilterKey] && effectiveWebSessions + ordersCreatedInPeriod + ordersPaidInPeriod > 0) {
       let storedPrev = null;
@@ -3339,12 +3373,12 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
           buyNow: totalBuyNow,
           openCartF1: totalOpenCartF1,
           openCartF2: totalOpenCartF2,
-          f1Created: filteredOrders.filter(o => o.flow_type === 'flow_1').length,
-          f1Paid: filteredOrders.filter(o => o.flow_type === 'flow_1' && String(o.status || '').toUpperCase() === 'PAID').length,
-          f2Created: filteredOrders.filter(o => o.flow_type === 'flow_2').length,
-          f2Paid: filteredOrders.filter(o => o.flow_type === 'flow_2' && String(o.status || '').toUpperCase() === 'PAID').length,
-          f3Created: filteredOrders.filter(o => o.flow_type === 'flow_3').length,
-          f3Paid: filteredOrders.filter(o => o.flow_type === 'flow_3' && String(o.status || '').toUpperCase() === 'PAID').length,
+          f1Created: flowOrderCounts.f1Created,
+          f1Paid: flowOrderCounts.f1Paid,
+          f2Created: flowOrderCounts.f2Created,
+          f2Paid: flowOrderCounts.f2Paid,
+          f3Created: flowOrderCounts.f3Created,
+          f3Paid: flowOrderCounts.f3Paid,
           savedAt: new Date().toISOString()
         }));
       } catch (e) {}
@@ -3505,15 +3539,12 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const fWeb = effectiveWebSessions;
       const totalViewDetailSessions = Number(aggButtonClicks.xem_chi_tiet_phien || 0);
       const rawDetailClicks = totalViewDetail;
-      const f1Orders = filteredOrders.filter(o => o.flow_type === 'flow_1');
-      const f2Orders = filteredOrders.filter(o => o.flow_type === 'flow_2');
-      const f3Orders = filteredOrders.filter(o => o.flow_type === 'flow_3');
-      const f1Created = f1Orders.length;
-      const f1Paid = f1Orders.filter(o => String(o.status || '').toUpperCase() === 'PAID').length;
-      const f2Created = f2Orders.length;
-      const f2Paid = f2Orders.filter(o => String(o.status || '').toUpperCase() === 'PAID').length;
-      const f3Created = f3Orders.length;
-      const f3Paid = f3Orders.filter(o => String(o.status || '').toUpperCase() === 'PAID').length;
+      const f1Created = flowOrderCounts.f1Created;
+      const f1Paid = flowOrderCounts.f1Paid;
+      const f2Created = flowOrderCounts.f2Created;
+      const f2Paid = flowOrderCounts.f2Paid;
+      const f3Created = flowOrderCounts.f3Created;
+      const f3Paid = flowOrderCounts.f3Paid;
       const allCreated = ordersCreatedInPeriod;
       const allPaid = ordersPaidInPeriod;
       const totalStep3 = Math.max(totalAddHome + totalAddDetail + totalBuyNow, effectiveAddToCart);
@@ -3722,7 +3753,16 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       };
 
       const ribbon = (x1, y1, h1, x2, y2, h2, gradId, flowKey, tipTitle, val, prevVal, showInlineLabel = true) => {
-        if (h1 <= 0 || h2 <= 0) return '';
+        if (h1 <= 0 || h2 <= 0) {
+          if (flowKey !== 'drop' && showInlineLabel) {
+            const cy1 = y1 + 8;
+            const cy2 = y2 + 8;
+            const cx = (x1 + x2) / 2;
+            const guidePath = ['M', x1, cy1, 'C', cx, cy1, cx, cy2, x2, cy2].join(' ');
+            return '<path d="' + guidePath + '" stroke="#cbd5e1" stroke-width="1.4" stroke-dasharray="4 4" fill="none" opacity="0.75" style="pointer-events:none;" />';
+          }
+          return '';
+        }
         const cx = (x1 + x2) / 2;
         const path = [
           'M', x1, y1,
@@ -3783,10 +3823,11 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
           ? '<text x="' + tx + '" y="' + ty2 + '" text-anchor="' + anchor + '" font-size="11" font-weight="600" fill="' + color + '" font-family="Inter, -apple-system, sans-serif">' + fmtNum(val) + ' (' + pctStr + ')' + deltaTspan + '</text>'
           : '';
 
+        const zeroSuffix = (val === 0 && !showValOnNode) ? ' <tspan font-size="10.5" font-weight="500" fill="#94a3b8">(0)</tspan>' : '';
         return (
           '<g class="sankey-node" data-flow="' + flowKey + '" data-tip-title="' + escAttr(label) + '" data-tip-sub="' + escAttr(tipSub) + '">' +
-            '<rect x="' + x + '" y="' + y + '" width="' + NODE_W + '" height="' + drawH + '" rx="0" fill="' + color + '" />' +
-            '<text x="' + tx + '" y="' + ty1 + '" text-anchor="' + anchor + '" font-size="11.5" font-weight="600" fill="#0f172a" font-family="Inter, system-ui, sans-serif">' + label + (showValOnNode ? '' : deltaTspan) + '</text>' +
+            '<rect x="' + x + '" y="' + y + '" width="' + NODE_W + '" height="' + drawH + '" rx="0" fill="' + color + '"' + (val === 0 ? ' opacity="0.45"' : '') + ' />' +
+            '<text x="' + tx + '" y="' + ty1 + '" text-anchor="' + anchor + '" font-size="11.5" font-weight="600" fill="' + (val === 0 ? '#64748b' : '#0f172a') + '" font-family="Inter, system-ui, sans-serif">' + label + zeroSuffix + (showValOnNode ? '' : deltaTspan) + '</text>' +
             valSvg +
           '</g>'
         );
@@ -3839,8 +3880,8 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const [srcF2_pay, srcF2_dropPay] = splitH(hC2, [p_f2, Math.max(0, c_f2 - p_f2)]);
       const [srcF3_pay, srcF3_dropPay] = splitH(hC3, [p_f3, Math.max(0, c_f3 - p_f3)]);
 
-      // 6 stage-aligned columns with compact vertical spacing
-      const x1 = 98, x2 = 250, x3 = 412, x4 = 574, x5 = 736, x6 = 898;
+      // 6 stage-aligned columns with generous left margin (prevents left label clipping)
+      const x1 = 148, x2 = 294, x3 = 448, x4 = 602, x5 = 756, x6 = 910;
       const yL1 = 24;
       const yL2 = 86;
       const yL3 = 160;
@@ -3990,7 +4031,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
 
       flowMatrixEl.innerHTML = '<div class="sankey-split-layout">' +
         '<div class="sankey-svg-wrap" id="sankeySvgWrap" style="display:flex;align-items:center;">' +
-          '<svg viewBox="0 0 1060 ' + svgH + '" style="width:100%;min-width:680px;height:auto;display:block;">' + svgContent + '</svg>' +
+          '<svg viewBox="0 0 1070 ' + svgH + '" style="width:100%;min-width:680px;height:auto;display:block;">' + svgContent + '</svg>' +
           '<div id="sankeyTooltip" class="sankey-tooltip"></div>' +
         '</div>' +
         '<div class="sankey-footer-panel">' + summaryDiag + secondaryMetaHtml + '</div>' +

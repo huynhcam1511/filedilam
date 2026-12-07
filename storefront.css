@@ -3841,9 +3841,9 @@ body.checkout-page-open {
 .checkout-coupon-option.is-selected:last-child{border-bottom-color:#a7f3d0}
 
 .checkout-coupon-list {
-  margin: 10px 0 16px;
+  margin: 10px 0 8px;
   display: grid;
-  gap: 8px;
+  gap: 0;
 }
 
 .checkout-coupon-option {
@@ -3851,18 +3851,25 @@ body.checkout-page-open {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #ffffff;
+  gap: 12px;
+  padding: 10px 4px;
+  border: none;
+  border-bottom: 1px solid #f1f5f9;
+  border-radius: 0;
+  background: transparent;
   text-align: left;
-  transition: all 0.15s ease;
+  transition: background 0.15s ease;
   cursor: pointer;
 }
 
 .checkout-coupon-option:hover {
-  border-color: #cbd5e1;
   background: #f8fafc;
+}
+
+.checkout-coupon-scope-note {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  padding: 8px 4px 2px;
 }
 
 .checkout-coupon-option-info {

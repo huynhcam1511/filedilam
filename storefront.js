@@ -7669,13 +7669,15 @@ function escapeHtml(value) {
     var discountText = coupon.type === "fixed"
       ? "Giảm " + formatCurrency(Number(coupon.value || 0))
       : "Giảm " + Number(coupon.value || 0) + "%";
-    var minOrder = Number(coupon.min_order || 0);
-    var scopeNote = (coupon.scope === 'combo') ? ' (chỉ áp dụng Combo)' : ' (không áp dụng Combo)';
-    var baseText = coupon.description || (discountText + (minOrder > 0 ? " cho đơn từ " + formatCurrency(minOrder) : " cho mọi đơn hàng"));
-    if (!baseText.toLowerCase().includes('combo')) {
-      baseText += scopeNote;
+    var maxDisc = Number(coupon.max_discount || 0);
+    if (coupon.type !== "fixed" && maxDisc > 0) {
+      discountText += " (tối đa " + formatCurrency(maxDisc) + ")";
     }
-    return baseText;
+    var minOrder = Number(coupon.min_order || 0);
+    if (minOrder > 0) {
+      discountText += " · Đơn từ " + formatCurrency(minOrder);
+    }
+    return discountText;
   }
 
   var isPromoCollapseOpen = false;
@@ -7991,9 +7993,9 @@ function escapeHtml(value) {
             '<span class="checkout-coupon-option-code">' + escapeHtml(coupon.code) + '</span>' +
             '<span class="checkout-coupon-option-condition">' + escapeHtml(getCouponConditionText(coupon)) + '</span>' +
           '</div>' +
-          '<span class="checkout-coupon-option-selected">' + (selected ? 'Đã chọn' : 'Dùng mã') + '</span>' +
+          '<span class="checkout-coupon-option-selected">' + (selected ? 'Đã chọn' : 'Chọn mã') + '</span>' +
         '</button>';
-      }).join("");
+      }).join("") + '<div class="checkout-coupon-scope-note">Áp dụng cho file lẻ (không áp dụng kèm Combo).</div>';
 
       Array.prototype.forEach.call(checkoutCouponList.querySelectorAll("[data-coupon-code]"), function (button) {
         button.addEventListener("click", function () {
