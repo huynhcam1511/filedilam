@@ -486,6 +486,20 @@
       border-color: #cbd5e1 !important;
       background-color: #f8fafc !important;
     }
+    .filter-popover-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      background: #ffffff;
+      border: 1px solid var(--slate-border);
+      border-radius: 10px;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -3px rgba(15, 23, 42, 0.06);
+      z-index: 999;
+    }
+    .filter-popover-menu.show {
+      display: block;
+    }
     .pill-select:focus {
       background-color: #ffffff !important;
       border-color: var(--mint-primary) !important;
