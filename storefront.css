@@ -8810,3 +8810,7 @@ body,
 }
 
 .checkout-combo-child-thumb { width: 44px !important; height: 44px !important; border-radius: 7px !important; }
+
+/* Subtle breathing room for checkout price summary rows */
+#quickBuyForm .checkout-calc-row { margin-bottom: 6px !important; }
+#quickBuyForm .checkout-grand-row { margin-top: 6px !important; margin-bottom: 0 !important; padding-top: 6px !important; }
