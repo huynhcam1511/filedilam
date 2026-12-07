@@ -41,34 +41,48 @@
       snow.className = 'noel-snow-layer';
       snow.id = 'noelSnowLayer';
       snow.setAttribute('aria-hidden', 'true');
-      var crystalSvg = '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="22"/><line x1="3.34" y1="7" x2="20.66" y2="17"/><line x1="20.66" y1="7" x2="3.34" y2="17"/><polyline points="9 4.5 12 7 15 4.5"/><polyline points="9 19.5 12 17 15 19.5"/><polyline points="5.5 10.5 7.5 9.5 6.5 6.5"/><polyline points="18.5 13.5 16.5 14.5 17.5 17.5"/></svg>';
-      var starSvg = '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="3" x2="12" y2="21"/><line x1="4.2" y1="7.5" x2="19.8" y2="16.5"/><line x1="19.8" y1="7.5" x2="4.2" y2="16.5"/></svg>';
-      var clusterSvg = '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor"><circle cx="12" cy="6" r="2.2"/><circle cx="7" cy="15" r="2.2"/><circle cx="17" cy="15" r="2.2"/></svg>';
-      var dotSvg = '<svg viewBox="0 0 12 12" width="100%" height="100%" fill="currentColor"><circle cx="6" cy="6" r="4"/></svg>';
-      var blingSvg = '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor"><path d="M12 1L14.4 9.6L23 12L14.4 14.4L12 23L9.6 14.4L1 12L9.6 9.6L12 1Z"/></svg>';
-      var motifMap = { crystal: crystalSvg, star: starSvg, cluster: clusterSvg, dot: dotSvg, bling: blingSvg };
+      var motifMap = {
+        crystal: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="22"/><line x1="3.34" y1="7" x2="20.66" y2="17"/><line x1="20.66" y1="7" x2="3.34" y2="17"/><polyline points="9 4.5 12 7 15 4.5"/><polyline points="9 19.5 12 17 15 19.5"/><polyline points="5.5 10.5 7.5 9.5 6.5 6.5"/><polyline points="18.5 13.5 16.5 14.5 17.5 17.5"/></svg>',
+        crystalDot: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="12" y1="4" x2="12" y2="20"/><line x1="5" y1="8" x2="19" y2="16"/><line x1="19" y1="8" x2="5" y2="16"/><circle cx="12" cy="3" r="1.3" fill="currentColor"/><circle cx="12" cy="21" r="1.3" fill="currentColor"/><circle cx="4.2" cy="7.5" r="1.3" fill="currentColor"/><circle cx="19.8" cy="16.5" r="1.3" fill="currentColor"/><circle cx="19.8" cy="7.5" r="1.3" fill="currentColor"/><circle cx="4.2" cy="16.5" r="1.3" fill="currentColor"/></svg>',
+        octagram: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/><line x1="19.1" y1="4.9" x2="4.9" y2="19.1"/></svg>',
+        star: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="3" x2="12" y2="21"/><line x1="4.2" y1="7.5" x2="19.8" y2="16.5"/><line x1="19.8" y1="7.5" x2="4.2" y2="16.5"/></svg>',
+        star5: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><polygon points="12 2 14.9 8.6 22 9.3 16.6 14 18.2 21 12 17.3 5.8 21 7.4 14 2 9.3 9.1 8.6 12 2"/></svg>',
+        bling: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor"><path d="M12 1L14.4 9.6L23 12L14.4 14.4L12 23L9.6 14.4L1 12L9.6 9.6L12 1Z"/></svg>',
+        crossSparkle: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>',
+        diamondOutline: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><polygon points="12 3 21 12 12 21 3 12"/></svg>',
+        iceRing: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/></svg>',
+        pineNeedle: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="4" x2="12" y2="20"/><polyline points="7 9 12 5 17 9"/><polyline points="6 14 12 9.5 18 14"/></svg>',
+        ornament: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4h4"/><line x1="12" y1="2" x2="12" y2="4"/><circle cx="12" cy="13" r="7"/></svg>',
+        cluster: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor"><circle cx="12" cy="6" r="2.2"/><circle cx="7" cy="15" r="2.2"/><circle cx="17" cy="15" r="2.2"/></svg>',
+        cluster4: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="5" cy="12" r="2"/></svg>',
+        dot: '<svg viewBox="0 0 12 12" width="100%" height="100%" fill="currentColor"><circle cx="6" cy="6" r="4"/></svg>',
+        bokehSoft: '<svg viewBox="0 0 16 16" width="100%" height="100%" fill="currentColor"><circle cx="8" cy="8" r="6"/></svg>'
+      };
       var frag = document.createDocumentFragment();
       var seeds = [
-        { x: 5, s: 11, t: 15, d: -2, drift: 18, op: 0.55, kind: 'crystal' },
-        { x: 11, s: 8, t: 13, d: -6, drift: -16, op: 0.7, kind: 'bling' },
-        { x: 17, s: 10, t: 18, d: -1, drift: 24, op: 0.65, kind: 'star' },
-        { x: 23, s: 9, t: 14, d: -9, drift: -14, op: 0.65, kind: 'cluster' },
-        { x: 29, s: 5, t: 19, d: -4, drift: 26, op: 0.6, kind: 'dot' },
-        { x: 35, s: 9, t: 12, d: -7, drift: 12, op: 0.72, kind: 'bling' },
-        { x: 42, s: 14, t: 17, d: -11, drift: -22, op: 0.58, kind: 'crystal' },
-        { x: 48, s: 9, t: 14, d: -3, drift: 20, op: 0.75, kind: 'star' },
-        { x: 55, s: 10, t: 18, d: -8, drift: -16, op: 0.62, kind: 'cluster' },
-        { x: 61, s: 8, t: 12.5, d: -5, drift: 24, op: 0.7, kind: 'bling' },
-        { x: 67, s: 13, t: 20, d: -12, drift: -28, op: 0.6, kind: 'crystal' },
-        { x: 73, s: 5, t: 13.5, d: -2, drift: 15, op: 0.68, kind: 'dot' },
-        { x: 79, s: 11, t: 16, d: -10, drift: -18, op: 0.55, kind: 'star' },
-        { x: 85, s: 9, t: 17.5, d: -6, drift: 22, op: 0.72, kind: 'bling' },
-        { x: 91, s: 10, t: 13, d: -4, drift: -14, op: 0.6, kind: 'cluster' },
-        { x: 96, s: 8, t: 15, d: -7, drift: 16, op: 0.7, kind: 'bling' }
+        { x: 4, s: 10, t: 15, d: -2, drift: 18, op: 0.55, kind: 'crystal' },
+        { x: 9, s: 7, t: 13, d: -6, drift: -16, op: 0.7, kind: 'bling' },
+        { x: 14, s: 11, t: 18, d: -1, drift: 24, op: 0.6, kind: 'crystalDot' },
+        { x: 19, s: 8, t: 14, d: -9, drift: -14, op: 0.65, kind: 'diamondOutline' },
+        { x: 24, s: 9, t: 19, d: -4, drift: 26, op: 0.6, kind: 'octagram' },
+        { x: 29, s: 5, t: 12, d: -7, drift: 12, op: 0.65, kind: 'dot' },
+        { x: 34, s: 8, t: 16, d: -11, drift: -22, op: 0.65, kind: 'star5' },
+        { x: 39, s: 9, t: 14, d: -3, drift: 20, op: 0.7, kind: 'crossSparkle' },
+        { x: 44, s: 7, t: 18, d: -8, drift: -16, op: 0.55, kind: 'iceRing' },
+        { x: 49, s: 10, t: 12.5, d: -5, drift: 24, op: 0.6, kind: 'pineNeedle' },
+        { x: 54, s: 9, t: 20, d: -12, drift: -28, op: 0.6, kind: 'ornament' },
+        { x: 59, s: 8, t: 13.5, d: -2, drift: 15, op: 0.68, kind: 'cluster4' },
+        { x: 64, s: 10, t: 16, d: -10, drift: -18, op: 0.45, kind: 'bokehSoft' },
+        { x: 69, s: 8, t: 17.5, d: -6, drift: 22, op: 0.72, kind: 'bling' },
+        { x: 74, s: 9, t: 13, d: -4, drift: -14, op: 0.6, kind: 'cluster' },
+        { x: 79, s: 10, t: 15, d: -7, drift: 16, op: 0.62, kind: 'star' },
+        { x: 85, s: 8, t: 16.5, d: -13, drift: -18, op: 0.6, kind: 'diamondOutline' },
+        { x: 91, s: 11, t: 14.5, d: -3, drift: 20, op: 0.58, kind: 'crystalDot' },
+        { x: 96, s: 7, t: 18.5, d: -9, drift: -14, op: 0.7, kind: 'crossSparkle' }
       ];
       seeds.forEach(function(cfg, idx) {
         var f = document.createElement('span');
-        var isBling = cfg.kind === 'bling' || cfg.kind === 'star';
+        var isBling = cfg.kind === 'bling' || cfg.kind === 'star' || cfg.kind === 'octagram' || cfg.kind === 'crossSparkle' || cfg.kind === 'star5';
         f.className = 'noel-flake ' + (isBling ? 'noel-flake--bling' : 'noel-flake--crystal');
         f.style.width = cfg.s + 'px';
         f.style.height = cfg.s + 'px';
@@ -78,7 +92,8 @@
         f.style.setProperty('--flake-drift', cfg.drift + 'px');
         f.style.setProperty('--flake-op', String(cfg.op));
         f.style.setProperty('--flake-rot', ((idx % 2 === 0 ? 1 : -1) * 220) + 'deg');
-        f.innerHTML = motifMap[cfg.kind] || crystalSvg;
+        if (cfg.kind === 'bokehSoft') f.style.filter = 'blur(1.4px)';
+        f.innerHTML = motifMap[cfg.kind] || motifMap.crystal;
         frag.appendChild(f);
       });
       snow.appendChild(frag);
