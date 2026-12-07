@@ -2500,9 +2500,9 @@ function escapeHtml(value) {
       '<span class="download-count" style="display:inline-flex;align-items:center;gap:3px;">' + flameSvg + '<span>Đã bán online ' + ratingInfo.sales + '</span></span>' +
     '</div>';
 
-    var footerAddCartHtml = options.showAddToCart
+    var overlayAddCartHtml = options.showAddToCart
       ? '<button class="btn-card-add-cart btn-checkout-related-add" type="button" data-cart-id="' + escapeHtml(product.id) + '" title="Thêm vào đơn hàng" aria-label="Thêm vào đơn hàng">' +
-          '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
             '<line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line>' +
           '</svg>' +
         '</button>'
@@ -2512,7 +2512,7 @@ function escapeHtml(value) {
 
     return (
       '<div class="product-card" data-detail-id="' + escapeHtml(product.id) + '">' +
-        renderProductThumb(product) +
+        renderProductThumb(product, overlayAddCartHtml) +
         '<div class="product-info">' +
           '<div class="product-main">' +
             '<div class="product-name">' + inlineTagHtml + escapeHtml(product.name) + '</div>' +
@@ -2525,7 +2525,6 @@ function escapeHtml(value) {
           comboSavingsHtml +
           '<div class="product-card-footer">' +
             socialProofHtml +
-            footerAddCartHtml +
           '</div>' +
         '</div>' +
       '</div>'
@@ -4565,7 +4564,7 @@ function escapeHtml(value) {
     );
   }
 
-  function renderProductThumb(product) {
+  function renderProductThumb(product, extraOverlayHtml) {
     var isPinned = (product.is_pinned === true || product.is_pinned === 'true');
     var isAppsScript = product.type === "apps_script" || product.type === "web_app";
     var isGoogleDocs = product.type === "google_docs";
@@ -4575,11 +4574,13 @@ function escapeHtml(value) {
     var typeClass = isAppsScript ? " is-apps-script" : (isCombo ? " is-combo" : (isGoogleSheet ? " is-google-sheets" : " is-excel"));
     
     var cardImg = product.previewImageUrl || product.thumbnailUrl;
+    var overlayHtml = extraOverlayHtml || '';
     if (cardImg) {
       return (
         '<div class="product-thumb">' +
           buildProductThumbImgHtml(cardImg, product.thumbnailUrl || product.previewImageUrl, product.name) +
           '<span class="product-type-badge' + typeClass + '">' + typeLabel + '</span>' +
+          overlayHtml +
         '</div>'
       );
     }
@@ -4587,6 +4588,7 @@ function escapeHtml(value) {
       '<div class="product-thumb is-placeholder">' +
         '<span class="thumb-placeholder-text">FILE</span>' +
         '<span class="product-type-badge' + typeClass + '">' + typeLabel + '</span>' +
+        overlayHtml +
       '</div>'
     );
   }
