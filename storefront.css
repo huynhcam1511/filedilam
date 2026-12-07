@@ -3614,9 +3614,9 @@ body.checkout-page-open {
 
 /* Coupon Box */
 .checkout-coupon-box {
-  margin-top: 12px;
-  margin-bottom: 4px;
-  padding-top: 12px;
+  margin-top: 2px;
+  margin-bottom: 0;
+  padding-top: 8px;
   border-top: 1px solid #f1f5f9;
 }
 
@@ -7063,8 +7063,8 @@ body:not(.is-admin) #userProfile {
 
 /* Order Bump (< 10.000đ) in Checkout — Borderless Hidden Grid */
 .checkout-order-bump-box {
-  margin: 8px 0 4px;
-  padding-top: 4px;
+  margin: 0 0 2px;
+  padding-top: 0;
   border-top: none;
 }
 .order-bump-header {
