@@ -5231,7 +5231,6 @@ function escapeHtml(value) {
           } else {
             finalizeOrder({ uid: "guest_" + Date.now(), email: authEmail, isAnonymous: true });
           }
-          }
         }
       }).catch(function(unexpectedErr) {
         clearTimeout(submitSafetyTimer);
