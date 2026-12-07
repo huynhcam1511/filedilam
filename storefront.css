@@ -8814,3 +8814,11 @@ body,
 /* Subtle breathing room for checkout price summary rows */
 #quickBuyForm .checkout-calc-row { margin-bottom: 6px !important; }
 #quickBuyForm .checkout-grand-row { margin-top: 6px !important; margin-bottom: 0 !important; padding-top: 6px !important; }
+
+/* Minimalist Noel Theme (auto-expires after 2026-12-25) */
+.noel-bg-layer { position: fixed; inset: 0; z-index: 0; pointer-events: none; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; opacity: 0.045; }
+.noel-bg-layer svg { width: 100%; max-width: 1600px; height: auto; display: block; }
+.noel-snow-layer { position: fixed; inset: 0; z-index: 9990; pointer-events: none; overflow: hidden; }
+.noel-flake { position: absolute; top: -12px; width: 4px; height: 4px; border-radius: 50%; background: rgba(148, 163, 184, 0.55); box-shadow: 0 0 4px rgba(255,255,255,0.8); animation: noelSnowFall linear infinite; will-change: transform; }
+@keyframes noelSnowFall { 0% { transform: translate3d(0, -10px, 0); opacity: 0; } 10% { opacity: 0.55; } 90% { opacity: 0.45; } 100% { transform: translate3d(24px, 102vh, 0); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .noel-snow-layer { display: none !important; } }

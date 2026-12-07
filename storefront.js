@@ -8704,3 +8704,55 @@ function escapeHtml(value) {
     setTimeout(initStatsCounters, 200);
   }
 })();
+
+
+// Minimalist Noel Theme & NOEL25 Voucher (auto-expires after 2026-12-25)
+(function initNoelSeasonal() {
+  try {
+    var todayKey = typeof getLocalDateKey === "function" ? getLocalDateKey() : new Date().toISOString().slice(0, 10);
+    var isNoelActive = todayKey <= "2026-12-25";
+    var bgEl = document.getElementById("noelBgLayer");
+    var snowEl = document.getElementById("noelSnowLayer");
+    if (!isNoelActive) {
+      if (bgEl) bgEl.style.display = "none";
+      if (snowEl) snowEl.style.display = "none";
+      return;
+    }
+    if (snowEl && !snowEl.childElementCount) {
+      var frag = document.createDocumentFragment();
+      for (var i = 0; i < 18; i++) {
+        var f = document.createElement("span");
+        f.className = "noel-flake";
+        var size = (3 + (i % 3)).toFixed(0) + "px";
+        f.style.width = size;
+        f.style.height = size;
+        f.style.left = ((i * 5.7 + (i % 3) * 2.1) % 98).toFixed(1) + "%";
+        f.style.animationDuration = (12 + (i % 7) * 1.4).toFixed(1) + "s";
+        f.style.animationDelay = (-1 * ((i * 1.3) % 14)).toFixed(1) + "s";
+        frag.appendChild(f);
+      }
+      snowEl.appendChild(frag);
+    }
+    if (typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons)) {
+      var hasNoel = cachedActiveCoupons.some(function(c) {
+        return c && String(c.code || c.id || "").toUpperCase() === "NOEL25";
+      });
+      if (!hasNoel) {
+        cachedActiveCoupons.push({
+          id: "NOEL25",
+          code: "NOEL25",
+          type: "percent",
+          value: 25,
+          max_discount: 20000,
+          min_order: 0,
+          scope: "all",
+          start_date: "2026-12-01",
+          end_date: "2026-12-25",
+          is_active: true,
+          is_public: true,
+          description: "Ưu đãi Noel giảm 25% tối đa 20.000đ (không áp dụng Combo)"
+        });
+      }
+    }
+  } catch (e) {}
+})();
