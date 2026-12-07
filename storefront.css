@@ -6919,10 +6919,10 @@ body:not(.is-admin) #userProfile {
 }
 
 .checkout-combo-main-row .checkout-product-avatar {
-  width: 38px;
-  height: 38px;
+  width: 48px !important;
+  height: 48px !important;
   flex-shrink: 0;
-  border-radius: 7px;
+  border-radius: 8px;
 }
 
 .checkout-combo-main-row .checkout-product-copy {
@@ -8666,9 +8666,9 @@ body,
   gap: 10px;
 }
 .checkout-product-top-row .checkout-product-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 7px;
+  width: 48px !important;
+  height: 48px !important;
+  border-radius: 8px;
   flex-shrink: 0;
 }
 .checkout-product-top-row .checkout-product-copy {
@@ -8807,3 +8807,5 @@ body,
     padding-right: 6px !important;
   }
 }
+
+.checkout-combo-child-thumb { width: 40px !important; height: 40px !important; border-radius: 7px !important; }
