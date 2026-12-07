@@ -7786,7 +7786,8 @@ function escapeHtml(value) {
         appliedBar.style.display = "flex";
         if (appliedCodeDisplay) appliedCodeDisplay.textContent = active.code;
         if (appliedDescDisplay) {
-          appliedDescDisplay.textContent = getCouponConditionText(active);
+          var fullCond = String(getCouponConditionText(active) || '');
+          appliedDescDisplay.textContent = fullCond.split('·')[0].trim() || fullCond;
         }
       }
       if (toggleWrap) toggleWrap.style.display = "none";
