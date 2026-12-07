@@ -3954,9 +3954,8 @@ body.checkout-page-open {
   border: 1px solid #e2e8f0;
   border-radius: 16px;
   padding: var(--checkout-card-pad);
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
   position: relative;
-  overflow: hidden;
 }
 
 .checkout-ticket-divider {
@@ -3966,22 +3965,23 @@ body.checkout-page-open {
 .checkout-ticket-divider::after {
   content: "";
   position: absolute;
-  bottom: -11px;
+  bottom: -12px;
   width: 22px;
   height: 22px;
   border-radius: 9999px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   pointer-events: none;
-  z-index: 3;
+  z-index: 4;
+  box-sizing: border-box;
 }
 .checkout-ticket-divider::before {
-  left: calc(-1 * var(--checkout-card-pad) - 11px);
-  box-shadow: inset -2px 0 4px rgba(15, 23, 42, 0.04);
+  left: calc(-1 * var(--checkout-card-pad) - 12px);
+  clip-path: inset(0 0 0 10.5px);
 }
 .checkout-ticket-divider::after {
-  right: calc(-1 * var(--checkout-card-pad) - 11px);
-  box-shadow: inset 2px 0 4px rgba(15, 23, 42, 0.04);
+  right: calc(-1 * var(--checkout-card-pad) - 12px);
+  clip-path: inset(0 10.5px 0 0);
 }
 
 .checkout-recipient-heading {
@@ -4366,10 +4366,9 @@ body.checkout-page-open {
   }
 
   .checkout-form-card {
-    --checkout-card-pad: 16px;
     width: 100% !important;
     max-width: 100% !important;
-    padding: 20px var(--checkout-card-pad) !important;
+    padding: 20px 16px !important;
     margin: 18px 0 0 !important;
     border: 1px solid #e2e8f0 !important;
     border-radius: 16px !important;
@@ -8627,13 +8626,14 @@ body,
 #openCartNav #cartCount,
 #openCartNav .cart-count,
 #openCartNav .cart-badge-pill,
-#openCartFromDetail #cartCountDetail {
+#openCartFromDetail #cartCountDetail,
+#detailModal .detail-overlay-cart-badge {
   top: -2px !important;
   right: -2px !important;
   min-width: 18px !important;
   height: 18px !important;
   padding: 0 4px !important;
-  background: #059669 !important;
+  background: #dc2626 !important;
   color: #ffffff !important;
   border: 2px solid #ffffff !important;
   font-size: 10px !important;
