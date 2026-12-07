@@ -3775,17 +3775,18 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         );
       };
 
-      // Proportional heights using taller balanced scale
+      // Proportional heights using consistent perceptual scale (prevents pinched ribbons)
       const splitH = (totalH, weights) => {
-        const sumW = weights.reduce((a, b) => a + Math.max(0, b), 0);
+        const scaled = weights.map(w => (w > 0 ? scaleVal(w) : 0));
+        const sumW = scaled.reduce((a, b) => a + b, 0);
         if (totalH <= 0 || sumW <= 0) return weights.map(() => 0);
         let used = 0;
         const lastNonZero = weights.reduce((idx, w, i) => (w > 0 ? i : idx), -1);
-        return weights.map((w, i) => {
-          if (w <= 0) return 0;
-          if (i === lastNonZero) return Math.max(1, totalH - used);
-          const part = Math.max(1, Math.round(totalH * (w / sumW)));
-          const clamped = Math.min(part, Math.max(1, totalH - used));
+        return scaled.map((sw, i) => {
+          if (sw <= 0) return 0;
+          if (i === lastNonZero) return Math.max(4, totalH - used);
+          const part = Math.max(4, Math.round(totalH * (sw / sumW)));
+          const clamped = Math.min(part, Math.max(4, totalH - used));
           used += clamped;
           return clamped;
         });
@@ -3961,9 +3962,18 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         (dropNoPay > 0 ? nodeBox(x6, yDropPay, hDropPay, COLORS.dropNode, 'Chưa thanh toán', dropNoPay, 'drop', c_f1 + c_f2 + c_f3, 'right', true, dDropPay) : '')
       ].join('');
 
+      const maxDropBottom = Math.max(
+        yDropWeb + Math.max(hDropWeb, 16),
+        yDropCart + Math.max(hDropCart, 16),
+        yDropOrder + Math.max(hDropOrder, 16),
+        yDropPay + Math.max(hDropPay, 16),
+        yDropDetail + Math.max(hDropDetail, 16)
+      );
+      const svgH = Math.max(410, maxDropBottom + 20);
+
       flowMatrixEl.innerHTML = '<div class="sankey-split-layout">' +
         '<div class="sankey-svg-wrap" id="sankeySvgWrap" style="display:flex;align-items:center;">' +
-          '<svg viewBox="0 0 1060 368" style="width:100%;min-width:680px;height:auto;display:block;">' + svgContent + '</svg>' +
+          '<svg viewBox="0 0 1060 ' + svgH + '" style="width:100%;min-width:680px;height:auto;display:block;">' + svgContent + '</svg>' +
           '<div id="sankeyTooltip" class="sankey-tooltip"></div>' +
         '</div>' +
         '<div class="sankey-footer-panel">' + summaryDiag + secondaryMetaHtml + '</div>' +
