@@ -350,11 +350,10 @@ def extract_combo_items(order_data):
 
 def send_single_delivery_email(customer_email, customer_name, order_id, file_item, order_data=None):
     """
-    Gửi đúng 1 email bàn giao file cho 1 sản phẩm/file con độc lập:
-    - Tiêu đề gắn liền với tên sản phẩm con cụ thể.
-    - Template hướng dẫn tương ứng chính xác:
-      + apps_script: Cảnh báo đỏ, 6 bước cấp quyền bảo mật, 1 nút link tạo bản sao.
-      + google_sheets: Hướng dẫn Google Sheets 3 bước ngắn gọn, 1 nút link tạo bản sao.
+    Gửi 1 email bàn giao file cho 1 sản phẩm hoặc 1 nhóm sản phẩm cùng loại (Google Sheets hoặc Apps Script):
+    - Giữ nguyên toàn bộ thiết kế và hướng dẫn tương ứng:
+      + apps_script: Cảnh báo đỏ, 6 bước cấp quyền bảo mật, danh sách nút link tạo bản sao.
+      + google_sheets: Hướng dẫn Google Sheets 3 bước ngắn gọn, danh sách nút link tạo bản sao.
     """
     if not customer_email or "@" not in customer_email:
         print(f"[Email] Bỏ qua gửi email do địa chỉ không hợp lệ: {customer_email}")
@@ -362,39 +361,56 @@ def send_single_delivery_email(customer_email, customer_name, order_id, file_ite
 
     try:
         order_data = order_data or {}
-        product_name = file_item.get("product_name") or order_data.get("product_name") or "File Quản Lý Google Sheets"
-        raw_file_url = file_item.get("product_file_url") or order_data.get("product_file_url") or "https://filedilam.web.app"
-        file_url = ensure_copy_link(raw_file_url)
+        items_list = file_item if isinstance(file_item, list) else [file_item]
+        first_item = items_list[0] if items_list else {}
 
-        file_ptype = normalize_product_type(file_item.get("product_type") or file_item.get("type"), product_name)
-        has_appscript = (file_ptype == "apps_script")
-        is_google_docs = (file_ptype == "google_docs")
-
-        # Nút bấm nhận file chuẩn Fintech 1-chạm cho đúng file này
-        if has_appscript:
-            btn_title = f"Đã đọc kỹ hướng dẫn &rarr; Bắt đầu Bước 1: Khởi động & Tạo bản sao ({product_name})"
-            box_label = "Link khởi động & Cấp quyền Web App (Mở trên máy tính):"
-        elif is_google_docs:
-            btn_title = f"Bắt đầu: Tạo bản sao Google Docs ({product_name})"
-            box_label = "Link tạo bản sao Google Docs:"
+        if len(items_list) == 1:
+            product_name = first_item.get("product_name") or order_data.get("product_name") or "File Quản Lý Google Sheets"
         else:
-            btn_title = f"Đã đọc kỹ hướng dẫn &rarr; Bắt đầu: Tạo bản sao Google Sheets ({product_name})"
-            box_label = "Link tạo bản sao Google Sheets:"
+            product_name = ", ".join([str(it.get("product_name") or "File") for it in items_list])
 
-        files_html = f"""
-        <div style="margin: 24px 0 20px 0; padding: 22px 20px; background-color: #f0fdf4; border: 2px dashed #059669; border-radius: 10px; text-align: center;">
+        first_ptype = normalize_product_type(first_item.get("product_type") or first_item.get("type"), first_item.get("product_name") or "")
+        has_appscript = (first_ptype == "apps_script")
+        is_google_docs = (first_ptype == "google_docs")
+
+        files_html_parts = []
+        plain_links = []
+        for idx, it in enumerate(items_list, 1):
+            it_name = it.get("product_name") or order_data.get("product_name") or f"File #{idx}"
+            raw_file_url = it.get("product_file_url") or order_data.get("product_file_url") or "https://filedilam.web.app"
+            it_url = ensure_copy_link(raw_file_url)
+            it_ptype = normalize_product_type(it.get("product_type") or it.get("type"), it_name)
+            it_appscript = (it_ptype == "apps_script")
+            it_docs = (it_ptype == "google_docs")
+
+            if it_appscript:
+                btn_title = f"Đã đọc kỹ hướng dẫn &rarr; Bắt đầu Bước 1: Khởi động & Tạo bản sao ({it_name})"
+                box_label = f"Link {idx}/{len(items_list)} — Khởi động & Cấp quyền Web App:" if len(items_list) > 1 else "Link khởi động & Cấp quyền Web App (Mở trên máy tính):"
+            elif it_docs:
+                btn_title = f"Bắt đầu: Tạo bản sao Google Docs ({it_name})"
+                box_label = f"Link {idx}/{len(items_list)} — Tạo bản sao Google Docs:" if len(items_list) > 1 else "Link tạo bản sao Google Docs:"
+            else:
+                btn_title = f"Đã đọc kỹ hướng dẫn &rarr; Bắt đầu: Tạo bản sao Google Sheets ({it_name})"
+                box_label = f"Link {idx}/{len(items_list)} — Tạo bản sao Google Sheets:" if len(items_list) > 1 else "Link tạo bản sao Google Sheets:"
+
+            files_html_parts.append(f"""
+        <div style="margin: 20px 0 16px 0; padding: 22px 20px; background-color: #f0fdf4; border: 2px dashed #059669; border-radius: 10px; text-align: center;">
           <div style="font-size: 13px; font-weight: 700; color: #065f46; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.3px;">
             {box_label}
           </div>
-          <a href="{file_url}" target="_blank" rel="noopener noreferrer" style="display: block; text-align: center; background-color: #059669; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 15px 24px; border-radius: 8px; letter-spacing: 0.2px; box-shadow: 0 4px 6px -1px rgba(5, 150, 105, 0.25);">
+          <a href="{it_url}" target="_blank" rel="noopener noreferrer" style="display: block; text-align: center; background-color: #059669; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 15px 24px; border-radius: 8px; letter-spacing: 0.2px; box-shadow: 0 4px 6px -1px rgba(5, 150, 105, 0.25);">
             {btn_title}
           </a>
           <div style="margin-top: 12px; font-size: 12px; color: #64748b; line-height: 1.5;">
             Link dự phòng (Copy dán vào trình duyệt máy tính):<br>
-            <a href="{file_url}" target="_blank" style="color: #059669; text-decoration: underline; word-break: break-all;">{file_url}</a>
+            <a href="{it_url}" target="_blank" style="color: #059669; text-decoration: underline; word-break: break-all;">{it_url}</a>
           </div>
         </div>
-        """
+        """)
+            plain_links.append(f"- {it_name}: {it_url}")
+
+        files_html = "\n".join(files_html_parts)
+        file_url = "\n".join(plain_links)
 
         pkg_name = order_data.get("package_name") or "Bản Tự Dùng"
 
@@ -636,8 +652,11 @@ Trân trọng,
 File Đi Làm - https://filedilam.web.app
 """
 
+        subject_suffix = product_name if len(items_list) == 1 else (
+            f"Bộ {len(items_list)} file Web App Apps Script" if has_appscript else f"Bộ {len(items_list)} file Google Sheets"
+        )
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"[File Đi Làm] Kích hoạt đơn hàng #{order_id} - {product_name}"
+        msg["Subject"] = f"[File Đi Làm] Kích hoạt đơn hàng #{order_id} - {subject_suffix}"
         msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
         msg["To"] = customer_email
         msg["Reply-To"] = "huynhkiencam151102@gmail.com"
@@ -1024,7 +1043,20 @@ def send_order_invoice_email(customer_email, customer_name, order_id, order_data
 
       <!-- Ghi chú cách nhận file phẳng, không đóng khung bọc ngoài -->
       <div style="margin-top: 20px; padding-top: 18px; border-top: 1px solid #e2e8f0; font-size: 13.5px; color: #334155; line-height: 1.6;">
-        <strong style="color: #0f172a;">Cách nhận file:</strong> Mỗi sản phẩm trong đơn hàng này sẽ được hệ thống gửi thành <strong>từng email riêng biệt</strong> (kèm nút tạo bản sao và hướng dẫn sử dụng chi tiết) ngay sau email hóa đơn này để bạn dễ tìm kiếm và lưu trữ.
+        <strong style="color: #0f172a;">Cách nhận file:</strong> Các sản phẩm trong đơn hàng này được hệ thống gom theo từng nhóm hướng dẫn (<strong>Google Sheets</strong> / <strong>Web App Apps Script</strong>) kèm nút tạo bản sao và hướng dẫn chi tiết, gửi ngay sau email này để bạn dễ tìm kiếm và lưu trữ.
+      </div>
+
+      <!-- Thư cảm ơn & Đặc quyền đồng hành (Gộp từ email cảm ơn để khách không bị nhận quá nhiều mail) -->
+      <div style="margin-top: 20px; padding-top: 18px; border-top: 1px solid #e2e8f0;">
+        <div style="font-size: 14.5px; font-weight: 700; color: #0f172a; margin-bottom: 6px; letter-spacing: -0.2px;">
+          CẢM ƠN BẠN ĐÃ ĐỒNG HÀNH CÙNG FILE ĐI LÀM
+        </div>
+        <p style="font-size: 13.5px; color: #475569; line-height: 1.65; margin: 0 0 10px 0;">
+          Cảm ơn bạn đã tin tưởng lựa chọn giải pháp từ hệ thống. Để đồng hành lâu dài cùng công việc của bạn, hệ thống đã kích hoạt sẵn <strong>Đặc quyền tài trợ 40% chi phí khi cần thêm giải pháp đồng hành</strong>.
+        </p>
+        <div style="font-size: 13.5px; color: #334155; margin-bottom: 6px;">
+          Mã đặc quyền của bạn: <span style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 14.5px; font-weight: 700; color: #059669; background: #ecfdf5; padding: 3px 8px; border-radius: 4px; border: 1px solid #a7f3d0;">MEMBER40</span>
+        </div>
       </div>
 
       <div style="margin-top: 18px; padding-top: 16px; border-top: 1px solid #f1f5f9; font-size: 13px; color: #64748b; line-height: 1.5;">
@@ -1085,36 +1117,48 @@ def send_order_success_email(customer_email, customer_name, order_id, order_data
     send_order_invoice_email(customer_email, customer_name, order_id, order_data)
     combo_items = extract_combo_items(order_data)
 
-    if combo_items and len(combo_items) > 1:
-        print(f"[Email] Đơn hàng combo #{order_id} có {len(combo_items)} file con -> Tách gửi {len(combo_items)} email riêng biệt.")
-        all_success = True
-        for idx, item in enumerate(combo_items, 1):
-            print(f"[Email] Gửi email bàn giao file con {idx}/{len(combo_items)}: {item.get('product_name')} ({item.get('product_type')})")
-            success = send_single_delivery_email(
-                customer_email=customer_email,
-                customer_name=customer_name,
-                order_id=order_id,
-                file_item=item,
-                order_data=order_data
-            )
-            if not success:
-                all_success = False
-        return all_success
-    else:
-        # Đơn hàng đơn lẻ (hoặc combo chỉ có 1 file)
-        single_item = combo_items[0] if (combo_items and len(combo_items) == 1) else {
+    if not combo_items:
+        combo_items = [{
             "product_name": order_data.get("product_name") or "File Quản Lý Google Sheets",
             "product_file_url": order_data.get("product_file_url") or "https://filedilam.web.app",
             "product_type": order_data.get("product_type") or "google_sheets",
             "product_id": order_data.get("product_id") or ""
-        }
-        return send_single_delivery_email(
+        }]
+
+    appscript_items = []
+    sheets_items = []
+    for item in combo_items:
+        p_name = item.get("product_name") or order_data.get("product_name") or ""
+        ptype = normalize_product_type(item.get("product_type") or item.get("type"), p_name)
+        if ptype == "apps_script":
+            appscript_items.append(item)
+        else:
+            sheets_items.append(item)
+
+    all_success = True
+    if sheets_items:
+        print(f"[Email] Đơn #{order_id}: Gửi 1 email gom {len(sheets_items)} file Google Sheets/Docs.")
+        if not send_single_delivery_email(
             customer_email=customer_email,
             customer_name=customer_name,
             order_id=order_id,
-            file_item=single_item,
+            file_item=sheets_items,
             order_data=order_data
-        )
+        ):
+            all_success = False
+
+    if appscript_items:
+        print(f"[Email] Đơn #{order_id}: Gửi 1 email gom {len(appscript_items)} file Web App Apps Script.")
+        if not send_single_delivery_email(
+            customer_email=customer_email,
+            customer_name=customer_name,
+            order_id=order_id,
+            file_item=appscript_items,
+            order_data=order_data
+        ):
+            all_success = False
+
+    return all_success
 
 def send_admin_new_order_notification(order_id, order_data):
     """
@@ -3242,11 +3286,9 @@ def process_paid_order_retention_vouchers(db=None, schedule_time=None) -> dict:
 
                 if cust_email and "@" in cust_email and not cust_email.endswith("@khachhang.filedilam.vn"):
                     try:
-                        # Đánh dấu đã gửi trước để chống duplicate
+                        # Đã gộp Thư cảm ơn & MEMBER40 vào email Hóa đơn thanh toán (Mail 1), không gửi tách thêm
                         doc.reference.update({"retention_voucher_sent_at": now})
-                        send_retention_voucher_email(cust_email, cust_name, order_id, order_data)
                         processed_ids.append(order_id)
-                        print(f"[Retention Scheduler] Đã gửi thư cảm ơn cho đơn #{order_id} ({cust_email}) sau {int(age_seconds/60)} phút")
                     except Exception as err:
                         print(f"[Retention Scheduler] Lỗi gửi thư cảm ơn đơn #{order_id}: {err}")
     except Exception as e:
