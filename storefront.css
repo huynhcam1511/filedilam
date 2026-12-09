@@ -5216,9 +5216,9 @@ body:not(.is-admin) #userProfile {
   font-size: 0.92rem;
   font-weight: 600;
   border-radius: 10px;
-  background: #ecfdf5;
-  color: #059669;
-  border: 1.5px solid #059669;
+  background: #f8fafc;
+  color: #0f172a;
+  border: 1.5px solid #cbd5e1;
   cursor: pointer;
   transition: all 0.2s ease;
   display: inline-flex;
@@ -5230,9 +5230,9 @@ body:not(.is-admin) #userProfile {
 }
 
 .detail-btn-add-cart:hover {
-  background: #d1fae5;
-  border-color: #047857;
-  color: #047857;
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #059669;
 }
 
 .detail-btn-cart {

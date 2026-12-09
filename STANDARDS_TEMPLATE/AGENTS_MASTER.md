@@ -11,6 +11,9 @@
    - **Chỉ hiển thị duy nhất 1 tab `HDSD`**: Khi người dùng mở Google Sheet, màn hình chỉ hiển thị duy nhất tab hướng dẫn sử dụng kèm nút bấm Mint mở Web App tại ô `B2:D3`.
    - **Khóa & Ẩn toàn bộ các tab Database (`DB_...`)**: Tất cả các tab chứa dữ liệu nguồn (`DB_TaiSan`, `DB_GiaoDich`, `DB_DanhMuc`, `DB_DoiTac`...) bắt buộc phải được **Khóa bảo vệ (Protect Sheet)** và **Ẩn đi (Hide Sheet)** tự động qua Apps Script.
    - **Định hướng người dùng thao tác 100% trên Web App**: Người mua tuyệt đối không thao tác gõ tay trực tiếp trên các dòng Excel/Sheets để tránh làm xáo trộn công thức hay sai lệch cấu trúc dữ liệu. Mọi hành vi Nhập liệu, Tra cứu, Sửa chữa, Xóa đều phải thông qua giao diện Web App.
+   - **Ngoại lệ cho Dòng Sản Phẩm Kế Toán / Tài Chính (Mô hình Hybrid: Sheets View-Only + Web App)**:
+     - Cho phép hiển thị thêm các **Tab Báo Cáo Tổng Hợp (`BAOCAO_*`, `CONGNO_*`) ở chế độ View-Only (Protect Sheet)** trình bày chuẩn Excel đẹp mắt để kế toán soi số, lọc Filter và in ấn.
+     - Toàn bộ các tab dữ liệu gốc (`DB_*`) vẫn **bắt buộc Ẩn & Khóa**; mọi thao tác nhập liệu, sửa, xóa vẫn thực hiện 100% qua Web App (Drawer/Popup hoặc Full-screen).
    - Tuyệt đối CẤM hardcode dữ liệu nghiệp vụ trong code JS hay HTML.
    - CẤM xóa dữ liệu thật, giao dịch đã ghi sổ hoặc hóa đơn/phiếu đã phát hành.
 
@@ -44,9 +47,13 @@
      - `[TENDUAN]_Code.gs`: Backend logic, menu Sheet, routing `doGet()`, xử lý Sheets, bảo mật và RPC handlers.
      - `[TENDUAN]_Index.html`: File giao diện duy nhất (Monolithic SPA) tích hợp Tailwind CSS, Lucide Icons, Chart.js.
 
-3. **Quy chuẩn Nút Launcher kích hoạt trên Google Sheet**:
-   - **Menu thanh công cụ (`onOpen`)**: Tên menu `File Đi Làm` $\rightarrow$ Mục con duy nhất `Mở Ứng Dụng Quản Lý`.
-   - **Nút bấm trực quan trên Sheet (Tab HDSD)**: Đặt tại ô `B2:D3` merge, nền xanh Mint `#059669`, chữ trắng in đậm: `MỞ ỨNG DỤNG WEB APP (BẤM VÀO ĐÂY)`.
+3. **Quy chuẩn Nút Launcher & 2 Chế Độ Mở Linh Hoạt trên cùng 1 bộ code**:
+   - **Web App dạng Popup / Sidebar (Drawer) ngay trên mặt Google Sheet**:
+     - Menu `File Đi Làm` $\rightarrow$ `Mở Drawer Nhập Liệu` (Sidebar trượt bên phải `showSidebar`) hoặc `Mở Popup Quản Lý` (`showModalDialog`).
+     - *Ưu điểm*: Kế toán đứng nguyên trong file Google Sheet, vừa nhập liệu trên Form Web App vừa liếc nhìn bảng số liệu Excel View-Only phía sau nhảy theo thời gian thực.
+   - **Web App Full-screen (Link `/exec` qua nút Mint)**:
+     - Đặt nút bấm trực quan trên Tab `HDSD` tại ô `B2:D3` merge, nền xanh Mint `#059669`, chữ trắng in đậm: `MỞ ỨNG DỤNG WEB APP (BẤM VÀO ĐÂY)` (và nút **Toàn màn hình** ngay trên Header của Drawer).
+     - *Ưu điểm*: Mở giao diện phần mềm toàn màn hình rộng rãi cho Desktop và mượt mà cho Mobile.
 
 5. **Quy trình làm việc nghiêm ngặt**:
    - `AUDIT → ROOT CAUSE → DESIGN IMPACT → IMPLEMENT TRÊN FILE LOCAL → TEST → BÀN GIAO`.
@@ -163,6 +170,15 @@
    - Ngày tháng thống nhất định dạng: `dd/mm/yyyy`.
    - Tiền tệ Việt Nam thống nhất phân cách hàng nghìn: `Intl.NumberFormat('vi-VN')` kèm đơn vị `đ` hoặc `VND`.
 
+6. **Quy chuẩn Thương Mại Cao Cấp (Full-Bleed, White-Label, 100–150 Dòng Data & Anti-Infinite Spinner)**:
+   - **Hotline hỗ trợ chuẩn FILE ĐI LÀM**: Luôn dùng `0938134576` (`0938.134.576`).
+   - **Full-Bleed Canvas (`w-full`)**: Vùng `<main>` phải tràn viền toàn chiều ngang (`w-full`), **CẤM bóp `max-w-7xl`** gây khoảng trắng thừa 2 bên trên màn hình Desktop.
+   - **Dữ liệu mẫu 100–150 dòng**: Bộ dữ liệu mẫu (Mock Data & Auto-Seed) phải đạt **100–150 dòng** trải đều nhiều tháng/trạng thái để Dashboard và Báo cáo đạt chuẩn thương mại 400k–500k.
+   - **Danh mục chống nhập tay**: Mọi trường lặp lại (*Hạng mục, Nhóm SP, ĐVT, Quỹ/Tài khoản, Phương thức thanh toán, Dự án/Bộ phận, Mẫu tin nhắn Zalo*) phải chuẩn hóa thành Danh mục chọn Dropdown.
+   - **White-Label & In ấn A4**: Cho phép khách tùy chỉnh **Tên công ty, Heading 1, Heading 2, Upload Logo riêng, Chọn màu chủ đạo** trong Cài đặt; hỗ trợ **In phiếu / Biên bản đối chiếu chuẩn A4** dùng thông tin vừa custom.
+   - **HDSD siêu chi tiết**: Hướng dẫn từng bước cho cả người mới lẫn kế toán chuyên sâu.
+   - **Anti-Infinite Spinner**: Nút tải lại (`sync-icon`) bắt buộc có cơ chế timeout an toàn (tối đa 12s) để không bao giờ quay mãi khi RPC chậm/lỗi.
+
 ---
 
 ## 3. CẤU TRÚC PHÂN TẦNG THEO TẦN SUẤT SỬ DỤNG (FREQUENCY-BASED ARCHITECTURE)
@@ -203,6 +219,9 @@ Gom về cuối cùng của hệ thống:
 
 1. **Giao diện Desktop (Laptop / Màn hình lớn)**:
    - **Sidebar bên trái cố định (240px)** có nút Hamburger thu gọn về Icon-only (~64px). Hiển thị 3 cụm menu có tiêu đề nhỏ (`VẬN HÀNH`, `QUẢN LÝ`, `HỆ THỐNG`).
+   - **Đồng bộ chiều cao Header (`h-16`) & Logo Thương Hiệu**:
+     - Brand Header của Sidebar trái và thanh Topbar bên phải **BẮT BUỘC phải khóa cùng chiều cao `h-16` (`64px`)** và dùng cùng `border-b border-slate-200` để đường kẻ ngang nối liền thẳng tắp, tuyệt đối không lệch mép.
+     - Brand Header đặt Logo **FILE ĐI LÀM** (khối vuông bo góc Mint `#059669` chứa chữ **`F`** hoặc SVG thương hiệu chuẩn) kèm dòng chữ `FILE ĐI LÀM`.
    - **Bảng Master-Table phẳng tràn viền (Edge-to-Edge Full Bleed)**: Cố định tiêu đề (`Freeze Header`), không dùng đường kẻ dọc cột Excel thô kệch, hover hàng nhẹ nhàng (`hover:bg-slate-50`), menu 3 chấm (`MoreVertical`) ở cột ngoài cùng bên phải (tiêu đề `<th>` để rỗng).
    - **Form Nhập liệu / Chi tiết dùng Right Drawer (Zero Popup Policy)**: Trượt êm từ cạnh phải màn hình (Right Slide-over Drawer, độ rộng 450px – 520px), phủ overlay mờ phía sau.
    - **Quy chuẩn kỹ thuật bắt buộc cho `<aside id="action-drawer">`**:
@@ -302,44 +321,47 @@ Gom về cuối cùng của hệ thống:
      - **Frontend (`Index.html`)**: Mọi hàm filter, search và table render bắt buộc kiểm tra fallback đa tầng:
        `const ten = item.Ten || item.ten || item['Tên'] || item.giaTri;`
        `const nhom = item.Nhom || item.nhom || item['Nhóm'] || item.loai;`
+7. **Quy tắc Chống Lỗi `#ERROR!` Công Thức (`setSpreadsheetLocale('en_US')`)**:
+   - Mọi hàm `setupDatabaseSheets(ss)` khi tạo tab hoặc ghi công thức (`SUMIFS`, `QUERY`, `IFERROR`, `ARRAYFORMULA`) **BẮT BUỘC** phải đặt `try { ss.setSpreadsheetLocale('en_US'); } catch (e) {}` ngay đầu hàm để đảm bảo dấu phân cách `,` trong công thức luôn hợp lệ, không bị lỗi `#ERROR!` trên tài khoản Google Tiếng Việt.
+   - Các cột ngày tháng trong `DB_*` hoặc bảng View-Only nên định dạng tường minh `setNumberFormat('dd/mm/yyyy')` (hoặc lưu chuỗi chuẩn `'dd/mm/yyyy`) để tránh bị nhảy sang định dạng Mỹ `mm/dd/yyyy`.
 
 ---
 
-## 6. QUY TRÌNH PHÁT TRIỂN SIÊU TỐC: PARALLEL SUBAGENTS & MASTER ASSEMBLER (MAP-REDUCE PIPELINE)
+## 6. QUY TRÌNH PHÁT TRIỂN SIÊU TỐC: 1-PAGE PLAN & TEAM 8 SUBAGENTS CHẠY SONG SONG (BẮT BUỘC)
 
-Để tối ưu hóa tốc độ làm việc (rút ngắn thời gian từ hàng chục phút xuống còn **3 – 5 phút**) mà vẫn triệt tiêu hoàn toàn lỗi tràn token hoặc code vắn tắt, hệ thống áp dụng **Mô hình Chạy song song hàng loạt Subagents (Fan-Out) $\rightarrow$ Subagent cuối gom vào 2 file vật lý (Fan-In / Assembler)**:
+Mọi dự án mới hoặc nâng cấp lớn **BẮT BUỘC** thực hiện theo quy trình **1-Page Plan (Hỏi ý kiến duyệt) $\rightarrow$ Chạy Song Song Team 8 Vai Trò $\rightarrow$ Master Assembler $\rightarrow$ QA & Interactive Verifier**, tuyệt đối không để 1 agent làm tất cả trong 1 lượt:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│ BƯỚC 0: KHÓA HỢP ĐỒNG DỮ LIỆU ĐẦU TIÊN (CONTRACT-FIRST LOCKING)        │
-│ • Master Agent chốt Schema các tab DB_, danh sách hàm RPC Backend.     │
-│ • Chốt cấu trúc Store: AppState = { data: {...}, currentTab: ... }    │
+│ BƯỚC 0: 1-PAGE PLAN & HỎI Ý KIẾN NGƯỜI DÙNG (CONTRACT-FIRST LOCKING)   │
+│ • Creative & USP Strategist đề xuất 3-5 tính năng thông minh / USP     │
+│   vượt trội (cảnh báo quá hạn 2 chiều, 1 chạm Zalo/tel:, tô màu Sheet).│
+│ • Trình bày Plan 1 trang: Kiến trúc (Hybrid/Single), Schema DB_,       │
+│   luồng liên kết dữ liệu khép kín, 7 hạng mục + 6-8 biểu đồ & phân công│
+│ • Chờ người dùng duyệt Plan trước khi bắn Subagents.                   │
 ├────────────────────────────────────────────────────────────────────────┤
-│ BƯỚC 1: BẮN ĐỒNG THỜI HÀNG LOẠT SUBAGENTS (PARALLEL FAN-OUT)           │
-│ Các Subagents chạy song song độc lập, mỗi agent xuất ra 1 file tạm:    │
-│ 1. Subagent Backend    → Xuất: _part_backend.gs                        │
-│ 2. Subagent Shell      → Xuất: _part_shell.html (Layout, Dock, Router) │
-│ 3. Subagent Module 1   → Xuất: _part_mod1.html (Dashboard 4 KPI + 6 C) │
-│ 4. Subagent Module 2   → Xuất: _part_mod2.html (Giao dịch, Drawer Form)│
-│ 5. Subagent Module 3+4 → Xuất: _part_mod3_4.html (Bảo trì, MasterTable)│
-│ 6. Subagent Module 567 → Xuất: _part_mod5_6_7.html (Danh mục, Help FAQ)│
-│                                                                        │
-│ * QUY TẮC CỐT LÕI TRÁNH XUNG ĐỘT KHI CHẠY SONG SONG:                   │
-│ • Mỗi module đóng gói trong 1 Object: const ModuleXYZ = { render()... }│
-│ • Mọi ID DOM bắt buộc có tiền tố module: #dash-..., #tx-..., #core-... │
+│ BƯỚC 1: BẮN SONG SONG TEAM SẢN XUẤT (PARALLEL FAN-OUT)                 │
+│ 1. Creative & USP Strategist   → Spec các tính năng thông minh 1 chạm  │
+│ 2. Data & Cross-Link Architect → Schema DB_, liên kết chéo & Mock Data │
+│ 3. Backend Engineer            → _part_backend.gs (LockService, RPCs)  │
+│ 4. UI Shell & Brand Specialist → _part_shell.html (h-16, Logo F, vX.Y.Z│
+│ 5. Core Modules & Charts       → _part_mod1..4.html (KPI, 6-8 Charts)  │
+│ 6. Fixed Modules Specialist    → _part_fixed.html (HDSD, Danh mục, CĐ) │
+│ 7. Copywriter & Storefront     → Copy bán hàng 5 lớp chuẩn Mục 9       │
 ├────────────────────────────────────────────────────────────────────────┤
-│ BƯỚC 2: SUBAGENT CUỐI GOM VÀ ĐẤU NỐI (THE MASTER ASSEMBLER - FAN-IN)   │
-│ • Đọc tất cả các file _part_* đã sinh ra trong workspace.              │
-│ • Ghép chuẩn xác vào đúng 2 File vật lý duy nhất:                      │
-│   1. [TENDUAN]_Code.gs  ← Ráp từ _part_backend.gs                      │
-│   2. [TENDUAN]_Index.html ← Ráp các part HTML vào đúng các Slot Marker │
-│ • Tự động dọn dẹp (xóa) các file tạm _part_*.                          │
+│ BƯỚC 2: MASTER ASSEMBLER GOM VÀ ĐẤU NỐI (FAN-IN)                       │
+│ • Ghép chuẩn xác vào đúng 2 File vật lý: [TENDUAN]_Code.gs & _Index.html│
+│ • Dọn dẹp toàn bộ file tạm _part_*.                                    │
 ├────────────────────────────────────────────────────────────────────────┤
-│ BƯỚC 3: KIỂM THỬ TỔNG THỂ & BÀN GIAO (INTEGRATION TEST)                │
-│ • Kiểm tra tính toàn vẹn sự kiện JS, không lỗi Console.                │
-│ • Rà soát Checklist 10 điểm và cấp link triển khai /copy.              │
+│ BƯỚC 3: 8. QA & INTERACTIVE VERIFIER (KIỂM TRA TOÀN DIỆN)              │
+│ • Node VM Dry-Run toàn bộ hàm render() các module.                     │
+│ • Kiểm tra thao tác từng Popup / Drawer / Bottom Sheet / Confirm Modal.│
+│ • Kiểm tra liên kết dữ liệu đầu-cuối giữa các phân hệ & View-Only.     │
+│ • Soi trực quan: Thẳng mép h-16, Logo FILE ĐI LÀM, Version vX.Y.Z.     │
 └────────────────────────────────────────────────────────────────────────┘
 ```
+
+- **Quy tắc Không Hỏi Thừa (Auto-Deploy After Build)**: Khi đã hoàn tất code và chạy Dry-Run `0` lỗi ở local (và đã có sẵn dự án Apps Script đang mở), Agent **tự động thực hiện luôn** việc đẩy code lên Apps Script, chạy `setupDatabaseSheets()`, và phát hành bản `/exec` mới rồi báo cáo kết quả hoàn chỉnh — **TUYỆT ĐỐI KHÔNG hỏi lại** các câu thừa như *"Anh có muốn em đẩy lên không?"*.
 
 ---
 
@@ -367,7 +389,7 @@ Gom về cuối cùng của hệ thống:
 - [ ] 12. Không có bất kỳ phần tử Drawer/Modal nào mang `pointer-events-auto` che phủ màn hình khi đang đóng (chuẩn Zero Phantom Overlay).
 - [ ] 13. Giao diện tuân thủ chuẩn Instant Render (hiển thị ngay trong 0s), không chứa khối loading placeholder nào che phủ giữa màn hình.
 - [ ] 14. Biến `AppState.data` được nhúng sẵn 100% dữ liệu mẫu thực chiến ngay từ đầu, tuyệt đối không khai báo mảng rỗng `[]`.
-- [ ] 15. Giao diện có gắn huy hiệu phiên bản trực quan (Visual Version Badge `Bản XX`) tại Topbar và Footer để đối soát phiên bản triển khai tức thì.
+- [ ] 15. Giao diện có gắn huy hiệu phiên bản trực quan (Visual Version Badge `vX.Y.Z`) tại Topbar và Footer Sidebar để đối soát phiên bản triển khai tức thì.
 - [ ] 16. **Zero Ma Hàm (Scope Safety)**: 100% các hàm format (`toDateVNDisplay`, `formatVND`, `escapeHtml`) đều tồn tại thực tế và có fallback an toàn, không có bất kỳ lệnh gọi hàm không xác định nào.
 - [ ] 17. **Runtime Dry-Run Verified**: Đã chạy thử nghiệm thực thi toàn bộ các hàm `render()` của tất cả các module trong môi trường Node VM giả lập mà không phát sinh bất kỳ `ReferenceError` hay `TypeError` nào.
 

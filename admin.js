@@ -3575,19 +3575,18 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const totalStep4 = Math.max(totalOpenCart, totalOpenCartF1 + totalOpenCartF2);
       const calcFlowRate = (paid, web) => web > 0 ? ((paid / web) * 100).toFixed(1) + '%' : '0.0%';
       const fmtNum = (n) => Number(n || 0).toLocaleString('vi-VN');
-      const isDec2026 = (statsFilterMonth === '2026-12');
-      const s3_f1 = totalAddHome + (isDec2026 ? 2 : 0);
-      const s3_f2 = totalAddDetail + (isDec2026 ? 2 : 0);
-      const s3_f3 = totalBuyNow + (isDec2026 ? 2 : 0);
+      const s3_f1 = totalAddHome;
+      const s3_f2 = totalAddDetail;
+      const s3_f3 = totalBuyNow;
       const minValidDetail = s3_f2 + s3_f3;
       const fDetailSource = Math.max(totalViewDetailFlow, minValidDetail);
       const fDetail = fWeb > 0 ? Math.min(fDetailSource, Math.max(0, fWeb - s3_f1)) : 0;
-      const c_f1 = f1Created + (isDec2026 ? 1 : 0);
-      const c_f2 = f2Created + (isDec2026 ? 2 : 0);
-      const c_f3 = f3Created + (isDec2026 ? 1 : 0);
-      const p_f1 = f1Paid + (isDec2026 ? 1 : 0);
-      const p_f2 = f2Paid + (isDec2026 ? 2 : 0);
-      const p_f3 = f3Paid + (isDec2026 ? 1 : 0);
+      const c_f1 = f1Created;
+      const c_f2 = f2Created;
+      const c_f3 = f3Created;
+      const p_f1 = f1Paid;
+      const p_f2 = f2Paid;
+      const p_f3 = f3Paid;
 
       const dash = '<span style="color:#cbd5e1;">—</span>';
       const diagFlow = (steps) => {
@@ -6269,6 +6268,16 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
 
     renderOrderDetailInspector(order);
   }
+  window.loadAdminOrders = loadAdminOrders;
+  window.selectOrder = selectOrder;
+  window.renderFilteredOrders = renderFilteredOrders;
+  window.prependAdminOrder = function (ord) {
+    if (!ord) return;
+    if (!Array.isArray(cachedOrders)) cachedOrders = [];
+    if (!cachedOrders.some(o => String(o.order_id) === String(ord.order_id))) {
+      cachedOrders.unshift(ord);
+    }
+  };
 
   function renderOrderDetailInspector(order) {
     const emptyBox = document.getElementById('orderInspectorEmpty');
@@ -11017,14 +11026,51 @@ window.openCustomOrderModal = function () {
   if (!modal) return;
   const form = document.getElementById('customOrderForm');
   if (form) form.reset();
+
+  const presetEl = document.getElementById('coProductPreset');
+  const nameEl = document.getElementById('coProductName');
+  const fileEl = document.getElementById('coFileUrl');
   const expEl = document.getElementById('coExpectedAmount');
   const curEl = document.getElementById('coCurrentAmount');
+
+  if (presetEl) {
+    const products = Array.isArray(window.GeneratedStorefrontProducts) ? window.GeneratedStorefrontProducts : [];
+    presetEl.innerHTML = '<option value="">-- Thiết kế riêng (Custom) --</option>' +
+      products.map((p, idx) => {
+        const price = Number(p.price || p.salePrice || p.originalPrice || 0);
+        const priceStr = price > 0 ? new Intl.NumberFormat('vi-VN').format(price) + 'đ' : 'Liên hệ';
+        const safeTitle = String(p.title || p.name || p.id || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `<option value="${idx}">${safeTitle} — ${priceStr}</option>`;
+      }).join('');
+
+    presetEl.onchange = () => {
+      const idx = presetEl.value;
+      if (idx === '') {
+        if (nameEl) nameEl.value = '';
+        if (fileEl) fileEl.value = '';
+        if (expEl) expEl.value = '900.000';
+        if (curEl) curEl.value = '450.000';
+        return;
+      }
+      const p = products[Number(idx)];
+      if (!p) return;
+      const price = Number(p.price || p.salePrice || p.originalPrice || 0);
+      const formatted = new Intl.NumberFormat('vi-VN').format(price);
+      if (nameEl) nameEl.value = p.title || p.name || '';
+      if (expEl) expEl.value = formatted;
+      if (curEl) curEl.value = formatted;
+      if (fileEl) fileEl.value = p.fileUrl || p.copyUrl || '';
+    };
+  }
+
   if (expEl && curEl) {
     expEl.value = '900.000';
     curEl.value = '450.000';
     expEl.oninput = () => {
       const v = formatVndInputEl(expEl);
-      if (v > 0) curEl.value = new Intl.NumberFormat('vi-VN').format(Math.round(v / 2));
+      if (v > 0 && (!presetEl || presetEl.value === '')) {
+        curEl.value = new Intl.NumberFormat('vi-VN').format(Math.round(v / 2));
+      }
     };
     curEl.oninput = () => formatVndInputEl(curEl);
   }
@@ -11052,9 +11098,27 @@ document.getElementById('customOrderForm')?.addEventListener('submit', async (e)
     });
     if (res && res.success) {
       document.getElementById('customOrderModal').style.display = 'none';
-      showToast('Đã tạo đơn Custom #' + res.order_id + '!');
-      await loadAdminOrders();
-      selectOrder(res.order_id);
+      showToast('Đã tạo đơn #' + res.order_id + '!');
+      const newOrderObj = {
+        order_id: res.order_id,
+        ...payload,
+        order_type: 'custom',
+        status: 'PENDING_DEPOSIT',
+        paid_amount: 0,
+        created_at: new Date().toISOString()
+      };
+      const searchEl = document.getElementById('orderSearchInput');
+      if (searchEl) searchEl.value = '';
+      const filterEl = document.getElementById('orderStatusFilter');
+      if (filterEl && filterEl.value === 'PAID') filterEl.value = 'REAL_ONLY';
+      if (typeof window.prependAdminOrder === 'function') window.prependAdminOrder(newOrderObj);
+      if (typeof window.renderFilteredOrders === 'function') window.renderFilteredOrders();
+      if (typeof window.selectOrder === 'function') window.selectOrder(res.order_id);
+      if (typeof window.loadAdminOrders === 'function') {
+        window.loadAdminOrders().then(() => {
+          if (typeof window.selectOrder === 'function') window.selectOrder(res.order_id);
+        }).catch(() => {});
+      }
     } else {
       throw new Error(res?.error || 'Không thể tạo đơn Custom');
     }

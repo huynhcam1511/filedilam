@@ -3742,7 +3742,8 @@
   <script src="/__/firebase/init.js"></script>
   
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="./admin.js?v=20261207_05"></script>
+  <script src="./storefront-products.generated.js?v=20261209_02"></script>
+  <script src="./admin.js?v=20261209_02"></script>
   <!-- Agentation: Visual Feedback & Annotation for AI agents -->
   <script src="./agentation-vanilla.js"></script>
 
@@ -4189,8 +4190,8 @@
         <div style="background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.15);">
           <div style="padding: 16px 20px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between;">
             <div>
-              <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: #0f172a;">Tạo Đơn Hàng Thiết Kế Riêng (Custom)</h3>
-              <p style="margin: 2px 0 0; font-size: 0.78rem; color: #64748b;">Nhập Dự thu &amp; Số tiền thu đợt này để sinh mã QR gửi khách</p>
+              <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: #0f172a;">Tạo Đơn Hàng Hộ Khách / Custom</h3>
+              <p style="margin: 2px 0 0; font-size: 0.78rem; color: #64748b;">Chọn sản phẩm có sẵn hoặc nhập Custom để sinh mã QR gửi khách</p>
             </div>
             <button type="button" onclick="document.getElementById('customOrderModal').style.display='none'" style="width: 30px; height: 30px; border: none; background: #f1f5f9; border-radius: 6px; cursor: pointer; font-size: 1rem; color: #475569;">&times;</button>
           </div>
@@ -4210,7 +4211,13 @@
               <input type="email" id="coCustomerEmail" placeholder="VD: khach@gmail.com" style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.84rem; box-sizing: border-box;" />
             </div>
             <div>
-              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 4px;">Tên dự án / Phần mềm Custom <span style="color: #ef4444;">*</span></label>
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #059669; margin-bottom: 4px;">Chọn nhanh Sản phẩm có sẵn (hoặc Custom)</label>
+              <select id="coProductPreset" style="width: 100%; height: 42px; padding: 0 12px; border: 1px solid #10b981; border-radius: 8px; font-size: 0.86rem; background: #ecfdf5; color: #0f172a; font-weight: 500; box-sizing: border-box;">
+                <option value="">-- Thiết kế riêng (Custom) --</option>
+              </select>
+            </div>
+            <div>
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 4px;">Tên dự án / Sản phẩm <span style="color: #ef4444;">*</span></label>
               <input type="text" id="coProductName" required placeholder="VD: Web App Quản lý Vận tải &amp; Kho MITCO" style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.84rem; box-sizing: border-box;" />
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
@@ -4232,8 +4239,8 @@
               <input type="url" id="coFileUrl" placeholder="https://docs.google.com/spreadsheets/d/.../copy" style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.82rem; box-sizing: border-box;" />
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 10px; padding-top: 8px; border-top: 1px solid #e2e8f0;">
-              <button type="button" onclick="document.getElementById('customOrderModal').style.display='none'" style="height: 40px; padding: 0 16px; border: 1px solid #cbd5e1; background: #ffffff; border-radius: 6px; font-weight: 600; font-size: 0.84rem; color: #475569; cursor: pointer;">Hủy</button>
-              <button type="submit" id="btnSubmitCustomOrder" style="height: 40px; padding: 0 20px; border: none; background: #059669; color: #ffffff; border-radius: 6px; font-weight: 600; font-size: 0.86rem; cursor: pointer;">Tạo đơn &amp; Sinh QR</button>
+              <button type="button" onclick="document.getElementById('customOrderModal').style.display='none'" style="height: 46px; padding: 0 18px; border: 1px solid #cbd5e1; background: #ffffff; border-radius: 10px; font-weight: 600; font-size: 0.86rem; color: #475569; cursor: pointer;">Hủy</button>
+              <button type="submit" id="btnSubmitCustomOrder" style="height: 46px; padding: 0 22px; border: none; background: #059669; color: #ffffff; border-radius: 10px; font-weight: 600; font-size: 0.88rem; cursor: pointer;">Tạo đơn &amp; Sinh QR</button>
             </div>
           </form>
         </div>

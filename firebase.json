@@ -26,7 +26,20 @@
       "*.pickle",
       "scratch_*",
       "*.inspect.ndjson",
-      "**/__pycache__/**"
+      "**/__pycache__/**",
+      "market_research/**",
+      "PROJECTS_WEBAPPS/**",
+      "STANDARDS_TEMPLATE/**",
+      "debt-management-app/**",
+      "*.py",
+      "*.ps1",
+      "*.bat",
+      "*.sh",
+      "*.log",
+      "*.txt",
+      "*.csv",
+      "*.pdf",
+      "*.zip"
     ],
     "headers": [
       {
