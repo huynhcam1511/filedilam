@@ -2621,7 +2621,7 @@ function escapeHtml(value) {
 
     productGrid.innerHTML = items
       .map(function (product) {
-        return buildStorefrontProductCardHtml(product);
+        return buildStorefrontProductCardHtml(product, { showAddToCart: true });
       })
       .join("");
 
