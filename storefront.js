@@ -3829,16 +3829,15 @@ function escapeHtml(value) {
         '<div style="margin:8px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;">' +
           '<div style="padding-bottom:10px;border-bottom:1px solid #e2e8f0;">' +
             '<div style="font-size:0.88rem;font-weight:700;color:#0f172a;margin-bottom:4px;">Nhận file ngay sau khi thanh toán</div>' +
-            '<div style="font-size:0.84rem;line-height:1.48;color:#334155;display:flex;flex-direction:column;gap:4px;">' +
-              '<div>Hiển thị link Google Drive ngay sau khi quét VietQR và gửi kèm về Gmail.</div>' +
-              '<div style="color:#64748b;">Sản phẩm số không hỗ trợ hoàn/hủy sau khi đã cấp link.</div>' +
+            '<div style="font-size:0.84rem;line-height:1.48;color:#334155;">' +
+              'Hiển thị link Google Drive ngay sau khi quét VietQR và gửi kèm về Gmail.' +
             '</div>' +
           '</div>' +
           '<div style="padding-bottom:10px;border-bottom:1px solid #e2e8f0;">' +
             '<div style="font-size:0.88rem;font-weight:700;color:#0f172a;margin-bottom:4px;">Thông tin &amp; Đối tượng sử dụng</div>' +
             '<div style="font-size:0.84rem;line-height:1.48;color:#334155;display:flex;flex-direction:column;gap:4px;">' +
               (product.suitableFor && String(product.suitableFor).trim() !== '' && product.suitableFor !== 'undefined'
-                ? '<div><strong>Đối tượng:</strong> ' + escapeHtml(product.suitableFor) + '</div>'
+                ? '<div style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;"><strong>Đối tượng:</strong> ' + escapeHtml(product.suitableFor) + '</div>'
                 : '') +
               '<div><strong>Hình thức nhận:</strong> ' + escapeHtml((product.delivery && String(product.delivery).trim() !== '' && product.delivery !== 'undefined') ? product.delivery : 'Link tạo bản sao Google Drive / tải file tức thì') + '</div>' +
               '<div><strong>Quyền sử dụng:</strong> Mua 1 lần, dùng trọn đời (không phí duy trì).</div>' +
