@@ -104,7 +104,7 @@
     <nav id="sidebar-nav" class="flex-1 p-2.5 space-y-2 overflow-y-auto"></nav>
 
     <div class="p-3 border-t border-slate-100 flex items-center justify-between gap-2">
-      <span id="appBuildVersionBadge" class="text-[10px] font-mono font-bold brand-soft brand-border px-2 py-0.5 rounded border truncate">Phiên bản v2.0.0 (Active)</span>
+      <span id="appBuildVersionBadge" class="text-[10px] font-mono font-bold brand-soft brand-border px-2 py-0.5 rounded border truncate">Phiên bản v2.1.0 (Active)</span>
     </div>
   </aside>
 
@@ -114,14 +114,11 @@
       <div class="flex items-center gap-2 min-w-0">
         <img id="mobile-header-logo" src="" alt="Logo" class="lg:hidden w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0 bg-white">
         <h1 id="page-title" class="text-sm sm:text-base font-bold text-slate-900 truncate">Tổng Quan &amp; Việc Hôm Nay</h1>
-        <span id="topbar-version-badge" class="text-[10px] font-mono font-bold brand-soft brand-border px-1.5 py-0.5 rounded border shrink-0">v2.0.0</span>
+        <span id="topbar-version-badge" class="text-[10px] font-mono font-bold brand-soft brand-border px-1.5 py-0.5 rounded border shrink-0">v2.1.0</span>
       </div>
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <button id="btn-open-fullscreen" onclick="App.openFullscreen()" class="hidden items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold whitespace-nowrap">
-          <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> <span class="hidden sm:inline">Toàn màn hình</span>
-        </button>
-        <button id="btn-seed-data" onclick="App.loadSeedData()" title="Nạp lại dữ liệu mẫu" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold whitespace-nowrap">
-          <i data-lucide="database" class="w-3.5 h-3.5 brand-text"></i> Dữ liệu mẫu
+        <button id="btn-open-fullscreen" onclick="App.openFullscreen()" class="hidden items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold whitespace-nowrap">
+          <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> <span>Mở Full</span>
         </button>
         <button id="btn-sync" onclick="App.syncData(true)" title="Đồng bộ Google Sheets" class="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 shrink-0">
           <span id="sync-icon-wrap" class="inline-flex items-center justify-center">
@@ -217,7 +214,7 @@
   <script>
     const APP_MODE = '<?= typeof mode !== "undefined" ? mode : "fullscreen" ?>';
     const WEB_APP_URL = '<?= typeof webAppUrl !== "undefined" ? webAppUrl : "" ?>';
-    const APP_VERSION = 'v2.0.0';
+    const APP_VERSION = 'v2.1.0';
     const DEFAULT_HOTLINE = '0938134576';
     const CACHE_KEY = 'qttc_mini_cache_v2_0';
     const DEFAULT_LOGO_DATA_URI = 'data:image/jpeg;base64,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';
@@ -455,6 +452,7 @@
     ];
 
     const VIEW_TITLES = {
+      'quick-entry': 'Nhập Liệu Nhanh',
       dashboard: 'Tổng Quan & Việc Hôm Nay',
       funds: 'Quỹ Tiền Mặt & Tài Khoản Ngân Hàng',
       transactions: 'Sổ Thu – Chi Quỹ (Dòng Tiền)',
@@ -521,10 +519,14 @@
           const btnFull = document.getElementById('btn-open-fullscreen');
           if (btnFull && WEB_APP_URL) btnFull.classList.replace('hidden', 'inline-flex');
         }
+        if (APP_MODE === 'drawer') {
+          const fab = document.getElementById('mobile-fab');
+          if (fab) fab.classList.add('hidden');
+        }
 
         this.applyTheme(AppState.data.settings);
         this.renderSidebar();
-        this.navigate('dashboard');
+        this.navigate(APP_MODE === 'drawer' ? 'quick-entry' : 'dashboard');
         this.syncData(false);
       },
 
@@ -707,6 +709,13 @@
         return new Intl.NumberFormat('vi-VN').format(Math.round(Number(num || 0))) + ' đ';
       },
 
+      formatPhoneVN(val) {
+        let s = String(val || '').trim();
+        if (!s) return '';
+        if (/^[35789]\d{8}$/.test(s)) s = '0' + s;
+        return s;
+      },
+
       escapeHtml(str) {
         return String(str === null || str === undefined ? '' : str).replace(/[&<>"']/g, m => ({
           '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -827,7 +836,7 @@
       },
 
       cleanTel(phone) {
-        return String(phone || '').replace(/[^0-9+]/g, '');
+        return this.formatPhoneVN(String(phone || '').replace(/[^0-9+]/g, ''));
       },
 
       cleanZaloPhone(phone) {
@@ -836,14 +845,16 @@
         if (digits.indexOf('84') === 0 && digits.length >= 11) {
           digits = '0' + digits.slice(2);
         }
+        digits = this.formatPhoneVN(digits);
         if (digits.length < 9 || digits.length > 15) return '';
         return digits;
       },
 
       renderPhoneLink(phone, compact) {
-        const tel = this.cleanTel(phone);
+        const display = this.formatPhoneVN(phone);
+        const tel = this.cleanTel(display);
         if (!tel) return '';
-        return `<a href="tel:${tel}" class="inline-flex items-center gap-1 ${compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'} rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold whitespace-nowrap"><i data-lucide="phone" class="w-3 h-3"></i> ${this.escapeHtml(phone)}</a>`;
+        return `<a href="tel:${tel}" class="inline-flex items-center gap-1 ${compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'} rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold whitespace-nowrap"><i data-lucide="phone" class="w-3 h-3"></i> ${this.escapeHtml(display)}</a>`;
       },
 
       genLocalId(prefix) {
@@ -966,6 +977,9 @@
       },
 
       callServer(methodName, args, onSuccess, localFallback) {
+        if (localFallback && methodName !== 'resetSampleData' && methodName !== 'clearTransactionalData') {
+          try { localFallback(); } catch (e) {}
+        }
         const token = this.startSyncSpin();
         if (typeof google !== 'undefined' && google.script && google.script.run) {
           try {
@@ -987,7 +1001,7 @@
                   this.persistCache();
                   this.render();
                 }
-                if (onSuccess) onSuccess(res);
+                if (onSuccess && (methodName === 'resetSampleData' || methodName === 'clearTransactionalData')) onSuccess(res);
               })
               .withFailureHandler(err => {
                 this.stopSyncSpin(token);
@@ -1000,7 +1014,7 @@
           }
         } else {
           this.stopSyncSpin(token);
-          if (localFallback) localFallback();
+          if (localFallback && (methodName === 'resetSampleData' || methodName === 'clearTransactionalData')) localFallback();
         }
       },
 
@@ -1222,7 +1236,7 @@
         };
 
         if (modal && msgEl && okBtn) {
-          msgEl.textContent = 'Nạp lại bộ dữ liệu mẫu v2.0.0 (134 dòng) sẽ đặt lại dữ liệu hiện tại. Bạn muốn tiếp tục?';
+          msgEl.textContent = 'Nạp lại bộ dữ liệu mẫu v2.1.0 (134 dòng) sẽ đặt lại dữ liệu hiện tại. Bạn muốn tiếp tục?';
           okBtn.onclick = () => {
             this.closeConfirm();
             executeSeed();
@@ -1230,6 +1244,43 @@
           modal.classList.replace('hidden', 'flex');
         } else {
           executeSeed();
+        }
+      },
+
+      clearAllData() {
+        const modal = document.getElementById('confirm-modal');
+        const msgEl = document.getElementById('confirm-msg');
+        const okBtn = document.getElementById('confirm-ok-btn');
+        const executeClear = () => {
+          this.callServer('clearTransactionalData', [],
+            (res) => {
+              this.render();
+              this.toast((res && res.message) || 'Đã xóa sạch dữ liệu phát sinh về trống', 'success');
+            },
+            () => {
+              AppState.data.transactions = [];
+              AppState.data.customerInvoices = [];
+              AppState.data.supplierInvoices = [];
+              AppState.data.orders = [];
+              AppState.data.stockChecks = [];
+              AppState.data.recurring = [];
+              AppState.data.fundTransfers = [];
+              this.persistCache();
+              this.render();
+              this.toast('Đã xóa sạch dữ liệu phát sinh về trống để dùng thật', 'success');
+            }
+          );
+        };
+
+        if (modal && msgEl && okBtn) {
+          msgEl.textContent = 'Xóa toàn bộ Giao dịch, Đơn hàng, Hóa đơn, Kiểm kê về trống (giữ nguyên Danh mục & Cài đặt)?';
+          okBtn.onclick = () => {
+            this.closeConfirm();
+            executeClear();
+          };
+          modal.classList.replace('hidden', 'flex');
+        } else {
+          executeClear();
         }
       },
 
@@ -1297,7 +1348,8 @@
         const container = document.getElementById('main-content');
         if (!container) return;
         const v = AppState.view;
-        if (v === 'dashboard') container.innerHTML = this.renderDashboard();
+        if (v === 'quick-entry') container.innerHTML = this.renderQuickEntry();
+        else if (v === 'dashboard') container.innerHTML = this.renderDashboard();
         else if (v === 'funds') container.innerHTML = this.renderFunds();
         else if (v === 'transactions') container.innerHTML = this.renderTransactions();
         else if (v === 'orders') container.innerHTML = this.renderOrders(false);
@@ -1401,6 +1453,117 @@
        * VIEW 1: DASHBOARD (5 KPI + ACTION CENTER + 8 CHARTS)
        * ====================================================================== */
 
+      renderQuickEntry() {
+        const qTab = AppState.quickTab || 'tx';
+        const funds = AppState.data.funds || [];
+        const cats = (AppState.data.categories || []).filter(c => c.Loai === 'THU' || c.Loai === 'CHI');
+        const prods = AppState.data.products || [];
+        const partners = AppState.data.partners || [];
+        const openKH = (AppState.data.customerInvoices || []).filter(i => Number(i.ConLai || 0) > 0);
+        const openNCC = (AppState.data.supplierInvoices || []).filter(i => Number(i.ConLai || 0) > 0);
+        const whs = AppState.data.warehouses || [];
+
+        return `
+          <div class="space-y-3">
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-200/70 p-1 rounded-xl">
+              <button onclick="AppState.quickTab='tx';App.render()" class="py-2 rounded-lg text-xs font-semibold ${qTab==='tx'?'bg-white text-slate-900 shadow-sm':'text-slate-600'}">Ghi Thu / Chi</button>
+              <button onclick="AppState.quickTab='order';App.render()" class="py-2 rounded-lg text-xs font-semibold ${qTab==='order'?'bg-white text-slate-900 shadow-sm':'text-slate-600'}">Lên Đơn Hàng</button>
+              <button onclick="AppState.quickTab='debt';App.render()" class="py-2 rounded-lg text-xs font-semibold ${qTab==='debt'?'bg-white text-slate-900 shadow-sm':'text-slate-600'}">Thu / Trả Nợ</button>
+              <button onclick="AppState.quickTab='stock';App.render()" class="py-2 rounded-lg text-xs font-semibold ${qTab==='stock'?'bg-white text-slate-900 shadow-sm':'text-slate-600'}">Nhập / Xuất Kho</button>
+            </div>
+
+            ${qTab === 'tx' ? `
+              <form onsubmit="App.submitTransaction(event,'')" class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-3">
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Loại</label>
+                    <select id="tx-loai" onchange="App.calcTxTotal()" class="w-full h-10 px-2.5 rounded-lg border border-slate-300 text-xs">
+                      <option value="THU">Khoản THU</option>
+                      <option value="CHI">Khoản CHI</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Quỹ tiền</label>
+                    <select id="tx-quy" class="w-full h-10 px-2.5 rounded-lg border border-slate-300 text-xs">
+                      ${funds.map(f => `<option value="${this.escapeHtml(f.ID)}">${this.escapeHtml(f.TenQuy)}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Hạng mục</label>
+                  <select id="tx-hangmuc" class="w-full h-10 px-2.5 rounded-lg border border-slate-300 text-xs">
+                    ${cats.map(c => `<option value="${this.escapeHtml(c.TenHangMuc)}">${this.escapeHtml(c.TenHangMuc)}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Sản phẩm (Tùy chọn)</label>
+                  <select id="tx-sp" onchange="App.calcTxTotal()" class="w-full h-10 px-2.5 rounded-lg border border-slate-300 text-xs">
+                    <option value="">-- Không gắn sản phẩm --</option>
+                    ${prods.map(p => `<option value="${this.escapeHtml(p.MaSP)}" data-giaban="${p.GiaBan}" data-giavon="${p.GiaVon}">${this.escapeHtml(p.MaSP)} - ${this.escapeHtml(p.TenSP)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">Số lượng</label><input id="tx-sl" type="number" inputmode="numeric" value="0" oninput="App.calcTxTotal()" class="w-full h-10 px-2.5 rounded-lg border border-slate-300 text-xs"></div>
+                  <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">Đơn giá</label><input id="tx-dg" type="number" inputmode="numeric" value="0" oninput="App.calcTxTotal()" class="w-full h-10 px-2.5 rounded-lg border border-slate-300 text-xs"></div>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Đối tác</label>
+                  <select id="tx-doitac-sel" onchange="const o=this.options[this.selectedIndex];document.getElementById('tx-doitac').value=o.text;document.getElementById('tx-doitac-id').value=this.value;" class="w-full h-10 px-2.5 rounded-lg border border-slate-300 text-xs">
+                    <option value="">Khách lẻ</option>
+                    ${partners.map(p => `<option value="${this.escapeHtml(p.ID)}">${this.escapeHtml(p.Ten)}</option>`).join('')}
+                  </select>
+                  <input id="tx-doitac" type="hidden" value="Khách lẻ">
+                  <input id="tx-doitac-id" type="hidden" value="">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Số tiền (VNĐ) *</label>
+                  <input id="tx-sotien" type="number" inputmode="numeric" required min="1" class="w-full h-11 px-3 rounded-lg border border-slate-300 text-sm font-bold">
+                </div>
+                <button type="submit" class="w-full h-11 rounded-xl brand-bg text-xs font-semibold">Lưu Giao Dịch Ngay</button>
+              </form>
+            ` : qTab === 'order' ? `
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-3 text-xs">
+                <div class="font-bold text-slate-800">Tạo Nhanh Chứng Từ</div>
+                <button onclick="App.openOrderDrawer('DON_BAN')" class="w-full h-11 rounded-xl brand-bg font-semibold">+ Lập Đơn Bán Hàng</button>
+                <button onclick="App.openOrderDrawer('BAO_GIA')" class="w-full h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold">+ Lập Báo Giá Khách</button>
+                <button onclick="App.openOrderDrawer('DON_NHAP')" class="w-full h-11 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold">+ Lập Đơn Nhập NCC</button>
+              </div>
+            ` : qTab === 'debt' ? `
+              <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
+                <div class="text-xs font-bold text-slate-800">Công Nợ Cần Thu / Trả (${openKH.length + openNCC.length})</div>
+                <div class="space-y-2 max-h-[420px] overflow-y-auto">
+                  ${openKH.slice(0, 6).map(i => `
+                    <div class="p-2.5 rounded-xl bg-slate-50 flex items-center justify-between gap-2 text-xs">
+                      <div class="min-w-0">
+                        <div class="font-semibold text-slate-900 truncate">${this.escapeHtml(i.TenKhachHang)}</div>
+                        <div class="text-[11px] text-rose-600 font-bold">${this.formatVND(i.ConLai)}</div>
+                      </div>
+                      <button onclick="App.openPayInvoiceDrawer('KH', ${this.jsArg(i.ID)})" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold shrink-0">Thu</button>
+                    </div>
+                  `).join('')}
+                  ${openNCC.slice(0, 4).map(i => `
+                    <div class="p-2.5 rounded-xl bg-amber-50 flex items-center justify-between gap-2 text-xs">
+                      <div class="min-w-0">
+                        <div class="font-semibold text-slate-900 truncate">${this.escapeHtml(i.TenNCC)}</div>
+                        <div class="text-[11px] text-amber-700 font-bold">${this.formatVND(i.ConLai)}</div>
+                      </div>
+                      <button onclick="App.openPayInvoiceDrawer('NCC', ${this.jsArg(i.ID)})" class="px-2.5 py-1.5 rounded-lg bg-amber-600 text-white text-[11px] font-semibold shrink-0">Trả</button>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : `
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-3 text-xs">
+                <div class="font-bold text-slate-800">Thao Tác Kho Nhanh (${whs.length} kho)</div>
+                <button onclick="App.openStockSlipDrawer('NHAP_KHO')" class="w-full h-11 rounded-xl brand-bg font-semibold">+ Lập Phiếu Nhập Kho</button>
+                <button onclick="App.openStockSlipDrawer('XUAT_KHO')" class="w-full h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold">+ Lập Phiếu Xuất Kho</button>
+                <button onclick="App.openStockSlipDrawer('KIEM_KE')" class="w-full h-11 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold">+ Lập Phiếu Kiểm Kê</button>
+              </div>
+            `}
+          </div>
+        `;
+      },
+
       renderDashboard() {
         const years = this.getAvailableYears();
         const y = AppState.dashYear;
@@ -1469,21 +1632,21 @@
           </div>
 
           <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
-            <div class="xl:col-span-2 bg-rose-50/70 border border-rose-200 rounded-2xl p-4 space-y-2.5">
-              <div class="flex items-center justify-between gap-2">
+            <div class="xl:col-span-2 bg-white border border-rose-200 rounded-2xl overflow-hidden">
+              <div class="px-4 py-3 bg-rose-50/70 border-b border-rose-100 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 text-xs font-bold text-rose-700 uppercase">
                   <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
                   <span>Việc Cần Xử Lý Ngay: Công Nợ Quá Hạn (${overdueKH.length} KH · ${overdueNCC.length} NCC)</span>
                 </div>
                 <button onclick="App.navigate('debts')" class="text-xs font-semibold text-rose-700 hover:underline">Xem sổ nợ</button>
               </div>
-              <div class="space-y-2 max-h-60 overflow-y-auto">
-                ${overdueKH.length === 0 && overdueNCC.length === 0 ? '<div class="text-xs text-slate-500 bg-white p-3 rounded-xl">Không có hóa đơn quá hạn trong kỳ này.</div>' : ''}
+              <div class="divide-y divide-slate-100 max-h-60 overflow-y-auto">
+                ${overdueKH.length === 0 && overdueNCC.length === 0 ? '<div class="text-xs text-slate-500 p-4">Không có hóa đơn quá hạn trong kỳ này.</div>' : ''}
                 ${overdueKH.map(inv => {
                   const pt = this.findPartner(inv.KhachHangID, inv.TenKhachHang, 'KH');
                   const phoneHtml = pt && pt.SDT ? this.renderPhoneLink(pt.SDT, true) : '';
                   return `
-                    <div class="flex flex-wrap items-center justify-between gap-2 bg-white px-3 py-2.5 rounded-xl border border-rose-100 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-slate-50 text-xs">
                       <div class="min-w-0">
                         <span class="text-sky-600 font-semibold">[KH]</span>
                         <strong>${this.escapeHtml(inv.TenKhachHang)}</strong> ·
@@ -1503,7 +1666,7 @@
                   const pt = this.findPartner(inv.NccID, inv.TenNCC, 'NCC');
                   const phoneHtml = pt && pt.SDT ? this.renderPhoneLink(pt.SDT, true) : '';
                   return `
-                    <div class="flex flex-wrap items-center justify-between gap-2 bg-white px-3 py-2.5 rounded-xl border border-amber-200 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-slate-50 text-xs">
                       <div class="min-w-0">
                         <span class="text-amber-600 font-semibold">[NCC]</span>
                         <strong>${this.escapeHtml(inv.TenNCC)}</strong> ·
@@ -1521,19 +1684,19 @@
               </div>
             </div>
 
-            <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2.5">
-              <div class="flex items-center justify-between gap-2">
+            <div class="bg-white border border-amber-200 rounded-2xl overflow-hidden">
+              <div class="px-4 py-3 bg-amber-50/70 border-b border-amber-100 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 text-xs font-bold text-amber-800 uppercase">
                   <i data-lucide="package-search" class="w-4 h-4 shrink-0"></i>
                   <span>Cảnh Báo Hàng Tồn Ít (${lowStockProds.length})</span>
                 </div>
                 <button onclick="App.navigate('inventory')" class="text-xs font-semibold text-amber-800 hover:underline">Kho XNT</button>
               </div>
-              <div class="space-y-2 max-h-60 overflow-y-auto">
-                ${lowStockProds.length === 0 ? '<div class="text-xs text-slate-500 bg-white p-3 rounded-xl">Tồn kho toàn bộ sản phẩm đang an toàn.</div>' : lowStockProds.map(p => {
+              <div class="divide-y divide-slate-100 max-h-60 overflow-y-auto">
+                ${lowStockProds.length === 0 ? '<div class="text-xs text-slate-500 p-4">Tồn kho toàn bộ sản phẩm đang an toàn.</div>' : lowStockProds.map(p => {
                   const st = this.calcProductStock(p);
                   return `
-                    <div class="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-amber-100 text-xs">
+                    <div class="flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-slate-50 text-xs">
                       <div class="min-w-0">
                         <div class="font-semibold text-slate-900 truncate">${this.escapeHtml(p.TenSP)}</div>
                         <div class="font-mono text-[11px] text-slate-500">${this.escapeHtml(p.MaSP)} · Ngưỡng ${Number(p.CanhBaoTon || 5)}</div>
@@ -3047,8 +3210,12 @@
                   <input id="set-ctk" value="${this.escapeHtml(s.chu_tai_khoan || '')}" class="w-full h-[42px] px-3 rounded-lg border border-slate-300 text-sm brand-focus">
                 </div>
               </div>
-              <div class="pt-4 border-t border-slate-100">
+              <div class="pt-4 border-t border-slate-100 space-y-2.5">
                 <button type="submit" class="w-full h-[46px] rounded-xl brand-bg text-sm font-semibold shadow-sm">Lưu Toàn Bộ Cài Đặt &amp; Áp Dụng Theme</button>
+                <div class="grid grid-cols-2 gap-2 pt-2">
+                  <button type="button" onclick="App.clearAllData()" class="h-[40px] rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold">Xóa Dữ Liệu Về Trống</button>
+                  <button type="button" onclick="App.loadSeedData()" class="h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Nạp Lại Dữ Liệu Mẫu</button>
+                </div>
               </div>
             </div>
           </form>
@@ -3119,9 +3286,11 @@
                 <p class="text-xs text-slate-500 mt-0.5">Chọn lộ trình phù hợp: Người mới bắt đầu kinh doanh từ A–Z hoặc Kế toán chuyên nghiệp</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                <div class="inline-flex bg-slate-100 p-1 rounded-xl">
-                  <button onclick="AppState.guideTab='beginner';App.render()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold ${tab === 'beginner' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">1. Người Mới (Từ A–Z)</button>
-                  <button onclick="AppState.guideTab='accountant';App.render()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold ${tab === 'accountant' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">2. Kế Toán Chuyên Nghiệp</button>
+                <div class="inline-flex flex-wrap bg-slate-100 p-1 rounded-xl gap-1">
+                  <button onclick="AppState.guideTab='beginner';App.render()" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${tab === 'beginner' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">1. Người Mới (A–Z)</button>
+                  <button onclick="AppState.guideTab='accountant';App.render()" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${tab === 'accountant' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">2. Kế Toán</button>
+                  <button onclick="AppState.guideTab='modules';App.render()" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${tab === 'modules' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">3. Chi Tiết 15 Module</button>
+                  <button onclick="AppState.guideTab='workflows';App.render()" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${tab === 'workflows' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">4. Nghiệp Vụ Song Hành</button>
                 </div>
                 <button onclick="App.loadSeedData()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700">
                   <i data-lucide="database" class="w-3.5 h-3.5 brand-text"></i> Nạp Dữ Liệu Mẫu
@@ -3158,6 +3327,118 @@
                       <div><strong>Hằng tuần:</strong> Đối soát số dư Quỹ tiền mặt &amp; Vietcombank thực tế, nhắn Zalo nhắc nợ khách đến hạn, nhập thêm hàng báo Tồn ít.</div>
                       <div><strong>Hằng tháng:</strong> Vào <em>Chi phí định kỳ &amp; Lương</em> bấm <strong>Ghi chi 1 chạm</strong>, kiểm kê kho và xem <em>Báo cáo P&amp;L</em>.</div>
                     </div>
+                  </div>
+                </div>
+              </div>
+            ` : tab === 'modules' ? `
+              <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-slate-100">
+                  <h3 class="text-sm font-bold text-slate-900">Hướng Dẫn Chi Tiết Từng Module Riêng Lẻ (15 Phân Hệ)</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Mỗi module giải thích rõ: Dùng để làm gì — Bấm nút nào — Liên kết tới bảng nào</p>
+                </div>
+                <div class="divide-y divide-slate-100 text-xs text-slate-700 leading-relaxed">
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">1. Tổng Quan &amp; Việc Hôm Nay (Dashboard)</div>
+                    <div><strong>Mục đích:</strong> Bảng điều khiển trung tâm hiển thị 5 KPI (Tổng quỹ, Tổng thu, Tổng chi, Lãi/Lỗ dòng tiền, Công nợ Phải thu/Phải trả) và 8 biểu đồ phân tích theo Năm/Tháng.</div>
+                    <div><strong>Thao tác:</strong> Chọn bộ lọc Năm/Tháng ở góc phải; tại khối <em>Việc Cần Xử Lý Ngay</em> bấm <strong>Gọi</strong>, <strong>Nhắn Zalo</strong> (tự điền mẫu nhắc nợ + STK) hoặc <strong>Thu ngay / Trả ngay</strong>. Tại khối <em>Cảnh Báo Tồn Ít</em> bấm <strong>+ Đặt nhập</strong> để tạo đơn nhập NCC.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">2. Quỹ Tiền Mặt &amp; Tài Khoản Ngân Hàng</div>
+                    <div><strong>Mục đích:</strong> Tách bạch số dư thực tế của từng két tiền mặt, tài khoản ngân hàng (VCB, TCB...) và ví điện tử (MoMo).</div>
+                    <div><strong>Thao tác:</strong> Bấm <strong>+ Thêm Quỹ</strong> để khai báo quỹ mới với số dư đầu kỳ. Bấm <strong>Chuyển Quỹ Nội Bộ</strong> khi rút tiền mặt từ bank về két hoặc nộp tiền từ két lên bank — số dư 2 quỹ tự cân đối mà không làm phình Doanh thu/Chi phí.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">3. Sổ Thu – Chi Quỹ (Dòng Tiền)</div>
+                    <div><strong>Mục đích:</strong> Ghi nhận mọi khoản tiền thực vào (THU) và thực ra (CHI) theo từng quỹ, đối tác, kênh bán và nhân viên.</div>
+                    <div><strong>Thao tác:</strong> Bấm <strong>+ Ghi Thu / Chi</strong>. Nếu gắn thêm <em>Sản phẩm + Số lượng</em>, hệ thống tự động cộng/trừ tồn kho trên <em>Kho XNT</em> và tab <code>BAOCAO_XNT</code>. Bấm biểu tượng Máy in ở từng dòng để in Phiếu Thu / Phiếu Chi A4/A5.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">4. Báo Giá &amp; Đơn Bán / Đơn Nhập Hàng</div>
+                    <div><strong>Mục đích:</strong> Lập Báo giá gửi khách, Đơn bán sỉ (B2B) hoặc Đơn nhập hàng từ Nhà cung cấp; kiểm soát giảm giá theo chính sách chiết khấu.</div>
+                    <div><strong>Thao tác:</strong> Bấm <strong>+ Tạo Đơn / Báo Giá</strong>, chọn sản phẩm, số lượng, chiết khấu và số tiền cọc. Sau khi khách chốt, bấm nút <strong>Xuất HĐ/Kho</strong> 1 chạm trên dòng đơn để tự động sinh Hóa đơn công nợ + Phiếu kho + Phiếu thu/chi phần cọc.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">5. Bán Lẻ &amp; Đơn Online (Theo Kênh)</div>
+                    <div><strong>Mục đích:</strong> Theo dõi riêng doanh thu, số lượng đơn và dòng tiền theo từng kênh bán (Shopee, TikTok Shop, POS tại quầy, Website).</div>
+                    <div><strong>Thao tác:</strong> Lọc nhanh theo từng kênh để biết kênh nào mang lại doanh thu và lợi nhuận cao nhất; hỗ trợ tạo đơn bán lẻ nhanh và in hóa đơn bán hàng.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">6. Nhân Viên &amp; Hoa Hồng</div>
+                    <div><strong>Mục đích:</strong> Quản lý danh sách nhân viên phụ trách đơn hàng, tự động tổng hợp doanh số bán được và tính tiền hoa hồng theo % cài đặt + lương cơ bản.</div>
+                    <div><strong>Thao tác:</strong> Bấm <strong>+ Thêm Nhân Viên</strong> (mã NV tự sinh <code>NHAN-XXXXXX</code>) và nhập % hoa hồng. Khi lập đơn hàng, chọn nhân viên phụ trách để hệ thống tự cộng dồn doanh số.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">7. Chính Sách Chiết Khấu</div>
+                    <div><strong>Mục đích:</strong> Chuẩn hóa các chương trình giảm giá (% hoặc số tiền cố định, kèm điều kiện đơn tối thiểu) để nhân viên không tự ý giảm sai quy định.</div>
+                    <div><strong>Thao tác:</strong> Tạo mã chiết khấu tại đây; khi lên đơn hàng chỉ cần chọn từ danh sách thả xuống, hệ thống tự trừ đúng số tiền giảm.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">8. Công Nợ Khách Hàng &amp; Nhà Cung Cấp</div>
+                    <div><strong>Mục đích:</strong> Theo dõi toàn bộ hóa đơn Phải thu (KH) và Phải trả (NCC), tự động cảnh báo <em>Quá hạn</em> khi vượt ngày thanh toán.</div>
+                    <div><strong>Thao tác:</strong> Bấm <strong>Thu tiền / Trả nợ</strong> để ghi nhận thanh toán 1 phần hoặc toàn bộ (tự động sinh phiếu Thu/Chi vào Sổ Quỹ). Bấm biểu tượng Tin nhắn để <strong>Nhắn Zalo</strong> kèm mẫu nhắc nợ; bấm Máy in để xuất <strong>Biên bản đối chiếu công nợ</strong>.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">9. Kho Hàng &amp; Xuất Nhập Tồn (XNT)</div>
+                    <div><strong>Mục đích:</strong> Quản lý danh mục hàng hóa theo SKU tự quản lý, theo dõi Tồn đầu, Nhập kỳ, Xuất kỳ, Điều chỉnh, Tồn cuối và Giá trị tồn theo Giá vốn.</div>
+                    <div><strong>Thao tác:</strong> Lọc tồn kho theo từng kho hàng; các sản phẩm dưới ngưỡng cảnh báo sẽ hiện đỏ <em>Tồn ít</em>. Số liệu đồng bộ real-time sang tab <code>BAOCAO_XNT</code> trên Google Sheets.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">10. Kiểm Kê &amp; Điều Chỉnh Kho</div>
+                    <div><strong>Mục đích:</strong> Lập phiếu Nhập kho, Xuất kho lẻ, Kiểm kê thực tế cuối kỳ và Điều chỉnh chênh lệch (hỏng, thất thoát, dư kho).</div>
+                    <div><strong>Thao tác:</strong> Bấm <strong>+ Phiếu Nhập / Xuất</strong> hoặc <strong>+ Phiếu Kiểm Kê</strong>, chọn kho và số lượng thực tế; hệ thống tự cập nhật Tồn cuối &amp; Giá trị tồn kho và hỗ trợ In Phiếu Kho A4/A5.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">11. Báo Cáo Lãi / Lỗ (P&amp;L) &amp; Hiệu Quả</div>
+                    <div><strong>Mục đích:</strong> Đo lường lợi nhuận thực chất (<code>Doanh thu thuần - Giá vốn hàng bán COGS - Chi phí vận hành</code>) với biểu đồ thác nước.</div>
+                    <div><strong>Thao tác:</strong> Chuyển đổi giữa các tab phân tích hiệu quả <em>Theo Tháng / Theo Sản Phẩm / Theo Khách Hàng / Theo Kênh Bán</em> để biết mặt hàng hoặc kênh nào đang lãi/lỗ.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">12. Chi Phí Định Kỳ &amp; Lương</div>
+                    <div><strong>Mục đích:</strong> Lưu sẵn các khoản chi lặp lại hằng tháng (tiền thuê mặt bằng, lương nhân viên, điện nước, phần mềm, chạy ads cố định).</div>
+                    <div><strong>Thao tác:</strong> Tới kỳ thanh toán chỉ cần bấm nút <strong>Ghi chi 1 chạm</strong>, hệ thống tự động tạo phiếu Chi vào Sổ Thu Chi và trừ số dư Quỹ tiền đã chọn.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">13. Danh Mục Chuẩn Hóa (11+ Nhóm)</div>
+                    <div><strong>Mục đích:</strong> Khai báo tập trung Đối tác, Hạng mục Thu/Chi, ĐVT, Nhóm SP, Quỹ, Hình thức TT, Kênh bán, Kho hàng, Nhân viên, Tin nhắn mẫu &amp; Biểu mẫu in để loại bỏ hoàn toàn việc gõ tay sai lệch.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">14. Cài Đặt &amp; Thương Hiệu (White-Label)</div>
+                    <div><strong>Mục đích:</strong> Tùy biến phần mềm thành thương hiệu riêng của doanh nghiệp: Upload Logo riêng, đổi Tên công ty, Heading 1/2, Màu chủ đạo, Tài khoản VietQR.</div>
+                    <div><strong>Lưu ý bắt đầu dùng thật:</strong> Bấm nút <strong>Xóa Dữ Liệu Về Trống</strong> ở cuối trang Cài đặt để dọn sạch toàn bộ dữ liệu mẫu trước khi nhập số liệu thật của công ty.</div>
+                  </div>
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="font-bold text-slate-900">15. Mẫu Tin Nhắn Zalo &amp; Biểu Mẫu In A4/A5</div>
+                    <div><strong>Mục đích:</strong> Chỉnh sửa sẵn nội dung tin nhắn nhắc nợ/cảm ơn có chèn biến động (<code>{ten_doi_tac}</code>, <code>{so_hd}</code>, <code>{so_tien_con_lai}</code>, <code>{ngan_hang}</code>...) và cấu hình ẩn/hiện Logo, VietQR trên 5 loại phiếu in.</div>
+                  </div>
+                </div>
+              </div>
+            ` : tab === 'workflows' ? `
+              <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-slate-100">
+                  <h3 class="text-sm font-bold text-slate-900">Nghiệp Vụ Song Hành &amp; Luồng Liên Kết Khép Kín 4 Chiều</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Cách các phân hệ tự động liên thông dữ liệu với nhau — người dùng chỉ cần nhập 1 nơi</p>
+                </div>
+                <div class="divide-y divide-slate-100 text-xs text-slate-700 leading-relaxed">
+                  <div class="px-5 py-4 space-y-1.5">
+                    <div class="font-bold text-emerald-700">Luồng 1 — Bán Hàng Trọn Quy Trình (Báo giá → Đơn bán → Kho → Công nợ → Quỹ → P&amp;L)</div>
+                    <div><strong>Bước 1:</strong> Lập <em>Báo giá</em> hoặc <em>Đơn bán</em> (chọn Khách hàng, Sản phẩm, Số lượng, Chiết khấu, Nhân viên).</div>
+                    <div><strong>Bước 2:</strong> Bấm <strong>Xuất HĐ/Kho</strong> trên dòng đơn → Hệ thống tự động: (a) Tạo Phiếu xuất kho trừ tồn trong <em>Kho XNT</em>, (b) Tạo Hóa đơn Phải thu trong <em>Công nợ KH</em>, (c) Ghi nhận phần tiền cọc/thanh toán ngay vào <em>Sổ Thu Chi</em> &amp; cộng số dư <em>Quỹ tiền</em>.</div>
+                    <div><strong>Bước 3:</strong> Khi khách trả phần nợ còn lại, vào <em>Công nợ KH</em> bấm <strong>Thu tiền</strong> → Hệ thống tự trừ nợ còn lại và tự sinh phiếu <em>Thu công nợ KH</em> cộng vào Quỹ &amp; Báo cáo P&amp;L.</div>
+                  </div>
+                  <div class="px-5 py-4 space-y-1.5">
+                    <div class="font-bold text-sky-700">Luồng 2 — Nhập Hàng &amp; Trả Nợ NCC (Đơn nhập → Nhập kho → Công nợ NCC → Quỹ)</div>
+                    <div><strong>Bước 1:</strong> Lập <em>Đơn nhập hàng NCC</em> (chọn Nhà cung cấp, Kho nhập, Sản phẩm, Đơn giá nhập).</div>
+                    <div><strong>Bước 2:</strong> Bấm <strong>Xuất HĐ/Kho</strong> → Hệ thống tự động tạo Phiếu nhập kho cộng tồn vào <em>Kho XNT</em> và tạo Hóa đơn Phải trả trong <em>Công nợ NCC</em>.</div>
+                    <div><strong>Bước 3:</strong> Khi thanh toán cho NCC, vào <em>Công nợ NCC</em> bấm <strong>Trả nợ</strong> → Hệ thống tự trừ nợ còn lại và sinh phiếu <em>Trả nợ NCC</em> trừ thẳng vào số dư Quỹ tiền đã chọn.</div>
+                  </div>
+                  <div class="px-5 py-4 space-y-1.5">
+                    <div class="font-bold text-amber-700">Luồng 3 — Nghiệp Vụ Nội Bộ Độc Lập (Chuyển Quỹ &amp; Kiểm Kê Kho)</div>
+                    <div><strong>Chuyển quỹ nội bộ:</strong> Khi rút tiền ngân hàng về két hoặc nộp tiền mặt vào ngân hàng, lập phiếu tại mục <em>Quỹ tiền &amp; TK Ngân hàng</em>. Chỉ làm thay đổi số dư giữa 2 quỹ, tuyệt đối không cộng nhầm vào Doanh thu hay Chi phí trên P&amp;L.</div>
+                    <div><strong>Kiểm kê &amp; Điều chỉnh kho:</strong> Cuối tháng đếm thực tế, nếu lệch so với sổ sách thì lập <em>Phiếu Điều chỉnh kho</em> để cân bằng lại Tồn cuối và Giá trị tồn kho.</div>
+                  </div>
+                  <div class="px-5 py-4 space-y-1.5">
+                    <div class="font-bold text-rose-700">Luồng 4 — Nguyên Tắc Hoàn Tác Đồng Bộ (Rollback Khi Xóa/Sửa)</div>
+                    <div>Nếu kế toán xóa một phiếu Thu/Chi được sinh ra từ thanh toán công nợ (<code>[HDKH-...]</code> hoặc <code>[HDNC-...]</code>), hệ thống tự động trừ ngược số tiền đã thu/trả, cộng lại vào cột <em>Còn lại</em> và khôi phục trạng thái <em>Chờ thanh toán / Quá hạn</em> trên cả Web App lẫn Google Sheets.</div>
                   </div>
                 </div>
               </div>
@@ -3890,7 +4171,7 @@
         this.openDrawer(existing ? `Sửa Quỹ (${existing.MaQuy})` : 'Thêm Quỹ / TK Ngân Hàng', `
           <form onsubmit="App.submitFund(event, ${this.jsArg(existing ? existing.ID : '')})" class="space-y-3.5">
             <div class="grid grid-cols-2 gap-2">
-              <div><label class="block text-xs font-semibold text-slate-700 mb-1">Mã quỹ <span class="text-rose-500">*</span></label><input id="fd-ma" required value="${existing ? this.escapeHtml(existing.MaQuy) : ''}" placeholder="VD: ACB-01" class="w-full h-[42px] px-3 rounded-lg border border-slate-300 text-sm"></div>
+              <div><label class="block text-xs font-semibold text-slate-700 mb-1">Mã quỹ (Tự động · Chỉ xem)</label><input id="fd-ma" readonly value="${existing ? this.escapeHtml(existing.MaQuy) : this.genLocalId('QUYY')}" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 bg-slate-100 text-slate-500 font-mono text-sm cursor-not-allowed"></div>
               <div><label class="block text-xs font-semibold text-slate-700 mb-1">Loại quỹ</label><select id="fd-loai" class="w-full h-[42px] px-3 rounded-lg border border-slate-300 text-sm"><option value="TIEN_MAT" ${existing&&existing.LoaiQuy==='TIEN_MAT'?'selected':''}>Tiền mặt</option><option value="NGAN_HANG" ${existing&&existing.LoaiQuy==='NGAN_HANG'?'selected':''}>Ngân hàng</option><option value="VI_DIEN_TU" ${existing&&existing.LoaiQuy==='VI_DIEN_TU'?'selected':''}>Ví điện tử</option></select></div>
             </div>
             <div><label class="block text-xs font-semibold text-slate-700 mb-1">Tên quỹ / Tài khoản <span class="text-rose-500">*</span></label><input id="fd-ten" required value="${existing ? this.escapeHtml(existing.TenQuy) : ''}" class="w-full h-[42px] px-3 rounded-lg border border-slate-300 text-sm"></div>
@@ -4055,14 +4336,14 @@
                 </select>
               </div>
             </div>
-            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div class="pt-3 border-t border-slate-100 space-y-2">
               <div class="text-xs font-bold text-slate-800">Chi tiết hàng hóa</div>
               <select id="ord-sp" onchange="App.recalcOrderForm(true)" class="w-full h-[40px] px-3 rounded-lg border border-slate-300 text-sm bg-white">
                 ${prods.map(p => `<option value="${this.escapeHtml(p.MaSP)}" data-ten="${this.escapeHtml(p.TenSP)}" data-giaban="${Number(p.GiaBan||0)}" data-giavon="${Number(p.GiaVon||0)}" ${line.MaSP===p.MaSP?'selected':''}>${this.escapeHtml(p.MaSP)} - ${this.escapeHtml(p.TenSP)}</option>`).join('')}
               </select>
               <div class="grid grid-cols-2 gap-2">
                 <div><label class="block text-[11px] font-semibold text-slate-600">Số lượng</label><input id="ord-sl" type="number" inputmode="numeric" min="1" value="${Number(line.SoLuong || 1)}" oninput="App.recalcOrderForm(false)" class="w-full h-[38px] px-2.5 rounded-lg border border-slate-300 text-sm bg-white"></div>
-                <div><label class="block text-[11px] font-semibold text-slate-600">Đơn giá</label><input id="ord-dg" type="number" inputmode="numeric" min="0" value="${Number(line.DonGia || 0)}" oninput="App.recalcOrderForm(false)" class="w-full h-[38px] px-2.5 rounded-lg border border-slate-300 text-sm bg-white"></div>
+                <div><label class="block text-[11px] font-semibold text-slate-600">Đơn giá <span id="ord-dg-fmt" class="text-emerald-600 font-semibold">(${this.formatVND(line.DonGia || 0)})</span></label><input id="ord-dg" type="number" inputmode="numeric" min="0" value="${Number(line.DonGia || 0)}" oninput="App.recalcOrderForm(false)" class="w-full h-[38px] px-2.5 rounded-lg border border-slate-300 text-sm bg-white"></div>
               </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
@@ -4079,7 +4360,7 @@
               </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <div><label class="block text-xs font-semibold text-slate-700 mb-1">Tổng thanh toán</label><input id="ord-tong" type="number" readonly value="${existing ? Number(existing.TongThanhToan || 0) : 0}" class="w-full h-[40px] px-3 rounded-lg border border-slate-200 bg-slate-100 text-sm font-bold"></div>
+              <div><label class="block text-xs font-semibold text-slate-700 mb-1">Tổng thanh toán</label><input id="ord-tong" type="text" readonly value="${this.formatVND(existing ? Number(existing.TongThanhToan || 0) : 0)}" class="w-full h-[40px] px-3 rounded-lg border border-slate-200 bg-slate-100 text-sm font-bold text-slate-900"></div>
               <div><label class="block text-xs font-semibold text-slate-700 mb-1">Đã thanh toán / Cọc</label><input id="ord-datt" type="number" inputmode="numeric" min="0" value="${existing ? Number(existing.DaThanhToan || 0) : 0}" class="w-full h-[40px] px-3 rounded-lg border border-slate-300 text-sm"></div>
             </div>
             <div class="grid grid-cols-2 gap-2">
@@ -4116,7 +4397,9 @@
           disc = opt.dataset.type === 'PERCENT' ? Math.round(sub * val / 100) : val;
           if (giamEl) giamEl.value = disc;
         }
-        tongEl.value = Math.max(0, sub - disc);
+        const dgFmtEl = document.getElementById('ord-dg-fmt');
+        if (dgFmtEl) dgFmtEl.textContent = '(' + this.formatVND(dgEl.value || 0) + ')';
+        tongEl.value = this.formatVND(Math.max(0, sub - disc));
       },
 
       submitOrder(e, editId) {
@@ -4586,7 +4869,7 @@
         this.openDrawer(existing ? 'Sửa Chiết Khấu' : 'Tạo Chính Sách Chiết Khấu', `
           <form onsubmit="App.submitDiscount(event, ${this.jsArg(existing ? existing.ID : '')})" class="space-y-3.5">
             <div class="grid grid-cols-2 gap-2">
-              <div><label class="block text-xs font-semibold text-slate-700 mb-1">Mã CK <span class="text-rose-500">*</span></label><input id="ck-ma" required value="${existing ? this.escapeHtml(existing.MaCK) : ''}" class="w-full h-[42px] px-3 rounded-lg border border-slate-300 text-sm"></div>
+              <div><label class="block text-xs font-semibold text-slate-700 mb-1">Mã CK (Tự động · Chỉ xem)</label><input id="ck-ma" readonly value="${existing ? this.escapeHtml(existing.MaCK) : this.genLocalId('CHKH')}" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 bg-slate-100 text-slate-500 font-mono text-sm cursor-not-allowed"></div>
               <div><label class="block text-xs font-semibold text-slate-700 mb-1">Áp dụng theo</label><select id="ck-loai" class="w-full h-[42px] px-3 rounded-lg border border-slate-300 text-sm"><option value="DON_HANG" ${existing&&existing.LoaiApDung==='DON_HANG'?'selected':''}>Đơn hàng</option><option value="KHACH_HANG" ${existing&&existing.LoaiApDung==='KHACH_HANG'?'selected':''}>Khách hàng VIP</option><option value="KENH_BAN" ${existing&&existing.LoaiApDung==='KENH_BAN'?'selected':''}>Kênh bán</option><option value="NHOM_SP" ${existing&&existing.LoaiApDung==='NHOM_SP'?'selected':''}>Nhóm SP</option></select></div>
             </div>
             <div><label class="block text-xs font-semibold text-slate-700 mb-1">Tên chương trình <span class="text-rose-500">*</span></label><input id="ck-ten" required value="${existing ? this.escapeHtml(existing.TenChuongTrinh) : ''}" class="w-full h-[42px] px-3 rounded-lg border border-slate-300 text-sm"></div>
@@ -4775,8 +5058,8 @@
         this.openDrawer(existing ? 'Sửa Nhân Viên' : 'Thêm Nhân Viên Mới', `
           <form onsubmit="App.submitStaff(event, ${this.jsArg(existing ? existing.ID : '')})" class="space-y-3.5">
             <div class="grid grid-cols-2 gap-2">
-              <div><label class="block text-xs font-semibold text-slate-700 mb-1">Mã NV</label><input id="nv-ma" value="${existing ? this.escapeHtml(existing.MaNV) : ''}" class="w-full h-[42px] px-3 rounded-lg border border-slate-300 text-sm"></div>
-              <div><label class="block text-xs font-semibold text-slate-700 mb-1">SĐT</label><input id="nv-sdt" type="tel" inputmode="tel" value="${existing ? this.escapeHtml(existing.SDT || '') : ''}" class="w-full h-[42px] px-3 rounded-lg border border-slate-300 text-sm"></div>
+              <div><label class="block text-xs font-semibold text-slate-700 mb-1">Mã NV (Tự động · Chỉ xem)</label><input id="nv-ma" readonly value="${existing ? this.escapeHtml(existing.MaNV) : this.genLocalId('NHAN')}" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 bg-slate-100 text-slate-500 font-mono text-sm cursor-not-allowed"></div>
+              <div><label class="block text-xs font-semibold text-slate-700 mb-1">SĐT</label><input id="nv-sdt" type="tel" inputmode="tel" value="${existing ? this.escapeHtml(this.formatPhoneVN(existing.SDT || '')) : ''}" class="w-full h-[42px] px-3 rounded-lg border border-slate-300 text-sm"></div>
             </div>
             <div><label class="block text-xs font-semibold text-slate-700 mb-1">Họ và tên <span class="text-rose-500">*</span></label><input id="nv-ten" required value="${existing ? this.escapeHtml(existing.HoTen) : ''}" class="w-full h-[42px] px-3 rounded-lg border border-slate-300 text-sm"></div>
             <div class="grid grid-cols-2 gap-2">

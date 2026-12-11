@@ -15,6 +15,7 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.image import MIMEImage
 import base64
+import hashlib
 
 SMTP_USER = "kiencam.work@gmail.com"
 SMTP_PASS = "eohmiuavreukunhk"
@@ -1975,10 +1976,29 @@ def require_user(req):
 def api(req: https_fn.Request) -> https_fn.Response:
     db = get_db()
     path = req.path
+    if path.startswith("/api/"):
+        path = path[4:]
+    elif path == "/api":
+        path = "/"
     method = req.method
     
     if method == "OPTIONS":
         return https_fn.Response(status=204, headers=cors_headers())
+
+    if path == "/coupons" and method == "GET":
+        today = (datetime.now(timezone.utc) + timedelta(hours=7)).date().isoformat()
+        coupons_list = []
+        for doc in db.collection("coupons").where("is_active", "==", True).stream():
+            c = doc.to_dict() or {}
+            c["id"] = doc.id
+            c["code"] = str(c.get("code") or doc.id).upper()
+            if c.get("start_date") and today < str(c["start_date"]):
+                continue
+            if c.get("end_date") and today > str(c["end_date"]):
+                continue
+            coupons_list.append(c)
+        coupons_list.sort(key=lambda x: str(x.get("end_date") or "9999-12-31"))
+        return json_response({"coupons": coupons_list})
 
     if path == "/custom-order" and method == "GET":
         order_id = str(req.args.get("id") or "").strip().upper()
@@ -2040,7 +2060,6 @@ def api(req: https_fn.Request) -> https_fn.Response:
         if expected_amount <= 0:
             return json_response({"error": "INVALID_EXPECTED_AMOUNT"}, 400)
 
-        import random
         order_id = ""
         for _ in range(10):
             cand = "DH" + str(random.randint(100000, 999999))
@@ -2394,10 +2413,14 @@ def api(req: https_fn.Request) -> https_fn.Response:
         return json_response(payload)
 
     if path == "/orders" and method == "POST":
+        data = req.get_json(silent=True) or {}
         user = require_user(req)
         if not user:
-            return json_response({"error": "AUTH_REQUIRED"}, 401)
-        data = req.get_json(silent=True) or {}
+            guest_email = str(data.get("customer_email") or "").strip().lower()
+            if not guest_email or "@" not in guest_email or "." not in guest_email:
+                return json_response({"error": "AUTH_REQUIRED"}, 401)
+            guest_hash = hashlib.sha256(guest_email.encode("utf-8")).hexdigest()[:20]
+            user = {"uid": f"guest_{guest_hash}", "email": guest_email, "is_guest": True}
         profile_ref = db.collection("customer_profiles").document(user["uid"])
         profile_doc = profile_ref.get()
         
@@ -2573,16 +2596,20 @@ def api(req: https_fn.Request) -> https_fn.Response:
         
     elif path.startswith("/orders/") and method == "GET":
         user = require_user(req)
-        if not user:
-            return json_response({"error": "AUTH_REQUIRED"}, 401)
         order_id = path.split("/")[-1]
         doc = db.collection("orders").document(order_id).get()
         if not doc.exists:
             return json_response({"error": "ORDER_NOT_FOUND"}, 404)
         
         order_data = doc.to_dict()
-        if order_data.get("user_id") != user["uid"]:
-            return json_response({"error": "FORBIDDEN"}, 403)
+        if user:
+            if order_data.get("user_id") != user["uid"]:
+                return json_response({"error": "FORBIDDEN"}, 403)
+        else:
+            req_email = str(req.args.get("email") or "").strip().lower()
+            order_email = str(order_data.get("customer_email") or "").strip().lower()
+            if not (str(order_data.get("user_id") or "").startswith("guest_") and req_email and req_email == order_email):
+                return json_response({"error": "AUTH_REQUIRED"}, 401)
         return json_response({
             "order_id": order_data.get("id"),
             "status": order_data.get("status"),

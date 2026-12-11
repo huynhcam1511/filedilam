@@ -5,8 +5,8 @@
  * Phiên bản: v2.0.0 (Enterprise Mini ERP - Đa quỹ, Đơn hàng, P&L, Kiểm kê, In A4/A5, Zalo & White-Label)
  */
 
-var APP_VERSION = 'v2.0.0';
-var APP_TITLE = 'QUẢN TRỊ TÀI CHÍNH MINI — WEB APP v2.0.0 — FILE ĐI LÀM';
+var APP_VERSION = 'v2.1.0';
+var APP_TITLE = 'QUẢN TRỊ TÀI CHÍNH MINI — WEB APP v2.1.0 — FILE ĐI LÀM';
 var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzbC5HwM1mCOfQ0d8jve_YdgVBoO2TFrwR6iAridYPrVKVcFwXLPhg49-gUm4KEOiWvYQ/exec';
 var DEFAULT_HOTLINE = '0938134576';
 
@@ -943,12 +943,15 @@ function getInitialData() {
   });
   var txSh = ss.getSheetByName('DB_GiaoDich');
   var isEmptyCore = !txSh || txSh.getLastRow() < 2;
+  var settingsMap = readSettingsMap_(ss.getSheetByName('DB_CaiDat'));
+  var isClearedSample = String(settingsMap.cleared_sample || '') === '1';
 
-  if (missingCore || isEmptyCore) {
+  if (missingCore || (isEmptyCore && !isClearedSample)) {
     withScriptLock_(function() {
       var stillMissingCore = coreSheets.some(function(name) { return !ss.getSheetByName(name); });
       var txCheck = ss.getSheetByName('DB_GiaoDich');
-      if (stillMissingCore || !txCheck || txCheck.getLastRow() < 2) {
+      var cfgCheck = readSettingsMap_(ss.getSheetByName('DB_CaiDat'));
+      if (stillMissingCore || ((!txCheck || txCheck.getLastRow() < 2) && String(cfgCheck.cleared_sample || '') !== '1')) {
         setupDatabaseSheetsInternal_(ss);
       }
     });
@@ -978,11 +981,46 @@ function resetSampleData() {
       setupDatabaseSheetsInternal_(ss);
       return {
         success: true,
-        message: 'Đã nạp lại toàn bộ 134 dòng dữ liệu mẫu v2.0.0 chuẩn.',
+        message: 'Đã nạp lại toàn bộ 134 dòng dữ liệu mẫu v2.1.0 chuẩn.',
         data: buildInitialDataPayload_(ss)
       };
     } catch (e) {
       return { success: false, message: 'Lỗi nạp dữ liệu mẫu: ' + e.message };
+    }
+  });
+}
+
+function clearTransactionalData() {
+  return withScriptLock_(function() {
+    try {
+      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var targetSheets = ['DB_GiaoDich', 'DB_HoaDonKH', 'DB_HoaDonNCC', 'DB_DonHang', 'DB_KiemKe', 'DB_ChiPhiDinhKy', 'DB_ChuyenQuy'];
+      targetSheets.forEach(function(name) {
+        var sh = ss.getSheetByName(name);
+        if (sh && sh.getLastRow() > 1) {
+          sh.deleteRows(2, sh.getLastRow() - 1);
+        }
+      });
+      var setSh = ss.getSheetByName('DB_CaiDat');
+      if (setSh) {
+        var rows = setSh.getDataRange().getValues();
+        var found = false;
+        for (var i = 1; i < rows.length; i++) {
+          if (rows[i][0] === 'cleared_sample') {
+            setSh.getRange(i + 1, 2).setValue('1');
+            found = true;
+            break;
+          }
+        }
+        if (!found) setSh.appendRow(['cleared_sample', '1']);
+      }
+      return {
+        success: true,
+        message: 'Đã xóa sạch dữ liệu phát sinh về trống để bắt đầu dùng thật.',
+        data: buildInitialDataPayload_(ss)
+      };
+    } catch (e) {
+      return { success: false, message: 'Lỗi xóa dữ liệu: ' + e.message };
     }
   });
 }
@@ -997,6 +1035,11 @@ function readSheetObjects_(sh) {
     var obj = {};
     for (var j = 0; j < headers.length; j++) {
       var val = values[i][j];
+      if ((headers[j] === 'SDT' || headers[j] === 'SoDienThoai' || headers[j] === 'DienThoai') && val !== '' && val !== null) {
+        var s = String(val).trim();
+        if (/^[35789]\d{8}$/.test(s)) s = '0' + s;
+        val = s;
+      }
       obj[headers[j]] = (val instanceof Date && !isNaN(val.getTime())) ? formatVNDate_(val) : val;
     }
     list.push(obj);

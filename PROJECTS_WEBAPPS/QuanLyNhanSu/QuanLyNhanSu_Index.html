@@ -234,7 +234,7 @@
 
       <!-- Sidebar Footer -->
       <div class="p-3 border-t border-slate-200 shrink-0 flex items-center justify-center">
-        <span id="appBuildVersionBadge" class="sidebar-footer-badge text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Phiên bản v1.0.1 (Active)</span>
+        <span id="appBuildVersionBadge" class="sidebar-footer-badge text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Phiên bản v1.0.2 (Active)</span>
       </div>
     </aside>
 
@@ -248,7 +248,7 @@
             <i data-lucide="menu" class="w-5 h-5"></i>
           </button>
           <h1 id="topbar-title" class="text-base lg:text-lg font-bold text-slate-900 truncate">Tổng quan &amp; Việc hôm nay</h1>
-          <span class="text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">v1.0.1</span>
+          <span class="text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">v1.0.2</span>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
@@ -4341,7 +4341,23 @@
           }
         },
 
-        openDrawer: function(title, bodyHtml, footerHtml) {
+        openDrawer: function(titleOrOpts, bodyHtml, footerOrOnReady) {
+          let title = titleOrOpts;
+          let body = bodyHtml;
+          let footerHtml = '';
+          let onReady = null;
+
+          if (titleOrOpts && typeof titleOrOpts === 'object') {
+            title = titleOrOpts.title || 'Chi tiết';
+            body = titleOrOpts.body || titleOrOpts.html || '';
+            footerHtml = typeof titleOrOpts.footer === 'string' ? titleOrOpts.footer : '';
+            onReady = typeof titleOrOpts.onRender === 'function' ? titleOrOpts.onRender : (typeof titleOrOpts.onMount === 'function' ? titleOrOpts.onMount : (typeof titleOrOpts.onReady === 'function' ? titleOrOpts.onReady : null));
+          } else if (typeof footerOrOnReady === 'function') {
+            onReady = footerOrOnReady;
+          } else if (typeof footerOrOnReady === 'string') {
+            footerHtml = footerOrOnReady;
+          }
+
           const backdrop = document.getElementById('drawer-backdrop');
           const drawer = document.getElementById('action-drawer');
           const titleEl = document.getElementById('drawer-title');
@@ -4350,7 +4366,7 @@
           if (!backdrop || !drawer) return;
 
           if (titleEl) titleEl.textContent = title || 'Chi tiết';
-          if (bodyEl) bodyEl.innerHTML = bodyHtml || '';
+          if (bodyEl) bodyEl.innerHTML = body || '';
           if (footerEl) {
             if (footerHtml) {
               footerEl.innerHTML = footerHtml;
@@ -4367,6 +4383,9 @@
             drawer.classList.add('drawer-open');
           });
           if (window.lucide) window.lucide.createIcons();
+          if (typeof onReady === 'function') {
+            try { onReady(); } catch (e) {}
+          }
         },
 
         closeDrawer: function() {
@@ -4636,9 +4655,22 @@
         }
       };
 
-      document.addEventListener('DOMContentLoaded', function() {
-        App.init();
-      });
+      function bootstrapApp() {
+        try {
+          App.init();
+        } catch (err) {
+          const mc = document.getElementById('main-content');
+          if (mc) {
+            mc.innerHTML = '<div class="p-6 bg-rose-50 border border-rose-200 rounded-xl text-sm text-rose-700">Lỗi khởi tạo ứng dụng: ' + String(err && err.message || err) + '</div>';
+          }
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootstrapApp);
+      } else {
+        bootstrapApp();
+      }
     })();
   </script>
 </body>

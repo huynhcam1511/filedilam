@@ -632,33 +632,115 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (error) {
       console.error("Lỗi tải sản phẩm:", error);
       if (productListBody) {
-        productListBody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #ef4444; padding: 32px;">Lỗi tải dữ liệu: ' + escapeHtml(error.message) + '</td></tr>';
+        productListBody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #ef4444; padding: 32px;">Lỗi tải dữ liệu: ' + escapeHtml(error.message) + '</td></tr>';
       }
     }
   }
 
+  let currentProductLineFilter = 'main'; // 'main' (>= 10k), 'bump' (< 10k), 'all'
+
+  function getEffectiveProductCategory(p) {
+    const sName = String(p.name || '').toLowerCase();
+    let pEffectiveCat = p.categoryId || 'kinh-doanh';
+    if (['ban-hang-online', 'quan-ly-kho', 'fnb-cost', 'combo'].indexOf(pEffectiveCat) !== -1) pEffectiveCat = 'kinh-doanh';
+    if (['cong-no', 'thu-chi-dong-tien'].indexOf(pEffectiveCat) !== -1) pEffectiveCat = 'ke-toan';
+
+    if (sName.includes('kho') || sName.includes('tồn kho') || sName.includes('bán hàng') || sName.includes('shop') || sName.includes('cost') || sName.includes('giá vốn')) {
+      pEffectiveCat = 'kinh-doanh';
+    } else if (sName.includes('công nợ') || sName.includes('thu chi') || sName.includes('kế toán') || sName.includes('dòng tiền')) {
+      pEffectiveCat = 'ke-toan';
+    } else if (sName.includes('nhân sự') || sName.includes('tiền lương') || sName.includes('chấm công')) {
+      pEffectiveCat = 'nhan-su';
+    } else if (sName.includes('marketing') || sName.includes('quảng cáo')) {
+      pEffectiveCat = 'marketing';
+    }
+    return pEffectiveCat;
+  }
+
+  function matchesProductLine(p, line) {
+    const pr = Number(p.price) || 0;
+    if (line === 'main') return pr === 0 || pr >= 10000;
+    if (line === 'bump') return pr > 0 && pr < 10000;
+    return true;
+  }
+
+  function renderProductFilterPills() {
+    const bar = document.getElementById('productFilterPillsBar');
+    if (!bar) return;
+
+    const catSelect = document.getElementById('productCategoryFilter');
+    const activeCat = catSelect ? catSelect.value : 'ALL';
+
+    const mainCount = currentProducts.filter(p => matchesProductLine(p, 'main')).length;
+    const bumpCount = currentProducts.filter(p => matchesProductLine(p, 'bump')).length;
+    const allCount = currentProducts.length;
+
+    const linePills = [
+      { id: 'main', label: 'Sản phẩm chính', count: mainCount },
+      { id: 'bump', label: 'File 9K (Bump)', count: bumpCount },
+      { id: 'all', label: 'Tất cả', count: allCount }
+    ];
+
+    const lineProducts = currentProducts.filter(p => matchesProductLine(p, currentProductLineFilter));
+    const categories = [
+      { id: 'kinh-doanh', label: 'Kinh doanh' },
+      { id: 'nhan-su', label: 'Nhân sự' },
+      { id: 'ke-toan', label: 'Kế toán' },
+      { id: 'marketing', label: 'Marketing' },
+      { id: 'cong-viec', label: 'Công việc' },
+      { id: 'phat-trien-ban-than', label: 'Phát triển bản thân' }
+    ];
+
+    const lineHtml = linePills.map(lp => `
+      <button type="button" class="admin-filter-pill${currentProductLineFilter === lp.id ? ' active' : ''}" data-line-filter="${lp.id}">
+        <span>${lp.label}</span>
+        <span class="pill-count">${lp.count}</span>
+      </button>
+    `).join('');
+
+    const catHtml = categories.map(c => {
+      const cnt = lineProducts.filter(p => p.categoryId === c.id || getEffectiveProductCategory(p) === c.id).length;
+      if (cnt === 0 && activeCat !== c.id) return '';
+      return `
+        <button type="button" class="admin-filter-pill${activeCat === c.id ? ' active' : ''}" data-cat-filter="${c.id}">
+          <span>${c.label}</span>
+          <span class="pill-count">${cnt}</span>
+        </button>
+      `;
+    }).join('');
+
+    bar.innerHTML = `${lineHtml}<span class="filter-pills-divider"></span>${catHtml}`;
+
+    bar.querySelectorAll('[data-line-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentProductLineFilter = btn.getAttribute('data-line-filter') || 'main';
+        renderFilteredProducts();
+      });
+    });
+
+    bar.querySelectorAll('[data-cat-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetCat = btn.getAttribute('data-cat-filter');
+        if (catSelect) {
+          catSelect.value = (catSelect.value === targetCat) ? 'ALL' : targetCat;
+        }
+        renderFilteredProducts();
+      });
+    });
+  }
+
   function renderFilteredProducts() {
     if (!productListBody) return;
+    renderProductFilterPills();
+
     const searchVal = (document.getElementById('productSearchInput')?.value || document.getElementById('topGlobalSearch')?.value || '').trim().toLowerCase();
     const catVal = document.getElementById('productCategoryFilter')?.value || 'ALL';
     const formatVal = document.getElementById('productFormatFilter')?.value || 'ALL';
 
     const filtered = currentProducts.filter(p => {
-      const sName = String(p.name || '').toLowerCase();
-      let pEffectiveCat = p.categoryId || 'kinh-doanh';
-      if (['ban-hang-online', 'quan-ly-kho', 'fnb-cost', 'combo'].indexOf(pEffectiveCat) !== -1) pEffectiveCat = 'kinh-doanh';
-      if (['cong-no', 'thu-chi-dong-tien'].indexOf(pEffectiveCat) !== -1) pEffectiveCat = 'ke-toan';
+      if (!matchesProductLine(p, currentProductLineFilter)) return false;
 
-      if (sName.includes('kho') || sName.includes('tồn kho') || sName.includes('bán hàng') || sName.includes('shop') || sName.includes('cost') || sName.includes('giá vốn')) {
-        pEffectiveCat = 'kinh-doanh';
-      } else if (sName.includes('công nợ') || sName.includes('thu chi') || sName.includes('kế toán') || sName.includes('dòng tiền')) {
-        pEffectiveCat = 'ke-toan';
-      } else if (sName.includes('nhân sự') || sName.includes('tiền lương') || sName.includes('chấm công')) {
-        pEffectiveCat = 'nhan-su';
-      } else if (sName.includes('marketing') || sName.includes('quảng cáo')) {
-        pEffectiveCat = 'marketing';
-      }
-
+      const pEffectiveCat = getEffectiveProductCategory(p);
       const matchCat = catVal === 'ALL' || p.categoryId === catVal || pEffectiveCat === catVal;
       const pFormat = p.type || (p.sheetUrl ? 'google_sheets' : 'excel');
       const matchFormat = formatVal === 'ALL' || pFormat === formatVal || (formatVal === 'google_sheets' && (pFormat === 'google_sheets' || p.sheetUrl));
@@ -671,7 +753,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     if (!filtered.length) {
-      productListBody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: var(--slate-muted); padding: 40px;">Không tìm thấy sản phẩm nào phù hợp.</td></tr>';
+      productListBody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--slate-muted); padding: 40px;">Không tìm thấy sản phẩm nào phù hợp.</td></tr>';
       return;
     }
 
@@ -689,72 +771,59 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     productListBody.innerHTML = filtered.map(p => {
-      // Tự động nhận diện danh mục chính xác từ tên sản phẩm hoặc categoryId
-      const s = String(p.name || '').toLowerCase();
-      let effectiveCatKey = p.categoryId || 'kinh-doanh';
-      if (['ban-hang-online', 'quan-ly-kho', 'fnb-cost', 'combo'].indexOf(effectiveCatKey) !== -1) effectiveCatKey = 'kinh-doanh';
-      if (['cong-no', 'thu-chi-dong-tien'].indexOf(effectiveCatKey) !== -1) effectiveCatKey = 'ke-toan';
-
-      if (s.includes('kho') || s.includes('tồn kho') || s.includes('bán hàng') || s.includes('shop') || s.includes('cost') || s.includes('giá vốn')) effectiveCatKey = 'kinh-doanh';
-      else if (s.includes('công nợ') || s.includes('thu chi') || s.includes('dòng tiền') || s.includes('kế toán')) effectiveCatKey = 'ke-toan';
-      else if (s.includes('nhân sự') || s.includes('tiền lương') || s.includes('chấm công')) effectiveCatKey = 'nhan-su';
-      else if (s.includes('marketing') || s.includes('kế hoạch') || s.includes('content')) effectiveCatKey = 'marketing';
-      
+      const effectiveCatKey = getEffectiveProductCategory(p);
       const catName = catMap[effectiveCatKey] || catMap[p.categoryId] || 'Kinh doanh';
-      let formatHtml = '<span style="font-size:0.85rem; font-weight:500; color:#475569;">Excel (.xlsx)</span>';
+      let formatHtml = '<span style="font-size:0.83rem; font-weight:500; color:#475569;">Excel (.xlsx)</span>';
       if (p.type === 'apps_script' || p.type === 'web_app') {
-        formatHtml = '<span style="font-size:0.85rem; font-weight:500; color:#7c3aed;">Web App (Apps Script)</span>';
+        formatHtml = '<span style="font-size:0.83rem; font-weight:500; color:#7c3aed;">Web App</span>';
       } else if (p.type === 'combo') {
-        formatHtml = '<span style="font-size:0.85rem; font-weight:500; color:#b45309;">Combo File</span>';
+        formatHtml = '<span style="font-size:0.83rem; font-weight:500; color:#b45309;">Combo File</span>';
       } else if (p.type === 'google_docs') {
-        formatHtml = '<span style="font-size:0.85rem; font-weight:500; color:#2563eb;">Google Docs</span>';
+        formatHtml = '<span style="font-size:0.83rem; font-weight:500; color:#2563eb;">Google Docs</span>';
       } else if (p.type === 'google_sheets' || p.sheetUrl) {
-        formatHtml = '<span style="font-size:0.85rem; font-weight:500; color:#059669;">Google Sheets</span>';
+        formatHtml = '<span style="font-size:0.83rem; font-weight:500; color:#059669;">Google Sheets</span>';
       }
       
       const downloads = p.downloads_count || 0;
-      const statusHtml = '<span class="badge-status badge-status-paid"><span class="status-dot"></span>Đang bán</span>';
-
       const fileLink = p.sheetUrl || p.fileUrl || p.delivery_link || '';
 
       return `
         <tr>
           <td>
-            <div style="width: 44px; height: 44px; border-radius: 6px; background-image: url('${escapeHtml(p.previewImageUrl || '')}'); background-size: cover; background-position: center; background-color: #f8fafc; border: 1px solid #e2e8f0;"></div>
+            <div style="width: 40px; height: 40px; border-radius: 6px; background-image: url('${escapeHtml(p.previewImageUrl || '')}'); background-size: cover; background-position: center; background-color: #f8fafc; border: 1px solid #e2e8f0;"></div>
           </td>
           <td>
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-              <span style="font-weight: 600; color: #0f172a; font-size: 0.9rem;">${escapeHtml(p.name)}</span>
-              ${(p.is_pinned === true || p.is_pinned === 'true') ? `<span style="font-size: 0.72rem; font-weight: 600; color: #059669;" title="Sản phẩm đang được ghim lên đầu trang chủ">📌 Đã ghim</span>` : ''}
-              ${(p.is_hidden === true || p.is_hidden === 'true') ? `<span style="font-size: 0.70rem; font-weight: 600; color: #475569; background: #f1f5f9; border: 1px solid #cbd5e1; padding: 1px 6px; border-radius: 4px;" title="Ẩn khỏi trang chủ, chỉ dùng link trực tiếp">Ẩn trang chủ</span>` : ''}
+              <span class="product-name-clamp">${escapeHtml(p.name)}</span>
+              ${(p.is_pinned === true || p.is_pinned === 'true') ? `<span style="font-size: 0.72rem; font-weight: 600; color: #059669; white-space: nowrap;" title="Sản phẩm đang được ghim lên đầu trang chủ">📌 Đã ghim</span>` : ''}
+              ${(p.is_hidden === true || p.is_hidden === 'true') ? `<span style="font-size: 0.70rem; font-weight: 600; color: #475569; background: #f1f5f9; border: 1px solid #cbd5e1; padding: 1px 6px; border-radius: 4px; white-space: nowrap;" title="Ẩn khỏi trang chủ, chỉ dùng link trực tiếp">Ẩn trang chủ</span>` : ''}
             </div>
-            <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap;">
-              <span style="font-size: 0.75rem; color: #64748b; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; font-weight: 500;">${escapeHtml(p.id)}</span>
+            <div class="row-sub-meta">
+              <span style="font-size: 0.74rem; color: #64748b; font-variant-numeric: tabular-nums; font-weight: 500;">${escapeHtml(p.id)}</span>
               ${fileLink ? `
-                <a href="${escapeHtml(fileLink)}" target="_blank" rel="noopener" style="font-size: 0.74rem; font-weight: 600; color: #059669; text-decoration: none; display: inline-flex; align-items: center; gap: 3px;" title="Mở file Google Sheets / Drive">
+                <a href="${escapeHtml(fileLink)}" target="_blank" rel="noopener" class="row-sub-link" title="Mở file Google Sheets / Drive">
                   <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
                   <span>Mở file</span>
                 </a>` : ''}
-              <button type="button" class="btn-copy-direct-link btn-copy-row-link" data-id="${p.id}" style="background: #f0fdf4; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: 4px; cursor: pointer; font-size: 0.74rem; font-weight: 600; color: #059669; display: inline-flex; align-items: center; gap: 4px; transition: all 0.15s ease;" title="Sao chép link gửi khách">
+              <button type="button" class="row-sub-link btn-copy-direct-link btn-copy-row-link" data-id="${p.id}" title="Sao chép link gửi khách">
                 <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                <span>Sao chép link gửi khách</span>
+                <span>Copy link</span>
               </button>
             </div>
           </td>
           <td>
-            <span style="font-size: 0.85rem; color: #334155; font-weight: 500;">${escapeHtml(catName)}</span>
+            <span style="font-size: 0.83rem; color: #334155; font-weight: 500; white-space: nowrap;">${escapeHtml(catName)}</span>
           </td>
-          <td>${formatHtml}</td>
-          <td>
-            <strong style="color: var(--mint-primary); font-size: 0.92rem;">${formatCurrency(p.price)}</strong>
-            ${p.originalPrice ? `<div style="font-size:0.75rem; color:#94a3b8; text-decoration:line-through;">${formatCurrency(p.originalPrice)}</div>` : ''}
-            ${p.hasCoaching && p.coachingPrice ? `<div style="font-size:0.74rem; color:#b45309; font-weight:600; margin-top:2px;">+ Kèm: ${formatCurrency(p.coachingPrice)}</div>` : ''}
+          <td style="white-space: nowrap;">${formatHtml}</td>
+          <td style="white-space: nowrap;">
+            <strong style="color: var(--mint-primary); font-size: 0.9rem;">${formatCurrency(p.price)}</strong>
+            ${p.originalPrice ? `<div style="font-size:0.74rem; color:#94a3b8; text-decoration:line-through;">${formatCurrency(p.originalPrice)}</div>` : ''}
+            ${p.hasCoaching && p.coachingPrice ? `<div style="font-size:0.72rem; color:#b45309; font-weight:600; margin-top:2px;">+ Kèm: ${formatCurrency(p.coachingPrice)}</div>` : ''}
           </td>
-          <td>
-            <span style="font-weight: 600; color: #334155; font-size: 0.88rem;">${downloads}</span>
-            <span style="font-size: 0.76rem; color: #64748b;"> lượt</span>
+          <td style="white-space: nowrap;">
+            <span style="font-weight: 600; color: #334155; font-size: 0.86rem;">${downloads}</span>
+            <span style="font-size: 0.74rem; color: #64748b;"> lượt</span>
           </td>
-          <td>${statusHtml}</td>
           <td style="text-align: right;">
             <div class="action-menu-wrap">
               <button type="button" class="action-dots-btn btn-product-dots" data-id="${p.id}" title="Thao tác">
@@ -11209,6 +11278,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
 document.addEventListener('click', () => {
   document.querySelectorAll('.action-dropdown-popover.show').forEach(p => p.classList.remove('show'));
   document.querySelectorAll('.action-dots-btn.active').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.toolbar-tools-menu.show').forEach(m => m.classList.remove('show'));
 }); // closeAllPopoversListener
 
 

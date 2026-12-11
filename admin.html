@@ -632,6 +632,119 @@
       border-bottom: none;
     }
 
+    /* Compact Product Table & Filter Pills */
+    #productsTab .alocal-table th {
+      padding: 11px 16px;
+    }
+    #productsTab .alocal-table td {
+      padding: 11px 16px;
+    }
+    .product-name-clamp {
+      font-weight: 600;
+      color: #0f172a;
+      font-size: 0.88rem;
+      line-height: 1.35;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .row-sub-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 3px;
+      flex-wrap: wrap;
+    }
+    .row-sub-link {
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      font-size: 0.74rem;
+      font-weight: 500;
+      color: #64748b;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      transition: color 0.15s ease;
+    }
+    .row-sub-link:hover {
+      color: var(--mint-primary);
+    }
+    .admin-filter-pills-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 28px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--slate-border);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .admin-filter-pills-bar::-webkit-scrollbar { display: none; }
+    .admin-filter-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      color: #475569;
+      font-size: 0.78rem;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .admin-filter-pill:hover {
+      border-color: #cbd5e1;
+      color: #0f172a;
+    }
+    .admin-filter-pill.active {
+      background: #ecfdf5;
+      border-color: #10b981;
+      color: #047857;
+      font-weight: 600;
+    }
+    .admin-filter-pill .pill-count {
+      font-size: 0.7rem;
+      color: #64748b;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .admin-filter-pill.active .pill-count {
+      color: #059669;
+    }
+    .filter-pills-divider {
+      width: 1px;
+      height: 18px;
+      background: #cbd5e1;
+      margin: 0 4px;
+      flex-shrink: 0;
+    }
+    .toolbar-tools-wrap {
+      position: relative;
+      display: inline-block;
+    }
+    .toolbar-tools-menu {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      min-width: 190px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+      padding: 6px;
+      z-index: 60;
+    }
+    .toolbar-tools-menu.show { display: block; }
+
     /* Alocal Status Pills with Dots */
     .status-pill {
       display: inline-flex;
@@ -2384,7 +2497,7 @@
               <input type="search" id="productSearchInput" placeholder="Tra cứu mã file, tên sản phẩm..." />
             </div>
 
-            <select id="productCategoryFilter" class="pill-select">
+            <select id="productCategoryFilter" class="pill-select" style="display:none;">
               <option value="ALL">Tất cả danh mục</option>
               <option value="kinh-doanh">Kinh doanh</option>
               <option value="nhan-su">Nhân sự</option>
@@ -2405,27 +2518,35 @@
           </div>
 
           <div class="toolbar-right">
-            <div class="status-counter-text" id="productCountCounter">
-              Đã kết nối Firestore • <b id="productTotalNum">3</b> sản phẩm
-            </div>
             <button type="button" class="btn-create-pill" id="btnNormalizeAllSkus" style="display: none; background: #fef3c7; color: #92400e; border: 1px solid #fde68a;" title="Tự động chuẩn hóa toàn bộ mã lỗi sang PRD-XXXXXX chuẩn AGENTS.md">
               <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
               <span>Chuẩn hóa tất cả mã PRD</span>
             </button>
-            <button type="button" class="btn-create-pill" id="btnExportProductsExcel" onclick="window.exportProductsOnlyToExcel && window.exportProductsOnlyToExcel()" style="background:#ffffff; color:#047857; border:1px solid #cbd5e1;" title="Xuất danh sách sản phẩm ra Excel">
-              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-              <span>Xuất Excel</span>
-            </button>
-            <button type="button" class="btn-create-pill" id="btnOpenBulkImport" onclick="document.getElementById('bulkImportModal').style.display='flex'" style="background:#ffffff; color:#0f172a; border:1px solid #cbd5e1;" title="Nhập nhanh nhiều sản phẩm từ JSON">
-              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
-              <span>Nhập nhanh JSON</span>
-            </button>
+            <div class="toolbar-tools-wrap">
+              <button type="button" class="btn-create-pill" id="btnProductToolsToggle" onclick="event.stopPropagation(); document.getElementById('productToolsMenu').classList.toggle('show');" style="background:#ffffff; color:#334155; border:1px solid #cbd5e1; box-shadow:none;" title="Xuất Excel / Nhập JSON">
+                <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                <span>Công cụ</span>
+              </button>
+              <div class="toolbar-tools-menu" id="productToolsMenu">
+                <button type="button" class="action-dropdown-item" id="btnExportProductsExcel" onclick="document.getElementById('productToolsMenu').classList.remove('show'); window.exportProductsOnlyToExcel && window.exportProductsOnlyToExcel();">
+                  <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                  <span>Xuất Excel</span>
+                </button>
+                <button type="button" class="action-dropdown-item" id="btnOpenBulkImport" onclick="document.getElementById('productToolsMenu').classList.remove('show'); document.getElementById('bulkImportModal').style.display='flex';">
+                  <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                  <span>Nhập nhanh JSON</span>
+                </button>
+              </div>
+            </div>
             <button type="button" class="btn-create-pill" id="goAddProductBtn" title="Thêm file hoặc gói sản phẩm mới">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
               Thêm mới
             </button>
           </div>
         </div>
+
+        <!-- Filter Pills Bar (giống trang chủ: tách Sản phẩm chính vs File 9K / Bump Order) -->
+        <div class="admin-filter-pills-bar" id="productFilterPillsBar"></div>
 
         <!-- Modal Nhập nhanh JSON (Bulk Import) -->
         <div id="bulkImportModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.5); z-index:9999; align-items:center; justify-content:center; padding:16px;">
@@ -2448,19 +2569,18 @@
             <table class="alocal-table">
               <thead>
                 <tr>
-                  <th style="width: 72px;">Ảnh bìa</th>
-                  <th>Mã & Tên sản phẩm</th>
-                  <th>Lĩnh vực / Danh mục</th>
+                  <th style="width: 64px;">Ảnh bìa</th>
+                  <th>Mã &amp; Tên sản phẩm</th>
+                  <th>Danh mục</th>
                   <th>Định dạng</th>
                   <th>Giá bán</th>
                   <th>Lượt tải</th>
-                  <th>Trạng thái</th>
-                  <th style="text-align: right; width: 110px;">Thao tác</th>
+                  <th style="text-align: right; width: 56px;"></th>
                 </tr>
               </thead>
               <tbody id="productListBody">
                 <tr>
-                  <td colspan="8" style="text-align: center; padding: 40px; color: var(--slate-muted);">Đang tải dữ liệu từ Firestore...</td>
+                  <td colspan="7" style="text-align: center; padding: 40px; color: var(--slate-muted);">Đang tải dữ liệu từ Firestore...</td>
                 </tr>
               </tbody>
             </table>

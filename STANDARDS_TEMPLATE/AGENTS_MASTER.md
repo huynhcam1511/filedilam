@@ -149,6 +149,7 @@
 
 3. **Triệt tiêu lậm Card & lậm Pill ("Anti-Pill & Anti-Card Overload")**:
    - Không bọc thông tin hiển nhiên vào các khối card nổi viền dày chiếm diện tích.
+   - **CẤM Lồng Card (Strict Anti-Nested Card)**: Khi một khối cha đã là Card (có `border` và `rounded-2xl`), mọi danh sách item, dòng cảnh báo hoặc nhóm field bên trong **TUYỆT ĐỐI KHÔNG** bọc thêm `border` + `rounded-xl` thành card con lồng bên trong; chỉ dùng danh sách phẳng phân cách bằng đường kẻ mảnh (`divide-y divide-slate-100`).
    - CẤM lạm dụng khung pill bo tròn (badge viên thuốc) cho các trường dữ liệu bình thường.
    - Trạng thái chỉ dùng chấm tròn nhỏ tinh tế (`•` bullet) kèm chữ phẳng màu tương ứng (VD: `<span class="text-emerald-600 font-medium text-xs">● Đang hoạt động</span>`).
 
@@ -165,10 +166,13 @@
      - Hóa đơn / Đơn nợ: `HOAD-582910`
    - CẤM sinh slug tiếng Việt cắt dấu lem nhem kèm timestamp miligiây dài dòng.
    - Mã ID là bất biến và hiển thị dạng text **Monospace** phẳng (`font-mono text-xs font-semibold text-slate-700`), không bọc khung pill.
+   - **BẮT BUỘC TỰ SINH (`Auto-Generate`)**: Hệ thống tự sinh mã `XXXX-YYYYYY` khi tạo mới, **CẤM bắt người dùng tự gõ tay Mã khóa chính** (ở Quỹ, Nhân viên, Chiết khấu, Sản phẩm, Đối tác...). Nếu cần mã riêng cho khách tự quản lý (SKU Sản phẩm `SP01`), chỉ để là trường tùy chọn (bỏ trống tự gợi ý).
+   - **Thống nhất cấu trúc Số Phiếu / Chứng Từ**: Dùng 1 chuẩn duy nhất **`[LOAI]-[YYYYMM]-[STT]`** (VD: `PT-202612-001`, `PC-202612-001`, `DH-202612-001`, `PNK-202612-001`, `PXK-202612-001`, `KK-202612-001`, `CQ-202612-001`).
 
-5. **Quy chuẩn định dạng số liệu & thời gian**:
+5. **Quy chuẩn định dạng số liệu, SĐT & thời gian**:
    - Ngày tháng thống nhất định dạng: `dd/mm/yyyy`.
-   - Tiền tệ Việt Nam thống nhất phân cách hàng nghìn: `Intl.NumberFormat('vi-VN')` kèm đơn vị `đ` hoặc `VND`.
+   - Tiền tệ Việt Nam thống nhất phân cách hàng nghìn: `Intl.NumberFormat('vi-VN')` kèm đơn vị `đ` hoặc `VND` (hiển thị preview định dạng ngay khi nhập form).
+   - **Chống mất số `0` đầu của SĐT**: Google Sheets bắt buộc ép Plain Text (`setNumberFormat('@')`) cho cột SĐT; Frontend dùng `formatPhoneVN()` tự động bù `0` nếu SĐT bị mất số `0` đầu.
 
 6. **Quy chuẩn Thương Mại Cao Cấp (Full-Bleed, White-Label, 100–150 Dòng Data & Anti-Infinite Spinner)**:
    - **Hotline hỗ trợ chuẩn FILE ĐI LÀM**: Luôn dùng `0938134576` (`0938.134.576`).
@@ -176,7 +180,9 @@
    - **Dữ liệu mẫu 100–150 dòng**: Bộ dữ liệu mẫu (Mock Data & Auto-Seed) phải đạt **100–150 dòng** trải đều nhiều tháng/trạng thái để Dashboard và Báo cáo đạt chuẩn thương mại 400k–500k.
    - **Danh mục chống nhập tay**: Mọi trường lặp lại (*Hạng mục, Nhóm SP, ĐVT, Quỹ/Tài khoản, Phương thức thanh toán, Dự án/Bộ phận, Mẫu tin nhắn Zalo*) phải chuẩn hóa thành Danh mục chọn Dropdown.
    - **White-Label & In ấn A4**: Cho phép khách tùy chỉnh **Tên công ty, Heading 1, Heading 2, Upload Logo riêng, Chọn màu chủ đạo** trong Cài đặt; hỗ trợ **In phiếu / Biên bản đối chiếu chuẩn A4** dùng thông tin vừa custom.
-   - **HDSD siêu chi tiết**: Hướng dẫn từng bước cho cả người mới lẫn kế toán chuyên sâu.
+   - **HDSD 4 Tab siêu chi tiết (Cấm LaTeX thô)**: Bắt buộc đủ **4 Tab** (*1. Người mới A–Z*, *2. Kế toán*, *3. Chi tiết từng Module: Mục đích + Thao tác từng nút*, *4. Nghiệp vụ Song hành: Luồng liên kết từng bước*); dùng mũi tên chuẩn **`→`** / **`↔`**, tuyệt đối **CẤM** gõ `$\rightarrow$` trong template string JS/HTML.
+   - **Optimistic UI (`0ms`) & Nút Xóa Dữ Liệu Về Trống**: Thêm/Sửa/Xóa phải cập nhật giao diện ngay lập tức (`0ms`) rồi đồng bộ ngầm với Google Sheets. Bỏ nút `Dữ liệu mẫu` khỏi Topbar; đặt nút **Xóa Dữ Liệu Về Trống** trong *Cài đặt* (kèm cờ `cleared_sample` chống tự seed lại khi F5).
+   - **Drawer Sidebar 300px chuyên biệt (`mode === 'drawer'`)**: Khi mở dạng Sidebar trên Google Sheet (rộng 300px), bắt buộc vào thẳng giao diện **Nhập Liệu Nhanh** (các tab form gọn) và ẩn FAB `+` để không đè Bottom Dock.
    - **Anti-Infinite Spinner**: Nút tải lại (`sync-icon`) bắt buộc có cơ chế timeout an toàn (tối đa 12s) để không bao giờ quay mãi khi RPC chậm/lỗi.
 
 ---
