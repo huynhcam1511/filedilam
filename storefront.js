@@ -1203,6 +1203,16 @@ function escapeHtml(value) {
         checkAndApplyReturningMemberDiscount(quickEmail.value);
       });
     }
+    if (checkoutModal) {
+      checkoutModal.addEventListener("touchstart", function(e) {
+        var active = document.activeElement;
+        if (!active) return;
+        var tag = active.tagName;
+        if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") return;
+        if (e.target && e.target.closest && e.target.closest("input, textarea, select, label")) return;
+        active.blur();
+      }, { passive: true });
+    }
     if (btnQuickSubmit) {
       btnQuickSubmit.addEventListener("click", function (e) {
         // Prevent double trigger if submit fires, but ensure execution if submit is swallowed by Safari
@@ -1728,7 +1738,19 @@ function escapeHtml(value) {
   }
 
   function apiUrl(path) {
+    var host = (typeof window !== "undefined" && window.location && window.location.hostname) || "";
+    if (host === "filedilam.web.app" || host === "filedilam.firebaseapp.com") {
+      return "/api" + path;
+    }
     return "https://us-central1-filedilam.cloudfunctions.net/api" + path;
+  }
+
+  function getOrderStatusUrl(orderId) {
+    var email = (state.profile && state.profile.email) || (state.user && state.user.email) || "";
+    if (email && email.indexOf("@khachhang.filedilam.vn") === -1) {
+      return "/orders/" + encodeURIComponent(orderId) + "?email=" + encodeURIComponent(email.trim().toLowerCase());
+    }
+    return "/orders/" + encodeURIComponent(orderId);
   }
 
   function authFetch(path, options) {
@@ -1745,11 +1767,24 @@ function escapeHtml(value) {
         headers["Authorization"] = "Bearer " + token;
       }
       request.headers = headers;
-      return fetch(apiUrl(path), request);
+      return fetch(apiUrl(path), request).catch(function(netErr) {
+        return new Promise(function(resolve, reject) {
+          setTimeout(function() {
+            fetch(apiUrl(path), request).then(resolve, reject);
+          }, 500);
+        });
+      });
     }).then(function(response) {
       if (!response.ok) {
         return response.text().then(function(message) {
-          throw new Error(message || "REQUEST_FAILED");
+          var errText = message || "REQUEST_FAILED";
+          try {
+            var parsed = JSON.parse(message);
+            if (parsed && (parsed.error || parsed.message)) {
+              errText = parsed.error || parsed.message;
+            }
+          } catch (e) {}
+          throw new Error(errText);
         });
       }
       return response.json();
@@ -2036,9 +2071,27 @@ function escapeHtml(value) {
     return /^[0-9]{9,11}$/.test(normalizePhone(value));
   }
 
-  function isValidEmail(value) {
+  function getEmailValidationError(value) {
     var str = String(value || "").trim().toLowerCase();
-    return /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(str);
+    if (!str) return "Vui lòng nhập đúng địa chỉ Gmail để nhận file.";
+    if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(str)) {
+      return "Địa chỉ email chưa đúng định dạng (ví dụ: tenban@gmail.com).";
+    }
+    var parts = str.split("@");
+    var domain = parts[1] || "";
+    // Chặn lỗi gõ nhầm phổ biến như @gmail.co, @gamil.co, @gmail.con, @gamil.com...
+    var gmailTypos = ["gamil.com", "gamil.co", "gmial.com", "gmial.co", "gmai.com", "gmai.co", "gnail.com", "gnail.co", "gmaill.com", "gmal.com", "gmal.co", "gmail.co", "gmail.con", "gmail.cm", "gmail.vn"];
+    if (gmailTypos.indexOf(domain) !== -1 || (/^g(mai|amil|mal|mia|nai|maill?)[a-z]*\./.test(domain) && domain !== "gmail.com")) {
+      return "Bạn gõ nhầm đuôi Gmail rồi — phải là @gmail.com nhé!";
+    }
+    if (domain === "yahoo.co" || domain === "yahoo.con" || domain === "hotmail.co") {
+      return "Bạn kiểm tra lại đuôi email (.com hoặc .com.vn) giúp mình nhé!";
+    }
+    return "";
+  }
+
+  function isValidEmail(value) {
+    return getEmailValidationError(value) === "";
   }
 
   function getResolvedPhone() {
@@ -2528,7 +2581,7 @@ function escapeHtml(value) {
 
     return (
       '<div class="product-card" data-detail-id="' + escapeHtml(product.id) + '">' +
-        renderProductThumb(product, overlayAddCartHtml) +
+        renderProductThumb(product, overlayAddCartHtml, options) +
         '<div class="product-info">' +
           '<div class="product-main">' +
             '<div class="product-name">' + inlineTagHtml + escapeHtml(product.name) + '</div>' +
@@ -2620,10 +2673,16 @@ function escapeHtml(value) {
     }
 
     productGrid.innerHTML = items
-      .map(function (product) {
-        return buildStorefrontProductCardHtml(product, { showAddToCart: true });
+      .map(function (product, idx) {
+        return buildStorefrontProductCardHtml(product, { showAddToCart: true, eager: idx < 12 });
       })
       .join("");
+    Array.prototype.forEach.call(productGrid.querySelectorAll("img.product-thumb-img"), function (img) {
+      if (img.complete && img.parentElement) {
+        img.parentElement.classList.add("is-loaded");
+        if (img.naturalWidth === 0) img.parentElement.classList.add("is-placeholder");
+      }
+    });
 
     Array.prototype.forEach.call(productGrid.querySelectorAll(".product-card"), function (card) {
       card.addEventListener("click", function (e) {
@@ -2756,6 +2815,8 @@ function escapeHtml(value) {
     if (cartCount) cartCount.textContent = String(getCartCount());
     var cartCountDetail = document.getElementById("cartCountDetail");
     if (cartCountDetail) cartCountDetail.textContent = String(getCartCount());
+    var checkoutCartCountEl = document.getElementById("checkoutCartCount");
+    if (checkoutCartCountEl) checkoutCartCountEl.textContent = String(getCartCount());
     if (checkoutSummaryPrice) checkoutSummaryPrice.textContent = formatCurrency(getCartTotal());
 
     var totalCount = getCartCount();
@@ -2832,6 +2893,23 @@ function escapeHtml(value) {
     }
   }
 
+  function syncCheckoutTicketNotch() {
+    var card = document.querySelector("#checkoutModal .checkout-form-card");
+    var divider = card && card.querySelector(".checkout-ticket-divider");
+    if (!card || !divider || !divider.offsetParent) {
+      if (card) card.classList.remove("has-ticket-notch");
+      return;
+    }
+    var y = divider.offsetTop + divider.offsetHeight;
+    if (y > 20) {
+      card.style.setProperty("--notch-y", y + "px");
+      card.classList.add("has-ticket-notch");
+    }
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("resize", syncCheckoutTicketNotch);
+  }
+
   function renderCheckoutSummary(detailedCart) {
     var checkoutHeroTotal = document.getElementById("checkoutHeroTotal");
     var checkoutSubTotal = document.getElementById("checkoutSubTotal");
@@ -2891,6 +2969,12 @@ function escapeHtml(value) {
       } else {
         savingsRow.style.display = "none";
       }
+    }
+
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(syncCheckoutTicketNotch);
+    } else {
+      syncCheckoutTicketNotch();
     }
 
     if (!checkoutItems) return;
@@ -3176,8 +3260,14 @@ function escapeHtml(value) {
     upsellBox.style.display = "block";
 
     upsellList.innerHTML = upsellItems.map(function(item) {
-      return buildStorefrontProductCardHtml(item, { showAddToCart: true });
+      return buildStorefrontProductCardHtml(item, { showAddToCart: true, eager: true });
     }).join("");
+    Array.prototype.forEach.call(upsellList.querySelectorAll("img.product-thumb-img"), function (img) {
+      if (img.complete && img.parentElement) {
+        img.parentElement.classList.add("is-loaded");
+        if (img.naturalWidth === 0) img.parentElement.classList.add("is-placeholder");
+      }
+    });
 
     // Bấm nút "Thêm giỏ" trên thẻ: Tự động cập nhật vào đơn hàng ở trên
     Array.prototype.forEach.call(upsellList.querySelectorAll(".btn-checkout-related-add"), function(btn) {
@@ -3396,7 +3486,7 @@ function escapeHtml(value) {
     if (hasMultipleImages) {
       mediaStageHtml = '<div class="detail-media-track" id="detailMediaTrack">' +
         galleryList.map(function(src, idx) {
-          return '<div class="detail-media-slide"><img ' + (idx === 0 ? 'id="detailMainFeaturedImage" ' : '') + 'src="' + escapeHtml(src) + '" alt="' + escapeHtml(product.name) + '" decoding="async" draggable="false" ' + (idx === 0 ? 'onload="var sq=document.getElementById(\'detailMediaSquare\');if(sq)sq.classList.add(\'is-loaded\')" onerror="var sq=document.getElementById(\'detailMediaSquare\');if(sq)sq.classList.add(\'is-loaded\',\'is-placeholder\')" ' : '') + '/></div>';
+          return '<div class="detail-media-slide"><img ' + (idx === 0 ? 'id="detailMainFeaturedImage" fetchpriority="high" ' : (idx > 1 ? 'loading="lazy" ' : '')) + 'src="' + escapeHtml(src) + '" alt="' + escapeHtml(product.name) + '" decoding="async" draggable="false" ' + (idx === 0 ? 'onload="var sq=document.getElementById(\'detailMediaSquare\');if(sq)sq.classList.add(\'is-loaded\')" onerror="var sq=document.getElementById(\'detailMediaSquare\');if(sq)sq.classList.add(\'is-loaded\',\'is-placeholder\')" ' : '') + '/></div>';
         }).join('') +
       '</div>';
     } else if (initialImage) {
@@ -3725,11 +3815,7 @@ function escapeHtml(value) {
           detailPromoHtml +
           '<div class="detail-action-row">' +
             '<div class="detail-btn-group">' +
-              '<button class="detail-btn-add-cart" id="detailAddToCart" type="button" title="Thêm vào giỏ hàng">' +
-                '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
-                '<span>Thêm giỏ</span>' +
-              '</button>' +
-              '<button class="detail-btn-buy" id="detailBuyNow" type="button" title="Mua ngay & nhận file qua Gmail">' +
+              '<button class="detail-btn-buy" id="detailBuyNow" type="button" style="width:100%;flex:1;" title="Mua ngay & nhận file qua Gmail">' +
                 '<span>Mua ngay</span>' +
               '</button>' +
             '</div>' +
@@ -3739,41 +3825,32 @@ function escapeHtml(value) {
 
         topHighlightsHtml +
 
-        '<!-- Compact Accordions -->' +
-        '<div class="detail-etsy-accordions">' +
-          '<details class="detail-acc-item">' +
-            '<summary class="detail-acc-summary">' +
-              '<span>Nhận file ngay sau khi thanh toán</span>' +
-              '<svg class="detail-acc-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>' +
-            '</summary>' +
-            '<div class="detail-acc-body">' +
+        '<!-- Unified Info Card -->' +
+        '<div style="margin:8px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px;">' +
+          '<div style="padding-bottom:12px;border-bottom:1px solid #e2e8f0;">' +
+            '<div style="font-size:0.9rem;font-weight:700;color:#0f172a;margin-bottom:6px;">Nhận file ngay sau khi thanh toán</div>' +
+            '<div style="font-size:0.86rem;line-height:1.55;color:#334155;display:flex;flex-direction:column;gap:6px;">' +
               '<div>Hệ thống hiển thị link tải &amp; tạo bản sao Google Drive ngay lập tức sau khi quét mã VietQR, đồng thời gửi bản lưu về Gmail của bạn.</div>' +
               '<div style="color:#64748b;">Do đặc thù sản phẩm số, đơn hàng không hỗ trợ hoàn hoặc hủy sau khi đã cấp link tải.</div>' +
             '</div>' +
-          '</details>' +
-          '<details class="detail-acc-item">' +
-            '<summary class="detail-acc-summary">' +
-              '<span>Thông tin &amp; Đối tượng sử dụng</span>' +
-              '<svg class="detail-acc-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>' +
-            '</summary>' +
-            '<div class="detail-acc-body">' +
+          '</div>' +
+          '<div style="padding-bottom:12px;border-bottom:1px solid #e2e8f0;">' +
+            '<div style="font-size:0.9rem;font-weight:700;color:#0f172a;margin-bottom:6px;">Thông tin &amp; Đối tượng sử dụng</div>' +
+            '<div style="font-size:0.86rem;line-height:1.55;color:#334155;display:flex;flex-direction:column;gap:6px;">' +
               (product.suitableFor && String(product.suitableFor).trim() !== '' && product.suitableFor !== 'undefined'
                 ? '<div><strong>Đối tượng:</strong> ' + escapeHtml(product.suitableFor) + '</div>'
                 : '') +
               '<div><strong>Hình thức nhận:</strong> ' + escapeHtml((product.delivery && String(product.delivery).trim() !== '' && product.delivery !== 'undefined') ? product.delivery : 'Tự động cấp quyền Google Drive / Tải file ngay sau khi thanh toán') + '</div>' +
               '<div><strong>Quyền sử dụng:</strong> Mua một lần, dùng trọn đời — không thu phí duy trì hàng tháng.</div>' +
             '</div>' +
-          '</details>' +
-          '<details class="detail-acc-item">' +
-            '<summary class="detail-acc-summary">' +
-              '<span>Bảo hành &amp; Hỗ trợ kỹ thuật</span>' +
-              '<svg class="detail-acc-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>' +
-            '</summary>' +
-            '<div class="detail-acc-body">' +
+          '</div>' +
+          '<div>' +
+            '<div style="font-size:0.9rem;font-weight:700;color:#0f172a;margin-bottom:6px;">Bảo hành &amp; Hỗ trợ kỹ thuật</div>' +
+            '<div style="font-size:0.86rem;line-height:1.55;color:#334155;display:flex;flex-direction:column;gap:6px;">' +
               '<div>Hỗ trợ 1-1 khi cần hướng dẫn sử dụng hoặc xử lý lỗi công thức trong suốt quá trình dùng.</div>' +
               '<div><strong>Liên hệ:</strong> Zalo <a href="https://zalo.me/0938134576" target="_blank" rel="noopener" style="color:#059669;font-weight:600;">0938 134 576</a> hoặc email <strong>kiencam.work@gmail.com</strong>.</div>' +
             '</div>' +
-          '</details>' +
+          '</div>' +
         '</div>' +
 
         coachingOptionHtml +
@@ -3814,7 +3891,7 @@ function escapeHtml(value) {
           '<h3 class="detail-related-title">Các file template liên quan khác</h3>' +
           '<div class="detail-related-grid">' +
             relatedItems.map(function(item) {
-              return buildStorefrontProductCardHtml(item);
+              return buildStorefrontProductCardHtml(item, { eager: true });
             }).join('') +
           '</div>' +
         '</div>';
@@ -3839,9 +3916,15 @@ function escapeHtml(value) {
 
     var mainFeaturedEl = document.getElementById("detailMainFeaturedImage");
     var detailSquareEl = document.getElementById("detailMediaSquare");
-    if (mainFeaturedEl && detailSquareEl && mainFeaturedEl.complete) {
-      detailSquareEl.classList.add("is-loaded");
-      if (mainFeaturedEl.naturalWidth === 0) detailSquareEl.classList.add("is-placeholder");
+    if (detailSquareEl) {
+      if (mainFeaturedEl && mainFeaturedEl.complete) {
+        detailSquareEl.classList.add("is-loaded");
+        if (mainFeaturedEl.naturalWidth === 0) detailSquareEl.classList.add("is-placeholder");
+      } else {
+        setTimeout(function() {
+          if (detailSquareEl) detailSquareEl.classList.add("is-loaded");
+        }, 300);
+      }
     }
 
     if (detailFooter) {
@@ -3876,13 +3959,7 @@ function escapeHtml(value) {
       detailFooter.style.display = "";
       detailFooter.innerHTML =
         '<div class="detail-mobile-bottom-bar">' +
-          '<button type="button" class="detail-bottom-add-btn" id="detailStickyAddToCart" aria-label="Thêm vào giỏ hàng">' +
-            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' +
-              '<circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>' +
-            '</svg>' +
-            '<span>Thêm vào giỏ</span>' +
-          '</button>' +
-          '<button type="button" class="detail-bottom-buy-btn" id="detailStickyBuyNow">' +
+          '<button type="button" class="detail-bottom-buy-btn" id="detailStickyBuyNow" style="width:100%;flex:1;">' +
             '<span class="detail-bottom-buy-label">' + stickyBuyTitle + '</span>' +
             '<span class="detail-bottom-buy-price">' + formatCurrencyHtml(stickyFinalPrice) + '</span>' +
           '</button>' +
@@ -3909,12 +3986,18 @@ function escapeHtml(value) {
 
     var overlayNavEl = document.getElementById("detailMobileOverlayNav");
     if (overlayNavEl) {
+      var detailScrollTicking = false;
       detailBody.onscroll = function() {
-        if (detailBody.scrollTop > 40) {
-          overlayNavEl.classList.add("is-scrolled");
-        } else {
-          overlayNavEl.classList.remove("is-scrolled");
-        }
+        if (detailScrollTicking) return;
+        detailScrollTicking = true;
+        window.requestAnimationFrame(function() {
+          detailScrollTicking = false;
+          if (detailBody.scrollTop > 40) {
+            overlayNavEl.classList.add("is-scrolled");
+          } else {
+            overlayNavEl.classList.remove("is-scrolled");
+          }
+        });
       };
     }
 
@@ -4596,12 +4679,18 @@ function escapeHtml(value) {
 
     var overlayNavEl = document.getElementById("detailMobileOverlayNav");
     if (overlayNavEl) {
+      var detailScrollTicking = false;
       detailBody.onscroll = function() {
-        if (detailBody.scrollTop > 40) {
-          overlayNavEl.classList.add("is-scrolled");
-        } else {
-          overlayNavEl.classList.remove("is-scrolled");
-        }
+        if (detailScrollTicking) return;
+        detailScrollTicking = true;
+        window.requestAnimationFrame(function() {
+          detailScrollTicking = false;
+          if (detailBody.scrollTop > 40) {
+            overlayNavEl.classList.add("is-scrolled");
+          } else {
+            overlayNavEl.classList.remove("is-scrolled");
+          }
+        });
       };
     }
     detailModal.scrollTop = 0;
@@ -4619,22 +4708,24 @@ function escapeHtml(value) {
     }
   }
 
-  function buildProductThumbImgHtml(primaryUrl, fallbackUrl, altText) {
+  function buildProductThumbImgHtml(primaryUrl, fallbackUrl, altText, thumbOpts) {
     var src = primaryUrl || fallbackUrl || '';
     if (!src) {
       return '<span class="thumb-placeholder-text">FILE</span>';
     }
+    var isEager = !!(thumbOpts && thumbOpts.eager);
+    var loadAttrs = isEager ? ' loading="eager" fetchpriority="high" decoding="auto"' : ' loading="lazy" decoding="async"';
     var fbAttr = (fallbackUrl && fallbackUrl !== src) ? ' data-fallback="' + escapeHtml(fallbackUrl) + '"' : '';
     return (
       '<img class="product-thumb-img" src="' + escapeHtml(src) + '"' + fbAttr +
-      ' alt="' + escapeHtml(altText || '') + '" loading="lazy" decoding="async"' +
+      ' alt="' + escapeHtml(altText || '') + '"' + loadAttrs +
       ' onload="if(this.parentElement)this.parentElement.classList.add(\'is-loaded\');"' +
       ' onerror="var fb=this.getAttribute(\'data-fallback\');if(fb&&this.src!==fb){this.removeAttribute(\'data-fallback\');this.src=fb;}else{this.style.display=\'none\';if(this.parentElement){this.parentElement.classList.add(\'is-loaded\',\'is-placeholder\');}}" />' +
       '<span class="thumb-placeholder-text thumb-fallback-label">FILE</span>'
     );
   }
 
-  function renderProductThumb(product, extraOverlayHtml) {
+  function renderProductThumb(product, extraOverlayHtml, thumbOpts) {
     var isPinned = (product.is_pinned === true || product.is_pinned === 'true');
     var isAppsScript = product.type === "apps_script" || product.type === "web_app";
     var isGoogleDocs = product.type === "google_docs";
@@ -4648,7 +4739,7 @@ function escapeHtml(value) {
     if (cardImg) {
       return (
         '<div class="product-thumb">' +
-          buildProductThumbImgHtml(cardImg, product.thumbnailUrl || product.previewImageUrl, product.name) +
+          buildProductThumbImgHtml(cardImg, product.thumbnailUrl || product.previewImageUrl, product.name, thumbOpts) +
           '<span class="product-type-badge' + typeClass + '">' + typeLabel + '</span>' +
           overlayHtml +
         '</div>'
@@ -4722,13 +4813,16 @@ function escapeHtml(value) {
   }
 
   function handleBackToInfo() {
-    if (checkoutAuthStep) checkoutAuthStep.style.display = "block";
+    if (checkoutAuthStep) checkoutAuthStep.style.display = "grid";
     if (checkoutPaymentStep) checkoutPaymentStep.style.display = "none";
     if (checkoutModalTitle) checkoutModalTitle.textContent = "Thông tin thanh toán";
-    if (checkoutBackBtn) checkoutBackBtn.style.display = "none";
-    if (quickNameGroup) quickNameGroup.style.display = "block";
-    if (quickEmailGroup) quickEmailGroup.style.display = "block";
+    if (checkoutBackBtn) checkoutBackBtn.style.display = "inline-flex";
+    if (quickNameGroup) quickNameGroup.style.display = "flex";
+    if (quickEmailGroup) quickEmailGroup.style.display = "flex";
     if (quickPassGroup) quickPassGroup.style.display = "none";
+    renderCheckoutSummary();
+    loadCheckoutCoupons();
+    if (typeof renderCouponSectionUi === "function") renderCouponSectionUi();
   }
 
   function handleOrderSuccess(data) {
@@ -4754,78 +4848,83 @@ function escapeHtml(value) {
     if (window.location.hash === "#thanh-toan") {
       window.history.replaceState({}, "", window.location.pathname + window.location.search);
     }
+    var customerEmail = (data && (data.customer_email || data.email)) || (quickEmail && quickEmail.value ? quickEmail.value.trim() : "") || "";
+    var orderCode = (data && data.order_id) || currentActiveOrderId || "";
+    var supportPhone = (window.StorefrontData && window.StorefrontData.store && window.StorefrontData.store.supportZaloPhone) || "0938 134 576";
+    var cleanPhone = supportPhone.replace(/\s+/g, "");
+    var zaloLink = "https://zalo.me/" + cleanPhone;
+
     closeCheckout();
     if (quickBuyForm) quickBuyForm.reset();
-    
-    var orderSuccessItems = resolveOrderItems(data);
-    var isMultipleFiles = orderSuccessItems.length > 1;
 
-    var actionButtonsHtml = orderSuccessItems.map(function(item) {
-      var isCloud = item.is_cloud;
-      var btnText = isCloud ? 'Tạo bản sao Google Sheets' : 'Tải file Excel';
-      var isSmartKho = (item.product_id === "quan-ly-kho-mini-google-sheets-smart");
-      var itemSetup = '';
-      if (isCloud && isSmartKho) {
-        itemSetup = '<div style="text-align:left;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:12px;margin:10px 0;color:#065f46;font-size:.85rem;line-height:1.5"><b>Mở Web App rất nhanh:</b><br>1. Tạo bản sao và mở file trong Google Drive.<br>2. Tải lại trang một lần để thấy menu <b>📦 Kho Mini Smart</b>.<br>3. Chọn <b>Mở ứng dụng quản lý kho</b> và cấp quyền Google lần đầu.</div>';
-      }
-      return '<div style="background: ' + (isMultipleFiles ? '#f8fafc' : 'transparent') + '; padding: ' + (isMultipleFiles ? '14px' : '0') + '; border-radius: 12px; border: ' + (isMultipleFiles ? '1px solid #e2e8f0' : 'none') + '; margin-bottom: 12px; text-align: left;">' +
-               (isMultipleFiles ? '<div style="font-weight: 700; font-size: 0.95rem; color: #1e293b; margin-bottom: 8px;">' + escapeHtml(item.product_name) + '</div>' : '') +
-               '<a href="' + escapeHtml(item.delivery_url) + '" target="_blank" rel="noopener noreferrer" class="button-primary button-full" style="height: 48px; font-size: 1rem; text-decoration: none; display:flex; align-items:center; justify-content:center; border-radius: 8px;">' + btnText + (isMultipleFiles ? ' (' + escapeHtml(item.product_name) + ')' : '') + '</a>' +
-               itemSetup +
-             '</div>';
-    }).join("");
-
-    var descText = isMultipleFiles
-      ? "Đơn hàng của bạn gồm " + orderSuccessItems.length + " file đã được kích hoạt. Hãy bấm vào từng nút bên dưới để tạo bản sao vào Google Drive cá nhân của bạn:"
-      : (orderSuccessItems[0] && orderSuccessItems[0].is_cloud
-          ? "Bấm nút bên dưới, đăng nhập Google rồi chọn Tạo bản sao. File sẽ được lưu trong Drive của bạn."
-          : "Đơn hàng đã được xác nhận và link file đã được gửi về email của bạn. Bạn có thể tải file ngay bên dưới.");
+    var descText = customerEmail
+      ? "Link file và hướng dẫn sử dụng đã được gửi tự động về địa chỉ <strong>" + escapeHtml(customerEmail) + "</strong>."
+      : "Link file và hướng dẫn sử dụng đã được gửi tự động về địa chỉ email bạn đã đăng ký.";
 
     var isCoaching = (data.package_type === "coaching") || (data.amount && data.amount >= 199000) || (state.selectedPackage === "coaching");
     var coachingCardHtml = "";
     if (isCoaching) {
-      var supportPhone = (window.StorefrontData && window.StorefrontData.store && window.StorefrontData.store.supportZaloPhone) || "0938134576";
-      var cleanPhone = supportPhone.replace(/\s+/g, "");
-      var zaloLink = "https://zalo.me/" + cleanPhone;
-      var orderCode = data.order_id || currentActiveOrderId || "";
-
       coachingCardHtml =
-        '<div style="background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%); border: 2px solid #f59e0b; border-radius: 14px; padding: 16px 18px; margin: 18px 0; text-align: left; box-shadow: 0 4px 14px rgba(245, 158, 11, 0.15);">' +
+        '<div style="background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%); border: 2px solid #f59e0b; border-radius: 14px; padding: 16px 18px; margin: 16px 0; text-align: left; box-shadow: 0 4px 14px rgba(245, 158, 11, 0.15);">' +
           '<div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">' +
-            '<span style="font-size: 1.35rem;">🎓</span>' +
             '<strong style="color: #92400e; font-size: 1rem;">Gói Kèm 1-1 (1 buổi 1 tiếng)</strong>' +
           '</div>' +
           '<p style="color: #78350f; font-size: 0.84rem; line-height: 1.5; margin: 0 0 12px 0;">' +
             'Chúc mừng bạn đã đăng ký gói kèm thực chiến! Bạn hãy bấm nút bên dưới để nhắn tin Zalo cho Kỹ thuật viên đặt lịch hỗ trợ qua UltraViewer / Meet ngay nhé.' +
           '</p>' +
-          '<a href="' + zaloLink + '" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 46px; background: #0068ff; color: #fff; font-weight: 700; font-size: 0.95rem; border-radius: 10px; text-decoration: none; box-shadow: 0 3px 8px rgba(0, 104, 255, 0.25); transition: all 0.2s ease;">' +
-            '<svg width="22" height="22" viewBox="0 0 48 48" fill="none"><path d="M24 4C12.95 4 4 12.95 4 24C4 28.34 5.38 32.36 7.74 35.63L5.05 43.14C4.85 43.7 5.3 44.25 5.86 44.05L13.37 41.36C16.64 43.72 20.66 45.1 25 45.1C36.05 45.1 45 36.15 45 25.1C45 14.05 36.05 4 24 4Z" fill="#fff"/></svg>' +
+          '<a href="' + zaloLink + '" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 46px; background: #0068ff; color: #fff; font-weight: 700; font-size: 0.95rem; border-radius: 10px; text-decoration: none; box-shadow: 0 3px 8px rgba(0, 104, 255, 0.25);">' +
+            '<svg width="20" height="20" viewBox="0 0 48 48" fill="none"><path d="M24 4C12.95 4 4 12.95 4 24C4 28.34 5.38 32.36 7.74 35.63L5.05 43.14C4.85 43.7 5.3 44.25 5.86 44.05L13.37 41.36C16.64 43.72 20.66 45.1 25 45.1C36.05 45.1 45 36.15 45 25.1C45 14.05 36.05 4 24 4Z" fill="#fff"/></svg>' +
             '<span>Hẹn Lịch Kèm 1-1 Qua Zalo (' + supportPhone + ')</span>' +
           '</a>' +
           (orderCode ? '<div style="text-align: center; margin-top: 8px; font-size: 0.78rem; color: #92400e;">(Mã đơn của bạn: <b>#' + escapeHtml(orderCode) + '</b>)</div>' : '') +
         '</div>';
     }
-    
+
+    var emailGuideHtml =
+      '<div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 14px; padding: 16px 18px; margin: 16px 0 14px; text-align: left;">' +
+        '<div style="display: flex; align-items: center; gap: 8px; font-weight: 700; color: #065f46; font-size: 0.95rem; margin-bottom: 10px;">' +
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>' +
+          '<span>Hướng dẫn kiểm tra Email nhận file</span>' +
+        '</div>' +
+        '<ol style="margin: 0; padding-left: 18px; color: #1e293b; font-size: 0.88rem; line-height: 1.65; display: flex; flex-direction: column; gap: 6px;">' +
+          '<li>Mở ứng dụng <strong>Gmail / Email</strong> của bạn và tìm thư từ <strong>File Đi Làm</strong>.</li>' +
+          '<li>Nếu chưa thấy trong Hộp thư đến, vui lòng kiểm tra thêm mục <strong>Quảng cáo (Promotions)</strong> hoặc <strong>Thư rác (Spam)</strong>.</li>' +
+          '<li>Bấm vào link trong email (khuyên dùng trên <strong>Chrome / Safari</strong> hoặc máy tính) để tạo bản sao về Google Drive và sử dụng ngay.</li>' +
+        '</ol>' +
+      '</div>';
+
+    var zaloSupportHtml =
+      '<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 18px; margin: 0 0 16px; text-align: left;">' +
+        '<div style="font-size: 0.88rem; color: #334155; line-height: 1.5; margin-bottom: 12px;">' +
+          'Cần hỗ trợ cài đặt, hướng dẫn sử dụng hoặc chưa thấy email? Nhắn Zalo để được đội ngũ kỹ thuật hỗ trợ trực tiếp:' +
+        '</div>' +
+        '<a href="' + zaloLink + '" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 48px; background: #0068ff; color: #ffffff; font-weight: 700; font-size: 0.95rem; border-radius: 10px; text-decoration: none; box-shadow: 0 3px 10px rgba(0, 104, 255, 0.22);">' +
+          '<svg width="20" height="20" viewBox="0 0 48 48" fill="none"><path d="M24 4C12.95 4 4 12.95 4 24C4 28.34 5.38 32.36 7.74 35.63L5.05 43.14C4.85 43.7 5.3 44.25 5.86 44.05L13.37 41.36C16.64 43.72 20.66 45.1 25 45.1C36.05 45.1 45 36.15 45 25.1C45 14.05 36.05 4 24 4Z" fill="#fff"/></svg>' +
+          '<span>Nhắn Zalo Hỗ Trợ (' + escapeHtml(supportPhone) + ')</span>' +
+        '</a>' +
+        (orderCode ? '<div style="text-align: center; margin-top: 8px; font-size: 0.78rem; color: #64748b;">Mã đơn hàng của bạn: <b>#' + escapeHtml(orderCode) + '</b></div>' : '') +
+      '</div>' +
+      '<button type="button" id="btnSuccessCloseHome" style="width: 100%; height: 44px; background: #ffffff; color: #475569; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 0.9rem; font-weight: 600; cursor: pointer;">Về trang chủ</button>';
+
     detailBody.innerHTML =
       '<div class="checkout-delivery">' +
       '<div class="checkout-delivery-progress">Đơn hàng đã hoàn tất <span>1 Đơn hàng · 2 Thanh toán · <strong>3 Nhận file</strong></span></div>' +
       '<p class="checkout-delivery-status">Đã thanh toán' + (data.amount ? ' ' + formatCurrency(data.amount) : '') + '</p>' +
-      '<h3>File của bạn đã sẵn sàng</h3>' +
+      '<h3>Kiểm tra Email để nhận file</h3>' +
       '<p class="checkout-delivery-description">' + descText + '</p>' +
       coachingCardHtml +
-      actionButtonsHtml +
-      '' +
+      emailGuideHtml +
+      zaloSupportHtml +
       "</div>";
-    
-    var btnVP = document.getElementById("btnSuccessViewPurchases");
-    if (btnVP) {
-      btnVP.addEventListener("click", function() {
+
+    var btnHome = document.getElementById("btnSuccessCloseHome");
+    if (btnHome) {
+      btnHome.addEventListener("click", function() {
         closeDetail();
-        openPurchases();
       });
     }
 
-    if (detailTitle) detailTitle.textContent = "Nhận File Của Bạn";
+    if (detailTitle) detailTitle.textContent = "Thanh Toán Thành Công";
     if (detailFooter) detailFooter.innerHTML = "";
     detailModal.classList.add("is-open");
     detailModal.setAttribute("aria-hidden", "false");
@@ -5066,7 +5165,7 @@ function escapeHtml(value) {
     if (!pendingOrderId) return;
     if (detailModal && detailModal.classList.contains("is-open")) return;
 
-    authFetch("/orders/" + pendingOrderId)
+    authFetch(getOrderStatusUrl(pendingOrderId))
       .then(function(data) {
         if (data && data.status === "PAID") {
           handleOrderSuccess(data);
@@ -5100,7 +5199,7 @@ function escapeHtml(value) {
       btn.textContent = "Đang kiểm tra...";
     }
 
-    authFetch("/orders/" + checkOrderId)
+    authFetch(getOrderStatusUrl(checkOrderId))
       .then(function(data) {
         if (data && data.status === "PAID") {
           handleOrderSuccess(data);
@@ -5121,17 +5220,17 @@ function escapeHtml(value) {
       });
   }
 
+  var lastQuickSubmitAt = 0;
   function handleQuickBuySubmit(e) {
     if (e && e.preventDefault) e.preventDefault();
+    var nowMs = Date.now();
+    if (nowMs - lastQuickSubmitAt < 400) return;
+    lastQuickSubmitAt = nowMs;
 
     var emailInput = quickEmail ? quickEmail.value.trim().toLowerCase() : '';
-    if (!emailInput || !emailInput.includes('@') || !emailInput.includes('.')) {
-      showToast('Vui lòng nhập đúng địa chỉ Gmail để nhận file.');
-      if (quickEmail) quickEmail.focus();
-      return;
-    }
-    if (!isValidEmail(emailInput)) {
-      showToast('Địa chỉ email chưa chính xác. Vui lòng kiểm tra lại phần trước và sau @.');
+    var emailErr = getEmailValidationError(emailInput);
+    if (emailErr) {
+      showToast(emailErr);
       if (quickEmail) quickEmail.focus();
       return;
     }
@@ -5152,12 +5251,12 @@ function escapeHtml(value) {
       }
     }
 
-    if (typeof firebase === 'undefined' || !firebase.auth) {
-      showToast('Hệ thống đang tải dữ liệu. Vui lòng thử lại sau giây lát.');
-      return;
+    // Hạ bàn phím điện thoại ngay sau khi nhập hợp lệ
+    if (document.activeElement && typeof document.activeElement.blur === "function") {
+      document.activeElement.blur();
     }
 
-    var auth = firebase.auth();
+    var auth = (typeof firebase !== 'undefined' && firebase.auth) ? firebase.auth() : null;
     if (btnQuickSubmit) {
       btnQuickSubmit.disabled = true;
       if (btnQuickSubmitText) btnQuickSubmitText.textContent = 'Đang xử lý...';
@@ -5171,9 +5270,6 @@ function escapeHtml(value) {
     }, 8000);
 
     var customerEmail = emailInput;
-    var safePrefix = (phone ? phone : emailInput.split('@')[0].replace(/[^a-zA-Z0-9]/g, '')).slice(0, 20);
-    var authEmail = safePrefix + '@khachhang.filedilam.vn';
-    var autoPassword = 'FDL@' + safePrefix + '#2026';
 
     showToast("Đang tạo thông tin đơn hàng...");
 
@@ -5196,16 +5292,22 @@ function escapeHtml(value) {
       }
     }
 
-    if (state.user) {
+    if (state.user && typeof state.user.getIdToken === "function") {
       finalizeOrder(state.user);
       return;
     }
 
-    // Không chặn khách bằng Firebase Auth khi nhập Gmail thủ công — đi thẳng vào tạo đơn & VietQR ngay lập tức
+    if (auth && auth.currentUser && typeof auth.currentUser.getIdToken === "function") {
+      finalizeOrder(auth.currentUser);
+      return;
+    }
+
+    // Đi thẳng vào tạo đơn & VietQR ngay lập tức — không phụ thuộc Firebase Auth trên máy khách
     finalizeOrder({
       uid: "guest_" + Date.now(),
-      email: rawEmail,
-      isAnonymous: true
+      email: customerEmail,
+      isAnonymous: true,
+      getIdToken: function() { return Promise.resolve(""); }
     });
   }
 
@@ -5309,6 +5411,12 @@ function escapeHtml(value) {
       startQrCountdown(cachedOrder.time);
       pollOrderStatus(cachedOrder.order_id);
     } else {
+      if (qrCountdownTimer) {
+        clearInterval(qrCountdownTimer);
+        qrCountdownTimer = null;
+      }
+      var timerElReset = document.getElementById("qrTimerDisplay");
+      if (timerElReset) timerElReset.textContent = "--:--";
       currentQrImageUrl = "";
       var qrBtns = document.getElementById("qrActionButtons");
       if (qrBtns) qrBtns.style.display = "none";
@@ -5705,8 +5813,8 @@ function escapeHtml(value) {
     var tabs = document.querySelector(".checkout-segmented-tabs");
     if (tabs) tabs.style.display = "none";
     var divider = document.querySelector(".checkout-divider");
-    if (divider) divider.style.display = "flex";
-    if (btnGoogleCheckout) btnGoogleCheckout.style.display = "flex";
+    if (divider) divider.style.display = "none";
+    if (btnGoogleCheckout) btnGoogleCheckout.style.display = "none";
     if (quickPassGroup) quickPassGroup.style.display = "none";
 
     // Luôn hiển thị cả 3 trường: Họ tên, SĐT, Gmail
@@ -5835,7 +5943,7 @@ function escapeHtml(value) {
         sourceEl.dataset.addingFlash = "1";
         var prevHtml = sourceEl.innerHTML;
         sourceEl.classList.add("btn-added-flash");
-        sourceEl.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Đã thêm</span>';
+        sourceEl.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
         window.setTimeout(function () {
           sourceEl.classList.remove("btn-added-flash");
           sourceEl.innerHTML = prevHtml;
@@ -5850,13 +5958,16 @@ function escapeHtml(value) {
   }
 
   function buyNow(productId) {
-    // Add to cart if not present (never overwrite previously selected files) & open checkout
+    // Thêm sản phẩm vào giỏ hiện tại (nếu chưa có) rồi mở thẳng trang thanh toán
     setUserFlow("flow_3");
-    var exists = state.cart.some(function (item) {
-      return item.productId === productId;
+    var existingIdx = state.cart.findIndex(function (entry) {
+      return entry.productId === productId;
     });
-    if (!exists) {
-      state.cart.push({ productId: productId, quantity: 1 });
+    if (existingIdx === -1) {
+      state.cart.unshift({ productId: productId, quantity: 1 });
+    } else {
+      var item = state.cart.splice(existingIdx, 1)[0];
+      state.cart.unshift(item);
     }
     persistCart();
     renderCart();
@@ -6538,6 +6649,8 @@ function escapeHtml(value) {
   }
 
   var qrRenderToken = 0;
+  var qrTemplateImg = new Image();
+  qrTemplateImg.src = "./assets/vietqr-tpb-compact2.png";
 
   function renderOrderQr(order, account, owner) {
     currentQrImageUrl = "";
@@ -6555,8 +6668,8 @@ function escapeHtml(value) {
     if (qrNoteEl) qrNoteEl.textContent = order.transfer_note || order.order_id || "";
 
     var qrCanvas = makeLocalVietQr(order, account, owner);
-    var template = new Image();
-    template.onload = function () {
+
+    function drawBrandedQr(tpl) {
       if (renderToken !== qrRenderToken) return;
       var canvas = document.createElement("canvas");
       canvas.width = 1080;
@@ -6564,7 +6677,7 @@ function escapeHtml(value) {
       var ctx = canvas.getContext("2d");
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(template, 0, 0, 540, 550, 0, 0, 1080, 1100);
+      ctx.drawImage(tpl, 0, 0, 540, 550, 0, 0, 1080, 1100);
       ctx.drawImage(qrCanvas, 168, 176, 744, 744);
 
       ctx.fillStyle = "#ffffff";
@@ -6597,7 +6710,15 @@ function escapeHtml(value) {
       qrBox.replaceChildren(img);
       var qrBtnsOnload = document.getElementById("qrActionButtons");
       if (qrBtnsOnload) qrBtnsOnload.style.display = "flex";
-    };
+    }
+
+    if (qrTemplateImg.complete && qrTemplateImg.naturalWidth > 0) {
+      drawBrandedQr(qrTemplateImg);
+      return;
+    }
+
+    var template = new Image();
+    template.onload = function () { drawBrandedQr(template); };
     template.onerror = function () {
       if (renderToken !== qrRenderToken) return;
       currentQrImageUrl = qrCanvas.toDataURL("image/png");
@@ -7010,7 +7131,7 @@ function escapeHtml(value) {
         window._orderPollInterval = null;
         return;
       }
-      authFetch("/orders/" + orderId)
+      authFetch(getOrderStatusUrl(orderId))
         .then(function(data) {
           if (data && data.status === "PAID") {
             if (window._orderPollInterval) {
@@ -7867,122 +7988,176 @@ function escapeHtml(value) {
     }
   }
 
+  function renderLoadedCheckoutCoupons(coupons) {
+    checkoutCouponList = document.getElementById("checkoutCouponList");
+    if (!checkoutCouponList) return;
+
+    var currentSubtotal = getCartSubtotal();
+    var pendingUrlCoupon = getActiveUrlAutoCoupon();
+    if (pendingUrlCoupon && currentSubtotal > 0 && !state.appliedCoupons.some(function(c) { return c.code === pendingUrlCoupon; })) {
+      var matchedUrlCoupon = coupons.find(function(c) { return c.code === pendingUrlCoupon; });
+      if (matchedUrlCoupon) {
+        var urlEval = evaluateCoupon(matchedUrlCoupon, currentSubtotal);
+        if (!urlEval.error && Number(urlEval.amount || 0) > 0) {
+          state.appliedCoupons = [matchedUrlCoupon];
+          state.appliedCoupon = matchedUrlCoupon;
+          state.discountAmount = urlEval.amount;
+          var uTotal = getCartTotal();
+          renderCheckoutSummary();
+          var uBankEl = document.getElementById("bankAmount");
+          if (uBankEl) uBankEl.textContent = formatCurrency(uTotal);
+          var uSumPrice = document.getElementById("checkoutSummaryPrice");
+          if (uSumPrice) uSumPrice.textContent = formatCurrency(uTotal);
+        }
+      }
+    } else if (!pendingUrlCoupon && !isCouponDeselectedInSession() && (!state.appliedCoupons || !state.appliedCoupons.length) && currentSubtotal > 0) {
+      var best = findBestEligibleCoupon(coupons, currentSubtotal);
+      if (best) {
+        state.appliedCoupons = [best];
+        state.appliedCoupon = best;
+        state.discountAmount = evaluateCoupon(best, currentSubtotal).amount;
+        var newTotal = getCartTotal();
+        renderCheckoutSummary();
+        var bAmountEl = document.getElementById("bankAmount");
+        if (bAmountEl) bAmountEl.textContent = formatCurrency(newTotal);
+        var sumPrice = document.getElementById("checkoutSummaryPrice");
+        if (sumPrice) sumPrice.textContent = formatCurrency(newTotal);
+      }
+    }
+
+    if (!coupons.length) {
+      checkoutCouponList.innerHTML = '<div class="checkout-coupon-empty">Hiện chưa có mã giảm giá đang hiệu lực.</div>';
+      renderCouponSectionUi();
+      return;
+    }
+
+    var publicCoupons = coupons.filter(function(c) {
+      if (c.is_public === false || c.is_private === true) return false;
+      var code = String(c.code || c.id || "").toUpperCase();
+      return code !== "TRIAN20" && code !== "TRIAN" && code !== "GIUCHANG10" && code !== "GIUCHAN" && c.type !== "returning";
+    });
+
+    if (!publicCoupons.length) {
+      checkoutCouponList.innerHTML = '<div class="checkout-coupon-empty">Hiện chưa có mã công khai. Nhập mã ưu đãi riêng ở trên nếu bạn có.</div>';
+      renderCouponSectionUi();
+      return;
+    }
+
+    if (!(state.appliedCoupons && state.appliedCoupons.length)) {
+      isPromoCollapseOpen = true;
+    }
+
+    checkoutCouponList.innerHTML = publicCoupons.map(function (coupon) {
+      var selected = state.appliedCoupons.some(function(active) { return active.code === coupon.code; });
+      return '<button type="button" class="checkout-coupon-option' + (selected ? ' is-selected' : '') + '" aria-pressed="' + selected + '" data-coupon-code="' + escapeHtml(coupon.code) + '">' +
+        '<div class="checkout-coupon-option-info">' +
+          '<span class="checkout-coupon-option-code">' + escapeHtml(coupon.code) + '</span>' +
+          '<span class="checkout-coupon-option-condition">' + escapeHtml(getCouponConditionText(coupon)) + '</span>' +
+        '</div>' +
+        '<span class="checkout-coupon-option-selected">' + (selected ? 'Đã chọn' : 'Chọn mã') + '</span>' +
+      '</button>';
+    }).join("") + '<div class="checkout-coupon-scope-note">Áp dụng cho file lẻ (không áp dụng kèm Combo).</div>';
+
+    Array.prototype.forEach.call(checkoutCouponList.querySelectorAll("[data-coupon-code]"), function (button) {
+      button.addEventListener("click", function () {
+        applyCheckoutCoupon(button.getAttribute("data-coupon-code") || "");
+      });
+    });
+
+    updateCheckoutCouponSelection();
+    renderCouponSectionUi();
+  }
+
+  var couponFetchInFlight = null;
+
+  function fetchActiveCouponsFast() {
+    if (couponFetchInFlight) return couponFetchInFlight;
+    couponFetchInFlight = fetch(apiUrl("/coupons"))
+      .then(function(res) {
+        if (!res.ok) throw new Error("COUPON_API_ERROR");
+        return res.json();
+      })
+      .then(function(payload) {
+        var list = Array.isArray(payload && payload.coupons) ? payload.coupons : [];
+        cachedActiveCoupons = list;
+        try { localStorage.setItem("filedilam_cached_coupons_v1", JSON.stringify(list)); } catch (e) {}
+        return list;
+      })
+      .catch(function() {
+        if (typeof firebase === "undefined" || !firebase.firestore) return [];
+        var couponDb = firebase.firestore();
+        return couponDb.collection("coupons").where("is_active", "==", true).get().then(function(snapshot) {
+          var today = getLocalDateKey();
+          var coupons = [];
+          snapshot.forEach(function (doc) {
+            var coupon = doc.data() || {};
+            coupon.id = doc.id;
+            coupon.code = String(coupon.code || doc.id).toUpperCase();
+            if (coupon.start_date && today < coupon.start_date) return;
+            if (coupon.end_date && today > coupon.end_date) return;
+            coupons.push(coupon);
+          });
+          coupons.sort(function (a, b) {
+            return String(a.end_date || "9999-12-31").localeCompare(String(b.end_date || "9999-12-31"));
+          });
+          cachedActiveCoupons = coupons;
+          try { localStorage.setItem("filedilam_cached_coupons_v1", JSON.stringify(coupons)); } catch (e) {}
+          return coupons;
+        });
+      })
+      .finally(function() {
+        couponFetchInFlight = null;
+      });
+    return couponFetchInFlight;
+  }
+
+  async function preloadCouponsBackground() {
+    try {
+      if (!cachedActiveCoupons.length) {
+        var cachedRaw = localStorage.getItem("filedilam_cached_coupons_v1");
+        if (cachedRaw) {
+          var parsed = JSON.parse(cachedRaw);
+          if (Array.isArray(parsed) && parsed.length) cachedActiveCoupons = parsed;
+        }
+      }
+    } catch (e) {}
+    try {
+      await fetchActiveCouponsFast();
+    } catch (e) {}
+  }
+  window.setTimeout(preloadCouponsBackground, 150);
+
   async function loadCheckoutCoupons() {
     checkoutCouponList = document.getElementById("checkoutCouponList");
     checkoutCouponMsg = document.getElementById("checkoutCouponMsg");
     initCheckoutCouponBox();
     if (!checkoutCouponList) return;
     var requestId = ++checkoutCouponLoadId;
-    checkoutCouponList.innerHTML =
-      '<div class="skeleton-row-card" aria-hidden="true" style="padding:10px 12px;">' +
-        '<div class="skeleton-line skeleton-shimmer" style="width:45%;height:13px;"></div>' +
-        '<div class="skeleton-line skeleton-shimmer" style="width:78%;height:11px;margin-top:6px;"></div>' +
-      '</div>' +
-      '<div class="skeleton-row-card" aria-hidden="true" style="padding:10px 12px;margin-top:8px;">' +
-        '<div class="skeleton-line skeleton-shimmer" style="width:38%;height:13px;"></div>' +
-        '<div class="skeleton-line skeleton-shimmer" style="width:68%;height:11px;margin-top:6px;"></div>' +
-      '</div>';
 
     try {
-      if (typeof firebase === "undefined" || !firebase.firestore) throw new Error("FIRESTORE_UNAVAILABLE");
-      var couponDb = firebase.firestore();
-      var snapshot = await Promise.race([
-        couponDb.collection("coupons").where("is_active", "==", true).get(),
-        new Promise(function (_, reject) {
-          window.setTimeout(function () { reject(new Error("COUPON_LOAD_TIMEOUT")); }, 5000);
-        })
-      ]);
+      if (!cachedActiveCoupons.length) {
+        var cachedRaw = localStorage.getItem("filedilam_cached_coupons_v1");
+        if (cachedRaw) {
+          var parsed = JSON.parse(cachedRaw);
+          if (Array.isArray(parsed) && parsed.length) cachedActiveCoupons = parsed;
+        }
+      }
+    } catch (e) {}
+
+    if (cachedActiveCoupons.length > 0) {
+      renderLoadedCheckoutCoupons(cachedActiveCoupons);
+    } else {
+      checkoutCouponList.innerHTML =
+        '<div class="skeleton-row-card" aria-hidden="true" style="padding:10px 12px;">' +
+          '<div class="skeleton-line skeleton-shimmer" style="width:45%;height:13px;"></div>' +
+          '<div class="skeleton-line skeleton-shimmer" style="width:78%;height:11px;margin-top:6px;"></div>' +
+        '</div>';
+    }
+
+    try {
+      var coupons = await fetchActiveCouponsFast();
       if (requestId !== checkoutCouponLoadId) return;
-      var today = getLocalDateKey();
-      var coupons = [];
-
-      snapshot.forEach(function (doc) {
-        var coupon = doc.data() || {};
-        coupon.id = doc.id;
-        coupon.code = String(coupon.code || doc.id).toUpperCase();
-        if (coupon.start_date && today < coupon.start_date) return;
-        if (coupon.end_date && today > coupon.end_date) return;
-        coupons.push(coupon);
-      });
-
-      coupons.sort(function (a, b) {
-        return String(a.end_date || "9999-12-31").localeCompare(String(b.end_date || "9999-12-31"));
-      });
-
-      cachedActiveCoupons = coupons;
-
-      // Auto-apply URL coupon first, or best public deal if eligible and not deselected in this session
-      var currentSubtotal = getCartSubtotal();
-      var pendingUrlCoupon = getActiveUrlAutoCoupon();
-      if (pendingUrlCoupon && currentSubtotal > 0 && !state.appliedCoupons.some(function(c) { return c.code === pendingUrlCoupon; })) {
-        var matchedUrlCoupon = coupons.find(function(c) { return c.code === pendingUrlCoupon; });
-        if (matchedUrlCoupon) {
-          var urlEval = evaluateCoupon(matchedUrlCoupon, currentSubtotal);
-          if (!urlEval.error && Number(urlEval.amount || 0) > 0) {
-            state.appliedCoupons = [matchedUrlCoupon];
-            state.appliedCoupon = matchedUrlCoupon;
-            state.discountAmount = urlEval.amount;
-            var uTotal = getCartTotal();
-            renderCheckoutSummary();
-            var uBankEl = document.getElementById("bankAmount");
-            if (uBankEl) uBankEl.textContent = formatCurrency(uTotal);
-            var uSumPrice = document.getElementById("checkoutSummaryPrice");
-            if (uSumPrice) uSumPrice.textContent = formatCurrency(uTotal);
-          }
-        }
-      } else if (!pendingUrlCoupon && !isCouponDeselectedInSession() && (!state.appliedCoupons || !state.appliedCoupons.length) && currentSubtotal > 0) {
-        var best = findBestEligibleCoupon(coupons, currentSubtotal);
-        if (best) {
-          state.appliedCoupons = [best];
-          state.appliedCoupon = best;
-          state.discountAmount = evaluateCoupon(best, currentSubtotal).amount;
-          var newTotal = getCartTotal();
-          renderCheckoutSummary();
-          var bAmountEl = document.getElementById("bankAmount");
-          if (bAmountEl) bAmountEl.textContent = formatCurrency(newTotal);
-          var sumPrice = document.getElementById("checkoutSummaryPrice");
-          if (sumPrice) sumPrice.textContent = formatCurrency(newTotal);
-        }
-      }
-
-      if (!coupons.length) {
-        checkoutCouponList.innerHTML = '<div class="checkout-coupon-empty">Hiện chưa có mã giảm giá đang hiệu lực.</div>';
-        renderCouponSectionUi();
-        return;
-      }
-
-      // Filter public coupons for the public list
-      var publicCoupons = coupons.filter(function(c) {
-        if (c.is_public === false || c.is_private === true) return false;
-        var code = String(c.code || c.id || "").toUpperCase();
-        return code !== "TRIAN20" && code !== "TRIAN" && code !== "GIUCHANG10" && code !== "GIUCHAN" && c.type !== "returning";
-      });
-
-      if (!publicCoupons.length) {
-        checkoutCouponList.innerHTML = '<div class="checkout-coupon-empty">Hiện chưa có mã công khai. Nhập mã ưu đãi riêng ở trên nếu bạn có.</div>';
-        renderCouponSectionUi();
-        return;
-      }
-
-      checkoutCouponList.innerHTML = publicCoupons.map(function (coupon) {
-        var selected = state.appliedCoupons.some(function(active) { return active.code === coupon.code; });
-        return '<button type="button" class="checkout-coupon-option' + (selected ? ' is-selected' : '') + '" aria-pressed="' + selected + '" data-coupon-code="' + escapeHtml(coupon.code) + '">' +
-          '<div class="checkout-coupon-option-info">' +
-            '<span class="checkout-coupon-option-code">' + escapeHtml(coupon.code) + '</span>' +
-            '<span class="checkout-coupon-option-condition">' + escapeHtml(getCouponConditionText(coupon)) + '</span>' +
-          '</div>' +
-          '<span class="checkout-coupon-option-selected">' + (selected ? 'Đã chọn' : 'Chọn mã') + '</span>' +
-        '</button>';
-      }).join("") + '<div class="checkout-coupon-scope-note">Áp dụng cho file lẻ (không áp dụng kèm Combo).</div>';
-
-      Array.prototype.forEach.call(checkoutCouponList.querySelectorAll("[data-coupon-code]"), function (button) {
-        button.addEventListener("click", function () {
-          applyCheckoutCoupon(button.getAttribute("data-coupon-code") || "");
-        });
-      });
-
-      updateCheckoutCouponSelection();
-      renderCouponSectionUi();
+      renderLoadedCheckoutCoupons(coupons);
     } catch (error) {
       if (requestId !== checkoutCouponLoadId) return;
       console.warn("Could not load checkout coupons:", error);
