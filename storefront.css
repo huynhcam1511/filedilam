@@ -8810,22 +8810,14 @@ body,
     box-sizing: border-box !important;
   }
   #detailModal .detail-back-bar-container,
-  #detailModal .detail-related-section {
+  #detailModal .detail-related-section,
+  #detailModal .detail-fullpage-layout {
     max-width: 1160px !important;
     width: 100% !important;
     margin-left: auto !important;
     margin-right: auto !important;
     padding-left: 16px !important;
     padding-right: 16px !important;
-    box-sizing: border-box !important;
-  }
-  #detailModal .detail-fullpage-layout {
-    max-width: 100% !important;
-    width: 100% !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
     box-sizing: border-box !important;
   }
   #detailModal #openCartFromDetail {
