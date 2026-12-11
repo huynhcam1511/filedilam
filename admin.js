@@ -3810,7 +3810,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       };
 
       const nodeBox = (x, y, h, color, label, val, flowKey, prevVal, labelPos = 'top', showValOnNode = false, deltaVal = 0) => {
-        const drawH = Math.max(h, 16);
+        const drawH = h > 0 ? Math.max(h, 2) : 0;
         const pctStr = prevVal > 0 ? pctOfPrev(val, prevVal) : pctOfWeb(val);
         const deltaStr = deltaVal > 0 ? ('+' + fmtNum(deltaVal)) : (deltaVal < 0 ? fmtNum(deltaVal) : '');
         const deltaColor = flowKey === 'drop'
@@ -3865,9 +3865,9 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         const lastNonZero = weights.reduce((idx, w, i) => (w > 0 ? i : idx), -1);
         return scaled.map((sw, i) => {
           if (sw <= 0) return 0;
-          if (i === lastNonZero) return Math.max(4, totalH - used);
-          const part = Math.max(4, Math.round(totalH * (sw / sumW)));
-          const clamped = Math.min(part, Math.max(4, totalH - used));
+          if (i === lastNonZero) return Math.max(0, totalH - used);
+          const part = Math.max(1, Math.round(totalH * (sw / sumW)));
+          const clamped = Math.min(part, Math.max(0, totalH - used));
           used += clamped;
           return clamped;
         });
@@ -3885,23 +3885,24 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const [srcW_1, srcW_d, srcW_drop] = splitH(hWeb, [s3_f1, fDetail, dropWeb]);
       const [srcD_2, srcD_3, srcD_drop] = splitH(hDetail, [s3_f2, s3_f3, dropDetail]);
 
-      const hCart1 = hVal(totalOpenCartF1);
-      const hCart2 = hVal(totalOpenCartF2);
-      const hC1 = hVal(c_f1);
-      const hC2 = hVal(c_f2);
-      const hC3 = hVal(c_f3);
-      const hP1 = hVal(p_f1);
-      const hP2 = hVal(p_f2);
-      const hP3 = hVal(p_f3);
-
       const [srcF1_cart, srcF1_dropCart] = splitH(hS3_1, [totalOpenCartF1, Math.max(0, s3_f1 - totalOpenCartF1)]);
       const [srcF2_cart, srcF2_dropCart] = splitH(hS3_2, [totalOpenCartF2, Math.max(0, s3_f2 - totalOpenCartF2)]);
+      const hCart1 = srcF1_cart;
+      const hCart2 = srcF2_cart;
+
       const [srcF1_ord, srcF1_dropOrd] = splitH(hCart1, [c_f1, Math.max(0, totalOpenCartF1 - c_f1)]);
       const [srcF2_ord, srcF2_dropOrd] = splitH(hCart2, [c_f2, Math.max(0, totalOpenCartF2 - c_f2)]);
       const [srcF3_ord, srcF3_dropOrd] = splitH(hS3_3, [c_f3, Math.max(0, s3_f3 - c_f3)]);
+      const hC1 = srcF1_ord;
+      const hC2 = srcF2_ord;
+      const hC3 = srcF3_ord;
+
       const [srcF1_pay, srcF1_dropPay] = splitH(hC1, [p_f1, Math.max(0, c_f1 - p_f1)]);
       const [srcF2_pay, srcF2_dropPay] = splitH(hC2, [p_f2, Math.max(0, c_f2 - p_f2)]);
       const [srcF3_pay, srcF3_dropPay] = splitH(hC3, [p_f3, Math.max(0, c_f3 - p_f3)]);
+      const hP1 = srcF1_pay;
+      const hP2 = srcF2_pay;
+      const hP3 = srcF3_pay;
 
       // 6 stage-aligned columns with generous left margin (prevents left label clipping)
       const x1 = 148, x2 = 294, x3 = 448, x4 = 602, x5 = 756, x6 = 910;
@@ -4050,57 +4051,300 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       );
       const svgH = Math.max(410, maxDropBottom + 20);
 
+      // VERTICAL TRANSPOSED SANKEY (FLUSH-LEFT SPINE FLOWS LIKE HORIZONTAL SANKEY + INLINE TEXT BARS)
+      const NODE_H = 26;
+      const W_TOTAL = 260;
+      const pxPerUnitV = W_TOTAL / scaleVal(maxBase);
+      const pVal = (val) => {
+        if (!val || val <= 0) return 0;
+        return Math.max(8, Math.round(scaleVal(val) * pxPerUnitV));
+      };
+
+      const vSvgDefs = '<defs>' +
+        '<linearGradient id="vg-base-l1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#64748b" stop-opacity="0.16"/><stop offset="100%" stop-color="#3b6fb6" stop-opacity="0.30"/></linearGradient>' +
+        '<linearGradient id="vg-base-base" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#64748b" stop-opacity="0.12"/><stop offset="100%" stop-color="#64748b" stop-opacity="0.18"/></linearGradient>' +
+        '<linearGradient id="vg-base-drop" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#64748b" stop-opacity="0.14"/><stop offset="100%" stop-color="#e07a84" stop-opacity="0.28"/></linearGradient>' +
+        '<linearGradient id="vg-l1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#3b6fb6" stop-opacity="0.22"/><stop offset="100%" stop-color="#3b6fb6" stop-opacity="0.34"/></linearGradient>' +
+        '<linearGradient id="vg-base-l2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#64748b" stop-opacity="0.16"/><stop offset="100%" stop-color="#0d8a80" stop-opacity="0.30"/></linearGradient>' +
+        '<linearGradient id="vg-l2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#0d8a80" stop-opacity="0.22"/><stop offset="100%" stop-color="#0d8a80" stop-opacity="0.34"/></linearGradient>' +
+        '<linearGradient id="vg-base-l3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#64748b" stop-opacity="0.16"/><stop offset="100%" stop-color="#7568c8" stop-opacity="0.30"/></linearGradient>' +
+        '<linearGradient id="vg-l3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#7568c8" stop-opacity="0.22"/><stop offset="100%" stop-color="#7568c8" stop-opacity="0.34"/></linearGradient>' +
+        '<linearGradient id="vg-mid-drop" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#94a3b8" stop-opacity="0.12"/><stop offset="100%" stop-color="#e07a84" stop-opacity="0.24"/></linearGradient>' +
+      '</defs>';
+
+      const vHalo = 'pointer-events:none;paint-order:stroke;stroke:rgba(255,255,255,0.96);stroke-width:4px;stroke-linejoin:round;';
+
+      const vRibbon = (x1, y1, w1, x2, y2, w2, gradId, flowKey, tipTitle, val, prevVal, ribbonText = null, labelT = 0.5) => {
+        if (w1 <= 0 || w2 <= 0) {
+          if (flowKey !== 'drop' && ribbonText !== null) {
+            const cy = (y1 + y2) / 2;
+            const guidePath = ['M', x1, y1, 'C', x1, cy, x2, cy, x2, y2].join(' ');
+            return '<path d="' + guidePath + '" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="4 4" fill="none" opacity="0.7" style="pointer-events:none;" />';
+          }
+          return '';
+        }
+        const cy = (y1 + y2) / 2;
+        const path = [
+          'M', x1, y1,
+          'C', x1, cy, x2, cy, x2, y2,
+          'L', x2 + w2, y2,
+          'C', x2 + w2, cy, x1 + w1, cy, x1 + w1, y1,
+          'Z'
+        ].join(' ');
+        const tipSub = fmtNum(val) + ' lượt' + (prevVal > 0 ? ' · ' + pctOfPrev(val, prevVal) + ' từ bước trước' : '') + ' · ' + pctOfWeb(val) + ' tổng web';
+        let labelHtml = '';
+        if (val > 0 && ribbonText) {
+          const sx = x1 + w1 / 2;
+          const ex = x2 + w2 / 2;
+          const t = labelT;
+          const inv = 1 - t;
+          const midX = (inv * inv * inv) * sx + 3 * (inv * inv * t) * sx + 3 * (inv * t * t) * ex + (t * t * t) * ex;
+          const midY = (inv * inv * inv) * y1 + 3 * (inv * inv * t) * cy + 3 * (inv * t * t) * cy + (t * t * t) * y2 + 3.5;
+          const ink = LABEL_INK[flowKey] || '#0f172a';
+          labelHtml = '<text x="' + midX + '" y="' + midY + '" text-anchor="middle" font-size="9.5" font-weight="700" fill="' + ink + '" font-family="Inter, system-ui, sans-serif" style="' + vHalo + '">' + ribbonText + ': ' + fmtNum(val) + '</text>';
+        }
+        return '<g class="sankey-ribbon" data-flow="' + flowKey + '" data-tip-title="' + escAttr(tipTitle) + '" data-tip-sub="' + escAttr(tipSub) + '">' +
+          '<path d="' + path + '" fill="url(#' + gradId + ')" />' +
+          labelHtml +
+        '</g>';
+      };
+
+      const vNodeBox = (x, y, streamW, color, label, val, flowKey, prevVal, _unusedPos = 'left', deltaVal = 0) => {
+        const pctStr = prevVal > 0 ? pctOfPrev(val, prevVal) : pctOfWeb(val);
+        const deltaStr = deltaVal > 0 ? ('+' + fmtNum(deltaVal)) : (deltaVal < 0 ? fmtNum(deltaVal) : '');
+        const deltaColor = flowKey === 'drop'
+          ? (deltaVal > 0 ? '#cf5c68' : '#059669')
+          : (deltaVal > 0 ? '#059669' : '#cf5c68');
+        const tipDelta = deltaStr ? (' · So với lần mở trước: ' + deltaStr) : '';
+        const tipSub = fmtNum(val) + ' lượt' + (prevVal > 0 ? ' · ' + pctOfPrev(val, prevVal) + ' từ bước trước' : '') + ' · ' + pctOfWeb(val) + ' tổng web' + tipDelta;
+
+        const barW = Math.max(streamW, 8);
+        const labelFull = label + ' · ' + fmtNum(val) + ' (' + pctStr + ')';
+        const neededW = labelFull.length * 6.1 + 18 + (deltaStr ? 28 : 0);
+        const fitsInside = barW >= neededW;
+        const ty = y + NODE_H / 2 + 3.8;
+
+        let textEl = '';
+        if (fitsInside) {
+          const deltaTspan = deltaStr
+            ? ' <tspan font-size="9.5" font-weight="600" fill="rgba(255,255,255,0.85)">(' + deltaStr + ')</tspan>'
+            : '';
+          textEl =
+            '<text x="' + (x + barW / 2) + '" y="' + ty + '" text-anchor="middle" font-size="10.5" font-weight="600" fill="#ffffff" font-family="Inter, system-ui, sans-serif" style="pointer-events:none;">' +
+              labelFull + deltaTspan +
+            '</text>';
+        } else {
+          const deltaTspan = deltaStr
+            ? ' <tspan font-size="9.5" font-weight="700" fill="' + deltaColor + '">(' + deltaStr + ')</tspan>'
+            : '';
+          textEl =
+            '<text x="' + (x + barW + 8) + '" y="' + ty + '" text-anchor="start" font-size="10.5" font-weight="600" fill="' + (val === 0 ? '#64748b' : '#0f172a') + '" font-family="Inter, system-ui, sans-serif" style="' + vHalo + '">' +
+              label + ' <tspan font-weight="700" fill="' + color + '">· ' + fmtNum(val) + ' (' + pctStr + ')</tspan>' + deltaTspan +
+            '</text>';
+        }
+
+        return (
+          '<g class="sankey-node" data-flow="' + flowKey + '" data-tip-title="' + escAttr(label) + '" data-tip-sub="' + escAttr(tipSub) + '">' +
+            '<rect x="' + x + '" y="' + y + '" width="' + barW + '" height="' + NODE_H + '" rx="3" fill="' + color + '"' + (val === 0 ? ' opacity="0.45"' : '') + ' />' +
+            textEl +
+          '</g>'
+        );
+      };
+
+      // Proportional stream widths (flush-left spine geometry matching horizontal Sankey)
+      const pS3_1 = pVal(s3_f1);
+      const pDetail = pVal(fDetail);
+      const pDropWeb = pVal(dropWeb);
+      const pWeb = Math.max(pS3_1 + pDetail + pDropWeb, 220);
+
+      const pS3_2 = pVal(s3_f2);
+      const pS3_3 = pVal(s3_f3);
+      const pDropDetail = dropDetail > 0 ? pVal(dropDetail) : 0;
+
+      const [vSrcW_1, vSrcW_d, vSrcW_drop] = splitH(pWeb, [s3_f1, fDetail, dropWeb]);
+      const [vSrcD_2, vSrcD_3, vSrcD_drop] = splitH(pDetail, [s3_f2, s3_f3, dropDetail]);
+
+      const pCart1 = pVal(totalOpenCartF1);
+      const pCart2 = pVal(totalOpenCartF2);
+      const pC1 = pVal(c_f1);
+      const pC2 = pVal(c_f2);
+      const pC3 = pVal(c_f3);
+      const pP1 = pVal(p_f1);
+      const pP2 = pVal(p_f2);
+      const pP3 = pVal(p_f3);
+
+      const [vSrcF1_cart, vSrcF1_dropCart] = splitH(pS3_1, [totalOpenCartF1, Math.max(0, s3_f1 - totalOpenCartF1)]);
+      const [vSrcF2_cart, vSrcF2_dropCart] = splitH(pS3_2, [totalOpenCartF2, Math.max(0, s3_f2 - totalOpenCartF2)]);
+      const [vSrcF1_ord, vSrcF1_dropOrd] = splitH(pCart1, [c_f1, Math.max(0, totalOpenCartF1 - c_f1)]);
+      const [vSrcF2_ord, vSrcF2_dropOrd] = splitH(pCart2, [c_f2, Math.max(0, totalOpenCartF2 - c_f2)]);
+      const [vSrcF3_ord, vSrcF3_dropOrd] = splitH(pS3_3, [c_f3, Math.max(0, s3_f3 - c_f3)]);
+      const [vSrcF1_pay, vSrcF1_dropPay] = splitH(pC1, [p_f1, Math.max(0, c_f1 - p_f1)]);
+      const [vSrcF2_pay, vSrcF2_dropPay] = splitH(pC2, [p_f2, Math.max(0, c_f2 - p_f2)]);
+      const [vSrcF3_pay, vSrcF3_dropPay] = splitH(pC3, [p_f3, Math.max(0, c_f3 - p_f3)]);
+
+      // 6 vertical stage rows (Top -> Bottom), flush-left column spines
+      const vy1 = 20, vy2 = 150, vy3 = 280, vy4 = 410, vy5 = 540, vy6 = 670;
+      const vxL1 = 24, vxL2 = 250, vxL3 = 485, vxDrop = 755;
+      const vxWebLeft = Math.max(24, Math.round(vxL2 - vSrcW_1));
+
+      const vMakeSeg = (fromX, fromY, segW, fromVal, toVal, label, shortLabel, labelT) => {
+        const diff = Math.max(0, fromVal - toVal);
+        if (diff <= 0 || segW <= 0) return null;
+        return { fromX, fromY, dw: segW, diff, fromVal, label, shortLabel, labelT };
+      };
+
+      const vBuildDropRibbons = (segments, targetX, targetY, targetW) => {
+        if (!segments.length || targetW <= 0) return '';
+        const sumW = segments.reduce((acc, s) => acc + s.dw, 0);
+        const scale = sumW > 0 ? (targetW / sumW) : 1;
+        let curX = targetX;
+        return segments.map((seg, idx) => {
+          const destW = (idx === segments.length - 1)
+            ? Math.max(2, (targetX + targetW) - curX)
+            : Math.max(2, Math.round(seg.dw * scale));
+          const pathStr = vRibbon(seg.fromX, seg.fromY, seg.dw, curX, targetY, destW, 'vg-mid-drop', 'drop', seg.label, seg.diff, seg.fromVal, null, seg.labelT);
+          curX += destW;
+          return pathStr;
+        }).join('');
+      };
+
+      const vSegNoOpenCart = [
+        vMakeSeg(vxL1 + vSrcF1_cart, vy2 + NODE_H, vSrcF1_dropCart, s3_f1, totalOpenCartF1, 'Thêm giỏ (Trang chủ) → Không mở giỏ', 'L1', 0.80),
+        vMakeSeg(vxL2 + vSrcF2_cart, vy3 + NODE_H, vSrcF2_dropCart, s3_f2, totalOpenCartF2, 'Thêm giỏ (Chi tiết) → Không mở giỏ', 'L2', 0.80)
+      ].filter(Boolean);
+
+      const vSegNoCreateOrder = [
+        vMakeSeg(vxL1 + vSrcF1_ord, vy4 + NODE_H, vSrcF1_dropOrd, totalOpenCartF1, c_f1, 'Mở giỏ (L1) → Chưa tạo đơn', 'L1', 0.78),
+        vMakeSeg(vxL2 + vSrcF2_ord, vy4 + NODE_H, vSrcF2_dropOrd, totalOpenCartF2, c_f2, 'Mở giỏ (L2) → Chưa tạo đơn', 'L2', 0.84),
+        vMakeSeg(vxL3 + vSrcF3_ord, vy3 + NODE_H, vSrcF3_dropOrd, s3_f3, c_f3, 'Mua ngay → Chưa tạo đơn', 'L3', 0.72)
+      ].filter(Boolean);
+
+      const vSegNoPay = [
+        vMakeSeg(vxL1 + vSrcF1_pay, vy5 + NODE_H, vSrcF1_dropPay, c_f1, p_f1, 'Tạo đơn (L1) → Chưa thanh toán', 'L1', 0.78),
+        vMakeSeg(vxL2 + vSrcF2_pay, vy5 + NODE_H, vSrcF2_dropPay, c_f2, p_f2, 'Tạo đơn (L2) → Chưa thanh toán', 'L2', 0.84),
+        vMakeSeg(vxL3 + vSrcF3_pay, vy5 + NODE_H, vSrcF3_dropPay, c_f3, p_f3, 'Tạo đơn (L3) → Chưa thanh toán', 'L3', 0.88)
+      ].filter(Boolean);
+
+      const pDropCart = dropNoOpenCart > 0 ? Math.max(pVal(dropNoOpenCart), vSegNoOpenCart.reduce((a, s) => a + s.dw, 0)) : 0;
+      const pDropOrder = dropNoCreateOrder > 0 ? Math.max(pVal(dropNoCreateOrder), vSegNoCreateOrder.reduce((a, s) => a + s.dw, 0)) : 0;
+      const pDropPay = dropNoPay > 0 ? Math.max(pVal(dropNoPay), vSegNoPay.reduce((a, s) => a + s.dw, 0)) : 0;
+
+      const vMidDropSvg =
+        vBuildDropRibbons(vSegNoOpenCart, vxDrop, vy4, pDropCart) +
+        vBuildDropRibbons(vSegNoCreateOrder, vxDrop, vy5, pDropOrder) +
+        vBuildDropRibbons(vSegNoPay, vxDrop, vy6, pDropPay);
+
+      const vSvgContent = [
+        vSvgDefs,
+        // Drop-off ribbons (rendered behind main flows)
+        vRibbon(vxWebLeft + vSrcW_1 + vSrcW_d, vy1 + NODE_H, vSrcW_drop, vxDrop, vy2, pDropWeb, 'vg-base-drop', 'drop', 'Mở web → Thoát trang chủ', dropWeb, fWeb, null),
+        vRibbon(vxL2 + vSrcD_2 + vSrcD_3, vy2 + NODE_H, vSrcD_drop, vxDrop, vy3, pDropDetail, 'vg-base-drop', 'drop', 'Xem chi tiết → Thoát chi tiết', dropDetail, fDetail, null),
+        vMidDropSvg,
+
+        // Row 1 -> Row 2
+        vRibbon(vxWebLeft, vy1 + NODE_H, vSrcW_1, vxL1, vy2, pS3_1, 'vg-base-l1', 'flow1', 'Mở web → Thêm giỏ (Trang chủ)', s3_f1, fWeb, null),
+        vRibbon(vxWebLeft + vSrcW_1, vy1 + NODE_H, vSrcW_d, vxL2, vy2, pDetail, 'vg-base-base', 'base', 'Mở web → Xem chi tiết', fDetail, fWeb, null),
+
+        // Flow 1 (straight flush-left vertical highway at vxL1)
+        vRibbon(vxL1, vy2 + NODE_H, vSrcF1_cart, vxL1, vy4, pCart1, 'vg-l1', 'flow1', 'Thêm giỏ (Trang chủ) → Mở giỏ', totalOpenCartF1, s3_f1, null),
+        vRibbon(vxL1, vy4 + NODE_H, vSrcF1_ord, vxL1, vy5, pC1, 'vg-l1', 'flow1', 'Mở giỏ → Tạo đơn', c_f1, totalOpenCartF1, null),
+        vRibbon(vxL1, vy5 + NODE_H, vSrcF1_pay, vxL1, vy6, pP1, 'vg-l1', 'flow1', 'Tạo đơn → Thanh toán', p_f1, c_f1, null),
+
+        // Flow 2 (straight flush-left vertical highway at vxL2)
+        vRibbon(vxL2, vy2 + NODE_H, vSrcD_2, vxL2, vy3, pS3_2, 'vg-base-l2', 'flow2', 'Xem chi tiết → Thêm giỏ (Chi tiết)', s3_f2, fDetail, null),
+        vRibbon(vxL2, vy3 + NODE_H, vSrcF2_cart, vxL2, vy4, pCart2, 'vg-l2', 'flow2', 'Thêm giỏ (Chi tiết) → Mở giỏ', totalOpenCartF2, s3_f2, null),
+        vRibbon(vxL2, vy4 + NODE_H, vSrcF2_ord, vxL2, vy5, pC2, 'vg-l2', 'flow2', 'Mở giỏ → Tạo đơn', c_f2, totalOpenCartF2, null),
+        vRibbon(vxL2, vy5 + NODE_H, vSrcF2_pay, vxL2, vy6, pP2, 'vg-l2', 'flow2', 'Tạo đơn → Thanh toán', p_f2, c_f2, null),
+
+        // Flow 3 (straight flush-left vertical highway at vxL3)
+        vRibbon(vxL2 + vSrcD_2, vy2 + NODE_H, vSrcD_3, vxL3, vy3, pS3_3, 'vg-base-l3', 'flow3', 'Xem chi tiết → Mua ngay', s3_f3, fDetail, null),
+        vRibbon(vxL3, vy3 + NODE_H, vSrcF3_ord, vxL3, vy5, pC3, 'vg-l3', 'flow3', 'Mua ngay → Tạo đơn', c_f3, s3_f3, null),
+        vRibbon(vxL3, vy5 + NODE_H, vSrcF3_pay, vxL3, vy6, pP3, 'vg-l3', 'flow3', 'Tạo đơn → Thanh toán', p_f3, c_f3, null),
+
+        // Nodes (Flush-left solid colored bars with white text + numbers + pct)
+        vNodeBox(vxWebLeft, vy1, pWeb, COLORS.baseDark, 'Mở web', fWeb, 'base', 0, 'top', dWeb),
+
+        vNodeBox(vxL1, vy2, pS3_1, COLORS.flow1, 'Thêm giỏ (Trang chủ)', s3_f1, 'flow1', fWeb, 'left', dS3_1),
+        vNodeBox(vxL2, vy2, pDetail, COLORS.baseMid, 'Xem chi tiết', fDetail, 'base', fWeb, 'left', dDetail),
+        (dropWeb > 0 ? vNodeBox(vxDrop, vy2, pDropWeb, COLORS.dropNode, 'Thoát trang chủ', dropWeb, 'drop', fWeb, 'right', dDropWeb) : ''),
+
+        vNodeBox(vxL2, vy3, pS3_2, COLORS.flow2, 'Thêm giỏ (Chi tiết)', s3_f2, 'flow2', fDetail, 'left', dS3_2),
+        vNodeBox(vxL3, vy3, pS3_3, COLORS.flow3, 'Mua ngay', s3_f3, 'flow3', fDetail, 'left', dS3_3),
+        (dropDetail > 0 ? vNodeBox(vxDrop, vy3, pDropDetail, COLORS.dropNode, 'Thoát chi tiết', dropDetail, 'drop', fDetail, 'right', dDropDetail) : ''),
+
+        vNodeBox(vxL1, vy4, pCart1, COLORS.flow1, 'Mở giỏ', totalOpenCartF1, 'flow1', s3_f1, 'left', dCart1),
+        vNodeBox(vxL2, vy4, pCart2, COLORS.flow2, 'Mở giỏ', totalOpenCartF2, 'flow2', s3_f2, 'left', dCart2),
+        (dropNoOpenCart > 0 ? vNodeBox(vxDrop, vy4, pDropCart, COLORS.dropNode, 'Không mở giỏ', dropNoOpenCart, 'drop', s3_f1 + s3_f2, 'right', dDropCart) : ''),
+
+        vNodeBox(vxL1, vy5, pC1, COLORS.flow1, 'Tạo đơn', c_f1, 'flow1', totalOpenCartF1, 'left', dC1),
+        vNodeBox(vxL2, vy5, pC2, COLORS.flow2, 'Tạo đơn', c_f2, 'flow2', totalOpenCartF2, 'left', dC2),
+        vNodeBox(vxL3, vy5, pC3, COLORS.flow3, 'Tạo đơn', c_f3, 'flow3', s3_f3, 'left', dC3),
+        (dropNoCreateOrder > 0 ? vNodeBox(vxDrop, vy5, pDropOrder, COLORS.dropNode, 'Chưa tạo đơn', dropNoCreateOrder, 'drop', totalOpenCartF1 + totalOpenCartF2 + s3_f3, 'right', dDropOrder) : ''),
+
+        vNodeBox(vxL1, vy6, pP1, COLORS.flow1, 'Thanh toán', p_f1, 'flow1', c_f1, 'bottom', dP1),
+        vNodeBox(vxL2, vy6, pP2, COLORS.flow2, 'Thanh toán', p_f2, 'flow2', c_f2, 'bottom', dP2),
+        vNodeBox(vxL3, vy6, pP3, COLORS.flow3, 'Thanh toán', p_f3, 'flow3', c_f3, 'bottom', dP3),
+        (dropNoPay > 0 ? vNodeBox(vxDrop, vy6, pDropPay, COLORS.dropNode, 'Chưa thanh toán', dropNoPay, 'drop', c_f1 + c_f2 + c_f3, 'right', dDropPay) : '')
+      ].join('');
+
+      const vSvgH = vy6 + NODE_H + 38;
+
       flowMatrixEl.innerHTML = '<div class="sankey-split-layout">' +
-        '<div class="sankey-svg-wrap" id="sankeySvgWrap" style="display:flex;align-items:center;">' +
-          '<svg viewBox="0 0 1070 ' + svgH + '" style="width:100%;min-width:680px;height:auto;display:block;">' + svgContent + '</svg>' +
+        '<div style="display:flex;flex-direction:column;gap:16px;min-width:0;">' +
+          '<div class="sankey-svg-wrap" id="sankeySvgWrap" style="display:flex;align-items:center;">' +
+            '<svg viewBox="0 0 1070 ' + svgH + '" style="width:100%;min-width:680px;height:auto;display:block;">' + svgContent + '</svg>' +
+          '</div>' +
           '<div id="sankeyTooltip" class="sankey-tooltip"></div>' +
         '</div>' +
         '<div class="sankey-footer-panel">' + summaryDiag + secondaryMetaHtml + '</div>' +
       '</div>';
 
       // Interactive hover highlight & tooltip
-      const svgWrap = document.getElementById('sankeySvgWrap');
+      const svgWraps = [document.getElementById('sankeySvgWrap')].filter(Boolean);
       const tipEl = document.getElementById('sankeyTooltip');
       const applyFlowFilter = (flowKey) => {
-        if (!svgWrap) return;
-        if (!flowKey) {
-          svgWrap.classList.remove('is-filtering');
-          svgWrap.querySelectorAll('.is-active').forEach(el => el.classList.remove('is-active'));
-          return;
-        }
-        svgWrap.classList.add('is-filtering');
-        svgWrap.querySelectorAll('[data-flow]').forEach(el => {
-          const k = el.getAttribute('data-flow');
-          if (k === flowKey || (flowKey !== 'drop' && flowKey !== 'base' && k === 'base')) {
-            el.classList.add('is-active');
-          } else {
-            el.classList.remove('is-active');
+        svgWraps.forEach(wrap => {
+          if (!flowKey) {
+            wrap.classList.remove('is-filtering');
+            wrap.querySelectorAll('.is-active').forEach(el => el.classList.remove('is-active'));
+            return;
           }
+          wrap.classList.add('is-filtering');
+          wrap.querySelectorAll('[data-flow]').forEach(el => {
+            const k = el.getAttribute('data-flow');
+            if (k === flowKey || (flowKey !== 'drop' && flowKey !== 'base' && k === 'base')) {
+              el.classList.add('is-active');
+            } else {
+              el.classList.remove('is-active');
+            }
+          });
         });
       };
 
-      if (svgWrap && tipEl) {
-        svgWrap.querySelectorAll('[data-flow]').forEach(el => {
-          el.addEventListener('mouseenter', () => {
-            const fk = el.getAttribute('data-flow');
-            applyFlowFilter(fk);
-            const tTitle = el.getAttribute('data-tip-title') || '';
-            const tSub = el.getAttribute('data-tip-sub') || '';
-            if (tTitle) {
-              tipEl.innerHTML = '<div style="font-weight:600;margin-bottom:2px;">' + tTitle + '</div><div style="color:#cbd5e1;font-size:0.7rem;">' + tSub + '</div>';
-              tipEl.classList.add('visible');
-            }
-          });
-          el.addEventListener('mousemove', (e) => {
-            const pad = 14;
-            const left = Math.min(window.innerWidth - 270, e.clientX + pad);
-            const top = Math.max(10, e.clientY - 48);
-            tipEl.style.left = left + 'px';
-            tipEl.style.top = top + 'px';
-          });
-          el.addEventListener('mouseleave', () => {
-            applyFlowFilter(null);
-            tipEl.classList.remove('visible');
+      if (svgWraps.length && tipEl) {
+        svgWraps.forEach(wrap => {
+          wrap.querySelectorAll('[data-flow]').forEach(el => {
+            el.addEventListener('mouseenter', () => {
+              const fk = el.getAttribute('data-flow');
+              applyFlowFilter(fk);
+              const tTitle = el.getAttribute('data-tip-title') || '';
+              const tSub = el.getAttribute('data-tip-sub') || '';
+              if (tTitle) {
+                tipEl.innerHTML = '<div style="font-weight:600;margin-bottom:2px;">' + tTitle + '</div><div style="color:#cbd5e1;font-size:0.7rem;">' + tSub + '</div>';
+                tipEl.classList.add('visible');
+              }
+            });
+            el.addEventListener('mousemove', (e) => {
+              const pad = 14;
+              const left = Math.min(window.innerWidth - 270, e.clientX + pad);
+              const top = Math.max(10, e.clientY - 48);
+              tipEl.style.left = left + 'px';
+              tipEl.style.top = top + 'px';
+            });
+            el.addEventListener('mouseleave', () => {
+              applyFlowFilter(null);
+              tipEl.classList.remove('visible');
+            });
           });
         });
       }
