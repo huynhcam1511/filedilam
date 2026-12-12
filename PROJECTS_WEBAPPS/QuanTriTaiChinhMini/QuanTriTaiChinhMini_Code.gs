@@ -2555,7 +2555,7 @@ function deleteRecord(sheetName, id) {
  * ========================================================================== */
 
 function getSampleTransactions_() {
-  return [
+  var rows = [
     ['GDIC-100201', '12/01/2026', 2026, 1, 'THU', 'Doanh thu bán hàng', 'KHNG-100001', 'Công ty Minh Anh', 'SP01', 40, 1100000, 44000000, 'Hoàn tất', 'Đơn hàng đầu năm', 'QUYT-800102', 'Chuyển khoản', 'Trực tiếp / B2B', 'KHOH-810101', 'NHAN-820103', 'DHNG-310103'],
     ['GDIC-100202', '18/02/2026', 2026, 2, 'CHI', 'Chi phí mua hàng', 'NCCP-200001', 'Kho Tổng Hà Nội', 'SP02', 100, 130000, 13000000, 'Hoàn tất', 'Nhập phụ kiện T2', 'QUYT-800102', 'Chuyển khoản', 'Trực tiếp / B2B', 'KHOH-810101', 'NHAN-820102', 'DHNG-310109'],
     ['GDIC-100203', '05/03/2026', 2026, 3, 'THU', 'Doanh thu bán hàng', 'KHNG-100002', 'Đại lý Hoàng Long', 'SP03', 60, 450000, 27000000, 'Hoàn tất', 'Đơn sỉ tháng 3', 'QUYT-800102', 'Chuyển khoản', 'Trực tiếp / B2B', 'KHOH-810101', 'NHAN-820103', ''],
@@ -2579,6 +2579,51 @@ function getSampleTransactions_() {
     ['GDIC-100221', '02/12/2026', 2026, 12, 'THU', 'Thu công nợ KH', 'KHNG-100005', 'Đối tác Thiên An', '', 0, 0, 35000000, 'Hoàn tất', 'Thanh toán hóa đơn HĐ-05/ThienAn [HDKH-300105]', 'QUYT-800102', 'Chuyển khoản', 'Trực tiếp / B2B', '', 'NHAN-820102', ''],
     ['GDIC-100222', '08/12/2026', 2026, 12, 'CHI', 'Trả nợ NCC', 'NCCP-200004', 'Tòa nhà Landmark', '', 0, 0, 22000000, 'Hoàn tất', 'Thanh toán hóa đơn NCC-04 [HDNC-400104]', 'QUYT-800102', 'Chuyển khoản', 'Trực tiếp / B2B', '', 'NHAN-820102', '']
   ];
+  var products = getSampleProducts_();
+  var partners = getSamplePartners_();
+  var khList = partners.filter(function(p) { return p[1] === 'KH'; });
+  var nccList = partners.filter(function(p) { return p[1] === 'NCC'; });
+  var channels = ['Trực tiếp / B2B', 'POS Cửa hàng', 'Shopee', 'TikTok Shop'];
+  var funds = ['QUYT-800101', 'QUYT-800102', 'QUYT-800103'];
+  var payMethods = ['Tiền mặt', 'Chuyển khoản', 'Ví MoMo'];
+  var warehouses = ['KHOH-810101', 'KHOH-810102', 'KHOH-810103'];
+  var staffs = ['NHAN-820101', 'NHAN-820102', 'NHAN-820103', 'NHAN-820104'];
+
+  for (var i = 23; i <= 60; i++) {
+    var mo = ((i - 1) % 12) + 1;
+    var day = ((i * 3) % 27) + 1;
+    var dateStr = (day < 10 ? '0' + day : '' + day) + '/' + (mo < 10 ? '0' + mo : '' + mo) + '/2026';
+    var sp = products[(i - 1) % products.length];
+    var isThu = (i % 3 !== 0);
+    var qty = 10 + ((i * 5) % 40);
+    var fundIdx = i % 3;
+    var wh = warehouses[i % warehouses.length];
+    var stf = staffs[i % staffs.length];
+    if (isThu) {
+      var kh = khList[(i - 1) % khList.length];
+      var price = sp[6];
+      rows.push([
+        'GDIC-' + (100200 + i), dateStr, 2026, mo, 'THU',
+        (i % 7 === 0 ? 'Hoa hồng' : 'Doanh thu bán hàng'),
+        kh[0], kh[2], sp[1], qty, price, qty * price, 'Hoàn tất',
+        'Giao dịch bán hàng ' + sp[2] + ' T' + mo,
+        funds[fundIdx], payMethods[fundIdx], channels[i % channels.length], wh, stf, ''
+      ]);
+    } else {
+      var ncc = nccList[(i - 1) % nccList.length];
+      var cost = sp[5];
+      var chiCat = (i % 6 === 0) ? 'Chi phí marketing' : ((i % 9 === 0) ? 'Chi phí bán hàng' : 'Chi phí mua hàng');
+      var hasSp = (chiCat === 'Chi phí mua hàng');
+      var amt = hasSp ? (qty * cost) : (6000000 + (i % 5) * 2500000);
+      rows.push([
+        'GDIC-' + (100200 + i), dateStr, 2026, mo, 'CHI', chiCat,
+        ncc[0], ncc[2], (hasSp ? sp[1] : ''), (hasSp ? qty : 0), (hasSp ? cost : 0), amt, 'Hoàn tất',
+        chiCat + ' T' + mo + ' (' + ncc[2] + ')',
+        funds[fundIdx], payMethods[fundIdx], channels[i % channels.length], (hasSp ? wh : ''), stf, ''
+      ]);
+    }
+  }
+  return rows;
 }
 
 function getSampleFundTransfers_() {
@@ -2591,7 +2636,7 @@ function getSampleFundTransfers_() {
 }
 
 function getSampleOrders_() {
-  return [
+  var rows = [
     ['DHNG-310101', 'BG-2026-01', '02/12/2026', 'BAO_GIA', 'KHNG-100003', 'Tập đoàn Nam Việt', 'Trực tiếp / B2B', 'KHOH-810101', 'NHAN-820103', JSON.stringify([{MaSP:'SP01',TenSP:'Sản phẩm chủ lực A',SoLuong:50,DonGia:1100000}]), 55000000, 'CHKH-340101', 2750000, 52250000, 0, 'Chuyển khoản', 'QUYT-800102', 'Báo giá', '', '', 'Chờ khách duyệt báo giá T12'],
     ['DHNG-310102', 'BG-2026-02', '04/12/2026', 'BAO_GIA', 'KHNG-100006', 'Chuỗi Phương Đông', 'Trực tiếp / B2B', 'KHOH-810101', 'NHAN-820103', JSON.stringify([{MaSP:'SP09',TenSP:'Máy in hóa đơn Bluetooth K80',SoLuong:10,DonGia:1450000}]), 14500000, '', 0, 14500000, 0, 'Chuyển khoản', 'QUYT-800102', 'Báo giá', '', '', 'Báo giá trang bị 10 quầy POS'],
     ['DHNG-310103', 'DB-2026-01', '12/01/2026', 'DON_BAN', 'KHNG-100001', 'Công ty Minh Anh', 'Trực tiếp / B2B', 'KHOH-810101', 'NHAN-820103', JSON.stringify([{MaSP:'SP01',TenSP:'Sản phẩm chủ lực A',SoLuong:40,DonGia:1100000}]), 44000000, '', 0, 44000000, 44000000, 'Chuyển khoản', 'QUYT-800102', 'Hoàn tất', 'HDKH-300101', 'PKHO-320103', 'Đã giao đủ & thu tiền'],
@@ -2603,10 +2648,41 @@ function getSampleOrders_() {
     ['DHNG-310109', 'DN-2026-01', '18/02/2026', 'DON_NHAP', 'NCCP-200001', 'Kho Tổng Hà Nội', 'Trực tiếp / B2B', 'KHOH-810101', 'NHAN-820102', JSON.stringify([{MaSP:'SP02',TenSP:'Phụ kiện tiêu chuẩn B',SoLuong:100,DonGia:130000}]), 13000000, '', 0, 13000000, 13000000, 'Chuyển khoản', 'QUYT-800102', 'Hoàn tất', 'HDNC-400101', 'PKHO-320101', 'Đã nhập kho tổng'],
     ['DHNG-310110', 'DN-2026-02', '05/12/2026', 'DON_NHAP', 'NCCP-200005', 'Xưởng Gia Công A', 'Trực tiếp / B2B', 'KHOH-810101', 'NHAN-820104', JSON.stringify([{MaSP:'SP06',TenSP:'Linh kiện thay thế K2',SoLuong:60,DonGia:95000}]), 5700000, '', 0, 5700000, 0, 'Chuyển khoản', 'QUYT-800102', 'Đang đặt hàng', '', '', 'Đơn đặt bổ sung hàng tồn ít']
   ];
+  var products = getSampleProducts_();
+  var partners = getSamplePartners_();
+  var khList = partners.filter(function(p) { return p[1] === 'KH'; });
+  var nccList = partners.filter(function(p) { return p[1] === 'NCC'; });
+  var orderTypes = ['DON_BAN', 'DON_LE', 'BAO_GIA', 'DON_NHAP'];
+  var channels = ['Trực tiếp / B2B', 'POS Cửa hàng', 'Shopee', 'TikTok Shop'];
+  var warehouses = ['KHOH-810101', 'KHOH-810102', 'KHOH-810103'];
+  var staffs = ['NHAN-820101', 'NHAN-820102', 'NHAN-820103', 'NHAN-820104'];
+
+  for (var i = 11; i <= 50; i++) {
+    var mo = ((i - 1) % 12) + 1;
+    var day = ((i * 2) % 27) + 1;
+    var dateStr = (day < 10 ? '0' + day : '' + day) + '/' + (mo < 10 ? '0' + mo : '' + mo) + '/2026';
+    var loai = orderTypes[i % orderTypes.length];
+    var sp = products[(i - 1) % products.length];
+    var qty = 10 + (i % 25);
+    var isNhap = (loai === 'DON_NHAP');
+    var partner = isNhap ? nccList[(i - 1) % nccList.length] : khList[(i - 1) % khList.length];
+    var unitPrice = isNhap ? sp[5] : sp[6];
+    var subTotal = qty * unitPrice;
+    var status = loai === 'BAO_GIA' ? 'Báo giá' : (i % 4 === 0 ? 'Đang xử lý' : 'Hoàn tất');
+    var paid = status === 'Hoàn tất' ? subTotal : (status === 'Đang xử lý' ? Math.round(subTotal * 0.3) : 0);
+    var codePrefix = loai === 'BAO_GIA' ? 'BG' : (loai === 'DON_LE' ? 'DL' : (isNhap ? 'DN' : 'DB'));
+    rows.push([
+      'DHNG-' + (310100 + i), codePrefix + '-2026-' + (i < 10 ? '0' + i : i), dateStr, loai,
+      partner[0], partner[2], channels[i % channels.length], warehouses[i % warehouses.length], staffs[i % staffs.length],
+      JSON.stringify([{ MaSP: sp[1], TenSP: sp[2], SoLuong: qty, DonGia: unitPrice }]),
+      subTotal, '', 0, subTotal, paid, 'Chuyển khoản', 'QUYT-800102', status, '', '', 'Đơn hàng mẫu #' + i
+    ]);
+  }
+  return rows;
 }
 
 function getSampleCustomerInvoices_() {
-  return [
+  var rows = [
     ['HDKH-300101', 'Hợp đồng 01', '01/07/2026', 2026, 7, 'Doanh thu bán hàng', 'KHNG-100001', 'Công ty Minh Anh', 200000000, 10, '11/07/2026', 0, 200000000, 'Quá hạn', 'Thanh toán đợt 1', 'DHNG-310103', 'NHAN-820103', 'QUYT-800102'],
     ['HDKH-300102', 'Hợp đồng 02', '01/07/2026', 2026, 7, 'Doanh thu bán hàng', 'KHNG-100002', 'Đại lý Hoàng Long', 500000000, 10, '25/12/2026', 0, 500000000, 'Chờ thanh toán', 'Gia hạn cuối năm', '', 'NHAN-820103', 'QUYT-800102'],
     ['HDKH-300103', 'Hợp đồng thầu 03', '02/07/2026', 2026, 7, 'Doanh thu bán hàng', 'KHNG-100003', 'Tập đoàn Nam Việt', 1000000000, 2, '04/07/2026', 10000000, 990000000, 'Quá hạn', 'Đã cọc 10tr', '', 'NHAN-820103', 'QUYT-800102'],
@@ -2616,10 +2692,29 @@ function getSampleCustomerInvoices_() {
     ['HDKH-300107', 'HĐ-07/AnNhien', '01/12/2026', 2026, 12, 'Doanh thu bán hàng', 'KHNG-100007', 'Shop Gia Dụng An Nhiên', 45000000, 25, '26/12/2026', 15000000, 30000000, 'Chờ thanh toán', 'Thanh toán theo lô', '', 'NHAN-820104', 'QUYT-800103'],
     ['HDKH-300108', 'HĐ-08/MinhAnh', '20/10/2026', 2026, 10, 'Doanh thu bán hàng', 'KHNG-100001', 'Công ty Minh Anh', 68000000, 15, '04/11/2026', 68000000, 0, 'Đã thanh toán', 'Đã thanh toán đủ', '', 'NHAN-820103', 'QUYT-800102']
   ];
+  var khList = getSamplePartners_().filter(function(p) { return p[1] === 'KH'; });
+  for (var i = 9; i <= 50; i++) {
+    var kh = khList[(i - 1) % khList.length];
+    var mo = ((i - 1) % 12) + 1;
+    var day = ((i * 2) % 20) + 1;
+    var dateStr = (day < 10 ? '0' + day : '' + day) + '/' + (mo < 10 ? '0' + mo : '' + mo) + '/2026';
+    var dueDay = day + 7;
+    var dueStr = (dueDay < 10 ? '0' + dueDay : '' + dueDay) + '/' + (mo < 10 ? '0' + mo : '' + mo) + '/2026';
+    var total = (15 + (i % 12) * 5) * 1000000;
+    var status = (i % 3 === 0) ? 'Chờ thanh toán' : 'Đã thanh toán';
+    var paid = status === 'Đã thanh toán' ? total : Math.round(total * 0.4);
+    var remain = total - paid;
+    if (status === 'Chờ thanh toán') dueStr = '28/12/2026';
+    rows.push([
+      'HDKH-' + (300100 + i), 'HĐ-' + i + '/' + kh[0].slice(-3), dateStr, 2026, mo, 'Doanh thu bán hàng',
+      kh[0], kh[2], total, 15, dueStr, paid, remain, status, 'Hóa đơn bán hàng #' + i, '', 'NHAN-820103', 'QUYT-800102'
+    ]);
+  }
+  return rows;
 }
 
 function getSampleSupplierInvoices_() {
-  return [
+  var rows = [
     ['HDNC-400101', 'NCC-01', '01/12/2026', 2026, 12, 'Chi phí mua hàng', 'NCCP-200001', 'Kho Tổng Hà Nội', 500000000, 25, 74650000, 50000000, 24650000, '26/12/2026', 'Chờ thanh toán', '', 'DHNG-310109', 'NHAN-820102', 'QUYT-800102'],
     ['HDNC-400102', 'NCC-02', '10/06/2026', 2026, 6, 'Chi phí marketing', 'NCCP-200002', 'Agency Ads Pro', 10000000, 3, 66600000, 0, 66600000, '03/07/2026', 'Quá hạn', 'Vượt hạn mức công nợ', '', 'NHAN-820101', 'QUYT-800102'],
     ['HDNC-400103', 'NCC-03', '15/06/2026', 2026, 6, 'Chi phí bán hàng', 'NCCP-200003', 'Vận Chuyển Nhanh', 50000000, 10, 32000000, 0, 32000000, '25/06/2026', 'Quá hạn', 'Cước giao hàng T6', '', 'NHAN-820104', 'QUYT-800101'],
@@ -2627,10 +2722,27 @@ function getSampleSupplierInvoices_() {
     ['HDNC-400105', 'NCC-05', '02/12/2026', 2026, 12, 'Chi phí mua hàng', 'NCCP-200005', 'Xưởng Gia Công A', 200000000, 25, 95000000, 30000000, 65000000, '27/12/2026', 'Chờ thanh toán', 'Lô gia công cuối năm', '', 'NHAN-820102', 'QUYT-800102'],
     ['HDNC-400106', 'NCC-06', '15/11/2026', 2026, 11, 'Chi phí mua hàng', 'NCCP-200001', 'Kho Tổng Hà Nội', 500000000, 15, 42000000, 42000000, 0, '30/11/2026', 'Đã thanh toán', 'Đã tất toán đợt 2', '', 'NHAN-820102', 'QUYT-800102']
   ];
+  var nccList = getSamplePartners_().filter(function(p) { return p[1] === 'NCC'; });
+  for (var i = 7; i <= 50; i++) {
+    var ncc = nccList[(i - 1) % nccList.length];
+    var mo = ((i - 1) % 12) + 1;
+    var day = ((i * 2) % 20) + 1;
+    var dateStr = (day < 10 ? '0' + day : '' + day) + '/' + (mo < 10 ? '0' + mo : '' + mo) + '/2026';
+    var total = (12 + (i % 10) * 4) * 1000000;
+    var status = (i % 4 === 0) ? 'Chờ thanh toán' : 'Đã thanh toán';
+    var paid = status === 'Đã thanh toán' ? total : Math.round(total * 0.5);
+    var remain = total - paid;
+    var dueStr = status === 'Chờ thanh toán' ? '29/12/2026' : (((day + 7) < 10 ? '0' + (day + 7) : '' + (day + 7)) + '/' + (mo < 10 ? '0' + mo : '' + mo) + '/2026');
+    rows.push([
+      'HDNC-' + (400100 + i), 'NCC-' + (i < 10 ? '0' + i : i), dateStr, 2026, mo, 'Chi phí mua hàng',
+      ncc[0], ncc[2], 300000000, 15, total, paid, remain, dueStr, status, 'Hóa đơn nhập hàng #' + i, '', 'NHAN-820102', 'QUYT-800102'
+    ]);
+  }
+  return rows;
 }
 
 function getSampleProducts_() {
-  return [
+  var rows = [
     ['SPAM-500101', 'SP01', 'Sản phẩm chủ lực A', 'Cái', 200, 622000, 1100000, 50, 'Còn tồn', 'Hàng hóa chủ lực', 'KHOH-810101'],
     ['SPAM-500102', 'SP02', 'Phụ kiện tiêu chuẩn B', 'Cái', 150, 130000, 220000, 30, 'Còn tồn', 'Phụ kiện & Vật tư', 'KHOH-810101'],
     ['SPAM-500103', 'SP03', 'Combo Quà Tặng Cao Cấp', 'Hộp', 80, 260000, 450000, 25, 'Tồn ít', 'Hàng hóa chủ lực', 'KHOH-810102'],
@@ -2642,10 +2754,67 @@ function getSampleProducts_() {
     ['SPAM-500109', 'SP09', 'Máy in hóa đơn Bluetooth K80', 'Bộ', 55, 890000, 1450000, 10, 'Còn tồn', 'Thiết bị Smart', 'KHOH-810102'],
     ['SPAM-500110', 'SP10', 'Đèn LED quầy thu ngân', 'Cái', 65, 290000, 520000, 15, 'Còn tồn', 'Thiết bị Smart', 'KHOH-810102']
   ];
+  var extraNames = [
+    ['Máy quét mã vạch 2D không dây', 'Cái', 'Thiết bị Smart'],
+    ['Ngăn kéo đựng tiền thu ngân 5 ngăn', 'Cái', 'Thiết bị Smart'],
+    ['Giấy in nhiệt K80 (Thùng 50 cuộn)', 'Thùng', 'Phụ kiện & Vật tư'],
+    ['Tem nhãn mã vạch decal nhiệt 50x30', 'Hộp', 'Phụ kiện & Vật tư'],
+    ['Băng keo trong đóng hàng 4.8cm', 'Thùng', 'Phụ kiện & Vật tư'],
+    ['Màng PE quấn pallet 2.4kg', 'Cái', 'Phụ kiện & Vật tư'],
+    ['Hộp carton ship COD 20x15x10', 'Thùng', 'Phụ kiện & Vật tư'],
+    ['Túi niêm phong gói hàng 28x42', 'Hộp', 'Phụ kiện & Vật tư'],
+    ['Kệ trưng bày sản phẩm mica 3 tầng', 'Bộ', 'Hàng hóa chủ lực'],
+    ['Bảng menu LED viết tay huỳnh quang', 'Cái', 'Thiết bị Smart'],
+    ['Bộ đàm liên lạc nội bộ kho bãi', 'Bộ', 'Thiết bị Smart'],
+    ['Camera IP giám sát kho Full HD', 'Cái', 'Thiết bị Smart'],
+    ['Cân bàn điện tử kiểm kho 60kg', 'Cái', 'Thiết bị Smart'],
+    ['Xe đẩy hàng gấp gọn tải 150kg', 'Cái', 'Hàng hóa chủ lực'],
+    ['Thùng nhựa công nghiệp có nắp 60L', 'Cái', 'Phụ kiện & Vật tư'],
+    ['Khay nhựa đựng linh kiện xếp tầng', 'Bộ', 'Phụ kiện & Vật tư'],
+    ['Máy hàn miệng túi dập tay PFS-300', 'Cái', 'Thiết bị Smart'],
+    ['Máy khò màng co nhiệt cầm tay', 'Cái', 'Thiết bị Smart'],
+    ['Bộ sạc nhanh đa cổng quầy thu ngân', 'Bộ', 'Thiết bị Smart'],
+    ['Giá đỡ điện thoại livestream đa năng', 'Bộ', 'Thiết bị Smart'],
+    ['Đèn ring light livestream 36cm', 'Bộ', 'Thiết bị Smart'],
+    ['Micro thu âm không dây cài áo', 'Bộ', 'Thiết bị Smart'],
+    ['Bình giữ nhiệt quà tặng doanh nghiệp', 'Cái', 'Hàng hóa chủ lực'],
+    ['Sổ tay bìa da cao cấp kèm bút ký', 'Bộ', 'Hàng hóa chủ lực'],
+    ['Bộ ấm trà gốm sứ quà tặng Tết', 'Hộp', 'Hàng hóa chủ lực'],
+    ['Máy pha cà phê văn phòng mini', 'Cái', 'Thiết bị Smart'],
+    ['Máy lọc không khí để bàn Smart', 'Cái', 'Thiết bị Smart'],
+    ['Quạt tích điện gấp gọn cầm tay', 'Cái', 'Hàng hóa chủ lực'],
+    ['Ổ cắm điện thông minh hẹn giờ WiFi', 'Cái', 'Thiết bị Smart'],
+    ['Bóng đèn cảm biến chuyển động kho', 'Cái', 'Thiết bị Smart'],
+    ['Bộ dụng cụ sửa chữa đa năng 46 chi tiết', 'Bộ', 'Hàng hóa chủ lực'],
+    ['Thước đo laser điện tử 40m', 'Cái', 'Thiết bị Smart'],
+    ['Găng tay bảo hộ đóng gói chống trượt', 'Hộp', 'Phụ kiện & Vật tư'],
+    ['Dao rọc giấy hợp kim kèm 10 lưỡi', 'Hộp', 'Phụ kiện & Vật tư'],
+    ['Bút lông dầu ghi mã kiện hàng', 'Hộp', 'Phụ kiện & Vật tư'],
+    ['Thẻ treo phân loại kệ kho hàng', 'Hộp', 'Phụ kiện & Vật tư'],
+    ['Khóa số an toàn tủ hồ sơ / kho', 'Cái', 'Phụ kiện & Vật tư'],
+    ['Túi chống sốc xốp hơi bọc hàng', 'Thùng', 'Phụ kiện & Vật tư'],
+    ['Máy hút chân không thực phẩm mini', 'Cái', 'Thiết bị Smart'],
+    ['Bộ hộp bảo quản thực phẩm kín khí', 'Bộ', 'Hàng hóa chủ lực']
+  ];
+  var warehouses = ['KHOH-810101', 'KHOH-810102', 'KHOH-810103'];
+  for (var i = 0; i < extraNames.length; i++) {
+    var num = 11 + i;
+    var item = extraNames[i];
+    var tonDau = 45 + ((i * 11) % 140);
+    var cost = 85000 + ((i * 37000) % 750000);
+    var price = Math.round(cost * 1.65 / 5000) * 5000;
+    var warn = 15 + (i % 15);
+    var status = (tonDau <= warn + 5 && i % 7 === 0) ? 'Tồn ít' : 'Còn tồn';
+    rows.push([
+      'SPAM-' + (500100 + num), 'SP' + num, item[0], item[1],
+      tonDau, cost, price, warn, status, item[2], warehouses[i % warehouses.length]
+    ]);
+  }
+  return rows;
 }
 
 function getSampleStockSlips_() {
-  return [
+  var rows = [
     ['PKHO-320101', 'PNK-2026-01', '18/02/2026', 'NHAP', 'KHOH-810101', 'NCCP-200001', 'NHAN-820104', JSON.stringify([{MaSP:'SP02',TenSP:'Phụ kiện tiêu chuẩn B',SoLuong:20,DonGia:130000}]), 2600000, 'Đã duyệt', 'Nhập bổ sung kệ A2'],
     ['PKHO-320102', 'PNK-2026-02', '10/08/2026', 'NHAP', 'KHOH-810103', 'NCCP-200005', 'NHAN-820104', JSON.stringify([{MaSP:'SP07',TenSP:'Cân điện tử nhà bếp 5kg',SoLuong:15,DonGia:480000}]), 7200000, 'Đã duyệt', 'Nhập hàng bán sàn TMĐT'],
     ['PKHO-320103', 'PXK-2026-01', '12/01/2026', 'XUAT', 'KHOH-810101', 'KHNG-100001', 'NHAN-820104', JSON.stringify([{MaSP:'SP01',TenSP:'Sản phẩm chủ lực A',SoLuong:10,DonGia:622000}]), 6220000, 'Đã duyệt', 'Xuất mẫu kèm đơn sỉ Minh Anh'],
@@ -2653,6 +2822,31 @@ function getSampleStockSlips_() {
     ['PKHO-320105', 'KK-2026-Q3', '30/09/2026', 'KIEM_KE', 'KHOH-810101', '', 'NHAN-820102', JSON.stringify([{MaSP:'SP01',TenSP:'Sản phẩm chủ lực A',TonSoSach:170,TonThucTe:170,ChenhLech:0,DonGia:622000},{MaSP:'SP06',TenSP:'Linh kiện thay thế K2',TonSoSach:12,TonThucTe:12,ChenhLech:0,DonGia:95000}]), 0, 'Đã duyệt', 'Kiểm kê định kỳ cuối Quý 3'],
     ['PKHO-320106', 'DC-2026-11', '25/11/2026', 'DIEU_CHINH', 'KHOH-810102', '', 'NHAN-820104', JSON.stringify([{MaSP:'SP03',TenSP:'Combo Quà Tặng Cao Cấp',TonSoSach:20,TonThucTe:18,ChenhLech:-2,SoLuong:2,DonGia:260000}]), 520000, 'Đã duyệt', 'Điều chỉnh hao hụt vỏ hộp trưng bày']
   ];
+  var products = getSampleProducts_();
+  var partners = getSamplePartners_();
+  var khList = partners.filter(function(p) { return p[1] === 'KH'; });
+  var nccList = partners.filter(function(p) { return p[1] === 'NCC'; });
+  var warehouses = ['KHOH-810101', 'KHOH-810102', 'KHOH-810103'];
+  for (var i = 7; i <= 50; i++) {
+    var mo = ((i - 1) % 12) + 1;
+    var day = ((i * 2) % 27) + 1;
+    var dateStr = (day < 10 ? '0' + day : '' + day) + '/' + (mo < 10 ? '0' + mo : '' + mo) + '/2026';
+    var sp = products[(i - 1) % products.length];
+    var isNhap = (i % 2 === 1);
+    var loai = (i % 10 === 0) ? 'KIEM_KE' : (isNhap ? 'NHAP' : 'XUAT');
+    var partner = isNhap ? nccList[(i - 1) % nccList.length] : khList[(i - 1) % khList.length];
+    var qty = 5 + (i % 15);
+    var prefix = loai === 'NHAP' ? 'PNK' : (loai === 'XUAT' ? 'PXK' : 'KK');
+    var detail = loai === 'KIEM_KE'
+      ? JSON.stringify([{ MaSP: sp[1], TenSP: sp[2], TonSoSach: sp[4], TonThucTe: sp[4], ChenhLech: 0, DonGia: sp[5] }])
+      : JSON.stringify([{ MaSP: sp[1], TenSP: sp[2], SoLuong: qty, DonGia: sp[5] }]);
+    rows.push([
+      'PKHO-' + (320100 + i), prefix + '-2026-' + (i < 10 ? '0' + i : i), dateStr, loai,
+      warehouses[i % warehouses.length], (loai === 'KIEM_KE' ? '' : partner[0]), 'NHAN-820104',
+      detail, (loai === 'KIEM_KE' ? 0 : qty * sp[5]), 'Đã duyệt', 'Phiếu kho #' + i + ' (' + sp[2] + ')'
+    ]);
+  }
+  return rows;
 }
 
 function getSampleRecurringPayroll_() {
@@ -2678,7 +2872,7 @@ function getSampleDiscounts_() {
 }
 
 function getSamplePartners_() {
-  return [
+  var rows = [
     ['KHNG-100001', 'KH', 'Công ty Minh Anh', '0901112233', 300000000, 'Khách VIP', 'ketoan@minhanh.vn', '12 Lê Lợi, Q.1, TP.HCM', '0312001122', 'Khách VIP'],
     ['KHNG-100002', 'KH', 'Đại lý Hoàng Long', '0902223344', 500000000, 'Đại lý cấp 1', 'hoanglong@dl.vn', '88 Trần Hưng Đạo, TP.HCM', '0312002233', 'Đại lý'],
     ['KHNG-100003', 'KH', 'Tập đoàn Nam Việt', '0903334455', 1000000000, 'Khách dự án', 'finance@namviet.vn', '200 Nguyễn Văn Linh, Q.7', '0312003344', 'Doanh nghiệp'],
@@ -2692,6 +2886,41 @@ function getSamplePartners_() {
     ['NCCP-200004', 'NCC', 'Tòa nhà Landmark', '0955443322', 100000000, 'Mặt bằng & kho bãi', 'ql@landmark.vn', '208 Nguyễn Hữu Cảnh, Bình Thạnh', '0313445566', 'Mặt bằng'],
     ['NCCP-200005', 'NCC', 'Xưởng Gia Công A', '0944332211', 200000000, 'Gia công & phụ kiện', 'xuonga@giacong.vn', 'KCN Tân Tạo, Bình Tân', '0316778899', 'NCC chính']
   ];
+  var khNames = [
+    'Công ty TNHH Hưng Thịnh', 'Cửa hàng Tiện Lợi 24h', 'Đại lý Miền Tây', 'Siêu thị Mini Bảo An',
+    'Công ty CP Ánh Dương', 'Nhà phân phối Kim Long', 'Chuỗi Cửa hàng Sống Xanh', 'Công ty TM Đại Phát',
+    'Shop Mẹ & Bé Thảo Nguyên', 'Công ty Nội Thất Hòa Bình', 'Đại lý Điện Máy Xanh Phát', 'Hộ KD Bách Hóa Cô Tư',
+    'Công ty Sự Kiện Sao Việt', 'Trung tâm Đào Tạo Trí Tuệ', 'Nhà hàng Bếp Việt', 'Chuỗi Cà Phê Phố Cổ',
+    'Công ty In Ấn Sắc Màu', 'Shop Thời Trang Urban', 'Đại lý Vật Tư Nông Nghiệp', 'Công ty Logistics Sài Gòn',
+    'Hợp tác xã Nông Sản Sạch', 'Phòng khám Đa khoa Tâm Đức', 'Công ty Dược Phẩm An Khang'
+  ];
+  var khGroups = ['Khách VIP', 'Đại lý', 'Doanh nghiệp', 'Khách lẻ'];
+  for (var i = 0; i < khNames.length; i++) {
+    var num = 8 + i;
+    var suffix = num < 10 ? '0' + num : '' + num;
+    rows.push([
+      'KHNG-1000' + suffix, 'KH', khNames[i], '091' + (1000000 + num * 12345).toString().slice(0, 7),
+      100000000 + (i % 5) * 50000000, 'Khách hàng định kỳ', 'contact' + num + '@khachhang.vn',
+      (10 + num * 3) + ' Nguyễn Trãi, TP.HCM', '0318000' + suffix, khGroups[i % khGroups.length]
+    ]);
+  }
+  var nccNames = [
+    'Xưởng Bao Bì Bình Minh', 'Công ty Nhựa Duy Tân', 'Tổng Kho Phụ Kiện Miền Nam', 'Đơn vị Chuyển Phát GHTK',
+    'Công ty Thiết Bị POS Việt', 'Nhà máy Giấy Bãi Bằng', 'Kho Sỉ Gia Dụng Thủ Đức', 'Xưởng In Tem Nhãn Pro',
+    'Công ty Viễn Thông VNPT', 'Điện lực TP.HCM (EVN)', 'Công ty Phần Mềm MISA', 'Xưởng Cơ Khí Tân Tiến',
+    'Nhà cung cấp Sỉ Linh Kiện 365', 'Công ty Bảo Vệ An Ninh', 'Dịch vụ Vệ Sinh Công Nghiệp'
+  ];
+  var nccGroups = ['NCC chính', 'Vận chuyển', 'Dịch vụ', 'Mặt bằng'];
+  for (var j = 0; j < nccNames.length; j++) {
+    var nNum = 6 + j;
+    var nSuffix = nNum < 10 ? '0' + nNum : '' + nNum;
+    rows.push([
+      'NCCP-2000' + nSuffix, 'NCC', nccNames[j], '098' + (2000000 + nNum * 11111).toString().slice(0, 7),
+      150000000 + (j % 4) * 50000000, 'Nhà cung cấp uy tín', 'sales' + nNum + '@nhacungcap.vn',
+      'KCN Sóng Thần, Bình Dương', '0319000' + nSuffix, nccGroups[j % nccGroups.length]
+    ]);
+  }
+  return rows;
 }
 
 function getSampleCategories_() {
