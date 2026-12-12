@@ -52,11 +52,12 @@ function buildKeHoachSanXuat() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error('Không tìm thấy Spreadsheet đang mở.');
 
-  // Tự động đồng bộ tên file chuẩn FILE ĐI LÀM
+  // Tự động đồng bộ tên file chuẩn FILE ĐI LÀM & chuẩn hóa locale en_US để công thức dấu phẩy (,) chạy 100%
   const currentName = ss.getName();
   if (currentName !== APP_TITLE && !currentName.startsWith('Bản sao của')) {
     ss.rename(APP_TITLE);
   }
+  ss.setSpreadsheetLocale('en_US');
 
   // Tạo hoặc làm sạch 6 tab theo đúng thứ tự
   const tabOrder = [
@@ -309,12 +310,23 @@ function buildTabKeHoach_(sh, shDanhMuc) {
   const TOTAL_COLS = 13 + GANTT_DAYS; // A..M (13) + N..AQ (30) = 43 cols
   ensureGridSize_(sh, 55, TOTAL_COLS);
 
-  applyBanner_(
-    sh,
-    'AQ',
-    'KẾ HOẠCH LỆNH SẢN XUẤT & BIỂU ĐỒ GANTT 30 NGÀY',
-    'Quản lý Lệnh sản xuất (LSX), tự động tổng hợp sản lượng OK/NG từ Nhật ký và tự tô màu tiến độ Gantt.'
-  );
+  // Banner tách ranh giới cột D/E để tương thích setFrozenColumns(4)
+  sh.getRange('A1:D1').merge()
+    .setValue('KẾ HOẠCH LỆNH SẢN XUẤT & BIỂU ĐỒ GANTT 30 NGÀY')
+    .setBackground(PALETTE.MINT).setFontColor(PALETTE.WHITE)
+    .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(13).setFontWeight('bold')
+    .setVerticalAlignment('middle').setHorizontalAlignment('left');
+  sh.getRange('E1:AQ1').merge().setBackground(PALETTE.MINT);
+  sh.setRowHeight(1, 42);
+
+  sh.getRange('A2:D2').merge()
+    .setValue('Tự động cộng sản lượng OK/NG từ Nhật ký & tô màu tiến độ Gantt.')
+    .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
+    .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(10)
+    .setVerticalAlignment('middle').setHorizontalAlignment('left');
+  sh.getRange('E2:AQ2').merge().setBackground(PALETTE.MINT_LIGHT);
+  sh.setRowHeight(2, 26);
+  sh.setRowHeight(3, 10);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -345,8 +357,11 @@ function buildTabKeHoach_(sh, shDanhMuc) {
   sh.setRowHeight(4, 8);
   sh.setRowHeight(5, 6);
 
-  // Row 6: Nhãn Thứ trong tuần cho Gantt (N6:AQ6) & Tiêu đề nhóm cột trái
-  sh.getRange('A6:M6').merge().setValue('THÔNG TIN LỆNH SẢN XUẤT & TIẾN ĐỘ THỰC TẾ')
+  // Row 6: Nhãn Thứ trong tuần cho Gantt (N6:AQ6) & Tiêu đề nhóm cột trái (tách ranh giới D/E)
+  sh.getRange('A6:D6').merge().setValue('THÔNG TIN LỆNH SẢN XUẤT')
+    .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
+    .setFontWeight('bold').setFontSize(10).setHorizontalAlignment('center').setVerticalAlignment('middle');
+  sh.getRange('E6:M6').merge().setValue('TIẾN ĐỘ & TRẠNG THÁI THỰC TẾ')
     .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
     .setFontWeight('bold').setFontSize(10).setHorizontalAlignment('center').setVerticalAlignment('middle');
 
@@ -831,6 +846,7 @@ function buildTabDashboard_(sh, shKeHoach) {
     .setChartType(Charts.ChartType.COLUMN)
     .addRange(shKeHoach.getRange('A7:A17'))
     .addRange(shKeHoach.getRange('F7:G17'))
+    .setNumHeaders(1)
     .setMergeStrategy(Charts.ChartMergeStrategy.MERGE_COLUMNS)
     .setOption('title', 'SO SÁNH SẢN LƯỢNG KẾ HOẠCH VS THỰC TẾ (THEO LSX)')
     .setOption('titleTextStyle', { color: PALETTE.SLATE_DARK, fontSize: 11, bold: true })
@@ -846,6 +862,7 @@ function buildTabDashboard_(sh, shKeHoach) {
   const pieChart = sh.newChart()
     .setChartType(Charts.ChartType.PIE)
     .addRange(sh.getRange('G8:H12'))
+    .setNumHeaders(1)
     .setOption('title', 'TỶ TRỌNG TRẠNG THÁI LỆNH SẢN XUẤT')
     .setOption('titleTextStyle', { color: PALETTE.SLATE_DARK, fontSize: 11, bold: true })
     .setOption('pieHole', 0.45)

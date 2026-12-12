@@ -486,11 +486,11 @@ def send_single_delivery_email(customer_email, customer_name, order_id, file_ite
           <!-- Bước 4 -->
           <div style="margin-bottom: 24px;">
             <div style="margin-bottom: 8px;">
-              <strong style="color: #0f172a;">Bước 4. Màn hình cảnh báo xác minh &rarr; Bấm Nâng cao (Advanced):</strong><br>
-              <span style="color: #64748b; font-size: 13px;">Vì đây là bản sao file của bạn, Google hiện cảnh báo lần đầu &rarr; Bấm vào dòng chữ <strong>Nâng cao (Advanced)</strong> ở góc trái bên dưới.</span>
+              <strong style="color: #0f172a;">Bước 4. Màn hình cảnh báo xác minh &rarr; Bấm vào dòng "Truy cập ... (không an toàn)":</strong><br>
+              <span style="color: #64748b; font-size: 13px;">Vì đây là bản sao file của bạn, Google hiện cảnh báo lần đầu &rarr; Bấm trực tiếp vào dòng link gạch chân trong khung màu hồng (<strong>Truy cập ... (không an toàn)</strong>). <em>(Nếu màn hình của bạn hiện nút <strong>Nâng cao (Advanced)</strong> ở góc trái bên dưới thì bấm Nâng cao trước rồi bấm link Đi tới).</em></span>
             </div>
             <div style="border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; max-width: 520px;">
-              <img src="https://filedilam.web.app/assets/guide/04_canh_bao_bam_nang_cao.jpg" alt="Bước 4: Bấm Nâng cao" style="display: block; width: 100%; height: auto;" />
+              <img src="https://filedilam.web.app/assets/guide/04_canh_bao_bam_nang_cao.jpg" alt="Bước 4: Bấm Truy cập (không an toàn)" style="display: block; width: 100%; height: auto;" />
             </div>
           </div>
 
