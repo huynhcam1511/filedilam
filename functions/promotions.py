@@ -30,11 +30,12 @@ def quote_coupon(coupon, products, quantities, subtotal):
             if is_combo:
                 eligible[pid] = p
             continue
-        # Mặc định (all, single, category:..., product:...): LOẠI TRỪ sản phẩm Combo
-        if is_combo:
+        if scope == "single":
+            if not is_combo:
+                eligible[pid] = p
             continue
         if (
-            scope in ("all", "single")
+            scope == "all"
             or scope == "product:" + pid
             or scope == "category:" + str(p.get("categoryId", ""))
         ):

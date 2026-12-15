@@ -660,7 +660,7 @@ File Đi Làm - https://filedilam.web.app
         msg["Subject"] = f"[File Đi Làm] Kích hoạt đơn hàng #{order_id} - {subject_suffix}"
         msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
         msg["To"] = customer_email
-        msg["Reply-To"] = "huynhkiencam151102@gmail.com"
+        msg["Reply-To"] = SMTP_USER
         msg["Date"] = email.utils.formatdate(localtime=True)
         msg["Message-ID"] = email.utils.make_msgid(domain="gmail.com")
         msg.attach(MIMEText(plain_text, "plain", "utf-8"))
@@ -875,7 +875,7 @@ Hotline/Zalo: 0938 134 576
         msg["Subject"] = f"Thư cảm ơn và quà tặng đồng hành gửi {subject_name_part} - File Đi Làm"
         msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
         msg["To"] = customer_email
-        msg["Reply-To"] = "huynhkiencam151102@gmail.com"
+        msg["Reply-To"] = SMTP_USER
         msg["Date"] = email.utils.formatdate(localtime=True)
         msg["Message-ID"] = email.utils.make_msgid(domain="gmail.com")
         msg.attach(MIMEText(plain_text, "plain", "utf-8"))
@@ -1087,7 +1087,7 @@ def send_order_invoice_email(customer_email, customer_name, order_id, order_data
         msg["Subject"] = f"[File Đi Làm] Hóa đơn thanh toán đơn hàng #{order_id} ({format_vnd_email(final_amount)})"
         msg["From"] = f"File Đi Làm <{SMTP_USER}>"
         msg["To"] = customer_email
-        msg["Reply-To"] = "huynhkiencam151102@gmail.com"
+        msg["Reply-To"] = SMTP_USER
         msg["Date"] = email.utils.formatdate(localtime=True)
         msg["Message-ID"] = email.utils.make_msgid(domain="gmail.com")
         msg.attach(MIMEText(plain_text, "plain", "utf-8"))
@@ -1279,7 +1279,7 @@ Xem chi tiết tại: https://filedilam.web.app/admin.html
 """
 
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"[Đơn Mới #{order_id}] {amount_fmt} - {cust_name} ({product_name[:30]})"
+        msg["Subject"] = f"[ADMIN] [Đơn Mới #{order_id}] {amount_fmt} - {cust_name} ({product_name[:30]})"
         msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
         msg["To"] = ADMIN_NOTIFICATION_EMAIL
         msg["Reply-To"] = cust_email if ("@" in cust_email and not cust_email.endswith("@khachhang.filedilam.vn")) else SMTP_USER
@@ -1514,7 +1514,7 @@ Thông tin khách hàng:
 Xem chi tiết tại Admin Dashboard: https://filedilam.web.app/admin.html
 """
 
-        subject = f"[ĐÃ THANH TOÁN] +{amount_str}đ - Đơn #{order_id} - {cust_name}"
+        subject = f"[ADMIN] [ĐÃ THANH TOÁN] +{amount_str}đ - Đơn #{order_id} - {cust_name}"
         msg = MIMEMultipart("alternative")
         msg["Subject"] = subject
         msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
@@ -1558,7 +1558,7 @@ def send_admin_payment_reminder_notification(order_id, order_data):
         product_name = order_data.get("product_name") or "Sản phẩm File Đi Làm"
         package_name = order_data.get("package_name") or "Bản Tự Dùng"
         
-        subject = f"[NHẮC THANH TOÁN] Đơn #{order_id} - {cust_name} (SĐT: {cust_phone})"
+        subject = f"[ADMIN] [NHẮC THANH TOÁN] Đơn #{order_id} - {cust_name} (SĐT: {cust_phone})"
         
         phone_cell_html = f'<a href="tel:{escape(cust_phone)}" style="color:#059669; text-decoration:none;">{escape(cust_phone)}</a>'
         if zalo_link:
@@ -1890,7 +1890,7 @@ File Đi Làm - https://filedilam.web.app
         msg_root["Subject"] = f"[File Đi Làm] Hoàn tất đơn hàng #{order_id}"
         msg_root["From"] = f'"File Đi Làm" <{SMTP_USER}>'
         msg_root["To"] = customer_email
-        msg_root["Reply-To"] = "huynhkiencam151102@gmail.com"
+        msg_root["Reply-To"] = SMTP_USER
         msg_root["Date"] = email.utils.formatdate(localtime=True)
         msg_root["Message-ID"] = email.utils.make_msgid(domain="gmail.com")
 
@@ -2844,6 +2844,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "product_name": o.get("product_name", ""),
                 "package_type": o.get("package_type", "standard"),
                 "package_name": o.get("package_name", "Bản Tự Dùng"),
+                "flow_type": o.get("flow_type") or "",
                 "product_file_url": o.get("product_file_url", ""),
                 "product_type": o.get("product_type", "excel"),
                 "items": o.get("items") or [],

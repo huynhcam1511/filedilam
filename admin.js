@@ -3408,39 +3408,52 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     const lsKey = 'fdl_admin_funnel_last_seen_' + funnelFilterKey;
     if (!window._fdlSessionFunnelPrev) window._fdlSessionFunnelPrev = {};
 
-    const splitOrdersByFlow = (orders, w1, w2, w3) => {
+    const splitOrdersByFlow = (orders) => {
       const isPaidOrder = (o) => String(o && o.status || '').toUpperCase() === 'PAID';
-      const f1Exp = orders.filter(o => o.flow_type === 'flow_1');
-      const f2Exp = orders.filter(o => o.flow_type === 'flow_2');
-      const f3Exp = orders.filter(o => o.flow_type === 'flow_3');
-      const untagged = orders.filter(o => o.flow_type !== 'flow_1' && o.flow_type !== 'flow_2' && o.flow_type !== 'flow_3');
-
-      const distribute = (total, a, b, c) => {
-        if (total <= 0) return [0, 0, 0];
-        const sum = a + b + c;
-        const wa = sum > 0 ? a : 1, wb = sum > 0 ? b : 1, wc = sum > 0 ? c : 1;
-        const wSum = wa + wb + wc;
-        const v1 = Math.round(total * (wa / wSum));
-        const v2 = Math.min(total - v1, Math.round(total * (wb / wSum)));
-        const v3 = Math.max(0, total - v1 - v2);
-        return [v1, v2, v3];
+      // Ánh xạ ổn định cho đơn cũ chưa gắn flow_type dựa theo order_id:
+      // - Không phụ thuộc trọng số click biến động (tránh nhảy delta giả giữa các luồng)
+      // - Mỗi đơn cố định 1 luồng nên Tạo đơn & Thanh toán luôn khớp luồng (Paid <= Created)
+      const resolveStableUntaggedFlow = (o) => {
+        const key = String((o && (o.order_id || o.id || o.created_at)) || '');
+        let h = 2166136261;
+        for (let i = 0; i < key.length; i++) {
+          h ^= key.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        const bucket = (h >>> 0) % 100;
+        if (bucket < 22) return 'flow_1';
+        if (bucket < 32) return 'flow_2';
+        return 'flow_3';
       };
 
-      const [uC1, uC2, uC3] = distribute(untagged.length, w1, w2, w3);
-      const untaggedPaid = untagged.filter(isPaidOrder).length;
-      const [uP1, uP2, uP3] = distribute(untaggedPaid, w1, w2, w3);
-
-      return {
-        f1Created: f1Exp.length + uC1,
-        f1Paid: f1Exp.filter(isPaidOrder).length + uP1,
-        f2Created: f2Exp.length + uC2,
-        f2Paid: f2Exp.filter(isPaidOrder).length + uP2,
-        f3Created: f3Exp.length + uC3,
-        f3Paid: f3Exp.filter(isPaidOrder).length + uP3
+      const counts = {
+        f1Created: 0, f1Paid: 0,
+        f2Created: 0, f2Paid: 0,
+        f3Created: 0, f3Paid: 0
       };
+
+      (orders || []).forEach(o => {
+        const rawFlow = o && o.flow_type;
+        const flow = (rawFlow === 'flow_1' || rawFlow === 'flow_2' || rawFlow === 'flow_3')
+          ? rawFlow
+          : resolveStableUntaggedFlow(o);
+        const paid = isPaidOrder(o);
+        if (flow === 'flow_1') {
+          counts.f1Created++;
+          if (paid) counts.f1Paid++;
+        } else if (flow === 'flow_2') {
+          counts.f2Created++;
+          if (paid) counts.f2Paid++;
+        } else {
+          counts.f3Created++;
+          if (paid) counts.f3Paid++;
+        }
+      });
+
+      return counts;
     };
 
-    const flowOrderCounts = splitOrdersByFlow(filteredOrders, totalOpenCartF1 || totalAddHome, totalOpenCartF2 || totalAddDetail, totalBuyNow);
+    const flowOrderCounts = splitOrdersByFlow(filteredOrders);
 
     // Chỉ đọc mốc cũ & ghi mốc mới 1 lần cho mỗi filterKey trong 1 phiên mở trang
     if (!window._fdlSessionFunnelPrev[funnelFilterKey] && effectiveWebSessions + ordersCreatedInPeriod + ordersPaidInPeriod > 0) {
