@@ -930,9 +930,25 @@ function escapeHtml(value) {
     }
     if (checkoutModal && !checkoutModal.__keyboardBound) {
       checkoutModal.__keyboardBound = true;
+      var syncStickyBarAboveKeyboard = function () {
+        var bar = document.getElementById("checkoutMobileStickyBar");
+        if (!bar) return;
+        if (window.visualViewport && checkoutModal.classList.contains("is-open")) {
+          var vv = window.visualViewport;
+          var kbOffset = Math.max(0, Math.round(window.innerHeight - (vv.offsetTop + vv.height)));
+          bar.style.bottom = kbOffset + "px";
+        } else {
+          bar.style.bottom = "";
+        }
+      };
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", syncStickyBarAboveKeyboard);
+        window.visualViewport.addEventListener("scroll", syncStickyBarAboveKeyboard);
+      }
       checkoutModal.addEventListener("focusin", function (e) {
         if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
           checkoutModal.classList.add("is-keyboard-open");
+          window.setTimeout(syncStickyBarAboveKeyboard, 60);
         }
       });
       checkoutModal.addEventListener("focusout", function () {
@@ -940,12 +956,33 @@ function escapeHtml(value) {
           var active = document.activeElement;
           if (!active || (active.tagName !== "INPUT" && active.tagName !== "TEXTAREA")) {
             checkoutModal.classList.remove("is-keyboard-open");
+            syncStickyBarAboveKeyboard();
           }
         }, 120);
       });
     }
+    var checkoutStickyPromoRowEl = document.getElementById("checkoutStickyPromoRow");
+    if (checkoutStickyPromoRowEl) {
+      checkoutStickyPromoRowEl.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+      });
+      checkoutStickyPromoRowEl.addEventListener("click", function () {
+        var couponBox = document.getElementById("checkoutCouponBox");
+        if (couponBox) {
+          couponBox.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        var toggleBtn = document.getElementById("btnTogglePromoForm");
+        var collapseContent = document.getElementById("checkoutPromoCollapseContent");
+        if (toggleBtn && collapseContent && collapseContent.style.display === "none") {
+          toggleBtn.click();
+        }
+      });
+    }
     var checkoutStickyToggleBtnEl = document.getElementById("checkoutStickyToggleBtn");
     if (checkoutStickyToggleBtnEl) {
+      checkoutStickyToggleBtnEl.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+      });
       checkoutStickyToggleBtnEl.addEventListener("click", function () {
         var bar = document.getElementById("checkoutMobileStickyBar");
         var bd = document.getElementById("checkoutStickyBreakdown");
@@ -965,10 +1002,24 @@ function escapeHtml(value) {
         var emailErr = typeof getEmailValidationError === "function" ? getEmailValidationError(emailVal) : "";
         if (emailErr) {
           if (quickEmail) {
-            quickEmail.scrollIntoView({ behavior: "smooth", block: "center" });
-            window.setTimeout(function () { quickEmail.focus(); }, 180);
+            if (checkoutModal && checkoutModal.scrollHeight > checkoutModal.clientHeight + 10) {
+              checkoutModal.scrollTo({ top: 0, behavior: "smooth" });
+            } else {
+              (document.getElementById("quickEmailGroup") || quickEmail).scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+            window.setTimeout(function () {
+              try {
+                quickEmail.focus({ preventScroll: true });
+              } catch (e) {
+                quickEmail.focus();
+              }
+            }, 300);
+            quickEmail.classList.remove("is-attention-pulse");
+            void quickEmail.offsetWidth;
+            quickEmail.classList.add("is-attention-pulse");
+            window.setTimeout(function () { quickEmail.classList.remove("is-attention-pulse"); }, 2200);
           }
-          showToast(emailErr);
+          showToast(emailVal ? emailErr : "Vui lòng nhập Gmail để nhận file");
           return;
         }
         handleQuickBuySubmit();
@@ -2685,6 +2736,53 @@ function escapeHtml(value) {
     addToCart(productId, { openDrawer: false, sourceElement: btn, actionSource: options.actionSource || "home" });
   }
 
+  function getBestProductCardVoucherHtml(product) {
+    if (!product || Number(product.price || 0) < 10000) return '';
+    var isCombo = product.categoryId === "combo" || product.type === "combo" || product.is_combo === true;
+    if (isCombo && typeof getComboChildSavings === "function" && getComboChildSavings(product) > 0) return '';
+    var list = (typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons)) ? cachedActiveCoupons : [];
+    if (!list.length) return '';
+    var price = Number(product.price || 0);
+    var nowYMD = typeof getLocalDateKey === "function" ? getLocalDateKey() : "";
+    var bestSave = 0;
+    var bestLabel = "";
+
+    list.forEach(function (c) {
+      if (!c || c.is_active === false || c.is_public === false || c.is_private === true) return;
+      var code = String(c.code || c.id || "").toUpperCase();
+      if (code === "TRIAN20" || code === "TRIAN" || code === "GIUCHANG10" || code === "GIUCHAN" || c.type === "returning") return;
+      if (nowYMD && c.start_date && nowYMD < c.start_date) return;
+      if (nowYMD && c.end_date && nowYMD > c.end_date) return;
+      var scope = c.scope || "all";
+      if (scope === "combo" && !isCombo) return;
+      if (scope === "single" && isCombo) return;
+      if (scope.indexOf("category:") === 0 && scope !== ("category:" + product.categoryId)) return;
+      if (scope.indexOf("product:") === 0 && scope !== ("product:" + product.id)) return;
+      if (Number(c.min_items || 0) > 1) return;
+      if (price < Number(c.min_order || 0)) return;
+      var val = Number(c.value || 0);
+      var amt = c.type === "fixed" ? val : (c.type === "percent" ? Math.round(price * val / 100) : 0);
+      var cap = Number(c.max_discount || 0);
+      if (c.type === "percent" && cap > 0) amt = Math.min(amt, cap);
+      if (amt > bestSave) {
+        bestSave = amt;
+        var shortAmt = (amt >= 1000 && amt % 1000 === 0) ? (Math.round(amt / 1000) + "k") : formatCurrency(amt);
+        bestLabel = "Voucher giảm thêm " + shortAmt;
+      }
+    });
+
+    if (!bestLabel) return '';
+    return (
+      '<div class="product-card-voucher-hint">' +
+        '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>' +
+          '<line x1="7" y1="7" x2="7.01" y2="7"></line>' +
+        '</svg>' +
+        '<span>' + escapeHtml(bestLabel) + '</span>' +
+      '</div>'
+    );
+  }
+
   function buildStorefrontProductCardHtml(product, options) {
     options = options || {};
     var isCombo = product.categoryId === "combo" || product.type === "combo";
@@ -2718,6 +2816,7 @@ function escapeHtml(value) {
       : '';
 
     var inlineTagHtml = buildInlineProductBadgeHtml(product);
+    var cardVoucherHtml = getBestProductCardVoucherHtml(product);
 
     return (
       '<div class="product-card" data-detail-id="' + escapeHtml(product.id) + '">' +
@@ -2731,6 +2830,7 @@ function escapeHtml(value) {
             (hasDiscount ? '<span class="product-original-val">' + formatCurrencyHtml(originalPrice) + '</span>' : '') +
             (hasDiscount && discountPercent > 0 ? '<span class="product-discount-pill">-' + discountPercent + '%</span>' : '') +
           '</div>' +
+          cardVoucherHtml +
           comboSavingsHtml +
           '<div class="product-card-footer">' +
             socialProofHtml +
@@ -3373,24 +3473,30 @@ function escapeHtml(value) {
     };
 
     bumpList.innerHTML = displayBumps.map(function(item) {
-      var checked = cartIds.has(item.id) ? " checked" : "";
+      var isSelected = cartIds.has(item.id);
+      var imgUrl = item.previewImageUrl || item.thumbnailUrl || "";
+      var iconSvg = isSelected
+        ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'
+        : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
       return (
-        '<label class="order-bump-item">' +
-          '<span class="order-bump-item-left">' +
-            '<input type="checkbox" class="order-bump-checkbox" data-bump-id="' + escapeHtml(item.id) + '"' + checked + ' />' +
-            '<span class="order-bump-name">' + escapeHtml(formatBumpName(item.name)) + '</span>' +
-          '</span>' +
-          '<span class="order-bump-price">+' + formatCurrency(item.price) + '</span>' +
-        '</label>'
+        '<div class="order-bump-slide-card' + (isSelected ? ' is-selected' : '') + '" data-bump-id="' + escapeHtml(item.id) + '" role="button" tabindex="0">' +
+          '<div class="order-bump-slide-thumb">' +
+            (imgUrl ? '<img src="' + escapeHtml(imgUrl) + '" alt="' + escapeHtml(formatBumpName(item.name)) + '" loading="lazy" />' : '') +
+            '<span class="order-bump-slide-add" aria-hidden="true">' + iconSvg + '</span>' +
+          '</div>' +
+          '<div class="order-bump-slide-name" title="' + escapeHtml(formatBumpName(item.name)) + '">' + escapeHtml(formatBumpName(item.name)) + '</div>' +
+          '<div class="order-bump-slide-price">+' + formatCurrency(item.price) + '</div>' +
+        '</div>'
       );
     }).join("");
 
-    Array.prototype.forEach.call(bumpList.querySelectorAll(".order-bump-checkbox"), function(cb) {
-      cb.addEventListener("change", function() {
-        var id = cb.getAttribute("data-bump-id");
+    Array.prototype.forEach.call(bumpList.querySelectorAll(".order-bump-slide-card"), function(card) {
+      card.addEventListener("click", function() {
+        var id = card.getAttribute("data-bump-id");
         if (!id) return;
-        if (cb.checked) {
-          addToCart(id, { openDrawer: false, sourceElement: cb });
+        var currentlySelected = card.classList.contains("is-selected");
+        if (!currentlySelected) {
+          addToCart(id, { openDrawer: false, sourceElement: card });
           showToast("Đã thêm file mua kèm vào đơn hàng!");
         } else {
           removeFromCart(id);
@@ -3722,7 +3828,7 @@ function escapeHtml(value) {
           if (nowYMD && c.end_date && nowYMD > c.end_date) return 0;
           var scope = c.scope || "all";
           if (scope === "combo" && !isCombo) return 0;
-          if (scope !== "combo" && isCombo) return 0;
+          if (scope === "single" && isCombo) return 0;
           if (scope.indexOf("category:") === 0 && scope !== ("category:" + product.categoryId)) return 0;
           if (scope.indexOf("product:") === 0 && scope !== ("product:" + product.id)) return 0;
           if (Number(c.min_items || 0) > 1 && (!state.cart || state.cart.length < Number(c.min_items || 0))) return 0;
@@ -4104,29 +4210,31 @@ function escapeHtml(value) {
     if (detailFooter) {
       var stickyBasePrice = Number(product.price || 0);
       var stickySave = 0;
-      if (!isCombo) {
-        try {
-          if (typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons)) {
-            var nowYMDSticky = typeof getLocalDateKey === "function" ? getLocalDateKey() : "";
-            cachedActiveCoupons.forEach(function(c) {
-              if (!c || c.is_active === false || c.is_public === false || c.is_private === true) return;
-              var code = String(c.code || c.id || "").toUpperCase();
-              if (code === "TRIAN20" || code === "TRIAN" || code === "GIUCHANG10" || code === "GIUCHAN" || c.type === "returning") return;
-              if (nowYMDSticky && c.start_date && nowYMDSticky < c.start_date) return;
-              if (nowYMDSticky && c.end_date && nowYMDSticky > c.end_date) return;
-              var scope = c.scope || "all";
-              if (scope === "combo") return;
-              if (scope.indexOf("category:") === 0 && scope !== ("category:" + product.categoryId)) return;
-              if (scope.indexOf("product:") === 0 && scope !== ("product:" + product.id)) return;
-              if (Number(c.min_items || 0) > 1) return;
-              if (stickyBasePrice < Number(c.min_order || 0)) return;
-              var val = Number(c.value || 0);
-              var amt = c.type === "fixed" ? val : (c.type === "percent" ? Math.round(stickyBasePrice * val / 100) : 0);
-              if (amt > stickySave) stickySave = amt;
-            });
-          }
-        } catch (e) {}
-      }
+      try {
+        if (typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons)) {
+          var nowYMDSticky = typeof getLocalDateKey === "function" ? getLocalDateKey() : "";
+          cachedActiveCoupons.forEach(function(c) {
+            if (!c || c.is_active === false || c.is_public === false || c.is_private === true) return;
+            var code = String(c.code || c.id || "").toUpperCase();
+            if (code === "TRIAN20" || code === "TRIAN" || code === "GIUCHANG10" || code === "GIUCHAN" || c.type === "returning") return;
+            if (nowYMDSticky && c.start_date && nowYMDSticky < c.start_date) return;
+            if (nowYMDSticky && c.end_date && nowYMDSticky > c.end_date) return;
+            var scope = c.scope || "all";
+            if (scope === "combo" && !isCombo) return;
+            if (scope === "single" && isCombo) return;
+            if (scope.indexOf("category:") === 0 && scope !== ("category:" + product.categoryId)) return;
+            if (scope.indexOf("product:") === 0 && scope !== ("product:" + product.id)) return;
+            if (Number(c.min_items || 0) > 1) return;
+            if (stickyBasePrice < Number(c.min_order || 0)) return;
+            var val = Number(c.value || 0);
+            var amt = c.type === "fixed" ? val : (c.type === "percent" ? Math.round(stickyBasePrice * val / 100) : 0);
+            if (c.type === "percent" && Number(c.max_discount || 0) > 0) {
+              amt = Math.min(amt, Number(c.max_discount || 0));
+            }
+            if (amt > stickySave) stickySave = amt;
+          });
+        }
+      } catch (e) {}
       var stickyFinalPrice = Math.max(0, stickyBasePrice - stickySave);
       var stickyBuyTitle = stickySave > 0 ? "Mua với voucher" : "Mua ngay";
 
@@ -5819,6 +5927,16 @@ function escapeHtml(value) {
       bdDiscLbl.textContent = (discVal > 0 && cp && cp.code) ? ("Khuyến mãi (" + cp.code + ")") : "Khuyến mãi";
     }
     if (bdDiscVal) bdDiscVal.textContent = discVal > 0 ? ("-" + formatCurrency(discVal)) : "0 đ";
+
+    var promoTextEl = document.getElementById("checkoutStickyPromoText");
+    if (promoTextEl) {
+      var activeCp = (state.appliedCoupons && state.appliedCoupons[0]) || null;
+      if (discVal > 0 && activeCp && activeCp.code) {
+        promoTextEl.innerHTML = 'Mã <strong>' + escapeHtml(activeCp.code) + '</strong> · Giảm ' + formatCurrency(discVal);
+      } else {
+        promoTextEl.textContent = "Chọn hoặc nhập mã ưu đãi";
+      }
+    }
 
     var emailVal = quickEmail ? quickEmail.value.trim().toLowerCase() : "";
     var isEmailValid = typeof getEmailValidationError === "function" ? (getEmailValidationError(emailVal) === "") : !!emailVal;
@@ -8621,6 +8739,7 @@ function escapeHtml(value) {
     try {
       await fetchActiveCouponsFast();
       if (typeof autoApplyBestCouponIfEligible === "function") autoApplyBestCouponIfEligible();
+      if (typeof renderProducts === "function") renderProducts();
       if (typeof renderCart === "function") renderCart();
     } catch (e) {}
   }
