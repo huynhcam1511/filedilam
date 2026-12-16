@@ -930,25 +930,24 @@ function escapeHtml(value) {
     }
     if (checkoutModal && !checkoutModal.__keyboardBound) {
       checkoutModal.__keyboardBound = true;
-      var syncStickyBarAboveKeyboard = function () {
-        var bar = document.getElementById("checkoutMobileStickyBar");
-        if (!bar) return;
-        if (window.visualViewport && checkoutModal.classList.contains("is-open")) {
-          var vv = window.visualViewport;
-          var kbOffset = Math.max(0, Math.round(window.innerHeight - (vv.offsetTop + vv.height)));
-          bar.style.bottom = kbOffset + "px";
-        } else {
-          bar.style.bottom = "";
+      var scrollInputIntoVisibleCenter = function (targetEl) {
+        if (!targetEl) return;
+        var scrollTarget = targetEl.closest ? (targetEl.closest(".form-group") || targetEl) : targetEl;
+        try {
+          scrollTarget.scrollIntoView({ behavior: "smooth", block: "center" });
+        } catch (err) {
+          scrollTarget.scrollIntoView(true);
         }
       };
-      if (window.visualViewport) {
-        window.visualViewport.addEventListener("resize", syncStickyBarAboveKeyboard);
-        window.visualViewport.addEventListener("scroll", syncStickyBarAboveKeyboard);
-      }
       checkoutModal.addEventListener("focusin", function (e) {
         if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
+          var bar = document.getElementById("checkoutMobileStickyBar");
+          if (bar) bar.style.bottom = "";
           checkoutModal.classList.add("is-keyboard-open");
-          window.setTimeout(syncStickyBarAboveKeyboard, 60);
+          var focusedEl = e.target;
+          window.setTimeout(function () {
+            scrollInputIntoVisibleCenter(focusedEl);
+          }, 320);
         }
       });
       checkoutModal.addEventListener("focusout", function () {
@@ -956,9 +955,8 @@ function escapeHtml(value) {
           var active = document.activeElement;
           if (!active || (active.tagName !== "INPUT" && active.tagName !== "TEXTAREA")) {
             checkoutModal.classList.remove("is-keyboard-open");
-            syncStickyBarAboveKeyboard();
           }
-        }, 120);
+        }, 140);
       });
     }
     var checkoutAddMoreBtnEl = document.getElementById("checkoutAddMoreBtn");
@@ -1052,21 +1050,19 @@ function escapeHtml(value) {
         if (emailErr) {
           if (quickEmail) {
             var emailGroupEl = document.getElementById("quickEmailGroup") || quickEmail;
-            if (checkoutModal && checkoutModal.scrollHeight > checkoutModal.clientHeight + 10) {
-              var mRect = checkoutModal.getBoundingClientRect();
-              var eRect = emailGroupEl.getBoundingClientRect();
-              var targetScrollTop = Math.max(0, checkoutModal.scrollTop + (eRect.top - mRect.top) - 115);
-              checkoutModal.scrollTo({ top: targetScrollTop, behavior: "smooth" });
-            } else {
-              emailGroupEl.scrollIntoView({ behavior: "smooth", block: "center" });
+            if (checkoutModal) checkoutModal.classList.add("is-keyboard-open");
+            try {
+              quickEmail.focus({ preventScroll: true });
+            } catch (e) {
+              quickEmail.focus();
             }
             window.setTimeout(function () {
               try {
-                quickEmail.focus({ preventScroll: true });
-              } catch (e) {
-                quickEmail.focus();
+                emailGroupEl.scrollIntoView({ behavior: "smooth", block: "center" });
+              } catch (err) {
+                emailGroupEl.scrollIntoView(true);
               }
-            }, 420);
+            }, 320);
             quickEmail.classList.remove("is-attention-pulse");
             void quickEmail.offsetWidth;
             quickEmail.classList.add("is-attention-pulse");

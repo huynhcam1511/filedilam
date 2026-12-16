@@ -9186,8 +9186,11 @@ body,
 
 /* Extra bottom scroll room when mobile keyboard is open so Gmail input scrolls cleanly above sticky bar */
 @media (max-width: 768px) {
+  #checkoutModal.is-keyboard-open:not(.has-active-order) .checkout-mobile-sticky-bar {
+    display: none !important;
+  }
   #checkoutModal.is-keyboard-open:not(.has-active-order) .checkout-card {
-    padding-bottom: 360px !important;
+    padding-bottom: 240px !important;
   }
 }
 
