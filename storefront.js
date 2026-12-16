@@ -1027,10 +1027,14 @@ function escapeHtml(value) {
         var emailErr = typeof getEmailValidationError === "function" ? getEmailValidationError(emailVal) : "";
         if (emailErr) {
           if (quickEmail) {
+            var emailGroupEl = document.getElementById("quickEmailGroup") || quickEmail;
             if (checkoutModal && checkoutModal.scrollHeight > checkoutModal.clientHeight + 10) {
-              checkoutModal.scrollTo({ top: 0, behavior: "smooth" });
+              var mRect = checkoutModal.getBoundingClientRect();
+              var eRect = emailGroupEl.getBoundingClientRect();
+              var targetScrollTop = Math.max(0, checkoutModal.scrollTop + (eRect.top - mRect.top) - 115);
+              checkoutModal.scrollTo({ top: targetScrollTop, behavior: "smooth" });
             } else {
-              (document.getElementById("quickEmailGroup") || quickEmail).scrollIntoView({ behavior: "smooth", block: "start" });
+              emailGroupEl.scrollIntoView({ behavior: "smooth", block: "center" });
             }
             window.setTimeout(function () {
               try {
@@ -1038,7 +1042,7 @@ function escapeHtml(value) {
               } catch (e) {
                 quickEmail.focus();
               }
-            }, 300);
+            }, 420);
             quickEmail.classList.remove("is-attention-pulse");
             void quickEmail.offsetWidth;
             quickEmail.classList.add("is-attention-pulse");
@@ -8551,7 +8555,6 @@ function escapeHtml(value) {
     var hasApplied = state.appliedCoupons && state.appliedCoupons.length > 0;
 
     if (hasApplied) {
-      // State A: Coupon is applied
       var active = state.appliedCoupons[0];
       if (appliedBar) {
         appliedBar.style.display = "flex";
@@ -8562,29 +8565,26 @@ function escapeHtml(value) {
         }
       }
       if (toggleWrap) toggleWrap.style.display = "none";
-      if (collapseContent) collapseContent.style.display = "none";
-      if (toggleBtn) toggleBtn.classList.remove("is-expanded");
-      isPromoCollapseOpen = false;
     } else {
-      // No coupon applied
       if (appliedBar) appliedBar.style.display = "none";
       if (toggleWrap) toggleWrap.style.display = "block";
+    }
 
-      if (isPromoCollapseOpen) {
-        // State B: Expanded promo form
-        if (collapseContent) {
-          collapseContent.style.display = "block";
-          collapseContent.classList.add("is-sheet-open");
-        }
-        if (toggleBtn) toggleBtn.classList.add("is-expanded");
-      } else {
-        // State C: Collapsed promo form
-        if (collapseContent) {
-          collapseContent.style.display = "none";
-          collapseContent.classList.remove("is-sheet-open");
-        }
-        if (toggleBtn) toggleBtn.classList.remove("is-expanded");
+    if (isPromoCollapseOpen) {
+      if (checkoutModal) checkoutModal.classList.add("is-promo-sheet-open");
+      if (collapseContent) {
+        collapseContent.style.display = "block";
+        collapseContent.classList.add("is-sheet-open");
+        collapseContent.scrollTop = 0;
       }
+      if (toggleBtn) toggleBtn.classList.add("is-expanded");
+    } else {
+      if (checkoutModal) checkoutModal.classList.remove("is-promo-sheet-open");
+      if (collapseContent) {
+        collapseContent.style.display = "none";
+        collapseContent.classList.remove("is-sheet-open");
+      }
+      if (toggleBtn) toggleBtn.classList.remove("is-expanded");
     }
   }
 
@@ -8735,9 +8735,7 @@ function escapeHtml(value) {
       return;
     }
 
-    if (!(state.appliedCoupons && state.appliedCoupons.length)) {
-      isPromoCollapseOpen = true;
-    }
+    // Keep promo sheet collapsed until user clicks to open it
 
     checkoutCouponList.innerHTML = publicCoupons.map(function (coupon) {
       var selected = state.appliedCoupons.some(function(active) { return active.code === coupon.code; });

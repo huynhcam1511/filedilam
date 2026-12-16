@@ -9706,3 +9706,137 @@ body,
     transform: rotate(45deg);
   }
 }
+
+
+/* Fix Tick Box for .checkout-coupon-option-selected & Sticky Top of Ưu đãi Sheet */
+@media (max-width: 768px) {
+  #checkoutModal .checkout-promo-collapse-content.is-sheet-open {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    height: 100dvh !important;
+    z-index: 100050 !important;
+    background: #ffffff !important;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow-y: auto !important;
+    margin: 0 !important;
+  }
+
+  #checkoutModal .checkout-promo-collapse-content.is-sheet-open .checkout-promo-input-form {
+    display: block !important;
+    flex-shrink: 0 !important;
+    margin-bottom: 8px !important;
+  }
+
+  #checkoutModal .checkout-coupon-option {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    padding: 12px 0 !important;
+    border: none !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    background: transparent !important;
+    border-radius: 0 !important;
+    width: 100% !important;
+    text-align: left !important;
+  }
+
+  #checkoutModal .checkout-coupon-option-selected {
+    width: 22px !important;
+    height: 22px !important;
+    min-width: 22px !important;
+    padding: 0 !important;
+    border-radius: 6px !important;
+    border: 1.5px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: transparent !important;
+    font-size: 0 !important;
+    position: relative !important;
+    flex-shrink: 0 !important;
+    display: inline-block !important;
+  }
+
+  #checkoutModal .checkout-coupon-option.is-selected .checkout-coupon-option-selected {
+    background: #059669 !important;
+    border-color: #059669 !important;
+  }
+
+  #checkoutModal .checkout-coupon-option.is-selected .checkout-coupon-option-selected::after {
+    content: "";
+    position: absolute;
+    left: 6px;
+    top: 2px;
+    width: 5px;
+    height: 10px;
+    border: solid #ffffff;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+}
+
+
+/* Hide Checkout Nav/Progress/BottomBar when Ưu đãi Sheet is Open on Mobile */
+@media (max-width: 768px) {
+  #checkoutModal.is-promo-sheet-open .checkout-top-nav,
+  #checkoutModal.is-promo-sheet-open .checkout-progress,
+  #checkoutModal.is-promo-sheet-open .checkout-mobile-sticky-bar {
+    display: none !important;
+  }
+}
+
+/* Enlarge mobile detail sticky buy button & typography */
+@media (max-width: 768px) {
+  #detailModal .detail-modal-footer {
+    padding: 12px 14px calc(22px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  #detailModal .detail-bottom-buy-btn {
+    height: 62px !important;
+    min-height: 62px !important;
+    padding: 8px 22px !important;
+    gap: 3px !important;
+    box-shadow: 0 4px 14px rgba(5, 150, 105, 0.28) !important;
+  }
+  #detailModal .detail-bottom-buy-label {
+    font-size: 0.94rem !important;
+    font-weight: 700 !important;
+  }
+  #detailModal .detail-bottom-buy-price {
+    font-size: 1.08rem !important;
+    font-weight: 800 !important;
+  }
+}
+
+
+/* Keep Top Nav, Progress & Bottom Bar visible when Ưu đãi Sheet is Open (Hide other checkout sections) */
+@media (max-width: 768px) {
+  #checkoutModal.is-promo-sheet-open .checkout-top-nav,
+  #checkoutModal.is-promo-sheet-open .checkout-progress,
+  #checkoutModal.is-promo-sheet-open .checkout-mobile-sticky-bar {
+    display: flex !important;
+  }
+
+  #checkoutModal.is-promo-sheet-open .checkout-form-col,
+  #checkoutModal.is-promo-sheet-open .checkout-summary-col,
+  #checkoutModal.is-promo-sheet-open .checkout-order-bump-box,
+  #checkoutModal.is-promo-sheet-open .checkout-related-section,
+  #checkoutModal.is-promo-sheet-open .checkout-promo-toggle-wrap,
+  #checkoutModal.is-promo-sheet-open .checkout-applied-coupon-bar,
+  #checkoutModal.is-promo-sheet-open .checkout-coupon-heading,
+  #checkoutModal.is-promo-sheet-open .checkout-footer-mount {
+    display: none !important;
+  }
+
+  #checkoutModal.is-promo-sheet-open .checkout-promo-collapse-content.is-sheet-open {
+    position: static !important;
+    inset: auto !important;
+    height: auto !important;
+    z-index: auto !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+}
