@@ -109,7 +109,7 @@ function escapeHtml(value) {
 
   var cachedActiveCoupons = (function() {
     try {
-      var raw = localStorage.getItem("filedilam_cached_coupons_v1");
+      var raw = localStorage.getItem("filedilam_cached_coupons_v2");
       var parsed = raw ? JSON.parse(raw) : null;
       return Array.isArray(parsed) ? parsed : [];
     } catch (e) {
@@ -584,12 +584,14 @@ function escapeHtml(value) {
     localStorage.removeItem("filedilam_cached_products_v3");
     localStorage.removeItem("filedilam_cached_products_v4");
     localStorage.removeItem("filedilam_cached_products_v5");
+    localStorage.removeItem("filedilam_cached_products_v6");
+    localStorage.removeItem("filedilam_cached_coupons_v1");
 
     // 1. Giữ bộ sản phẩm tĩnh/cache làm fallback, chờ Firestore trả bản mới nhất để tránh nháy tên/giá cũ
     if (Array.isArray(window.GeneratedStorefrontProducts) && window.GeneratedStorefrontProducts.length > 0) {
       data.products = window.GeneratedStorefrontProducts;
     } else {
-      var cachedProductsStr = localStorage.getItem("filedilam_cached_products_v6");
+      var cachedProductsStr = localStorage.getItem("filedilam_cached_products_v7");
       if (cachedProductsStr) {
         var cachedList = JSON.parse(cachedProductsStr);
         if (Array.isArray(cachedList) && cachedList.length > 0) {
@@ -836,7 +838,7 @@ function escapeHtml(value) {
       if (newProducts.length > 0) {
         data.products = newProducts;
         try {
-          localStorage.setItem("filedilam_cached_products_v6", JSON.stringify(data.products));
+          localStorage.setItem("filedilam_cached_products_v7", JSON.stringify(data.products));
         } catch(e) {}
       }
       isFirestoreProductsLoaded = true;
@@ -946,42 +948,58 @@ function escapeHtml(value) {
           scrollTarget.scrollIntoView(true);
         }
       };
+      var positionStickyBarAboveKeyboard = function () {
+        var bar = document.getElementById("checkoutMobileStickyBar");
+        if (!bar) return;
+        if (!checkoutModal.classList.contains("is-keyboard-open") || !window.visualViewport) {
+          bar.style.bottom = "";
+          return;
+        }
+        var kbOffset = Math.max(0, Math.round(window.innerHeight - window.visualViewport.height - (window.visualViewport.offsetTop || 0)));
+        bar.style.bottom = kbOffset > 0 ? (kbOffset + "px") : "";
+      };
       var syncKeyboardStateFromViewport = function () {
         if (!checkoutModal.classList.contains("is-keyboard-open")) return;
         var active = document.activeElement;
         if (!isKeyboardInput(active)) {
           checkoutModal.classList.remove("is-keyboard-open");
+          positionStickyBarAboveKeyboard();
           return;
         }
+        positionStickyBarAboveKeyboard();
         if (window.visualViewport && window.visualViewport.height >= window.innerHeight - 60) {
           // On iOS/Android, keyboard closed if visualViewport restored near full height
           if (document.activeElement && document.activeElement !== document.body && !isKeyboardInput(document.activeElement)) {
             checkoutModal.classList.remove("is-keyboard-open");
+            positionStickyBarAboveKeyboard();
           }
         }
       };
       if (window.visualViewport) {
         window.visualViewport.addEventListener("resize", syncKeyboardStateFromViewport);
+        window.visualViewport.addEventListener("scroll", positionStickyBarAboveKeyboard);
       }
       checkoutModal.addEventListener("focusin", function (e) {
         if (isKeyboardInput(e.target)) {
-          var bar = document.getElementById("checkoutMobileStickyBar");
-          if (bar) bar.style.bottom = "";
           checkoutModal.classList.add("is-keyboard-open");
+          positionStickyBarAboveKeyboard();
           var focusedEl = e.target;
           window.setTimeout(function () {
             if (isKeyboardInput(document.activeElement)) {
+              positionStickyBarAboveKeyboard();
               scrollInputIntoVisibleCenter(focusedEl);
             }
           }, 320);
         } else {
           checkoutModal.classList.remove("is-keyboard-open");
+          positionStickyBarAboveKeyboard();
         }
       });
       checkoutModal.addEventListener("focusout", function () {
         window.setTimeout(function () {
           if (!isKeyboardInput(document.activeElement)) {
             checkoutModal.classList.remove("is-keyboard-open");
+            positionStickyBarAboveKeyboard();
           }
         }, 120);
       });
@@ -8880,30 +8898,14 @@ function escapeHtml(value) {
       return str;
     }
 
-    function buildCuteStubSvg(isBest, leftLabel, isEligible) {
-      if (isBest) {
-        return '<svg width="64" height="50" viewBox="0 0 64 50" fill="none" xmlns="http://www.w3.org/2000/svg">' +
-          '<circle cx="12" cy="14" r="1.5" fill="#fde047"/>' +
-          '<circle cx="52" cy="12" r="1.5" fill="#fde047"/>' +
-          '<path d="M54 24l1.2 2.4 2.6.4-1.9 1.8.4 2.6-2.3-1.2-2.3 1.2.4-2.6-1.9-1.8 2.6-.4L54 24z" fill="#fef08a"/>' +
-          '<path d="M23 13l3.5-5 5.5 3.5L37.5 8l3.5 5H23z" fill="#facc15" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/>' +
-          '<rect x="13" y="15" width="38" height="20" rx="5" fill="#fffbeb" stroke="#fde047" stroke-width="1.4"/>' +
-          '<text x="32" y="28.5" text-anchor="middle" fill="' + (isEligible ? '#059669' : '#64748b') + '" font-size="11" font-weight="800" font-family="system-ui, sans-serif">' + escapeHtml(leftLabel) + '</text>' +
-          '<rect x="18" y="34" width="28" height="10" rx="5" fill="#0284c7"/>' +
-          '<text x="32" y="41" text-anchor="middle" fill="#ffffff" font-size="5.6" font-weight="800" font-family="system-ui, sans-serif">MỖI NGÀY</text>' +
-        '</svg>';
-      }
-      return '<svg width="64" height="50" viewBox="0 0 64 50" fill="none" xmlns="http://www.w3.org/2000/svg">' +
-        '<line x1="10" y1="22" x2="18" y2="22" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.85"/>' +
-        '<line x1="7" y1="28" x2="17" y2="28" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>' +
-        '<line x1="11" y1="34" x2="18" y2="34" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.85"/>' +
-        '<path d="M27 17c0-3.3 2.5-6 5.5-6s5.5 2.7 5.5 6" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>' +
-        '<rect x="21" y="17" width="23" height="23" rx="5" fill="#ffffff"/>' +
-        '<circle cx="28" cy="26" r="1.5" fill="' + (isEligible ? '#059669' : '#64748b') + '"/>' +
-        '<circle cx="37" cy="26" r="1.5" fill="' + (isEligible ? '#059669' : '#64748b') + '"/>' +
-        '<path d="M29.5 30.5c1.5 1.8 4.5 1.8 6 0" stroke="' + (isEligible ? '#059669' : '#64748b') + '" stroke-width="1.6" stroke-linecap="round"/>' +
-        '<circle cx="48" cy="15" r="2" fill="#fde047"/>' +
-      '</svg>';
+    function buildVoucherStubIcon(leftLabel) {
+      return '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;">' +
+        '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>' +
+          '<path d="M9 9h.01"/><path d="M15 15h.01"/><path d="m15 9-6 6"/>' +
+        '</svg>' +
+        '<span class="font-mono" style="font-size:0.86rem;font-weight:800;color:#ffffff;letter-spacing:-0.02em;line-height:1.1;">' + escapeHtml(leftLabel) + '</span>' +
+      '</div>';
     }
 
     function buildShopeeVoucherCardHtml(coupon, isPreview) {
@@ -8918,18 +8920,17 @@ function escapeHtml(value) {
       var needMore = Math.max(0, minOrder - currentSubtotal);
       var subText = (!isEligible && minOrder > currentSubtotal)
         ? ('Đặt thêm ' + formatCurrency(needMore) + ' để dùng mã này')
-        : (minOrder > 0 ? ('Đơn tối thiểu ' + formatCurrency(minOrder)) : 'Áp dụng mọi đơn file lẻ');
+        : (minOrder > 0 ? ('Đơn tối thiểu ' + formatCurrency(minOrder)) : 'Áp dụng mọi đơn hàng');
       var hsdDisplay = coupon.end_date ? ('HSD: ' + escapeHtml(formatVoucherHsd(coupon.end_date))) : 'Không giới hạn';
       var titleText = coupon.type === "fixed"
         ? ('Giảm ' + formatCurrency(coupon.value || 0))
         : ('Giảm ' + Number(coupon.value || 0) + '%' + (Number(coupon.max_discount || 0) > 0 ? (' tối đa ' + formatCurrency(coupon.max_discount)) : ''));
       var usedPct = isBest ? 82 : 68;
-      var stickerSvg = buildCuteStubSvg(isBest, leftLabel, isEligible);
+      var stickerSvg = buildVoucherStubIcon(leftLabel);
 
       return '<button type="button" class="checkout-coupon-option is-shopee-ticket' + (selected ? ' is-selected' : '') + (!isEligible ? ' is-ineligible' : '') + '" aria-pressed="' + selected + '" data-coupon-code="' + escapeHtml(coupon.code) + '">' +
         (isBest ? '<span class="voucher-best-badge">Lựa chọn tốt nhất</span>' : '') +
         '<div class="voucher-ticket-left' + (!isEligible ? ' is-ineligible' : '') + '">' +
-          (!isBest && isEligible ? '<span class="voucher-stub-exclusive-tag">Độc Quyền</span>' : '') +
           '<div class="voucher-ticket-sticker">' +
             stickerSvg +
             '<span class="voucher-ticket-brand">FILE ĐI LÀM</span>' +
@@ -8939,7 +8940,6 @@ function escapeHtml(value) {
           '<div class="voucher-ticket-meta">' +
             '<span class="voucher-ticket-title">' + escapeHtml(titleText) + ' <span class="font-mono" style="font-size:0.74rem;color:#059669;">(' + escapeHtml(coupon.code) + ')</span></span>' +
             '<span class="voucher-ticket-sub' + (!isEligible && minOrder > currentSubtotal ? ' is-hint' : '') + '">' + escapeHtml(subText) + '</span>' +
-            (!isBest && isEligible ? '<span class="voucher-exclusive-pill">Ưu đãi File lẻ</span>' : '') +
             (!isPreview ? '<div class="voucher-usage-bar"><div class="voucher-usage-fill" style="width:' + usedPct + '%;"></div></div>' : '') +
             (!isPreview ? '<div class="voucher-ticket-footer-line"><span>Đã dùng ' + usedPct + '% • ' + hsdDisplay + '</span><span class="voucher-cond-link" data-voucher-cond="' + escapeHtml(coupon.code) + '">Điều kiện</span></div>' : '') +
           '</div>' +
@@ -8950,7 +8950,7 @@ function escapeHtml(value) {
 
     checkoutCouponList.innerHTML = sortedCoupons.map(function (coupon) {
       return buildShopeeVoucherCardHtml(coupon, false);
-    }).join("") + '<div class="checkout-coupon-scope-note">Áp dụng cho file lẻ (không áp dụng kèm Combo).</div>';
+    }).join("") + '<div class="checkout-coupon-scope-note">Áp dụng cho cả Combo & File lẻ.</div>';
 
     var previewListEl = document.getElementById("checkoutCouponPreviewList");
     if (previewListEl) {
@@ -8972,7 +8972,7 @@ function escapeHtml(value) {
         if (condTarget) {
           e.stopPropagation();
           var cCode = condTarget.getAttribute("data-voucher-cond") || "";
-          showToast("Mã " + cCode + " áp dụng cho đơn file lẻ hợp lệ.");
+          showToast("Mã " + cCode + " áp dụng cho đơn hàng hợp lệ (cả Combo & File lẻ).");
           return;
         }
         applyCheckoutCoupon(button.getAttribute("data-coupon-code") || "");
@@ -8995,7 +8995,7 @@ function escapeHtml(value) {
       .then(function(payload) {
         var list = Array.isArray(payload && payload.coupons) ? payload.coupons : [];
         cachedActiveCoupons = list;
-        try { localStorage.setItem("filedilam_cached_coupons_v1", JSON.stringify(list)); } catch (e) {}
+        try { localStorage.setItem("filedilam_cached_coupons_v2", JSON.stringify(list)); } catch (e) {}
         return list;
       })
       .catch(function() {
@@ -9016,7 +9016,7 @@ function escapeHtml(value) {
             return String(a.end_date || "9999-12-31").localeCompare(String(b.end_date || "9999-12-31"));
           });
           cachedActiveCoupons = coupons;
-          try { localStorage.setItem("filedilam_cached_coupons_v1", JSON.stringify(coupons)); } catch (e) {}
+          try { localStorage.setItem("filedilam_cached_coupons_v2", JSON.stringify(coupons)); } catch (e) {}
           return coupons;
         });
       })
@@ -9029,7 +9029,7 @@ function escapeHtml(value) {
   async function preloadCouponsBackground() {
     try {
       if (!cachedActiveCoupons.length) {
-        var cachedRaw = localStorage.getItem("filedilam_cached_coupons_v1");
+        var cachedRaw = localStorage.getItem("filedilam_cached_coupons_v2");
         if (cachedRaw) {
           var parsed = JSON.parse(cachedRaw);
           if (Array.isArray(parsed) && parsed.length) cachedActiveCoupons = parsed;
@@ -9054,7 +9054,7 @@ function escapeHtml(value) {
 
     try {
       if (!cachedActiveCoupons.length) {
-        var cachedRaw = localStorage.getItem("filedilam_cached_coupons_v1");
+        var cachedRaw = localStorage.getItem("filedilam_cached_coupons_v2");
         if (cachedRaw) {
           var parsed = JSON.parse(cachedRaw);
           if (Array.isArray(parsed) && parsed.length) cachedActiveCoupons = parsed;

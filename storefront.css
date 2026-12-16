@@ -4044,10 +4044,10 @@ body.checkout-page-open {
 .checkout-recipient-heading {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 4px 12px;
-  margin-bottom: 0;
+  margin-bottom: 12px;
 }
 
 #checkoutModal.is-customer-confirmed .checkout-recipient-heading {
@@ -4439,7 +4439,7 @@ body.checkout-page-open {
   }
 
   .checkout-recipient-heading {
-    margin-bottom: 0 !important;
+    margin-bottom: 10px !important;
   }
 
   #checkoutModal.is-customer-confirmed .checkout-recipient-heading {
@@ -9187,7 +9187,9 @@ body,
 /* Extra bottom scroll room when mobile keyboard is open so Gmail input scrolls cleanly above sticky bar */
 @media (max-width: 768px) {
   #checkoutModal.is-keyboard-open:not(.has-active-order) .checkout-mobile-sticky-bar {
-    display: none !important;
+    display: flex !important;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    gap: 6px !important;
   }
   #checkoutModal.is-keyboard-open:not(.has-active-order) .checkout-card {
     padding-bottom: 240px !important;
@@ -10265,7 +10267,7 @@ body,
   .voucher-usage-fill {
     height: 100%;
     border-radius: 9999px;
-    background: linear-gradient(90deg, #059669 0%, #10b981 60%, #fbbf24 100%);
+    background: #059669;
   }
 
   .voucher-ticket-footer-line {
