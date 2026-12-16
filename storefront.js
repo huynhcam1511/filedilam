@@ -961,6 +961,12 @@ function escapeHtml(value) {
         }, 120);
       });
     }
+    var checkoutAddMoreBtnEl = document.getElementById("checkoutAddMoreBtn");
+    if (checkoutAddMoreBtnEl) {
+      checkoutAddMoreBtnEl.addEventListener("click", function () {
+        closeCheckout();
+      });
+    }
     var checkoutStickyPromoRowEl = document.getElementById("checkoutStickyPromoRow");
     if (checkoutStickyPromoRowEl) {
       checkoutStickyPromoRowEl.addEventListener("pointerdown", function (e) {
@@ -971,7 +977,26 @@ function escapeHtml(value) {
         if (couponBox) {
           couponBox.scrollIntoView({ behavior: "smooth", block: "center" });
         }
-        var toggleBtn = document.getElementById("btnTogglePromoForm");
+        var closePromoSheetBtn = document.getElementById("btnClosePromoSheet");
+    if (closePromoSheetBtn && !closePromoSheetBtn.__bound) {
+      closePromoSheetBtn.__bound = true;
+      closePromoSheetBtn.addEventListener("click", function() {
+        isPromoCollapseOpen = false;
+        renderCouponSectionUi();
+      });
+    }
+
+    var appliedBarEl = document.getElementById("checkoutAppliedCouponBar");
+    if (appliedBarEl && !appliedBarEl.__bound) {
+      appliedBarEl.__bound = true;
+      appliedBarEl.style.cursor = "pointer";
+      appliedBarEl.addEventListener("click", function(e) {
+        if (e.target && e.target.closest && e.target.closest("#btnDeselectAppliedCoupon")) return;
+        togglePromoCollapse();
+      });
+    }
+
+    var toggleBtn = document.getElementById("btnTogglePromoForm");
         var collapseContent = document.getElementById("checkoutPromoCollapseContent");
         if (toggleBtn && collapseContent && collapseContent.style.display === "none") {
           toggleBtn.click();
@@ -2774,9 +2799,9 @@ function escapeHtml(value) {
     if (!bestLabel) return '';
     return (
       '<div class="product-card-voucher-hint">' +
-        '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-          '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>' +
-          '<line x1="7" y1="7" x2="7.01" y2="7"></line>' +
+        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path>' +
+          '<path d="M9 9h.01"></path><path d="M15 15h.01"></path><path d="m15 9-6 6"></path>' +
         '</svg>' +
         '<span>' + escapeHtml(bestLabel) + '</span>' +
       '</div>'
@@ -3431,23 +3456,30 @@ function escapeHtml(value) {
       return;
     }
 
-    // Phân nhóm: 1 sản phẩm cùng lĩnh vực + 1 sản phẩm khác lĩnh vực (tối đa 2 món gọn gàng)
+    // Ưu tiên sản phẩm cùng lĩnh vực trước, sau đó bổ sung lĩnh vực khác (tối đa 6 món trượt ngang)
     var sortByPriceAsc = function(a, b) {
       return (Number(a.price) || 0) - (Number(b.price) || 0);
     };
     var sameCatItems = bumpItems.filter(function(p) { return cartCats.has(p.categoryId); }).sort(sortByPriceAsc);
     var crossCatItems = bumpItems.filter(function(p) { return !cartCats.has(p.categoryId); }).sort(sortByPriceAsc);
 
-    var pickedSame = sameCatItems.slice(0, 1);
-    var pickedCross = crossCatItems.slice(0, 1);
-    var displayBumps = pickedSame.concat(pickedCross);
-
-    // Nếu 1 nhóm chưa đủ 1 món, tự động bù từ nhóm còn lại để tối đa 2 món
-    if (displayBumps.length < 2) {
-      var extraPool = sameCatItems.slice(1).concat(crossCatItems.slice(1));
-      displayBumps = displayBumps.concat(extraPool.slice(0, 2 - displayBumps.length));
-    }
+    var displayBumps = sameCatItems.concat(crossCatItems).slice(0, 6);
     bumpBox.style.display = "block";
+    var bumpTitleEl = bumpBox.querySelector(".order-bump-title");
+    if (bumpTitleEl) {
+      var curSub = typeof getCartSubtotal === "function" ? getCartSubtotal() : 0;
+      var curDisc = Number(state.discountAmount || 0);
+      var nextBumpCp = (curDisc <= 0 && typeof findNextHigherCouponForProgress === "function" && typeof getPublicCouponCandidates === "function")
+        ? findNextHigherCouponForProgress(getPublicCouponCandidates(), curSub)
+        : null;
+      if (nextBumpCp && Number(nextBumpCp.min_order || 0) > curSub) {
+        var needAmt = Math.max(0, Number(nextBumpCp.min_order) - curSub);
+        var rwText = nextBumpCp.type === "fixed" ? formatCurrency(nextBumpCp.value || 0) : (Number(nextBumpCp.value || 0) + "%");
+        bumpTitleEl.innerHTML = 'Mua thêm <strong>' + formatCurrency(needAmt) + '</strong> để mở khoá ưu đãi <strong>' + rwText + '</strong>';
+      } else {
+        bumpTitleEl.textContent = "Mua kèm nhanh (Từ 2.000đ – 9.000đ)";
+      }
+    }
 
     var formatBumpName = function(rawName) {
       var str = String(rawName || "").trim();
@@ -5907,20 +5939,27 @@ function escapeHtml(value) {
     var finalTotal = typeof grandTotal === "number" ? grandTotal : (typeof getCartTotal === "function" ? getCartTotal() : 0);
     if (totalEl) totalEl.textContent = formatCurrency(finalTotal);
 
-    if (savEl && typeof totalSavings === "number") {
-      if (totalSavings > 0) {
-        savEl.textContent = "Tiết kiệm " + formatCurrency(totalSavings);
+    var subVal = typeof getCartSubtotal === "function" ? getCartSubtotal() : finalTotal;
+    var discVal = Math.max(0, subVal - finalTotal);
+    var origEl = document.getElementById("checkoutStickyOrigPrice");
+    var partyIconSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-left:4px;"><path d="M5.8 11.3 2 22l10.7-3.79"></path><path d="M4 3h.01"></path><path d="M22 8h.01"></path><path d="M15 2h.01"></path><path d="M22 20h.01"></path><path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12v0c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10"></path><path d="m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11v0c-.11.7-.72 1.22-1.43 1.22H17"></path><path d="m11 2 .33.82c.34.86-.2 1.82-1.11 1.98v0C9.52 4.9 9 5.52 9 6.23V7"></path><path d="M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z"></path></svg>';
+    if (savEl) {
+      if (discVal > 0) {
+        savEl.innerHTML = "Bạn tiết kiệm được " + formatCurrency(discVal) + partyIconSvg;
         savEl.style.display = "block";
+        if (origEl) {
+          origEl.textContent = formatCurrency(subVal);
+          origEl.style.display = "block";
+        }
       } else {
         savEl.style.display = "none";
+        if (origEl) origEl.style.display = "none";
       }
     }
 
     var bdSubEl = document.getElementById("checkoutStickySubTotal");
     var bdDiscLbl = document.getElementById("checkoutStickyDiscountLabel");
     var bdDiscVal = document.getElementById("checkoutStickyDiscountVal");
-    var subVal = typeof getCartSubtotal === "function" ? getCartSubtotal() : finalTotal;
-    var discVal = Math.max(0, subVal - finalTotal);
     if (bdSubEl) bdSubEl.textContent = formatCurrency(subVal);
     if (bdDiscLbl) {
       var cp = (state.appliedCoupons && state.appliedCoupons[0]) || null;
@@ -8487,6 +8526,25 @@ function escapeHtml(value) {
     var appliedCodeDisplay = document.getElementById("appliedCouponCodeDisplay");
     var appliedDescDisplay = document.getElementById("appliedCouponDescDisplay");
     var toggleWrap = document.getElementById("checkoutPromoToggleWrap");
+    var closePromoSheetBtn = document.getElementById("btnClosePromoSheet");
+    if (closePromoSheetBtn && !closePromoSheetBtn.__bound) {
+      closePromoSheetBtn.__bound = true;
+      closePromoSheetBtn.addEventListener("click", function() {
+        isPromoCollapseOpen = false;
+        renderCouponSectionUi();
+      });
+    }
+
+    var appliedBarEl = document.getElementById("checkoutAppliedCouponBar");
+    if (appliedBarEl && !appliedBarEl.__bound) {
+      appliedBarEl.__bound = true;
+      appliedBarEl.style.cursor = "pointer";
+      appliedBarEl.addEventListener("click", function(e) {
+        if (e.target && e.target.closest && e.target.closest("#btnDeselectAppliedCoupon")) return;
+        togglePromoCollapse();
+      });
+    }
+
     var toggleBtn = document.getElementById("btnTogglePromoForm");
     var collapseContent = document.getElementById("checkoutPromoCollapseContent");
 
@@ -8514,11 +8572,17 @@ function escapeHtml(value) {
 
       if (isPromoCollapseOpen) {
         // State B: Expanded promo form
-        if (collapseContent) collapseContent.style.display = "block";
+        if (collapseContent) {
+          collapseContent.style.display = "block";
+          collapseContent.classList.add("is-sheet-open");
+        }
         if (toggleBtn) toggleBtn.classList.add("is-expanded");
       } else {
         // State C: Collapsed promo form
-        if (collapseContent) collapseContent.style.display = "none";
+        if (collapseContent) {
+          collapseContent.style.display = "none";
+          collapseContent.classList.remove("is-sheet-open");
+        }
         if (toggleBtn) toggleBtn.classList.remove("is-expanded");
       }
     }
@@ -8542,12 +8606,6 @@ function escapeHtml(value) {
   function togglePromoCollapse() {
     isPromoCollapseOpen = !isPromoCollapseOpen;
     renderCouponSectionUi();
-    if (isPromoCollapseOpen) {
-      var input = document.getElementById("privateCouponInput") || document.getElementById("checkoutCouponInput");
-      if (input) {
-        window.setTimeout(function() { input.focus(); }, 100);
-      }
-    }
   }
 
   function handleApplyPrivateCoupon() {
@@ -8565,6 +8623,25 @@ function escapeHtml(value) {
     if (deselectBtn && !deselectBtn.__bound) {
       deselectBtn.__bound = true;
       deselectBtn.addEventListener("click", handleDeselectAppliedCoupon);
+    }
+
+    var closePromoSheetBtn = document.getElementById("btnClosePromoSheet");
+    if (closePromoSheetBtn && !closePromoSheetBtn.__bound) {
+      closePromoSheetBtn.__bound = true;
+      closePromoSheetBtn.addEventListener("click", function() {
+        isPromoCollapseOpen = false;
+        renderCouponSectionUi();
+      });
+    }
+
+    var appliedBarEl = document.getElementById("checkoutAppliedCouponBar");
+    if (appliedBarEl && !appliedBarEl.__bound) {
+      appliedBarEl.__bound = true;
+      appliedBarEl.style.cursor = "pointer";
+      appliedBarEl.addEventListener("click", function(e) {
+        if (e.target && e.target.closest && e.target.closest("#btnDeselectAppliedCoupon")) return;
+        togglePromoCollapse();
+      });
     }
 
     var toggleBtn = document.getElementById("btnTogglePromoForm");

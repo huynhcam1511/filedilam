@@ -36,7 +36,7 @@
     <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
     <link rel="dns-prefetch" href="https://firebasestorage.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./storefront.css?v=1796934500011" />
+    <link rel="stylesheet" href="./storefront.css?v=1796934500013" />
     <style>
     :root {
       --bg: #ffffff;
@@ -3544,6 +3544,10 @@
                 </div>
 
                 <!-- List of items in checkout -->
+                <div class="checkout-summary-header-row">
+                  <span class="checkout-summary-header-title">Tóm tắt đơn hàng</span>
+                  <button type="button" class="checkout-add-items-link" id="checkoutAddMoreBtn">Thêm file</button>
+                </div>
                 <div class="checkout-items-list" id="checkoutItems"></div>
               </div>
 
@@ -3551,6 +3555,7 @@
 
                 <!-- Discount coupon row -->
                 <div class="checkout-coupon-box" id="checkoutCouponBox">
+                  <div class="checkout-coupon-heading" style="font-size:0.9rem;font-weight:700;color:#0f172a;margin-bottom:8px;">Mã ưu đãi</div>
                   <!-- Trạng thái 1: Khi ĐÃ ÁP DỤNG MÃ (Auto-Applied hoặc User chọn) -->
                   <div class="checkout-applied-coupon-bar" id="checkoutAppliedCouponBar" style="display: none;">
                     <div class="applied-coupon-info">
@@ -3580,6 +3585,12 @@
 
                   <!-- Khối thu gọn (Collapsible Form & List) - Mặc định ẩn, bung khi click text link -->
                   <div class="checkout-promo-collapse-content" id="checkoutPromoCollapseContent" style="display: none;">
+                    <div class="checkout-promo-sheet-header">
+                      <button type="button" class="checkout-promo-sheet-back" id="btnClosePromoSheet" aria-label="Quay lại">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                      </button>
+                      <span class="checkout-promo-sheet-title">Ưu đãi</span>
+                    </div>
                     <!-- Form nhập mã riêng (Private / Secret Voucher) -->
                     <form class="checkout-promo-input-form" id="privateCouponForm" onsubmit="event.preventDefault();">
                       <div class="promo-input-wrap">
@@ -3648,10 +3659,13 @@
           </span>
         </div>
         <div class="checkout-sticky-top-row" id="checkoutStickyToggleBtn" role="button" tabindex="0" aria-expanded="false">
-          <span class="checkout-sticky-label" id="checkoutStickyCountLabel">Tổng (1 file)</span>
+          <div class="checkout-sticky-left-col">
+            <span class="checkout-sticky-label" id="checkoutStickyCountLabel">Tổng (1 file)</span>
+            <span class="checkout-sticky-savings" id="checkoutStickySavingsText" style="display:none;"></span>
+          </div>
           <div class="checkout-sticky-price-wrap">
             <span class="checkout-sticky-total-line"><span class="checkout-sticky-total" id="checkoutStickyTotalPrice">0 đ</span><svg class="checkout-sticky-chevron" id="checkoutStickyChevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg></span>
-            <span class="checkout-sticky-savings" id="checkoutStickySavingsText" style="display:none;"></span>
+            <span class="checkout-sticky-orig-price" id="checkoutStickyOrigPrice" style="display:none;"></span>
           </div>
         </div>
         <div class="checkout-sticky-breakdown" id="checkoutStickyBreakdown" style="display:none;"><div class="checkout-sticky-bd-row"><span>Tạm tính</span><span id="checkoutStickySubTotal">0 đ</span></div><div class="checkout-sticky-bd-row"><span id="checkoutStickyDiscountLabel">Khuyến mãi</span><span id="checkoutStickyDiscountVal">0 đ</span></div></div>
@@ -4177,7 +4191,7 @@
     <script src="./storefront-data.js?v=22"></script>
     <script src="./storefront-products.generated.js?v=20261130_02"></script>
     <script src="assets/qrcode-generator-1.4.4.js" defer></script>
-    <script src="storefront.js?v=1796934500015"></script>
+    <script src="storefront.js?v=1796934500017"></script>
     <!-- Agentation: Visual Feedback & Annotation for AI agents -->
     <script src="./agentation-vanilla.js" defer></script>
   <script defer src="./themes/noel.js?v=5"></script>
