@@ -930,6 +930,13 @@ function escapeHtml(value) {
     }
     if (checkoutModal && !checkoutModal.__keyboardBound) {
       checkoutModal.__keyboardBound = true;
+      var isKeyboardInput = function (el) {
+        if (!el) return false;
+        if (el.tagName === "TEXTAREA") return true;
+        if (el.tagName !== "INPUT") return false;
+        var t = String(el.type || "text").toLowerCase();
+        return t !== "radio" && t !== "checkbox" && t !== "button" && t !== "submit" && t !== "reset" && t !== "file" && t !== "hidden" && t !== "range" && t !== "color";
+      };
       var scrollInputIntoVisibleCenter = function (targetEl) {
         if (!targetEl) return;
         var scrollTarget = targetEl.closest ? (targetEl.closest(".form-group") || targetEl) : targetEl;
@@ -939,24 +946,44 @@ function escapeHtml(value) {
           scrollTarget.scrollIntoView(true);
         }
       };
+      var syncKeyboardStateFromViewport = function () {
+        if (!checkoutModal.classList.contains("is-keyboard-open")) return;
+        var active = document.activeElement;
+        if (!isKeyboardInput(active)) {
+          checkoutModal.classList.remove("is-keyboard-open");
+          return;
+        }
+        if (window.visualViewport && window.visualViewport.height >= window.innerHeight - 60) {
+          // On iOS/Android, keyboard closed if visualViewport restored near full height
+          if (document.activeElement && document.activeElement !== document.body && !isKeyboardInput(document.activeElement)) {
+            checkoutModal.classList.remove("is-keyboard-open");
+          }
+        }
+      };
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", syncKeyboardStateFromViewport);
+      }
       checkoutModal.addEventListener("focusin", function (e) {
-        if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
+        if (isKeyboardInput(e.target)) {
           var bar = document.getElementById("checkoutMobileStickyBar");
           if (bar) bar.style.bottom = "";
           checkoutModal.classList.add("is-keyboard-open");
           var focusedEl = e.target;
           window.setTimeout(function () {
-            scrollInputIntoVisibleCenter(focusedEl);
+            if (isKeyboardInput(document.activeElement)) {
+              scrollInputIntoVisibleCenter(focusedEl);
+            }
           }, 320);
+        } else {
+          checkoutModal.classList.remove("is-keyboard-open");
         }
       });
       checkoutModal.addEventListener("focusout", function () {
         window.setTimeout(function () {
-          var active = document.activeElement;
-          if (!active || (active.tagName !== "INPUT" && active.tagName !== "TEXTAREA")) {
+          if (!isKeyboardInput(document.activeElement)) {
             checkoutModal.classList.remove("is-keyboard-open");
           }
-        }, 140);
+        }, 120);
       });
     }
     var checkoutAddMoreBtnEl = document.getElementById("checkoutAddMoreBtn");
@@ -1050,7 +1077,7 @@ function escapeHtml(value) {
         if (emailErr) {
           if (quickEmail) {
             var emailGroupEl = document.getElementById("quickEmailGroup") || quickEmail;
-            if (checkoutModal) checkoutModal.classList.add("is-keyboard-open");
+
             try {
               quickEmail.focus({ preventScroll: true });
             } catch (e) {
@@ -6031,6 +6058,9 @@ function escapeHtml(value) {
       return;
     }
     window.__lastCheckoutTransitionTime = Date.now();
+    if (checkoutModal) {
+      checkoutModal.classList.remove("is-keyboard-open");
+    }
     closeExitIntentModal();
     trackCartEvent("checkout_opened");
 
@@ -6272,6 +6302,8 @@ function escapeHtml(value) {
     userClosedCheckout = true;
     checkoutModal.classList.remove("is-open");
     checkoutModal.classList.remove("is-customer-confirmed");
+    checkoutModal.classList.remove("is-keyboard-open");
+    checkoutModal.classList.remove("is-promo-sheet-open");
     checkoutModal.setAttribute("aria-hidden", "true");
     document.body.classList.remove("checkout-page-open");
     if (checkoutBackBtn) checkoutBackBtn.style.display = "none";
