@@ -977,7 +977,31 @@ function escapeHtml(value) {
         if (couponBox) {
           couponBox.scrollIntoView({ behavior: "smooth", block: "center" });
         }
-        var closePromoSheetBtn = document.getElementById("btnClosePromoSheet");
+        var openVoucherBarBtn = document.getElementById("btnOpenVoucherBar");
+    if (openVoucherBarBtn && !openVoucherBarBtn.__bound) {
+      openVoucherBarBtn.__bound = true;
+      openVoucherBarBtn.addEventListener("click", function () {
+        isPromoCollapseOpen = true;
+        renderCouponSectionUi();
+      });
+    }
+    var moreVoucherBtn = document.getElementById("btnOpenMoreVouchers");
+    if (moreVoucherBtn && !moreVoucherBtn.__bound) {
+      moreVoucherBtn.__bound = true;
+      moreVoucherBtn.addEventListener("click", function () {
+        isPromoCollapseOpen = true;
+        renderCouponSectionUi();
+      });
+    }
+    var confirmPromoBtn = document.getElementById("btnConfirmPromoSheet");
+    if (confirmPromoBtn && !confirmPromoBtn.__bound) {
+      confirmPromoBtn.__bound = true;
+      confirmPromoBtn.addEventListener("click", function () {
+        isPromoCollapseOpen = false;
+        renderCouponSectionUi();
+      });
+    }
+    var closePromoSheetBtn = document.getElementById("btnClosePromoSheet");
     if (closePromoSheetBtn && !closePromoSheetBtn.__bound) {
       closePromoSheetBtn.__bound = true;
       closePromoSheetBtn.addEventListener("click", function() {
@@ -8525,11 +8549,48 @@ function escapeHtml(value) {
     return null;
   }
 
+  function updatePromoSheetSummaryUi() {
+    var sheetSummaryEl = document.getElementById("checkoutPromoSheetSummary");
+    if (!sheetSummaryEl) return;
+    var curDisc = Number(state.discountAmount || 0);
+    if (curDisc > 0 && state.appliedCoupons && state.appliedCoupons.length) {
+      sheetSummaryEl.style.display = "block";
+      sheetSummaryEl.innerHTML = '1 Voucher đã được chọn.<br>Đã áp dụng mã <strong>' + escapeHtml(state.appliedCoupons[0].code) + '</strong>, giảm <strong style="color:#059669;">-' + formatCurrency(curDisc) + '</strong>';
+    } else {
+      sheetSummaryEl.style.display = "none";
+      sheetSummaryEl.innerHTML = "";
+    }
+  }
+
   function renderCouponSectionUi() {
     var appliedBar = document.getElementById("checkoutAppliedCouponBar");
     var appliedCodeDisplay = document.getElementById("appliedCouponCodeDisplay");
     var appliedDescDisplay = document.getElementById("appliedCouponDescDisplay");
     var toggleWrap = document.getElementById("checkoutPromoToggleWrap");
+    var openVoucherBarBtn = document.getElementById("btnOpenVoucherBar");
+    if (openVoucherBarBtn && !openVoucherBarBtn.__bound) {
+      openVoucherBarBtn.__bound = true;
+      openVoucherBarBtn.addEventListener("click", function () {
+        isPromoCollapseOpen = true;
+        renderCouponSectionUi();
+      });
+    }
+    var moreVoucherBtn = document.getElementById("btnOpenMoreVouchers");
+    if (moreVoucherBtn && !moreVoucherBtn.__bound) {
+      moreVoucherBtn.__bound = true;
+      moreVoucherBtn.addEventListener("click", function () {
+        isPromoCollapseOpen = true;
+        renderCouponSectionUi();
+      });
+    }
+    var confirmPromoBtn = document.getElementById("btnConfirmPromoSheet");
+    if (confirmPromoBtn && !confirmPromoBtn.__bound) {
+      confirmPromoBtn.__bound = true;
+      confirmPromoBtn.addEventListener("click", function () {
+        isPromoCollapseOpen = false;
+        renderCouponSectionUi();
+      });
+    }
     var closePromoSheetBtn = document.getElementById("btnClosePromoSheet");
     if (closePromoSheetBtn && !closePromoSheetBtn.__bound) {
       closePromoSheetBtn.__bound = true;
@@ -8554,21 +8615,23 @@ function escapeHtml(value) {
 
     var hasApplied = state.appliedCoupons && state.appliedCoupons.length > 0;
 
-    if (hasApplied) {
-      var active = state.appliedCoupons[0];
-      if (appliedBar) {
-        appliedBar.style.display = "flex";
-        if (appliedCodeDisplay) appliedCodeDisplay.textContent = active.code;
-        if (appliedDescDisplay) {
-          var fullCond = String(getCouponConditionText(active) || '');
-          appliedDescDisplay.textContent = fullCond.split('·')[0].trim() || fullCond;
-        }
+    var barBadgeEl = document.getElementById("shopeeVoucherBarBadge");
+    if (barBadgeEl) {
+      var curDiscBar = Number(state.discountAmount || 0);
+      if (hasApplied && curDiscBar > 0) {
+        barBadgeEl.textContent = "Giảm " + formatCurrency(curDiscBar);
+        barBadgeEl.classList.add("is-applied");
+      } else {
+        barBadgeEl.textContent = "Chọn hoặc nhập mã";
+        barBadgeEl.classList.remove("is-applied");
       }
-      if (toggleWrap) toggleWrap.style.display = "none";
-    } else {
-      if (appliedBar) appliedBar.style.display = "none";
-      if (toggleWrap) toggleWrap.style.display = "block";
     }
+
+    // Keep #checkoutAppliedCouponBar & #checkoutPromoToggleWrap hidden when using the single Shopee Voucher bar
+    if (appliedBar) appliedBar.style.display = "none";
+    if (toggleWrap) toggleWrap.style.display = "none";
+
+    updatePromoSheetSummaryUi();
 
     if (isPromoCollapseOpen) {
       if (checkoutModal) checkoutModal.classList.add("is-promo-sheet-open");
@@ -8625,6 +8688,30 @@ function escapeHtml(value) {
       deselectBtn.addEventListener("click", handleDeselectAppliedCoupon);
     }
 
+    var openVoucherBarBtn = document.getElementById("btnOpenVoucherBar");
+    if (openVoucherBarBtn && !openVoucherBarBtn.__bound) {
+      openVoucherBarBtn.__bound = true;
+      openVoucherBarBtn.addEventListener("click", function () {
+        isPromoCollapseOpen = true;
+        renderCouponSectionUi();
+      });
+    }
+    var moreVoucherBtn = document.getElementById("btnOpenMoreVouchers");
+    if (moreVoucherBtn && !moreVoucherBtn.__bound) {
+      moreVoucherBtn.__bound = true;
+      moreVoucherBtn.addEventListener("click", function () {
+        isPromoCollapseOpen = true;
+        renderCouponSectionUi();
+      });
+    }
+    var confirmPromoBtn = document.getElementById("btnConfirmPromoSheet");
+    if (confirmPromoBtn && !confirmPromoBtn.__bound) {
+      confirmPromoBtn.__bound = true;
+      confirmPromoBtn.addEventListener("click", function () {
+        isPromoCollapseOpen = false;
+        renderCouponSectionUi();
+      });
+    }
     var closePromoSheetBtn = document.getElementById("btnClosePromoSheet");
     if (closePromoSheetBtn && !closePromoSheetBtn.__bound) {
       closePromoSheetBtn.__bound = true;
@@ -8736,20 +8823,130 @@ function escapeHtml(value) {
     }
 
     // Keep promo sheet collapsed until user clicks to open it
+    var bestAuto = findBestEligibleCoupon(publicCoupons, currentSubtotal);
+    var combinedCoupons = publicCoupons.slice();
+    if (state.appliedCoupons && state.appliedCoupons.length) {
+      state.appliedCoupons.forEach(function(activeC) {
+        if (activeC && activeC.code && !combinedCoupons.some(function(pc) { return String(pc.code || "").toUpperCase() === String(activeC.code || "").toUpperCase(); })) {
+          combinedCoupons.unshift(activeC);
+        }
+      });
+    }
+    var sortedCoupons = combinedCoupons.sort(function(a, b) {
+      var selA = state.appliedCoupons.some(function(x) { return x.code === a.code; }) ? 1 : 0;
+      var selB = state.appliedCoupons.some(function(x) { return x.code === b.code; }) ? 1 : 0;
+      if (selA !== selB) return selB - selA;
+      var evalA = evaluateCoupon(a, currentSubtotal);
+      var evalB = evaluateCoupon(b, currentSubtotal);
+      var okA = !evalA.error && Number(evalA.amount || 0) > 0 ? 1 : 0;
+      var okB = !evalB.error && Number(evalB.amount || 0) > 0 ? 1 : 0;
+      if (okA !== okB) return okB - okA;
+      return Number(evalB.amount || 0) - Number(evalA.amount || 0);
+    });
 
-    checkoutCouponList.innerHTML = publicCoupons.map(function (coupon) {
+    function formatVoucherHsd(rawDate) {
+      if (!rawDate) return "Không giới hạn";
+      var str = String(rawDate).trim();
+      var m = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m) return m[3] + "/" + m[2] + "/" + m[1];
+      return str;
+    }
+
+    function buildCuteStubSvg(isBest, leftLabel, isEligible) {
+      if (isBest) {
+        return '<svg width="64" height="50" viewBox="0 0 64 50" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+          '<circle cx="12" cy="14" r="1.5" fill="#fde047"/>' +
+          '<circle cx="52" cy="12" r="1.5" fill="#fde047"/>' +
+          '<path d="M54 24l1.2 2.4 2.6.4-1.9 1.8.4 2.6-2.3-1.2-2.3 1.2.4-2.6-1.9-1.8 2.6-.4L54 24z" fill="#fef08a"/>' +
+          '<path d="M23 13l3.5-5 5.5 3.5L37.5 8l3.5 5H23z" fill="#facc15" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/>' +
+          '<rect x="13" y="15" width="38" height="20" rx="5" fill="#fffbeb" stroke="#fde047" stroke-width="1.4"/>' +
+          '<text x="32" y="28.5" text-anchor="middle" fill="' + (isEligible ? '#059669' : '#64748b') + '" font-size="11" font-weight="800" font-family="system-ui, sans-serif">' + escapeHtml(leftLabel) + '</text>' +
+          '<rect x="18" y="34" width="28" height="10" rx="5" fill="#0284c7"/>' +
+          '<text x="32" y="41" text-anchor="middle" fill="#ffffff" font-size="5.6" font-weight="800" font-family="system-ui, sans-serif">MỖI NGÀY</text>' +
+        '</svg>';
+      }
+      return '<svg width="64" height="50" viewBox="0 0 64 50" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+        '<line x1="10" y1="22" x2="18" y2="22" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.85"/>' +
+        '<line x1="7" y1="28" x2="17" y2="28" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>' +
+        '<line x1="11" y1="34" x2="18" y2="34" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.85"/>' +
+        '<path d="M27 17c0-3.3 2.5-6 5.5-6s5.5 2.7 5.5 6" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>' +
+        '<rect x="21" y="17" width="23" height="23" rx="5" fill="#ffffff"/>' +
+        '<circle cx="28" cy="26" r="1.5" fill="' + (isEligible ? '#059669' : '#64748b') + '"/>' +
+        '<circle cx="37" cy="26" r="1.5" fill="' + (isEligible ? '#059669' : '#64748b') + '"/>' +
+        '<path d="M29.5 30.5c1.5 1.8 4.5 1.8 6 0" stroke="' + (isEligible ? '#059669' : '#64748b') + '" stroke-width="1.6" stroke-linecap="round"/>' +
+        '<circle cx="48" cy="15" r="2" fill="#fde047"/>' +
+      '</svg>';
+    }
+
+    function buildShopeeVoucherCardHtml(coupon, isPreview) {
       var selected = state.appliedCoupons.some(function(active) { return active.code === coupon.code; });
-      return '<button type="button" class="checkout-coupon-option' + (selected ? ' is-selected' : '') + '" aria-pressed="' + selected + '" data-coupon-code="' + escapeHtml(coupon.code) + '">' +
-        '<div class="checkout-coupon-option-info">' +
-          '<span class="checkout-coupon-option-code">' + escapeHtml(coupon.code) + '</span>' +
-          '<span class="checkout-coupon-option-condition">' + escapeHtml(getCouponConditionText(coupon)) + '</span>' +
+      var evalRes = evaluateCoupon(coupon, currentSubtotal);
+      var isEligible = !evalRes.error && Number(evalRes.amount || 0) > 0;
+      var isBest = bestAuto && bestAuto.code === coupon.code;
+      var leftLabel = coupon.type === "fixed"
+        ? ("-" + (Number(coupon.value || 0) >= 1000 ? Math.round(coupon.value / 1000) + "K" : formatCurrency(coupon.value || 0)))
+        : ("-" + Number(coupon.value || 0) + "%");
+      var minOrder = Number(coupon.min_order || 0);
+      var needMore = Math.max(0, minOrder - currentSubtotal);
+      var subText = (!isEligible && minOrder > currentSubtotal)
+        ? ('Đặt thêm ' + formatCurrency(needMore) + ' để dùng mã này')
+        : (minOrder > 0 ? ('Đơn tối thiểu ' + formatCurrency(minOrder)) : 'Áp dụng mọi đơn file lẻ');
+      var hsdDisplay = coupon.end_date ? ('HSD: ' + escapeHtml(formatVoucherHsd(coupon.end_date))) : 'Không giới hạn';
+      var titleText = coupon.type === "fixed"
+        ? ('Giảm ' + formatCurrency(coupon.value || 0))
+        : ('Giảm ' + Number(coupon.value || 0) + '%' + (Number(coupon.max_discount || 0) > 0 ? (' tối đa ' + formatCurrency(coupon.max_discount)) : ''));
+      var usedPct = isBest ? 82 : 68;
+      var stickerSvg = buildCuteStubSvg(isBest, leftLabel, isEligible);
+
+      return '<button type="button" class="checkout-coupon-option is-shopee-ticket' + (selected ? ' is-selected' : '') + (!isEligible ? ' is-ineligible' : '') + '" aria-pressed="' + selected + '" data-coupon-code="' + escapeHtml(coupon.code) + '">' +
+        (isBest ? '<span class="voucher-best-badge">Lựa chọn tốt nhất</span>' : '') +
+        '<div class="voucher-ticket-left' + (!isEligible ? ' is-ineligible' : '') + '">' +
+          (!isBest && isEligible ? '<span class="voucher-stub-exclusive-tag">Độc Quyền</span>' : '') +
+          '<div class="voucher-ticket-sticker">' +
+            stickerSvg +
+            '<span class="voucher-ticket-brand">FILE ĐI LÀM</span>' +
+          '</div>' +
         '</div>' +
-        '<span class="checkout-coupon-option-selected">' + (selected ? 'Đã chọn' : 'Chọn mã') + '</span>' +
+        '<div class="voucher-ticket-body">' +
+          '<div class="voucher-ticket-meta">' +
+            '<span class="voucher-ticket-title">' + escapeHtml(titleText) + ' <span class="font-mono" style="font-size:0.74rem;color:#059669;">(' + escapeHtml(coupon.code) + ')</span></span>' +
+            '<span class="voucher-ticket-sub' + (!isEligible && minOrder > currentSubtotal ? ' is-hint' : '') + '">' + escapeHtml(subText) + '</span>' +
+            (!isBest && isEligible ? '<span class="voucher-exclusive-pill">Ưu đãi File lẻ</span>' : '') +
+            (!isPreview ? '<div class="voucher-usage-bar"><div class="voucher-usage-fill" style="width:' + usedPct + '%;"></div></div>' : '') +
+            (!isPreview ? '<div class="voucher-ticket-footer-line"><span>Đã dùng ' + usedPct + '% • ' + hsdDisplay + '</span><span class="voucher-cond-link" data-voucher-cond="' + escapeHtml(coupon.code) + '">Điều kiện</span></div>' : '') +
+          '</div>' +
+          '<span class="checkout-coupon-option-selected">' + (selected ? 'Đã chọn' : 'Chọn mã') + '</span>' +
+        '</div>' +
       '</button>';
+    }
+
+    checkoutCouponList.innerHTML = sortedCoupons.map(function (coupon) {
+      return buildShopeeVoucherCardHtml(coupon, false);
     }).join("") + '<div class="checkout-coupon-scope-note">Áp dụng cho file lẻ (không áp dụng kèm Combo).</div>';
 
+    var previewListEl = document.getElementById("checkoutCouponPreviewList");
+    if (previewListEl) {
+      var top2 = sortedCoupons.slice(0, 2);
+      previewListEl.innerHTML = top2.map(function(c) { return buildShopeeVoucherCardHtml(c, true); }).join("");
+      previewListEl.style.display = top2.length ? "flex" : "none";
+      Array.prototype.forEach.call(previewListEl.querySelectorAll("[data-coupon-code]"), function (button) {
+        button.addEventListener("click", function () {
+          applyCheckoutCoupon(button.getAttribute("data-coupon-code") || "");
+        });
+      });
+    }
+
+    updatePromoSheetSummaryUi();
+
     Array.prototype.forEach.call(checkoutCouponList.querySelectorAll("[data-coupon-code]"), function (button) {
-      button.addEventListener("click", function () {
+      button.addEventListener("click", function (e) {
+        var condTarget = e.target && e.target.closest ? e.target.closest("[data-voucher-cond]") : null;
+        if (condTarget) {
+          e.stopPropagation();
+          var cCode = condTarget.getAttribute("data-voucher-cond") || "";
+          showToast("Mã " + cCode + " áp dụng cho đơn file lẻ hợp lệ.");
+          return;
+        }
         applyCheckoutCoupon(button.getAttribute("data-coupon-code") || "");
       });
     });
@@ -9160,7 +9357,7 @@ function escapeHtml(value) {
       invalidateActiveOrderOnCartOrCouponChange("Đã áp dụng mã giảm giá mới! Vui lòng bấm Tiếp tục thanh toán để tạo lại mã QR.");
 
       if (replacedCode && replacedCode !== rawCode && !options.silentSwitch) {
-        showCouponMessage("Đã đổi từ " + replacedCode + " sang " + rawCode + " (mỗi đơn chỉ áp dụng tối đa 1 mã).", false);
+        clearCouponMessage();
         showToast("Đã đổi mã sang " + rawCode + "!");
       } else if (!options.silentSwitch) {
         clearCouponMessage();
@@ -9170,7 +9367,9 @@ function escapeHtml(value) {
       }
       var input = document.getElementById("privateCouponInput") || document.getElementById("checkoutCouponInput");
       if (input) input.value = "";
-      isPromoCollapseOpen = false;
+      if (!(checkoutModal && checkoutModal.classList.contains("is-promo-sheet-open"))) {
+        isPromoCollapseOpen = false;
+      }
 
       var newFinalTotal = getCartTotal();
       renderCart();

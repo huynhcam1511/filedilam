@@ -3555,41 +3555,24 @@
 
                 <!-- Discount coupon row -->
                 <div class="checkout-coupon-box" id="checkoutCouponBox">
-                  <div class="checkout-coupon-heading" style="font-size:0.9rem;font-weight:700;color:#0f172a;margin-bottom:8px;">Mã ưu đãi</div>
-                  <!-- Trạng thái 1: Khi ĐÃ ÁP DỤNG MÃ (Auto-Applied hoặc User chọn) -->
-                  <div class="checkout-applied-coupon-bar" id="checkoutAppliedCouponBar" style="display: none;">
-                    <div class="applied-coupon-info">
-                      <span class="applied-coupon-icon-badge" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="#ef4444" stroke="#ef4444" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><circle cx="7.5" cy="7.5" r="1.5" fill="#ffffff" stroke="none"></circle></svg></span>
-                      <span class="applied-coupon-tag">Đã áp dụng</span>
-                      <span class="applied-coupon-code font-mono" id="appliedCouponCodeDisplay">FILEDILAM</span>
-                      <span class="applied-coupon-desc" id="appliedCouponDescDisplay">Giảm 20%</span>
-                    </div>
-                    <button type="button" class="btn-coupon-deselect" id="btnDeselectAppliedCoupon" title="Bỏ chọn mã này" aria-label="Bỏ chọn mã">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                    </button>
-                  </div>
-
-                  <!-- Trạng thái 2: Text link thanh lịch "Bạn có mã ưu đãi?" -->
-                  <div class="checkout-promo-toggle-wrap" id="checkoutPromoToggleWrap">
-                    <button type="button" class="checkout-promo-link-btn" id="btnTogglePromoForm">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
-                        <circle cx="7.5" cy="7.5" r="1.5" fill="#ffffff" stroke="none"></circle>
-                      </svg>
-                      <span id="promoToggleText">Bạn có mã ưu đãi?</span>
-                      <svg class="chevron-icon" id="promoToggleChevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <polyline points="6 9 12 15 18 9"></polyline>
-                      </svg>
-                    </button>
-                  </div>
-
-                  <!-- Khối thu gọn (Collapsible Form & List) - Mặc định ẩn, bung khi click text link -->
+                  <button type="button" class="shopee-voucher-bar-btn" id="btnOpenVoucherBar">
+                    <span class="shopee-voucher-bar-left">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path><path d="m9 12 2 2 4-4"></path></svg>
+                      <span class="shopee-voucher-bar-title">Voucher File Đi Làm</span>
+                    </span>
+                    <span class="shopee-voucher-bar-right">
+                      <span class="shopee-voucher-mini-pill" id="shopeeVoucherBarBadge">Chọn hoặc nhập mã</span>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                    </span>
+                  </button>
+                  <div id="checkoutAppliedCouponBar" style="display:none;"><span id="appliedCouponCodeDisplay"></span><span id="appliedCouponDescDisplay"></span><button type="button" id="btnDeselectAppliedCoupon" style="display:none;"></button></div>
+                  <div id="checkoutPromoToggleWrap" style="display:none;"><button type="button" id="btnTogglePromoForm" style="display:none;"></button></div>
                   <div class="checkout-promo-collapse-content" id="checkoutPromoCollapseContent" style="display: none;">
                     <div class="checkout-promo-sheet-header">
                       <button type="button" class="checkout-promo-sheet-back" id="btnClosePromoSheet" aria-label="Quay lại">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
                       </button>
-                      <span class="checkout-promo-sheet-title">Ưu đãi</span>
+                      <span class="checkout-promo-sheet-title">Chọn Voucher</span>
                     </div>
                     <!-- Form nhập mã riêng (Private / Secret Voucher) -->
                     <form class="checkout-promo-input-form" id="privateCouponForm" onsubmit="event.preventDefault();">
@@ -3616,6 +3599,10 @@
                     <!-- Danh sách mã công khai (chỉ hiện khi bung ra nếu có mã) -->
                     <div class="checkout-coupon-list" id="checkoutCouponList" aria-live="polite">
                       <div class="checkout-coupon-empty">Đang tải mã giảm giá...</div>
+                    </div>
+                    <div class="checkout-promo-sheet-footer" id="checkoutPromoSheetFooter">
+                      <div class="checkout-promo-sheet-summary" id="checkoutPromoSheetSummary" style="display: none;"></div>
+                      <button type="button" class="checkout-promo-sheet-confirm" id="btnConfirmPromoSheet">Đồng ý</button>
                     </div>
                   </div>
                 </div>

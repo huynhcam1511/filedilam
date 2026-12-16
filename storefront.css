@@ -9840,3 +9840,535 @@ body,
     overflow: visible !important;
   }
 }
+
+
+/* 2-Coupon Preview on Order Screen + Shopee-style Voucher Cards */
+.checkout-coupon-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.checkout-more-voucher-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  padding: 4px 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #059669;
+  cursor: pointer;
+}
+
+.checkout-promo-sheet-footer {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  #checkoutModal.is-promo-sheet-open .checkout-promo-sheet-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: sticky;
+    bottom: 0;
+    background: #ffffff;
+    border-top: 1px solid #e2e8f0;
+    padding: 12px 0 calc(14px + env(safe-area-inset-bottom, 0px));
+    margin-top: auto;
+    z-index: 10;
+  }
+
+  .checkout-promo-sheet-summary {
+    font-size: 0.8rem;
+    color: #334155;
+  }
+  .checkout-promo-sheet-summary strong {
+    color: #059669;
+  }
+
+  .checkout-promo-sheet-confirm {
+    width: 100%;
+    height: 46px;
+    border-radius: 9999px;
+    border: none;
+    background: #059669;
+    color: #ffffff;
+    font-size: 0.94rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* Shopee Ticket Voucher Card */
+  #checkoutModal .checkout-coupon-option.is-shopee-ticket {
+    display: flex !important;
+    align-items: stretch !important;
+    padding: 0 !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px !important;
+    background: #ffffff !important;
+    overflow: hidden !important;
+    position: relative !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+  }
+
+  #checkoutModal .checkout-coupon-option.is-shopee-ticket.is-selected {
+    border-color: #059669 !important;
+    background: #f0fdf4 !important;
+  }
+
+  #checkoutModal .checkout-coupon-option.is-shopee-ticket.is-ineligible {
+    opacity: 0.62 !important;
+  }
+
+  .voucher-ticket-left {
+    width: 88px;
+    min-width: 88px;
+    background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 6px;
+    text-align: center;
+    border-right: 1.5px dashed rgba(255, 255, 255, 0.75);
+    position: relative;
+  }
+
+  .voucher-ticket-left.is-ineligible {
+    background: #94a3b8;
+  }
+
+  .voucher-ticket-val {
+    font-size: 1.05rem;
+    font-weight: 800;
+    line-height: 1.1;
+  }
+
+  .voucher-ticket-brand {
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    opacity: 0.92;
+    margin-top: 4px;
+  }
+
+  .voucher-ticket-body {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .voucher-ticket-meta {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .voucher-ticket-title {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.3;
+  }
+
+  .voucher-ticket-sub {
+    font-size: 0.74rem;
+    color: #64748b;
+    line-height: 1.3;
+  }
+
+  .voucher-ticket-sub.is-hint {
+    color: #d97706;
+    font-weight: 600;
+  }
+
+  .voucher-best-badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    background: #059669;
+    color: #ffffff;
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-bottom-left-radius: 8px;
+  }
+
+  #checkoutModal .checkout-coupon-option.is-shopee-ticket .checkout-coupon-option-selected {
+    border-radius: 9999px !important;
+  }
+}
+
+
+/* Single Shopee-style Voucher Row on Order Screen + Left Scalloped Sticker */
+.shopee-voucher-bar-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  padding: 4px 0;
+  cursor: pointer;
+  text-align: left;
+}
+.shopee-voucher-bar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.shopee-voucher-bar-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+.shopee-voucher-bar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.shopee-voucher-mini-pill {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+  padding: 3px 9px;
+  border-radius: 4px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+.shopee-voucher-mini-pill.is-applied {
+  color: #059669;
+  border-color: #6ee7b7;
+  background: #ecfdf5;
+}
+
+@media (max-width: 768px) {
+  #checkoutModal.is-promo-sheet-open .shopee-voucher-bar-btn {
+    display: none !important;
+  }
+
+  .voucher-ticket-left {
+    width: 82px !important;
+    min-width: 82px !important;
+    border-right: none !important;
+    background: radial-gradient(circle at 0 6px, #ffffff 3px, transparent 3.5px) 0 0 / 8px 12px repeat-y,
+                linear-gradient(135deg, #059669 0%, #10b981 100%) !important;
+    padding: 10px 6px 10px 10px !important;
+  }
+
+  .voucher-ticket-left.is-ineligible {
+    background: radial-gradient(circle at 0 6px, #ffffff 3px, transparent 3.5px) 0 0 / 8px 12px repeat-y,
+                #94a3b8 !important;
+  }
+
+  .voucher-ticket-sticker {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+}
+
+
+/* Fix Shopee Voucher Bar (Anti-Pill), Sheet Footer (Hide Order Sticky Bar), & Scalloped Card Shadow */
+.shopee-voucher-mini-pill {
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
+@media (max-width: 768px) {
+  #checkoutModal.is-promo-sheet-open .checkout-mobile-sticky-bar {
+    display: none !important;
+  }
+
+  #checkoutModal.is-promo-sheet-open .checkout-promo-collapse-content.is-sheet-open {
+    min-height: calc(100dvh - 120px) !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  #checkoutModal .checkout-coupon-option.is-shopee-ticket {
+    border: none !important;
+    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.08) !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  #checkoutModal .checkout-coupon-option.is-shopee-ticket.is-selected {
+    box-shadow: 0 3px 14px rgba(5, 150, 105, 0.18) !important;
+    background: #f0fdf4 !important;
+  }
+
+  .voucher-ticket-left {
+    border-radius: 0 !important;
+  }
+}
+
+
+/* Shopee Voucher V2: Crisp Scalloped Teeth, Cute Stub Illustration, Progress Bar & Clean Sheet */
+@media (max-width: 768px) {
+  #checkoutModal.is-promo-sheet-open .checkout-top-nav,
+  #checkoutModal.is-promo-sheet-open .checkout-progress,
+  #checkoutModal.is-promo-sheet-open .checkout-mobile-sticky-bar {
+    display: none !important;
+  }
+
+  #checkoutModal .checkout-coupon-option.is-shopee-ticket {
+    border: 1px solid #e2e8f0 !important;
+    border-left: none !important;
+    border-radius: 8px !important;
+    background: #ffffff !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06) !important;
+    overflow: visible !important;
+    min-height: 98px !important;
+  }
+
+  #checkoutModal .checkout-coupon-option.is-shopee-ticket.is-selected {
+    border-color: #059669 !important;
+    background: #f0fdf4 !important;
+    box-shadow: 0 3px 12px rgba(5, 150, 105, 0.14) !important;
+  }
+
+  .voucher-ticket-left {
+    width: 96px !important;
+    min-width: 96px !important;
+    padding: 10px 6px 8px 12px !important;
+    border-right: 1px dashed rgba(255, 255, 255, 0.45) !important;
+    background:
+      radial-gradient(circle at 0 7px, #ffffff 4.3px, transparent 4.6px) 0 1px / 10px 14px repeat-y,
+      linear-gradient(155deg, #059669 0%, #10b981 100%) !important;
+    position: relative !important;
+    border-radius: 0 !important;
+  }
+
+  .voucher-ticket-left.is-ineligible {
+    background:
+      radial-gradient(circle at 0 7px, #ffffff 4.3px, transparent 4.6px) 0 1px / 10px 14px repeat-y,
+      linear-gradient(155deg, #94a3b8 0%, #cbd5e1 100%) !important;
+  }
+
+  .voucher-stub-exclusive-tag {
+    position: absolute;
+    top: 4px;
+    left: 6px;
+    background: #facc15;
+    color: #854d0e;
+    font-size: 0.56rem;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 3px;
+    letter-spacing: 0.01em;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+    z-index: 2;
+  }
+
+  .voucher-ticket-sticker {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 100%;
+  }
+
+  .voucher-ticket-brand {
+    font-size: 0.58rem !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.05em !important;
+    color: #ffffff !important;
+    opacity: 0.96 !important;
+    margin-top: 2px !important;
+    text-transform: uppercase;
+  }
+
+  .voucher-best-badge {
+    top: -6px !important;
+    right: -1px !important;
+    background: #059669 !important;
+    color: #ffffff !important;
+    font-size: 0.62rem !important;
+    font-weight: 700 !important;
+    padding: 2px 8px !important;
+    border-radius: 6px 6px 0 6px !important;
+    box-shadow: 0 1px 4px rgba(5, 150, 105, 0.25);
+  }
+
+  .voucher-qty-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    background: #ecfdf5;
+    color: #059669;
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 9999px;
+  }
+
+  .voucher-ticket-body {
+    padding: 10px 10px 9px 10px !important;
+    gap: 8px !important;
+  }
+
+  .voucher-ticket-meta {
+    flex: 1;
+    min-width: 0;
+    gap: 3px !important;
+  }
+
+  .voucher-ticket-title {
+    font-size: 0.85rem !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    padding-right: 12px;
+  }
+
+  .voucher-exclusive-pill {
+    display: inline-block;
+    width: fit-content;
+    font-size: 0.64rem;
+    font-weight: 600;
+    color: #059669;
+    border: 1px solid #6ee7b7;
+    background: #ffffff;
+    padding: 0 5px;
+    border-radius: 3px;
+    margin: 1px 0;
+  }
+
+  .voucher-usage-bar {
+    width: 100%;
+    max-width: 155px;
+    height: 4px;
+    background: #e2e8f0;
+    border-radius: 9999px;
+    overflow: hidden;
+    margin: 2px 0;
+  }
+
+  .voucher-usage-fill {
+    height: 100%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #059669 0%, #10b981 60%, #fbbf24 100%);
+  }
+
+  .voucher-ticket-footer-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 0.69rem;
+    color: #64748b;
+  }
+
+  .voucher-cond-link {
+    color: #2563eb;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+  }
+}
+
+
+/* Eliminate Top/Bottom Gap in Chọn Voucher Sheet */
+@media (max-width: 768px) {
+  #checkoutModal.is-promo-sheet-open {
+    background: #ffffff !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+
+  #checkoutModal.is-promo-sheet-open .checkout-card,
+  #checkoutModal.is-promo-sheet-open .checkout-modal-body-split,
+  #checkoutModal.is-promo-sheet-open .checkout-summary-card,
+  #checkoutModal.is-promo-sheet-open .checkout-coupon-box {
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    transform: none !important;
+    filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  #checkoutModal.is-promo-sheet-open .checkout-promo-collapse-content.is-sheet-open {
+    position: fixed !important;
+    inset: 0 !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    min-height: 100dvh !important;
+    max-height: 100dvh !important;
+    background: #ffffff !important;
+    z-index: 100050 !important;
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+
+/* Smooth Scrollable Voucher List Inside Fixed Chọn Voucher Sheet */
+@media (max-width: 768px) {
+  #checkoutModal.is-promo-sheet-open .checkout-promo-collapse-content.is-sheet-open {
+    overflow: hidden !important;
+    padding-bottom: 0 !important;
+  }
+
+  #checkoutModal.is-promo-sheet-open .checkout-promo-sheet-header,
+  #checkoutModal.is-promo-sheet-open .checkout-promo-input-form,
+  #checkoutModal.is-promo-sheet-open #checkoutCouponMsg,
+  #checkoutModal.is-promo-sheet-open .checkout-promo-sheet-footer {
+    flex-shrink: 0 !important;
+  }
+
+  #checkoutModal.is-promo-sheet-open #checkoutCouponList {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    padding: 6px 2px 14px 2px !important;
+    margin-top: 8px !important;
+  }
+}
+
+
+/* Fix Flex Shrink Squishing/Overlapping Cards & Best Badge Overlap */
+@media (max-width: 768px) {
+  #checkoutModal.is-promo-sheet-open #checkoutCouponList {
+    gap: 12px !important;
+    padding: 12px 2px 16px 2px !important;
+  }
+
+  #checkoutModal .checkout-coupon-option.is-shopee-ticket,
+  #checkoutModal .checkout-coupon-scope-note {
+    flex-shrink: 0 !important;
+    height: auto !important;
+  }
+
+  #checkoutModal .checkout-coupon-option.is-shopee-ticket .voucher-ticket-body {
+    padding: 12px 10px 10px 10px !important;
+  }
+
+  #checkoutModal .checkout-coupon-option.is-shopee-ticket .voucher-best-badge + .voucher-ticket-left + .voucher-ticket-body {
+    padding-top: 18px !important;
+  }
+
+  #checkoutModal .checkout-coupon-option.is-shopee-ticket .voucher-ticket-title {
+    padding-right: 0 !important;
+    line-height: 1.35 !important;
+  }
+}
