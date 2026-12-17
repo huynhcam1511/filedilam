@@ -9184,12 +9184,25 @@ body,
   animation: emailNeedsInputPulse 0.9s ease-out 2;
 }
 
-/* Extra bottom scroll room when mobile keyboard is open so Gmail input scrolls cleanly above sticky bar */
+/* Extra bottom scroll room when mobile keyboard is open so Gmail/Zalo inputs scroll cleanly above sticky bar */
 @media (max-width: 768px) {
   #checkoutModal.is-keyboard-open:not(.has-active-order) .checkout-mobile-sticky-bar {
     display: flex !important;
-    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 8px 14px 10px !important;
     gap: 6px !important;
+    border-radius: 16px 16px 0 0 !important;
+    box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.1) !important;
+  }
+  #checkoutModal.is-keyboard-open:not(.has-active-order) .checkout-sticky-savings,
+  #checkoutModal.is-keyboard-open:not(.has-active-order) .checkout-sticky-countdown {
+    display: none !important;
+  }
+  #checkoutModal.is-keyboard-open:not(.has-active-order) .checkout-sticky-cta {
+    min-height: 42px !important;
+    padding: 8px 14px !important;
+  }
+  #checkoutModal.is-keyboard-open:not(.has-active-order) .modal-body {
+    padding-bottom: 320px !important;
   }
   #checkoutModal.is-keyboard-open:not(.has-active-order) .checkout-card {
     padding-bottom: 240px !important;

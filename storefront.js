@@ -573,6 +573,52 @@ function escapeHtml(value) {
     }
   }
 
+  var HEAVY_IMAGE_LOCAL_MAP = {
+    "https://firebasestorage.googleapis.com/v0/b/filedilam.firebasestorage.app/o/products%2FPRD-750480%2Fcover_603f4780-d9bf-4276-920e-3dd5a94187b0.png?alt=media&token=5b92b4a8-3bb4-4f8d-88b3-a25c5df89a53": "assets/products/PRD-750480/cover.jpg",
+    "https://firebasestorage.googleapis.com/v0/b/filedilam.firebasestorage.app/o/products%2FPRD-820214%2Fcover_00e2279e-9f29-4c7b-bbd3-faa0a2e57177.png?alt=media&token=206fbac9-a406-412d-9e94-ab4c305a6b27": "assets/products/PRD-820214/cover.jpg"
+  };
+
+  function normalizeAssetUrl(u) {
+    if (!u || typeof u !== "string") return u;
+    if (HEAVY_IMAGE_LOCAL_MAP[u]) return HEAVY_IMAGE_LOCAL_MAP[u];
+    if (u.indexOf("https://filedilam.web.app/assets/") === 0) {
+      return u.slice("https://filedilam.web.app/".length);
+    }
+    return u;
+  }
+
+  function normalizeProductImages(p) {
+    if (!p || typeof p !== "object") return p;
+    if (p.thumbnailUrl) p.thumbnailUrl = normalizeAssetUrl(p.thumbnailUrl);
+    if (p.previewImageUrl) p.previewImageUrl = normalizeAssetUrl(p.previewImageUrl);
+    if (Array.isArray(p.images)) p.images = p.images.map(normalizeAssetUrl);
+    if (Array.isArray(p.gallery)) p.gallery = p.gallery.map(normalizeAssetUrl);
+    return p;
+  }
+
+  function getBumpThumbUrl(rawUrl) {
+    var norm = normalizeAssetUrl(rawUrl || "");
+    if (!norm) return "";
+    return norm.replace(/^(assets\/products\/[^/]+)\/cover\.png(\?.*)?$/i, "$1/thumb.webp");
+  }
+
+  var _preloadedBumpUrls = {};
+  function preloadBumpThumbnails() {
+    var bumpProds = (data.products || []).filter(function(p) {
+      var pr = Number(p.price) || 0;
+      return pr > 0 && pr < 10000;
+    }).slice(0, 8);
+    bumpProds.forEach(function(p) {
+      var u = getBumpThumbUrl(p.previewImageUrl || p.thumbnailUrl || "");
+      if (u && !_preloadedBumpUrls[u]) {
+        _preloadedBumpUrls[u] = true;
+        var img = new Image();
+        img.decoding = "async";
+        img.src = u;
+      }
+    });
+  }
+
   // Cache check for instant product display
   var isFirestoreProductsLoaded = false;
   var hasFreshFirestoreProducts = false;
@@ -589,13 +635,13 @@ function escapeHtml(value) {
 
     // 1. Giữ bộ sản phẩm tĩnh/cache làm fallback, chờ Firestore trả bản mới nhất để tránh nháy tên/giá cũ
     if (Array.isArray(window.GeneratedStorefrontProducts) && window.GeneratedStorefrontProducts.length > 0) {
-      data.products = window.GeneratedStorefrontProducts;
+      data.products = window.GeneratedStorefrontProducts.map(normalizeProductImages);
     } else {
       var cachedProductsStr = localStorage.getItem("filedilam_cached_products_v7");
       if (cachedProductsStr) {
         var cachedList = JSON.parse(cachedProductsStr);
         if (Array.isArray(cachedList) && cachedList.length > 0) {
-          data.products = cachedList;
+          data.products = cachedList.map(normalizeProductImages);
         }
       }
     }
@@ -833,7 +879,7 @@ function escapeHtml(value) {
       snapshot.forEach(function(doc) {
         var p = doc.data();
         p.id = p.id || doc.id;
-        newProducts.push(p);
+        newProducts.push(normalizeProductImages(p));
       });
       if (newProducts.length > 0) {
         data.products = newProducts;
@@ -939,24 +985,55 @@ function escapeHtml(value) {
         var t = String(el.type || "text").toLowerCase();
         return t !== "radio" && t !== "checkbox" && t !== "button" && t !== "submit" && t !== "reset" && t !== "file" && t !== "hidden" && t !== "range" && t !== "color";
       };
+      var getCheckoutScrollContainer = function () {
+        var modalBody = checkoutModal.querySelector(".modal-body");
+        if (modalBody && modalBody.scrollHeight > modalBody.clientHeight + 2) {
+          return modalBody;
+        }
+        return checkoutModal.scrollHeight > checkoutModal.clientHeight + 2
+          ? checkoutModal
+          : (document.scrollingElement || document.documentElement);
+      };
       var scrollInputIntoVisibleCenter = function (targetEl) {
         if (!targetEl) return;
-        var scrollTarget = targetEl.closest ? (targetEl.closest(".form-group") || targetEl) : targetEl;
-        try {
-          scrollTarget.scrollIntoView({ behavior: "smooth", block: "center" });
-        } catch (err) {
-          scrollTarget.scrollIntoView(true);
+        var formCol = targetEl.closest ? targetEl.closest(".checkout-form-col") : null;
+        var scrollTarget = (targetEl.id === "quickEmail" && formCol)
+          ? formCol
+          : (targetEl.closest ? (targetEl.closest(".form-group") || targetEl) : targetEl);
+        var headerEl = checkoutModal.querySelector(".drawer-header");
+        var headerBottom = headerEl ? headerEl.getBoundingClientRect().bottom : 112;
+        var desiredTop = Math.max(88, Math.round(headerBottom + 10));
+        var rect = scrollTarget.getBoundingClientRect();
+        var delta = rect.top - desiredTop;
+        if (Math.abs(delta) > 6) {
+          var scroller = getCheckoutScrollContainer();
+          try {
+            scroller.scrollBy({ top: delta, behavior: "smooth" });
+          } catch (err) {
+            scroller.scrollTop += delta;
+          }
         }
       };
       var positionStickyBarAboveKeyboard = function () {
         var bar = document.getElementById("checkoutMobileStickyBar");
         if (!bar) return;
-        if (!checkoutModal.classList.contains("is-keyboard-open") || !window.visualViewport) {
+        var vv = window.visualViewport;
+        if (!checkoutModal.classList.contains("is-keyboard-open") || !vv) {
+          bar.style.top = "";
           bar.style.bottom = "";
           return;
         }
-        var kbOffset = Math.max(0, Math.round(window.innerHeight - window.visualViewport.height - (window.visualViewport.offsetTop || 0)));
-        bar.style.bottom = kbOffset > 0 ? (kbOffset + "px") : "";
+        // Đặt bottom theo khoảng bàn phím trước, rồi tự hiệu chỉnh theo visualViewport thực tế để không bị bay lên giữa màn hình trên iOS WebView
+        var kbOffset = Math.max(0, Math.round(window.innerHeight - (vv.offsetTop || 0) - vv.height));
+        bar.style.top = "auto";
+        bar.style.bottom = kbOffset + "px";
+        var rect = bar.getBoundingClientRect();
+        var vvBottom = (vv.offsetTop || 0) + vv.height;
+        var drift = Math.round(rect.bottom - vvBottom);
+        if (Math.abs(drift) > 2) {
+          var correctedBottom = Math.max(0, kbOffset + drift);
+          bar.style.bottom = correctedBottom + "px";
+        }
       };
       var syncKeyboardStateFromViewport = function () {
         if (!checkoutModal.classList.contains("is-keyboard-open")) return;
@@ -3573,19 +3650,35 @@ function escapeHtml(value) {
       return str;
     };
 
+    var checkIconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+    var plusIconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
+    var bumpSig = displayBumps.map(function(item) { return item.id; }).join(",");
+
+    if (bumpList.dataset.bumpSig === bumpSig && bumpList.querySelectorAll(".order-bump-slide-card").length === displayBumps.length) {
+      Array.prototype.forEach.call(bumpList.querySelectorAll(".order-bump-slide-card"), function(card) {
+        var id = card.getAttribute("data-bump-id");
+        var isSelected = cartIds.has(id);
+        card.classList.toggle("is-selected", isSelected);
+        var addBadge = card.querySelector(".order-bump-slide-add");
+        if (addBadge) addBadge.innerHTML = isSelected ? checkIconSvg : plusIconSvg;
+      });
+      return;
+    }
+
+    bumpList.dataset.bumpSig = bumpSig;
     bumpList.innerHTML = displayBumps.map(function(item) {
       var isSelected = cartIds.has(item.id);
-      var imgUrl = item.previewImageUrl || item.thumbnailUrl || "";
-      var iconSvg = isSelected
-        ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'
-        : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
+      var rawImgUrl = normalizeAssetUrl(item.previewImageUrl || item.thumbnailUrl || "");
+      var imgUrl = getBumpThumbUrl(rawImgUrl);
+      var iconSvg = isSelected ? checkIconSvg : plusIconSvg;
+      var safeName = formatBumpName(item.name);
       return (
         '<div class="order-bump-slide-card' + (isSelected ? ' is-selected' : '') + '" data-bump-id="' + escapeHtml(item.id) + '" role="button" tabindex="0">' +
           '<div class="order-bump-slide-thumb">' +
-            (imgUrl ? '<img src="' + escapeHtml(imgUrl) + '" alt="' + escapeHtml(formatBumpName(item.name)) + '" loading="lazy" />' : '') +
+            (imgUrl ? '<img src="' + escapeHtml(imgUrl) + '" data-fb="' + escapeHtml(rawImgUrl) + '" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;}" alt="' + escapeHtml(safeName) + '" decoding="async" />' : '') +
             '<span class="order-bump-slide-add" aria-hidden="true">' + iconSvg + '</span>' +
           '</div>' +
-          '<div class="order-bump-slide-name" title="' + escapeHtml(formatBumpName(item.name)) + '">' + escapeHtml(formatBumpName(item.name)) + '</div>' +
+          '<div class="order-bump-slide-name" title="' + escapeHtml(safeName) + '">' + escapeHtml(safeName) + '</div>' +
           '<div class="order-bump-slide-price">+' + formatCurrency(item.price) + '</div>' +
         '</div>'
       );
@@ -6069,6 +6162,7 @@ function escapeHtml(value) {
   }
 
   function openCheckout(skipHistory) {
+    preloadBumpThumbnails();
     flushScreenDwell("checkout");
     cleanCart();
     if (!state.cart.length) {
