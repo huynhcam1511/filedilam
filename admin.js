@@ -2861,7 +2861,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         return false;
       }
 
-      const isCoaching = o.package_type === 'coaching' || parseInt(o.amount || 0, 10) >= 199000;
+      const isCoaching = o.package_type === 'coaching';
       if (statsFilterType === 'STANDARD' && isCoaching) return false;
       if (statsFilterType === 'COACHING' && !isCoaching) return false;
 
@@ -2977,7 +2977,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const status = String(o.status || '').toUpperCase();
       const isPaid = status === 'PAID';
       const amt = parseInt(o.amount || 0, 10);
-      const isCoaching = o.package_type === 'coaching' || amt >= 199000;
+      const isCoaching = o.package_type === 'coaching';
 
       if (isPaid) {
         paidCount++;
@@ -3806,17 +3806,21 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
           .filter(([k]) => Boolean(btnLabels[k]))
           .sort((a, b) => b[1] - a[1])
           .slice(0, 6)
-          .map(([k, v]) => btnLabels[k] + ': <b style="color:#334155;">' + v + '</b>')
+          .map(([k, v]) => btnLabels[k] + ': <b style="color:#0f172a;">' + v + '</b>')
           .join(' · ');
-        const ordGoogle = Number(aggButtonClicks.don_tao_google || 0);
-        const ordManual = Number(aggButtonClicks.don_tao_tu_nhap || 0);
-        const ordMethodTotal = ordGoogle + ordManual;
-        const ordMethodHtml = ordMethodTotal > 0
-          ? ('Google: <b style="color:#059669;">' + ordGoogle + ' (' + ((ordGoogle / ordMethodTotal) * 100).toFixed(0) + '%)</b> · Tự nhập: <b style="color:#334155;">' + ordManual + ' (' + ((ordManual / ordMethodTotal) * 100).toFixed(0) + '%)</b>')
-          : '<span style="color:#94a3b8;">Đang thu thập từ đơn mới...</span>';
-        return '<div class="sankey-meta-row">' +
-          '<span>Thời gian TB từng màn: Trang chủ <b style="color:#334155;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + avgH + '</b> · Chi tiết <b style="color:#334155;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + avgD + '</b> · Giỏ hàng/QR <b style="color:#334155;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + avgC + '</b> · Tổng lượt bấm xem chi tiết: <b style="color:#334155;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' + fmtNum(rawDetailClicks) + '</b></span>' +
-          '<span>Tạo đơn: ' + ordMethodHtml + (topBtns ? ' &nbsp;|&nbsp; Nút phụ: ' + topBtns : '') + '</span>' +
+        return '<div class="sankey-insight-grid" style="border-top: 1px dashed #e2e8f0; padding-top: 8px;">' +
+          '<div>' +
+            '<div class="sankey-insight-item-label">Thời gian TB màn</div>' +
+            '<div class="sankey-insight-item-val" style="font-size:0.74rem;font-weight:500;color:#475569;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' +
+              'Trang chủ <b style="color:#0f172a;">' + avgH + '</b> · Chi tiết <b style="color:#0f172a;">' + avgD + '</b> · Giỏ/QR <b style="color:#0f172a;">' + avgC + '</b>' +
+            '</div>' +
+          '</div>' +
+          '<div>' +
+            '<div class="sankey-insight-item-label">Tương tác phụ</div>' +
+            '<div class="sankey-insight-item-val" style="font-size:0.74rem;font-weight:500;color:#475569;font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">' +
+              'Xem chi tiết: <b style="color:#0f172a;">' + fmtNum(rawDetailClicks) + '</b>' + (topBtns ? (' · ' + topBtns) : '') +
+            '</div>' +
+          '</div>' +
         '</div>';
       })();
 
@@ -3893,7 +3897,8 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
 
       const nodeBox = (x, y, h, color, label, val, flowKey, prevVal, labelPos = 'top', showValOnNode = false, deltaVal = 0) => {
         const drawH = h > 0 ? Math.max(h, 2) : 0;
-        const pctStr = prevVal > 0 ? pctOfPrev(val, prevVal) : pctOfWeb(val);
+        const pctStr = prevVal > 0 ? pctOfPrev(val, prevVal) : '';
+        const pctPart = pctStr ? (' (' + pctStr + ')') : '';
         const deltaStr = deltaVal > 0 ? ('+' + fmtNum(deltaVal)) : (deltaVal < 0 ? fmtNum(deltaVal) : '');
         const deltaColor = flowKey === 'drop'
           ? (deltaVal > 0 ? '#cf5c68' : '#059669')
@@ -3925,7 +3930,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         }
 
         const valSvg = showValOnNode
-          ? '<text x="' + tx + '" y="' + ty2 + '" text-anchor="' + anchor + '" font-size="11" font-weight="600" fill="' + color + '" font-family="Inter, -apple-system, sans-serif">' + fmtNum(val) + ' (' + pctStr + ')' + deltaTspan + '</text>'
+          ? '<text x="' + tx + '" y="' + ty2 + '" text-anchor="' + anchor + '" font-size="11" font-weight="600" fill="' + color + '" font-family="Inter, -apple-system, sans-serif">' + fmtNum(val) + pctPart + deltaTspan + '</text>'
           : '';
 
         const zeroSuffix = (val === 0 && !showValOnNode) ? ' <tspan font-size="10.5" font-weight="500" fill="#94a3b8">(0)</tspan>' : '';
@@ -4192,7 +4197,8 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       };
 
       const vNodeBox = (x, y, streamW, color, label, val, flowKey, prevVal, _unusedPos = 'left', deltaVal = 0) => {
-        const pctStr = prevVal > 0 ? pctOfPrev(val, prevVal) : pctOfWeb(val);
+        const pctStr = prevVal > 0 ? pctOfPrev(val, prevVal) : '';
+        const pctPart = pctStr ? (' (' + pctStr + ')') : '';
         const deltaStr = deltaVal > 0 ? ('+' + fmtNum(deltaVal)) : (deltaVal < 0 ? fmtNum(deltaVal) : '');
         const deltaColor = flowKey === 'drop'
           ? (deltaVal > 0 ? '#cf5c68' : '#059669')
@@ -4201,7 +4207,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         const tipSub = fmtNum(val) + ' lượt' + (prevVal > 0 ? ' · ' + pctOfPrev(val, prevVal) + ' từ bước trước' : '') + ' · ' + pctOfWeb(val) + ' tổng web' + tipDelta;
 
         const barW = Math.max(streamW, 8);
-        const labelFull = label + ' · ' + fmtNum(val) + ' (' + pctStr + ')';
+        const labelFull = label + ' · ' + fmtNum(val) + pctPart;
         const neededW = labelFull.length * 6.1 + 18 + (deltaStr ? 28 : 0);
         const fitsInside = barW >= neededW;
         const ty = y + NODE_H / 2 + 3.8;
@@ -4221,7 +4227,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
             : '';
           textEl =
             '<text x="' + (x + barW + 8) + '" y="' + ty + '" text-anchor="start" font-size="10.5" font-weight="600" fill="' + (val === 0 ? '#64748b' : '#0f172a') + '" font-family="Inter, system-ui, sans-serif" style="' + vHalo + '">' +
-              label + ' <tspan font-weight="700" fill="' + color + '">· ' + fmtNum(val) + ' (' + pctStr + ')</tspan>' + deltaTspan +
+              label + ' <tspan font-weight="700" fill="' + color + '">· ' + fmtNum(val) + pctPart + '</tspan>' + deltaTspan +
             '</text>';
         }
 
@@ -6640,7 +6646,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     const createdTimeObj = formatDateTime(order.created_at);
     const paidTimeObj = order.paid_at ? formatDateTime(order.paid_at) : null;
     const fileUrl = order.product_file_url || '';
-    const isCoaching = !isCustomOrder && (order.package_type === 'coaching' || parseInt(order.amount || 0, 10) >= 199000);
+    const isCoaching = !isCustomOrder && order.package_type === 'coaching';
     const rawEmail = order.customer_email || '';
     const isVirtualEmail = rawEmail.endsWith('@khachhang.filedilam.vn');
     const cleanEmail = isVirtualEmail ? '' : rawEmail;
@@ -7281,7 +7287,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
              <img src="${qrImgUrl}" alt="QR #${escapeHtml(orderId)}" style="width:32px; height:32px; object-fit:contain; display:block; cursor:pointer;" />
            </a>`;
 
-      const isCoaching = !isCustomOrder && (order.package_type === 'coaching' || parseInt(order.amount || 0, 10) >= 199000);
+      const isCoaching = !isCustomOrder && order.package_type === 'coaching';
       const coachingBadge = isCoaching
         ? '<span style="display: inline-block; margin-left: 4px; font-size: 0.68rem; font-weight: 700; background: #fef3c7; color: #b45309; padding: 1px 6px; border-radius: 4px; border: 1px solid #fde68a; vertical-align: middle;">🎓 Kèm 1-1</span>'
         : '';
@@ -10309,7 +10315,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
   function prepareOrdersTableData(ordersList) {
     return (ordersList || []).map((o, idx) => {
       const isPaid = (o.status === 'PAID' || o.paid === true);
-      const isCoaching = o.package_type === 'coaching' || parseInt(o.amount || 0, 10) >= 199000;
+      const isCoaching = o.package_type === 'coaching';
       const cleanPhone = normalizePhoneNumber(o.customer_phone);
       const rawEmail = o.customer_email || '';
       const isVirtualEmail = rawEmail.endsWith('@khachhang.filedilam.vn');
@@ -10358,7 +10364,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
   function prepareSingleOrderDetailData(order) {
     if (!order) return [];
     const isPaid = (order.status === 'PAID' || order.paid === true);
-    const isCoaching = !isCustomOrder && (order.package_type === 'coaching' || parseInt(order.amount || 0, 10) >= 199000);
+    const isCoaching = !isCustomOrder && order.package_type === 'coaching';
     const cleanPhone = normalizePhoneNumber(order.customer_phone);
     const rawEmail = order.customer_email || '';
     const isVirtualEmail = rawEmail.endsWith('@khachhang.filedilam.vn');
