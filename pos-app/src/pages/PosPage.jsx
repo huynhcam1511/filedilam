@@ -17,6 +17,7 @@ import {
   FileText,
   User,
   MessageSquare,
+  Wallet,
 } from 'lucide-react';
 import { db } from '../firebase';
 import { buildVietQrUrl, calculateCartTotals, canCreateOrder, matchesInitials } from '../services/quota';
@@ -34,6 +35,7 @@ export default function PosPage({
   limits,
   shopBrand,
   onGoInventory,
+  onGoSettings,
 }) {
   const [selectedCat, setSelectedCat] = useState('Tất cả');
   const [localQuery, setLocalQuery] = useState('');
@@ -313,6 +315,7 @@ export default function PosPage({
   };
 
   const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
+  const activeTheme = getShopTheme(shopBrand?.themeId);
 
   return (
     <div className="flex flex-col lg:flex-row -m-4 sm:-m-6 min-h-[calc(100vh-3.5rem)] bg-white">
@@ -383,41 +386,44 @@ export default function PosPage({
             <button
               type="button"
               onClick={() => setShowQuickAdd(true)}
-              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
+              className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
             >
               <Plus className="w-3.5 h-3.5" /> Thêm món
-            </button>
-            <button
-              type="button"
-              onClick={onGoInventory}
-              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" /> Kho
             </button>
           </div>
         </div>
 
-        <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5' : 'space-y-2'}>
+        <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3' : 'space-y-1.5'}>
           {filtered.map((p) => {
             const inCart = cart.find((it) => it.id === p.id);
-            const visual = getProductVisual(p);
             const theme = getShopTheme(shopBrand?.themeId);
             const prodImg = p.imageUrl || p.image || '';
+            const label = p.displayName || p.name || 'SP';
+            const words = label.trim().split(/\s+/).filter(Boolean);
+            const monogram = words.length >= 2
+              ? (words[0][0] + words[1][0]).toUpperCase()
+              : label.slice(0, 2).toUpperCase();
             if (viewMode === 'list') {
               return (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => addToCart(p)}
-                  style={inCart ? { borderColor: theme.primary, backgroundColor: theme.light } : undefined}
-                  className="w-full text-left rounded-xl border border-slate-200 bg-white hover:border-slate-300 px-3 py-2.5 flex items-center justify-between gap-3 transition"
+                  style={inCart ? { borderColor: theme.primary } : undefined}
+                  className={`w-full text-left rounded-xl border bg-white hover:border-slate-300 px-3 py-2 flex items-center justify-between gap-3 transition ${
+                    inCart ? 'ring-1 ring-inset' : 'border-slate-200'
+                  }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-10 h-10 rounded-lg bg-gradient-to-br ${visual.bg} flex items-center justify-center overflow-hidden shrink-0`}>
-                      {prodImg ? <img src={prodImg} alt="" className="w-full h-full object-cover" /> : <span className="text-xl">{visual.emoji}</span>}
+                    <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200/70 flex items-center justify-center overflow-hidden shrink-0">
+                      {prodImg ? (
+                        <img src={prodImg} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <span className="text-xs font-bold tracking-tight text-slate-500">{monogram}</span>
+                      )}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-900 truncate">{p.displayName || p.name}</div>
+                      <div className="text-xs font-semibold text-slate-900 truncate">{label}</div>
                       <div className="text-[11px] text-slate-500">{p.category || 'Sản phẩm'} &bull; Tồn {p.stock ?? 0}</div>
                     </div>
                   </div>
@@ -439,42 +445,42 @@ export default function PosPage({
                 key={p.id}
                 type="button"
                 onClick={() => addToCart(p)}
-                style={inCart ? { borderColor: theme.primary, backgroundColor: theme.light } : undefined}
-                className={`group text-left rounded-2xl border overflow-hidden transition-all relative flex flex-col ${
+                style={inCart ? { borderColor: theme.primary, boxShadow: `0 0 0 1px ${theme.primary}` } : undefined}
+                className={`group text-left rounded-xl border overflow-hidden transition-all relative flex flex-col bg-white ${
                   inCart
-                    ? 'shadow-sm ring-1 ring-black/5'
-                    : 'border-slate-200/90 bg-white hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5'
+                    ? 'shadow-sm'
+                    : 'border-slate-200/90 hover:border-slate-300 hover:shadow-sm'
                 }`}
               >
-                <div className={`relative w-full h-24 bg-gradient-to-br ${visual.bg} flex items-center justify-center overflow-hidden`}>
+                <div className="relative w-full aspect-square bg-slate-100/80 flex items-center justify-center overflow-hidden">
                   {prodImg ? (
-                    <img src={prodImg} alt={p.displayName || p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                    <img src={prodImg} alt={label} className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200" />
                   ) : (
-                    <span className="text-4xl drop-shadow-sm select-none group-hover:scale-110 transition-transform duration-200">{visual.emoji}</span>
+                    <div className="flex flex-col items-center justify-center gap-0.5 select-none">
+                      <span className="text-lg font-bold tracking-tight text-slate-400">{monogram}</span>
+                      <span className="text-[10px] font-medium text-slate-400">{p.category || 'Sản phẩm'}</span>
+                    </div>
                   )}
-                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-white/90 backdrop-blur text-[10px] font-semibold text-slate-600 shadow-sm">
-                    {p.category || 'Sản phẩm'}
-                  </span>
                   {inCart && (
                     <span
                       style={{ backgroundColor: theme.primary }}
-                      className="absolute top-2 right-2 px-2 py-0.5 rounded-full text-white text-[11px] font-extrabold tabular-nums shadow-sm"
+                      className="absolute top-2 right-2 min-w-[24px] h-6 px-1.5 rounded-full text-white text-[11px] font-bold tabular-nums flex items-center justify-center shadow-sm"
                     >
-                      x{inCart.qty}
+                      {inCart.qty}
                     </span>
                   )}
                 </div>
-                <div className="p-3 flex-1 flex flex-col justify-between">
-                  <div className="text-[13px] font-bold text-slate-900 line-clamp-2 min-h-[2.25rem] leading-snug">
-                    {p.displayName || p.name}
+                <div className="p-2.5 flex-1 flex flex-col justify-between gap-1.5">
+                  <div className="text-[13px] font-semibold text-slate-900 line-clamp-2 leading-snug">
+                    {label}
                   </div>
-                  <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
-                    <span style={{ color: theme.text }} className="text-[14px] font-extrabold tabular-nums">
+                  <div className="flex items-center justify-between gap-1">
+                    <span style={{ color: theme.text }} className="text-[13px] font-bold tabular-nums">
                       {formatVnd(p.price)}
                     </span>
                     <span
-                      className={`text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded-md ${
-                        Number(p.stock) <= 5 ? 'bg-amber-50 text-amber-700' : 'text-slate-400'
+                      className={`text-[10px] font-medium tabular-nums ${
+                        Number(p.stock) <= 5 ? 'text-amber-600 font-semibold' : 'text-slate-400'
                       }`}
                     >
                       Còn {p.stock ?? 0}
@@ -506,35 +512,97 @@ export default function PosPage({
       {/* Inspector gắn liền bên phải chuẩn Alocal (border-l border-slate-200) */}
       <aside className="w-full lg:w-[370px] xl:w-[400px] border-t lg:border-t-0 lg:border-l border-slate-200 bg-white flex flex-col justify-between shrink-0">
         <div>
-          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+          <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-900">ĐƠN BÁN LẺ</span>
-              <span className="text-[11px] font-medium text-emerald-600">&bull; Sẵn sàng</span>
+              <span className="text-[13px] font-bold text-slate-900 tracking-tight">Đơn hiện tại</span>
+              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[11px] font-semibold text-slate-600 tabular-nums">
+                {cart.reduce((s, i) => s + i.qty, 0)} món
+              </span>
             </div>
-            <div className="flex items-center gap-1.5">
-              {cart.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleHoldCurrentOrder}
-                  title="Giữ đơn này lại để bán cho khách khác trước"
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
-                >
-                  <PauseCircle className="w-3.5 h-3.5 text-slate-400" /> Giữ đơn
-                </button>
-              )}
+            {cart.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setCart([])}
+                title="Xóa hết món trong đơn"
+                className="h-7 px-2 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center gap-1 transition"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Xóa đơn
+              </button>
+            )}
+          </div>
+
+          {/* Cụm nút thao tác chính đặt trên cùng, nổi khối & rõ ràng */}
+          <div className="px-4 pb-3 space-y-2 border-b border-slate-100">
+            <button
+              type="button"
+              disabled={!cart.length || saving}
+              onClick={handleCheckout}
+              style={
+                cart.length > 0
+                  ? { backgroundColor: activeTheme.primary, boxShadow: `0 6px 16px -4px ${activeTheme.primary}66` }
+                  : undefined
+              }
+              className={`w-full h-11 px-3.5 rounded-xl font-bold text-xs flex items-center justify-between gap-2 transition active:scale-[0.99] ${
+                cart.length > 0
+                  ? 'text-white hover:brightness-105'
+                  : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{saving ? 'Đang lưu đơn...' : 'Chốt & In hóa đơn'}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                {cart.length > 0 && (
+                  <span className="text-[13px] font-extrabold tabular-nums">
+                    {formatVnd(totals.total)}
+                  </span>
+                )}
+                <kbd className="px-1.5 py-0.5 rounded bg-black/15 text-[10px] font-mono font-bold">F9</kbd>
+              </span>
+            </button>
+
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 disabled={!cart.length || saving}
-                onClick={handleCheckout}
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1"
+                onClick={handlePrintProvisional}
+                title="In phiếu tạm tính kèm mã VietQR cho khách kiểm tra trước"
+                className="h-9 px-2 rounded-xl bg-slate-100/90 hover:bg-slate-200/70 disabled:opacity-45 text-slate-700 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition"
               >
-                <CheckCircle2 className="w-3.5 h-3.5" /> {saving ? 'Đang lưu...' : 'Chốt (F9)'}
+                <FileText className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <span>Tạm tính</span>
+              </button>
+              <button
+                type="button"
+                disabled={!cart.length || saving}
+                onClick={handleCreatePendingQr}
+                title="Tạo phiếu tạm thu QR chờ khách chuyển khoản"
+                className="h-9 px-2 rounded-xl bg-blue-50 hover:bg-blue-100/80 disabled:opacity-45 text-blue-700 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition relative"
+              >
+                <QrCode className="w-3.5 h-3.5 shrink-0" />
+                <span>Tạm thu QR</span>
+                {pendingQrOrders.length > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center">
+                    {pendingQrOrders.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={!cart.length}
+                onClick={handleHoldCurrentOrder}
+                title="Giữ đơn này lại để bán cho khách khác trước"
+                className="h-9 px-2 rounded-xl bg-amber-50 hover:bg-amber-100/80 disabled:opacity-45 text-amber-800 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition"
+              >
+                <PauseCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>Giữ đơn</span>
               </button>
             </div>
           </div>
 
           {heldOrders.length > 0 && (
-            <div className="px-4 py-2 bg-amber-50/70 border-b border-amber-200/70 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <div className="px-4 py-2 bg-amber-50/70 border-y border-amber-200/70 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               <span className="text-[10px] font-bold text-amber-700 uppercase shrink-0">Đơn chờ:</span>
               {heldOrders.map((h) => (
                 <button
@@ -549,18 +617,17 @@ export default function PosPage({
             </div>
           )}
 
-          {/* Segmented Tabs kiểu Alocal */}
-          <div className="px-4 pt-3 border-b border-slate-200 flex gap-5 text-xs font-semibold">
+          {/* Tab gạch chân phẳng, không lồng hộp */}
+          <div className="px-4 border-b border-slate-200/80 flex gap-5 text-xs font-semibold">
             <button
               type="button"
               onClick={() => setInspectorTab('bill')}
-              className={`pb-2.5 border-b-2 transition ${
-                inspectorTab === 'bill'
-                  ? 'border-emerald-600 text-emerald-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              style={inspectorTab === 'bill' ? { borderColor: activeTheme.primary, color: activeTheme.text } : undefined}
+              className={`py-2.5 border-b-2 transition ${
+                inspectorTab === 'bill' ? '' : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
-              Phiếu tính tiền ({cart.reduce((s, i) => s + i.qty, 0)})
+              Phiếu tính tiền
             </button>
             <button
               type="button"
@@ -568,32 +635,18 @@ export default function PosPage({
                 setInspectorTab('qr');
                 setPaymentMethod('vietqr');
               }}
-              className={`pb-2.5 border-b-2 transition ${
-                inspectorTab === 'qr'
-                  ? 'border-emerald-600 text-emerald-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              style={inspectorTab === 'qr' ? { borderColor: activeTheme.primary, color: activeTheme.text } : undefined}
+              className={`py-2.5 border-b-2 transition inline-flex items-center gap-1.5 ${
+                inspectorTab === 'qr' ? '' : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
-              Thu tiền &amp; VietQR
+              <QrCode className="w-3.5 h-3.5" /> Thu tiền &amp; VietQR
             </button>
           </div>
 
           {inspectorTab === 'bill' ? (
-            <div className="p-4">
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-                <span>1. DANH SÁCH MÓN</span>
-                {cart.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setCart([])}
-                    className="text-red-500 hover:underline normal-case font-semibold flex items-center gap-1"
-                  >
-                    <Trash2 className="w-3 h-3" /> Xóa hết
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-1.5 mb-2.5">
+            <div className="px-4 py-3 space-y-2">
+              <div className="grid grid-cols-2 gap-1.5">
                 <div className="relative">
                   <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
@@ -601,7 +654,7 @@ export default function PosPage({
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Tên khách quen..."
-                    className="w-full h-8 pl-7 pr-2 rounded-lg border border-slate-200 bg-slate-50/70 text-xs text-slate-800 placeholder:text-slate-400"
+                    className="w-full h-8 pl-7 pr-2 rounded-lg bg-slate-100/80 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-1 focus:ring-slate-300 transition"
                   />
                 </div>
                 <input
@@ -609,7 +662,7 @@ export default function PosPage({
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   placeholder="SĐT khách (nếu có)"
-                  className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs text-slate-800 placeholder:text-slate-400"
+                  className="w-full h-8 px-2.5 rounded-lg bg-slate-100/80 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-1 focus:ring-slate-300 transition"
                 />
               </div>
 
@@ -621,52 +674,54 @@ export default function PosPage({
                     <div key={it.id} className="py-2.5 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex-1 min-w-0">
-                          <div className="text-xs font-semibold text-slate-900 truncate">{it.name}</div>
+                          <div className="text-[13px] font-semibold text-slate-900 truncate">{it.name}</div>
                           <div className="text-[11px] text-slate-500 tabular-nums flex items-center gap-1.5 flex-wrap">
-                            <span>{formatVnd(lineTotal)}</span>
+                            <span className="font-semibold text-slate-700">{formatVnd(lineTotal)}</span>
                             {it.itemDiscount > 0 && <span className="text-rose-600">(-{formatVnd(it.itemDiscount)})</span>}
                             {it.note && <span className="text-emerald-700 italic">• {it.note}</span>}
                           </div>
                         </div>
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             onClick={() => setEditingItemId(isEditing ? '' : it.id)}
                             title="Ghi chú / Giảm giá riêng món"
-                            className={`w-6 h-6 rounded border flex items-center justify-center ${
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
                               isEditing || it.note || it.itemDiscount > 0
-                                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                                : 'border-slate-200 text-slate-400 hover:text-slate-700'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
                             }`}
                           >
-                            <MessageSquare className="w-3 h-3" />
+                            <MessageSquare className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => updateQty(it.id, -1)}
-                            className="w-6 h-6 rounded border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50"
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <span className="w-5 text-center text-xs font-bold tabular-nums">{it.qty}</span>
-                          <button
-                            type="button"
-                            onClick={() => updateQty(it.id, 1)}
-                            className="w-6 h-6 rounded border border-emerald-200 bg-emerald-50 flex items-center justify-center text-emerald-700"
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
+                          <div className="inline-flex items-center bg-slate-100 rounded-lg p-0.5">
+                            <button
+                              type="button"
+                              onClick={() => updateQty(it.id, -1)}
+                              className="w-6 h-6 rounded-md hover:bg-white flex items-center justify-center text-slate-600 transition"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="w-6 text-center text-xs font-bold text-slate-900 tabular-nums">{it.qty}</span>
+                            <button
+                              type="button"
+                              onClick={() => updateQty(it.id, 1)}
+                              className="w-6 h-6 rounded-md bg-white shadow-2xs flex items-center justify-center text-slate-900 hover:text-emerald-700 transition"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                       {isEditing && (
-                        <div className="p-2 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                        <div className="pl-2.5 border-l-2 border-slate-200 space-y-1.5 pt-1">
                           <div className="flex flex-wrap gap-1">
                             {['Ít đá', 'Ít đường', 'Không hành', 'Mang về'].map((tg) => (
                               <button
                                 key={tg}
                                 type="button"
                                 onClick={() => updateItemField(it.id, { note: it.note ? `${it.note}, ${tg}` : tg })}
-                                className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-semibold text-slate-700 hover:bg-emerald-50"
+                                className="px-2 py-0.5 rounded-full bg-slate-100 hover:bg-emerald-50 text-[10px] font-semibold text-slate-600 hover:text-emerald-700 transition"
                               >
                                 + {tg}
                               </button>
@@ -678,7 +733,7 @@ export default function PosPage({
                               value={it.note || ''}
                               onChange={(e) => updateItemField(it.id, { note: e.target.value })}
                               placeholder="Ghi chú món..."
-                              className="h-7 px-2 rounded border border-slate-200 bg-white text-[11px]"
+                              className="h-7 px-2 rounded-lg bg-slate-100/80 text-[11px] focus:outline-none focus:bg-white focus:ring-1 focus:ring-slate-300"
                             />
                             <input
                               type="number"
@@ -686,7 +741,7 @@ export default function PosPage({
                               value={it.itemDiscount || ''}
                               onChange={(e) => updateItemField(it.id, { itemDiscount: Number(e.target.value) || 0 })}
                               placeholder="Giảm món (đ)"
-                              className="h-7 px-2 rounded border border-slate-200 bg-white text-[11px] text-right tabular-nums"
+                              className="h-7 px-2 rounded-lg bg-slate-100/80 text-[11px] text-right tabular-nums focus:outline-none focus:bg-white focus:ring-1 focus:ring-slate-300 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                             />
                           </div>
                         </div>
@@ -730,7 +785,7 @@ export default function PosPage({
                   Chưa cài số tài khoản ngân hàng.{' '}
                   <button
                     type="button"
-                    onClick={onGoInventory}
+                    onClick={onGoSettings || onGoInventory}
                     className="underline font-bold text-emerald-700"
                   >
                     Cài đặt ngay
@@ -770,50 +825,52 @@ export default function PosPage({
           )}
         </div>
 
-        <div className="p-4 border-t border-slate-200 bg-slate-50/60 space-y-2">
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="text"
-              value={orderNote}
-              onChange={(e) => setOrderNote(e.target.value)}
-              placeholder="Ghi chú / Bàn..."
-              className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400"
-            />
-            <div className="flex items-center justify-end gap-1">
-              <button
-                type="button"
-                onClick={() => setDiscountType((t) => (t === 'amount' ? 'percent' : 'amount'))}
-                className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:bg-slate-100"
-                title="Đổi giảm giá theo đ hoặc %"
-              >
-                {discountType === 'percent' ? '%' : 'đ'}
-              </button>
+        <div className="p-4 border-t border-slate-200/80 bg-slate-50/70 space-y-3">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={orderNote}
+                onChange={(e) => setOrderNote(e.target.value)}
+                placeholder="Ghi chú / Số bàn..."
+                className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-slate-200/90 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-slate-400"
+              />
+              <div className="flex items-center rounded-lg border border-slate-200/90 bg-white overflow-hidden shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setDiscountType((t) => (t === 'amount' ? 'percent' : 'amount'))}
+                  className="h-8 px-2 bg-slate-50 border-r border-slate-200/80 text-[11px] font-bold text-slate-600 hover:bg-slate-100"
+                  title="Đổi giảm giá theo đ hoặc %"
+                >
+                  {discountType === 'percent' ? '%' : 'đ'}
+                </button>
+                <input
+                  type="number"
+                  min="0"
+                  value={discount || ''}
+                  onChange={(e) => setDiscount(Number(e.target.value) || 0)}
+                  placeholder={discountType === 'percent' ? 'Giảm %' : 'Giảm giá'}
+                  className="w-20 h-8 px-2 text-right bg-white text-xs font-semibold tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>Phụ thu / Phí ship</span>
               <input
                 type="number"
                 min="0"
-                value={discount || ''}
-                onChange={(e) => setDiscount(Number(e.target.value) || 0)}
-                placeholder={discountType === 'percent' ? 'Giảm %' : 'Giảm đ'}
-                className="w-20 h-8 px-2 text-right rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums"
+                value={surcharge || ''}
+                onChange={(e) => setSurcharge(Number(e.target.value) || 0)}
+                placeholder="0 đ"
+                className="w-24 h-7 px-2 text-right rounded-lg border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 tabular-nums focus:outline-none focus:border-slate-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-xs text-slate-600">
-            <span>Phụ thu / Phí ship (đ)</span>
-            <input
-              type="number"
-              min="0"
-              value={surcharge || ''}
-              onChange={(e) => setSurcharge(Number(e.target.value) || 0)}
-              placeholder="0"
-              className="w-24 h-7 px-2 text-right rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums"
-            />
-          </div>
-
-          <div className="flex items-center justify-between py-2 border-y border-slate-200">
-            <span className="text-xs font-bold text-slate-700 uppercase">Tổng thanh toán</span>
-            <span className="text-base font-extrabold text-emerald-700 tabular-nums">
+          <div className="flex items-baseline justify-between pt-2.5 border-t border-slate-200/80">
+            <span className="text-xs font-semibold text-slate-500">Tổng thanh toán</span>
+            <span className="text-xl font-extrabold text-slate-900 tracking-tight tabular-nums">
               {formatVnd(totals.total)}
             </span>
           </div>
@@ -821,23 +878,23 @@ export default function PosPage({
           {paymentMethod === 'cash' && totals.total > 0 && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-slate-600 font-medium">Khách đưa:</span>
+                <span className="text-slate-500 font-medium">Khách đưa</span>
                 <input
                   type="number"
                   min="0"
                   value={cashGiven}
                   onChange={(e) => setCashGiven(e.target.value)}
                   placeholder={String(totals.total)}
-                  className="w-32 h-8 px-2.5 text-right rounded-lg border border-slate-200 bg-white text-xs font-bold tabular-nums"
+                  className="w-32 h-8 px-2.5 text-right rounded-lg border border-slate-200/90 bg-white text-xs font-bold tabular-nums focus:outline-none focus:border-slate-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
-              <div className="flex items-center justify-between gap-1">
+              <div className="grid grid-cols-5 gap-1">
                 {[totals.total, 50000, 100000, 200000, 500000].map((amt, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => setCashGiven(String(amt))}
-                    className="flex-1 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 tabular-nums"
+                    className="h-7 rounded-lg bg-slate-200/60 hover:bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums transition"
                   >
                     {idx === 0 ? 'Đủ' : `${amt / 1000}k`}
                   </button>
@@ -845,17 +902,17 @@ export default function PosPage({
               </div>
               {cashGivenNum > 0 && (
                 <div className="flex items-center justify-between text-xs pt-0.5">
-                  <span className="text-slate-500">Tiền thừa trả khách:</span>
-                  <span className="font-extrabold text-blue-700 tabular-nums">{formatVnd(cashChange)}</span>
+                  <span className="text-slate-500">Tiền thừa trả khách</span>
+                  <span className="font-bold text-blue-700 tabular-nums">{formatVnd(cashChange)}</span>
                 </div>
               )}
             </div>
           )}
 
           {paymentMethod === 'split' && totals.total > 0 && (
-            <div className="p-2 rounded-lg bg-white border border-slate-200 space-y-1.5 text-xs">
+            <div className="p-2.5 rounded-xl bg-white border border-slate-200/80 space-y-1.5 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-600">Trả Tiền mặt:</span>
+                <span className="text-slate-600">Trả Tiền mặt</span>
                 <input
                   type="number"
                   min="0"
@@ -863,11 +920,11 @@ export default function PosPage({
                   value={splitCash}
                   onChange={(e) => setSplitCash(e.target.value)}
                   placeholder="0"
-                  className="w-28 h-7 px-2 text-right rounded border border-slate-200 font-bold tabular-nums"
+                  className="w-28 h-7 px-2 text-right rounded-lg border border-slate-200 font-bold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-600">Còn lại (VietQR):</span>
+                <span className="text-slate-600">Còn lại (VietQR)</span>
                 <span className="font-extrabold text-blue-700 tabular-nums">{formatVnd(splitQrAmount)}</span>
               </div>
             </div>
@@ -877,13 +934,19 @@ export default function PosPage({
             <button
               type="button"
               onClick={() => setPaymentMethod('cash')}
-              className={`h-8 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1 ${
+              style={
                 paymentMethod === 'cash'
-                  ? 'bg-emerald-50 border-emerald-600 text-emerald-700'
-                  : 'bg-white border-slate-200 text-slate-600'
+                  ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text }
+                  : undefined
+              }
+              className={`h-12 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 transition ${
+                paymentMethod === 'cash'
+                  ? 'shadow-xs'
+                  : 'bg-white border-slate-200/90 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
               }`}
             >
-              <Banknote className="w-3 h-3" /> Tiền mặt
+              <Banknote className="w-4 h-4 shrink-0" />
+              <span>Tiền mặt</span>
             </button>
             <button
               type="button"
@@ -891,13 +954,19 @@ export default function PosPage({
                 setPaymentMethod('vietqr');
                 setInspectorTab('qr');
               }}
-              className={`h-8 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1 ${
+              style={
                 paymentMethod === 'vietqr'
-                  ? 'bg-emerald-50 border-emerald-600 text-emerald-700'
-                  : 'bg-white border-slate-200 text-slate-600'
+                  ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text }
+                  : undefined
+              }
+              className={`h-12 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 transition ${
+                paymentMethod === 'vietqr'
+                  ? 'shadow-xs'
+                  : 'bg-white border-slate-200/90 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
               }`}
             >
-              <QrCode className="w-3 h-3" /> VietQR
+              <QrCode className="w-4 h-4 shrink-0" />
+              <span>VietQR</span>
             </button>
             <button
               type="button"
@@ -905,24 +974,31 @@ export default function PosPage({
                 setPaymentMethod('split');
                 setInspectorTab('qr');
               }}
-              className={`h-8 rounded-lg text-[11px] font-semibold border flex items-center justify-center ${
+              style={
                 paymentMethod === 'split'
-                  ? 'bg-emerald-50 border-emerald-600 text-emerald-700'
-                  : 'bg-white border-slate-200 text-slate-600'
+                  ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text }
+                  : undefined
+              }
+              className={`h-12 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 transition ${
+                paymentMethod === 'split'
+                  ? 'shadow-xs'
+                  : 'bg-white border-slate-200/90 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
               }`}
             >
-              Kết hợp
+              <Wallet className="w-4 h-4 shrink-0" />
+              <span>Kết hợp</span>
             </button>
             <button
               type="button"
               onClick={() => setPaymentMethod('debt')}
-              className={`h-8 rounded-lg text-[11px] font-semibold border flex items-center justify-center ${
+              className={`h-12 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 transition ${
                 paymentMethod === 'debt'
-                  ? 'bg-amber-50 border-amber-500 text-amber-800'
-                  : 'bg-white border-slate-200 text-slate-600'
+                  ? 'bg-amber-50 border-amber-500 text-amber-800 shadow-xs'
+                  : 'bg-white border-slate-200/90 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
               }`}
             >
-              Ghi nợ
+              <User className="w-4 h-4 shrink-0" />
+              <span>Ghi nợ</span>
             </button>
           </div>
 
@@ -931,35 +1007,6 @@ export default function PosPage({
               {toast}
             </div>
           )}
-
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              disabled={!cart.length || saving}
-              onClick={handlePrintProvisional}
-              title="In phiếu tạm tính kèm mã VietQR cho khách kiểm tra trước"
-              className="h-10 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 font-semibold text-xs whitespace-nowrap inline-flex items-center gap-1"
-            >
-              <FileText className="w-3.5 h-3.5 text-slate-500" /> Tạm tính
-            </button>
-            <button
-              type="button"
-              disabled={!cart.length || saving}
-              onClick={handleCreatePendingQr}
-              className="h-10 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 font-semibold text-xs whitespace-nowrap"
-            >
-              Tạm thu QR
-            </button>
-            <button
-              type="button"
-              disabled={!cart.length || saving}
-              onClick={handleCheckout}
-              className="flex-1 h-10 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              {saving ? 'Đang lưu...' : 'Chốt & In'}
-            </button>
-          </div>
         </div>
       </aside>
 

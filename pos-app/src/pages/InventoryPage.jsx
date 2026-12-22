@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { db } from '../firebase';
+import BankPicker from '../components/BankPicker';
 import { canCreateProduct } from '../services/quota';
 import { encryptText } from '../services/crypto';
 import { resizeImageToDataUrl } from '../services/shopTheme';
@@ -495,14 +496,8 @@ export default function InventoryPage({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Mã BIN ngân hàng</label>
-                  <input
-                    type="text"
-                    value={bankBin}
-                    onChange={(e) => setBankBin(e.target.value)}
-                    placeholder="970422"
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
-                  />
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Ngân hàng nhận QR</label>
+                  <BankPicker value={bankBin} onChange={setBankBin} />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Số tài khoản</label>
