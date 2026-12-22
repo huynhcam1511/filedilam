@@ -52,10 +52,23 @@ import { Agentation } from 'agentation';
 
 const APP_VERSION = 'v1.0.0';
 
+function readLocalWorkspaceFallback() {
+  try {
+    return {
+      shopName: localStorage.getItem('fdl_pos_shop_name') || '',
+      bankBin: localStorage.getItem('fdl_pos_bank_bin') || '970422',
+      accountNo: localStorage.getItem('fdl_pos_bank_acc') || '',
+      accountName: localStorage.getItem('fdl_pos_bank_name') || '',
+    };
+  } catch {
+    return {};
+  }
+}
+
 export default function App() {
   const [user, setUser] = useState(undefined);
   const [wsId, setWsId] = useState('');
-  const [workspace, setWorkspace] = useState(null);
+  const [workspace, setWorkspace] = useState(() => readLocalWorkspaceFallback());
   const [rawProducts, setRawProducts] = useState([]);
   const [products, setProducts] = useState(DEMO_PRODUCTS.map((p) => ({ ...p, displayName: p.name })));
   const [orders, setOrders] = useState(DEMO_ORDERS);
@@ -182,7 +195,18 @@ export default function App() {
     const onErr = () => setIsDemoMode(true);
 
     const unsubWs = onSnapshot(doc(db, 'webapp_workspaces', wsId), (snap) => {
-      if (snap.exists()) setWorkspace(snap.data());
+      if (snap.exists()) {
+        const remote = snap.data() || {};
+        const local = readLocalWorkspaceFallback();
+        setWorkspace({
+          ...local,
+          ...remote,
+          bankBin: remote.bankBin || local.bankBin || '970422',
+          accountNo: remote.accountNo || local.accountNo || '',
+          accountName: remote.accountName || local.accountName || '',
+          shopName: remote.shopName || remote.name || local.shopName || '',
+        });
+      }
     }, onErr);
     const unsubProds = onSnapshot(
       collection(db, 'webapp_workspaces', wsId, 'products'),
@@ -613,6 +637,7 @@ export default function App() {
               limits={limits}
               shopBrand={shopBrand}
               onGoInventory={() => setTab('inventory')}
+              onGoSettings={() => setTab('settings')}
             />
           )}
           {tab === 'orders' && (

@@ -149,14 +149,87 @@ export function DailyReportPage({ orders = [], cashbook = [], products = [], sho
   }, [filteredOrders, filteredCashbook, filterMode]);
 
   const cashflowChartOption = useMemo(() => {
+    const cash = summary.cashOrders || 0;
+    const qr = summary.qrOrders || 0;
+    const extraIn = summary.extraIn || 0;
+    const out = summary.totalOut || 0;
+    const totalIn = cash + qr + extraIn;
+    const profit = totalIn - out;
+
+    const fmtShort = (v) => {
+      const abs = Math.abs(v);
+      const sign = v < 0 ? '-' : '';
+      if (abs >= 1000000) return `${sign}${(abs / 1000000).toFixed(2).replace(/\.?0+$/, '')}tr`;
+      if (abs >= 1000) return `${sign}${Math.round(abs / 1000)}k`;
+      return `${sign}${abs}`;
+    };
+
     const cats = ['Tiền mặt', 'VietQR', 'Thu ngoài', 'Đã chi', 'Tiền lời'];
-    const vals = [
-      { value: summary.cashOrders, itemStyle: { color: activeTheme.primary } },
-      { value: summary.qrOrders, itemStyle: { color: activeTheme.border } },
-      { value: summary.extraIn, itemStyle: { color: '#94a3b8' } },
-      { value: summary.totalOut, itemStyle: { color: '#cbd5e1' } },
-      { value: Math.max(summary.profit, 0), itemStyle: { color: activeTheme.text } },
+    const baseData = [0, cash, cash + qr, profit >= 0 ? profit : 0, 0];
+
+    const posData = [
+      {
+        value: cash,
+        rawVal: cash,
+        labelText: `+${fmtShort(cash)}`,
+        itemStyle: { color: activeTheme.primary, borderRadius: [6, 6, 0, 0] },
+      },
+      {
+        value: qr,
+        rawVal: qr,
+        labelText: `+${fmtShort(qr)}`,
+        itemStyle: { color: activeTheme.primary, opacity: 0.72, borderRadius: [6, 6, 6, 6] },
+      },
+      {
+        value: extraIn,
+        rawVal: extraIn,
+        labelText: `+${fmtShort(extraIn)}`,
+        itemStyle: { color: activeTheme.primary, opacity: 0.48, borderRadius: [6, 6, 6, 6] },
+      },
+      profit >= 0
+        ? {
+            value: out,
+            rawVal: -out,
+            labelText: `-${fmtShort(out)}`,
+            itemStyle: { color: '#cbd5e1', borderRadius: [6, 6, 6, 6] },
+          }
+        : {
+            value: totalIn,
+            rawVal: -out,
+            labelText: `-${fmtShort(out)}`,
+            itemStyle: { color: '#cbd5e1', borderRadius: [6, 6, 0, 0] },
+          },
+      profit >= 0
+        ? {
+            value: profit,
+            rawVal: profit,
+            labelText: fmtShort(profit),
+            itemStyle: { color: activeTheme.text, borderRadius: [6, 6, 0, 0] },
+          }
+        : { value: 0, rawVal: profit, labelText: '' },
     ];
+
+    const negData = [
+      { value: 0 },
+      { value: 0 },
+      { value: 0 },
+      profit < 0
+        ? {
+            value: profit,
+            rawVal: -out,
+            itemStyle: { color: '#cbd5e1', borderRadius: [0, 0, 6, 6] },
+          }
+        : { value: 0 },
+      profit < 0
+        ? {
+            value: profit,
+            rawVal: profit,
+            labelText: fmtShort(profit),
+            itemStyle: { color: '#e11d48', borderRadius: [0, 0, 6, 6] },
+          }
+        : { value: 0 },
+    ];
+
     return {
       tooltip: {
         trigger: 'axis',
@@ -165,12 +238,14 @@ export function DailyReportPage({ orders = [], cashbook = [], products = [], sho
         borderWidth: 0,
         textStyle: { color: '#fff', fontSize: 11 },
         formatter: (params) => {
-          const p = params && params[0];
-          if (!p) return '';
-          return `${p.name}: <b>${formatVnd(p.value)}</b>`;
+          const item = (params || []).find((p) => p.seriesName !== 'Trụ ẩn' && p.data && typeof p.data.rawVal === 'number');
+          if (!item) return '';
+          const v = item.data.rawVal;
+          const prefix = v > 0 && item.dataIndex < 3 ? '+' : '';
+          return `${item.name}: <b>${prefix}${formatVnd(v)}</b>`;
         },
       },
-      grid: { left: 16, right: 16, top: 20, bottom: 10, containLabel: true },
+      grid: { left: 14, right: 14, top: 28, bottom: 10, containLabel: true },
       xAxis: {
         type: 'category',
         data: cats,
@@ -184,15 +259,48 @@ export function DailyReportPage({ orders = [], cashbook = [], products = [], sho
         axisLabel: {
           color: '#94a3b8',
           fontSize: 11,
-          formatter: (v) => (v >= 1000000 ? `${(v / 1000000).toFixed(1)}tr` : v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`),
+          formatter: (v) => fmtShort(v),
         },
       },
       series: [
         {
+          name: 'Trụ ẩn',
           type: 'bar',
-          barMaxWidth: 42,
-          itemStyle: { borderRadius: [6, 6, 0, 0] },
-          data: vals,
+          stack: 'wf',
+          silent: true,
+          itemStyle: { borderColor: 'transparent', color: 'transparent' },
+          emphasis: { itemStyle: { borderColor: 'transparent', color: 'transparent' } },
+          data: baseData,
+        },
+        {
+          name: 'Dòng tiền dương',
+          type: 'bar',
+          stack: 'wf',
+          barMaxWidth: 44,
+          label: {
+            show: true,
+            position: 'top',
+            fontSize: 11,
+            fontWeight: 700,
+            color: '#334155',
+            formatter: (p) => p.data?.labelText || '',
+          },
+          data: posData,
+        },
+        {
+          name: 'Dòng tiền âm',
+          type: 'bar',
+          stack: 'wf',
+          barMaxWidth: 44,
+          label: {
+            show: true,
+            position: 'bottom',
+            fontSize: 11,
+            fontWeight: 700,
+            color: '#e11d48',
+            formatter: (p) => p.data?.labelText || '',
+          },
+          data: negData,
         },
       ],
     };
@@ -300,7 +408,7 @@ export function DailyReportPage({ orders = [], cashbook = [], products = [], sho
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-7 rounded-2xl border border-slate-200/80 bg-white p-4 flex flex-col">
             <div className="flex items-center justify-between mb-2">
-              <div className="text-sm font-bold text-slate-900">Biểu đồ Cơ cấu Thu – Chi &amp; Lợi nhuận</div>
+              <div className="text-sm font-bold text-slate-900">Biểu đồ Thác nước Thu – Chi &amp; Lợi nhuận (Waterfall)</div>
               <span className="text-xs font-medium text-slate-400">Đơn vị: VNĐ</span>
             </div>
             <EChartBox option={cashflowChartOption} className="w-full flex-1 min-h-[310px]" />
@@ -983,7 +1091,12 @@ export function SimpleSettingsPage({
             <input
               type="text"
               value={shopName}
-              onChange={(e) => setShopName(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setShopName(v);
+                try { localStorage.setItem('fdl_pos_shop_name', v.trim()); } catch {}
+                if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ shopName: v.trim() || 'Cửa hàng của tôi', name: v.trim() || 'Cửa hàng của tôi' });
+              }}
               className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
               placeholder="Ví dụ: Tiệm Trà Sữa Cô Ba"
             />
@@ -992,14 +1105,26 @@ export function SimpleSettingsPage({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-800 mb-1.5">Ngân hàng nhận QR</label>
-              <BankPicker value={bankBin} onChange={setBankBin} />
+              <BankPicker
+                value={bankBin}
+                onChange={(bin) => {
+                  setBankBin(bin);
+                  try { localStorage.setItem('fdl_pos_bank_bin', bin); } catch {}
+                  if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ bankBin: bin });
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-800 mb-1.5">Số tài khoản nhận tiền</label>
               <input
                 type="text"
                 value={bankAcc}
-                onChange={(e) => setBankAcc(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setBankAcc(v);
+                  try { localStorage.setItem('fdl_pos_bank_acc', v.trim()); } catch {}
+                  if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountNo: v.trim() });
+                }}
                 className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
                 placeholder="VD: 0938134576"
               />
@@ -1011,7 +1136,13 @@ export function SimpleSettingsPage({
             <input
               type="text"
               value={accountName}
-              onChange={(e) => setAccountName(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setAccountName(v);
+                const upper = v.trim().toUpperCase();
+                try { localStorage.setItem('fdl_pos_bank_name', upper); } catch {}
+                if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountName: upper });
+              }}
               className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs uppercase focus:outline-none focus:border-emerald-600"
               placeholder="VD: NGUYEN VAN A"
             />
