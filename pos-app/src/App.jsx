@@ -204,7 +204,7 @@ export default function App() {
   const groups = ['TỔNG QUAN', 'QUẦY BÁN HÀNG', 'VẬN HÀNH & KHO'];
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="h-screen overflow-hidden bg-white flex">
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden"
@@ -245,7 +245,7 @@ export default function App() {
             </button>
           </div>
 
-          <nav className="p-3 space-y-4">
+          <nav className="p-3 space-y-4 flex-1 overflow-y-auto no-scrollbar">
             {groups.map((grp) => (
               <div key={grp}>
                 <div className="px-3 mb-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
@@ -323,9 +323,9 @@ export default function App() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 bg-white border-b border-slate-200 px-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 flex-1 max-w-md">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        <header className="h-14 bg-white border-b border-slate-200 px-4 flex items-center justify-between gap-3 flex-shrink-0">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
@@ -333,21 +333,17 @@ export default function App() {
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="search"
-                name="pos-global-search"
-                autoComplete="off"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm nhanh sản phẩm, danh mục..."
-                className="w-full h-9 pl-9 pr-3 rounded-lg bg-slate-50 border border-slate-200 text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              />
+            <div className="flex items-center gap-2 min-w-0 text-xs sm:text-sm">
+              <span className="font-bold text-slate-900 truncate">
+                {navItems.find((n) => n.id === tab)?.label || 'FILE ĐI LÀM POS'}
+              </span>
+              <span className="font-mono text-xs font-semibold text-slate-400 hidden sm:inline">
+                {APP_VERSION}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setTab('pos')}
@@ -363,7 +359,7 @@ export default function App() {
               <Plus className="w-3.5 h-3.5" /> Ghi Thu / Chi
             </button>
 
-            <div className="hidden md:flex items-center gap-2 pl-2 border-l border-slate-200">
+            <div className="hidden md:flex items-center gap-2.5 pl-3 border-l border-slate-200 whitespace-nowrap">
               {user.photoURL ? (
                 <img
                   src={user.photoURL}
@@ -376,10 +372,10 @@ export default function App() {
                 </div>
               )}
               <div className="text-right leading-tight">
-                <div className="text-xs font-bold text-slate-900">
+                <div className="text-xs font-bold text-slate-900 whitespace-nowrap">
                   {user.displayName || 'Chủ cửa hàng'}
                 </div>
-                <div className="text-[10px] text-slate-500">{user.email}</div>
+                <div className="text-[11px] text-slate-500 whitespace-nowrap">{user.email}</div>
               </div>
             </div>
             <button
@@ -393,7 +389,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-5 w-full space-y-4">
+        <main className={`flex-1 min-h-0 w-full ${tab === 'orders' ? 'overflow-hidden' : 'overflow-y-auto bg-slate-50 p-4 sm:p-5 space-y-4'}`}>
 
           {tab === 'dashboard' && (
             <DashboardPage
