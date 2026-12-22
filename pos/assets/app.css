@@ -796,6 +796,9 @@ video {
 .max-w-2xl {
   max-width: 42rem;
 }
+.max-w-\[220px\] {
+  max-width: 220px;
+}
 .max-w-\[230px\] {
   max-width: 230px;
 }
@@ -1281,6 +1284,9 @@ video {
 .pl-1 {
   padding-left: 0.25rem;
 }
+.pl-2\.5 {
+  padding-left: 0.625rem;
+}
 .pl-8 {
   padding-left: 2rem;
 }
@@ -1653,6 +1659,10 @@ video {
     display: inline;
   }
 
+  .sm\:inline-flex {
+    display: inline-flex;
+  }
+
   .sm\:w-4 {
     width: 1rem;
   }
@@ -1678,6 +1688,10 @@ video {
 
   .md\:block {
     display: block;
+  }
+
+  .md\:inline {
+    display: inline;
   }
 
   .md\:grid-cols-3 {

@@ -59,7 +59,34 @@ export default function App() {
   const [fbText, setFbText] = useState('');
   const [fbSent, setFbSent] = useState(false);
   const [reprintOrder, setReprintOrder] = useState(null);
+  const [launchContext, setLaunchContext] = useState(() => {
+    if (typeof window !== 'undefined' && window.__FDL_LAUNCH_CONTEXT__) {
+      return window.__FDL_LAUNCH_CONTEXT__;
+    }
+    try {
+      const raw = localStorage.getItem('fdl_launch_ctx');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
   const profileRef = useRef(null);
+
+  useEffect(() => {
+    window.__FDL_SET_CONTEXT__ = (ctx) => setLaunchContext(ctx || null);
+    return () => {
+      if (window.__FDL_SET_CONTEXT__) delete window.__FDL_SET_CONTEXT__;
+    };
+  }, []);
+
+  const handleBackToPortal = () => {
+    setProfileOpen(false);
+    if (typeof window.__FDL_BACK_TO_PORTAL__ === 'function') {
+      window.__FDL_BACK_TO_PORTAL__();
+    } else {
+      window.location.href = '/?view=portal';
+    }
+  };
 
   useEffect(() => {
     function handleOutside(e) {
@@ -216,20 +243,38 @@ export default function App() {
           >
             <Menu className="w-5 h-5" />
           </button>
-          <a href="/" className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleBackToPortal}
+            className="flex items-center gap-2.5 text-left"
+            title="Quay về Cổng chọn phần mềm"
+          >
             <img
               src="/assets/logo.jpg"
               alt="File Đi Làm"
               className="w-8 h-8 rounded-full object-cover border border-emerald-600"
             />
             <span className="font-bold text-base tracking-tight text-emerald-700">File Đi Làm</span>
-          </a>
+          </button>
           <span className="hidden sm:inline font-mono text-xs font-medium text-slate-400">
             {APP_VERSION}
           </span>
+          {launchContext?.title && (
+            <span className="hidden md:inline text-xs font-medium text-slate-500 border-l border-slate-200 pl-2.5 truncate max-w-[220px]">
+              {launchContext.title}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleBackToPortal}
+            className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+            <span>Đổi phần mềm</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowFeedback(true)}
@@ -276,6 +321,14 @@ export default function App() {
                     {limits.monthlyOrders === -1 ? '' : ` / ${limits.monthlyOrders}`}
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={handleBackToPortal}
+                  className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Đổi phần mềm (Portal)</span>
+                </button>
                 <a
                   href="/ecom"
                   className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
