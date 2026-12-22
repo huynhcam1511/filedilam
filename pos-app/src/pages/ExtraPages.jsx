@@ -741,255 +741,259 @@ export function SimpleSettingsPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Palette className="w-4 h-4" style={{ color: activeTheme.primary }} />
-            <span>Trang trí Tiệm (Logo, Màu sắc) &amp; Cài đặt</span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Thay Logo, chọn màu yêu thích của quán/shop và điền số tài khoản để phiếu tính tiền thật chuyên nghiệp.
-          </p>
-        </div>
-      </header>
-
-      <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5 max-w-4xl">
-
-      <form onSubmit={handleSave} className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5">
-        {/* Khối Logo & Tên Tiệm */}
-        <div className="flex items-center gap-4 flex-wrap pb-4 border-b border-slate-100">
-          <div className="w-16 h-16 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
-            <img
-              src={logoUrl || '/assets/logo.jpg'}
-              alt="Logo tiệm"
-              className="w-full h-full object-cover"
-            />
-          </div>
-          <div className="flex-1 min-w-[200px] space-y-2">
-            <div className="text-sm font-bold text-slate-900">Logo cửa hàng của bạn</div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
-                <ImagePlus className="w-3.5 h-3.5" />
-                <span>Chọn ảnh Logo</span>
-                <input type="file" accept="image/*" onChange={handleLogoChange} className="hidden" />
-              </label>
-              {logoUrl && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLogoUrl('');
-                    saveShopBrand({ shopName: shopName.trim(), logoUrl: '', themeId });
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Dùng mặc định</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Khối Màu chủ đạo */}
-        <div>
-          <label className="block text-sm font-bold text-slate-800 mb-2">Màu chủ đạo của Tiệm</label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-            {Object.values(SHOP_THEMES).map((t) => {
-              const selected = themeId === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => handleSelectTheme(t.id)}
-                  style={selected ? { borderColor: t.primary, backgroundColor: t.light } : undefined}
-                  className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition ${
-                    selected ? 'font-bold text-slate-900 shadow-sm' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <span
-                    className="w-6 h-6 rounded-full shrink-0 border border-black/10"
-                    style={{ backgroundColor: t.primary }}
-                  />
-                  <span className="text-xs">{t.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-sm font-bold text-slate-800 mb-1.5">Tên cửa hàng (hiện trên thanh đầu &amp; hóa đơn)</label>
-          <input
-            type="text"
-            value={shopName}
-            onChange={(e) => setShopName(e.target.value)}
-            className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-600"
-            placeholder="Ví dụ: Tiệm Trà Sữa Cô Ba"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-bold text-slate-800 mb-1.5">Ngân hàng nhận tiền QR</label>
-            <select
-              value={bankBin}
-              onChange={(e) => setBankBin(e.target.value)}
-              className="w-full h-11 px-3 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-emerald-600"
-            >
-              <option value="970422">MB Bank (Quân Đội)</option>
-              <option value="970436">Vietcombank</option>
-              <option value="970415">VietinBank</option>
-              <option value="970418">BIDV</option>
-              <option value="970407">Techcombank</option>
-              <option value="970416">ACB</option>
-              <option value="970405">Agribank</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-bold text-slate-800 mb-1.5">Số tài khoản ngân hàng</label>
-            <input
-              type="text"
-              value={bankAcc}
-              onChange={(e) => setBankAcc(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-600"
-              placeholder="Nhập số tài khoản nhận tiền"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-sm font-bold text-slate-800 mb-1.5">Khổ giấy máy in hóa đơn</label>
-          <div className="grid grid-cols-4 gap-2">
-            {['K58', 'K80', 'A5', 'A4'].map((sz) => (
-              <button
-                key={sz}
-                type="button"
-                onClick={() => setPaperSize(sz)}
-                style={paperSize === sz ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
-                className={`h-11 rounded-xl text-sm font-bold border transition ${
-                  paperSize === sz
-                    ? 'shadow-sm'
-                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {sz}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="pt-2 flex items-center gap-3">
-          <button
-            type="submit"
-            style={{ backgroundColor: activeTheme.primary }}
-            className="px-5 py-2.5 rounded-xl text-white text-sm font-bold hover:opacity-90 transition"
-          >
-            Lưu trang trí &amp; cài đặt
-          </button>
-          {saved && <span className="text-sm font-semibold" style={{ color: activeTheme.primary }}>✓ Đã lưu thành công!</span>}
-        </div>
-      </form>
-
-      {/* Khối quản lý ảnh sản phẩm hiển thị trên Quầy POS */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div>
-            <div className="text-sm font-bold text-slate-900">Ảnh sản phẩm hiển thị trên Quầy POS ({products.length})</div>
-            <div className="text-xs text-slate-500 mt-0.5">
-              Tải ảnh thật cho từng món tại đây để Quầy bán hàng luôn gọn gàng, không bấm nhầm khi bán nhanh.
-            </div>
-          </div>
+      {/* Toolbar 1 hàng cố định chuẩn ALOCAL — không h2/p dài, không lạm card */}
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+            Cài đặt Tiệm &amp; Ảnh Món ({products.length})
+          </span>
+          {saved && (
+            <span className="text-xs font-semibold text-emerald-700">✓ Đã lưu cài đặt</span>
+          )}
           {photoMsg && (
-            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-              {photoMsg}
-            </span>
+            <span className="text-xs font-semibold text-emerald-700">{photoMsg}</span>
           )}
         </div>
 
-        <div className="divide-y divide-slate-100 border-t border-slate-100">
-          {products.map((p) => {
-            const visual = getProductVisual(p);
-            const img = p.imageUrl || p.image || '';
-            return (
-              <div key={p.id} className="py-2.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${visual.bg} border border-slate-200 flex items-center justify-center overflow-hidden shrink-0`}>
-                    {img ? (
-                      <img src={img} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-xl">{visual.emoji}</span>
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900 truncate">{p.displayName || p.name}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {p.category || 'Sản phẩm'} &bull; {formatVnd(p.price)}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
-                    <ImagePlus className="w-3.5 h-3.5 text-slate-500" />
-                    <span>{photoBusyId === p.id ? 'Đang lưu...' : img ? 'Đổi ảnh' : 'Tải ảnh'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) handleUpdateProductImage(p, f);
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                  {img && (
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateProductImage(p, null)}
-                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
-                      title="Gỡ ảnh, dùng biểu tượng mặc định"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-          {products.length === 0 && (
-            <div className="py-6 text-center text-xs text-slate-400">Chưa có sản phẩm nào trong kho.</div>
-          )}
-        </div>
-      </div>
-
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <div className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <PhoneCall className="w-4 h-4" style={{ color: activeTheme.primary }} />
-            <span>Cần người hướng dẫn trực tiếp?</span>
-          </div>
-          <div className="text-xs text-slate-500 mt-0.5">
-            Gọi hoặc nhắn Zalo hỗ trợ 1-1: <strong className="text-slate-800">0938.134.576</strong>
-          </div>
-        </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
             onClick={onOpenGuide}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
           >
-            Xem hướng dẫn 3 bước
+            Hướng dẫn 3 bước
           </button>
           <button
             type="button"
             onClick={onOpenFeedback}
-            style={{ borderColor: activeTheme.border, backgroundColor: activeTheme.light, color: activeTheme.text }}
-            className="px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-90"
+            className="h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
           >
-            Nhắn góp ý
+            Hỗ trợ: 0938.134.576
+          </button>
+          <button
+            type="submit"
+            form="fdl-settings-form"
+            style={{ backgroundColor: activeTheme.primary }}
+            className="h-8 px-4 rounded-lg text-white text-xs font-bold hover:opacity-90 transition"
+          >
+            Lưu cài đặt
           </button>
         </div>
-      </div>
+      </header>
+
+      {/* Bố cục Full-Bleed 2 cột phẳng (không card lồng nhau, không max-w lệch trái) */}
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+        {/* Cột trái: Cấu hình Tiệm, VietQR & Máy in */}
+        <form
+          id="fdl-settings-form"
+          onSubmit={handleSave}
+          className="lg:col-span-5 lg:border-r border-slate-200 overflow-y-auto p-5 space-y-5"
+        >
+          {/* Logo & Tên Tiệm */}
+          <div className="flex items-center gap-4 pb-4 border-b border-slate-100">
+            <div className="w-14 h-14 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+              <img
+                src={logoUrl || '/assets/logo.jpg'}
+                alt="Logo tiệm"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="flex-1 min-w-0 space-y-1.5">
+              <div className="text-xs font-bold text-slate-900">Logo cửa hàng</div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                  <ImagePlus className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Chọn ảnh Logo</span>
+                  <input type="file" accept="image/*" onChange={handleLogoChange} className="hidden" />
+                </label>
+                {logoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLogoUrl('');
+                      saveShopBrand({ shopName: shopName.trim(), logoUrl: '', themeId });
+                    }}
+                    className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Mặc định</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Màu chủ đạo */}
+          <div>
+            <label className="block text-xs font-bold text-slate-800 mb-2">Màu chủ đạo</label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {Object.values(SHOP_THEMES).map((t) => {
+                const selected = themeId === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => handleSelectTheme(t.id)}
+                    style={selected ? { borderColor: t.primary, backgroundColor: t.light } : undefined}
+                    className={`flex items-center gap-2 p-2 rounded-lg border text-left transition ${
+                      selected ? 'font-bold text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span
+                      className="w-4 h-4 rounded-full shrink-0 border border-black/10"
+                      style={{ backgroundColor: t.primary }}
+                    />
+                    <span className="text-xs truncate">{t.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-800 mb-1.5">Tên cửa hàng (hiện trên hóa đơn)</label>
+            <input
+              type="text"
+              value={shopName}
+              onChange={(e) => setShopName(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+              placeholder="Ví dụ: Tiệm Trà Sữa Cô Ba"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1.5">Ngân hàng nhận QR</label>
+              <select
+                value={bankBin}
+                onChange={(e) => setBankBin(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:border-emerald-600"
+              >
+                <option value="970422">MB Bank (Quân Đội)</option>
+                <option value="970436">Vietcombank</option>
+                <option value="970415">VietinBank</option>
+                <option value="970418">BIDV</option>
+                <option value="970407">Techcombank</option>
+                <option value="970416">ACB</option>
+                <option value="970405">Agribank</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1.5">Số tài khoản nhận tiền</label>
+              <input
+                type="text"
+                value={bankAcc}
+                onChange={(e) => setBankAcc(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                placeholder="Nhập số tài khoản..."
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-800 mb-1.5">Khổ giấy máy in hóa đơn</label>
+            <div className="grid grid-cols-4 gap-2">
+              {['K58', 'K80', 'A5', 'A4'].map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={() => setPaperSize(sz)}
+                  style={paperSize === sz ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
+                  className={`h-9 rounded-lg text-xs font-bold border transition ${
+                    paperSize === sz
+                      ? 'shadow-sm'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {sz}
+                </button>
+              ))}
+            </div>
+          </div>
+        </form>
+
+        {/* Cột phải: Bảng Full-Bleed Ảnh sản phẩm hiển thị trên Quầy POS */}
+        <div className="lg:col-span-7 flex flex-col min-h-0 overflow-hidden border-t lg:border-t-0 border-slate-200">
+          <div className="flex-1 min-h-0 overflow-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-16">Ảnh</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Tên sản phẩm</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Danh mục</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Giá bán</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right w-36"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {products.map((p) => {
+                  const visual = getProductVisual(p);
+                  const img = p.imageUrl || p.image || '';
+                  return (
+                    <tr
+                      key={p.id}
+                      className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                    >
+                      <td className="px-4 py-2.5">
+                        <div className={`w-10 h-10 rounded-lg bg-gradient-to-br ${visual.bg} border border-slate-200 flex items-center justify-center overflow-hidden`}>
+                          {img ? (
+                            <img src={img} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            <span className="text-lg">{visual.emoji}</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-xs font-semibold text-slate-900">
+                        {p.displayName || p.name}
+                      </td>
+                      <td className="px-4 py-2.5 text-xs text-slate-500">
+                        {p.category || 'Sản phẩm'}
+                      </td>
+                      <td className="px-4 py-2.5 text-xs font-bold text-slate-900 text-right tabular-nums whitespace-nowrap">
+                        {formatVnd(p.price)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <label className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                            <ImagePlus className="w-3.5 h-3.5 text-slate-500" />
+                            <span>{photoBusyId === p.id ? 'Đang lưu...' : img ? 'Đổi ảnh' : 'Tải ảnh'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) handleUpdateProductImage(p, f);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          {img && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateProductImage(p, null)}
+                              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                              title="Gỡ ảnh, dùng biểu tượng mặc định"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {products.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-12 text-center text-xs text-slate-400">
+                      Chưa có sản phẩm nào trong kho.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
   );
