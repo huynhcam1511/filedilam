@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { db } from '../firebase';
 import {
+  COLOR_FAMILIES,
   SHOP_THEMES,
   loadShopBrand,
   saveShopBrand,
@@ -624,6 +625,10 @@ export function SimpleSettingsPage({
   const [shopName, setShopName] = useState(initialBrand.shopName || workspace?.name || 'Cửa hàng của tôi');
   const [logoUrl, setLogoUrl] = useState(initialBrand.logoUrl || '');
   const [themeId, setThemeId] = useState(initialBrand.themeId || 'mint');
+  const [activeColorFamily, setActiveColorFamily] = useState(() => {
+    const t = getShopTheme(initialBrand.themeId || 'mint');
+    return t.familyId && t.familyId !== 'custom' ? t.familyId : 'green';
+  });
   const [photoBusyId, setPhotoBusyId] = useState('');
   const [photoMsg, setPhotoMsg] = useState('');
 
@@ -737,7 +742,8 @@ export function SimpleSettingsPage({
     setTimeout(() => setSaved(false), 2000);
   };
 
-  const activeTheme = SHOP_THEMES[themeId] || SHOP_THEMES.mint;
+  const activeTheme = getShopTheme(themeId);
+  const currentFamilyObj = COLOR_FAMILIES.find((f) => f.id === activeColorFamily) || COLOR_FAMILIES[0];
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
@@ -823,30 +829,86 @@ export function SimpleSettingsPage({
             </div>
           </div>
 
-          {/* Màu chủ đạo */}
-          <div>
-            <label className="block text-xs font-bold text-slate-800 mb-2">Màu chủ đạo</label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {Object.values(SHOP_THEMES).map((t) => {
-                const selected = themeId === t.id;
+          {/* Màu chủ đạo: Circle of Color (8 màu cơ bản) -> Palette sắc độ */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-800">Màu chủ đạo (Vòng tròn màu)</label>
+              <span className="text-[11px] font-semibold text-slate-500">
+                {activeTheme.name}
+              </span>
+            </div>
+
+            {/* Hàng 1: Vòng tròn các màu cơ bản + Nút chọn màu tùy chỉnh */}
+            <div className="flex items-center gap-2.5 flex-wrap">
+              {COLOR_FAMILIES.map((fam) => {
+                const isFamSelected = activeColorFamily === fam.id;
                 return (
                   <button
-                    key={t.id}
+                    key={fam.id}
                     type="button"
-                    onClick={() => handleSelectTheme(t.id)}
-                    style={selected ? { borderColor: t.primary, backgroundColor: t.light } : undefined}
-                    className={`flex items-center gap-2 p-2 rounded-lg border text-left transition ${
-                      selected ? 'font-bold text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    title={fam.name}
+                    onClick={() => {
+                      setActiveColorFamily(fam.id);
+                      const alreadyInFam = fam.shades.some((s) => s.id === themeId);
+                      if (!alreadyInFam && fam.shades[1]) {
+                        handleSelectTheme(fam.shades[1].id);
+                      }
+                    }}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+                      isFamSelected ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : 'hover:scale-105 opacity-85 hover:opacity-100'
                     }`}
-                  >
-                    <span
-                      className="w-4 h-4 rounded-full shrink-0 border border-black/10"
-                      style={{ backgroundColor: t.primary }}
-                    />
-                    <span className="text-xs truncate">{t.name}</span>
-                  </button>
+                    style={{ backgroundColor: fam.dot }}
+                  />
                 );
               })}
+
+              <label
+                title="Chọn bất kỳ màu nào"
+                className={`w-8 h-8 rounded-full border border-slate-300 cursor-pointer flex items-center justify-center transition hover:scale-105 ${
+                  String(themeId).startsWith('custom:#') ? 'ring-2 ring-offset-2 ring-slate-900' : ''
+                }`}
+                style={{
+                  background:
+                    'conic-gradient(#ef4444, #f97316, #eab308, #10b981, #0ea5e9, #6366f1, #ec4899, #ef4444)',
+                }}
+              >
+                <input
+                  type="color"
+                  value={activeTheme.primary}
+                  onChange={(e) => handleSelectTheme(`custom:${e.target.value}`)}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+
+            {/* Hàng 2: Palette sắc độ của nhóm màu đang chọn */}
+            <div className="pt-2 border-t border-slate-100">
+              <div className="text-[11px] font-medium text-slate-500 mb-2">
+                Bảng sắc độ {currentFamilyObj.name}:
+              </div>
+              <div className="grid grid-cols-5 gap-2">
+                {currentFamilyObj.shades.map((sh) => {
+                  const selected = themeId === sh.id;
+                  return (
+                    <button
+                      key={sh.id}
+                      type="button"
+                      onClick={() => handleSelectTheme(sh.id)}
+                      className={`group flex flex-col items-center gap-1 p-1.5 rounded-lg border transition ${
+                        selected
+                          ? 'border-slate-900 bg-slate-50 font-bold text-slate-900'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span
+                        className="w-6 h-6 rounded-full border border-black/10"
+                        style={{ backgroundColor: sh.primary }}
+                      />
+                      <span className="text-[10px] truncate w-full text-center">{sh.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
