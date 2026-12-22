@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Printer, X } from 'lucide-react';
+import { Bluetooth, Copy, ExternalLink, Printer, X } from 'lucide-react';
 import { buildVietQrUrl } from '../services/quota';
 
 const PAPER_WIDTHS = {
@@ -9,9 +9,28 @@ const PAPER_WIDTHS = {
   A4: 'max-w-[700px]',
 };
 
+function buildEscPosText(order, workspace, widthChars = 32) {
+  const line = '-'.repeat(widthChars);
+  const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + 'd';
+  const rows = [
+    (workspace?.shopName || 'FILE DI LAM POS').toUpperCase(),
+    'PHIEU TINH TIEN',
+    `Ma: ${order.id}`,
+    line,
+    ...order.items.map((it) => `${it.name}\n  ${it.qty} x ${formatVnd(it.price)} = ${formatVnd(it.qty * it.price)}`),
+    line,
+    `TONG CONG: ${formatVnd(order.total)}`,
+    `Thanh toan: ${order.paymentMethod === 'vietqr' ? 'VietQR' : 'Tien mat'}`,
+    line,
+    'Phieu tinh tien noi bo.',
+  ];
+  return rows.join('\n');
+}
+
 export default function ReceiptModal({ order, workspace, onClose }) {
   const [paperSize, setPaperSize] = useState('K80');
   const [thermalBold, setThermalBold] = useState(true);
+  const [copied, setCopied] = useState(false);
 
   if (!order) return null;
 
@@ -28,11 +47,40 @@ export default function ReceiptModal({ order, workspace, onClose }) {
 
   const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + 'đ';
 
+  const handleCopyEscPos = () => {
+    const chars = paperSize === 'K58' ? 32 : 42;
+    const txt = buildEscPosText(order, workspace, chars);
+    navigator.clipboard.writeText(txt).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  };
+
+  const handleRawBt = () => {
+    const chars = paperSize === 'K58' ? 32 : 42;
+    const txt = buildEscPosText(order, workspace, chars) + '\n\n\n';
+    const b64 = btoa(unescape(encodeURIComponent(txt)));
+    window.location.href = `rawbt:base64,${b64}`;
+  };
+
+  const handlePrintNewWindow = () => {
+    const area = document.getElementById('receipt-print-area');
+    if (!area) return window.print();
+    const w = window.open('', '_blank', 'width=420,height=640');
+    if (!w) return window.print();
+    w.document.write(
+      `<!doctype html><html><head><title>${order.id}</title><style>body{font-family:Arial,sans-serif;padding:12px;margin:0;color:#0f172a;}img{max-width:160px;display:block;margin:8px auto;}</style></head><body>${area.innerHTML}</body></html>`
+    );
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 250);
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3">
       <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
         <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {Object.keys(PAPER_WIDTHS).map((sz) => (
               <button
                 key={sz}
@@ -47,23 +95,45 @@ export default function ReceiptModal({ order, workspace, onClose }) {
                 {sz}
               </button>
             ))}
-            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 ml-2 cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 ml-1 cursor-pointer">
               <input
                 type="checkbox"
                 checked={thermalBold}
                 onChange={(e) => setThermalBold(e.target.checked)}
                 className="accent-emerald-600"
               />
-              Nét Đậm Nhiệt
+              Nét Đậm
             </label>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={handleCopyEscPos}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
+            >
+              <Copy className="w-3.5 h-3.5" /> {copied ? 'Đã chép!' : 'ESC/POS'}
+            </button>
+            <button
+              type="button"
+              onClick={handleRawBt}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
+            >
+              <Bluetooth className="w-3.5 h-3.5 text-blue-600" /> RawBT
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintNewWindow}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
+              title="In cửa sổ riêng"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+            </button>
             <button
               type="button"
               onClick={() => window.print()}
               className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
             >
-              <Printer className="w-4 h-4" /> In Phiếu
+              <Printer className="w-3.5 h-3.5" /> In Phiếu
             </button>
             <button
               type="button"

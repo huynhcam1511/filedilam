@@ -31,6 +31,7 @@ export default function PosPage({
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState('');
   const [lastOrder, setLastOrder] = useState(null);
+  const [pendingQrOrders, setPendingQrOrders] = useState([]);
 
   const categories = useMemo(() => {
     const set = new Set(['Tất cả']);
@@ -122,6 +123,39 @@ export default function PosPage({
       } else {
         setToast('Lỗi lưu đơn: ' + (err?.message || 'Thử lại sau'));
       }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCreatePendingQr = () => {
+    if (!cart.length) return;
+    const tempId = `QR-${Date.now().toString().slice(-5)}`;
+    setPendingQrOrders((prev) => [
+      { id: tempId, items: cart, subtotal: totals.subtotal, discount: totals.discount, total: totals.total },
+      ...prev,
+    ]);
+    setCart([]);
+    setDiscount(0);
+    setInspectorTab('qr');
+    setToast(`Đã tạo phiếu Tạm Thu ${tempId}. Xác nhận nhận tiền để chốt đơn.`);
+  };
+
+  const handleConfirmPendingQr = async (pq) => {
+    setSaving(true);
+    try {
+      const orderId = await checkoutOrderTransaction({
+        user,
+        wsId,
+        cartItems: pq.items,
+        totals: { subtotal: pq.subtotal, discount: pq.discount, total: pq.total },
+        paymentMethod: 'vietqr',
+        limits,
+      });
+      setPendingQrOrders((prev) => prev.filter((item) => item.id !== pq.id));
+      setLastOrder({ ...pq, id: orderId, paymentMethod: 'vietqr' });
+    } catch (err) {
+      setToast('Lỗi xác nhận Tạm Thu QR: ' + (err?.message || 'Thử lại sau'));
     } finally {
       setSaving(false);
     }
@@ -351,6 +385,35 @@ export default function PosPage({
                   </button>
                 </div>
               )}
+
+              {pendingQrOrders.length > 0 && (
+                <div className="pt-3 border-t border-slate-200 space-y-2">
+                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    Chờ xác nhận QR ({pendingQrOrders.length})
+                  </div>
+                  {pendingQrOrders.map((pq) => (
+                    <div
+                      key={pq.id}
+                      className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div>
+                        <div className="font-mono font-bold text-slate-800">{pq.id}</div>
+                        <div className="text-[11px] font-bold text-emerald-700 tabular-nums">
+                          {formatVnd(pq.total)}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleConfirmPendingQr(pq)}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold"
+                      >
+                        Đã nhận tiền
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -409,15 +472,25 @@ export default function PosPage({
             </div>
           )}
 
-          <button
-            type="button"
-            disabled={!cart.length || saving}
-            onClick={handleCheckout}
-            className="w-full h-10 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs flex items-center justify-center gap-2 transition"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            {saving ? 'Đang lưu phiếu...' : 'Chốt Đơn & In Phiếu'}
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={!cart.length || saving}
+              onClick={handleCreatePendingQr}
+              className="h-10 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 font-semibold text-xs whitespace-nowrap"
+            >
+              Tạm thu QR
+            </button>
+            <button
+              type="button"
+              disabled={!cart.length || saving}
+              onClick={handleCheckout}
+              className="flex-1 h-10 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs flex items-center justify-center gap-2 transition"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              {saving ? 'Đang lưu phiếu...' : 'Chốt Đơn & In Phiếu'}
+            </button>
+          </div>
         </div>
       </aside>
 

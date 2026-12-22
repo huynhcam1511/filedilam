@@ -52,6 +52,8 @@ export default function App() {
   const [tab, setTab] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const [privacyPin, setPrivacyPin] = useState('');
   const [showFeedback, setShowFeedback] = useState(false);
   const [fbText, setFbText] = useState('');
@@ -243,10 +245,12 @@ export default function App() {
               onClick={() => setProfileOpen((o) => !o)}
               className="flex items-center gap-2.5 px-2 py-1 rounded-lg hover:bg-slate-50 transition whitespace-nowrap"
             >
-              {user.photoURL ? (
+              {user.photoURL && !avatarError ? (
                 <img
                   src={user.photoURL}
                   alt=""
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarError(true)}
                   className="w-8 h-8 rounded-full border border-slate-200 object-cover"
                 />
               ) : (
@@ -295,6 +299,17 @@ export default function App() {
                     <span>Mở khóa gói Trọn đời</span>
                   </a>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    setShowGuide(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Hướng dẫn nhanh 3 bước</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -426,6 +441,48 @@ export default function App() {
           workspace={workspace}
           onClose={() => setReprintOrder(null)}
         />
+      )}
+
+      {showGuide && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
+          <div className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col justify-between shadow-2xl">
+            <div className="p-5 space-y-4 overflow-y-auto">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                <h3 className="font-bold text-slate-900 text-base">Hướng dẫn nhanh 3 bước</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowGuide(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-3 text-xs text-slate-700 leading-relaxed">
+                <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
+                  <div className="font-bold text-slate-900 mb-1">Bước 1: Nhập món &amp; Số tài khoản VietQR</div>
+                  <div>Vào tab <strong>Kho hàng &amp; Bảo mật</strong> → bấm <strong>VietQR &amp; Bảo mật</strong> để điền tên quán và số tài khoản ngân hàng nhận tiền.</div>
+                </div>
+                <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
+                  <div className="font-bold text-slate-900 mb-1">Bước 2: Bán hàng 0 giây tại Quầy POS</div>
+                  <div>Chọn món bên trái, chọn Tiền mặt hoặc VietQR bên phải → bấm <strong>Chốt Đơn &amp; In Phiếu</strong> (hỗ trợ K58, K80, A5, A4, RawBT, ESC/POS).</div>
+                </div>
+                <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
+                  <div className="font-bold text-slate-900 mb-1">Bước 3: Khóa sổ Thu – Chi &amp; Xuất Excel</div>
+                  <div>Ghi khoản chi nhập hàng / công nợ ở tab <strong>Sổ Thu – Chi &amp; Công nợ</strong> để Tổng quan tự tính <strong>Lãi/Lỗ Dòng Tiền</strong> thật.</div>
+                </div>
+              </div>
+            </div>
+            <div className="p-4 border-t border-slate-200 flex justify-end bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setShowGuide(false)}
+                className="px-4 h-9 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+              >
+                Đã hiểu
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {showFeedback && (
