@@ -587,35 +587,41 @@ export function SimpleSettingsPage({
         onLocalImageUpdate(prod.id, nextUrl);
       }
 
-      // Đồng bộ lên Firestore nếu đã đăng nhập & có wsId
+      // Đồng bộ lên Firestore nếu đã đăng nhập & có wsId (có timeout 5s tránh treo UI)
       if (user?.uid && wsId) {
-        if (!workspace) {
+        const syncPromise = (async () => {
+          if (!workspace) {
+            await setDoc(
+              doc(db, 'webapp_workspaces', wsId),
+              {
+                ownerUid: user.uid,
+                appId: 'pos',
+                name: shopName.trim() || 'Cửa hàng của tôi',
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true }
+            );
+          }
           await setDoc(
-            doc(db, 'webapp_workspaces', wsId),
+            doc(db, 'webapp_workspaces', wsId, 'products', prod.id),
             {
-              ownerUid: user.uid,
-              appId: 'pos',
-              name: shopName.trim() || 'Cửa hàng của tôi',
-              createdAt: serverTimestamp(),
+              id: prod.id,
+              name: prod.name || prod.displayName || 'Sản phẩm',
+              category: prod.category || 'Sản phẩm',
+              price: Number(prod.price) || 0,
+              cost: Number(prod.cost) || 0,
+              stock: Number(prod.stock ?? 20),
+              imageUrl: nextUrl,
               updatedAt: serverTimestamp(),
             },
             { merge: true }
           );
-        }
-        await setDoc(
-          doc(db, 'webapp_workspaces', wsId, 'products', prod.id),
-          {
-            id: prod.id,
-            name: prod.name || prod.displayName || 'Sản phẩm',
-            category: prod.category || 'Sản phẩm',
-            price: Number(prod.price) || 0,
-            cost: Number(prod.cost) || 0,
-            stock: Number(prod.stock ?? 20),
-            imageUrl: nextUrl,
-            updatedAt: serverTimestamp(),
-          },
-          { merge: true }
-        );
+        })();
+        await Promise.race([
+          syncPromise,
+          new Promise((_, rej) => setTimeout(() => rej(new Error('Cloud sync timeout')), 5000)),
+        ]).catch(() => {});
       }
 
       setPhotoMsg(

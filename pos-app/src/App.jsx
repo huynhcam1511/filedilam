@@ -199,13 +199,18 @@ export default function App() {
   useEffect(() => {
     if (isDemoMode && rawProducts.length === 0) return;
     let active = true;
+    let cachedMap = {};
+    try {
+      cachedMap = JSON.parse(localStorage.getItem(`fdl_prod_imgs_${wsId || 'demo'}`) || '{}');
+    } catch {}
     (async () => {
       const resolved = await Promise.all(
         rawProducts.map(async (p) => {
+          const img = p.imageUrl || p.image || cachedMap[p.id] || '';
           if (isEncryptedValue(p.name)) {
-            return { ...p, displayName: await decryptText(p.name, privacyPin) };
+            return { ...p, imageUrl: img, displayName: await decryptText(p.name, privacyPin) };
           }
-          return { ...p, displayName: p.name };
+          return { ...p, imageUrl: img, displayName: p.name };
         })
       );
       if (active) setProducts(resolved);
@@ -213,7 +218,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [rawProducts, privacyPin, isDemoMode]);
+  }, [rawProducts, privacyPin, isDemoMode, wsId]);
 
   const handleLocalProductImage = (prodId, nextImageUrl) => {
     setRawProducts((prev) =>
