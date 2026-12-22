@@ -3,23 +3,34 @@ export const APP_ID = 'pos';
 export const PLAN_LIMITS = {
   free: {
     label: 'Miễn phí',
-    maxProducts: 100,
-    monthlyOrders: 300,
+    maxProducts: 50,
+    monthlyOrders: 150,
     maxStaff: 0,
+    maxBranches: 1,
     monthlyProActions: 5,
   },
   starter: {
-    label: 'Khởi đầu (Trọn đời 1 chủ)',
+    label: 'Starter (Trọn đời 1 chủ)',
     maxProducts: -1,
     monthlyOrders: -1,
     maxStaff: 0,
+    maxBranches: 1,
     monthlyProActions: 20,
   },
+  plus: {
+    label: 'Plus (Thêm nhân viên)',
+    maxProducts: -1,
+    monthlyOrders: -1,
+    maxStaff: 3,
+    maxBranches: 1,
+    monthlyProActions: 50,
+  },
   pro: {
-    label: 'Mở rộng (Pro)',
+    label: 'Pro (Nhiều chi nhánh)',
     maxProducts: -1,
     monthlyOrders: -1,
     maxStaff: 10,
+    maxBranches: 5,
     monthlyProActions: -1,
   },
 };
@@ -62,14 +73,46 @@ export function canUseProAction(monthlyProActionsCount, limits) {
   return monthlyProActionsCount < limits.monthlyProActions;
 }
 
-export function calculateCartTotals(items, discount = 0) {
-  const subtotal = (items || []).reduce(
-    (sum, it) => sum + (Number(it.price) || 0) * (Number(it.qty) || 0),
-    0
-  );
-  const safeDiscount = Math.max(0, Math.min(subtotal, Number(discount) || 0));
-  const total = subtotal - safeDiscount;
+export function calculateCartTotals(items, discount = 0, options = null) {
+  const subtotal = (items || []).reduce((sum, it) => {
+    const lineGross = (Number(it.price) || 0) * (Number(it.qty) || 0);
+    const lineDisc = Math.max(0, Math.min(lineGross, Number(it.itemDiscount) || 0));
+    return sum + (lineGross - lineDisc);
+  }, 0);
+
+  const rawDiscount = Number(discount) || 0;
+  const computedDiscount =
+    options && options.discountType === 'percent'
+      ? Math.round((subtotal * Math.max(0, Math.min(100, rawDiscount))) / 100)
+      : rawDiscount;
+  const safeDiscount = Math.max(0, Math.min(subtotal, computedDiscount));
+  const safeSurcharge = options ? Math.max(0, Number(options.surcharge) || 0) : 0;
+  const total = subtotal - safeDiscount + safeSurcharge;
+
+  if (options && (options.surcharge !== undefined || options.discountType !== undefined)) {
+    return { subtotal, discount: safeDiscount, surcharge: safeSurcharge, total };
+  }
   return { subtotal, discount: safeDiscount, total };
+}
+
+export function matchesInitials(text, query) {
+  const q = String(query || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+  if (!q) return true;
+  const norm = String(text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+  if (norm.includes(q)) return true;
+  const words = norm.split(/[^a-z0-9]+/).filter(Boolean);
+  const initials = words.map((w) => w[0]).join('');
+  const phInitials = words.map((w) => (w.startsWith('ph') ? 'f' : w[0])).join('');
+  return initials.includes(q) || phInitials.includes(q);
 }
 
 export function buildVietQrUrl({ bankBin, accountNo, accountName, amount, addInfo }) {

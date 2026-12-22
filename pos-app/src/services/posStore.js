@@ -140,6 +140,11 @@ export async function checkoutOrderTransaction({
   totals,
   paymentMethod,
   limits,
+  orderNote = '',
+  customerName = '',
+  customerPhone = '',
+  splitCashAmount = 0,
+  splitQrAmount = 0,
 }) {
   const monthKey = getMonthKey();
   const usageId = `${user.uid}_${APP_ID}_${monthKey}`;
@@ -181,13 +186,37 @@ export async function checkoutOrderTransaction({
         name: it.name,
         price: it.price,
         qty: it.qty,
+        note: it.note || '',
+        itemDiscount: Number(it.itemDiscount) || 0,
       })),
       subtotal: totals.subtotal,
       discount: totals.discount,
+      surcharge: Number(totals.surcharge) || 0,
       total: totals.total,
       paymentMethod,
+      splitCashAmount: Number(splitCashAmount) || 0,
+      splitQrAmount: Number(splitQrAmount) || 0,
+      note: orderNote || '',
+      customerName: customerName || '',
+      customerPhone: customerPhone || '',
       createdAt: serverTimestamp(),
     });
+
+    if (paymentMethod === 'debt' && totals.total > 0) {
+      const debtId = `DEBT-${Date.now().toString().slice(-6)}`;
+      const debtRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', debtId);
+      tx.set(debtRef, {
+        id: debtId,
+        type: 'debt',
+        title: `Ghi nợ đơn ${orderId}`,
+        partner: customerName || customerPhone || 'Khách lẻ ghi nợ',
+        phone: customerPhone || '',
+        amount: totals.total,
+        note: orderNote || '',
+        date: getTodayKey(),
+        createdAt: serverTimestamp(),
+      });
+    }
 
     if (usageSnap.exists()) {
       tx.update(usageRef, {

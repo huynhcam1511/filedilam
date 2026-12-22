@@ -221,7 +221,11 @@
     </style>
   </head>
   <body>
-    <div id="root" style="display:none;"></div>
+    <div id="root" style="display:none;">
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:Inter,sans-serif;font-size:14px;color:#64748b;background:#ffffff;">
+        Đang tải không gian làm việc File Đi Làm...
+      </div>
+    </div>
     <div id="portalShell">
     <!-- HEADER ĐỒNG BỘ 100% VỚI /ECOM -->
     <header class="top-nav">
@@ -569,7 +573,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1797970560179';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1797971396035';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -620,6 +624,11 @@
           var js = document.createElement('script');
           js.type = 'module';
           js.src = '/pos/assets/app.js?v=' + encodeURIComponent(POS_APP_VER);
+          js.onerror = function () {
+            if (rootEl) {
+              rootEl.innerHTML = '<div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-family:Inter,sans-serif;color:#0f172a;"><div>Không thể tải ứng dụng Web App. Vui lòng thử tải lại trang.</div><button onclick="window.location.reload()" style="padding:8px 16px;border-radius:8px;border:none;background:#059669;color:#fff;font-weight:600;cursor:pointer;">Tải lại trang</button></div>';
+            }
+          };
           document.body.appendChild(js);
         }
 

@@ -9,18 +9,32 @@ const PAPER_WIDTHS = {
   A4: 'max-w-[700px]',
 };
 
+function formatPayLabel(order) {
+  if (order.paymentMethod === 'vietqr' || order.paymentMethod === 'qr') return 'Chuyển khoản VietQR';
+  if (order.paymentMethod === 'split') return 'Kết hợp (Tiền mặt + VietQR)';
+  if (order.paymentMethod === 'debt') return 'Khách ghi nợ';
+  return 'Tiền mặt';
+}
+
 function buildEscPosText(order, workspace, widthChars = 32) {
   const line = '-'.repeat(widthChars);
   const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + 'd';
   const rows = [
     (workspace?.shopName || 'FILE DI LAM POS').toUpperCase(),
-    'PHIEU TINH TIEN',
+    order.isProvisional ? 'PHIEU TAM TINH (CHUA THU TIEN)' : 'PHIEU TINH TIEN',
     `Ma: ${order.id}`,
+    ...(order.customerName ? [`Khach: ${order.customerName}${order.customerPhone ? ` (${order.customerPhone})` : ''}`] : []),
     line,
-    ...order.items.map((it) => `${it.name}\n  ${it.qty} x ${formatVnd(it.price)} = ${formatVnd(it.qty * it.price)}`),
+    ...order.items.map((it) => {
+      const lineTotal = Math.max(0, it.qty * it.price - (Number(it.itemDiscount) || 0));
+      const noteLine = it.note ? `\n  * ${it.note}` : '';
+      return `${it.name}\n  ${it.qty} x ${formatVnd(it.price)} = ${formatVnd(lineTotal)}${noteLine}`;
+    }),
     line,
+    ...(order.discount > 0 ? [`Giam gia: -${formatVnd(order.discount)}`] : []),
+    ...(order.surcharge > 0 ? [`Phu thu/Ship: +${formatVnd(order.surcharge)}`] : []),
     `TONG CONG: ${formatVnd(order.total)}`,
-    `Thanh toan: ${order.paymentMethod === 'vietqr' ? 'VietQR' : 'Tien mat'}`,
+    `Thanh toan: ${formatPayLabel(order)}`,
     line,
     'Phieu tinh tien noi bo.',
   ];
@@ -34,16 +48,25 @@ export default function ReceiptModal({ order, workspace, onClose }) {
 
   if (!order) return null;
 
-  const qrUrl =
-    order.paymentMethod === 'vietqr' && workspace?.bankBin && workspace?.accountNo
-      ? buildVietQrUrl({
-          bankBin: workspace.bankBin,
-          accountNo: workspace.accountNo,
-          accountName: workspace.accountName,
-          amount: order.total,
-          addInfo: order.id,
-        }).replace('-compact2.png', '-qr_only.png')
-      : '';
+  const qrAmount =
+    order.paymentMethod === 'split'
+      ? Math.max(0, Number(order.splitQrAmount) || 0)
+      : order.total;
+  const shouldShowQr =
+    (order.paymentMethod === 'vietqr' || order.paymentMethod === 'qr' || order.paymentMethod === 'split' || order.isProvisional) &&
+    qrAmount > 0 &&
+    workspace?.bankBin &&
+    workspace?.accountNo;
+
+  const qrUrl = shouldShowQr
+    ? buildVietQrUrl({
+        bankBin: workspace.bankBin,
+        accountNo: workspace.accountNo,
+        accountName: workspace.accountName,
+        amount: qrAmount,
+        addInfo: order.id,
+      }).replace('-compact2.png', '-qr_only.png')
+    : '';
 
   const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + 'đ';
 
@@ -156,24 +179,41 @@ export default function ReceiptModal({ order, workspace, onClose }) {
               <div className="text-sm font-extrabold uppercase">
                 {workspace?.shopName || 'CỬA HÀNG'}
               </div>
-              <div className="text-base font-black tracking-wide mt-1">PHIẾU TÍNH TIỀN</div>
+              <div className="text-base font-black tracking-wide mt-1">
+                {order.isProvisional ? 'PHIẾU TẠM TÍNH' : 'PHIẾU TÍNH TIỀN'}
+              </div>
+              {order.isProvisional && (
+                <div className="text-[10px] font-bold text-amber-700 uppercase">Chưa thu tiền — Đưa khách kiểm tra</div>
+              )}
               <div className="text-[11px] text-slate-600">
                 Mã: {order.id} &bull; {new Date().toLocaleString('vi-VN')}
               </div>
+              {(order.customerName || order.note) && (
+                <div className="text-[11px] text-slate-700 mt-0.5">
+                  {order.customerName ? `Khách: ${order.customerName}` : ''}
+                  {order.customerName && order.note ? ' • ' : ''}
+                  {order.note ? `Ghi chú: ${order.note}` : ''}
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5 border-b border-dashed border-slate-400 pb-2 mb-2 text-xs">
-              {order.items.map((it) => (
-                <div key={it.id} className="flex justify-between gap-2">
-                  <div className="flex-1">
-                    <div>{it.name}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {it.qty} x {formatVnd(it.price)}
+              {order.items.map((it) => {
+                const lineTotal = Math.max(0, it.qty * it.price - (Number(it.itemDiscount) || 0));
+                return (
+                  <div key={it.id} className="flex justify-between gap-2">
+                    <div className="flex-1">
+                      <div>{it.name}</div>
+                      {it.note && <div className="text-[10px] text-slate-500 italic">* {it.note}</div>}
+                      <div className="text-[11px] text-slate-500">
+                        {it.qty} x {formatVnd(it.price)}
+                        {it.itemDiscount > 0 ? ` (-${formatVnd(it.itemDiscount)})` : ''}
+                      </div>
                     </div>
+                    <div className="font-bold whitespace-nowrap">{formatVnd(lineTotal)}</div>
                   </div>
-                  <div className="font-bold whitespace-nowrap">{formatVnd(it.qty * it.price)}</div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="space-y-1 text-xs mb-3">
@@ -183,12 +223,21 @@ export default function ReceiptModal({ order, workspace, onClose }) {
                   <span>-{formatVnd(order.discount)}</span>
                 </div>
               )}
+              {order.surcharge > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>Phụ thu / Ship:</span>
+                  <span>+{formatVnd(order.surcharge)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-sm font-black">
                 <span>TỔNG CỘNG:</span>
                 <span>{formatVnd(order.total)}</span>
               </div>
               <div className="text-[11px] text-slate-600">
-                Thanh toán: {order.paymentMethod === 'vietqr' ? 'Chuyển khoản VietQR' : 'Tiền mặt'}
+                Thanh toán: {formatPayLabel(order)}
+                {order.paymentMethod === 'split'
+                  ? ` (TM: ${formatVnd(order.splitCashAmount)} • QR: ${formatVnd(order.splitQrAmount)})`
+                  : ''}
               </div>
             </div>
 
@@ -205,7 +254,7 @@ export default function ReceiptModal({ order, workspace, onClose }) {
 
             <div className="text-center text-[10px] text-slate-500 border-t border-dashed border-slate-300 pt-2 mt-2 space-y-0.5">
               <div>Phiếu tính tiền nội bộ — Không có giá trị thay thế Hóa đơn điện tử.</div>
-              <div>Tạo miễn phí tại filedilam.web.app/pos</div>
+              <div>Tạo miễn phí tại filedilam.web.app</div>
             </div>
           </div>
         </div>

@@ -613,6 +613,9 @@ video {
 .mb-2 {
   margin-bottom: 0.5rem;
 }
+.mb-2\.5 {
+  margin-bottom: 0.625rem;
+}
 .mb-3 {
   margin-bottom: 0.75rem;
 }
@@ -742,6 +745,9 @@ video {
 .h-6 {
   height: 1.5rem;
 }
+.h-64 {
+  height: 16rem;
+}
 .h-7 {
   height: 1.75rem;
 }
@@ -760,8 +766,8 @@ video {
 .max-h-60 {
   max-height: 15rem;
 }
-.max-h-\[340px\] {
-  max-height: 340px;
+.max-h-\[300px\] {
+  max-height: 300px;
 }
 .max-h-\[92vh\] {
   max-height: 92vh;
@@ -804,6 +810,9 @@ video {
 }
 .w-24 {
   width: 6rem;
+}
+.w-28 {
+  width: 7rem;
 }
 .w-3 {
   width: 0.75rem;
@@ -1122,6 +1131,10 @@ video {
   --tw-border-opacity: 1;
   border-color: rgb(252 211 77 / var(--tw-border-opacity, 1));
 }
+.border-amber-500 {
+  --tw-border-opacity: 1;
+  border-color: rgb(245 158 11 / var(--tw-border-opacity, 1));
+}
 .border-black\/10 {
   border-color: rgb(0 0 0 / 0.1);
 }
@@ -1217,9 +1230,6 @@ video {
 }
 .bg-emerald-50\/50 {
   background-color: rgb(236 253 245 / 0.5);
-}
-.bg-emerald-50\/60 {
-  background-color: rgb(236 253 245 / 0.6);
 }
 .bg-emerald-500 {
   --tw-bg-opacity: 1;
@@ -1512,6 +1522,9 @@ video {
 .pl-2\.5 {
   padding-left: 0.625rem;
 }
+.pl-7 {
+  padding-left: 1.75rem;
+}
 .pl-8 {
   padding-left: 2rem;
 }
@@ -1607,6 +1620,9 @@ video {
 }
 .normal-case {
   text-transform: none;
+}
+.italic {
+  font-style: italic;
 }
 .tabular-nums {
   --tw-numeric-spacing: tabular-nums;
