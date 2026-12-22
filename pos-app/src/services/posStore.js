@@ -1,0 +1,217 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  increment,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore';
+import { db } from '../firebase';
+import { APP_ID, getMonthKey, getTodayKey, canCreateOrder } from './quota';
+
+export function getWorkspaceId(uid) {
+  return `${uid}_${APP_ID}`;
+}
+
+const SAMPLE_PRODUCTS = [
+  { id: 'sp-1', name: 'Cà phê Sữa Đá', price: 25000, cost: 9000, stock: 50, category: 'Đồ uống' },
+  { id: 'sp-2', name: 'Trà Đào Cam Sả', price: 32000, cost: 12000, stock: 40, category: 'Đồ uống' },
+  { id: 'sp-3', name: 'Bánh Mì Thịt Nguội', price: 22000, cost: 11000, stock: 30, category: 'Đồ ăn' },
+  { id: 'sp-4', name: 'Nước Suối Chai 500ml', price: 10000, cost: 4000, stock: 100, category: 'Khác' },
+];
+
+export async function ensureWorkspaceAndSeed(user) {
+  const wsId = getWorkspaceId(user.uid);
+  const wsRef = doc(db, 'webapp_workspaces', wsId);
+  const snap = await getDoc(wsRef);
+
+  if (!snap.exists()) {
+    await setDoc(wsRef, {
+      ownerUid: user.uid,
+      appId: APP_ID,
+      shopName: `Cửa hàng của ${user.displayName || 'Tôi'}`,
+      bankBin: '970422',
+      accountNo: '',
+      accountName: '',
+      privacyLockEnabled: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    for (const item of SAMPLE_PRODUCTS) {
+      await setDoc(doc(db, 'webapp_workspaces', wsId, 'products', item.id), {
+        ...item,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
+
+  return wsId;
+}
+
+export async function trackSignInTelemetry(user) {
+  const telRef = doc(db, 'webapp_telemetry', `${user.uid}_${APP_ID}`);
+  await setDoc(
+    telRef,
+    {
+      uid: user.uid,
+      appId: APP_ID,
+      lastActiveDate: getTodayKey(),
+      signIns: increment(1),
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+}
+
+export async function markActivatedTelemetry(uid) {
+  const telRef = doc(db, 'webapp_telemetry', `${uid}_${APP_ID}`);
+  await setDoc(
+    telRef,
+    {
+      uid,
+      appId: APP_ID,
+      activated: true,
+      lastActiveDate: getTodayKey(),
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+}
+
+export async function trackQuotaHitTelemetry(uid) {
+  const telRef = doc(db, 'webapp_telemetry', `${uid}_${APP_ID}`);
+  await setDoc(
+    telRef,
+    {
+      uid,
+      appId: APP_ID,
+      quotaHits: increment(1),
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+}
+
+export async function claimPendingEntitlement(user) {
+  try {
+    const token = await user.getIdToken();
+    await fetch('/api/webapp/claim-entitlement', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  } catch {
+    // Non-blocking on local dev server without /api rewrite
+  }
+}
+
+export async function submitBetaFeedback(user, message) {
+  const cleanMsg = String(message || '').trim();
+  if (!cleanMsg) throw new Error('Vui lòng nhập nội dung góp ý.');
+  const fbId = `${Date.now()}_${user.uid.slice(0, 6)}`;
+  await setDoc(doc(db, 'webapp_feedback', fbId), {
+    uid: user.uid,
+    email: user.email || '',
+    appId: APP_ID,
+    message: cleanMsg.slice(0, 1000),
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function checkoutOrderTransaction({
+  user,
+  wsId,
+  cartItems,
+  totals,
+  paymentMethod,
+  limits,
+}) {
+  const monthKey = getMonthKey();
+  const usageId = `${user.uid}_${APP_ID}_${monthKey}`;
+  const usageRef = doc(db, 'webapp_usage', usageId);
+  const orderId = `POS-${Date.now().toString().slice(-6)}`;
+  const orderRef = doc(db, 'webapp_workspaces', wsId, 'orders', orderId);
+
+  await runTransaction(db, async (tx) => {
+    const usageSnap = await tx.get(usageRef);
+    const currentOrders = usageSnap.exists() ? usageSnap.data().ordersCount || 0 : 0;
+    const currentProActions = usageSnap.exists() ? usageSnap.data().proActionsCount || 0 : 0;
+
+    if (!canCreateOrder(currentOrders, limits)) {
+      throw new Error('QUOTA_EXCEEDED_ORDERS');
+    }
+
+    // Đọc trước toàn bộ sản phẩm trong giỏ để trừ kho nguyên tử
+    const prodSnaps = [];
+    for (const item of cartItems) {
+      const pRef = doc(db, 'webapp_workspaces', wsId, 'products', item.id);
+      const pSnap = await tx.get(pRef);
+      prodSnaps.push({ pRef, pSnap, item });
+    }
+
+    for (const { pRef, pSnap, item } of prodSnaps) {
+      if (pSnap.exists()) {
+        const curStock = Number(pSnap.data().stock || 0);
+        tx.update(pRef, {
+          stock: Math.max(0, curStock - item.qty),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
+    tx.set(orderRef, {
+      id: orderId,
+      items: cartItems.map((it) => ({
+        id: it.id,
+        name: it.name,
+        price: it.price,
+        qty: it.qty,
+      })),
+      subtotal: totals.subtotal,
+      discount: totals.discount,
+      total: totals.total,
+      paymentMethod,
+      createdAt: serverTimestamp(),
+    });
+
+    if (usageSnap.exists()) {
+      tx.update(usageRef, {
+        ordersCount: currentOrders + 1,
+        proActionsCount: currentProActions,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      tx.set(usageRef, {
+        uid: user.uid,
+        appId: APP_ID,
+        monthKey,
+        ordersCount: 1,
+        proActionsCount: 0,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  });
+
+  await markActivatedTelemetry(user.uid);
+  return orderId;
+}
+
+export async function deleteWorkspaceCompletely(user) {
+  const wsId = getWorkspaceId(user.uid);
+  const prodsSnap = await getDocs(collection(db, 'webapp_workspaces', wsId, 'products'));
+  for (const d of prodsSnap.docs) {
+    await deleteDoc(d.ref);
+  }
+  const ordersSnap = await getDocs(collection(db, 'webapp_workspaces', wsId, 'orders'));
+  for (const d of ordersSnap.docs) {
+    await deleteDoc(d.ref);
+  }
+  await deleteDoc(doc(db, 'webapp_workspaces', wsId));
+}

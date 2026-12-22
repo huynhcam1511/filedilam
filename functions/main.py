@@ -4,6 +4,7 @@ import random
 import string
 from datetime import datetime, timezone, timedelta
 from promotions import build_promotion_order
+from webapp_plans import unlock_webapp_entitlements, get_plan_limits, should_upgrade_tier
 from html import escape
 import json
 import re
@@ -77,12 +78,15 @@ def ensure_copy_link(url):
 def normalize_product_type(ptype_str, name=""):
     """
     Chuẩn hoá định dạng sản phẩm:
-    - apps_script / web_app -> 'apps_script'
+    - web_app -> 'web_app' (Phần mềm chạy trực tiếp trên Web)
+    - apps_script -> 'apps_script' (Google Apps Script trên Sheets)
     - google_docs / docs / doc -> 'google_docs'
     - google_sheets / excel -> 'google_sheets'
     """
     raw = str(ptype_str or "").strip().lower().replace("-", "_").replace(" ", "_")
-    if raw in ["apps_script", "appscript", "web_app", "webapp", "google_apps_script", "app_script"]:
+    if raw in ["web_app", "saas_app"]:
+        return "web_app"
+    if raw in ["apps_script", "appscript", "webapp", "google_apps_script", "app_script"]:
         return "apps_script"
     if raw in ["google_docs", "googledocs", "google_doc", "docs", "doc"]:
         return "google_docs"
@@ -91,7 +95,7 @@ def normalize_product_type(ptype_str, name=""):
 
     # Fallback kiểm tra từ khóa trong tên file nếu chưa có định dạng rõ ràng
     name_lower = str(name or "").lower()
-    if any(kw in name_lower for kw in ["web app", "webapp", "apps script", "appscript", "google apps script"]):
+    if any(kw in name_lower for kw in ["apps script", "appscript", "google apps script"]):
         return "apps_script"
     return "google_sheets"
 
@@ -349,6 +353,57 @@ def extract_combo_items(order_data):
     return []
 
 
+def resolve_customer_greeting_name(customer_name, default_label="bạn"):
+    raw = str(customer_name or "").strip()
+    if not raw or raw.lower() in ("khách hàng", "quý khách", "khach hang", "quy khach"):
+        return default_label
+    return raw
+
+
+INTERNAL_TEST_PHONES = ("0938134576", "0948275769")
+INTERNAL_TEST_EMAILS = (
+    "huynhkiencam151102@gmail.com",
+    "huynhkiencam151102",
+    "kiencam.work@gmail.com",
+    "kiencam.work",
+    "anhthi20041105@gmail.com",
+    "anhthi20041105",
+)
+INTERNAL_TEST_NAMES = (
+    "huỳnh kiến cẩm",
+    "huynh kien cam",
+    "kien cam huynh",
+    "kiencam",
+    "nguyễn thị anh thi",
+    "nguyen thi anh thi",
+    "anh thi",
+)
+
+
+def is_internal_test_order(customer_email="", customer_name="", customer_phone="", order_data=None):
+    """Nhận diện đơn test nội bộ (đồng bộ với isInternalTestOrder bên admin.js)."""
+    od = order_data if isinstance(order_data, dict) else {}
+    if od.get("is_test") is True:
+        return True
+
+    raw_phone = str(customer_phone or od.get("customer_phone") or "").replace(" ", "").strip()
+    clean_phone = normalize_vietnam_phone(raw_phone)
+    if clean_phone and clean_phone in INTERNAL_TEST_PHONES:
+        return True
+    if raw_phone and any(p in raw_phone for p in INTERNAL_TEST_PHONES):
+        return True
+
+    email = str(customer_email or od.get("customer_email") or "").strip().lower()
+    if email and any(te in email for te in INTERNAL_TEST_EMAILS):
+        return True
+
+    name = str(customer_name or od.get("customer_name") or "").strip().lower()
+    if name and any(tn in name for tn in INTERNAL_TEST_NAMES):
+        return True
+
+    return False
+
+
 def send_single_delivery_email(customer_email, customer_name, order_id, file_item, order_data=None):
     """
     Gửi 1 email bàn giao file cho 1 sản phẩm hoặc 1 nhóm sản phẩm cùng loại (Google Sheets hoặc Apps Script):
@@ -594,7 +649,7 @@ def send_single_delivery_email(customer_email, customer_name, order_id, file_ite
     <!-- Body Content -->
     <div style="padding: 22px 18px 24px 18px;">
       <p style="font-size: 15px; margin: 0 0 16px 0; color: #334155;">
-        Xin chào <strong>{customer_name or 'Quý khách'}</strong>,
+        Xin chào <strong>{escape(resolve_customer_greeting_name(customer_name, 'bạn'))}</strong>,
       </p>
       <p style="font-size: 14.5px; margin: 0 0 24px 0; color: #334155; line-height: 1.6;">
         Hệ thống File Đi Làm đã nhận đủ thanh toán cho đơn hàng của bạn. {"Bản quyền <strong>Ứng dụng Web App Quản Lý</strong> đã được cấp phép vĩnh viễn" if has_appscript else "Bản quyền <strong>file Google Sheets</strong> đã được cấp phép vĩnh viễn"} vào tài khoản của bạn.
@@ -639,7 +694,7 @@ def send_single_delivery_email(customer_email, customer_name, order_id, file_ite
 </body>
 </html>"""
 
-        plain_text = f"""Xin chào {customer_name or 'Quý khách'},
+        plain_text = f"""Xin chào {resolve_customer_greeting_name(customer_name, 'bạn')},
 
 Hệ thống File Đi Làm xác nhận đã nhận đủ thanh toán cho đơn hàng #{order_id}.
 Sản phẩm: {product_name}
@@ -656,8 +711,9 @@ File Đi Làm - https://filedilam.web.app
         subject_suffix = product_name if len(items_list) == 1 else (
             f"Bộ {len(items_list)} file Web App Apps Script" if has_appscript else f"Bộ {len(items_list)} file Google Sheets"
         )
+        test_prefix = "[TEST] " if is_internal_test_order(customer_email, customer_name, order_data=order_data) else ""
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"[File Đi Làm] Kích hoạt đơn hàng #{order_id} - {subject_suffix}"
+        msg["Subject"] = f"{test_prefix}[File Đi Làm] Link nhận file đơn #{order_id} - {subject_suffix}"
         msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
         msg["To"] = customer_email
         msg["Reply-To"] = SMTP_USER
@@ -859,8 +915,8 @@ Mình là Cẩm từ đội ngũ File Đi Làm. Cảm ơn bạn rất nhiều v�
 
 Không biết bạn đã kịp mở file thao tác thử chưa? Nếu có bất kỳ câu hỏi nào trong quá trình sử dụng, bạn cứ nhắn tin cho mình qua Zalo số 0938 134 576 nhé.
 
-Để đồng hành lâu dài cùng bạn, hệ thống đã kích hoạt sẵn Đặc quyền tài trợ 30% chi phí khi cần thêm giải pháp đồng hành:
-Mã đặc quyền: MEMBER30
+Để đồng hành lâu dài cùng bạn, hệ thống đã kích hoạt sẵn Đặc quyền tài trợ 40% chi phí khi cần thêm giải pháp đồng hành:
+Mã đặc quyền: MEMBER40
 
 Bạn có thể tham khảo thêm tại:
 {explore_all_url}
@@ -966,8 +1022,14 @@ def send_order_invoice_email(customer_email, customer_name, order_id, order_data
               <td style="padding: 8px 8px; color: #059669; font-weight: 600; font-size: 13px; text-align: right; white-space: nowrap;">-{format_vnd_email(discount_amount)}</td>
             </tr>"""
 
-        cust_display = escape(str(customer_name or "Quý khách"))
+        greet_name = resolve_customer_greeting_name(customer_name, "bạn")
+        cust_display = escape(greet_name)
         order_id_esc = escape(str(order_id or ""))
+        raw_phone_inv = str(order_data.get("customer_phone") or "").strip()
+        clean_phone_inv = normalize_vietnam_phone(raw_phone_inv) or raw_phone_inv
+        q_email_inv = urllib.parse.quote(str(customer_email or "").strip())
+        q_phone_inv = urllib.parse.quote(clean_phone_inv)
+        member_explore_url = f"https://filedilam.web.app/?email={q_email_inv}&phone={q_phone_inv}&coupon=MEMBER40"
 
         html_content = f"""<!DOCTYPE html>
 <html lang="vi">
@@ -994,8 +1056,24 @@ def send_order_invoice_email(customer_email, customer_name, order_id, order_data
     <div style="padding: 24px 32px 28px 32px;">
       <p style="margin: 0 0 18px; font-size: 14.5px; color: #334155; line-height: 1.6;">
         Xin chào <strong>{cust_display}</strong>,<br>
-        Cảm ơn bạn đã tin tưởng sử dụng giải pháp từ File Đi Làm. Hệ thống xác nhận đơn hàng của bạn đã thanh toán thành công:
+        Cảm ơn bạn đã tin tưởng sử dụng giải pháp từ File Đi Làm. Hệ thống xác nhận đơn hàng của bạn đã thanh toán thành công.
       </p>
+
+      <!-- Đặc quyền thành viên MEMBER40 dạng phiếu coupon căn giữa ngay đầu thư -->
+      <div style="margin: 0 0 24px 0; padding: 18px 16px; background-color: #f0fdf4; border: 1.5px dashed #10b981; border-radius: 10px; text-align: center;">
+        <div style="font-size: 12px; font-weight: 700; color: #065f46; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 10px;">
+          Quà tặng Thành viên &bull; Tài trợ 40% khi mua thêm file khác
+        </div>
+        <div style="margin: 0 auto 10px auto;">
+          <span style="display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 24px; font-weight: 800; letter-spacing: 3px; color: #059669; background: #ffffff; padding: 10px 24px; border-radius: 8px; border: 1.5px dashed #059669; line-height: 1.2;">MEMBER40</span>
+        </div>
+        <div style="font-size: 12.5px; color: #475569; line-height: 1.5; margin-bottom: 14px;">
+          Đã mở khóa sẵn cho tài khoản của bạn khi cần bổ sung công cụ quản lý khác
+        </div>
+        <a href="{member_explore_url}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #059669; color: #ffffff; text-decoration: none; font-size: 13.5px; font-weight: 700; padding: 10px 20px; border-radius: 8px;">
+          Xem kho file ưu đãi -40% &rarr;
+        </a>
+      </div>
 
       <!-- Bảng thông tin đơn hàng phẳng -->
       <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 13.5px;">
@@ -1047,19 +1125,6 @@ def send_order_invoice_email(customer_email, customer_name, order_id, order_data
         <strong style="color: #0f172a;">Cách nhận file:</strong> Các sản phẩm trong đơn hàng này được hệ thống gom theo từng nhóm hướng dẫn (<strong>Google Sheets</strong> / <strong>Web App Apps Script</strong>) kèm nút tạo bản sao và hướng dẫn chi tiết, gửi ngay sau email này để bạn dễ tìm kiếm và lưu trữ.
       </div>
 
-      <!-- Thư cảm ơn & Đặc quyền đồng hành (Gộp từ email cảm ơn để khách không bị nhận quá nhiều mail) -->
-      <div style="margin-top: 20px; padding-top: 18px; border-top: 1px solid #e2e8f0;">
-        <div style="font-size: 14.5px; font-weight: 700; color: #0f172a; margin-bottom: 6px; letter-spacing: -0.2px;">
-          CẢM ƠN BẠN ĐÃ ĐỒNG HÀNH CÙNG FILE ĐI LÀM
-        </div>
-        <p style="font-size: 13.5px; color: #475569; line-height: 1.65; margin: 0 0 10px 0;">
-          Cảm ơn bạn đã tin tưởng lựa chọn giải pháp từ hệ thống. Để đồng hành lâu dài cùng công việc của bạn, hệ thống đã kích hoạt sẵn <strong>Đặc quyền tài trợ 40% chi phí khi cần thêm giải pháp đồng hành</strong>.
-        </p>
-        <div style="font-size: 13.5px; color: #334155; margin-bottom: 6px;">
-          Mã đặc quyền của bạn: <span style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 14.5px; font-weight: 700; color: #059669; background: #ecfdf5; padding: 3px 8px; border-radius: 4px; border: 1px solid #a7f3d0;">MEMBER40</span>
-        </div>
-      </div>
-
       <div style="margin-top: 18px; padding-top: 16px; border-top: 1px solid #f1f5f9; font-size: 13px; color: #64748b; line-height: 1.5;">
         Nếu cần hỗ trợ kỹ thuật hoặc xuất chứng từ, bạn vui lòng liên hệ Zalo/Hotline: <strong style="color: #0f172a;">0938 134 576</strong> (làm việc cả Thứ 7 và Chủ Nhật).
       </div>
@@ -1075,16 +1140,19 @@ def send_order_invoice_email(customer_email, customer_name, order_id, order_data
 </html>"""
 
         plain_text = (
-            f"Xin chào {customer_name or 'Quý khách'},\n\n"
-            f"Hệ thống File Đi Làm xác nhận đơn hàng #{order_id} đã thanh toán thành công.\n"
+            f"Xin chào {greet_name},\n\n"
+            f"Hệ thống File Đi Làm xác nhận đơn hàng #{order_id} đã thanh toán thành công.\n\n"
+            f"Quà tặng Thành viên: Tài trợ 40% khi mua thêm file khác (Mã: MEMBER40).\n"
+            f"Bấm link để tự động áp dụng ưu đãi -40%: {member_explore_url}\n\n"
             f"Chi tiết sản phẩm:\n{rows_plain}"
             f"Tổng thanh toán: {format_vnd_email(final_amount)}\n\n"
-            f"Mỗi sản phẩm đã được tách gửi thành từng email bàn giao riêng biệt kèm hướng dẫn và link tạo bản sao ngay sau email này.\n"
+            f"Mỗi nhóm sản phẩm đã được gửi kèm hướng dẫn và link tạo bản sao trong email bàn giao ngay sau email này.\n"
             f"Hỗ trợ Zalo/Hotline: 0938 134 576."
         )
 
+        test_prefix = "[TEST] " if is_internal_test_order(customer_email, customer_name, order_data=order_data) else ""
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"[File Đi Làm] Hóa đơn thanh toán đơn hàng #{order_id} ({format_vnd_email(final_amount)})"
+        msg["Subject"] = f"{test_prefix}[File Đi Làm] Hóa đơn đã thanh toán #{order_id} ({format_vnd_email(final_amount)})"
         msg["From"] = f"File Đi Làm <{SMTP_USER}>"
         msg["To"] = customer_email
         msg["Reply-To"] = SMTP_USER
@@ -1104,11 +1172,53 @@ def send_order_invoice_email(customer_email, customer_name, order_id, order_data
         return False
 
 
+def send_webapp_activation_email(customer_email, customer_name, order_id, webapp_items, order_data=None):
+    """Gửi email xác nhận mở khóa gói Web App trực tuyến (không cần /copy Google Sheets)."""
+    if not customer_email or "@" not in customer_email or not webapp_items:
+        return False
+    try:
+        cust_name = escape(customer_name or "Quý khách")
+        safe_order_id = escape(str(order_id or ""))
+        cards_html = []
+        plain_parts = []
+        for it in webapp_items:
+            p_name = escape(str(it.get("product_name") or "Phần mềm Web App"))
+            raw_url = str(it.get("webapp_url") or it.get("appUrl") or it.get("product_file_url") or "/pos").strip()
+            full_url = raw_url if raw_url.startswith("http") else f"https://filedilam.web.app{raw_url if raw_url.startswith('/') else '/' + raw_url}"
+            tier = str(it.get("webapp_tier") or it.get("tier") or "starter").upper()
+            cards_html.append(f"""
+            <div style="margin: 16px 0; padding: 18px; background: #ecfdf5; border: 2px dashed #059669; border-radius: 10px; text-align: center;">
+              <div style="font-size: 13px; font-weight: 700; color: #065f46; margin-bottom: 10px;">
+                {p_name} &bull; Đã kích hoạt gói {escape(tier)}
+              </div>
+              <a href="{escape(full_url)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: #059669; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 12px 24px; border-radius: 8px;">
+                Mở Phần Mềm Sử Dụng Ngay &rarr;
+              </a>
+            </div>
+            """)
+            plain_parts.append(f"- {p_name} ({tier}): {full_url}")
+
+        subject = f"[FILE ĐI LÀM] Đã kích hoạt Web App - Đơn #{safe_order_id}"
+        html_body = f"""
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6;">
+          <h2 style="color: #059669;">Chúc mừng {cust_name}! Gói Web App của bạn đã được mở khóa</h2>
+          <p>Đơn hàng <strong>#{safe_order_id}</strong> đã thanh toán thành công. Bạn chỉ cần đăng nhập bằng <strong>Google</strong> tại đường dẫn dưới đây để sử dụng ngay (không cần cài đặt hay sao chép Google Sheets):</p>
+          {''.join(cards_html)}
+          <p style="font-size: 13px; color: #64748b;">Cần hỗ trợ kỹ thuật, vui lòng liên hệ Hotline/Zalo: <strong>0938.134.576</strong>.</p>
+        </div>
+        """
+        plain_body = f"Chuc mung {customer_name or 'Quy khach'}, don hang #{order_id} da kich hoat Web App:\n" + "\n".join(plain_parts)
+        return _send_smtp_html_email(customer_email, subject, html_body, plain_body)
+    except Exception as exc:
+        print(f"[Email WebApp] Lỗi gửi email kích hoạt: {exc}")
+        return False
+
+
 def send_order_success_email(customer_email, customer_name, order_id, order_data):
     """
     Xử lý gửi email bàn giao đơn hàng thành công:
     1. Gửi 1 email Hóa đơn thanh toán tổng đơn hàng (giá từng món, tổng tiền).
-    2. Tách gửi N email bàn giao độc lập cho từng file con (chỉ có hướng dẫn + nút /copy, không hiện giá).
+    2. Tách gửi email bàn giao cho từng nhóm: Google Sheets/Docs, App Script, và Web App trực tuyến.
     """
     if not customer_email or "@" not in customer_email:
         print(f"[Email] Bỏ qua gửi email do địa chỉ không hợp lệ: {customer_email}")
@@ -1123,20 +1233,31 @@ def send_order_success_email(customer_email, customer_name, order_id, order_data
             "product_name": order_data.get("product_name") or "File Quản Lý Google Sheets",
             "product_file_url": order_data.get("product_file_url") or "https://filedilam.web.app",
             "product_type": order_data.get("product_type") or "google_sheets",
-            "product_id": order_data.get("product_id") or ""
+            "product_id": order_data.get("product_id") or "",
+            "webapp_app_id": order_data.get("webapp_app_id") or "",
+            "webapp_tier": order_data.get("webapp_tier") or "",
+            "webapp_url": order_data.get("webapp_url") or "",
         }]
 
+    webapp_items = []
     appscript_items = []
     sheets_items = []
     for item in combo_items:
         p_name = item.get("product_name") or order_data.get("product_name") or ""
         ptype = normalize_product_type(item.get("product_type") or item.get("type"), p_name)
-        if ptype == "apps_script":
+        if ptype == "web_app":
+            webapp_items.append(item)
+        elif ptype == "apps_script":
             appscript_items.append(item)
         else:
             sheets_items.append(item)
 
     all_success = True
+    if webapp_items:
+        print(f"[Email] Đơn #{order_id}: Gửi email kích hoạt {len(webapp_items)} Web App.")
+        if not send_webapp_activation_email(customer_email, customer_name, order_id, webapp_items, order_data):
+            all_success = False
+
     if sheets_items:
         print(f"[Email] Đơn #{order_id}: Gửi 1 email gom {len(sheets_items)} file Google Sheets/Docs.")
         if not send_single_delivery_email(
@@ -1170,6 +1291,7 @@ def send_admin_new_order_notification(order_id, order_data):
         cust_name = order_data.get("customer_name") or "Khách hàng"
         cust_email = order_data.get("customer_email") or "Chưa cung cấp"
         cust_phone = order_data.get("customer_phone") or "Chưa cung cấp"
+        admin_cust_label = resolve_customer_greeting_name(cust_name, cust_email if "@" in cust_email else "Khách hàng")
         clean_phone = normalize_vietnam_phone(cust_phone)
         zalo_link = get_zalo_link(cust_phone)
         amount = int(order_data.get("amount") or 0)
@@ -1278,8 +1400,9 @@ def send_admin_new_order_notification(order_id, order_data):
 Xem chi tiết tại: https://filedilam.web.app/admin.html
 """
 
+        test_prefix = "[TEST] " if is_internal_test_order(cust_email, cust_name, cust_phone, order_data) else ""
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"[ADMIN] [Đơn Mới #{order_id}] {amount_fmt} - {cust_name} ({product_name[:30]})"
+        msg["Subject"] = f"{test_prefix}[ADMIN] [KHÁCH LÊN ĐƠN] #{order_id} • {amount_fmt} - {admin_cust_label} ({product_name[:30]})"
         msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
         msg["To"] = ADMIN_NOTIFICATION_EMAIL
         msg["Reply-To"] = cust_email if ("@" in cust_email and not cust_email.endswith("@khachhang.filedilam.vn")) else SMTP_USER
@@ -1316,6 +1439,7 @@ def send_admin_payment_success_notification(order_id, order_data, payment_detail
         cust_name = order_data.get("customer_name") or "Khách hàng"
         cust_email = order_data.get("customer_email") or "Chưa cung cấp"
         cust_phone = order_data.get("customer_phone") or "Chưa cung cấp"
+        admin_cust_label = resolve_customer_greeting_name(cust_name, cust_email if "@" in cust_email else "Khách hàng")
         clean_phone = normalize_vietnam_phone(cust_phone)
         zalo_link = get_zalo_link(cust_phone)
         
@@ -1514,7 +1638,8 @@ Thông tin khách hàng:
 Xem chi tiết tại Admin Dashboard: https://filedilam.web.app/admin.html
 """
 
-        subject = f"[ADMIN] [ĐÃ THANH TOÁN] +{amount_str}đ - Đơn #{order_id} - {cust_name}"
+        test_prefix = "[TEST] " if is_internal_test_order(cust_email, cust_name, cust_phone, order_data) else ""
+        subject = f"{test_prefix}[ADMIN] [ĐÃ THANH TOÁN] #{order_id} • +{amount_str}đ - {admin_cust_label}"
         msg = MIMEMultipart("alternative")
         msg["Subject"] = subject
         msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
@@ -1551,6 +1676,7 @@ def send_admin_payment_reminder_notification(order_id, order_data):
         cust_name = order_data.get("customer_name") or "Khách hàng"
         cust_email = order_data.get("customer_email") or "Chưa cung cấp"
         cust_phone = order_data.get("customer_phone") or "Chưa cung cấp"
+        admin_cust_label = resolve_customer_greeting_name(cust_name, cust_email if "@" in cust_email else "Khách hàng")
         clean_phone = normalize_vietnam_phone(cust_phone)
         zalo_link = get_zalo_link(cust_phone)
         amount = int(order_data.get("amount") or 0)
@@ -1558,7 +1684,9 @@ def send_admin_payment_reminder_notification(order_id, order_data):
         product_name = order_data.get("product_name") or "Sản phẩm File Đi Làm"
         package_name = order_data.get("package_name") or "Bản Tự Dùng"
         
-        subject = f"[ADMIN] [NHẮC THANH TOÁN] Đơn #{order_id} - {cust_name} (SĐT: {cust_phone})"
+        test_prefix = "[TEST] " if is_internal_test_order(cust_email, cust_name, cust_phone, order_data) else ""
+        admin_contact_tag = f"SĐT: {cust_phone}" if (cust_phone and cust_phone != "Chưa cung cấp") else f"Email: {cust_email}"
+        subject = f"{test_prefix}[ADMIN] [NHẮC THANH TOÁN] #{order_id} • {amount_fmt} - {admin_cust_label} ({admin_contact_tag})"
         
         phone_cell_html = f'<a href="tel:{escape(cust_phone)}" style="color:#059669; text-decoration:none;">{escape(cust_phone)}</a>'
         if zalo_link:
@@ -1709,9 +1837,10 @@ def send_payment_reminder_email(customer_email, customer_name, order_id, order_d
         img_src = quickchart_qr_url
         qr_bytes = None
 
-        cust_display_name = customer_name if customer_name else "Quý khách"
+        real_cust_name = resolve_customer_greeting_name(customer_name, "")
+        cust_display_name = real_cust_name if real_cust_name else "bạn"
 
-        customer_name_row = f'<tr><td align="left" style="white-space: nowrap; width: 120px; padding: 7px 12px; font-size: 13px; color: #64748b;">Họ tên:</td><td align="right" style="padding: 7px 12px; font-size: 13px; font-weight: 600; color: #0f172a;">{escape(customer_name)}</td></tr>' if customer_name else ''
+        customer_name_row = f'<tr><td align="left" style="white-space: nowrap; width: 120px; padding: 7px 12px; font-size: 13px; color: #64748b;">Họ tên:</td><td align="right" style="padding: 7px 12px; font-size: 13px; font-weight: 600; color: #0f172a;">{escape(real_cust_name)}</td></tr>' if real_cust_name else ''
         phone_row = f'<tr><td align="left" style="white-space: nowrap; width: 120px; padding: 7px 12px; font-size: 13px; color: #64748b;">Số điện thoại:</td><td align="right" style="white-space: nowrap; padding: 7px 12px; font-size: 13px; font-weight: 600; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">{escape(phone)}</td></tr>' if phone else ''
 
         html_content = f"""<!DOCTYPE html>
@@ -1719,7 +1848,7 @@ def send_payment_reminder_email(customer_email, customer_name, order_id, order_d
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Hoàn tất đơn hàng #{order_id}</title>
+<title>Nhắc thanh toán đơn hàng #{order_id}</title>
 </head>
 <body style="margin: 0; padding: 16px 8px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a; line-height: 1.5; -webkit-font-smoothing: antialiased;">
   
@@ -1737,7 +1866,7 @@ def send_payment_reminder_email(customer_email, customer_name, order_id, order_d
           <tr>
             <td align="left" style="vertical-align: middle;">
               <div style="font-size: 17px; font-weight: 700; color: #0f172a; letter-spacing: -0.3px;">FILE ĐI LÀM</div>
-              <div style="font-size: 12.5px; color: #64748b; margin-top: 2px;">Thông tin hoàn tất thanh toán đơn hàng</div>
+              <div style="font-size: 12.5px; color: #64748b; margin-top: 2px;">Đơn hàng đang chờ thanh toán</div>
             </td>
             <td align="right" style="vertical-align: middle;">
               <span style="display: inline-block; padding: 4px 10px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 6px; font-size: 12px; font-weight: 600; color: #059669; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">#{order_id}</span>
@@ -1866,7 +1995,7 @@ def send_payment_reminder_email(customer_email, customer_name, order_id, order_d
 
 Hệ thống thấy bạn đang gặp vướng mắc khi thanh toán đơn hàng #{order_id}. Nếu bạn cần hỗ trợ, hãy liên hệ Zalo: 0938 134 576.
 
-Hệ thống File Đi Làm gửi bạn thông tin hoàn tất đơn hàng #{order_id}:
+Hệ thống File Đi Làm gửi bạn thông tin thanh toán cho đơn hàng #{order_id}:
 - Họ tên khách hàng: {customer_name or 'Quý khách'}
 - Số điện thoại: {phone or 'Chưa cập nhật'}
 - Email nhận file: {customer_email}
@@ -1886,8 +2015,9 @@ Trân trọng,
 File Đi Làm - https://filedilam.web.app
 """
 
+        test_prefix = "[TEST] " if is_internal_test_order(customer_email, customer_name, phone, order_data) else ""
         msg_root = MIMEMultipart("related")
-        msg_root["Subject"] = f"[File Đi Làm] Hoàn tất đơn hàng #{order_id}"
+        msg_root["Subject"] = f"{test_prefix}[File Đi Làm] Nhắc thanh toán đơn #{order_id} ({amount_fmt})"
         msg_root["From"] = f'"File Đi Làm" <{SMTP_USER}>'
         msg_root["To"] = customer_email
         msg_root["Reply-To"] = SMTP_USER
@@ -2210,6 +2340,12 @@ def api(req: https_fn.Request) -> https_fn.Response:
                     p_ref.update({"downloads_count": firestore.Increment(1)})
             except Exception as e:
                 print(f"[Admin Confirm] Failed to increment downloads_count for {pid}: {e}")
+
+        # Tự động mở khóa gói Web App nếu đơn hàng có sản phẩm Web App
+        try:
+            unlock_webapp_entitlements(db, order_data, order_id=order_id)
+        except Exception as we:
+            print(f"[Admin Confirm] Lỗi mở khóa Web App cho đơn {order_id}: {we}")
 
         # Tự động gửi email bàn giao file khi Admin xác nhận thanh toán thủ công
         cust_email = order_data.get("customer_email")
@@ -2623,6 +2759,44 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "product_file_url": order_data.get("product_file_url") if order_data.get("status") == "PAID" else None
         })
         
+    elif path == "/webapp/claim-entitlement" and method == "POST":
+        user = require_user(req)
+        if not user:
+            return json_response({"error": "AUTH_REQUIRED"}, 401)
+        uid = user["uid"]
+        email = str(user.get("email") or "").strip().lower()
+        ent_ref = db.collection("webapp_entitlements").document(uid)
+        ent_doc = ent_ref.get()
+        ent_data = ent_doc.to_dict() if ent_doc.exists else {"uid": uid, "email": email, "apps": {}}
+        apps_map = dict(ent_data.get("apps") or {})
+
+        claimed = []
+        if email and "@" in email:
+            pend_ref = db.collection("webapp_pending_entitlements").document(email)
+            pend_doc = pend_ref.get()
+            if pend_doc.exists:
+                pend_apps = dict((pend_doc.to_dict() or {}).get("apps") or {})
+                for app_id, payload_app in pend_apps.items():
+                    cur_tier = (apps_map.get(app_id) or {}).get("tier", "free")
+                    new_tier = payload_app.get("tier", "starter")
+                    if should_upgrade_tier(cur_tier, new_tier):
+                        apps_map[app_id] = payload_app
+                        claimed.append(app_id)
+                ent_ref.set({
+                    "uid": uid,
+                    "email": email,
+                    "apps": apps_map,
+                    "updatedAt": datetime.now(timezone.utc)
+                }, merge=True)
+                pend_ref.delete()
+
+        return json_response({
+            "success": True,
+            "uid": uid,
+            "apps": apps_map,
+            "claimed": claimed
+        })
+
     elif path == "/my-orders" and method == "GET":
         user = require_user(req)
         if not user:
@@ -3163,7 +3337,13 @@ def api(req: https_fn.Request) -> https_fn.Response:
                         print(f"Lỗi cập nhật downloads_count: {pe}")
 
                 print(f"Kich hoat file {matched_order.get('product_file_url')} cho {matched_order.get('customer_email')}")
-                
+
+                # Tự động mở khóa gói Web App nếu đơn hàng có sản phẩm Web App
+                try:
+                    unlock_webapp_entitlements(db, matched_order, order_id=matched_order.get("id"))
+                except Exception as we:
+                    print(f"[SePay Webhook] Lỗi mở khóa Web App cho đơn {matched_order.get('id')}: {we}")
+
                 # Tự động gửi email bàn giao file cho khách hàng qua kiencam.work@gmail.com
                 cust_email = matched_order.get("customer_email")
                 cust_name = matched_order.get("customer_name") or ""

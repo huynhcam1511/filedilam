@@ -1,10 +1,9 @@
-# MASTER AGENTS — HIẾN PHÁP & TIÊU CHUẨN PHÁT TRIỂN WEB APP GOOGLE APPS SCRIPT
-> **Thương hiệu:** FILE ĐI LÀM (Workbook & Apps Script Web App Architecture)  
-> **Phiên bản:** Master Standard V2.4 (Quy chuẩn Siêu Tốc: Parallel Subagents & Master Assembler Pipeline)  
-> **Mục đích:** Quy chuẩn bất biến áp dụng cho TẤT CẢ các giải pháp Google Sheets + Google Apps Script Web App (Quản lý nhà trọ, CRM Bất động sản, Quản lý công nợ, Bán hàng, Quản lý kho, Quản lý tài sản, v.v.).
+# MASTER AGENTS — TIÊU CHUẨN PHÁT TRIỂN SẢN PHẨM CON (GOOGLE SHEETS & GAS WEB APP)
+> **Phạm vi áp dụng:** Chỉ áp dụng cho các sản phẩm con trong `PROJECTS_WEBAPPS/[TenSanPham]/` (đặc biệt **Dòng 3 — Web App**).  
+> **KHÔNG áp dụng** cho Platform Storefront `filedilam` ở thư mục gốc (Firebase / Landing Page / Admin).  
+> **Phiên bản:** Master Standard V3.0 (Blueprint Toàn Diện: Cách Ly `/copy`, Auto-Migration, Cascade, POS 0s, Đa Máy In & Phân Quyền 3 Cấp)
 
 ---
-
 ## 1. NGUYÊN TẮC QUẢN TRỊ & MÔ HÌNH 2 FILE VẬT LÝ (HARD LOCKS)
 
 1. **Google Sheets là Database nền & Quy tắc "Chỉ 1 Tab Hiển Thị" (Single Visible Tab Policy)**:
@@ -111,16 +110,18 @@
       - `ModuleCatalogs.render()`
     - Nếu bất kỳ hàm nào ném lỗi runtime, coi như CHƯA ĐẠT và cấm tuyệt đối báo hoàn tất cho người dùng.
     - **Interactive E2E Browser Dry-Run:** Ngoài Node VM `render()`, phải kiểm tra tương tác thật trên trình duyệt (bấm chuyển từng sub-tab xác nhận dữ liệu lọc thay đổi, bấm Thêm/Sửa trong Drawer xác nhận không reload GET, kiểm tra Toast không đè Topbar và không rớt dòng đơn vị `đ`).
+    - **GAS `HtmlTemplate` Scriptlet Guard & Compiler Test:**
+      - Tuyệt đối **CẤM** viết chuỗi literal `'<?'` hoặc `'<?='` ở bất kỳ đâu trong `*_Index.html` (kể cả trong `indexOf('<?=')` hoặc comment JS), vì trình biên dịch `HtmlService.createTemplateFromFile().evaluate()` quét toàn bộ file HTML và sẽ lỗi `SyntaxError: Invalid or unexpected token` nếu thiếu thẻ đóng `?>`. Phải viết tách `'<' + '?='`.
+      - Script test E2E Node VM **BẮT BUỘC** phải giả lập trình biên dịch `HtmlTemplate` (quét toàn bộ cặp `<? ... ?>` và chạy thử `new Function`) ngay trong bước test `doGet()`.
 
-12. **Quy tắc "Single Source of Truth for Web App Deployment URL" (Bất biến URL Web App & Tự Động Đồng Bộ)**:
+12. **Quy tắc "Single Source of Truth for Web App Deployment URL", Định Tuyến `?ssId=` & Cấm Fake-Save**:
     - **URL Web App là hằng số duy nhất (`WEB_APP_URL`)**:
       - Tuyệt đối CẤM dùng `ScriptApp.getService().getUrl()` để ghi đè `WEB_APP_URL` vì Google Apps Script thường trả về URL của phiên bản triển khai cũ hoặc bản private gây lỗi 404 Drive (*"Rất tiếc, không thể mở tệp tại thời điểm này"*).
-      - Hàm helper mở link bắt buộc viết phẳng 100%:
-        ```javascript
-        function getEffectiveWebAppUrl() {
-          return WEB_APP_URL;
-        }
-        ```
+      - **Định tuyến `?ssId=` & Hợp đồng `RPC_BASE_ARITY`:** Hàm `getEffectiveWebAppUrl(ssId)` phải gắn `?ssId=` khi mở từ `HDSD!B2`, `showAppModal()`, `showDrawer()`, `openFullscreenLink()`. Trên Frontend, khai báo bảng `RPC_BASE_ARITY` ở đầu `*_Index.html` để `buildRpcArgs()` tự động chèn `ssId` vào đúng tham số cuối của mọi lời gọi RPC. Mọi RPC backend nhận `ssId` và mở qua `SpreadsheetApp.openById(ssId)` (nếu lỗi quyền `NO_SHEET_ACCESS`, hiển thị banner hướng dẫn dán link Sheet để `connectSheetByInput`).
+      - **Deploy Cách Ly `/copy` Bắt Buộc (`User accessing the web app`):** Bản Deploy Web App phải đặt **Thực thi bằng tên = `Người dùng truy cập ứng dụng web` (`User accessing the web app`)** và **Ai có quyền truy cập = `Bất kỳ ai`**, đồng thời file Google Sheet Mẫu Gốc chỉ share quyền **`Người xem (Viewer)`** kèm link `/copy`. Khi nâng cấp code, luôn vào *Quản lý các bản triển khai → Chỉnh sửa (✏️) → Phiên bản mới* để giữ nguyên URL `/exec`; nếu phát sinh URL `/exec` mới, bắt buộc cập nhật `WEB_APP_URL` và F5 tải lại Sheet để `onOpen()` / `syncHdsdLauncherLink_` cập nhật nút Mint `HDSD!B2`.
+      - **Tự Nâng Cấp Schema Cho Khách Cũ (`Auto-Migration`):** Khi bổ sung bảng `DB_*` hoặc mẫu in mới, backend bắt buộc có hàm `ensure...Sheet_(ss)` tự kiểm tra và tạo ngầm tab/header còn thiếu ngay khi khách cũ mở lại app, tuyệt đối không làm mất dữ liệu cũ và không ép chạy lại `setupDatabaseSheets()`.
+      - **Toàn Vẹn Dữ Liệu Khép Kín (`Cascade Update` & Chống Ghi Trùng):** Khi sửa Tên đối tác, Danh mục hoặc Mã/Tên sản phẩm, backend phải chạy `cascadeColValue_()` / `cascadeMaSpInJsonCol_()` đồng bộ dây chuyền sang lịch sử đơn hàng, phiếu kho, sổ giao dịch. Các thao tác xác nhận thanh toán/duyệt phiếu phải chống ghi trùng (`alreadyPaid` / `ClientId`) và nút *Xóa dữ liệu về trống* phải gắn cờ `cleared_sample = 'true'` trong `DB_CaiDat` (giữ nguyên Danh mục, Quỹ, Cài đặt).
+      - **Cấm Optimistic Fake-Save khi chạy trên GAS:** Khi `google.script.run` tồn tại, `callServer()` tuyệt đối không chạy fallback lưu vào `AppState`/`localStorage` khi server trả lỗi; chỉ cập nhật state sau khi server trả `success: true` (chỉ dùng fallback local khi preview offline ngoài GAS).
     - **Phản xạ tức thì khi người dùng gửi Link Deploy mới**:
       - Bất cứ khi nào người dùng gửi một đường link có định dạng `https://script.google.com/macros/s/.../exec`:
         1. Agent **lập tức cập nhật `WEB_APP_URL`** ở đầu file `[TENDUAN]_Code.gs` bằng chính xác link đó.
@@ -179,7 +180,7 @@
    - **Full-Bleed Canvas (`w-full`)**: Vùng `<main>` phải tràn viền toàn chiều ngang (`w-full`), **CẤM bóp `max-w-7xl`** gây khoảng trắng thừa 2 bên trên màn hình Desktop.
    - **Dữ liệu mẫu 100–150 dòng**: Bộ dữ liệu mẫu (Mock Data & Auto-Seed) phải đạt **100–150 dòng** trải đều nhiều tháng/trạng thái để Dashboard và Báo cáo đạt chuẩn thương mại 400k–500k.
    - **Danh mục chống nhập tay**: Mọi trường lặp lại (*Hạng mục, Nhóm SP, ĐVT, Quỹ/Tài khoản, Phương thức thanh toán, Dự án/Bộ phận, Mẫu tin nhắn Zalo*) phải chuẩn hóa thành Danh mục chọn Dropdown.
-   - **White-Label & In ấn A4**: Cho phép khách tùy chỉnh **Tên công ty, Heading 1, Heading 2, Upload Logo riêng, Chọn màu chủ đạo** trong Cài đặt; hỗ trợ **In phiếu / Biên bản đối chiếu chuẩn A4** dùng thông tin vừa custom.
+   - **White-Label, Đa Khổ Máy In Bill (`K58 / K80 / A5 / A4`) & VietQR Rõ Nét**: Cho phép khách tùy chỉnh **Tên công ty, Heading 1, Heading 2, Upload Logo riêng, Chọn màu chủ đạo (28+ màu)** trong Cài đặt. Cửa sổ In hỗ trợ đủ **4 khổ giấy (`K58`, `K80`, `A5`, `A4`)**, chế độ **Nét Đậm Nhiệt (`.thermal-bw`)**, **Cửa sổ in riêng (`printInNewWindow`)**, **In RawBT (`rawbt:base64,...`)** và **Chép Bill Text ESC/POS (`32`/`42` ký tự)**. Ảnh VietQR khi in giấy bắt buộc dùng `qr_only.png` kích thước tối thiểu `w-36 h-36` (`A4/A5/K58`) và `w-48 h-48` (`K80`).
    - **HDSD 4 Tab siêu chi tiết (Cấm LaTeX thô)**: Bắt buộc đủ **4 Tab** (*1. Người mới A–Z*, *2. Kế toán*, *3. Chi tiết từng Module: Mục đích + Thao tác từng nút*, *4. Nghiệp vụ Song hành: Luồng liên kết từng bước*); dùng mũi tên chuẩn **`→`** / **`↔`**, tuyệt đối **CẤM** gõ `$\rightarrow$` trong template string JS/HTML.
    - **Optimistic UI (`0ms`) & Nút Xóa Dữ Liệu Về Trống**: Thêm/Sửa/Xóa phải cập nhật giao diện ngay lập tức (`0ms`) rồi đồng bộ ngầm với Google Sheets. Bỏ nút `Dữ liệu mẫu` khỏi Topbar; đặt nút **Xóa Dữ Liệu Về Trống** trong *Cài đặt* (kèm cờ `cleared_sample` chống tự seed lại khi F5).
    - **Drawer Sidebar 300px chuyên biệt (`mode === 'drawer'`)**: Khi mở dạng Sidebar trên Google Sheet (rộng 300px), bắt buộc vào thẳng giao diện **Nhập Liệu Nhanh** (các tab form gọn) và ẩn FAB `+` để không đè Bottom Dock.
@@ -218,6 +219,13 @@ Gom về cuối cùng của hệ thống:
 7. **HƯỚNG DẪN SỬ DỤNG & TRỢ GIÚP (User Guide & Onboarding)**:
    - **Quy trình 3 bước Onboarding**: Bước 1 Khai báo danh mục/nhân sự $\rightarrow$ Bước 2 Nhập kho thiết bị $\rightarrow$ Bước 3 Bàn giao theo dõi.
    - Accordion FAQ + Kênh hỗ trợ Zalo 1 chạm của FILE ĐI LÀM.
+
+### 🏪 CHUẨN ĐẶC THÙ CHO DÒNG BÁN HÀNG / QUÁN / TIỆM NHỎ (POS 0s & PHÂN QUYỀN 3 CẤP)
+- **Tối ưu tốc độ POS (`0s` chờ):** Với quầy bán hàng trực tiếp (cà phê, trà sữa, sinh tố, tiệm tóc, nail, quán ăn), bấm thanh toán phải xóa giỏ & mở in bill ngay (`< 50ms`), đẩy lưu Sheet vào **Hàng đợi đồng bộ ngầm (Background Queue)** với RPC gọn chỉ `appendRow` (`lightweight: true`, không đọc lại toàn bộ `DB_*` mỗi bill).
+- **Khung Ca Làm Việc & Checklist Vận Hành (`DB_CaLamViec` + `DB_Checklist`):** Mọi app vận hành theo ca/ngày tại cửa hàng, spa, kho nên tích hợp luồng chuẩn: *Mở ca (nhập tiền lẻ đầu ca) → Nhân viên tick Checklist đầu/cuối ca → Đóng ca tự chốt Thu/Chi tiền mặt trong ca → Đối chiếu Tiền thực đếm két → Tính chênh lệch thừa/thiếu & In `PHIEU_KET_CA`*.
+- **Tách luồng Thanh toán VietQR:** Vẽ ảnh VietQR ngay trên trình duyệt (`0.1s`) mà không chờ Sheet; hỗ trợ **Phiếu Tạm Thu QR** (`Chờ thanh toán QR`) tách khỏi sổ thu thật cho đến khi xác nhận tiền về (hoặc xác nhận hàng loạt).
+- **Đồng bộ Quỹ/Ngân hàng/MoMo & VietQR:** Khi lưu Cài đặt (Ngân hàng, SĐT MoMo, Quỹ tiền mặt đầu kỳ) phải đồng bộ thẳng vào `DB_QuyTaiKhoan`; riêng Ví MoMo sinh mã QR chuẩn MoMo riêng, không gửi mã `MoMo` lên `img.vietqr.io`.
+- **Phân quyền thẳng 3 cấp, Khóa mở link & Cứu hộ Quên PIN:** Gồm 3 vai trò **Chủ cửa hàng (`OWNER`)**, **Quản lý / Trưởng ca (`MANAGER`)**, **Nhân viên (`STAFF`)**. Cả 3 đều có mật khẩu riêng lưu trong `DB_CaiDat` (`pin_owner`, `pin_manager`, `pin_staff`); **chỉ duy nhất Chủ (`OWNER`)** được vào *Cài đặt* để đổi cả 3 mật khẩu, xem P&L thật và xóa dữ liệu về trống. Mặc định lần đầu `/copy` để `require_pin_on_open = 'false'` và `default_role = 'OWNER'` cho người mua vào thẳng thiết lập; sau khi đổi PIN riêng, Chủ tiệm tích vào ô *"Ẩn số liệu & bắt buộc nhập PIN khi mới mở link"* và chuyển chế độ quầy sang `STAFF` trước khi giao nhân viên. **Cứu hộ Quên mật khẩu:** tuyệt đối không cho reset PIN trên Web App; cung cấp menu `File Đi Làm → Xem / Đặt Lại Mật Khẩu 3 Cấp (Chủ Tiệm)` ngay trên Google Sheet gốc (nhân viên chỉ cầm link `/exec`, không có quyền mở Sheet gốc nên không bao giờ chạm tới menu đó được) và nút **`Chủ tiệm quên mật khẩu?`** trên màn hình khóa hiển thị đúng hướng dẫn này.
 
 ---
 
@@ -271,38 +279,34 @@ Gom về cuối cùng của hệ thống:
 
 ## 5. QUY CHUẨN GOOGLE APPS SCRIPT & TRẢI NGHIỆM LINK /COPY
 
-1. **Khởi tạo Menu Sheet tự động**:
+1. **Khởi tạo Menu Sheet tự động, Đồng bộ Link `HDSD!B2` & Cứu Hộ PIN Chủ Tiệm**:
    ```javascript
    function onOpen() {
+     var ss = SpreadsheetApp.getActiveSpreadsheet();
+     syncHdsdLauncherLink_(ss); // Tự cập nhật nút Mint HDSD!B2 theo ?ssId= của bản sao
      SpreadsheetApp.getUi()
        .createMenu('File Đi Làm')
-       .addItem('Mở Ứng Dụng Quản Lý', 'openWebApp')
+       .addItem('Mở Ứng Dụng Trong Google Sheets (Khuyên Dùng)', 'showAppModal')
+       .addItem('Mở Drawer Nhập Liệu Nhanh', 'showDrawer')
+       .addItem('Mở Web App Tab Mới (Toàn Màn Hình)', 'openFullscreenLink')
        .addSeparator()
+       .addItem('Xem / Đặt Lại Mật Khẩu 3 Cấp (Chủ Tiệm)', 'resetThreeTierPinsPrompt')
        .addItem('Khóa & Ẩn Database (Bảo vệ dữ liệu)', 'lockAndHideDatabaseSheets')
        .addToUi();
    }
-   
-   function openWebApp() {
-     var html = HtmlService.createHtmlOutput(
-       '<script>window.open("' + WEB_APP_URL + '", "_blank");google.script.host.close();</script>'
-     ).setWidth(300).setHeight(80);
-     SpreadsheetApp.getUi().showModalDialog(html, 'Đang mở ứng dụng...');
-   }
 
    /**
-    * QUY TẮC SINGLE VISIBLE TAB: Khóa và Ẩn toàn bộ tab DB_, chỉ để lại tab HDSD hiển thị
+    * QUY TẮC SINGLE VISIBLE TAB / HYBRID: Khóa & Ẩn toàn bộ tab DB_, giữ HDSD (và View-Only nếu có)
     */
    function lockAndHideDatabaseSheets() {
      var ss = SpreadsheetApp.getActiveSpreadsheet();
-     var sheets = ss.getSheets();
-     sheets.forEach(function(sh) {
+     ss.getSheets().forEach(function(sh) {
        var name = sh.getName();
        if (name.indexOf('DB_') === 0) {
-         sh.hideSheet(); // Ẩn tab DB_
-         var protection = sh.protect().setDescription('Khóa bảo vệ Database FILE ĐI LÀM');
-         protection.setWarningOnly(true);
+         sh.hideSheet();
+         sh.protect().setDescription('Khóa bảo vệ Database FILE ĐI LÀM').setWarningOnly(true);
        } else if (name === 'HDSD') {
-         sh.showSheet(); // Luôn hiển thị duy nhất tab HDSD
+         sh.showSheet();
          ss.setActiveSheet(sh);
        }
      });
@@ -379,48 +383,27 @@ Mọi dự án mới hoặc nâng cấp lớn **BẮT BUỘC** thực hiện the
 
 ---
 
-## 8. DANH MỤC KIỂM TRA TRƯỚC KHI BÀN GIAO (CHECKLIST 17 ĐIỂM)
+## 8. DANH MỤC KIỂM TRA TRƯỚC KHI BÀN GIAO (CHECKLIST 22 ĐIỂM — BLUEPRINT QUẢN TRỊ TÀI CHÍNH)
 
 - [ ] 1. Tên file local đúng chuẩn: `[TENDUAN]_Code.gs` và `[TENDUAN]_Index.html`.
-- [ ] 2. Tên file Google Sheet chuẩn: `[TÊN SẢN PHẨM IN HOA CÓ DẤU] v[X.X] — FILE ĐI LÀM`.
-- [ ] 3. Chuẩn **Single Visible Tab**: Chỉ hiển thị duy nhất tab `HDSD` (kèm nút Mint ô `B2:D3` và Menu `File Đi Làm`), toàn bộ tab `DB_...` đã được KHÓA và ẨN đi.
+- [ ] 2. Tên file Google Sheet chuẩn: `[TÊN SẢN PHẨM IN HOA CÓ DẤU] — WEB APP v[X.X] — FILE ĐI LÀM`.
+- [ ] 3. Chuẩn **Single Visible Tab** (hoặc **Hybrid Kế toán**): Chỉ hiển thị tab `HDSD` (+ `BAOCAO_*` View-Only nếu có), toàn bộ tab `DB_*` đã KHÓA và ẨN.
 - [ ] 4. Không chứa bất kỳ emoji trẻ con nào trên giao diện hoặc thông báo.
-- [ ] 5. Cấu trúc chuẩn **3 Tầng tần suất (7 Hạng mục)** và thực hiện chuẩn theo **Mô hình Parallel Subagents & Master Assembler**.
-- [ ] 6. Dashboard chuẩn: **4–5 thẻ KPI** và **6–8 biểu đồ trực quan** (Grid 2 cột Desktop).
+- [ ] 5. Cấu trúc chuẩn **3 Tầng tần suất (80/15/5)** và thực hiện theo **Mô hình Parallel Subagents & Master Assembler**.
+- [ ] 6. Dashboard chuẩn: **4–5 thẻ KPI**, **Việc cần xử lý hôm nay** và **6–8 biểu đồ trực quan** (Grid 2 cột Desktop).
 - [ ] 7. Desktop hiển thị bảng tràn viền + Right Drawer; Mobile hiển thị Card + Bottom Sheet + FAB.
-- [ ] 8. Mã định danh đúng chuẩn: **Đúng 4 ký tự tiền tố + 6 số ngẫu nhiên** (`XXXX-YYYYYY`), font monospace phẳng, không bọc pill.
-- [ ] 9. Tất cả thao tác lưu/xóa đều bọc `LockService` trong Apps Script.
-- [ ] 10. Nút gọi điện thoại trên mobile đều gắn link `tel:`; ô số tiền/SĐT có `inputmode="numeric"`.
-- [ ] 11. Backend `getInitialData()` có cơ chế Auto-Seed tự động nạp dữ liệu mẫu khi Sheet rỗng hoặc chưa setup.
-- [ ] 12. Không có bất kỳ phần tử Drawer/Modal nào mang `pointer-events-auto` che phủ màn hình khi đang đóng (chuẩn Zero Phantom Overlay).
-- [ ] 13. Giao diện tuân thủ chuẩn Instant Render (hiển thị ngay trong 0s), không chứa khối loading placeholder nào che phủ giữa màn hình.
-- [ ] 14. Biến `AppState.data` được nhúng sẵn 100% dữ liệu mẫu thực chiến ngay từ đầu, tuyệt đối không khai báo mảng rỗng `[]`.
-- [ ] 15. Giao diện có gắn huy hiệu phiên bản trực quan (Visual Version Badge `vX.Y.Z`) tại Topbar và Footer Sidebar để đối soát phiên bản triển khai tức thì.
-- [ ] 16. **Zero Ma Hàm (Scope Safety)**: 100% các hàm format (`toDateVNDisplay`, `formatVND`, `escapeHtml`) đều tồn tại thực tế và có fallback an toàn, không có bất kỳ lệnh gọi hàm không xác định nào.
-- [ ] 17. **Runtime Dry-Run Verified**: Đã chạy thử nghiệm thực thi toàn bộ các hàm `render()` của tất cả các module trong môi trường Node VM giả lập mà không phát sinh bất kỳ `ReferenceError` hay `TypeError` nào.
-
----
-
-## 9. QUY CHUẨN COPYWRITING MARKETING & CHUYỂN ĐỔI SẢN PHẨM
-
-Mọi nội dung giới thiệu sản phẩm trên Storefront (Tên, Badge, Mô tả ngắn, Chi tiết tính năng, Đối tượng, Cách dùng) bắt buộc viết theo tư duy **thuyết phục khách mua hàng (Conversion-First Copywriting)**, **TUYỆT ĐỐI KHÔNG** viết như tài liệu kỹ thuật khô khan.
-
-1. **Nguyên tắc cốt lõi ("Bán kết quả, không chỉ liệt kê tính năng")**:
-   - Đánh thẳng vào **nỗi đau thực tế** (thất thoát hàng, nhầm giá vốn, quên công nợ, mất hàng giờ tổng hợp thủ công) $\rightarrow$ đưa ra **giải pháp tức thì** $\rightarrow$ khẳng định **kết quả đo lường được** và **xóa rào cản mua hàng** (*không cần rành Excel/code, dùng được trên điện thoại, mua 1 lần dùng trọn đời*).
-   - Ngôn ngữ gần gũi, thực chiến, câu ngắn dễ quét nhanh trên Mobile.
-
-2. **Bắt buộc Badge (`tag`) đồng bộ cho mọi sản phẩm**:
-   - Không để sản phẩm bị trống badge khi cần nổi bật trên lưới.
-   - Dùng nhãn ngắn gọn 1–2 từ, **CẤM bọc dấu ngoặc vuông `[...]`**: `TIẾT KIỆM`, `BEST SELLER`, `BÁN CHẠY`, `PHỔ BIẾN`, `MỚI`.
-
-3. **Cấu trúc 5 lớp chuẩn cho mỗi sản phẩm**:
-   - **Heading 1 (`name`)**: Rõ công dụng + đối tượng/nền tảng, gọn 6–10 từ.
-   - **Heading 2 (`description` — 2 gạch đầu dòng `✓`)**:
-     - *Dòng 1*: Giải quyết vấn đề cốt lõi cho ai + thay thế sổ sách rời rạc.
-     - *Dòng 2*: Lợi ích tự động hóa + xóa rào cản (không cần rành công thức, mua 1 lần dùng trọn đời).
-   - **Thông tin chi tiết (`featuresDetail` — chuẩn hóa duy nhất `<h3>`, `<p>`, `<ul><li>`)**:
-     1. *Vấn đề bạn đang gặp phải?* (3 nỗi đau thực tế).
-     2. *Bộ công cụ này giúp bạn giải quyết thế nào?* (Chia theo từng Module: Tên Module $\rightarrow$ 1 câu giá trị thực tế $\rightarrow$ 2–3 bullet tính năng in đậm từ khóa).
-     3. *Lý do nên dùng ngay hôm nay* (Tự động 100%, không sợ xóa nhầm công thức, hỗ trợ 1-1).
-   - **Đối tượng sử dụng (`suitableFor`)**: Bắt buộc ghi rõ 3–4 nhóm khách hàng cụ thể (không được bỏ trống hoặc ghi sơ sài 1–2 từ).
-   - **Cách dùng nhanh (`usageGuide`)**: Gói gọn 3 bước bắt đầu trong 3 phút.
+- [ ] 8. Mã định danh đúng chuẩn: **4 ký tự tiền tố + 6 số** (`XXXX-YYYYYY`), font monospace phẳng, không bọc pill.
+- [ ] 9. Mọi thao tác ghi/sửa/xóa đều bọc `withScriptLock_()` (`LockService` 15s) trong Apps Script.
+- [ ] 10. Nút gọi điện thoại gắn `tel:`; ô số tiền/SĐT có `inputmode="numeric"`; SĐT ép Plain Text (`@`).
+- [ ] 11. Backend `getInitialData()` tự Auto-Seed khi Sheet rỗng (trừ khi có cờ `cleared_sample = 'true'`), và có **Auto-Migration (`ensure*Sheet_`)** cho khách dùng file cũ.
+- [ ] 12. Không có phần tử Drawer/Modal nào mang `pointer-events-auto` che phủ màn hình khi đóng (Zero Phantom Overlay).
+- [ ] 13. Giao diện Instant Render `0s`, không chặn màn hình bằng spinner toàn trang; nút Sync có timeout 12s.
+- [ ] 14. Biến `AppState.data` nhúng sẵn `DEFAULT_MOCK_DATA` thực chiến 100–150 dòng; cấm fake-save khi `google.script.run` trả lỗi.
+- [ ] 15. Gắn Visual Version Badge `vX.Y.Z` đồng bộ ở `<title>`, Topbar, Footer Sidebar và `APP_VERSION` / `APP_TITLE`.
+- [ ] 16. **Zero Ma Hàm & Scriptlet Guard:** Đã kiểm tra 100% hàm `App.*()` và RPC khớp nhau; không có literal `'<?'` / `'<?='` trong `<script>` của `*_Index.html`.
+- [ ] 17. **Định tuyến `?ssId=` & `RPC_BASE_ARITY`:** Mọi RPC tự động truyền `ssId`; có `NO_SHEET_ACCESS` recovery (`connectSheetByInput`); Deploy cấu hình `User accessing the web app` + `Anyone`, file gốc share `Viewer`.
+- [ ] 18. **Cascade & Idempotent:** Đổi tên/mã Master Data tự cascade sang lịch sử; các thao tác thu tiền/xác nhận có chống ghi trùng (`alreadyPaid` / `ClientId`).
+- [ ] 19. **POS 0s & Tạm Thu QR:** Xóa giỏ + mở bill/QR `< 50ms`, đồng bộ ngầm `lightweight: true`; hỗ trợ VietQR (`qr_only.png`) + QR MoMo riêng + đồng bộ 2 chiều với `DB_QuyTaiKhoan`.
+- [ ] 20. **Đa Khổ Máy In Bill:** Hỗ trợ đủ `K58`, `K80`, `A5`, `A4`, `.thermal-bw`, `printInNewWindow()`, `rawbt:base64,...` và copy text ESC/POS (`32`/`42` ký tự).
+- [ ] 21. **Phân Quyền 3 Cấp & Cứu Hộ:** `OWNER`/`MANAGER`/`STAFF` có PIN riêng; mặc định `/copy` tắt khóa (`require_pin_on_open = 'false'`), Chủ tiệm tích bật khóa sau khi đổi PIN; cứu hộ quên PIN qua menu Sheet-only.
+- [ ] 22. **Runtime & E2E Node VM Verified:** Đã viết và chạy test E2E Node VM (kiểu `tests/test_*_e2e.cjs`) giả lập `SpreadsheetApp` + `HtmlTemplate` compiler + render mọi view + các luồng nghiệp vụ chính với 100% PASS.

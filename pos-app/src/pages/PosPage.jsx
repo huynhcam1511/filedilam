@@ -1,0 +1,433 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ShoppingBag,
+  Plus,
+  Minus,
+  Trash2,
+  QrCode,
+  Banknote,
+  CheckCircle2,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { buildVietQrUrl, calculateCartTotals, canCreateOrder } from '../services/quota';
+import { checkoutOrderTransaction, trackQuotaHitTelemetry } from '../services/posStore';
+import ReceiptModal from '../components/ReceiptModal';
+
+export default function PosPage({
+  user,
+  wsId,
+  workspace,
+  products,
+  searchQuery,
+  usage,
+  limits,
+  onGoInventory,
+}) {
+  const [selectedCat, setSelectedCat] = useState('Tất cả');
+  const [cart, setCart] = useState([]);
+  const [discount, setDiscount] = useState(0);
+  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [inspectorTab, setInspectorTab] = useState('bill');
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState('');
+  const [lastOrder, setLastOrder] = useState(null);
+
+  const categories = useMemo(() => {
+    const set = new Set(['Tất cả']);
+    products.forEach((p) => {
+      if (p.category) set.add(p.category);
+    });
+    return Array.from(set);
+  }, [products]);
+
+  const filtered = useMemo(() => {
+    const q = (searchQuery || '').trim().toLowerCase();
+    return products.filter((p) => {
+      const matchCat = selectedCat === 'Tất cả' || p.category === selectedCat;
+      const matchText =
+        !q ||
+        (p.displayName || p.name || '').toLowerCase().includes(q) ||
+        (p.category || '').toLowerCase().includes(q);
+      return matchCat && matchText;
+    });
+  }, [products, searchQuery, selectedCat]);
+
+  const totals = useMemo(() => calculateCartTotals(cart, discount), [cart, discount]);
+
+  const addToCart = (prod) => {
+    const label = prod.displayName || prod.name;
+    setCart((prev) => {
+      const existing = prev.find((it) => it.id === prod.id);
+      if (existing) {
+        return prev.map((it) => (it.id === prod.id ? { ...it, qty: it.qty + 1 } : it));
+      }
+      return [...prev, { id: prod.id, name: label, price: Number(prod.price) || 0, qty: 1 }];
+    });
+  };
+
+  const updateQty = (id, delta) => {
+    setCart((prev) =>
+      prev
+        .map((it) => (it.id === id ? { ...it, qty: it.qty + delta } : it))
+        .filter((it) => it.qty > 0)
+    );
+  };
+
+  const qrUrl =
+    workspace?.bankBin && workspace?.accountNo && totals.total > 0
+      ? buildVietQrUrl({
+          bankBin: workspace.bankBin,
+          accountNo: workspace.accountNo,
+          accountName: workspace.accountName,
+          amount: totals.total,
+          addInfo: 'THANH TOAN POS',
+        })
+      : '';
+
+  const handleCheckout = async () => {
+    if (!cart.length || saving) return;
+    const ordersCount = usage?.ordersCount || 0;
+    if (!canCreateOrder(ordersCount, limits)) {
+      await trackQuotaHitTelemetry(user.uid);
+      setToast('Bạn đã chạm hạn mức đơn tháng này. Vui lòng nâng cấp gói hoặc bật Free Beta!');
+      return;
+    }
+
+    setSaving(true);
+    setToast('');
+    try {
+      const orderId = await checkoutOrderTransaction({
+        user,
+        wsId,
+        cartItems: cart,
+        totals,
+        paymentMethod,
+        limits,
+      });
+      setLastOrder({
+        id: orderId,
+        items: cart,
+        subtotal: totals.subtotal,
+        discount: totals.discount,
+        total: totals.total,
+        paymentMethod,
+      });
+      setCart([]);
+      setDiscount(0);
+      setInspectorTab('bill');
+    } catch (err) {
+      if (err?.message === 'QUOTA_EXCEEDED_ORDERS') {
+        await trackQuotaHitTelemetry(user.uid);
+        setToast('Đã đạt giới hạn đơn hàng của gói hiện tại.');
+      } else {
+        setToast('Lỗi lưu đơn: ' + (err?.message || 'Thử lại sau'));
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
+
+  return (
+    <div className="flex flex-col lg:flex-row -m-4 sm:-m-6 min-h-[calc(100vh-3.5rem)] bg-white">
+      {/* Khu vực giữa: Thanh lọc + Bảng/Lưới sản phẩm phẳng */}
+      <div className="flex-1 p-4 sm:p-5 space-y-4 overflow-y-auto">
+        <div className="flex items-center justify-between gap-2 flex-wrap pb-3 border-b border-slate-200">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCat(cat)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
+                  selectedCat === cat
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={onGoInventory}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" /> Quản lý kho
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+          {filtered.map((p) => {
+            const inCart = cart.find((it) => it.id === p.id);
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => addToCart(p)}
+                className={`text-left p-3.5 rounded-lg border transition relative ${
+                  inCart
+                    ? 'border-emerald-600 bg-emerald-50/30'
+                    : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/40'
+                }`}
+              >
+                {inCart && (
+                  <span className="absolute top-2.5 right-2.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold tabular-nums">
+                    x{inCart.qty}
+                  </span>
+                )}
+                <div className="text-[11px] font-medium text-slate-400 mb-1">
+                  {p.category || 'Sản phẩm'}
+                </div>
+                <div className="text-[13px] font-semibold text-slate-900 line-clamp-2 min-h-[2.25rem] leading-snug pr-6">
+                  {p.displayName || p.name}
+                </div>
+                <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between">
+                  <span className="text-[13px] font-bold text-emerald-700 tabular-nums">
+                    {formatVnd(p.price)}
+                  </span>
+                  <span
+                    className={`text-[11px] font-medium tabular-nums ${
+                      Number(p.stock) <= 5 ? 'text-amber-600' : 'text-slate-400'
+                    }`}
+                  >
+                    Tồn {p.stock ?? 0}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+
+          {filtered.length === 0 && (
+            <div className="col-span-full py-16 px-6 text-center rounded-lg border border-dashed border-slate-200 space-y-2">
+              <div className="text-sm font-semibold text-slate-700">Chưa có sản phẩm nào</div>
+              <div className="text-xs text-slate-500">
+                Thêm sản phẩm đầu tiên vào kho hoặc kiểm tra kết nối Firestore Rules.
+              </div>
+              <button
+                type="button"
+                onClick={onGoInventory}
+                className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5" /> Thêm sản phẩm
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Inspector gắn liền bên phải chuẩn Alocal (border-l border-slate-200) */}
+      <aside className="w-full lg:w-[370px] xl:w-[400px] border-t lg:border-t-0 lg:border-l border-slate-200 bg-white flex flex-col justify-between shrink-0">
+        <div>
+          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-900">ĐƠN BÁN LẺ</span>
+              <span className="text-[11px] font-medium text-emerald-600">&bull; Sẵn sàng</span>
+            </div>
+            <button
+              type="button"
+              disabled={!cart.length || saving}
+              onClick={handleCheckout}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" /> {saving ? 'Đang lưu...' : 'Chốt đơn'}
+            </button>
+          </div>
+
+          {/* Segmented Tabs kiểu Alocal */}
+          <div className="px-4 pt-3 border-b border-slate-200 flex gap-5 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setInspectorTab('bill')}
+              className={`pb-2.5 border-b-2 transition ${
+                inspectorTab === 'bill'
+                  ? 'border-emerald-600 text-emerald-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Phiếu tính tiền ({cart.reduce((s, i) => s + i.qty, 0)})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setInspectorTab('qr');
+                setPaymentMethod('vietqr');
+              }}
+              className={`pb-2.5 border-b-2 transition ${
+                inspectorTab === 'qr'
+                  ? 'border-emerald-600 text-emerald-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Thu tiền &amp; VietQR
+            </button>
+          </div>
+
+          {inspectorTab === 'bill' ? (
+            <div className="p-4">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                <span>1. DANH SÁCH MÓN</span>
+                {cart.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCart([])}
+                    className="text-red-500 hover:underline normal-case font-semibold flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3 h-3" /> Xóa hết
+                  </button>
+                )}
+              </div>
+
+              <div className="divide-y divide-slate-100 max-h-[340px] overflow-y-auto">
+                {cart.map((it) => (
+                  <div key={it.id} className="py-2.5 flex items-center justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-semibold text-slate-900 truncate">{it.name}</div>
+                      <div className="text-[11px] text-slate-500 tabular-nums">
+                        {formatVnd(it.price)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => updateQty(it.id, -1)}
+                        className="w-6 h-6 rounded border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <span className="w-6 text-center text-xs font-bold tabular-nums">{it.qty}</span>
+                      <button
+                        type="button"
+                        onClick={() => updateQty(it.id, 1)}
+                        className="w-6 h-6 rounded border border-emerald-200 bg-emerald-50 flex items-center justify-center text-emerald-700"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {cart.length === 0 && (
+                  <div className="py-12 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg">
+                    <ShoppingBag className="w-5 h-5 mx-auto mb-1.5 text-slate-300" />
+                    Chạm vào sản phẩm bên trái để thêm vào đơn
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="p-4 space-y-3">
+              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                2. MÃ VIETQR THU TIỀN
+              </div>
+              {totals.total <= 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg">
+                  Thêm sản phẩm vào đơn để tự động tạo mã VietQR
+                </div>
+              ) : qrUrl ? (
+                <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/50 text-center">
+                  <img
+                    src={qrUrl}
+                    alt="VietQR"
+                    className="w-48 h-48 mx-auto object-contain bg-white p-1.5 rounded border border-slate-200"
+                  />
+                  <div className="mt-2 text-xs font-bold text-slate-800 tabular-nums">
+                    {formatVnd(totals.total)}
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {workspace?.accountName || ''} &bull; {workspace?.accountNo || ''}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-800 text-center">
+                  Chưa cài số tài khoản ngân hàng.{' '}
+                  <button
+                    type="button"
+                    onClick={onGoInventory}
+                    className="underline font-bold text-emerald-700"
+                  >
+                    Cài đặt ngay
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="p-4 border-t border-slate-200 bg-slate-50/60 space-y-2.5">
+          <div className="flex items-center justify-between text-xs text-slate-600">
+            <span>Giảm giá (đ)</span>
+            <input
+              type="number"
+              min="0"
+              value={discount || ''}
+              onChange={(e) => setDiscount(Number(e.target.value) || 0)}
+              placeholder="0"
+              className="w-28 h-8 px-2.5 text-right rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums"
+            />
+          </div>
+
+          <div className="flex items-center justify-between py-2 border-y border-slate-200">
+            <span className="text-xs font-bold text-slate-700 uppercase">Tổng thanh toán</span>
+            <span className="text-base font-extrabold text-emerald-700 tabular-nums">
+              {formatVnd(totals.total)}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setPaymentMethod('cash')}
+              className={`h-9 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 ${
+                paymentMethod === 'cash'
+                  ? 'bg-emerald-50 border-emerald-600 text-emerald-700'
+                  : 'bg-white border-slate-200 text-slate-600'
+              }`}
+            >
+              <Banknote className="w-3.5 h-3.5" /> Tiền mặt
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPaymentMethod('vietqr');
+                setInspectorTab('qr');
+              }}
+              className={`h-9 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 ${
+                paymentMethod === 'vietqr'
+                  ? 'bg-emerald-50 border-emerald-600 text-emerald-700'
+                  : 'bg-white border-slate-200 text-slate-600'
+              }`}
+            >
+              <QrCode className="w-3.5 h-3.5" /> VietQR
+            </button>
+          </div>
+
+          {toast && (
+            <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+              {toast}
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={!cart.length || saving}
+            onClick={handleCheckout}
+            className="w-full h-10 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs flex items-center justify-center gap-2 transition"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            {saving ? 'Đang lưu phiếu...' : 'Chốt Đơn & In Phiếu'}
+          </button>
+        </div>
+      </aside>
+
+      {lastOrder && (
+        <ReceiptModal
+          order={lastOrder}
+          workspace={workspace}
+          onClose={() => setLastOrder(null)}
+        />
+      )}
+    </div>
+  );
+}

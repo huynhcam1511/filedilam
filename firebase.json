@@ -13,6 +13,22 @@
       {
         "source": "/admin",
         "destination": "/admin.html"
+      },
+      {
+        "source": "/ecom",
+        "destination": "/ecom.html"
+      },
+      {
+        "source": "/ecom/**",
+        "destination": "/ecom.html"
+      },
+      {
+        "source": "/pos/**",
+        "destination": "/pos/index.html"
+      },
+      {
+        "source": "/pos",
+        "destination": "/pos/index.html"
       }
     ],
     "ignore": [
@@ -23,6 +39,8 @@
       "functions/**",
       "tests/**",
       "file_di_lam_factory/**",
+      "pos-app/**",
+      "apps-src/**",
       "*.md",
       "pyproject.toml",
       "scratch/**",

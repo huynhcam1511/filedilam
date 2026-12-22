@@ -1,5 +1,46 @@
 window.GeneratedStorefrontProducts = [
   {
+    "id": "PRD-882627",
+    "slug": "huong-dan-ban-hang-shopee-tu-a-z-2026-2027",
+    "name": "Hướng dẫn Bán hàng Shopee từ A–Z (2026–2027)",
+    "categoryId": "kinh-doanh",
+    "tag": "MỚI",
+    "type": "google_sheets",
+    "price": 29000,
+    "originalPrice": 69000,
+    "coachingPrice": null,
+    "coachingTitle": null,
+    "hasCoaching": false,
+    "is_pinned": true,
+    "fileCount": 1,
+    "description": "Lộ trình thực chiến từ mở shop, đăng bài chuẩn SEO đến kéo đơn Shopee Video, Live & Ads đúng chính sách 2026–2027.\nTích hợp sẵn Bảng tính Giá bán & Lãi thật gánh đủ phí cố định, 6% xử lý GD, 3.000đ hạ tầng & thuế — mở dùng trọn đời.",
+    "featuresDetail": "<h3>BÁN SHOPEE DỄ LỖ NGẦM &amp; KHÓA SHOP NẾU KHÔNG BIẾT 3 ĐIỂM NÀY</h3><ul><li><strong>Tính sai phí sàn 2026:</strong> Không cộng đủ Phí cố định (lên tới 17% ngành Sắc đẹp), Phí xử lý giao dịch 6%, Phí hạ tầng 3.000đ và thuế 1,5% nên càng bán càng hụt vốn.</li><li><strong>Dính lỗi khóa sản phẩm &amp; Sao Quả Tạ:</strong> Treo phân loại giá rẻ gây hiểu lầm, dùng từ khóa phóng đại công dụng hoặc giao trễ mốc FHR khiến shop tụt hiển thị.</li><li><strong>Không biết kéo đơn bền vững:</strong> Đốt tiền Ads mà không tối ưu ROAS hoặc bỏ qua kênh Shopee Video và Live 0đ.</li></ul><h3>5 TAB THỰC CHIẾN TRONG BỘ CÔNG CỤ SHOPEE A–Z (2026–2027)</h3><ul><li><strong>Tab 1 — Lộ trình Mở Shop &amp; Pháp lý 2026–2027:</strong> Checklist xác thực định danh, thuế theo Luật TMĐT mới và mẹo tận dụng <strong>miễn Phí Cố Định 200 đơn đầu</strong> trong 30 ngày.</li><li><strong>Tab 2 — Đăng sản phẩm Chuẩn SEO &amp; Né Khóa:</strong> Công thức đặt tên 10–120 ký tự, tránh lỗi phân loại và bảng từ khóa thay thế an toàn.</li><li><strong>Tab 3 — Bảng tính Giá Bán &amp; Lãi Ròng Tự Động:</strong> Nhập giá vốn và giá bán dự kiến để xem ngay tiền về ví, lãi thật và <strong>giá bán hòa vốn</strong> theo biểu phí 2026.</li><li><strong>Tab 4 — Vận hành &amp; Tránh Sao Quả Tạ:</strong> Kiểm soát NFR dưới 2%, mốc giao nhanh FHR và hạn chế đánh giá 1–2 sao PQR.</li><li><strong>Tab 5 — Kéo Traffic Video, Live &amp; GMV Max Ads:</strong> Checklist việc cần làm hàng ngày và tối ưu ngày Mega Sale.</li></ul><h3>DÙNG NGAY TRÊN GOOGLE SHEETS — KHÔNG PHÍ DUY TRÌ</h3><ul><li><strong>Cập nhật mới nhất cuối 2026:</strong> Loại bỏ hoàn toàn chính sách cũ (như Freeship Xtra đã ngừng), bám sát biểu phí mới.</li><li><strong>Mua 1 lần dùng trọn đời:</strong> Mở được trên cả điện thoại và máy tính, dữ liệu riêng tư 100% trên Drive của bạn.</li></ul>",
+    "highlights": [
+      "<h3>BÁN SHOPEE DỄ LỖ NGẦM &amp; KHÓA SHOP NẾU KHÔNG BIẾT 3 ĐIỂM NÀY</h3><ul><li><strong>Tính sai phí sàn 2026:</strong> Không cộng đủ Phí cố định (lên tới 17% ngành Sắc đẹp), Phí xử lý giao dịch 6%, Phí hạ tầng 3.000đ và thuế 1,5% nên càng bán càng hụt vốn.</li><li><strong>Dính lỗi khóa sản phẩm &amp; Sao Quả Tạ:</strong> Treo phân loại giá rẻ gây hiểu lầm, dùng từ khóa phóng đại công dụng hoặc giao trễ mốc FHR khiến shop tụt hiển thị.</li><li><strong>Không biết kéo đơn bền vững:</strong> Đốt tiền Ads mà không tối ưu ROAS hoặc bỏ qua kênh Shopee Video và Live 0đ.</li></ul><h3>5 TAB THỰC CHIẾN TRONG BỘ CÔNG CỤ SHOPEE A–Z (2026–2027)</h3><ul><li><strong>Tab 1 — Lộ trình Mở Shop &amp; Pháp lý 2026–2027:</strong> Checklist xác thực định danh, thuế theo Luật TMĐT mới và mẹo tận dụng <strong>miễn Phí Cố Định 200 đơn đầu</strong> trong 30 ngày.</li><li><strong>Tab 2 — Đăng sản phẩm Chuẩn SEO &amp; Né Khóa:</strong> Công thức đặt tên 10–120 ký tự, tránh lỗi phân loại và bảng từ khóa thay thế an toàn.</li><li><strong>Tab 3 — Bảng tính Giá Bán &amp; Lãi Ròng Tự Động:</strong> Nhập giá vốn và giá bán dự kiến để xem ngay tiền về ví, lãi thật và <strong>giá bán hòa vốn</strong> theo biểu phí 2026.</li><li><strong>Tab 4 — Vận hành &amp; Tránh Sao Quả Tạ:</strong> Kiểm soát NFR dưới 2%, mốc giao nhanh FHR và hạn chế đánh giá 1–2 sao PQR.</li><li><strong>Tab 5 — Kéo Traffic Video, Live &amp; GMV Max Ads:</strong> Checklist việc cần làm hàng ngày và tối ưu ngày Mega Sale.</li></ul><h3>DÙNG NGAY TRÊN GOOGLE SHEETS — KHÔNG PHÍ DUY TRÌ</h3><ul><li><strong>Cập nhật mới nhất cuối 2026:</strong> Loại bỏ hoàn toàn chính sách cũ (như Freeship Xtra đã ngừng), bám sát biểu phí mới.</li><li><strong>Mua 1 lần dùng trọn đời:</strong> Mở được trên cả điện thoại và máy tính, dữ liệu riêng tư 100% trên Drive của bạn.</li></ul>"
+    ],
+    "suitableFor": "Người mới mở shop Shopee, Chủ shop Nail / Mỹ phẩm / Thời trang / Bán lẻ, Nhà bán hàng chuyển từ Facebook/TikTok sang sàn TMĐT, Chủ shop cần tính lại giá bán có lãi",
+    "usageGuide": "Bước 1: Tạo bản sao Google Sheets về Google Drive cá nhân.\nBước 2: Tích checklist mở shop & chuẩn SEO ở Tab 1–2, nhập giá vốn vào Tab 3 để tính giá bán có lãi.\nBước 3: Áp dụng quy trình vận hành & kéo traffic ở Tab 4–5 mỗi ngày.",
+    "delivery": "Nhận link tạo bản sao Google Sheets vào Google Drive",
+    "delivery_link": "https://docs.google.com/spreadsheets/d/1VKZEonr1zgmZ7wshSZPYzYel11wwYfwf5SYkV7rodFU/edit",
+    "sheetUrl": "https://docs.google.com/spreadsheets/d/1VKZEonr1zgmZ7wshSZPYzYel11wwYfwf5SYkV7rodFU/edit",
+    "thumbnailUrl": "assets/products/cam-nang-ban-shopee-az/cover.jpg",
+    "previewImageUrl": "assets/products/cam-nang-ban-shopee-az/cover.jpg",
+    "images": [
+      "assets/products/cam-nang-ban-shopee-az/detail_1.png",
+      "assets/products/cam-nang-ban-shopee-az/detail_2.png",
+      "assets/products/cam-nang-ban-shopee-az/detail_3.png",
+      "assets/products/cam-nang-ban-shopee-az/detail_4.png"
+    ],
+    "gallery": [
+      "assets/products/cam-nang-ban-shopee-az/detail_1.png",
+      "assets/products/cam-nang-ban-shopee-az/detail_2.png",
+      "assets/products/cam-nang-ban-shopee-az/detail_3.png",
+      "assets/products/cam-nang-ban-shopee-az/detail_4.png"
+    ],
+    "createdAt": "2026-12-18T19:29:36.125Z",
+    "updatedAt": "2026-12-19T09:18:09.066Z"
+  },
+  {
     "downloads_count": 2,
     "previewImageUrl": "assets/products/PRD-407587/cover.jpg",
     "name": "Combo Quản Lý Kho & Tính Giá Vốn F&B",

@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * FILE ĐI LÀM — DÒNG GOOGLE SHEETS THUẦN (WORKBOOK TƯƠNG TÁC)
+ * FILE ĐI LÀM — DÒNG GOOGLE SHEETS THUẦN (WORKBOOK TƯƠNG TÁC DÙNG CHUNG)
  * SẢN PHẨM: KẾ HOẠCH SẢN XUẤT & TIẾN ĐỘ XƯỞNG SME (GANTT & BOM)
  * ============================================================================
  * HƯỚNG DẪN DỰNG FILE BÀN GIAO (CHẠY 1 LẦN DUY NHẤT):
@@ -10,9 +10,14 @@
  * 4. Sau khi dựng xong 6 tab chuẩn, có thể xóa code hoặc giữ nguyên (không có
  *    onOpen/menu thừa), chuyển sang 01_BAN_CHINH_THUC_BAN_KHACH lấy link /copy.
  *
- * Lưu ý: 100% tính toán (Gantt 30 ngày, Tiến độ LSX, Dự trù BOM, QC/NG,
- * Dashboard & Biểu đồ) chạy bằng công thức Google Sheets thuần.
- * Khách /copy về dùng ngay, KHÔNG cần ủy quyền Apps Script.
+ * Chuẩn FILE ĐI LÀM:
+ * - File dùng chung theo Tab (không màn đăng nhập):
+ *   + Chủ xưởng: Dashboard (KPI, Chi phí mua NVL thiếu, 6 Biểu đồ trực quan).
+ *   + Quản lý / Thủ kho: Ke_Hoach_SX (Gantt 30 ngày) & Dinh_Muc_BOM (Dự trù).
+ *   + Nhân viên / Tổ trưởng: Nhat_Ky_San_Luong (nhập cuối ca 3-5 ô có Dropdown).
+ * - Nạp sẵn 50 Lệnh sản xuất, 85 dòng Nhật ký OK/NG, 28 dòng BOM, 15 NVL, 10 SKU.
+ * - 100% công thức Google Sheets thuần + setSpreadsheetLocale('en_US'), khách /copy
+ *   dùng ngay KHÔNG cần ủy quyền Apps Script.
  */
 
 const APP_TITLE = 'KẾ HOẠCH SẢN XUẤT & TIẾN ĐỘ XƯỞNG SME (GANTT & BOM) v1.0 — FILE ĐI LÀM';
@@ -46,20 +51,19 @@ const PALETTE = {
 };
 
 /**
- * Hàm chính dựng toàn bộ Workbook Kế hoạch Sản xuất (6 tab + Dữ liệu mẫu + Biểu đồ)
+ * Hàm chính dựng toàn bộ Workbook Kế hoạch Sản xuất (6 tab + 50 LSX + 85 Nhật ký + 6 Biểu đồ)
  */
 function buildKeHoachSanXuat() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error('Không tìm thấy Spreadsheet đang mở.');
 
-  // Tự động đồng bộ tên file chuẩn FILE ĐI LÀM & chuẩn hóa locale en_US để công thức dấu phẩy (,) chạy 100%
+  // Tự động đồng bộ tên file chuẩn FILE ĐI LÀM & chuẩn hóa locale en_US
   const currentName = ss.getName();
   if (currentName !== APP_TITLE && !currentName.startsWith('Bản sao của')) {
     ss.rename(APP_TITLE);
   }
   ss.setSpreadsheetLocale('en_US');
 
-  // Tạo hoặc làm sạch 6 tab theo đúng thứ tự
   const tabOrder = [
     TABS.DASHBOARD,
     TABS.KE_HOACH,
@@ -69,7 +73,6 @@ function buildKeHoachSanXuat() {
     TABS.HDSD
   ];
 
-  // Đảm bảo có ít nhất 1 sheet tạm để xóa sạch các sheet thừa an toàn
   const existingSheets = ss.getSheets();
   const sheetsMap = {};
 
@@ -86,14 +89,12 @@ function buildKeHoachSanXuat() {
     sheetsMap[name] = sh;
   });
 
-  // Xóa các sheet không nằm trong danh sách chuẩn
   existingSheets.forEach(s => {
     if (tabOrder.indexOf(s.getName()) === -1) {
       ss.deleteSheet(s);
     }
   });
 
-  // Sắp xếp lại thứ tự tab
   tabOrder.forEach((name, idx) => {
     ss.setActiveSheet(sheetsMap[name]);
     ss.moveActiveSheet(idx + 1);
@@ -101,16 +102,15 @@ function buildKeHoachSanXuat() {
 
   // Dựng từng tab theo thứ tự phụ thuộc dữ liệu
   buildTabDanhMuc_(sheetsMap[TABS.DANH_MUC]);
-  buildTabKeHoach_(sheetsMap[TABS.KE_HOACH], sheetsMap[TABS.DANH_MUC]);
-  buildTabNhatKy_(sheetsMap[TABS.NHAT_KY], sheetsMap[TABS.KE_HOACH], sheetsMap[TABS.DANH_MUC]);
+  const sampleOrders = buildTabKeHoach_(sheetsMap[TABS.KE_HOACH], sheetsMap[TABS.DANH_MUC]);
+  buildTabNhatKy_(sheetsMap[TABS.NHAT_KY], sheetsMap[TABS.KE_HOACH], sheetsMap[TABS.DANH_MUC], sampleOrders);
   buildTabBom_(sheetsMap[TABS.BOM], sheetsMap[TABS.DANH_MUC]);
-  buildTabDashboard_(sheetsMap[TABS.DASHBOARD], sheetsMap[TABS.KE_HOACH]);
+  buildTabDashboard_(sheetsMap[TABS.DASHBOARD], sheetsMap[TABS.KE_HOACH], sheetsMap[TABS.BOM]);
   buildTabHdsd_(sheetsMap[TABS.HDSD]);
 
-  // Đặt tab Dashboard làm màn hình mở đầu
   ss.setActiveSheet(sheetsMap[TABS.DASHBOARD]);
   SpreadsheetApp.flush();
-  ss.toast('Đã dựng xong Workbook Kế hoạch Sản xuất (6 tab + Gantt + BOM + Dashboard)!', 'FILE ĐI LÀM', 6);
+  ss.toast('Đã dựng xong Workbook Kế hoạch Sản xuất (50 LSX + 85 Nhật ký + 6 Biểu đồ)!', 'FILE ĐI LÀM', 6);
 }
 
 /* ============================================================================
@@ -164,21 +164,31 @@ function formatTableHeader_(range) {
     .setWrap(true);
 }
 
+function colIndexToLetter_(col) {
+  let letter = '';
+  while (col > 0) {
+    const temp = (col - 1) % 26;
+    letter = String.fromCharCode(temp + 65) + letter;
+    col = (col - temp - 1) / 26;
+  }
+  return letter;
+}
+
 /* ============================================================================
  * TAB 5: DANH MỤC & KHO NGUYÊN VẬT LIỆU (MASTER DATA)
  * ============================================================================ */
 
 function buildTabDanhMuc_(sh) {
-  ensureGridSize_(sh, 45, 17); // A..Q (17 cols)
+  ensureGridSize_(sh, 50, 17); // A..Q (17 cols)
   applyBanner_(
     sh,
     'Q',
     'DANH MỤC CHUẨN & TỒN KHO NGUYÊN VẬT LIỆU (MASTER DATA)',
-    'Khai báo Sản phẩm (SKU), Tổ/Chuyền, Tồn kho NVL và Lý do lỗi QC. Các ô nền xám nhạt tự động tính toán.'
+    'Khai báo Sản phẩm (10 SKU), Tổ/Chuyền (6 tổ), Tồn kho NVL (15 mã) và Lý do lỗi QC. Ô nền xám nhạt tự động tính.'
   );
 
   // --- KHỐI 1: SẢN PHẨM (A..D) ---
-  sh.getRange('A4:D4').merge().setValue('1. DANH MỤC SẢN PHẨM / THÀNH PHẨM')
+  sh.getRange('A4:D4').merge().setValue('1. DANH MỤC SẢN PHẨM / THÀNH PHẨM (10 SKU)')
     .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
     .setFontWeight('bold').setFontSize(10).setVerticalAlignment('middle');
   sh.getRange('A5:D5').setValues([['Mã SP', 'Tên Sản phẩm', 'ĐVT', 'Nhóm hàng']]);
@@ -187,21 +197,25 @@ function buildTabDanhMuc_(sh) {
   const products = [
     ['SPSP-104201', 'Áo Polo Cotton Cao Cấp', 'Cái', 'Hàng dệt may'],
     ['SPSP-104202', 'Quần Tây Công Sở Slimfit', 'Chiếc', 'Hàng dệt may'],
+    ['SPSP-104203', 'Áo Khoác Gió 2 Lớp', 'Cái', 'Hàng dệt may'],
     ['SPSP-208310', 'Hộp Giấy Kraft Nắp Gài 25x18', 'Hộp', 'Bao bì'],
     ['SPSP-208311', 'Túi Zip Màng Ghép Bạc 500g', 'Túi', 'Bao bì'],
+    ['SPSP-208312', 'Thùng Carton 5 Lớp In Flexo', 'Thùng', 'Bao bì'],
     ['SPSP-305112', 'Kệ Sắt Lắp Ráp 4 Tầng', 'Bộ', 'Cơ khí nhẹ'],
-    ['SPSP-305113', 'Bàn Làm Việc Chân Sắt 1m2', 'Cái', 'Nội thất']
+    ['SPSP-305113', 'Bàn Làm Việc Chân Sắt 1m2', 'Cái', 'Nội thất'],
+    ['SPSP-305114', 'Tủ Hồ Sơ Sắt Sơn Tĩnh Điện', 'Cái', 'Nội thất'],
+    ['SPSP-305115', 'Ghế Xoay Lưới Văn Phòng', 'Cái', 'Nội thất']
   ];
   sh.getRange(6, 1, products.length, 4).setValues(products);
-  sh.getRange('A6:D30')
+  sh.getRange('A6:D35')
     .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(10)
     .setVerticalAlignment('middle')
     .setBorder(true, true, true, true, true, true, PALETTE.BORDER, SpreadsheetApp.BorderStyle.SOLID);
-  sh.getRange('A6:A30').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(PALETTE.SLATE_TEXT);
-  sh.getRange('C6:C30').setHorizontalAlignment('center');
+  sh.getRange('A6:A35').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(PALETTE.SLATE_TEXT);
+  sh.getRange('C6:C35').setHorizontalAlignment('center');
 
   // --- KHỐI 2: TỔ / CHUYỀN (F..G) ---
-  sh.getRange('F4:G4').merge().setValue('2. TỔ / CHUYỀN SẢN XUẤT')
+  sh.getRange('F4:G4').merge().setValue('2. TỔ / CHUYỀN SẢN XUẤT (6 TỔ)')
     .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
     .setFontWeight('bold').setFontSize(10).setVerticalAlignment('middle');
   sh.getRange('F5:G5').setValues([['Tên Tổ / Chuyền', 'Tổ trưởng / Ghi chú']]);
@@ -212,6 +226,7 @@ function buildTabDanhMuc_(sh) {
     ['Chuyền May 02', 'Tổ trưởng: Trần Thị Bình'],
     ['Tổ In & Bế Hộp', 'Tổ trưởng: Lê Minh Cường'],
     ['Tổ Cơ Khí & Hàn', 'Tổ trưởng: Phạm Quốc Dũng'],
+    ['Tổ Sơn & Lắp Ráp', 'Tổ trưởng: Vũ Thành Long'],
     ['Tổ Đóng Gói & QC', 'Tổ trưởng: Hoàng Mai Lan']
   ];
   sh.getRange(6, 6, teams.length, 2).setValues(teams);
@@ -221,7 +236,7 @@ function buildTabDanhMuc_(sh) {
     .setBorder(true, true, true, true, true, true, PALETTE.BORDER, SpreadsheetApp.BorderStyle.SOLID);
 
   // --- KHỐI 3: KHO NGUYÊN VẬT LIỆU (I..O) ---
-  sh.getRange('I4:O4').merge().setValue('3. KHO NGUYÊN VẬT LIỆU (NVL)')
+  sh.getRange('I4:O4').merge().setValue('3. KHO NGUYÊN VẬT LIỆU (15 MÃ NVL)')
     .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
     .setFontWeight('bold').setFontSize(10).setVerticalAlignment('middle');
   sh.getRange('I5:O5').setValues([[
@@ -230,33 +245,38 @@ function buildTabDanhMuc_(sh) {
   formatTableHeader_(sh.getRange('I5:O5'));
 
   const materials = [
-    ['NVLM-410101', 'Vải Cá Sấu Cotton 65/35', 'Mét', 420, 150, 68000],
-    ['NVLM-410102', 'Chỉ May Poly 40/2', 'Cuộn', 180, 50, 18000],
-    ['NVLM-410103', 'Nút Áo Nhựa 4 Lỗ', 'Cái', 3500, 1000, 350],
-    ['NVLM-410104', 'Vải Kaki Tuyết Mưa', 'Mét', 160, 120, 85000],
-    ['NVLM-520201', 'Giấy Kraft Nhật 300gsm', 'Tờ', 1800, 600, 4200],
-    ['NVLM-520202', 'Mực In Offset 4 Màu', 'Kg', 25, 15, 240000],
-    ['NVLM-520203', 'Màng Ghép BOPP/AL/PE', 'Mét', 900, 400, 12500],
-    ['NVLM-630301', 'Thép Hộp Vuông 25x25x1.2', 'Mét', 190, 100, 32000],
-    ['NVLM-630302', 'Gỗ MDF Phủ Melamine 17mm', 'Tấm', 45, 20, 385000],
-    ['NVLM-630303', 'Sơn Tĩnh Điện Đen Mờ', 'Kg', 30, 15, 145000]
+    ['NVLM-410101', 'Vải Cá Sấu Cotton 65/35', 'Mét', 680, 200, 68000],
+    ['NVLM-410102', 'Chỉ May Poly 40/2', 'Cuộn', 320, 80, 18000],
+    ['NVLM-410103', 'Nút Áo Nhựa 4 Lỗ', 'Cái', 6500, 1500, 350],
+    ['NVLM-410104', 'Vải Kaki Tuyết Mưa', 'Mét', 390, 180, 85000],
+    ['NVLM-410105', 'Vải Dù Chống Thấm 2 Lớp', 'Mét', 450, 200, 74000],
+    ['NVLM-410106', 'Khóa Kéo Nhựa #5', 'Cái', 900, 300, 6500],
+    ['NVLM-520201', 'Giấy Kraft Nhật 300gsm', 'Tờ', 3400, 1000, 4200],
+    ['NVLM-520202', 'Mực In Offset 4 Màu', 'Kg', 55, 20, 240000],
+    ['NVLM-520203', 'Màng Ghép BOPP/AL/PE', 'Mét', 1600, 600, 12500],
+    ['NVLM-520204', 'Phôi Carton 5 Lớp Sóng BC', 'Tấm', 1100, 400, 16500],
+    ['NVLM-630301', 'Thép Hộp Vuông 25x25x1.2', 'Mét', 480, 200, 32000],
+    ['NVLM-630302', 'Gỗ MDF Phủ Melamine 17mm', 'Tấm', 95, 35, 385000],
+    ['NVLM-630303', 'Sơn Tĩnh Điện Đen Mờ', 'Kg', 80, 30, 145000],
+    ['NVLM-630304', 'Tôn Cán Nguội 0.8mm', 'Tấm', 70, 30, 260000],
+    ['NVLM-630305', 'Bộ Chân Xoay & Piston Ghế', 'Bộ', 110, 40, 195000]
   ];
   sh.getRange(6, 9, materials.length, 6).setValues(materials);
 
   const statusFormulas = [];
-  for (let r = 6; r <= 35; r++) {
+  for (let r = 6; r <= 40; r++) {
     statusFormulas.push([`=IF(I${r}="","",IF(L${r}<=M${r},"Sắp hết / Cần nhập","An toàn"))`]);
   }
-  sh.getRange(6, 15, 30, 1).setFormulas(statusFormulas);
+  sh.getRange(6, 15, 35, 1).setFormulas(statusFormulas);
 
-  sh.getRange('I6:O35')
+  sh.getRange('I6:O40')
     .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(10)
     .setVerticalAlignment('middle')
     .setBorder(true, true, true, true, true, true, PALETTE.BORDER, SpreadsheetApp.BorderStyle.SOLID);
-  sh.getRange('I6:I35').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(PALETTE.SLATE_TEXT);
-  sh.getRange('K6:K35').setHorizontalAlignment('center');
-  sh.getRange('L6:N35').setNumberFormat('#,##0').setHorizontalAlignment('right');
-  sh.getRange('O6:O35').setBackground(PALETTE.SLATE_BG).setHorizontalAlignment('center').setFontWeight('bold');
+  sh.getRange('I6:I40').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(PALETTE.SLATE_TEXT);
+  sh.getRange('K6:K40').setHorizontalAlignment('center');
+  sh.getRange('L6:N40').setNumberFormat('#,##0').setHorizontalAlignment('right');
+  sh.getRange('O6:O40').setBackground(PALETTE.SLATE_BG).setHorizontalAlignment('center').setFontWeight('bold');
 
   // --- KHỐI 4: LÝ DO LỖI QC (Q) ---
   sh.getRange('Q4').setValue('4. LÝ DO LỖI QC')
@@ -281,34 +301,34 @@ function buildTabDanhMuc_(sh) {
     .setVerticalAlignment('middle')
     .setBorder(true, true, true, true, true, true, PALETTE.BORDER, SpreadsheetApp.BorderStyle.SOLID);
 
-  // Conditional Formatting cho Tình trạng tồn kho NVL
   const ruleLowStock = SpreadsheetApp.newConditionalFormatRule()
     .whenTextContains('Sắp hết')
     .setBackground(PALETTE.RED_BG).setFontColor(PALETTE.RED)
-    .setRanges([sh.getRange('O6:O35')]).build();
+    .setRanges([sh.getRange('O6:O40')]).build();
   const ruleSafeStock = SpreadsheetApp.newConditionalFormatRule()
     .whenTextEqualTo('An toàn')
     .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
-    .setRanges([sh.getRange('O6:O35')]).build();
+    .setRanges([sh.getRange('O6:O40')]).build();
   sh.setConditionalFormatRules([ruleLowStock, ruleSafeStock]);
 
   sh.setRowHeight(4, 28);
   sh.setRowHeight(5, 34);
-  for (let r = 6; r <= 35; r++) sh.setRowHeight(r, 28);
+  for (let r = 6; r <= 40; r++) sh.setRowHeight(r, 28);
 
-  const widths = [110, 210, 65, 115, 22, 145, 180, 22, 110, 210, 65, 110, 100, 115, 145, 22, 185];
+  const widths = [110, 215, 60, 115, 20, 145, 185, 20, 110, 215, 60, 110, 100, 115, 145, 20, 185];
   widths.forEach((w, i) => sh.setColumnWidth(i + 1, w));
   sh.setFrozenRows(5);
 }
 
 /* ============================================================================
- * TAB 2: KẾ HOẠCH SẢN XUẤT & LỊCH GANTT 30 NGÀY
+ * TAB 2: KẾ HOẠCH SẢN XUẤT & LỊCH GANTT 30 NGÀY (50 LỆNH SẢN XUẤT)
  * ============================================================================ */
 
 function buildTabKeHoach_(sh, shDanhMuc) {
   const GANTT_DAYS = 30;
   const TOTAL_COLS = 13 + GANTT_DAYS; // A..M (13) + N..AQ (30) = 43 cols
-  ensureGridSize_(sh, 55, TOTAL_COLS);
+  const MAX_DATA_ROW = 110;
+  ensureGridSize_(sh, MAX_DATA_ROW + 10, TOTAL_COLS);
 
   // Banner tách ranh giới cột D/E để tương thích setFrozenColumns(4)
   sh.getRange('A1:D1').merge()
@@ -320,17 +340,16 @@ function buildTabKeHoach_(sh, shDanhMuc) {
   sh.setRowHeight(1, 42);
 
   sh.getRange('A2:D2').merge()
-    .setValue('Tự động cộng sản lượng OK/NG từ Nhật ký & tô màu tiến độ Gantt.')
+    .setValue('Quản lý 50+ Lệnh sản xuất, tự cộng OK/NG từ Nhật ký & tô màu Gantt.')
     .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
     .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(10)
     .setVerticalAlignment('middle').setHorizontalAlignment('left');
   sh.getRange('E2:AQ2').merge().setBackground(PALETTE.MINT_LIGHT);
   sh.setRowHeight(2, 26);
-  sh.setRowHeight(3, 10);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const ganttStart = new Date(today.getTime() - 5 * 86400000); // Bắt đầu từ 5 ngày trước
+  const ganttStart = new Date(today.getTime() - 10 * 86400000);
 
   // Thanh điều khiển Row 3
   sh.setRowHeight(3, 30);
@@ -357,7 +376,7 @@ function buildTabKeHoach_(sh, shDanhMuc) {
   sh.setRowHeight(4, 8);
   sh.setRowHeight(5, 6);
 
-  // Row 6: Nhãn Thứ trong tuần cho Gantt (N6:AQ6) & Tiêu đề nhóm cột trái (tách ranh giới D/E)
+  // Row 6: Tách ranh giới D/E
   sh.getRange('A6:D6').merge().setValue('THÔNG TIN LỆNH SẢN XUẤT')
     .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
     .setFontWeight('bold').setFontSize(10).setHorizontalAlignment('center').setVerticalAlignment('middle');
@@ -397,73 +416,130 @@ function buildTabKeHoach_(sh, shDanhMuc) {
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
   sh.setRowHeight(7, 34);
 
-  // Dữ liệu mẫu 10 Lệnh sản xuất thực chiến (Rows 8..17)
+  // Sinh 50 Lệnh sản xuất thực chiến (Rows 8..57)
   const addDays = d => new Date(today.getTime() + d * 86400000);
-  const sampleOrders = [
-    ['LSXU-100201', 'ĐH-2601 | Thời trang An Phước', 'SPSP-104201', 'Chuyền May 01', 500, addDays(-4), addDays(2)],
-    ['LSXU-100202', 'ĐH-2602 | Chuỗi Cafe Gió', 'SPSP-104201', 'Chuyền May 02', 300, addDays(-5), addDays(-1)], // Trễ hạn
-    ['LSXU-100203', 'ĐH-2603 | Công ty Minh Long', 'SPSP-104202', 'Chuyền May 01', 250, addDays(-3), addDays(4)],
-    ['LSXU-100204', 'ĐH-2604 | Tiệm Bánh Mùa Thu', 'SPSP-208310', 'Tổ In & Bế Hộp', 1200, addDays(-5), addDays(0)], // Hoàn thành
-    ['LSXU-100205', 'ĐH-2605 | Nông Sản Sạch Tây Nguyên', 'SPSP-208311', 'Tổ In & Bế Hộp', 2000, addDays(-2), addDays(6)],
-    ['LSXU-100206', 'ĐH-2606 | Siêu Thị Mini Mart', 'SPSP-305112', 'Tổ Cơ Khí & Hàn', 80, addDays(-4), addDays(3)],
-    ['LSXU-100207', 'ĐH-2607 | Văn Phòng TechHub', 'SPSP-305113', 'Tổ Cơ Khí & Hàn', 40, addDays(-6), addDays(-2)], // Trễ hạn
-    ['LSXU-100208', 'ĐH-2608 | Xưởng Đồng Phục Pro', 'SPSP-104202', 'Chuyền May 02', 400, addDays(1), addDays(9)],   // Chưa bắt đầu
-    ['LSXU-100209', 'ĐH-2609 | Quà Tặng Doanh Nghiệp', 'SPSP-208310', 'Tổ Đóng Gói & QC', 800, addDays(0), addDays(7)],
-    ['LSXU-100210', 'ĐH-2610 | Nội Thất Nhà Phố', 'SPSP-305113', 'Tổ Đóng Gói & QC', 60, addDays(2), addDays(11)]
+  const catalogMeta = [
+    { sku: 'SPSP-104201', team: 'Chuyền May 01', qty: 400 },
+    { sku: 'SPSP-104202', team: 'Chuyền May 02', qty: 260 },
+    { sku: 'SPSP-104203', team: 'Chuyền May 01', qty: 220 },
+    { sku: 'SPSP-208310', team: 'Tổ In & Bế Hộp', qty: 1000 },
+    { sku: 'SPSP-208311', team: 'Tổ In & Bế Hộp', qty: 1800 },
+    { sku: 'SPSP-208312', team: 'Tổ Đóng Gói & QC', qty: 650 },
+    { sku: 'SPSP-305112', team: 'Tổ Cơ Khí & Hàn', qty: 75 },
+    { sku: 'SPSP-305113', team: 'Tổ Sơn & Lắp Ráp', qty: 45 },
+    { sku: 'SPSP-305114', team: 'Tổ Cơ Khí & Hàn', qty: 35 },
+    { sku: 'SPSP-305115', team: 'Tổ Sơn & Lắp Ráp', qty: 90 }
+  ];
+  const customers = [
+    'Thời trang An Phước', 'Chuỗi Cafe Gió', 'Công ty Minh Long', 'Tiệm Bánh Mùa Thu',
+    'Nông Sản Tây Nguyên', 'Siêu Thị Mini Mart', 'Văn Phòng TechHub', 'Xưởng Đồng Phục Pro',
+    'Quà Tặng Doanh Nghiệp', 'Nội Thất Nhà Phố', 'Bách Hóa Xanh Mini', 'Cơ Khí Tân Tiến',
+    'Thực Phẩm Sạch 24h', 'Shop Thời Trang Juno', 'Chuỗi Trà Sữa Mây', 'Showroom KDC Sala',
+    'Nhà Sách Phương Nam', 'Kho Vận Miền Nam', 'Xưởng Bánh Kinh Đô', 'Hệ Thống Spa Lotus'
   ];
 
-  // Ghi dữ liệu vào các cột input (A, B, C, E, F, K, L)
-  sampleOrders.forEach((o, idx) => {
-    const r = 8 + idx;
-    sh.getRange(r, 1, 1, 3).setValues([[o[0], o[1], o[2]]]);
-    sh.getRange(r, 5, 1, 2).setValues([[o[3], o[4]]]);
-    sh.getRange(r, 11, 1, 2).setValues([[o[5], o[6]]]);
-  });
+  const sampleOrders = [];
+  for (let i = 0; i < 50; i++) {
+    const code = `LSXU-${100201 + i}`;
+    const meta = catalogMeta[i % catalogMeta.length];
+    const cust = customers[i % customers.length];
+    const orderLabel = `ĐH-${2601 + i} | ${cust}`;
+    const qty = Math.round(meta.qty * (0.8 + (i % 5) * 0.15));
 
-  // Công thức cho toàn bộ Rows 8..40 (33 dòng sẵn sàng mở rộng)
-  const END_ROW = 40;
-  for (let r = 8; r <= END_ROW; r++) {
-    sh.getRange(r, 4).setFormula(`=IF(C${r}="","",IFERROR(VLOOKUP(C${r},${TABS.DANH_MUC}!$A$6:$B$50,2,FALSE),""))`);
-    sh.getRange(r, 7).setFormula(`=IF(A${r}="","",SUMIFS(${TABS.NHAT_KY}!$G$7:$G$200,${TABS.NHAT_KY}!$D$7:$D$200,A${r}))`);
-    sh.getRange(r, 8).setFormula(`=IF(A${r}="","",SUMIFS(${TABS.NHAT_KY}!$H$7:$H$200,${TABS.NHAT_KY}!$D$7:$D$200,A${r}))`);
-    sh.getRange(r, 9).setFormula(`=IF(A${r}="","",IFERROR(MIN(1,G${r}/F${r}),0))`);
-    sh.getRange(r, 10).setFormula(`=IF(A${r}="","",SPARKLINE(I${r},{"charttype","bar";"max",1;"color1","#059669";"color2","#E2E8F0"}))`);
-    sh.getRange(r, 13).setFormula(`=IF(A${r}="","",IF(G${r}>=F${r},"Hoàn thành",IF(AND(L${r}<>"",L${r}<TODAY(),G${r}<F${r}),"Trễ hạn",IF(G${r}>0,"Đang sản xuất","Chưa bắt đầu"))))`);
-    sh.setRowHeight(r, 30);
+    // Phân bổ 4 nhóm trạng thái thực tế:
+    // 0..11: Hoàn thành (12 LSX), 12..19: Trễ hạn (8 LSX), 20..39: Đang sản xuất (20 LSX), 40..49: Chưa bắt đầu (10 LSX)
+    let startOffset, endOffset, mode;
+    if (i < 12) {
+      mode = 'DONE';
+      startOffset = -10 + (i % 4);
+      endOffset = -2 + (i % 3);
+    } else if (i < 20) {
+      mode = 'LATE';
+      startOffset = -8 + (i % 3);
+      endOffset = -1 - (i % 3);
+    } else if (i < 40) {
+      mode = 'RUNNING';
+      startOffset = -5 + (i % 4);
+      endOffset = 2 + (i % 7);
+    } else {
+      mode = 'PENDING';
+      startOffset = 1 + (i % 5);
+      endOffset = 8 + (i % 8);
+    }
+
+    sampleOrders.push({
+      code,
+      orderLabel,
+      sku: meta.sku,
+      team: meta.team,
+      qty,
+      startDate: addDays(startOffset),
+      endDate: addDays(endOffset),
+      mode
+    });
   }
 
+  // Batch write dữ liệu input để chạy nhanh (< 1s)
+  const colAC = sampleOrders.map(o => [o.code, o.orderLabel, o.sku]);
+  const colEF = sampleOrders.map(o => [o.team, o.qty]);
+  const colKL = sampleOrders.map(o => [o.startDate, o.endDate]);
+
+  sh.getRange(8, 1, 50, 3).setValues(colAC);
+  sh.getRange(8, 5, 50, 2).setValues(colEF);
+  sh.getRange(8, 11, 50, 2).setValues(colKL);
+
+  // Batch write công thức cho Rows 8..110
+  const rowCount = MAX_DATA_ROW - 7;
+  const fColD = [], fColGH = [], fColIJ = [], fColM = [];
+  for (let r = 8; r <= MAX_DATA_ROW; r++) {
+    fColD.push([`=IF(C${r}="","",IFERROR(VLOOKUP(C${r},${TABS.DANH_MUC}!$A$6:$B$50,2,FALSE),""))`]);
+    fColGH.push([
+      `=IF(A${r}="","",SUMIFS(${TABS.NHAT_KY}!$G$7:$G$250,${TABS.NHAT_KY}!$D$7:$D$250,A${r}))`,
+      `=IF(A${r}="","",SUMIFS(${TABS.NHAT_KY}!$H$7:$H$250,${TABS.NHAT_KY}!$D$7:$D$250,A${r}))`
+    ]);
+    fColIJ.push([
+      `=IF(A${r}="","",IFERROR(MIN(1,G${r}/F${r}),0))`,
+      `=IF(A${r}="","",SPARKLINE(I${r},{"charttype","bar";"max",1;"color1","#059669";"color2","#E2E8F0"}))`
+    ]);
+    fColM.push([`=IF(A${r}="","",IF(G${r}>=F${r},"Hoàn thành",IF(AND(L${r}<>"",L${r}<TODAY(),G${r}<F${r}),"Trễ hạn",IF(G${r}>0,"Đang sản xuất","Chưa bắt đầu"))))`]);
+    sh.setRowHeight(r, 28);
+  }
+  sh.getRange(8, 4, rowCount, 1).setFormulas(fColD);
+  sh.getRange(8, 7, rowCount, 2).setFormulas(fColGH);
+  sh.getRange(8, 9, rowCount, 2).setFormulas(fColIJ);
+  sh.getRange(8, 13, rowCount, 1).setFormulas(fColM);
+
   // Định dạng bảng
-  const bodyRange = sh.getRange(8, 1, END_ROW - 7, TOTAL_COLS);
+  const bodyRange = sh.getRange(8, 1, rowCount, TOTAL_COLS);
   bodyRange
     .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(10)
     .setVerticalAlignment('middle')
     .setBorder(true, true, true, true, true, true, PALETTE.BORDER, SpreadsheetApp.BorderStyle.SOLID);
 
-  sh.getRange(8, 1, END_ROW - 7, 1).setHorizontalAlignment('center').setFontWeight('bold').setFontColor(PALETTE.SLATE_TEXT);
-  sh.getRange(8, 3, END_ROW - 7, 1).setHorizontalAlignment('center');
-  sh.getRange(8, 4, END_ROW - 7, 1).setBackground(PALETTE.SLATE_BG);
-  sh.getRange(8, 6, END_ROW - 7, 3).setNumberFormat('#,##0').setHorizontalAlignment('right');
-  sh.getRange(8, 7, END_ROW - 7, 2).setBackground(PALETTE.SLATE_BG);
-  sh.getRange(8, 9, END_ROW - 7, 1).setNumberFormat('0%').setHorizontalAlignment('center').setBackground(PALETTE.SLATE_BG).setFontWeight('bold');
-  sh.getRange(8, 10, END_ROW - 7, 1).setBackground(PALETTE.SLATE_BG);
-  sh.getRange(8, 11, END_ROW - 7, 2).setNumberFormat('dd/mm/yyyy').setHorizontalAlignment('center');
-  sh.getRange(8, 13, END_ROW - 7, 1).setHorizontalAlignment('center').setFontWeight('bold').setBackground(PALETTE.SLATE_BG);
+  sh.getRange(8, 1, rowCount, 1).setHorizontalAlignment('center').setFontWeight('bold').setFontColor(PALETTE.SLATE_TEXT);
+  sh.getRange(8, 3, rowCount, 1).setHorizontalAlignment('center');
+  sh.getRange(8, 4, rowCount, 1).setBackground(PALETTE.SLATE_BG);
+  sh.getRange(8, 6, rowCount, 3).setNumberFormat('#,##0').setHorizontalAlignment('right');
+  sh.getRange(8, 7, rowCount, 2).setBackground(PALETTE.SLATE_BG);
+  sh.getRange(8, 9, rowCount, 1).setNumberFormat('0%').setHorizontalAlignment('center').setBackground(PALETTE.SLATE_BG).setFontWeight('bold');
+  sh.getRange(8, 10, rowCount, 1).setBackground(PALETTE.SLATE_BG);
+  sh.getRange(8, 11, rowCount, 2).setNumberFormat('dd/mm/yyyy').setHorizontalAlignment('center');
+  sh.getRange(8, 13, rowCount, 1).setHorizontalAlignment('center').setFontWeight('bold').setBackground(PALETTE.SLATE_BG);
 
   // Data Validation Dropdowns
   const dvSku = SpreadsheetApp.newDataValidation()
     .requireValueInRange(shDanhMuc.getRange('A6:A50'), true).setAllowInvalid(false).build();
-  sh.getRange(8, 3, END_ROW - 7, 1).setDataValidation(dvSku);
+  sh.getRange(8, 3, rowCount, 1).setDataValidation(dvSku);
 
   const dvTeam = SpreadsheetApp.newDataValidation()
     .requireValueInRange(shDanhMuc.getRange('F6:F30'), true).setAllowInvalid(false).build();
-  sh.getRange(8, 5, END_ROW - 7, 1).setDataValidation(dvTeam);
+  sh.getRange(8, 5, rowCount, 1).setDataValidation(dvTeam);
 
-  // Conditional Formatting cho Trạng thái + Thanh Gantt 30 ngày
-  const ganttGrid = sh.getRange(8, 14, END_ROW - 7, GANTT_DAYS);
-  const statusCol = sh.getRange(8, 13, END_ROW - 7, 1);
+  // Conditional Formatting Trạng thái + Gantt 30 ngày
+  const ganttGrid = sh.getRange(8, 14, rowCount, GANTT_DAYS);
+  const statusCol = sh.getRange(8, 13, rowCount, 1);
 
   const rules = [
-    // Trạng thái cột M
     SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo('Hoàn thành')
       .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK).setRanges([statusCol]).build(),
     SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo('Trễ hạn')
@@ -471,7 +547,6 @@ function buildTabKeHoach_(sh, shDanhMuc) {
     SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo('Đang sản xuất')
       .setBackground('#EFF6FF').setFontColor('#1D4ED8').setRanges([statusCol]).build(),
 
-    // Gantt Bars (Ưu tiên Trễ hạn -> Hoàn thành -> Đang chạy -> Hôm nay)
     SpreadsheetApp.newConditionalFormatRule()
       .whenFormulaSatisfied('=AND($A8<>"",$M8="Trễ hạn",N$7>=$K8,N$7<=$L8)')
       .setBackground(PALETTE.RED).setRanges([ganttGrid]).build(),
@@ -491,28 +566,27 @@ function buildTabKeHoach_(sh, shDanhMuc) {
   ];
   sh.setConditionalFormatRules(rules);
 
-  // Độ rộng cột
-  const leftWidths = [105, 195, 100, 190, 130, 90, 90, 80, 80, 110, 95, 95, 115];
+  const leftWidths = [105, 200, 100, 195, 135, 90, 90, 80, 80, 110, 95, 95, 115];
   leftWidths.forEach((w, i) => sh.setColumnWidth(i + 1, w));
-  for (let c = 14; c <= TOTAL_COLS; c++) {
-    sh.setColumnWidth(c, 36);
-  }
+  for (let c = 14; c <= TOTAL_COLS; c++) sh.setColumnWidth(c, 36);
 
   sh.setFrozenRows(7);
   sh.setFrozenColumns(4);
+  return sampleOrders;
 }
 
 /* ============================================================================
- * TAB 4: NHẬT KÝ SẢN LƯỢNG & KIỂM SOÁT QC / NG
+ * TAB 4: NHẬT KÝ SẢN LƯỢNG & KIỂM SOÁT QC / NG (85 DÒNG MẪU)
  * ============================================================================ */
 
-function buildTabNhatKy_(sh, shKeHoach, shDanhMuc) {
-  ensureGridSize_(sh, 80, 11); // A..K
+function buildTabNhatKy_(sh, shKeHoach, shDanhMuc, sampleOrders) {
+  const MAX_LOG_ROW = 150;
+  ensureGridSize_(sh, MAX_LOG_ROW + 10, 11); // A..K
   applyBanner_(
     sh,
     'K',
     'NHẬT KÝ SẢN LƯỢNG HẰNG NGÀY & KIỂM SOÁT LỖI QC (OK / NG)',
-    'Tổ trưởng hoặc QC nhập sản lượng theo ca. Số liệu tự động cộng dồn về Kế hoạch sản xuất & Dashboard.'
+    'Dành cho Tổ trưởng / QC nhập cuối ca (chỉ gõ 3-5 cột nền trắng). Dữ liệu tự cộng dồn về Kế hoạch & Dashboard.'
   );
 
   // Dải tổng hợp nhanh Row 4
@@ -520,10 +594,10 @@ function buildTabNhatKy_(sh, shKeHoach, shDanhMuc) {
   sh.getRange('A4:F4').merge().setValue('TỔNG HỢP SẢN LƯỢNG ĐÃ GHI NHẬN:')
     .setBackground(PALETTE.SLATE_ALT).setFontColor(PALETTE.SLATE_DARK)
     .setFontWeight('bold').setFontSize(10).setHorizontalAlignment('right').setVerticalAlignment('middle');
-  sh.getRange('G4').setFormula('=SUM(G7:G200)').setNumberFormat('#,##0')
+  sh.getRange('G4').setFormula('=SUM(G7:G250)').setNumberFormat('#,##0')
     .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
     .setFontWeight('bold').setFontSize(11).setHorizontalAlignment('right').setVerticalAlignment('middle');
-  sh.getRange('H4').setFormula('=SUM(H7:H200)').setNumberFormat('#,##0')
+  sh.getRange('H4').setFormula('=SUM(H7:H250)').setNumberFormat('#,##0')
     .setBackground(PALETTE.RED_BG).setFontColor(PALETTE.RED)
     .setFontWeight('bold').setFontSize(11).setHorizontalAlignment('right').setVerticalAlignment('middle');
   sh.getRange('I4').setFormula('=IFERROR(G4/(G4+H4),0)').setNumberFormat('0.0%')
@@ -535,7 +609,6 @@ function buildTabNhatKy_(sh, shKeHoach, shDanhMuc) {
 
   sh.setRowHeight(5, 8);
 
-  // Headers Row 6
   const headers = [[
     'Mã NK', 'Ngày SX', 'Ca làm việc', 'Mã LSX', 'Tên Sản phẩm',
     'Tổ / Chuyền', 'SL Đạt (OK)', 'SL Lỗi (NG)', 'Tỷ lệ lỗi (%)',
@@ -549,89 +622,147 @@ function buildTabNhatKy_(sh, shKeHoach, shDanhMuc) {
   today.setHours(0, 0, 0, 0);
   const d = offset => new Date(today.getTime() + offset * 86400000);
 
-  // 15 dòng nhật ký mẫu khớp với 10 LSX
-  const logs = [
-    ['NKSL-700101', d(-4), 'Ca 1 (Sáng)', 'LSXU-100201', 'Chuyền May 01', 140, 4, 'Lỗi đường may / Mối hàn', 'An - Tổ 1'],
-    ['NKSL-700102', d(-3), 'Ca 1 (Sáng)', 'LSXU-100201', 'Chuyền May 01', 165, 3, 'Không lỗi', 'An - Tổ 1'],
-    ['NKSL-700103', d(-2), 'Ca 2 (Chiều)', 'LSXU-100201', 'Chuyền May 01', 95, 2, 'Không lỗi', 'An - Tổ 1'],
-    ['NKSL-700104', d(-4), 'Ca 1 (Sáng)', 'LSXU-100202', 'Chuyền May 02', 90, 8, 'Vật tư đầu vào kém', 'Bình - Tổ 2'],
-    ['NKSL-700105', d(-2), 'Ca 1 (Sáng)', 'LSXU-100202', 'Chuyền May 02', 110, 5, 'Lỗi đường may / Mối hàn', 'Bình - Tổ 2'],
-    ['NKSL-700106', d(-2), 'Ca 1 (Sáng)', 'LSXU-100203', 'Chuyền May 01', 120, 2, 'Không lỗi', 'An - Tổ 1'],
-    ['NKSL-700107', d(-4), 'Ca 1 (Sáng)', 'LSXU-100204', 'Tổ In & Bế Hộp', 450, 5, 'Lỗi in ấn / Sai màu', 'Cường - Tổ In'],
-    ['NKSL-700108', d(-2), 'Ca 1 (Sáng)', 'LSXU-100204', 'Tổ In & Bế Hộp', 420, 4, 'Không lỗi', 'Cường - Tổ In'],
-    ['NKSL-700109', d(-1), 'Ca 2 (Chiều)', 'LSXU-100204', 'Tổ In & Bế Hộp', 330, 3, 'Không lỗi', 'Cường - Tổ In'],
-    ['NKSL-700110', d(-1), 'Ca 1 (Sáng)', 'LSXU-100205', 'Tổ In & Bế Hộp', 650, 12, 'Lỗi thao tác máy', 'Cường - Tổ In'],
-    ['NKSL-700111', d(-3), 'Ca 1 (Sáng)', 'LSXU-100206', 'Tổ Cơ Khí & Hàn', 25, 1, 'Không lỗi', 'Dũng - Cơ khí'],
-    ['NKSL-700112', d(-1), 'Ca 1 (Sáng)', 'LSXU-100206', 'Tổ Cơ Khí & Hàn', 30, 2, 'Trầy xước / Bẩn bề mặt', 'Dũng - Cơ khí'],
-    ['NKSL-700113', d(-5), 'Ca 1 (Sáng)', 'LSXU-100207', 'Tổ Cơ Khí & Hàn', 15, 2, 'Sai kích thước / Thông số', 'Dũng - Cơ khí'],
-    ['NKSL-700114', d(-3), 'Ca 2 (Chiều)', 'LSXU-100207', 'Tổ Cơ Khí & Hàn', 12, 1, 'Trầy xước / Bẩn bề mặt', 'Dũng - Cơ khí'],
-    ['NKSL-700115', d(0), 'Ca 1 (Sáng)', 'LSXU-100209', 'Tổ Đóng Gói & QC', 220, 2, 'Không lỗi', 'Lan - QC']
+  const shifts = ['Ca 1 (Sáng)', 'Ca 2 (Chiều)', 'Ca 3 (Đêm)'];
+  const badReasons = [
+    'Lỗi đường may / Mối hàn',
+    'Trầy xước / Bẩn bề mặt',
+    'Sai kích thước / Thông số',
+    'Lỗi in ấn / Sai màu',
+    'Vật tư đầu vào kém',
+    'Lỗi thao tác máy',
+    'Khác'
   ];
 
-  logs.forEach((l, idx) => {
-    const r = 7 + idx;
-    sh.getRange(r, 1, 1, 4).setValues([[l[0], l[1], l[2], l[3]]]);
-    sh.getRange(r, 6, 1, 3).setValues([[l[4], l[5], l[6]]]);
-    sh.getRange(r, 10, 1, 2).setValues([[l[7], l[8]]]);
+  // Sinh 85 dòng nhật ký khớp 40 LSX đã chạy (DONE = 100%, LATE = ~65%, RUNNING = ~45%)
+  const logs = [];
+  let seq = 700101;
+  sampleOrders.forEach((o, idx) => {
+    if (o.mode === 'PENDING') return;
+    if (o.mode === 'DONE') {
+      // 3 ca -> đủ 100% SL kế hoạch
+      const p1 = Math.floor(o.qty * 0.4);
+      const p2 = Math.floor(o.qty * 0.35);
+      const p3 = o.qty - p1 - p2;
+      const parts = [p1, p2, p3];
+      parts.forEach((okQty, k) => {
+        const ngQty = k === 0 ? Math.max(1, Math.round(okQty * 0.025)) : Math.round(okQty * 0.01);
+        const dayOffset = -((idx + k) % 10);
+        logs.push([
+          `NKSL-${seq++}`, d(dayOffset), shifts[k % 3], o.code, o.team,
+          okQty, ngQty, ngQty > 2 ? badReasons[(idx + k) % badReasons.length] : 'Không lỗi',
+          `Ca ${k + 1} hoàn tất`
+        ]);
+      });
+    } else if (o.mode === 'LATE') {
+      // 2 ca -> đạt ~65%
+      const p1 = Math.round(o.qty * 0.35);
+      const p2 = Math.round(o.qty * 0.30);
+      [p1, p2].forEach((okQty, k) => {
+        const ngQty = Math.max(2, Math.round(okQty * 0.04));
+        const dayOffset = -((idx + k) % 9) - 1;
+        logs.push([
+          `NKSL-${seq++}`, d(dayOffset), shifts[k], o.code, o.team,
+          okQty, ngQty, badReasons[(idx + k) % badReasons.length],
+          'Chậm tiến độ - cần tăng ca'
+        ]);
+      });
+    } else if (o.mode === 'RUNNING') {
+      // 1-2 ca -> đạt ~45-60%
+      const numCa = (idx % 2 === 0) ? 2 : 1;
+      const targetRatio = 0.50;
+      const totalOk = Math.round(o.qty * targetRatio);
+      const p1 = numCa === 2 ? Math.floor(totalOk * 0.55) : totalOk;
+      const p2 = totalOk - p1;
+      const arr = numCa === 2 ? [p1, p2] : [p1];
+      arr.forEach((okQty, k) => {
+        const ngQty = Math.max(1, Math.round(okQty * 0.02));
+        const dayOffset = -((idx + k) % 7);
+        logs.push([
+          `NKSL-${seq++}`, d(dayOffset), shifts[(idx + k) % 3], o.code, o.team,
+          okQty, ngQty, ngQty > 2 ? badReasons[(idx + k) % badReasons.length] : 'Không lỗi',
+          'Đang chạy đúng nhịp'
+        ]);
+      });
+    }
   });
 
-  const END_ROW = 60;
-  for (let r = 7; r <= END_ROW; r++) {
-    sh.getRange(r, 5).setFormula(`=IF(D${r}="","",IFERROR(VLOOKUP(D${r},${TABS.KE_HOACH}!$A$8:$D$40,4,FALSE),""))`);
-    sh.getRange(r, 9).setFormula(`=IF(D${r}="","",IFERROR(H${r}/(G${r}+H${r}),0))`);
-    sh.setRowHeight(r, 28);
+  // Đảm bảo nằm trong khoảng 80-90 dòng (hiện tại 12*3 + 8*2 + 10*2 + 10*1 = 82 dòng) -> bổ sung thêm 3 dòng cho tròn 85 dòng
+  while (logs.length < 85) {
+    const ref = sampleOrders[20 + (logs.length % 10)];
+    logs.push([
+      `NKSL-${seq++}`, d(-(logs.length % 5)), shifts[logs.length % 3], ref.code, ref.team,
+      15, 1, 'Không lỗi', 'Bổ sung ca kiểm tra'
+    ]);
   }
 
-  sh.getRange(7, 1, END_ROW - 6, 11)
+  const colAD = logs.map(l => [l[0], l[1], l[2], l[3]]);
+  const colFH = logs.map(l => [l[4], l[5], l[6]]);
+  const colJK = logs.map(l => [l[7], l[8]]);
+  sh.getRange(7, 1, logs.length, 4).setValues(colAD);
+  sh.getRange(7, 6, logs.length, 3).setValues(colFH);
+  sh.getRange(7, 10, logs.length, 2).setValues(colJK);
+
+  const rowCount = MAX_LOG_ROW - 6;
+  const fColE = [], fColI = [];
+  for (let r = 7; r <= MAX_LOG_ROW; r++) {
+    fColE.push([`=IF(D${r}="","",IFERROR(VLOOKUP(D${r},${TABS.KE_HOACH}!$A$8:$D$110,4,FALSE),""))`]);
+    fColI.push([`=IF(D${r}="","",IFERROR(H${r}/(G${r}+H${r}),0))`]);
+    sh.setRowHeight(r, 27);
+  }
+  sh.getRange(7, 5, rowCount, 1).setFormulas(fColE);
+  sh.getRange(7, 9, rowCount, 1).setFormulas(fColI);
+
+  sh.getRange(7, 1, rowCount, 11)
     .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(10)
     .setVerticalAlignment('middle')
     .setBorder(true, true, true, true, true, true, PALETTE.BORDER, SpreadsheetApp.BorderStyle.SOLID);
 
-  sh.getRange(7, 1, END_ROW - 6, 1).setHorizontalAlignment('center').setFontWeight('bold').setFontColor(PALETTE.SLATE_TEXT);
-  sh.getRange(7, 2, END_ROW - 6, 1).setNumberFormat('dd/mm/yyyy').setHorizontalAlignment('center');
-  sh.getRange(7, 3, END_ROW - 6, 2).setHorizontalAlignment('center');
-  sh.getRange(7, 5, END_ROW - 6, 1).setBackground(PALETTE.SLATE_BG);
-  sh.getRange(7, 7, END_ROW - 6, 2).setNumberFormat('#,##0').setHorizontalAlignment('right');
-  sh.getRange(7, 9, END_ROW - 6, 1).setNumberFormat('0.0%').setHorizontalAlignment('center').setBackground(PALETTE.SLATE_BG);
+  sh.getRange(7, 1, rowCount, 1).setHorizontalAlignment('center').setFontWeight('bold').setFontColor(PALETTE.SLATE_TEXT);
+  sh.getRange(7, 2, rowCount, 1).setNumberFormat('dd/mm/yyyy').setHorizontalAlignment('center');
+  sh.getRange(7, 3, rowCount, 2).setHorizontalAlignment('center');
+  sh.getRange(7, 5, rowCount, 1).setBackground(PALETTE.SLATE_BG);
+  sh.getRange(7, 7, rowCount, 2).setNumberFormat('#,##0').setHorizontalAlignment('right');
+  sh.getRange(7, 9, rowCount, 1).setNumberFormat('0.0%').setHorizontalAlignment('center').setBackground(PALETTE.SLATE_BG);
 
-  // Dropdowns
   const dvShift = SpreadsheetApp.newDataValidation()
     .requireValueInList(['Ca 1 (Sáng)', 'Ca 2 (Chiều)', 'Ca 3 (Đêm)'], true).setAllowInvalid(false).build();
-  sh.getRange(7, 3, END_ROW - 6, 1).setDataValidation(dvShift);
+  sh.getRange(7, 3, rowCount, 1).setDataValidation(dvShift);
 
   const dvLsx = SpreadsheetApp.newDataValidation()
-    .requireValueInRange(shKeHoach.getRange('A8:A40'), true).setAllowInvalid(false).build();
-  sh.getRange(7, 4, END_ROW - 6, 1).setDataValidation(dvLsx);
+    .requireValueInRange(shKeHoach.getRange('A8:A110'), true).setAllowInvalid(false).build();
+  sh.getRange(7, 4, rowCount, 1).setDataValidation(dvLsx);
 
   const dvTeam = SpreadsheetApp.newDataValidation()
     .requireValueInRange(shDanhMuc.getRange('F6:F30'), true).setAllowInvalid(false).build();
-  sh.getRange(7, 6, END_ROW - 6, 1).setDataValidation(dvTeam);
+  sh.getRange(7, 6, rowCount, 1).setDataValidation(dvTeam);
 
   const dvQc = SpreadsheetApp.newDataValidation()
     .requireValueInRange(shDanhMuc.getRange('Q6:Q20'), true).setAllowInvalid(false).build();
-  sh.getRange(7, 10, END_ROW - 6, 1).setDataValidation(dvQc);
+  sh.getRange(7, 10, rowCount, 1).setDataValidation(dvQc);
 
-  const widths = [105, 95, 110, 105, 195, 130, 95, 95, 95, 185, 165];
+  const widths = [105, 95, 110, 105, 200, 135, 95, 95, 95, 185, 175];
   widths.forEach((w, i) => sh.setColumnWidth(i + 1, w));
   sh.setFrozenRows(6);
-  sh.getRange(6, 1, END_ROW - 5, 11).createFilter();
+  sh.getRange(6, 1, rowCount + 1, 11).createFilter();
 }
 
 /* ============================================================================
- * TAB 3: ĐỊNH MỨC BOM & DỰ TRÙ THIẾU/ĐỦ NGUYÊN VẬT LIỆU
+ * TAB 3: ĐỊNH MỨC BOM & DỰ TRÙ THIẾU/ĐỦ NGUYÊN VẬT LIỆU (28 DÒNG BOM + 15 NVL)
  * ============================================================================ */
 
 function buildTabBom_(sh, shDanhMuc) {
-  ensureGridSize_(sh, 55, 18); // A..R (18 cols)
+  const BOM_END = 60;
+  const PLAN_END = 40;
+  ensureGridSize_(sh, BOM_END + 5, 19); // A..S (19 cols)
   applyBanner_(
     sh,
-    'R',
-    'ĐỊNH MỨC NGUYÊN VẬT LIỆU (BOM) & DỰ TRÙ CẦN MUA THÊM',
-    'Tự động nhân số lượng còn lại của các Lệnh sản xuất chưa hoàn thành với Định mức BOM và đối chiếu Tồn kho.'
+    'S',
+    'ĐỊNH MỨC NGUYÊN VẬT LIỆU (BOM) & DỰ TRÙ CHI PHÍ CẦN MUA THÊM',
+    'Tự động nhân SL còn lại của 50+ Lệnh sản xuất chưa hoàn thành với Định mức BOM, đối chiếu Tồn kho & tính Thành tiền cần chi.'
   );
 
-  // --- BÊN TRÁI (A..I): KHAI BÁO BOM ---
-  sh.getRange('A4:I4').merge().setValue('1. BẢNG ĐỊNH MỨC NGUYÊN VẬT LIỆU CHO 1 ĐƠN VỊ SẢN PHẨM (BOM)')
+  // --- BÊN TRÁI (A..I): KHAI BÁO BOM (28 DÒNG CHO 10 SKU) ---
+  sh.getRange('A4:I4').merge().setValue('1. BẢNG ĐỊNH MỨC NGUYÊN VẬT LIỆU CHO 1 ĐƠN VỊ SẢN PHẨM (28 DÒNG)')
     .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
     .setFontWeight('bold').setFontSize(10).setVerticalAlignment('middle');
 
@@ -646,36 +777,52 @@ function buildTabBom_(sh, shDanhMuc) {
     ['SPSP-104201', 'NVLM-410102', 0.15, 0.02],
     ['SPSP-104201', 'NVLM-410103', 3, 0.05],
     ['SPSP-104202', 'NVLM-410104', 1.25, 0.03],
-    ['SPSP-104202', 'NVLM-410102', 0.2, 0.02],
+    ['SPSP-104202', 'NVLM-410102', 0.20, 0.02],
+    ['SPSP-104202', 'NVLM-410106', 1, 0.02],
+    ['SPSP-104203', 'NVLM-410105', 1.60, 0.04],
+    ['SPSP-104203', 'NVLM-410106', 1, 0.03],
+    ['SPSP-104203', 'NVLM-410102', 0.25, 0.02],
     ['SPSP-208310', 'NVLM-520201', 1, 0.05],
     ['SPSP-208310', 'NVLM-520202', 0.015, 0.05],
-    ['SPSP-208311', 'NVLM-520203', 0.6, 0.04],
-    ['SPSP-208311', 'NVLM-520202', 0.01, 0.05],
+    ['SPSP-208311', 'NVLM-520203', 0.60, 0.04],
+    ['SPSP-208311', 'NVLM-520202', 0.010, 0.05],
+    ['SPSP-208312', 'NVLM-520204', 1.05, 0.03],
+    ['SPSP-208312', 'NVLM-520202', 0.020, 0.05],
     ['SPSP-305112', 'NVLM-630301', 8.5, 0.02],
     ['SPSP-305112', 'NVLM-630303', 0.4, 0.05],
+    ['SPSP-305112', 'NVLM-630304', 0.6, 0.02],
     ['SPSP-305113', 'NVLM-630301', 5.2, 0.02],
     ['SPSP-305113', 'NVLM-630302', 0.5, 0.03],
-    ['SPSP-305113', 'NVLM-630303', 0.35, 0.05]
+    ['SPSP-305113', 'NVLM-630303', 0.35, 0.05],
+    ['SPSP-305114', 'NVLM-630304', 2.4, 0.03],
+    ['SPSP-305114', 'NVLM-630303', 0.8, 0.05],
+    ['SPSP-305114', 'NVLM-630301', 3.0, 0.02],
+    ['SPSP-305115', 'NVLM-630305', 1, 0.01],
+    ['SPSP-305115', 'NVLM-630303', 0.15, 0.05],
+    ['SPSP-305115', 'NVLM-410101', 0.65, 0.03],
+    ['SPSP-305115', 'NVLM-630301', 1.8, 0.02]
   ];
 
-  bomData.forEach((b, idx) => {
-    const r = 6 + idx;
-    sh.getRange(r, 1).setValue(b[0]);
-    sh.getRange(r, 3).setValue(b[1]);
-    sh.getRange(r, 6, 1, 2).setValues([[b[2], b[3]]]);
-  });
+  sh.getRange(6, 1, bomData.length, 1).setValues(bomData.map(b => [b[0]]));
+  sh.getRange(6, 3, bomData.length, 1).setValues(bomData.map(b => [b[1]]));
+  sh.getRange(6, 6, bomData.length, 2).setValues(bomData.map(b => [b[2], b[3]]));
 
-  const BOM_END = 45;
+  const fB = [], fDE = [], fHI = [];
   for (let r = 6; r <= BOM_END; r++) {
-    sh.getRange(r, 2).setFormula(`=IF(A${r}="","",IFERROR(VLOOKUP(A${r},${TABS.DANH_MUC}!$A$6:$B$50,2,FALSE),""))`);
-    sh.getRange(r, 4).setFormula(`=IF(C${r}="","",IFERROR(VLOOKUP(C${r},${TABS.DANH_MUC}!$I$6:$J$50,2,FALSE),""))`);
-    sh.getRange(r, 5).setFormula(`=IF(C${r}="","",IFERROR(VLOOKUP(C${r},${TABS.DANH_MUC}!$I$6:$K$50,3,FALSE),""))`);
-    sh.getRange(r, 8).setFormula(`=IF(A${r}="","",F${r}*(1+G${r}))`);
-    sh.getRange(r, 9).setFormula(
-      `=IF(A${r}="","",MAX(0,SUMIFS(${TABS.KE_HOACH}!$F$8:$F$40,${TABS.KE_HOACH}!$C$8:$C$40,A${r},${TABS.KE_HOACH}!$M$8:$M$40,"<>Hoàn thành")-SUMIFS(${TABS.KE_HOACH}!$G$8:$G$40,${TABS.KE_HOACH}!$C$8:$C$40,A${r},${TABS.KE_HOACH}!$M$8:$M$40,"<>Hoàn thành"))*H${r})`
-    );
-    sh.setRowHeight(r, 28);
+    fB.push([`=IF(A${r}="","",IFERROR(VLOOKUP(A${r},${TABS.DANH_MUC}!$A$6:$B$50,2,FALSE),""))`]);
+    fDE.push([
+      `=IF(C${r}="","",IFERROR(VLOOKUP(C${r},${TABS.DANH_MUC}!$I$6:$J$50,2,FALSE),""))`,
+      `=IF(C${r}="","",IFERROR(VLOOKUP(C${r},${TABS.DANH_MUC}!$I$6:$K$50,3,FALSE),""))`
+    ]);
+    fHI.push([
+      `=IF(A${r}="","",F${r}*(1+G${r}))`,
+      `=IF(A${r}="","",MAX(0,SUMIFS(${TABS.KE_HOACH}!$F$8:$F$110,${TABS.KE_HOACH}!$C$8:$C$110,A${r},${TABS.KE_HOACH}!$M$8:$M$110,"<>Hoàn thành")-SUMIFS(${TABS.KE_HOACH}!$G$8:$G$110,${TABS.KE_HOACH}!$C$8:$C$110,A${r},${TABS.KE_HOACH}!$M$8:$M$110,"<>Hoàn thành"))*H${r})`
+    ]);
+    sh.setRowHeight(r, 27);
   }
+  sh.getRange(6, 2, BOM_END - 5, 1).setFormulas(fB);
+  sh.getRange(6, 4, BOM_END - 5, 2).setFormulas(fDE);
+  sh.getRange(6, 8, BOM_END - 5, 2).setFormulas(fHI);
 
   sh.getRange(6, 1, BOM_END - 5, 9)
     .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(10)
@@ -690,7 +837,6 @@ function buildTabBom_(sh, shDanhMuc) {
   sh.getRange(6, 7, BOM_END - 5, 1).setNumberFormat('0.0%').setHorizontalAlignment('center');
   sh.getRange(6, 8, BOM_END - 5, 2).setNumberFormat('#,##0.##').setHorizontalAlignment('right').setBackground(PALETTE.SLATE_BG);
 
-  // Dropdowns BOM
   const dvSku = SpreadsheetApp.newDataValidation()
     .requireValueInRange(shDanhMuc.getRange('A6:A50'), true).setAllowInvalid(false).build();
   sh.getRange(6, 1, BOM_END - 5, 1).setDataValidation(dvSku);
@@ -699,30 +845,34 @@ function buildTabBom_(sh, shDanhMuc) {
     .requireValueInRange(shDanhMuc.getRange('I6:I50'), true).setAllowInvalid(false).build();
   sh.getRange(6, 3, BOM_END - 5, 1).setDataValidation(dvNvl);
 
-  // --- BÊN PHẢI (K..R): DỰ TRÙ VẬT TƯ & CẢNH BÁO THIẾU/ĐỦ ---
-  sh.getRange('K4:R4').merge().setValue('2. TỔNG HỢP DỰ TRÙ VẬT TƯ & CẢNH BÁO CẦN MUA THÊM')
+  // --- BÊN PHẢI (K..S): DỰ TRÙ VẬT TƯ & THÀNH TIỀN CẦN MUA THÊM ---
+  sh.getRange('K4:S4').merge().setValue('2. TỔNG HỢP DỰ TRÙ VẬT TƯ & CHI PHÍ CẦN MUA THÊM')
     .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
     .setFontWeight('bold').setFontSize(10).setVerticalAlignment('middle');
 
-  sh.getRange('K5:R5').setValues([[
+  sh.getRange('K5:S5').setValues([[
     'Mã NVL', 'Tên Nguyên Vật Liệu', 'ĐVT', 'Tổng nhu cầu',
-    'Tồn kho hiện tại', 'Chênh lệch', 'Cần mua thêm', 'Trạng thái'
+    'Tồn kho hiện tại', 'Chênh lệch', 'Cần mua thêm', 'Thành tiền cần mua (đ)', 'Trạng thái'
   ]]);
-  formatTableHeader_(sh.getRange('K5:R5'));
+  formatTableHeader_(sh.getRange('K5:S5'));
 
-  const PLAN_END = 35;
+  const planRows = [];
   for (let r = 6; r <= PLAN_END; r++) {
-    sh.getRange(r, 11).setFormula(`=IF(${TABS.DANH_MUC}!I${r}="","",${TABS.DANH_MUC}!I${r})`);
-    sh.getRange(r, 12).setFormula(`=IF(K${r}="","",IFERROR(VLOOKUP(K${r},${TABS.DANH_MUC}!$I$6:$J$50,2,FALSE),""))`);
-    sh.getRange(r, 13).setFormula(`=IF(K${r}="","",IFERROR(VLOOKUP(K${r},${TABS.DANH_MUC}!$I$6:$K$50,3,FALSE),""))`);
-    sh.getRange(r, 14).setFormula(`=IF(K${r}="","",SUMIFS($I$6:$I$${BOM_END},$C$6:$C$${BOM_END},K${r}))`);
-    sh.getRange(r, 15).setFormula(`=IF(K${r}="","",IFERROR(VLOOKUP(K${r},${TABS.DANH_MUC}!$I$6:$L$50,4,FALSE),0))`);
-    sh.getRange(r, 16).setFormula(`=IF(K${r}="","",O${r}-N${r})`);
-    sh.getRange(r, 17).setFormula(`=IF(K${r}="","",MAX(0,N${r}-O${r}))`);
-    sh.getRange(r, 18).setFormula(`=IF(K${r}="","",IF(Q${r}>0,"THIẾU - CẦN ĐẶT",IF(N${r}=0,"Chưa có nhu cầu","ĐỦ VẬT TƯ")))`);
+    planRows.push([
+      `=IF(${TABS.DANH_MUC}!I${r}="","",${TABS.DANH_MUC}!I${r})`,
+      `=IF(K${r}="","",IFERROR(VLOOKUP(K${r},${TABS.DANH_MUC}!$I$6:$J$50,2,FALSE),""))`,
+      `=IF(K${r}="","",IFERROR(VLOOKUP(K${r},${TABS.DANH_MUC}!$I$6:$K$50,3,FALSE),""))`,
+      `=IF(K${r}="","",SUMIFS($I$6:$I$${BOM_END},$C$6:$C$${BOM_END},K${r}))`,
+      `=IF(K${r}="","",IFERROR(VLOOKUP(K${r},${TABS.DANH_MUC}!$I$6:$L$50,4,FALSE),0))`,
+      `=IF(K${r}="","",O${r}-N${r})`,
+      `=IF(K${r}="","",MAX(0,N${r}-O${r}))`,
+      `=IF(K${r}="","",Q${r}*IFERROR(VLOOKUP(K${r},${TABS.DANH_MUC}!$I$6:$N$50,6,FALSE),0))`,
+      `=IF(K${r}="","",IF(Q${r}>0,"THIẾU - CẦN ĐẶT",IF(N${r}=0,"Chưa có nhu cầu","ĐỦ VẬT TƯ")))`
+    ]);
   }
+  sh.getRange(6, 11, PLAN_END - 5, 9).setFormulas(planRows);
 
-  sh.getRange(6, 11, PLAN_END - 5, 8)
+  sh.getRange(6, 11, PLAN_END - 5, 9)
     .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(10)
     .setVerticalAlignment('middle').setBackground(PALETTE.SLATE_BG)
     .setBorder(true, true, true, true, true, true, PALETTE.BORDER, SpreadsheetApp.BorderStyle.SOLID);
@@ -730,10 +880,10 @@ function buildTabBom_(sh, shDanhMuc) {
   sh.getRange(6, 13, PLAN_END - 5, 1).setHorizontalAlignment('center');
   sh.getRange(6, 14, PLAN_END - 5, 4).setNumberFormat('#,##0.##').setHorizontalAlignment('right');
   sh.getRange(6, 17, PLAN_END - 5, 1).setFontWeight('bold');
-  sh.getRange(6, 18, PLAN_END - 5, 1).setHorizontalAlignment('center').setFontWeight('bold');
+  sh.getRange(6, 18, PLAN_END - 5, 1).setNumberFormat('#,##0').setHorizontalAlignment('right').setFontWeight('bold').setFontColor(PALETTE.RED);
+  sh.getRange(6, 19, PLAN_END - 5, 1).setHorizontalAlignment('center').setFontWeight('bold');
 
-  // Conditional Formatting cảnh báo thiếu vật tư
-  const statusRange = sh.getRange(6, 18, PLAN_END - 5, 1);
+  const statusRange = sh.getRange(6, 19, PLAN_END - 5, 1);
   const ruleMissing = SpreadsheetApp.newConditionalFormatRule()
     .whenTextEqualTo('THIẾU - CẦN ĐẶT')
     .setBackground(PALETTE.RED_BG).setFontColor(PALETTE.RED).setRanges([statusRange]).build();
@@ -744,31 +894,31 @@ function buildTabBom_(sh, shDanhMuc) {
 
   sh.setRowHeight(4, 28);
   sh.setRowHeight(5, 34);
-  const widths = [100, 175, 100, 175, 55, 80, 80, 90, 130, 22, 100, 175, 55, 100, 105, 95, 105, 135];
+  const widths = [100, 180, 100, 180, 55, 80, 80, 90, 130, 20, 100, 180, 55, 100, 105, 95, 105, 135, 135];
   widths.forEach((w, i) => sh.setColumnWidth(i + 1, w));
   sh.setFrozenRows(5);
 }
 
 /* ============================================================================
- * TAB 1: DASHBOARD TỔNG QUAN ĐIỀU HÀNH SẢN XUẤT
+ * TAB 1: DASHBOARD TỔNG QUAN ĐIỀU HÀNH (5 KPI + 4 BẢNG + 6 BIỂU ĐỒ)
  * ============================================================================ */
 
-function buildTabDashboard_(sh, shKeHoach) {
-  ensureGridSize_(sh, 38, 10); // A..J
+function buildTabDashboard_(sh, shKeHoach, shBom) {
+  ensureGridSize_(sh, 80, 10); // A..J
   applyBanner_(
     sh,
     'J',
     'DASHBOARD ĐIỀU HÀNH KẾ HOẠCH SẢN XUẤT — XƯỞNG SME',
-    'Theo dõi tức thời Tiến độ Lệnh sản xuất, Tỷ lệ đạt chuẩn QC và Cảnh báo thiếu hụt Nguyên vật liệu.'
+    'Góc nhìn Chủ xưởng (30 giây): Theo dõi Tiến độ 50 LSX, Tỷ lệ QC, Chi phí cần mua NVL thiếu & 6 Biểu đồ điều hành.'
   );
 
   // --- 5 THẺ KPI (Rows 4..5) ---
   const kpis = [
-    { cols: 'A4:B4', valCell: 'A5:B5', title: 'TỔNG LỆNH SẢN XUẤT', formula: `=COUNTA(${TABS.KE_HOACH}!A8:A40)`, fmt: '#,##0', color: PALETTE.SLATE_DARK },
-    { cols: 'C4:D4', valCell: 'C5:D5', title: 'TIẾN ĐỘ HOÀN THÀNH', formula: `=IFERROR(SUM(${TABS.KE_HOACH}!G8:G40)/SUM(${TABS.KE_HOACH}!F8:F40),0)`, fmt: '0.0%', color: PALETTE.MINT },
-    { cols: 'E4:F4', valCell: 'E5:F5', title: 'LSX TRỄ HẠN', formula: `=COUNTIF(${TABS.KE_HOACH}!M8:M40,"Trễ hạn")`, fmt: '#,##0', color: PALETTE.RED },
-    { cols: 'G4:H4', valCell: 'G5:H5', title: 'TỶ LỆ ĐẠT CHUẨN QC', formula: `=IFERROR(SUM(${TABS.NHAT_KY}!G7:G200)/(SUM(${TABS.NHAT_KY}!G7:G200)+SUM(${TABS.NHAT_KY}!H7:H200)),0)`, fmt: '0.0%', color: PALETTE.MINT_DARK },
-    { cols: 'I4:J4', valCell: 'I5:J5', title: 'NVL THIẾU CẦN ĐẶT', formula: `=COUNTIF(${TABS.BOM}!R6:R35,"THIẾU - CẦN ĐẶT")`, fmt: '#,##0', color: PALETTE.AMBER }
+    { cols: 'A4:B4', valCell: 'A5:B5', title: 'TỔNG LỆNH SẢN XUẤT', formula: `=COUNTA(${TABS.KE_HOACH}!A8:A110)`, fmt: '#,##0', color: PALETTE.SLATE_DARK },
+    { cols: 'C4:D4', valCell: 'C5:D5', title: 'TIẾN ĐỘ HOÀN THÀNH', formula: `=IFERROR(SUM(${TABS.KE_HOACH}!G8:G110)/SUM(${TABS.KE_HOACH}!F8:F110),0)`, fmt: '0.0%', color: PALETTE.MINT },
+    { cols: 'E4:F4', valCell: 'E5:F5', title: 'LSX TRỄ HẠN CẦN GIỤC', formula: `=COUNTIF(${TABS.KE_HOACH}!M8:M110,"Trễ hạn")`, fmt: '#,##0', color: PALETTE.RED },
+    { cols: 'G4:H4', valCell: 'G5:H5', title: 'TỶ LỆ ĐẠT CHUẨN QC', formula: `=IFERROR(SUM(${TABS.NHAT_KY}!G7:G250)/(SUM(${TABS.NHAT_KY}!G7:G250)+SUM(${TABS.NHAT_KY}!H7:H250)),0)`, fmt: '0.0%', color: PALETTE.MINT_DARK },
+    { cols: 'I4:J4', valCell: 'I5:J5', title: 'TIỀN CẦN CHI MUA NVL', formula: `=SUM(${TABS.BOM}!R6:R40)`, fmt: '#,##0" đ"', color: PALETTE.AMBER }
   ];
 
   kpis.forEach(k => {
@@ -780,39 +930,43 @@ function buildTabDashboard_(sh, shKeHoach) {
 
     sh.getRange(k.valCell).merge().setFormula(k.formula).setNumberFormat(k.fmt)
       .setBackground(PALETTE.WHITE).setFontColor(k.color)
-      .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(18).setFontWeight('bold')
+      .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(16).setFontWeight('bold')
       .setHorizontalAlignment('center').setVerticalAlignment('middle')
       .setBorder(false, true, true, true, false, false, PALETTE.BORDER_DARK, SpreadsheetApp.BorderStyle.SOLID);
   });
   sh.setRowHeight(4, 24);
   sh.setRowHeight(5, 38);
-  sh.setRowHeight(6, 12);
+  sh.setRowHeight(6, 10);
 
-  // --- BẢNG 1 (Trái A7:E14): TIẾN ĐỘ THEO TỔ / CHUYỀN ---
-  sh.getRange('A7:E7').merge().setValue('TIẾN ĐỘ SẢN XUẤT THEO TỔ / CHUYỀN')
+  // --- BẢNG 1 (Trái A7:E14): TIẾN ĐỘ THEO 6 TỔ / CHUYỀN ---
+  sh.getRange('A7:E7').merge().setValue('1. TIẾN ĐỘ SẢN XUẤT THEO TỔ / CHUYỀN')
     .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
     .setFontWeight('bold').setFontSize(10).setVerticalAlignment('middle');
   sh.getRange('A8:E8').setValues([['Tổ / Chuyền', 'Số LSX', 'SL Kế hoạch', 'SL Đạt (OK)', '% Hoàn thành']]);
   formatTableHeader_(sh.getRange('A8:E8'));
 
+  const teamRows = [];
   for (let i = 0; i < 6; i++) {
     const r = 9 + i;
     const dmRow = 6 + i;
-    sh.getRange(r, 1).setFormula(`=IF(${TABS.DANH_MUC}!F${dmRow}="","",${TABS.DANH_MUC}!F${dmRow})`);
-    sh.getRange(r, 2).setFormula(`=IF(A${r}="","",COUNTIF(${TABS.KE_HOACH}!$E$8:$E$40,A${r}))`);
-    sh.getRange(r, 3).setFormula(`=IF(A${r}="","",SUMIF(${TABS.KE_HOACH}!$E$8:$E$40,A${r},${TABS.KE_HOACH}!$F$8:$F$40))`);
-    sh.getRange(r, 4).setFormula(`=IF(A${r}="","",SUMIF(${TABS.KE_HOACH}!$E$8:$E$40,A${r},${TABS.KE_HOACH}!$G$8:$G$40))`);
-    sh.getRange(r, 5).setFormula(`=IF(A${r}="","",IFERROR(D${r}/C${r},0))`);
-    sh.setRowHeight(r, 26);
+    teamRows.push([
+      `=IF(${TABS.DANH_MUC}!F${dmRow}="","",${TABS.DANH_MUC}!F${dmRow})`,
+      `=IF(A${r}="","",COUNTIF(${TABS.KE_HOACH}!$E$8:$E$110,A${r}))`,
+      `=IF(A${r}="","",SUMIF(${TABS.KE_HOACH}!$E$8:$E$110,A${r},${TABS.KE_HOACH}!$F$8:$F$110))`,
+      `=IF(A${r}="","",SUMIF(${TABS.KE_HOACH}!$E$8:$E$110,A${r},${TABS.KE_HOACH}!$G$8:$G$110))`,
+      `=IF(A${r}="","",IFERROR(D${r}/C${r},0))`
+    ]);
+    sh.setRowHeight(r, 25);
   }
+  sh.getRange(9, 1, 6, 5).setFormulas(teamRows);
   sh.getRange('A9:E14')
     .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(10).setVerticalAlignment('middle')
     .setBorder(true, true, true, true, true, true, PALETTE.BORDER, SpreadsheetApp.BorderStyle.SOLID);
   sh.getRange('B9:D14').setNumberFormat('#,##0').setHorizontalAlignment('right');
   sh.getRange('E9:E14').setNumberFormat('0.0%').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(PALETTE.MINT_DARK);
 
-  // --- BẢNG 2 (Phải G7:J14): CƠ CẤU TRẠNG THÁI LSX ---
-  sh.getRange('G7:J7').merge().setValue('CƠ CẤU TRẠNG THÁI LỆNH SẢN XUẤT')
+  // --- BẢNG 2 (Phải G7:J12): CƠ CẤU TRẠNG THÁI LSX ---
+  sh.getRange('G7:J7').merge().setValue('2. CƠ CẤU TRẠNG THÁI LỆNH SẢN XUẤT')
     .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
     .setFontWeight('bold').setFontSize(10).setVerticalAlignment('middle');
   sh.getRange('G8:J8').setValues([['Trạng thái', 'Số lượng LSX', 'Tỷ trọng', 'Ghi chú']]);
@@ -821,13 +975,13 @@ function buildTabDashboard_(sh, shKeHoach) {
   const statuses = [
     ['Hoàn thành', 'Đã đạt 100% SL kế hoạch'],
     ['Đang sản xuất', 'Đang chạy đúng tiến độ'],
-    ['Trễ hạn', 'Quá hạn giao, chưa đủ SL'],
+    ['Trễ hạn', 'Quá hạn giao, cần đốc thúc'],
     ['Chưa bắt đầu', 'Chưa phát sinh sản lượng']
   ];
   statuses.forEach((s, idx) => {
     const r = 9 + idx;
     sh.getRange(r, 7).setValue(s[0]);
-    sh.getRange(r, 8).setFormula(`=COUNTIF(${TABS.KE_HOACH}!$M$8:$M$40,G${r})`);
+    sh.getRange(r, 8).setFormula(`=COUNTIF(${TABS.KE_HOACH}!$M$8:$M$110,G${r})`);
     sh.getRange(r, 9).setFormula(`=IFERROR(H${r}/SUM($H$9:$H$12),0)`);
     sh.getRange(r, 10).setValue(s[1]).setFontColor(PALETTE.SLATE_MUTED).setFontSize(9);
   });
@@ -839,47 +993,166 @@ function buildTabDashboard_(sh, shKeHoach) {
 
   sh.setRowHeight(7, 26);
   sh.setRowHeight(8, 30);
-  sh.setRowHeight(15, 14);
+  sh.setRowHeight(15, 10);
 
-  // --- BIỂU ĐỒ 1 (Trái A16): SO SÁNH SL KẾ HOẠCH VS SL ĐẠT (OK) ---
-  const barChart = sh.newChart()
+  // --- BẢNG 3 (Trái A16:D26): XU HƯỚNG SẢN LƯỢNG 10 NGÀY GẦN NHẤT ---
+  sh.getRange('A16:D16').merge().setValue('3. XU HƯỚNG SẢN LƯỢNG 10 NGÀY GẦN NHẤT')
+    .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
+    .setFontWeight('bold').setFontSize(10).setVerticalAlignment('middle');
+  sh.getRange('A17:D17').setValues([['Ngày SX', 'SL Đạt (OK)', 'SL Lỗi (NG)', 'Tỷ lệ NG']]);
+  formatTableHeader_(sh.getRange('A17:D17'));
+
+  const trendRows = [];
+  for (let i = 0; i < 10; i++) {
+    const r = 18 + i;
+    const offset = i - 9; // Từ 9 ngày trước -> hôm nay
+    trendRows.push([
+      `=TODAY()${offset === 0 ? '' : offset}`,
+      `=SUMIFS(${TABS.NHAT_KY}!$G$7:$G$250,${TABS.NHAT_KY}!$B$7:$B$250,A${r})`,
+      `=SUMIFS(${TABS.NHAT_KY}!$H$7:$H$250,${TABS.NHAT_KY}!$B$7:$B$250,A${r})`,
+      `=IFERROR(C${r}/(B${r}+C${r}),0)`
+    ]);
+    sh.setRowHeight(r, 24);
+  }
+  sh.getRange(18, 1, 10, 4).setFormulas(trendRows);
+  sh.getRange('A18:D27')
+    .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(10).setVerticalAlignment('middle')
+    .setBorder(true, true, true, true, true, true, PALETTE.BORDER, SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange('A18:A27').setNumberFormat('dd/mm').setHorizontalAlignment('center');
+  sh.getRange('B18:C27').setNumberFormat('#,##0').setHorizontalAlignment('right');
+  sh.getRange('D18:D27').setNumberFormat('0.0%').setHorizontalAlignment('center');
+
+  // --- BẢNG 4 (Phải G16:J25): PHÂN TÍCH NGUYÊN NHÂN LỖI QC ---
+  sh.getRange('G16:J16').merge().setValue('4. PHÂN TÍCH NGUYÊN NHÂN LỖI QC (NG)')
+    .setBackground(PALETTE.MINT_LIGHT).setFontColor(PALETTE.MINT_DARK)
+    .setFontWeight('bold').setFontSize(10).setVerticalAlignment('middle');
+  sh.getRange('G17:J17').setValues([['Nguyên nhân lỗi', 'Tổng SL Lỗi (NG)', 'Số lượt lỗi', 'Tỷ trọng NG']]);
+  formatTableHeader_(sh.getRange('G17:J17'));
+
+  const qcRows = [];
+  for (let i = 0; i < 7; i++) {
+    const r = 18 + i;
+    const dmRow = 7 + i; // Bỏ qua dòng 6 'Không lỗi'
+    qcRows.push([
+      `=IF(${TABS.DANH_MUC}!Q${dmRow}="","",${TABS.DANH_MUC}!Q${dmRow})`,
+      `=IF(G${r}="","",SUMIF(${TABS.NHAT_KY}!$J$7:$J$250,G${r},${TABS.NHAT_KY}!$H$7:$H$250))`,
+      `=IF(G${r}="","",COUNTIF(${TABS.NHAT_KY}!$J$7:$J$250,G${r}))`,
+      `=IF(G${r}="","",IFERROR(H${r}/SUM($H$18:$H$24),0))`
+    ]);
+  }
+  sh.getRange(18, 7, 7, 4).setFormulas(qcRows);
+  sh.getRange('G18:J24')
+    .setFontFamily('Google Sans, Arial, sans-serif').setFontSize(10).setVerticalAlignment('middle')
+    .setBorder(true, true, true, true, true, true, PALETTE.BORDER, SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange('H18:I24').setNumberFormat('#,##0').setHorizontalAlignment('right');
+  sh.getRange('J18:J24').setNumberFormat('0.0%').setHorizontalAlignment('center');
+
+  sh.setRowHeight(16, 26);
+  sh.setRowHeight(17, 30);
+  sh.setRowHeight(28, 12);
+
+  // --- 6 BIỂU ĐỒ TRỰC QUAN (LƯỚI 2 CỘT x 3 HÀNG TỪ DÒNG 29) ---
+  // Hàng 1 (Row 29): Biểu đồ 1 & 2
+  const chart1 = sh.newChart()
     .setChartType(Charts.ChartType.COLUMN)
-    .addRange(shKeHoach.getRange('A7:A17'))
-    .addRange(shKeHoach.getRange('F7:G17'))
+    .addRange(shKeHoach.getRange('A7:A22'))
+    .addRange(shKeHoach.getRange('F7:G22'))
     .setNumHeaders(1)
     .setMergeStrategy(Charts.ChartMergeStrategy.MERGE_COLUMNS)
-    .setOption('title', 'SO SÁNH SẢN LƯỢNG KẾ HOẠCH VS THỰC TẾ (THEO LSX)')
+    .setOption('title', '1. SO SÁNH SẢN LƯỢNG KẾ HOẠCH VS THỰC TẾ (TOP 15 LSX)')
     .setOption('titleTextStyle', { color: PALETTE.SLATE_DARK, fontSize: 11, bold: true })
     .setOption('colors', ['#CBD5E1', PALETTE.MINT])
     .setOption('legend', { position: 'top' })
     .setOption('width', 590)
-    .setOption('height', 310)
-    .setPosition(16, 1, 0, 0)
+    .setOption('height', 300)
+    .setPosition(29, 1, 0, 0)
     .build();
-  sh.insertChart(barChart);
+  sh.insertChart(chart1);
 
-  // --- BIỂU ĐỒ 2 (Phải F16): TỶ TRỌNG TRẠNG THÁI LSX ---
-  const pieChart = sh.newChart()
+  const chart2 = sh.newChart()
     .setChartType(Charts.ChartType.PIE)
     .addRange(sh.getRange('G8:H12'))
     .setNumHeaders(1)
-    .setOption('title', 'TỶ TRỌNG TRẠNG THÁI LỆNH SẢN XUẤT')
+    .setOption('title', '2. TỶ TRỌNG TRẠNG THÁI LỆNH SẢN XUẤT (50 LSX)')
     .setOption('titleTextStyle', { color: PALETTE.SLATE_DARK, fontSize: 11, bold: true })
     .setOption('pieHole', 0.45)
     .setOption('colors', [PALETTE.MINT, '#3B82F6', PALETTE.RED, '#94A3B8'])
     .setOption('legend', { position: 'right' })
-    .setOption('width', 490)
-    .setOption('height', 310)
-    .setPosition(16, 6, 10, 0)
+    .setOption('width', 520)
+    .setOption('height', 300)
+    .setPosition(29, 6, 10, 0)
     .build();
-  sh.insertChart(pieChart);
+  sh.insertChart(chart2);
 
-  const widths = [145, 85, 105, 105, 100, 24, 130, 95, 85, 175];
+  // Hàng 2 (Row 45): Biểu đồ 3 & 4
+  const chart3 = sh.newChart()
+    .setChartType(Charts.ChartType.BAR)
+    .addRange(sh.getRange('A8:A14'))
+    .addRange(sh.getRange('E8:E14'))
+    .setNumHeaders(1)
+    .setMergeStrategy(Charts.ChartMergeStrategy.MERGE_COLUMNS)
+    .setOption('title', '3. TỶ LỆ HOÀN THÀNH (%) THEO TỔ / CHUYỀN')
+    .setOption('titleTextStyle', { color: PALETTE.SLATE_DARK, fontSize: 11, bold: true })
+    .setOption('colors', [PALETTE.MINT])
+    .setOption('legend', { position: 'none' })
+    .setOption('width', 590)
+    .setOption('height', 300)
+    .setPosition(45, 1, 0, 0)
+    .build();
+  sh.insertChart(chart3);
+
+  const chart4 = sh.newChart()
+    .setChartType(Charts.ChartType.LINE)
+    .addRange(sh.getRange('A17:C27'))
+    .setNumHeaders(1)
+    .setOption('title', '4. XU HƯỚNG SẢN LƯỢNG ĐẠT (OK) & LỖI (NG) 10 NGÀY GẦN NHẤT')
+    .setOption('titleTextStyle', { color: PALETTE.SLATE_DARK, fontSize: 11, bold: true })
+    .setOption('colors', [PALETTE.MINT, PALETTE.RED])
+    .setOption('legend', { position: 'top' })
+    .setOption('curveType', 'function')
+    .setOption('width', 520)
+    .setOption('height', 300)
+    .setPosition(45, 6, 10, 0)
+    .build();
+  sh.insertChart(chart4);
+
+  // Hàng 3 (Row 61): Biểu đồ 5 & 6
+  const chart5 = sh.newChart()
+    .setChartType(Charts.ChartType.COLUMN)
+    .addRange(shBom.getRange('L5:L15'))
+    .addRange(shBom.getRange('N5:O15'))
+    .setNumHeaders(1)
+    .setMergeStrategy(Charts.ChartMergeStrategy.MERGE_COLUMNS)
+    .setOption('title', '5. ĐỐI CHIẾU NHU CẦU NVL VS TỒN KHO HIỆN TẠI (TOP 10 NVL)')
+    .setOption('titleTextStyle', { color: PALETTE.SLATE_DARK, fontSize: 11, bold: true })
+    .setOption('colors', ['#F59E0B', PALETTE.MINT])
+    .setOption('legend', { position: 'top' })
+    .setOption('width', 590)
+    .setOption('height', 300)
+    .setPosition(61, 1, 0, 0)
+    .build();
+  sh.insertChart(chart5);
+
+  const chart6 = sh.newChart()
+    .setChartType(Charts.ChartType.BAR)
+    .addRange(sh.getRange('G17:H24'))
+    .setNumHeaders(1)
+    .setOption('title', '6. PHÂN TÍCH NGUYÊN NHÂN LỖI QC (SỐ LƯỢNG NG)')
+    .setOption('titleTextStyle', { color: PALETTE.SLATE_DARK, fontSize: 11, bold: true })
+    .setOption('colors', [PALETTE.RED])
+    .setOption('legend', { position: 'none' })
+    .setOption('width', 520)
+    .setOption('height', 300)
+    .setPosition(61, 6, 10, 0)
+    .build();
+  sh.insertChart(chart6);
+
+  const widths = [145, 95, 105, 105, 100, 24, 175, 105, 85, 175];
   widths.forEach((w, i) => sh.setColumnWidth(i + 1, w));
 }
 
 /* ============================================================================
- * TAB 6: HƯỚNG DẪN SỬ DỤNG 3 BƯỚC
+ * TAB 6: HƯỚNG DẪN SỬ DỤNG DÙNG CHUNG THEO TAB (3 VAI TRÒ XƯỞNG SME)
  * ============================================================================ */
 
 function buildTabHdsd_(sh) {
@@ -888,34 +1161,41 @@ function buildTabHdsd_(sh) {
     sh,
     'E',
     'HƯỚNG DẪN SỬ DỤNG WORKBOOK KẾ HOẠCH SẢN XUẤT — FILE ĐI LÀM',
-    'Quy trình 3 bước vận hành chuẩn cho xưởng sản xuất / gia công SME. Không cần cấp quyền Apps Script.'
+    'File Google Sheets dùng chung theo Tab (không cần đăng nhập, không cần cấp quyền Apps Script).'
   );
 
-  sh.getRange('A4:E4').setValues([['Bước', 'Giai đoạn', 'Tab thao tác', 'Hướng dẫn chi tiết', 'Lưu ý quan trọng']]);
+  sh.getRange('A4:E4').setValues([['Vai trò / Bước', 'Giai đoạn', 'Tab thao tác', 'Thao tác hằng ngày (1 ngày làm việc)', 'Lưu ý bảo vệ công thức']]);
   formatTableHeader_(sh.getRange('A4:E4'));
   sh.setRowHeight(4, 32);
 
   const steps = [
     [
-      'Bước 1',
+      'Bước 1\n(Chủ / Quản lý)',
       'Khai báo Danh mục & Định mức (Setup 1 lần)',
       'Danh_Muc_Kho_NVL\nDinh_Muc_BOM',
-      'Nhập danh sách Sản phẩm (SKU), Tổ/Chuyền, Nguyên vật liệu & Tồn kho đầu kỳ tại tab Danh_Muc_Kho_NVL. Sau đó khai báo định mức tiêu hao cho từng SKU tại tab Dinh_Muc_BOM.',
-      'Các cột nền xám nhạt (#F8FAFC) chứa công thức tự động, không gõ đè lên.'
+      'Khai báo Sản phẩm (SKU), Tổ/Chuyền, Tồn kho NVL đầu kỳ & Đơn giá dự kiến tại Danh_Muc_Kho_NVL. Sau đó nhập Định mức tiêu hao cho từng SKU tại Dinh_Muc_BOM.',
+      'Ô nền trắng là ô nhập liệu / Dropdown. Ô nền xám nhạt (#F8FAFC) chứa công thức tự tính, không gõ đè lên.'
     ],
     [
-      'Bước 2',
-      'Lập Kế hoạch & Theo dõi Gantt',
-      'Ke_Hoach_SX',
-      'Tạo Lệnh sản xuất (LSX) mới: chọn Mã SP, Tổ/Chuyền, nhập SL Kế hoạch, Ngày Bắt đầu và Hạn giao. Hệ thống tự động kéo thanh Gantt 30 ngày và tính nhu cầu vật tư thiếu/đủ.',
+      'Bước 2\n(Quản lý / Thủ kho)',
+      'Lập Kế hoạch & Dự trù Vật tư',
+      'Ke_Hoach_SX\nDinh_Muc_BOM',
+      'Thêm Lệnh sản xuất (LSX) mới ở Ke_Hoach_SX: chọn Mã SP, Tổ/Chuyền, SL Kế hoạch, Ngày BĐ và Hạn giao. Thanh Gantt 30 ngày tự tô màu; bên Dinh_Muc_BOM tự báo mã NVL thiếu và Thành tiền cần mua.',
       'Có thể đổi ngày ở ô C3 (Ngày bắt đầu lịch Gantt) để xem lịch sản xuất các tuần trước/sau.'
     ],
     [
-      'Bước 3',
-      'Cập nhật Sản lượng & Kiểm soát Dashboard',
-      'Nhat_Ky_San_Luong\nDashboard',
-      'Hằng ngày theo ca, nhập SL Đạt (OK) và SL Lỗi (NG) vào Nhat_Ky_San_Luong. Toàn bộ % Hoàn thành, Trạng thái LSX, Cảnh báo trễ hạn và Biểu đồ Dashboard tự cập nhật tức thì.',
-      'Khi nhập đủ SL Kế hoạch, trạng thái LSX tự chuyển sang Hoàn thành (xanh Mint đậm).'
+      'Bước 3\n(Tổ trưởng / QC)',
+      'Nhập Sản lượng Cuối Ca',
+      'Nhat_Ky_San_Luong',
+      'Cuối mỗi ca, Tổ trưởng chỉ mở đúng tab Nhat_Ky_San_Luong, chọn Ca & Mã LSX bằng Dropdown (Tên SP tự hiện), nhập SL Đạt (OK), SL Lỗi (NG) và Lý do lỗi.',
+      'Chủ xưởng khi share file cho nhân viên có thể bật Bảo vệ dải ô cho các cột nền xám nhạt để tránh xóa nhầm.'
+    ],
+    [
+      'Bước 4\n(Chủ xưởng)',
+      'Xem Điều hành 30 giây buổi sáng',
+      'Dashboard',
+      'Mở Dashboard xem 5 KPI (Tổng LSX, % Hoàn thành, Số đơn Trễ hạn, Tỷ lệ QC, Tiền cần chi mua NVL thiếu) và 6 Biểu đồ trực quan để chốt phương án sản xuất & mua hàng trong ngày.',
+      'Toàn bộ số liệu & 6 Biểu đồ tự cập nhật tức thì theo dữ liệu của Bước 2 và Bước 3.'
     ]
   ];
 
@@ -924,25 +1204,12 @@ function buildTabHdsd_(sh) {
     .setVerticalAlignment('middle').setWrap(true)
     .setBorder(true, true, true, true, true, true, PALETTE.BORDER, SpreadsheetApp.BorderStyle.SOLID);
 
-  sh.getRange('A5:A7').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(PALETTE.MINT_DARK).setBackground(PALETTE.MINT_LIGHT);
-  sh.getRange('B5:B7').setFontWeight('bold').setFontColor(PALETTE.SLATE_DARK);
-  sh.getRange('C5:C7').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(PALETTE.MINT);
+  sh.getRange('A5:A8').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(PALETTE.MINT_DARK).setBackground(PALETTE.MINT_LIGHT);
+  sh.getRange('B5:B8').setFontWeight('bold').setFontColor(PALETTE.SLATE_DARK);
+  sh.getRange('C5:C8').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(PALETTE.MINT);
 
-  for (let r = 5; r <= 7; r++) sh.setRowHeight(r, 78);
+  for (let r = 5; r <= 8; r++) sh.setRowHeight(r, 76);
 
-  const widths = [80, 190, 155, 360, 260];
+  const widths = [125, 185, 155, 360, 270];
   widths.forEach((w, i) => sh.setColumnWidth(i + 1, w));
-}
-
-/**
- * Chuyển đổi chỉ số cột (1-based) sang chữ cái cột Excel/Sheets (VD: 14 -> 'N', 43 -> 'AQ')
- */
-function colIndexToLetter_(col) {
-  let letter = '';
-  while (col > 0) {
-    const temp = (col - 1) % 26;
-    letter = String.fromCharCode(temp + 65) + letter;
-    col = (col - temp - 1) / 26;
-  }
-  return letter;
 }

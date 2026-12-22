@@ -1,37 +1,303 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Storefront Collections (Preserved):
+//   - products/{productId}: Publicly readable catalog; admin write only.
+//   - orders/{orderId}: Admin read/write only.
+//   - reviews/{reviewId}: Publicly readable; admin write only.
+//   - coupons/{couponId}: Publicly readable; admin write only.
+//   - ads_campaigns/{campaignId}: Admin read/write only.
+//   - customer_profiles/{profileId}: Owner (uid == profileId) or admin read/write.
+//   - daily_analytics/{dateId}: Admin read/write only.
+//   - cart_sessions/{sessionId}: Admin read/write only.
+//   - social_posts/{postId}: Admin read/write only.
+//
+// FILE ĐI LÀM Web App Platform Net ("Cái Lưới Hệ Thống"):
+//   - webapp_config/{appId}: Publicly readable config (Free Beta, quotas); admin write only.
+//   - webapp_entitlements/{uid}: Owner (uid) or admin read; admin/Admin-SDK write only.
+//   - webapp_usage/{usageId}: Doc ID {uid}_{appId}_{YYYY-MM}.
+//       Fields: uid (string, immutable), appId (string, immutable),
+//               monthKey (string YYYY-MM, immutable),
+//               ordersCount (int >= 0, monotonic non-decreasing),
+//               proActionsCount (int >= 0, monotonic non-decreasing),
+//               createdAt (timestamp, optional, immutable), updatedAt (timestamp, optional).
+//   - webapp_workspaces/{workspaceId}: Multi-tenant workspace doc.
+//       Fields: ownerUid (string, required, immutable), appId (string, optional),
+//               name (string <= 200, optional), createdAt/updatedAt (timestamp, optional).
+//       Zero-snooping: ONLY ownerUid can read/write (no admin bypass).
+//   - webapp_workspaces/{workspaceId}/{subcol}/{docId}: Workspace business data.
+//       Zero-snooping: ONLY parent workspace's ownerUid can read/write.
+//   - webapp_telemetry/{telemetryId}: Doc ID {uid}_{appId}.
+//       Fields: uid (string, immutable), appId (string, immutable),
+//               optional bounded telemetry fields (event, platform, version,
+//               sessionsCount, activated, firstSeenAt, lastSeenAt, updatedAt, meta).
+//   - webapp_feedback/{feedbackId}: User feedback submission.
+//       Fields: uid (string, required), appId (string, required),
+//               message (string 1..2000, required), optional rating (int 1..5),
+//               category, email, page, status ('new'), createdAt.
+//       Authenticated create only; admin-only read/update/delete.
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+             request.auth.token.email == 'huynhkiencam151102@gmail.com';
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      let wsPath = /databases/$(database)/documents/webapp_workspaces/$(workspaceId);
+      return isAuthenticated() &&
+             exists(wsPath) &&
+             get(wsPath).data.ownerUid == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Domain Validators (Web App Platform Net)
+    // ===============================================================
+
+    function isValidUsageBase(usageId, data) {
+      return hasRequiredFields(['uid', 'appId', 'monthKey', 'ordersCount', 'proActionsCount']) &&
+             hasOnlyAllowedFields([
+               'uid', 'appId', 'monthKey', 'ordersCount', 'proActionsCount',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.uid.size() > 0 && data.uid.size() <= 128 &&
+             data.appId is string && data.appId.size() > 0 && data.appId.size() <= 64 &&
+             data.monthKey is string && data.monthKey.matches('^\\d{4}-\\d{2}$') &&
+             usageId == data.uid + '_' + data.appId + '_' + data.monthKey &&
+             data.ordersCount is int && data.ordersCount >= 0 && data.ordersCount <= 10000000 &&
+             data.proActionsCount is int && data.proActionsCount >= 0 && data.proActionsCount <= 10000000 &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidUsageUpdate(usageId, data, prev) {
+      return isValidUsageBase(usageId, data) &&
+             data.uid == prev.uid &&
+             data.appId == prev.appId &&
+             data.monthKey == prev.monthKey &&
+             (!('createdAt' in prev) || data.createdAt == prev.createdAt) &&
+             data.ordersCount >= prev.ordersCount &&
+             data.proActionsCount >= prev.proActionsCount;
+    }
+
+    function isValidWorkspace(data) {
+      return hasRequiredFields(['ownerUid']) &&
+             data.keys().size() <= 40 &&
+             data.ownerUid is string &&
+             data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+             (!('appId' in data) || (data.appId is string && data.appId.size() > 0 && data.appId.size() <= 64)) &&
+             (!('name' in data) || (data.name is string && data.name.size() <= 200)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidWorkspaceSubdoc(data) {
+      return data.keys().size() <= 80 &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidTelemetryBase(telemetryId, data) {
+      return hasRequiredFields(['uid', 'appId']) &&
+             hasOnlyAllowedFields([
+               'uid', 'appId', 'event', 'platform', 'version',
+               'sessionsCount', 'activated', 'firstSeenAt', 'lastSeenAt',
+               'updatedAt', 'meta'
+             ]) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.uid.size() > 0 && data.uid.size() <= 128 &&
+             data.appId is string && data.appId.size() > 0 && data.appId.size() <= 64 &&
+             telemetryId == data.uid + '_' + data.appId &&
+             (!('event' in data) || (data.event is string && data.event.size() <= 100)) &&
+             (!('platform' in data) || (data.platform is string && data.platform.size() <= 50)) &&
+             (!('version' in data) || (data.version is string && data.version.size() <= 32)) &&
+             (!('sessionsCount' in data) || (data.sessionsCount is int && data.sessionsCount >= 0 && data.sessionsCount <= 10000000)) &&
+             (!('activated' in data) || data.activated is bool) &&
+             (!('firstSeenAt' in data) || data.firstSeenAt is timestamp) &&
+             (!('lastSeenAt' in data) || data.lastSeenAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+             (!('meta' in data) || (data.meta is map && data.meta.keys().size() <= 15));
+    }
+
+    function isValidTelemetryUpdate(telemetryId, data, prev) {
+      return isValidTelemetryBase(telemetryId, data) &&
+             data.uid == prev.uid &&
+             data.appId == prev.appId &&
+             (!('firstSeenAt' in prev) || data.firstSeenAt == prev.firstSeenAt);
+    }
+
+    function isValidFeedback(data) {
+      return hasRequiredFields(['uid', 'appId', 'message']) &&
+             hasOnlyAllowedFields([
+               'uid', 'appId', 'message', 'rating', 'category',
+               'email', 'page', 'status', 'createdAt'
+             ]) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.uid.size() > 0 && data.uid.size() <= 128 &&
+             data.appId is string && data.appId.size() > 0 && data.appId.size() <= 64 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
+             (!('rating' in data) || (data.rating is int && data.rating >= 1 && data.rating <= 5)) &&
+             (!('category' in data) || (data.category is string && data.category.size() <= 50)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 150)) &&
+             (!('page' in data) || (data.page is string && data.page.size() <= 150)) &&
+             (!('status' in data) || data.status == 'new') &&
+             (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    // ===============================================================
+    // Existing Storefront Collections (Strictly Preserved)
+    // ===============================================================
+
     match /products/{productId} {
       allow read: if true;
-      allow write: if request.auth != null && request.auth.token.email == 'huynhkiencam151102@gmail.com';
+      allow write: if isAdmin();
     }
+
     match /orders/{orderId} {
-      allow read, write: if request.auth != null && request.auth.token.email == 'huynhkiencam151102@gmail.com';
+      allow read, write: if isAdmin();
     }
+
     match /reviews/{reviewId} {
       allow read: if true;
-      allow write: if request.auth != null && request.auth.token.email == 'huynhkiencam151102@gmail.com';
+      allow write: if isAdmin();
     }
+
     match /coupons/{couponId} {
       allow read: if true;
-      allow write: if request.auth != null && request.auth.token.email == 'huynhkiencam151102@gmail.com';
+      allow write: if isAdmin();
     }
+
     match /ads_campaigns/{campaignId} {
-      allow read, write: if request.auth != null && request.auth.token.email == 'huynhkiencam151102@gmail.com';
+      allow read, write: if isAdmin();
     }
+
     match /customer_profiles/{profileId} {
-      allow read, write: if request.auth != null && (request.auth.uid == profileId || request.auth.token.email == 'huynhkiencam151102@gmail.com');
+      allow read, write: if isAuthenticated() && (request.auth.uid == profileId || isAdmin());
     }
+
     match /daily_analytics/{dateId} {
-      allow read: if request.auth != null && request.auth.token.email == 'huynhkiencam151102@gmail.com';
-      allow write: if request.auth != null && request.auth.token.email == 'huynhkiencam151102@gmail.com';
+      allow read, write: if isAdmin();
     }
+
     match /cart_sessions/{sessionId} {
-      allow read: if request.auth != null && request.auth.token.email == 'huynhkiencam151102@gmail.com';
-      allow write: if request.auth != null && request.auth.token.email == 'huynhkiencam151102@gmail.com';
+      allow read, write: if isAdmin();
     }
+
     match /social_posts/{postId} {
-      allow read, write: if request.auth != null && request.auth.token.email == 'huynhkiencam151102@gmail.com';
+      allow read, write: if isAdmin();
+    }
+
+    // ===============================================================
+    // FILE ĐI LÀM Web App Platform Net ("Cái Lưới Hệ Thống")
+    // ===============================================================
+
+    // 1. Global app config (Free Beta flags, plan quotas)
+    match /webapp_config/{appId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 2. User entitlements (written by Cloud Functions Admin SDK or admin)
+    match /webapp_entitlements/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // 3. Monthly usage quotas ({uid}_{appId}_{YYYY-MM}) - monotonic counters, no delete
+    match /webapp_usage/{usageId} {
+      allow get: if isAdmin() || (
+        isAuthenticated() && (
+          (resource == null && usageId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_-]{1,64}_\\d{4}-\\d{2}$')) ||
+          (resource != null && resource.data.uid == request.auth.uid)
+        )
+      );
+      allow list: if isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow create: if isAuthenticated() && isValidUsageBase(usageId, request.resource.data);
+      allow update: if isAuthenticated() &&
+                       resource.data.uid == request.auth.uid &&
+                       isValidUsageUpdate(usageId, request.resource.data, resource.data);
+      allow delete: if false;
+    }
+
+    // 4. Multi-tenant workspaces (Zero-snooping: NO admin access)
+    match /webapp_workspaces/{workspaceId} {
+      allow read: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isAuthenticated() &&
+                       isValidWorkspace(request.resource.data) &&
+                       request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isAuthenticated() &&
+                       resource.data.ownerUid == request.auth.uid &&
+                       isValidWorkspace(request.resource.data) &&
+                       request.resource.data.ownerUid == resource.data.ownerUid &&
+                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+
+      match /{subcol}/{docId} {
+        allow read: if isWorkspaceOwner(workspaceId);
+        allow create: if isWorkspaceOwner(workspaceId) &&
+                         subcol.size() <= 64 &&
+                         isValidWorkspaceSubdoc(request.resource.data);
+        allow update: if isWorkspaceOwner(workspaceId) &&
+                         subcol.size() <= 64 &&
+                         isValidWorkspaceSubdoc(request.resource.data) &&
+                         (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+        allow delete: if isWorkspaceOwner(workspaceId);
+      }
+    }
+
+    // 5. Anonymous retention/activation telemetry ({uid}_{appId})
+    match /webapp_telemetry/{telemetryId} {
+      allow get: if isAdmin() || (
+        isAuthenticated() && (
+          (resource == null && telemetryId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_-]{1,64}$')) ||
+          (resource != null && resource.data.uid == request.auth.uid)
+        )
+      );
+      allow list: if isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow create: if isAuthenticated() && isValidTelemetryBase(telemetryId, request.resource.data);
+      allow update: if isAuthenticated() &&
+                       resource.data.uid == request.auth.uid &&
+                       isValidTelemetryUpdate(telemetryId, request.resource.data, resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // 6. User feedback (authenticated create; admin-only read/update/delete)
+    match /webapp_feedback/{feedbackId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isAuthenticated() && isValidFeedback(request.resource.data);
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

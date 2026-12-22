@@ -1,0 +1,4223 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin />
+    <link rel="dns-prefetch" href="https://www.gstatic.com" />
+    <link rel="dns-prefetch" href="https://firestore.googleapis.com" />
+    <link rel="dns-prefetch" href="https://firebasestorage.googleapis.com" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>File Đi Làm | Kho File Quản Lý Tự Động Trên Google Sheets</title>
+    
+    <!-- Safari iOS / Apple Web App Meta & Icons -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="File Đi Làm" />
+    <meta name="theme-color" content="#059669" />
+    <meta name="application-name" content="File Đi Làm" />
+
+    <link rel="icon" type="image/jpeg" href="./assets/logo.jpg">
+    <link rel="shortcut icon" href="./favicon.ico">
+    <link rel="apple-touch-icon" href="./assets/logo.jpg">
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/logo.jpg">
+    <link rel="apple-touch-icon" sizes="192x192" href="./assets/logo.jpg">
+    <link rel="apple-touch-icon-precomposed" href="./assets/logo.jpg">
+    <link rel="manifest" href="./manifest.json">
+
+    <meta name="description" content="Hệ sinh thái file quản lý bán hàng, kho vận, tính cost F&B và nhân sự tự động trên Google Sheets." />
+    <meta property="og:title" content="File Đi Làm | Kho File Quản Lý Tự Động" />
+    <meta property="og:description" content="Quản lý bán hàng, tồn kho, tính cost F&B tự động trên Google Sheets & Excel." />
+    <meta property="og:image" content="https://filedilam.web.app/assets/shop-online-mini-cover-v2.png" />
+    <meta property="og:url" content="https://filedilam.web.app" />
+    <meta property="og:type" content="website" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
+    <link rel="dns-prefetch" href="https://firebasestorage.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./storefront.css?v=202612190146" />
+    <style>
+    :root {
+      --bg: #ffffff;
+      --bg-alt: #f1f5f9;
+      --surface: #ffffff;
+      --line: #e2e8f0;
+      --line-subtle: #f1f5f9;
+      --text: #181925;
+      --muted: #666666;
+      --answer-body: #333333;
+      --mint-primary: #059669;
+      --mint-hover: #047857;
+      --mint-light: #ecfdf5;
+      --mint-border: #a7f3d0;
+      --accent-purple: #8b5cf6;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 20px;
+      --radius-xl: 24px;
+      --radius-full: 9999px;
+      --shadow-sm: 0 1px 3px rgba(0,0,0,0.04);
+      --shadow-md: 0 4px 20px -2px rgba(0,0,0,0.05);
+      --shadow-lg: 0 10px 30px -5px rgba(0,0,0,0.08);
+      --font-main: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html {
+      overflow-x: clip !important;
+      max-width: 100vw !important;
+      width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    body {
+      overflow-x: clip !important;
+      max-width: 100vw !important;
+      width: 100% !important;
+      position: relative !important;
+      box-sizing: border-box !important;
+    }
+    body {
+      font-family: var(--font-main);
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      letter-spacing: -0.1px;
+      font-weight: 400;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, h4, h5, h6 {
+      font-weight: 600;
+      color: var(--text);
+    }
+    h1 {
+      letter-spacing: -1.385px;
+    }
+    h2 {
+      letter-spacing: -1.03px;
+    }
+    strong, b {
+      font-weight: 600;
+    }
+
+    a { text-decoration: none; color: inherit; }
+    button { font-family: inherit; cursor: pointer; border: none; outline: none; }
+
+    .container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* TOP HEADER */
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line-subtle);
+    }
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 70px;
+    }
+    .logo {
+      font-size: 1.35rem;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .logo-badge {
+      font-size: 0.65rem;
+      font-weight: 500;
+      background: var(--mint-light);
+      color: var(--mint-primary);
+      padding: 2px 7px;
+      border-radius: var(--radius-full);
+      border: 1px solid var(--mint-border);
+      text-transform: uppercase;
+    }
+    .nav-container {
+      position: relative;
+    }
+    .nav-links {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      list-style: none;
+    }
+    .nav-links a {
+      font-size: 0.92rem;
+      font-weight: 500;
+      color: var(--muted);
+      transition: color 0.15s;
+    }
+    .nav-links a:hover { color: var(--mint-primary); }
+    .nav-links .active { color: var(--text); font-weight: 500; }
+    .nav-link-custom {
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 5px !important;
+    }
+    .nav-sparkle-icon {
+      flex-shrink: 0;
+      color: #059669;
+      transition: transform 0.2s ease;
+    }
+    .nav-link-custom:hover .nav-sparkle-icon {
+      transform: scale(1.15) rotate(5deg);
+    }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .search-btn, .cart-btn {
+      background: transparent;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      padding: 8px 12px;
+      border-radius: var(--radius-full);
+      transition: background 0.15s;
+    }
+    .search-btn:hover, .cart-btn:hover { background: var(--bg-alt); }
+    .cart-btn {
+      background: var(--bg-alt);
+      border: 1px solid var(--line);
+    }
+
+    /* HERO SECTION */
+    .hero {
+      padding: 58px 0 62px;
+      background: #f0fdf4;
+      border-bottom: 1px solid #dcfce7;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.28fr) minmax(360px, 420px);
+      gap: 40px;
+      align-items: center;
+    }
+    .hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      padding: 5px 14px;
+      border-radius: var(--radius-full);
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+    .hero-pill span.badge-new {
+      background: #3b82f6;
+      color: white;
+      font-size: 0.7rem;
+      padding: 1px 6px;
+      border-radius: var(--radius-full);
+      font-weight: 500;
+    }
+    .hero-title {
+      font-size: clamp(1.95rem, 2.5vw, 2.45rem);
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -1px;
+      color: var(--text);
+      margin-bottom: 20px;
+      text-wrap: balance;
+    }
+    .hero-title .hero-line {
+      display: block;
+    }
+    @media (min-width: 901px) {
+      .hero-title .hero-line {
+        white-space: nowrap;
+      }
+    }
+    .hero-desc {
+      font-size: 1.05rem;
+      color: var(--muted);
+      line-height: 1.6;
+      margin-bottom: 28px;
+      max-width: 540px;
+      font-weight: 400;
+    }
+    .hero-cta {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .btn-primary {
+      background: var(--mint-primary);
+      color: #ffffff;
+      padding: 12px 24px;
+      border-radius: var(--radius-md);
+      font-weight: 600;
+      font-size: 0.95rem;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 14px rgba(5, 150, 105, 0.25);
+    }
+    .btn-primary:hover {
+      background: var(--mint-hover);
+      transform: translateY(-1px);
+    }
+    .btn-secondary {
+      background: #ffffff;
+      border: 1px solid var(--line);
+      color: var(--text);
+      padding: 12px 24px;
+      border-radius: var(--radius-md);
+      font-weight: 600;
+      font-size: 0.95rem;
+      transition: all 0.15s;
+    }
+    .btn-secondary:hover {
+      background: var(--bg-alt);
+      border-color: #cbd5e1;
+    }
+    .hero-coupon-hint {
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .hero-coupon-hint strong {
+      color: var(--mint-primary);
+      font-family: var(--font-main);
+      font-weight: 600;
+    }
+
+    /* HERO FLAT LINEAR MOCKUP (STRIPE / LINEAR STYLE) */
+    .hero-mockup-wrapper {
+      position: relative;
+    }
+    .linear-board {
+      background: linear-gradient(135deg, #ffffff 45%, #f2fbf7 80%, #e6f7f0 100%);
+      border: 1px solid rgba(16, 185, 129, 0.2);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 14px 34px -10px rgba(5, 150, 105, 0.08), 0 2px 6px rgba(15, 23, 42, 0.03);
+    }
+    .linear-board-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+    .linear-status-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: #059669;
+    }
+    .live-pulse {
+      width: 7px;
+      height: 7px;
+      background: #10b981;
+      border-radius: 50%;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+    }
+    .linear-hero-metric {
+      margin-bottom: 24px;
+    }
+    .metric-top-label {
+      font-size: 0.78rem;
+      color: #64748b;
+      margin-bottom: 6px;
+    }
+    .metric-big-num {
+      font-size: 2.1rem;
+      font-weight: 700;
+      font-family: var(--font-main);
+      letter-spacing: -1px;
+      color: var(--text);
+      line-height: 1.1;
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .metric-big-num span.currency {
+      font-size: 1.15rem;
+      font-weight: 500;
+      color: #64748b;
+    }
+    .metric-sub-detail {
+      font-size: 0.82rem;
+      color: #64748b;
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge-growth {
+      color: #059669;
+      font-weight: 600;
+      font-size: 0.78rem;
+    }
+    .linear-feed {
+      border-top: 1px solid #f1f5f9;
+      padding-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .feed-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.82rem;
+    }
+    .feed-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .feed-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #cbd5e1;
+    }
+    .feed-dot.mint { background: #10b981; }
+    .feed-user {
+      font-weight: 600;
+      color: var(--text);
+    }
+    .feed-action {
+      color: #64748b;
+    }
+    .feed-right {
+      font-family: var(--font-main);
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: #059669;
+    }
+    .linear-board-footer {
+      border-top: 1px solid #f1f5f9;
+      margin-top: 16px;
+      padding-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      color: #94a3b8;
+    }
+    .footer-left-info {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* STATS STRIP (CLASSY FINTECH TYPOGRAPHY) */
+    .stats-section {
+      padding: 40px 0 48px;
+      background: #ffffff;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 48px;
+    }
+    .stat-card {
+      background: transparent;
+      border: none;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .stat-number {
+      font-size: 2.15rem;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      color: #0f172a;
+      line-height: 1.15;
+      font-feature-settings: "tnum" 1;
+    }
+    .stat-number.mint {
+      color: var(--mint-strong, #059669);
+    }
+    .stat-label {
+      font-size: 0.92rem;
+      color: #64748b;
+      line-height: 1.55;
+      font-weight: 450;
+      max-width: 300px;
+    }
+
+    
+    /* USP SECTION HEADER & ANIMATIONS */
+    .usp-main-heading {
+      font-size: 1.95rem;
+      line-height: 1.25;
+      letter-spacing: -0.6px;
+      margin-bottom: 12px;
+    }
+    .cost-pills-bar {
+      display: flex;
+      gap: 3px;
+      margin-top: 8px;
+    }
+    .cost-pill-item {
+      flex: 1;
+      height: 8px;
+      border-radius: 3px;
+      background: #e2e8f0;
+      transition: all 0.3s ease;
+    }
+    .cost-pill-item.is-paid {
+      background: #059669;
+    }
+    .cost-pill-item.pill-glow {
+      animation: pillFlash 2.4s ease-in-out infinite;
+    }
+    @keyframes pillFlash {
+      0%, 100% { background: #e2e8f0; }
+      50% { background: #a7f3d0; }
+    }
+
+    /* Card 2 Typewriter */
+    .fx-typewriter-box {
+      font-family: var(--font-mono, monospace);
+      font-size: 0.78rem;
+      color: #334155;
+      background: #ffffff;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .fx-typewriter-box .fx-tag {
+      color: #2563eb;
+      font-weight: 700;
+    }
+    .typewriter-cursor {
+      color: #2563eb;
+      animation: blinkCursor 0.8s infinite;
+      font-weight: 700;
+    }
+    @keyframes blinkCursor {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+
+    /* Card 3 Live Pulse Devices */
+    .sync-devices-box {
+      font-size: 0.78rem;
+      color: #475569;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: #ffffff;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+    }
+    .live-sync-indicator {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ec4899;
+      box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.2);
+      animation: rippleSync 1.8s infinite;
+    }
+    @keyframes rippleSync {
+      0% { box-shadow: 0 0 0 0 rgba(236, 72, 153, 0.5); }
+      70% { box-shadow: 0 0 0 6px rgba(236, 72, 153, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(236, 72, 153, 0); }
+    }
+
+    /* Card 4 Micro Bounce */
+    .usp-add-column-btn {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: #059669;
+      border: 1.5px dashed #a7f3d0;
+      background: #ffffff;
+      padding: 6px 12px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+    .usp-card:hover .usp-add-column-btn {
+      transform: translateX(3px);
+      border-color: #059669;
+      background: #ecfdf5;
+    }
+
+    /* CATALOG & HORIZONTAL CATEGORY BAR */
+    .catalog-section {
+      padding: 64px 0 80px;
+    }
+    .section-tag {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--muted);
+      background: var(--bg-alt);
+      border: 1px solid var(--line);
+      padding: 4px 12px;
+      border-radius: var(--radius-full);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 12px;
+    }
+    .section-title {
+      font-size: 2.1rem;
+      font-weight: 700;
+      letter-spacing: -0.8px;
+      line-height: 1.25;
+      color: var(--text);
+      margin-bottom: 24px;
+    }
+    .catalog-heading {
+      font-size: 2rem;
+      font-weight: 700;
+      line-height: 1.22;
+      letter-spacing: -0.6px;
+      margin-bottom: 18px;
+    }
+    .filter-search-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 32px;
+      flex-wrap: wrap;
+    }
+    .category-tabs {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .cat-tab {
+      padding: 8px 16px;
+      border-radius: var(--radius-full);
+      background: var(--bg-alt);
+      border: 1px solid var(--line);
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s;
+    }
+    .cat-tab:hover {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+    .cat-tab.active {
+      background: var(--text);
+      color: #ffffff;
+      border-color: var(--text);
+      font-weight: 500;
+    }
+    .cat-tab .count {
+      font-size: 0.75rem;
+      opacity: 0.8;
+      font-family: var(--font-main);
+    }
+    .quick-search-box {
+      position: relative;
+      min-width: 260px;
+    }
+    .quick-search-box input {
+      width: 100%;
+      background: var(--bg-alt);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-full);
+      padding: 8px 16px 8px 36px;
+      font-size: 0.85rem;
+      font-family: inherit;
+      outline: none;
+      transition: border 0.15s;
+    }
+    .quick-search-box input:focus {
+      border-color: var(--mint-primary);
+      background: #ffffff;
+    }
+    .quick-search-box svg {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #94a3b8;
+    }
+
+    /* PRODUCT GRID */
+    .product-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px;
+      margin-bottom: 40px;
+    }
+    .product-card {
+      background: #ffffff;
+      border: 1px solid var(--line-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .product-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-md);
+      border-color: #cbd5e1;
+    }
+    .product-thumbnail {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: #f1f5f9;
+      border-bottom: 1px solid var(--line-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .mock-browser {
+      width: 100%;
+      height: 100%;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .browser-top {
+      height: 16px;
+      background: #f1f5f9;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 8px;
+    }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: #cbd5e1; }
+    .browser-body {
+      flex: 1;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .mock-row { height: 8px; background: #f1f5f9; border-radius: 3px; }
+    .mock-grid { display: flex; gap: 6px; height: 36px; }
+    .mock-col { flex: 1; background: #e0f2fe; border-radius: 3px; }
+    .badge-type {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      font-size: 0.68rem;
+      font-weight: 500;
+      padding: 3px 8px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .badge-type.webapp { background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; }
+    .badge-type.gsheets { background: #f0fdf4; color: #16a34a; border: 1px solid #bbf7d0; }
+    .badge-video {
+      position: absolute;
+      bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+      left: 14px;
+      background: rgba(239, 68, 68, 0.95);
+      color: #ffffff;
+      font-size: 0.65rem;
+      font-weight: 500;
+      padding: 2px 7px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .product-info {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+    .product-name {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.4;
+      margin-bottom: 12px;
+      min-height: 44px;
+    }
+    .price-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 18px;
+      margin-top: auto;
+    }
+    .price-current {
+      font-size: 1.15rem;
+      font-weight: 600;
+      color: var(--text);
+      font-family: var(--font-main);
+    }
+    .price-old {
+      font-size: 0.85rem;
+      color: #94a3b8;
+      text-decoration: line-through;
+      font-family: var(--font-main);
+    }
+    .btn-add-cart {
+      width: 100%;
+      background: var(--text);
+      color: #ffffff;
+      padding: 10px;
+      border-radius: var(--radius-full);
+      font-size: 0.88rem;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+    .btn-add-cart:hover {
+      background: #334155;
+    }
+
+    /* 3-STEP QR CHECKOUT */
+    .steps-section {
+      padding: 72px 0;
+      background: #ffffff;
+    }
+    .center-header {
+      text-align: center;
+      max-width: 600px;
+      margin: 0 auto 48px;
+    }
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+    .step-card {
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 20px;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: none;
+      transition: all 0.2s ease;
+    }
+    .step-mock {
+      height: 180px;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+      padding: 0;
+    }
+    .step-number {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--mint-primary);
+      font-family: var(--font-main);
+      margin-bottom: 8px;
+    }
+    .step-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .step-text {
+      font-size: 0.95rem;
+      color: var(--muted);
+      line-height: 1.5;
+      font-weight: 400;
+    }
+
+    /* STEP MOCK REAL UI FLOW (KIỂU A) */
+    .mock-product-box {
+      width: 100%;
+      max-width: 280px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 14px 16px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.03);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .mock-product-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .mock-badge-tag {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: #059669;
+      background: #ecfdf5;
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+    .mock-pill-badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #dc2626;
+      background: #fee2e2;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .mock-product-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #0f172a;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mock-product-price-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .mock-price-val {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #059669;
+    }
+    .mock-old-price {
+      font-size: 0.75rem;
+      text-decoration: line-through;
+      color: #94a3b8;
+    }
+    .mock-action-btn {
+      background: #059669;
+      color: #ffffff;
+      height: 36px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 6px;
+      box-shadow: 0 2px 8px rgba(5, 150, 105, 0.2);
+    }
+
+    .mock-qr-box {
+      width: 100%;
+      max-width: 280px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 10px 14px 12px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.03);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .mock-bank-header {
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #475569;
+      border-bottom: 1px solid #f1f5f9;
+      padding-bottom: 4px;
+      margin-bottom: 6px;
+    }
+    .mock-qr-inner {
+      position: relative;
+      width: 66px;
+      height: 66px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 4px;
+      overflow: hidden;
+    }
+    .mock-qr-meta {
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      align-items: center;
+      margin-top: 6px;
+      font-size: 0.8rem;
+    }
+    .mock-qr-amount {
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .mock-qr-code {
+      font-size: 0.78rem;
+      font-family: monospace;
+      color: #64748b;
+    }
+    .mock-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: #059669;
+      background: #ecfdf5;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      margin-top: 4px;
+    }
+
+    .mock-success-box {
+      width: 100%;
+      max-width: 280px;
+      background: #ffffff;
+      border: 1px solid #a7f3d0;
+      border-radius: 14px;
+      padding: 14px 16px;
+      box-shadow: 0 4px 16px rgba(5, 150, 105, 0.08);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .mock-success-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #059669;
+      margin-bottom: 10px;
+    }
+    .mock-drive-button {
+      width: 100%;
+      background: linear-gradient(135deg, #059669, #10b981);
+      color: #ffffff;
+      height: 40px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25);
+    }
+    .mock-success-footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 0.68rem;
+      color: #64748b;
+      margin-top: 8px;
+    }
+
+    .qr-scanner-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 20px;
+      pointer-events: none;
+      will-change: top, opacity;
+      transform: translateZ(0);
+      animation: scanLaserCycle 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    .qr-laser-glow {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 18px;
+      background: linear-gradient(180deg, rgba(37, 99, 235, 0.25) 0%, rgba(37, 99, 235, 0) 100%);
+    }
+    .qr-laser-beam {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: #2563eb;
+      box-shadow: 0 0 10px 2px rgba(37, 99, 235, 0.65);
+    }
+    @keyframes scanLaserCycle {
+      0% { top: -20px; opacity: 0; }
+      12% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { top: calc(100% - 2px); opacity: 0; }
+    }
+
+    /* COMPACT DUAL CARDS (CARD LÙN, ÍT CHỮ, TICK/CROSS, KHÔNG PILL) */
+    .compare-compact-section {
+      padding: 52px 0 60px;
+      background: #ffffff;
+    }
+    .compare-compact-grid {
+      max-width: 940px;
+      margin: 32px auto 0;
+      display: grid;
+      grid-template-columns: 1fr 1.06fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+    .compact-card {
+      border-radius: 16px;
+      padding: 22px 24px 20px;
+      display: flex;
+      flex-direction: column;
+    }
+    .compact-card-legacy {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+    }
+    .compact-card-fdl {
+      background: #ffffff;
+      border: 1.5px solid #059669;
+      box-shadow: 0 4px 16px rgba(5, 150, 105, 0.08);
+    }
+    .compact-card-header {
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+    }
+    .compact-card-fdl .compact-card-header {
+      border-bottom-color: #d1fae5;
+    }
+    .compact-card-tag {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+    .compact-tag-legacy { color: #64748b; }
+    .compact-tag-fdl { color: #059669; }
+    .compact-card-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #0f172a;
+      letter-spacing: -0.3px;
+      margin-bottom: 6px;
+    }
+    .compact-card-price {
+      font-family: var(--font-mono, monospace);
+      font-size: 1.1rem;
+      font-weight: 700;
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .compact-card-price.legacy {
+      color: #94a3b8;
+      text-decoration: line-through;
+    }
+    .compact-card-price.fdl {
+      color: #059669;
+    }
+    .compact-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 0.86rem;
+      line-height: 1.45;
+    }
+    .compact-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      color: #334155;
+    }
+    .compact-card-legacy .compact-item {
+      color: #64748b;
+    }
+    .compact-icon {
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .compact-summary-text {
+      text-align: center;
+      margin-top: 22px;
+      font-size: 0.84rem;
+      color: #64748b;
+    }
+    .compact-summary-text strong {
+      color: #059669;
+    }
+
+    @media (max-width: 768px) {
+      .compare-compact-section {
+        padding: 40px 0 48px;
+      }
+      .compare-compact-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      .compact-card {
+        padding: 18px 20px;
+      }
+    }
+
+    /* CUSTOM SERVICE SECTION MỚI: THOÁNG, CLEAN & LIVE PAINPOINT STREAM ANIMATION */
+    .custom-clean-section {
+      padding: 10px 0 80px;
+      background: #ffffff;
+    }
+    .custom-clean-banner {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 20px;
+      padding: 44px 40px;
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 40px;
+      align-items: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .custom-clean-tag {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #059669;
+      margin-bottom: 8px;
+      display: block;
+    }
+    .custom-clean-title {
+      font-size: 1.7rem;
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: -0.5px;
+      line-height: 1.25;
+      margin-bottom: 14px;
+    }
+    .custom-clean-desc {
+      font-size: 0.9rem;
+      color: #64748b;
+      line-height: 1.55;
+      margin-bottom: 20px;
+    }
+    .custom-clean-ticks {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 24px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: #475569;
+    }
+    .custom-clean-ticks li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .custom-clean-ticks li::before {
+      content: "•";
+      color: #059669;
+      font-size: 1.2rem;
+      line-height: 1;
+    }
+    .btn-zalo-custom {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #059669;
+      color: #ffffff;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 11px 22px;
+      border-radius: 10px;
+      text-decoration: none;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 12px rgba(5, 150, 105, 0.2);
+    }
+    .btn-zalo-custom:hover {
+      background: #047857;
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(5, 150, 105, 0.25);
+    }
+
+    /* RIGHT COLUMN: CHỈ TẬP TRUNG PAINPOINT NGẮN GỌN (CÁCH 1 - SIÊU THOÁNG & CLEAN) */
+    .painpoint-stream-container {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 24px 22px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.02);
+      position: relative;
+      height: 200px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .painpoint-card-track {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+    .painpoint-msg-card {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    /* 5 Slides xoay vòng lặp bằng CSS keyframe mượt mà (mỗi slide 4s) */
+    .painpoint-msg-card:nth-child(1) { animation: cycleCard1 20s infinite; }
+    .painpoint-msg-card:nth-child(2) { animation: cycleCard2 20s infinite; }
+    .painpoint-msg-card:nth-child(3) { animation: cycleCard3 20s infinite; }
+    .painpoint-msg-card:nth-child(4) { animation: cycleCard4 20s infinite; }
+    .painpoint-msg-card:nth-child(5) { animation: cycleCard5 20s infinite; }
+
+    @keyframes cycleCard1 {
+      0%, 2% { opacity: 0; transform: translateY(10px); }
+      4%, 18% { opacity: 1; transform: translateY(0); pointer-events: auto; }
+      20%, 100% { opacity: 0; transform: translateY(-10px); pointer-events: none; }
+    }
+    @keyframes cycleCard2 {
+      0%, 20% { opacity: 0; transform: translateY(10px); pointer-events: none; }
+      24%, 38% { opacity: 1; transform: translateY(0); pointer-events: auto; }
+      40%, 100% { opacity: 0; transform: translateY(-10px); pointer-events: none; }
+    }
+    @keyframes cycleCard3 {
+      0%, 40% { opacity: 0; transform: translateY(10px); pointer-events: none; }
+      44%, 58% { opacity: 1; transform: translateY(0); pointer-events: auto; }
+      60%, 100% { opacity: 0; transform: translateY(-10px); pointer-events: none; }
+    }
+    @keyframes cycleCard4 {
+      0%, 60% { opacity: 0; transform: translateY(10px); pointer-events: none; }
+      64%, 78% { opacity: 1; transform: translateY(0); pointer-events: auto; }
+      80%, 100% { opacity: 0; transform: translateY(-10px); pointer-events: none; }
+    }
+    @keyframes cycleCard5 {
+      0%, 80% { opacity: 0; transform: translateY(10px); pointer-events: none; }
+      84%, 98% { opacity: 1; transform: translateY(0); pointer-events: auto; }
+      100% { opacity: 0; transform: translateY(-10px); pointer-events: none; }
+    }
+
+    /* Message Header */
+    .painpoint-msg-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .painpoint-user-info {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .painpoint-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #f1f5f9;
+      color: #475569;
+      font-size: 0.7rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono, monospace);
+      border: 1px solid #e2e8f0;
+      flex-shrink: 0;
+    }
+    .painpoint-meta-title {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .painpoint-time-tag {
+      font-size: 0.72rem;
+      color: #94a3b8;
+      font-family: var(--font-mono, monospace);
+    }
+
+    /* Tin nhắn ngắn gọn của khách */
+    .bubble-customer-short {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      border-top-left-radius: 4px;
+      padding: 14px 16px;
+      font-size: 0.88rem;
+      color: #1e293b;
+      line-height: 1.5;
+      font-style: italic;
+    }
+
+    /* Footer nhỏ dưới tin nhắn */
+    .painpoint-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      color: #059669;
+      font-weight: 600;
+      padding-top: 2px;
+    }
+
+    /* Dots indicator */
+    .stream-dots-bar {
+      display: flex;
+      gap: 5px;
+      position: absolute;
+      bottom: 12px;
+      right: 18px;
+    }
+    .stream-dot-pulse {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #cbd5e1;
+    }
+    .stream-dot-pulse.active {
+      background: #059669;
+      animation: pulseDot 1s infinite alternate;
+    }
+
+    @media (max-width: 900px) {
+      .custom-clean-banner {
+        grid-template-columns: 1fr;
+        padding: 28px 20px;
+        gap: 20px;
+      }
+      .painpoint-stream-container {
+        height: 190px;
+      }
+      .custom-clean-title {
+        font-size: 1.4rem;
+      }
+    }
+
+    /* THẺ VOUCHER ƯU ĐÃI 2 CỘT (PERFORATED VOUCHER TICKET) */
+    .ticket-section {
+      padding: 32px 0 70px;
+      width: 100%;
+    }
+    .coupon-ticket {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 20px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      max-width: 940px;
+      margin: 0 auto;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
+    }
+    .ticket-left {
+      padding: 38px 36px;
+      border-right: 2px dashed #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      position: relative;
+      background: #ffffff;
+    }
+    /* Vết khoét bán nguyệt của cuống vé (Classic Perforated Ticket Notches) */
+    .ticket-left::before {
+      content: '';
+      position: absolute;
+      top: -14px;
+      right: -15px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      box-shadow: inset 0 -1px 3px rgba(0,0,0,0.04);
+      z-index: 3;
+    }
+    .ticket-left::after {
+      content: '';
+      position: absolute;
+      bottom: -14px;
+      right: -15px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      box-shadow: inset 0 1px 3px rgba(0,0,0,0.04);
+      z-index: 3;
+    }
+
+    .ticket-voucher-tag {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #059669;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      display: inline-block;
+      margin-bottom: 8px;
+    }
+    .ticket-voucher-title {
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: #0f172a;
+      margin-bottom: 6px;
+      line-height: 1.25;
+    }
+    .ticket-voucher-date {
+      font-size: 0.84rem;
+      color: #475569;
+      margin-bottom: 16px;
+    }
+    .ticket-code-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      background: #f8fafc;
+      border: 1.5px dashed #10b981;
+      padding: 6px 8px 6px 14px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      width: fit-content;
+    }
+    .ticket-code-text {
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #059669;
+    }
+    .ticket-action-copy-btn {
+      background: #059669;
+      color: #ffffff;
+      border: none;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .ticket-action-copy-btn:hover {
+      background: #047857;
+    }
+    .ticket-alert-sub {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #059669;
+      margin-bottom: 8px;
+      line-height: 1.45;
+    }
+    .ticket-hint-text {
+      font-size: 0.82rem;
+      color: #64748b;
+      margin: 0;
+      line-height: 1.4;
+    }
+
+    /* RIGHT COLUMN: HÓA ĐƠN ĐỐI SOÁT */
+    .ticket-right {
+      background: #f8fafc;
+      padding: 38px 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .receipt-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px dashed #cbd5e1;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+    .receipt-badge {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #0f172a;
+    }
+    .receipt-watermark {
+      font-size: 0.72rem;
+      color: #059669;
+      background: #ecfdf5;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+    .receipt-items-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+      max-height: 130px;
+      overflow-y: auto;
+    }
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      margin-bottom: 6px;
+      color: #64748b;
+    }
+    .summary-total {
+      border-top: 1px solid #e2e8f0;
+      padding-top: 10px;
+      margin-top: 6px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+    .summary-total-label {
+      font-weight: 600;
+      color: #0f172a;
+      font-size: 0.95rem;
+    }
+    .summary-total-val {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: #059669;
+      font-family: var(--font-mono);
+    }
+    .btn-ticket-checkout {
+      margin-top: 14px;
+      width: 100%;
+      height: 44px;
+      border: none;
+      border-radius: 8px;
+      background: #059669;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.92rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 2px 6px rgba(5,150,105,0.25);
+      transition: all 0.15s ease;
+    }
+    .btn-ticket-checkout:hover {
+      background: #047857;
+    }
+
+    @media (max-width: 768px) {
+      .coupon-ticket {
+        grid-template-columns: 1fr;
+      }
+      .ticket-left {
+        padding: 32px 24px;
+        border-right: none;
+        border-bottom: 2px dashed #cbd5e1;
+      }
+      .ticket-left::before {
+        top: auto;
+        bottom: -15px;
+        left: -14px;
+        right: auto;
+      }
+      .ticket-left::after {
+        top: auto;
+        bottom: -15px;
+        right: -14px;
+        left: auto;
+      }
+      .ticket-right {
+        padding: 28px 24px;
+      }
+    }
+
+    /* FAQ ACCORDION & TYPOGRAPHY */
+    .faq-section {
+      padding: 80px 0 100px;
+    }
+    .faq-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.6fr;
+      gap: 56px;
+      align-items: start;
+    }
+    .faq-list {
+      display: flex;
+      flex-direction: column;
+    }
+    .faq-item {
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 28px 0;
+      border-bottom: 1px solid #edf2f7;
+      transition: all 0.2s ease;
+    }
+    .faq-item:first-child {
+      padding-top: 0;
+    }
+    .faq-item:last-child {
+      border-bottom: none;
+    }
+    .faq-question {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #181925;
+      margin-bottom: 10px;
+      line-height: 1.35;
+      letter-spacing: -0.3px;
+    }
+    .faq-answer {
+      font-size: 0.95rem;
+      color: #64748b;
+      line-height: 1.6;
+      font-weight: 400;
+    }
+
+    /* FOOTER */
+    .footer {
+      background: #ffffff;
+      border-top: 1px solid var(--line-subtle);
+      padding: 60px 0 30px;
+    }
+    .social-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 24px;
+      margin-bottom: 60px;
+      padding-bottom: 32px;
+      border-bottom: 1px solid var(--line-subtle);
+    }
+    .social-card {
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .social-count {
+      font-weight: 600;
+      font-size: 1.15rem;
+      color: #181925;
+    }
+    .social-name {
+      font-size: 0.78rem;
+      color: #666666;
+    }
+    .social-card a, .social-card span.social-platform {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: #181925;
+      transition: color 0.15s;
+    }
+    .social-card a:hover {
+      color: var(--mint-primary);
+    }
+    .footer-columns {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr 1fr 1fr;
+      gap: 48px;
+      margin-bottom: 48px;
+    }
+    .footer-brand-title {
+      font-family: 'Manrope', -apple-system, sans-serif;
+      font-size: 1.45rem;
+      font-weight: 700;
+      letter-spacing: -0.6px;
+      color: #0f172a;
+      margin-bottom: 14px;
+    }
+    .footer-social-icons {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .footer-social-icons a {
+      color: #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: color 0.15s ease;
+    }
+    .footer-social-icons a:hover {
+      color: var(--mint-primary);
+    }
+    .footer-tagline {
+      font-size: 0.86rem;
+      color: #64748b;
+      line-height: 1.55;
+      max-width: 300px;
+    }
+    .footer-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      text-transform: none;
+      letter-spacing: -0.2px;
+      margin-bottom: 16px;
+      color: #0f172a;
+    }
+    .footer-links {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      font-size: 0.88rem;
+      color: #64748b;
+    }
+    .footer-links a {
+      color: #64748b;
+      transition: color 0.15s ease;
+    }
+    .footer-links a:hover {
+      color: #0f172a;
+    }
+    .footer-contact-list li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #64748b;
+    }
+    .footer-contact-list svg {
+      flex-shrink: 0;
+      color: #94a3b8;
+    }
+    .footer-bottom {
+      border-top: 1px solid var(--line-subtle);
+      padding-top: 24px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--muted);
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .footer-bottom-links {
+      display: flex;
+      gap: 16px;
+    }
+
+    /* FLOATING ZALO BUTTON */
+    .floating-zalo {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 99;
+      background: #0068ff;
+      color: #ffffff;
+      padding: 10px 18px;
+      border-radius: var(--radius-full);
+      font-size: 0.85rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 6px 20px rgba(0, 104, 255, 0.25);
+      transition: transform 0.2s;
+    }
+    .floating-zalo:hover {
+      transform: translateY(-2px);
+    }
+
+    /* USER PROFILE MENU DROPDOWN */
+    .user-menu-container {
+      position: relative;
+      display: inline-block;
+    }
+    .user-menu-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: var(--radius-full);
+      background: #f1f5f9;
+      border: 1px solid var(--line-subtle);
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .user-menu-trigger:hover {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+    .user-avatar-badge {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--mint-light);
+      color: var(--mint-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .user-avatar-badge svg {
+      width: 13px;
+      height: 13px;
+    }
+    .user-menu-caret {
+      color: var(--muted);
+      transition: transform 0.2s ease;
+    }
+    .user-menu-container.is-open .user-menu-caret {
+      transform: rotate(180deg);
+    }
+    .user-dropdown-panel {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 230px;
+      background: #ffffff;
+      border-radius: 14px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
+      padding: 6px;
+      display: none;
+      flex-direction: column;
+      z-index: 1000;
+      animation: dropdownFadeIn 0.15s ease;
+    }
+    @keyframes dropdownFadeIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .user-menu-container.is-open .user-dropdown-panel {
+      display: flex;
+    }
+    .user-dropdown-header {
+      padding: 10px 12px 8px;
+      border-bottom: 1px solid #f1f5f9;
+      margin-bottom: 4px;
+    }
+    .user-dropdown-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #94a3b8;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+    .user-dropdown-name {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #181925;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .user-dropdown-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: #334155;
+      text-decoration: none;
+      background: transparent;
+      border: none;
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
+      font-family: inherit;
+    }
+    .user-dropdown-item:hover {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    .user-dropdown-item svg {
+      width: 16px;
+      height: 16px;
+      color: #64748b;
+      flex-shrink: 0;
+    }
+    .user-dropdown-item:hover svg {
+      color: var(--mint-strong);
+    }
+    .user-dropdown-item.item-admin {
+      color: var(--mint-strong);
+      font-weight: 600;
+    }
+    .user-dropdown-item.item-logout {
+      color: #ef4444;
+      border-top: 1px solid #f1f5f9;
+      margin-top: 4px;
+      padding-top: 9px;
+    }
+    .user-dropdown-item.item-logout svg {
+      color: #ef4444;
+    }
+    .user-dropdown-item.item-logout:hover {
+      background: #fef2f2;
+      color: #dc2626;
+    }
+
+    @media (max-width: 900px) {
+      .hero { padding: 48px 0 44px; }
+      .hero-grid, .custom-banner, .coupon-ticket, .faq-grid { grid-template-columns: minmax(0, 1fr) !important; }
+      .hero-content { min-width: 0 !important; max-width: 100% !important; width: 100% !important; box-sizing: border-box !important; }
+      .hero-grid { gap: 32px; }
+      .stats-section { padding: 40px 0 44px; }
+      .stats-grid { gap: 24px; }
+      .stat-card {
+        padding: 0 4px;
+      }
+      .stat-number {
+        font-size: 1.85rem;
+      }
+      .stat-label {
+        font-size: 0.88rem;
+        max-width: 100%;
+      }
+      .usp-grid, .social-strip, .product-grid, .steps-grid { grid-template-columns: 1fr; }
+      .footer-columns { grid-template-columns: 1fr 1fr; }
+      .nav-links { display: none; }
+      .hero-title { font-size: 2.2rem; }
+      .ticket-left { border-right: none; border-bottom: 2px dashed #e2e8f0; }
+    }
+    @media (max-width: 640px) {
+      .hero {
+        padding: 32px 0 36px;
+        background: #f0fdf4;
+        border-bottom: 1px solid #dcfce7;
+      }
+      .container { padding: 0 12px; }
+      .catalog-section-wrap { padding: 20px 12px 50px !important; }
+      .catalog-heading {
+        font-size: 1.7rem !important;
+        font-weight: 700 !important;
+        line-height: 1.22 !important;
+        letter-spacing: -0.5px !important;
+        margin-bottom: 14px !important;
+      }
+      .hero-grid { gap: 36px; }
+      .hero-pill {
+        margin-bottom: 16px;
+        font-size: 0.8rem;
+        padding: 5px 14px;
+      }
+      .hero-title {
+        font-size: 1.75rem;
+        font-weight: 700;
+        line-height: 1.28;
+        letter-spacing: -0.5px;
+        margin-bottom: 14px;
+      }
+      .hero-desc {
+        font-size: 0.95rem;
+        line-height: 1.62;
+        margin-bottom: 24px;
+        color: #64748b;
+      }
+      .hero-cta {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-bottom: 16px;
+        width: 100%;
+      }
+      .btn-primary, .btn-secondary {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 13px 16px;
+        font-size: 0.92rem;
+        text-align: center;
+        white-space: nowrap;
+      }
+      .hero-coupon-hint {
+        font-size: 0.84rem;
+        line-height: 1.5;
+        margin-bottom: 8px;
+      }
+      .hero-mockup-wrapper {
+        margin-top: 14px;
+      }
+      .linear-board {
+        padding: 20px 18px 16px;
+        border-radius: 14px;
+      }
+      .metric-big-num {
+        font-size: 1.85rem;
+      }
+      .custom-banner { padding: 36px 20px; gap: 24px; }
+      .ticket-left, .ticket-right { padding: 28px 20px; }
+      .footer-columns {
+        grid-template-columns: 1fr;
+        gap: 32px;
+        margin-bottom: 36px;
+      }
+      .footer-brand-title {
+        font-size: 1.4rem;
+        margin-bottom: 12px;
+      }
+      .footer-social-icons {
+        margin-bottom: 14px;
+        gap: 16px;
+      }
+      .footer-title {
+        font-size: 0.94rem;
+        margin-bottom: 14px;
+      }
+      .footer-links {
+        gap: 13px;
+        font-size: 0.88rem;
+      }
+      .stats-section {
+        padding: 32px 0;
+        background: #ffffff;
+        border-top: none;
+      }
+      .stats-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .stat-card {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 20px 20px;
+      }
+      .stat-number {
+        font-size: 1.85rem;
+        font-weight: 700;
+        line-height: 1.15;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+        color: #0f172a;
+      }
+      .stat-label {
+        font-size: 0.88rem;
+        line-height: 1.5;
+        color: #64748b;
+        font-weight: 450;
+      }
+      .steps-section {
+        padding: 40px 0 48px;
+      }
+      .center-header {
+        margin-bottom: 28px;
+      }
+      .steps-section .section-title {
+        font-size: 1.45rem !important;
+        font-weight: 700 !important;
+        line-height: 1.25 !important;
+        letter-spacing: -0.5px !important;
+        margin-bottom: 8px !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+        overflow-wrap: break-word !important;
+      }
+      .steps-section .center-header p {
+        font-size: 0.86rem !important;
+        line-height: 1.45 !important;
+        padding: 0 8px !important;
+      }
+      .compare-section {
+        padding: 48px 0 !important;
+      }
+      .compare-col {
+        padding: 24px 20px 22px !important;
+        border-radius: 16px !important;
+      }
+      .compare-title {
+        font-size: 1.25rem !important;
+      }
+      .compare-cost-val {
+        font-size: 1.35rem !important;
+      }
+      .faq-section {
+        padding: 44px 0 60px !important;
+      }
+      .faq-title {
+        font-size: 1.55rem !important;
+        line-height: 1.25 !important;
+        letter-spacing: -0.4px !important;
+        margin-bottom: 10px !important;
+      }
+      .faq-item {
+        padding: 18px 0 !important;
+      }
+      .faq-question {
+        font-size: 0.98rem !important;
+        line-height: 1.4 !important;
+        margin-bottom: 6px !important;
+      }
+      .faq-answer {
+        font-size: 0.88rem !important;
+        line-height: 1.52 !important;
+      }
+    }
+  
+    /* Topbar Freeze Pane (Sticky/Fixed) Guarantee */
+    .top-nav {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      width: 100% !important;
+      height: 56px !important;
+      background: rgba(255, 255, 255, 0.96) !important;
+      backdrop-filter: blur(16px) !important;
+      -webkit-backdrop-filter: blur(16px) !important;
+      border-bottom: 1px solid #f1f5f9 !important;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04) !important;
+      z-index: 9999 !important;
+      display: flex !important;
+      align-items: center !important;
+    }
+    .top-nav .nav-container {
+      width: 100% !important;
+      max-width: 1180px !important;
+      margin: 0 auto !important;
+      padding: 0 16px !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+    }
+    body {
+      padding-top: 56px !important;
+    }
+    @media (max-width: 768px) {
+      body {
+        padding-top: 54px !important;
+      }
+      .top-nav {
+        height: 54px !important;
+        padding: 0 !important;
+      }
+      .top-nav .nav-container {
+        padding: 0 14px !important;
+      }
+      .nav-links {
+        display: none !important;
+      }
+      #navBrand {
+        font-size: 1.18rem !important;
+        font-weight: 700 !important;
+        color: #059669 !important;
+        letter-spacing: -0.4px !important;
+      }
+      .nav-actions {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+      }
+      .cart-button {
+        width: auto !important;
+        height: 36px !important;
+        padding: 0 10px 0 9px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+    }
+
+  
+    /* Shopping Bag & Hamburger 3-Gạch Style */
+    .menu-burger-btn {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      background: transparent;
+      border: none;
+      color: #0f172a;
+      cursor: pointer;
+      padding: 0;
+      border-radius: 8px;
+      transition: background 0.15s ease;
+    }
+    .menu-burger-btn:hover {
+      background: #f1f5f9;
+    }
+        .shopping-bag-btn {
+      position: relative !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      gap: 7px !important;
+      height: 38px !important;
+      width: auto !important;
+      padding: 0 12px 0 10px !important;
+      background: #f8fafc !important;
+      border: 1px solid #e2e8f0 !important;
+      color: #0f172a !important;
+      cursor: pointer;
+      border-radius: 9999px !important;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03) !important;
+    }
+    .shopping-bag-btn:hover {
+      background: #f1f5f9 !important;
+      border-color: #cbd5e1 !important;
+      transform: translateY(-1px);
+    }
+    .shopping-bag-btn svg.cart-bag-icon {
+      width: 20px !important;
+      height: 20px !important;
+      color: #1e293b !important;
+      flex-shrink: 0;
+    }
+    .shopping-bag-btn .cart-badge-pill {
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      min-width: 20px !important;
+      height: 20px !important;
+      padding: 0 6px !important;
+      border-radius: 9999px !important;
+      background: #059669 !important;
+      color: #ffffff !important;
+      font-size: 0.76rem !important;
+      font-weight: 700 !important;
+      line-height: 1 !important;
+      position: static !important;
+      letter-spacing: -0.01em !important;
+    }
+    @media (max-width: 768px) {
+      .menu-burger-btn {
+        display: flex !important;
+        margin-left: 2px;
+      }
+    }
+
+    /* Product Image Hover Zoom (Desktop) & Lightbox (Mobile/Click) */
+    .detail-col-media {
+      position: relative;
+    }
+    .detail-media-square {
+      cursor: zoom-in;
+    }
+    .detail-zoom-lens {
+      position: absolute;
+      width: 130px;
+      height: 130px;
+      border: 1.5px solid #059669;
+      background: rgba(5, 150, 105, 0.10);
+      border-radius: 4px;
+      pointer-events: none;
+      display: none;
+      z-index: 15;
+    }
+    .detail-zoom-preview {
+      position: absolute;
+      left: calc(100% + 18px);
+      top: 0;
+      width: 440px;
+      height: 440px;
+      background-color: #ffffff;
+      background-repeat: no-repeat;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+      pointer-events: none;
+      display: none;
+      z-index: 80;
+    }
+    @media (max-width: 959px) {
+      .detail-zoom-lens,
+      .detail-zoom-preview {
+        display: none !important;
+      }
+    }
+    .detail-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 200000 !important;
+      background: rgba(15, 23, 42, 0.92);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .detail-lightbox.is-open {
+      display: flex;
+    }
+    .detail-lightbox-toolbar {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 200002 !important;
+    }
+    .detail-lightbox-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(30, 41, 59, 0.85);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .detail-lightbox-stage {
+      width: 100%;
+      height: calc(100vh - 90px);
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      -webkit-overflow-scrolling: touch;
+    }
+    .detail-lightbox-stage img {
+      max-width: 94vw;
+      max-height: 80vh;
+      border-radius: 8px;
+      object-fit: contain;
+      transition: transform 0.2s ease;
+      transform-origin: center center;
+    }
+    .detail-lightbox-nav {
+      position: fixed;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(15, 23, 42, 0.72);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 200002 !important;
+    }
+
+    /* Detail CRO: Price Discount, Action Layout & Clean Accordions (AGENTS_MASTER Compliant) */
+    .detail-price-current,
+    .detail-price-original,
+    .detail-price-discount-tag,
+    .detail-sticky-price-current,
+    .price-current,
+    .price-original,
+    .drawer-item-price,
+    .drawer-item-original-price,
+    .cart-total strong,
+    .mb-cart-total {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+      font-variant-numeric: tabular-nums;
+    }
+    .detail-price-block {
+      display: flex !important;
+      flex-direction: row !important;
+      flex-wrap: nowrap !important;
+      align-items: baseline !important;
+      gap: 8px !important;
+    }
+    .detail-price-discount-tag {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #e11d48;
+      margin-right: 4px;
+    }
+    .detail-conversion-card .detail-action-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 12px;
+    }
+    @media (max-width: 960px) {
+      .detail-conversion-card .detail-btn-group,
+      .detail-btn-group {
+        display: flex !important;
+        flex-direction: row !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        gap: 10px !important;
+      }
+      .detail-conversion-card .detail-btn-group .detail-btn-cart {
+        flex: 0 0 38% !important;
+        width: 38% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+      }
+      .detail-conversion-card .detail-btn-group .detail-btn-buy {
+        flex: 1 1 62% !important;
+        width: 62% !important;
+        min-width: 0 !important;
+      }
+      .detail-sticky-bar {
+        transform: translateY(105%) !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease !important;
+      }
+      .detail-sticky-bar.is-visible {
+        transform: translateY(0) !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+      }
+    }
+
+    /* Enhanced Cart Highlight & Add-to-Cart Impact Animation */
+    #openCartNav.is-has-items,
+    #openCartButton.is-has-items,
+    .header-cart-btn.is-has-items {
+      background: transparent !important;
+      border: none !important;
+      color: #0f172a !important;
+      box-shadow: none !important;
+    }
+    #openCartNav,
+    #openCartButton,
+    .header-cart-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.25s ease;
+    }
+    .cart-nav-label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+    @media (max-width: 767px) {
+      .cart-nav-label {
+        display: none !important;
+      }
+    }
+    .cart-fab {
+      display: none !important;
+    }
+    .floating-cart-bar {
+      position: fixed;
+      left: 50%;
+      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      transform: translate(-50%, 0);
+      width: calc(100% - 24px);
+      max-width: 520px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 18px;
+      box-shadow: 0 -6px 28px rgba(15, 23, 42, 0.12), 0 8px 24px rgba(5, 150, 105, 0.10);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 9998;
+      opacity: 1;
+      pointer-events: auto;
+      overflow: visible;
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+    }
+    .floating-cart-bar:not(.has-items) .floating-cart-bar-cta {
+      background: #f1f5f9;
+      color: #64748b;
+      border: 1px dashed #cbd5e1;
+      box-shadow: none;
+      cursor: default;
+      justify-content: center;
+      height: 44px;
+    }
+    .floating-cart-bar:not(.has-items) .floating-cart-bar-cta:hover,
+    .floating-cart-bar:not(.has-items) .floating-cart-bar-cta:active {
+      background: #f1f5f9;
+      transform: none;
+    }
+    .floating-cart-bar:not(.has-items) .floating-cart-cta-left {
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: #64748b;
+    }
+    .floating-cart-bar:not(.has-items) .floating-cart-cta-right {
+      display: none;
+    }
+    .floating-cart-bar.is-visible {
+      transform: translate(-50%, 0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    body.drawer-open .floating-cart-bar,
+    body.checkout-page-open .floating-cart-bar {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: translate(-50%, 140%) !important;
+    }
+    .floating-cart-bar.is-pulsing {
+      animation: floatingCartPulse 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes floatingCartPulse {
+      0% { transform: translate(-50%, 0) scale(1); }
+      40% { transform: translate(-50%, -4px) scale(1.015); }
+      100% { transform: translate(-50%, 0) scale(1); }
+    }
+    @media (max-width: 768px) {
+      .floating-cart-bar {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        max-width: 100%;
+        transform: translateY(0);
+        border-radius: 22px 22px 0 0;
+        border-left: none;
+        border-right: none;
+        border-bottom: none;
+        padding: 13px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+        box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.14);
+      }
+      .floating-cart-bar.is-visible {
+        transform: translateY(0);
+      }
+      body.drawer-open .floating-cart-bar,
+      body.checkout-page-open .floating-cart-bar {
+        transform: translateY(115%) !important;
+      }
+      @keyframes floatingCartPulse {
+        0% { transform: translateY(0) scale(1); }
+        40% { transform: translateY(-3px) scale(1.01); }
+        100% { transform: translateY(0) scale(1); }
+      }
+    }
+    .floating-cart-progress-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .floating-cart-progress-text {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+      font-size: 0.81rem;
+      font-weight: 500;
+      color: #334155;
+      line-height: 1.3;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .floating-cart-progress-text strong {
+      color: #0f172a;
+      font-weight: 700;
+    }
+    .floating-cart-bar.is-unlocked .floating-cart-progress-text strong {
+      color: #059669;
+    }
+    .floating-cart-progress-track-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .floating-cart-progress-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #059669;
+      flex-shrink: 0;
+    }
+    .floating-cart-progress-track {
+      flex: 1;
+      height: 5px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+      position: relative;
+    }
+    .floating-cart-progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+      transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .floating-cart-bar-cta {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      height: 46px;
+      padding: 0 20px;
+      border-radius: 9999px;
+      border: none;
+      background: #059669;
+      color: #ffffff;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(5, 150, 105, 0.16);
+      transition: background-color 0.15s ease, transform 0.12s ease;
+    }
+    .floating-cart-bar-cta:hover {
+      background: #047857;
+    }
+    .floating-cart-bar-cta:active {
+      transform: scale(0.99);
+    }
+    .floating-cart-cta-left {
+      font-size: 0.92rem;
+      font-weight: 600;
+      letter-spacing: 0;
+      white-space: nowrap;
+    }
+    .floating-cart-cta-right {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.95rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .floating-cart-confetti-overlay {
+      position: fixed;
+      height: 260px;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 99999;
+    }
+    .floating-confetti-ribbon {
+      position: absolute;
+      bottom: 62px;
+      opacity: 0;
+      animation: floatingConfettiBurst 1.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .floating-cart-confetti-layer {
+      position: absolute;
+      inset: -150px 0 0 0;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 20;
+    }
+    .floating-confetti-piece {
+      position: absolute;
+      bottom: 62px;
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      opacity: 0;
+      animation: floatingConfettiBurst 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes floatingConfettiBurst {
+      0% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(0.8);
+      }
+      65% {
+        opacity: 1;
+      }
+      100% {
+        opacity: 0;
+        transform: translate3d(var(--tx, 0px), var(--ty, -75px), 0) rotate(var(--rot, 240deg)) scale(1);
+      }
+    }
+    .cart-impact-glow {
+      animation: cartImpactBounce 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important;
+      box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.24), 0 8px 20px rgba(5, 150, 105, 0.28) !important;
+      background: #d1fae5 !important;
+      border-color: #059669 !important;
+    }
+    .cart-impact-glow::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: inherit;
+      border: 2px solid #10b981;
+      pointer-events: none;
+      animation: cartRippleExpand 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes cartImpactBounce {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.18) rotate(-4deg); }
+      65% { transform: scale(0.95) rotate(2deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+    @keyframes cartRippleExpand {
+      0% { transform: scale(0.92); opacity: 0.9; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    .cart-plus-one {
+      position: fixed;
+      z-index: 2000005;
+      pointer-events: none;
+      font-family: 'Inter', system-ui, sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      color: #ffffff;
+      background: #059669;
+      padding: 2px 7px;
+      border-radius: 999px;
+      box-shadow: 0 4px 12px rgba(5, 150, 105, 0.35);
+      animation: cartPlusOneFloat 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes cartPlusOneFloat {
+      0% { opacity: 0; transform: translate(-50%, 4px) scale(0.7); }
+      25% { opacity: 1; transform: translate(-50%, -8px) scale(1.08); }
+      100% { opacity: 0; transform: translate(-50%, -26px) scale(0.95); }
+    }
+    .cart-flyer {
+      border: 2px solid #059669 !important;
+      box-shadow: 0 10px 24px rgba(5, 150, 105, 0.28) !important;
+      background: #ffffff !important;
+      border-radius: 10px !important;
+      overflow: hidden !important;
+    }
+    .btn-added-flash {
+      background: #ecfdf5 !important;
+      border-color: #059669 !important;
+      color: #047857 !important;
+    }
+    .detail-conversion-card .detail-btn-group {
+      width: 100%;
+      display: flex;
+      gap: 10px;
+    }
+    .detail-conversion-card .detail-btn-add-cart {
+      flex: 0 0 35%;
+      height: 46px;
+      padding: 0 12px;
+    }
+    .detail-conversion-card .detail-btn-buy {
+      flex: 1;
+      height: 46px;
+      font-size: 0.96rem;
+    }
+    .detail-combo-savings-pill {
+      background: transparent !important;
+      border: none !important;
+      padding: 2px 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+    #detailPromoBox {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .detail-promo-inline {
+      background: #f8fafc !important;
+      border: none !important;
+      border-radius: 8px !important;
+      padding: 8px 12px !important;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .detail-promo-apply-btn {
+      background: #ffffff;
+      color: #059669;
+      border: 1px solid #059669;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .detail-promo-apply-btn:hover {
+      background: #ecfdf5;
+    }
+    .detail-promo-apply-btn.is-applied {
+      background: #ecfdf5;
+      color: #047857;
+      border-color: #a7f3d0;
+      cursor: default;
+    }
+    .detail-etsy-accordions {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .detail-acc-item {
+      border: none;
+      border-radius: 8px;
+      transition: background-color 0.15s ease;
+    }
+    .detail-acc-item:hover,
+    .detail-acc-item[open] {
+      background: #f8fafc;
+    }
+    .detail-acc-summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #0f172a;
+      cursor: pointer;
+      user-select: none;
+    }
+    .detail-acc-summary::-webkit-details-marker {
+      display: none;
+    }
+    .detail-acc-chevron {
+      color: #64748b;
+      transition: transform 0.2s ease;
+      flex-shrink: 0;
+    }
+    .detail-acc-item[open] .detail-acc-chevron {
+      transform: rotate(180deg);
+    }
+    .detail-acc-body {
+      padding: 0 10px 12px;
+      font-size: 0.85rem;
+      color: #475569;
+      line-height: 1.55;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .star-rating-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      vertical-align: middle;
+    }
+    .detail-desc-content-inner h2,
+    .detail-desc-content-inner h3,
+    .detail-desc-content-inner h4 {
+      border-bottom: none !important;
+      padding-bottom: 0 !important;
+    }
+
+  </style>
+  <!-- TikTok Pixel Code Start -->
+  <script>
+  !function (w, d, t) {
+    w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie","holdConsent","revokeConsent","grantConsent"],ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(
+  var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e},ttq.load=function(e,n){var r="https://analytics.tiktok.com/i18n/pixel/events.js",o=n&&n.partner;ttq._i=ttq._i||{},ttq._i[e]=[],ttq._i[e]._u=r,ttq._t=ttq._t||{},ttq._t[e]=+new Date,ttq._o=ttq._o||{},ttq._o[e]=n||{};n=document.createElement("script")
+  ;n.type="text/javascript",n.async=!0,n.src=r+"?sdkid="+e+"&lib="+t;e=document.getElementsByTagName("script")[0];e.parentNode.insertBefore(n,e)};
+
+    ttq.load('DCK43HRC77UFD8SO1J20');
+    ttq.page();
+  }(window, document, 'ttq');
+  </script>
+  <!-- TikTok Pixel Code End -->
+  </head>
+  <body>
+<!-- Top Navigation Bar -->
+    <header class="top-nav">
+      <div class="nav-container">
+        <div class="nav-logo" style="display: flex; align-items: center;">
+          <a href="/" style="display: inline-flex; align-items: center; gap: 10px; text-decoration: none;">
+            <img src="./assets/logo.jpg" alt="File Đi Làm" style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 1.5px solid #059669; box-shadow: 0 1px 3px rgba(0,0,0,0.08);">
+            <strong id="navBrand" style="font-family: 'Manrope', sans-serif; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.5px; color: #059669; line-height: 1;">File Đi Làm</strong>
+          </a>
+        </div>
+        <nav class="nav-links">
+          <a href="#catalog">Mẫu File Đi Làm</a>
+          <a href="faq.html">Hỏi đáp</a>
+          <a href="custom.html" class="nav-link-custom">
+            <svg class="nav-sparkle-icon" width="15" height="15" viewBox="0 0 24 24" fill="#059669">
+              <!-- Large 4-pointed sparkle -->
+              <path d="M10 2C10 6.418 6.418 10 2 10C6.418 10 10 13.582 10 18C10 13.582 13.582 10 18 10C13.582 10 10 6.418 10 2Z" />
+              <!-- Small 4-pointed sparkle bottom right -->
+              <path d="M18 14C18 16.209 16.209 18 14 18C16.209 18 18 19.791 18 22C18 19.791 19.791 18 22 18C19.791 18 18 16.209 18 14Z" />
+            </svg>
+            <span>Thiết kế file riêng</span>
+          </a>
+        </nav>
+        <div class="nav-actions" style="display: flex; align-items: center;">
+          
+              
+
+          <button class="cart-button shopping-bag-btn" id="openCartNav" type="button" aria-label="Giỏ hàng">
+            <svg class="cart-bag-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="9" cy="21" r="1"></circle>
+              <circle cx="20" cy="21" r="1"></circle>
+              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+            </svg>
+            <span class="cart-nav-label" id="cartNavLabel">Giỏ hàng</span>
+            <span class="cart-badge-pill" id="cartCount">0</span>
+          </button>
+
+          <button class="menu-burger-btn" id="openMobileMenu" type="button" aria-label="Menu" title="Menu">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" y1="7" x2="20" y2="7"></line>
+              <line x1="4" y1="12" x2="20" y2="12"></line>
+              <line x1="4" y1="17" x2="20" y2="17"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- CATALOG & FILTER SECTION (PRIMARY FOCUS) -->
+
+    <!-- CATALOG & FILTER SECTION (DYNAMIC FIRESTORE PRODUCTS) -->
+    <section class="catalog-section-wrap" id="catalog">
+      <div class="container">
+        <h1 class="catalog-hero-title" style="display:none;">
+          Google Sheet &amp; Web App <span class="gradient-text">dành cho người Phải Đi Làm</span>
+        </h1>
+        <!-- Horizontal Category Bar populated by storefront.js -->
+              <div class="horizontal-filter-row">
+          <ul class="category-list-horizontal" id="folderGrid">
+            <!-- Rendered dynamically by storefront.js -->
+              <select id="categorySelect" style="display:none;"></select>
+          <select id="priceSelect" style="display:none;"></select>
+          <ul id="priceGrid" style="display:none;"><li data-price-id="all"></li></ul>
+        </div>
+
+        <!-- Main Product Grid rendered dynamically by storefront.js -->
+          <div class="product-grid" id="productGrid">
+          <!-- Products rendered dynamically -->
+        </div>
+      </div>
+    </section>
+
+
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-columns">
+        <div class="footer-brand-col">
+          <div class="footer-brand-title" style="display: flex; align-items: center; gap: 10px;">
+            <img src="./assets/logo.jpg" alt="File Đi Làm" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 1.5px solid #059669;">
+            <span>File Đi Làm</span>
+          </div>
+          <div class="footer-social-icons">
+            <a href="https://youtube.com" target="_blank" rel="noopener" aria-label="YouTube">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
+            </a>
+            <a href="https://tiktok.com" target="_blank" rel="noopener" aria-label="TikTok">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.24 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></svg>
+            </a>
+            <a href="https://threads.net" target="_blank" rel="noopener" aria-label="Threads">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12.001 0C5.372 0 0 5.373 0 12s5.372 12 12 12 12-5.373 12-12S18.628 0 12.001 0zm3.882 12.72c-.172 2.683-1.674 4.14-3.955 4.14-2.19 0-3.665-1.577-3.665-3.918 0-2.582 1.647-4.108 3.864-4.108 1.55 0 2.748.775 3.25 2.083l-1.62.774c-.287-.714-.84-1.171-1.63-1.171-1.282 0-2.023 1.04-2.023 2.422 0 1.446.772 2.298 1.954 2.298 1.341 0 2.05-.888 2.136-2.062h-2.136v-1.69h3.766v1.232z"/></svg>
+            </a>
+            <a href="https://facebook.com" target="_blank" rel="noopener" aria-label="Facebook">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+            </a>
+          </div>
+          <p class="footer-tagline">Google Sheet &amp; Web App dành cho người Phải Đi Làm.</p>
+        </div>
+        <div>
+          <h4 class="footer-title">Liên hệ</h4>
+          <ul class="footer-links footer-contact-list">
+            <li>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+              <span>0938 134 576</span>
+            </li>
+            <li>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+              <span>kiencam.work@gmail.com</span>
+            </li>
+            <li>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+              <span>TP. Hồ Chí Minh</span>
+            </li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="footer-title">Dịch vụ &amp; Template</h4>
+          <ul class="footer-links">
+            <li><a href="#catalog">Tất cả template</a></li>
+            <li><a href="custom.html">Thiết kế file riêng</a></li>
+            <li><a href="faq.html">Câu hỏi thường gặp (FAQ)</a></li>
+            <li><a href="#catalog">Kinh doanh &amp; Quản lý</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="footer-title">Chính sách</h4>
+          <ul class="footer-links">
+            <li><a href="/chinh-sach.html#dieu-khoan-su-dung">Điều khoản sử dụng</a></li>
+            <li><a href="/chinh-sach.html#bao-mat-thong-tin">Bảo mật thông tin</a></li>
+            <li><a href="/chinh-sach.html#giao-hang">Chính sách giao hàng</a></li>
+            <li><a href="/chinh-sach.html#doi-tra-va-hoan-tien">Hỗ trợ & hoàn tiền</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <div>© 2026 File Đi Làm. Nền tảng tự động hoá trên Google Sheets.</div>
+        <div class="footer-bottom-links">
+          <a href="faq.html">FAQ</a>
+          <a href="custom.html">Thiết kế riêng</a>
+          <a href="/chinh-sach.html#dieu-khoan-su-dung">Điều khoản</a>
+          <a href="/chinh-sach.html#bao-mat-thong-tin">Bảo mật</a>
+          <a href="/chinh-sach.html#giao-hang">Giao hàng</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  
+
+    <!-- Mobile Nav Drawer (Optimate Style 3-Gạch) -->
+    <aside class="cart-drawer mobile-nav-drawer" id="mobileNavDrawer" aria-hidden="true" style="z-index: 10008;">
+      <div class="drawer-header">
+        <strong style="font-family: 'Manrope', sans-serif; font-size: 1.25rem; font-weight: 700; color: #0f172a; letter-spacing: -0.5px;">File Đi Làm</strong>
+        <button class="icon-button close-drawer-btn" id="closeMobileMenu" type="button" aria-label="Đóng">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="drawer-body" style="padding: 24px 20px;">
+        <nav class="mobile-nav-list" style="display: flex; flex-direction: column; gap: 16px;">
+
+          <a href="#catalog" class="mobile-nav-link" style="font-size: 1.15rem; font-weight: 600; color: #0f172a; padding: 10px 0; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center;">
+            <span>Mẫu File Đi Làm</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </a>
+          <a href="faq.html" class="mobile-nav-link" style="font-size: 1.15rem; font-weight: 600; color: #0f172a; padding: 10px 0; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center;">
+            <span>Hỏi đáp</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </a>
+          <a href="custom.html" class="mobile-nav-link" style="font-size: 1.15rem; font-weight: 600; color: #0f172a; padding: 10px 0; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center;">
+            <span>Thiết kế file riêng</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </a>
+          <a href="/chinh-sach.html" class="mobile-nav-link" style="font-size: 1.15rem; font-weight: 600; color: #0f172a; padding: 10px 0; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center;">
+            <span>Chính sách & Bảo mật</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </a>
+        </nav>
+      </div>
+      <div class="drawer-footer" style="padding: 20px; border-top: 1px solid #f1f5f9;">
+        <div style="font-size: 0.84rem; color: #64748b; line-height: 1.5; margin-bottom: 12px;">Hotline tư vấn: <strong style="color: #0f172a;">0938 134 576</strong></div>
+        <div style="font-size: 0.84rem; color: #64748b;">Hỗ trợ kỹ thuật cả thứ 7 & CN</div>
+      </div>
+    </aside>
+
+    <!-- Cart Drawer -->
+    <aside class="cart-drawer" id="cartDrawer" aria-hidden="true">
+      <div class="drawer-header">
+        <h3>Giỏ hàng</h3>
+        <button class="icon-button close-drawer-btn" id="closeCart" type="button" aria-label="Đóng">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="drawer-body" id="cartItems"></div>
+      <div class="drawer-footer">
+        <div class="cart-total">
+          <span>Tổng thanh toán</span>
+          <strong id="cartTotal">0đ</strong>
+        </div>
+        <button class="button-primary button-full" id="checkoutButton" type="button" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 12px 16px;">
+          <span style="font-size: 0.95rem; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
+            Tiến hành đặt hàng
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </span>
+          <span style="font-size: 0.72rem; opacity: 0.9; font-weight: 400;">Chưa trừ tiền • Điền Gmail nhận file</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- My Purchases Drawer -->
+    <aside class="cart-drawer" id="purchasesDrawer" aria-hidden="true" style="display: none !important;">
+      <div class="drawer-header">
+        <h3>File của tôi</h3>
+        <button class="icon-button close-drawer-btn" id="closePurchases" type="button" aria-label="Đóng">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="drawer-body" id="purchasesItems">
+        <div class="empty-state">Đang tải dữ liệu...</div>
+      </div>
+    </aside>
+
+    <!-- Auth Fullpage Modal (Unified Design) -->
+    <div class="modal-backdrop" id="authModal" aria-hidden="true" style="z-index: 10002;">
+      <div class="modal-card" style="max-width: 440px; width: 100%;">
+        <div class="drawer-header">
+          <h3 id="authModalTitle">Đăng nhập tài khoản</h3>
+          <button class="icon-button" id="closeAuth" type="button" aria-label="Đóng">×</button>
+        </div>
+        <div class="modal-body" style="padding: 20px;">
+          <!-- Segmented Mode Switch Tabs -->
+          <div class="checkout-segmented-tabs" style="margin-bottom: 20px;">
+            <button type="button" class="checkout-tab-btn active" id="tabAuthLogin">
+              <span>Đăng nhập</span>
+            </button>
+            <button type="button" class="checkout-tab-btn" id="tabAuthRegister">
+              <span>Đăng ký</span>
+            </button>
+          </div>
+
+          <form id="authForm">
+            <!-- Field 1: Phone / Email -->
+            <div class="checkout-field">
+              <label class="checkout-label" id="authAccountLabel">
+                Số điện thoại hoặc Email <span class="req">*</span>
+              </label>
+              <input id="authEmail" type="text" placeholder="Nhập số điện thoại hoặc email" required class="checkout-input" />
+            </div>
+
+            <!-- Field 2: Password with eye toggle -->
+            <div class="checkout-field">
+              <label class="checkout-label" id="authPasswordLabel">
+                Mật khẩu <span class="req">*</span>
+              </label>
+              <div class="password-input-wrap">
+                <input id="authPassword" type="password" placeholder="Nhập mật khẩu" required minlength="6" class="checkout-input" />
+                <button type="button" class="btn-toggle-eye" id="toggleAuthPassVisibility" title="Hiện/ẩn mật khẩu">
+                  <svg class="eye-open" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                  <svg class="eye-closed" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="checkout-field" id="authPhoneGroup" style="display:none;">
+              <label class="checkout-label">Số điện thoại / Zalo</label>
+              <input id="authPhone" type="tel" inputmode="tel" placeholder="Ví dụ: 0912345678" class="checkout-input" />
+            </div>
+
+            <!-- Submit Button -->
+            <button class="button-primary button-full" id="authSubmitBtn" type="submit" style="height: 46px; font-size: 0.98rem; font-weight: 600; margin-top: 6px; display: flex; align-items: center; justify-content: center;">
+              Đăng nhập
+            </button>
+          </form>
+
+          <!-- Divider -->
+          <div class="checkout-divider">
+            <span>hoặc tiếp tục nhanh với</span>
+          </div>
+
+          <!-- 1-Tap Google Button -->
+          <button class="btn-google-flat button-full" id="btnGoogleLogin" type="button">
+            <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+            <span>Đăng nhập bằng Google</span>
+          </button>
+
+          <!-- Hidden fallback elements for compatibility -->
+          <span id="authToggleText" style="display:none;"></span>
+          <a href="#" id="authToggleLink" style="display:none;"></a>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- Product Detail Fullpage Modal -->
+    <div class="modal-backdrop detail-modal-backdrop" id="detailModal" aria-hidden="true" style="z-index: 10005;">
+      <div class="modal-card detail-fullpage-card">
+        <!-- Topbar Inside Detail Fullpage -->
+        <h3 id="detailTitle" style="display:none;"></h3>
+        <header class="detail-top-nav">
+          <div class="detail-nav-container">
+            <div class="detail-nav-left">
+              <span style="display: inline-flex; align-items: center; gap: 8px;">
+                <img src="./assets/logo.jpg" alt="File Đi Làm" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 1.5px solid #059669;">
+                <strong class="detail-nav-brand" id="detailNavBrand">File Đi Làm</strong>
+              </span>
+            </div>
+            <nav class="detail-nav-links">
+              <a href="javascript:void(0)" class="detail-nav-catalog-link">Mẫu File Đi Làm</a>
+              <a href="faq.html">Hỏi đáp</a>
+              <a href="custom.html" class="nav-link-custom">
+                <svg class="nav-sparkle-icon" width="15" height="15" viewBox="0 0 24 24" fill="#059669">
+                  <path d="M10 2C10 6.418 6.418 10 2 10C6.418 10 10 13.582 10 18C10 13.582 13.582 10 18 10C13.582 10 10 6.418 10 2Z" />
+                  <path d="M18 14C18 16.209 16.209 18 14 18C16.209 18 18 19.791 18 22C18 19.791 19.791 18 22 18C19.791 18 18 16.209 18 14Z" />
+                </svg>
+                <span>Thiết kế file riêng</span>
+              </a>
+            </nav>
+            <div class="detail-nav-actions">
+              <button class="cart-button shopping-bag-btn" id="openCartFromDetail" type="button" aria-label="Giỏ hàng">
+                <svg class="cart-bag-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="9" cy="21" r="1"></circle>
+              <circle cx="20" cy="21" r="1"></circle>
+              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+                </svg>
+                <span class="cart-badge-pill" id="cartCountDetail">0</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div class="modal-body detail-modal-body" id="detailBody"></div>
+        <div class="modal-footer detail-modal-footer" id="detailFooter"></div>
+      </div>
+    </div>
+
+    <!-- Checkout Page (Unified Quick Buy & VietQR) -->
+    <section class="checkout-page" id="checkoutModal" aria-hidden="true">
+      <div class="modal-card checkout-card">
+        
+        <!-- TOPBAR INSIDE CHECKOUT FULLPAGE (Luxury Fintech Standard) -->
+        <header class="checkout-top-nav">
+          <div class="checkout-nav-container">
+            <div class="checkout-nav-left">
+              <span style="display: inline-flex; align-items: center; gap: 8px;">
+                <img src="./assets/logo.jpg" alt="File Đi Làm" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 1.5px solid #059669;">
+                <strong class="checkout-nav-brand" id="checkoutNavBrand">File Đi Làm</strong>
+              </span>
+            </div>
+            <nav class="checkout-nav-links">
+              <a href="javascript:void(0)" class="checkout-nav-catalog-link">Mẫu File Đi Làm</a>
+              <a href="faq.html">Hỏi đáp</a>
+              <a href="custom.html" class="nav-link-custom">
+                <svg class="nav-sparkle-icon" width="15" height="15" viewBox="0 0 24 24" fill="#059669">
+                  <path d="M10 2C10 6.418 6.418 10 2 10C6.418 10 10 13.582 10 18C10 13.582 13.582 10 18 10C13.582 10 10 6.418 10 2Z" />
+                  <path d="M18 14C18 16.209 16.209 18 14 18C16.209 18 18 19.791 18 22C18 19.791 19.791 18 22 18C19.791 18 18 16.209 18 14Z" />
+                </svg>
+                <span>Thiết kế file riêng</span>
+              </a>
+            </nav>
+            <div class="checkout-nav-actions" style="display: flex; align-items: center;">
+              <button class="cart-button shopping-bag-btn header-cart-btn" id="openCartFromCheckout" type="button" aria-label="Giỏ hàng" onclick="if(document.getElementById('openCartNav')) document.getElementById('openCartNav').click();">
+                <svg class="cart-bag-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="9" cy="21" r="1"></circle>
+                  <circle cx="20" cy="21" r="1"></circle>
+                  <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+                </svg>
+                <span class="cart-nav-label">Giỏ hàng</span>
+                <span class="cart-badge-pill" id="checkoutCartCount">0</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <nav class="checkout-progress" aria-label="Tiến trình mua hàng">
+          <button class="checkout-back-link" id="checkoutBackBtn" type="button" aria-label="Quay lại trang chủ">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+            <span>Quay lại trang chủ</span>
+          </button>
+          <span class="checkout-progress-step" data-checkout-step="1"><span class="checkout-progress-number">1</span><span>Đơn hàng</span></span>
+          <span class="checkout-progress-step" data-checkout-step="2"><span class="checkout-progress-number">2</span><span>Thanh toán</span></span>
+          <span class="checkout-progress-step" data-checkout-step="3"><span class="checkout-progress-number">3</span><span>Nhận file</span></span>
+        </nav>
+
+        <!-- Order summary on the left, recipient and payment on the right -->
+        <div id="checkoutAuthStep" class="modal-body checkout-modal-body-split">
+          <h3 id="checkoutModalTitle" class="checkout-title-text" style="display: none;">Thông tin thanh toán</h3>
+          
+          <!-- RIGHT COLUMN: Customer information form -->
+          <div class="checkout-form-col">
+            <div class="checkout-form-card">
+              <div class="checkout-recipient-heading">
+                <h4 class="checkout-form-card-title">Thông tin nhận file</h4>
+
+                <button type="button" class="checkout-edit-customer" id="btnEditCheckoutCustomer">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>
+                  Sửa thông tin
+                </button>
+              </div>
+              <div class="checkout-customer-summary" id="checkoutCustomerSummary">
+                <div class="checkout-customer-summary-row" style="display:none;">
+                  <span>Người nhận</span>
+                  <strong id="checkoutCustomerName"></strong>
+                </div>
+                <div class="checkout-customer-summary-row" id="checkoutCustomerPhoneRow">
+                  <span>SĐT / Zalo</span>
+                  <strong id="checkoutCustomerPhone"></strong>
+                </div>
+                <div class="checkout-customer-summary-row">
+                  <span>Gmail nhận file</span>
+                  <strong id="checkoutCustomerEmail"></strong>
+                </div>
+              </div>
+
+              <!-- Package Selection Card (Shopee Upsell) -->
+              <div class="package-selection-wrap" id="packageSelectionWrap" style="margin-bottom: 16px; display: none;">
+                <div style="font-weight: 600; font-size: 0.88rem; color: #1e293b; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
+                  <span>Chọn gói nhận file:</span>
+                  <span style="font-size: 0.75rem; color: #059669; font-weight: 600; background: #ecfdf5; padding: 2px 8px; border-radius: 12px;">Hỗ trợ 1-1 tận tình</span>
+                </div>
+                
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                  <!-- Option 1: Bản Tự Dùng -->
+                  <label class="package-option-card active" id="pkgOptionStandard" style="display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 2px solid var(--mint-strong, #059669); background: #f0fdf4; border-radius: 10px; cursor: pointer; transition: all 0.2s ease;">
+                    <input type="radio" name="checkoutPackage" id="radioPkgStandard" value="standard" checked style="margin-top: 3px; accent-color: #059669; cursor: pointer;" />
+                    <div style="flex: 1;">
+                      <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <strong style="font-size: 0.92rem; color: #0f172a;">Bản Tự Dùng</strong>
+                        <span class="pkg-price font-mono" id="pkgPriceStandard" style="font-weight: 700; color: #0f172a; font-size: 0.95rem;">99.000 đ</span>
+                      </div>
+                      <p style="margin: 2px 0 0 0; font-size: 0.78rem; color: #64748b; line-height: 1.35;">Nhận file gốc + Video hướng dẫn nhập liệu chi tiết trọn đời.</p>
+                    </div>
+                  </label>
+
+                  <!-- Option 2: Bản Kèm 1-1 Thực Chiến -->
+                  <label class="package-option-card" id="pkgOptionCoaching" style="display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1.5px solid #e2e8f0; background: #ffffff; border-radius: 10px; cursor: pointer; transition: all 0.2s ease; position: relative;">
+                    <div style="position: absolute; top: -8px; right: 10px; background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; font-size: 0.65rem; font-weight: 700; padding: 1px 7px; border-radius: 8px; text-transform: uppercase; letter-spacing: 0.3px; box-shadow: 0 2px 4px rgba(217, 119, 6, 0.2);">
+                      🔥 Khuyên Dùng
+                    </div>
+                    <input type="radio" name="checkoutPackage" id="radioPkgCoaching" value="coaching" style="margin-top: 3px; accent-color: #059669; cursor: pointer;" />
+                    <div style="flex: 1;">
+                      <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <strong id="pkgTitleCoaching" style="font-size: 0.92rem; color: #0f172a;">Bản Kèm 1-1 (1 buổi 1 tiếng)</strong>
+                        <span class="pkg-price font-mono" id="pkgPriceCoaching" style="font-weight: 700; color: #059669; font-size: 0.95rem;">199.000 đ</span>
+                      </div>
+                      <p style="margin: 2px 0 0 0; font-size: 0.78rem; color: #64748b; line-height: 1.35;">File gốc + <strong>1 buổi kèm riêng 1 tiếng</strong> (UltraViewer/Meet) ráp số liệu thực tế cho shop của bạn.</p>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <form id="quickBuyForm" novalidate>
+                <div class="checkout-ticket-divider" style="margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1.5px dashed #cbd5e1;">
+                <div class="checkout-calc-row checkout-subtotal-row">
+                  <span>Tạm tính</span>
+                  <span id="checkoutSubTotal">0 đ</span>
+                </div>
+                <div class="checkout-calc-row" id="checkoutDiscountRow">
+                  <div class="checkout-discount-label">
+                    <span id="checkoutDiscountLabel">Khuyến mãi</span>
+                  </div>
+                  <span id="checkoutDiscountVal">0 đ</span>
+                </div>
+                <div class="checkout-calc-row checkout-grand-row">
+                  <span>Tổng cộng</span>
+                  <div style="text-align: right;">
+                    <div id="checkoutGrandTotal">0 đ</div>
+                    <div class="checkout-savings-text" id="checkoutSavingsRow" style="display: none;">
+                      <span>Tiết kiệm</span> <strong id="checkoutSavingsVal" class="font-mono">0 đ</strong> <span>so với giá gốc</span>
+                    </div>
+                  </div>
+                </div>
+
+</div>
+                <!-- Hero Action: Tiếp tục với Google 1-chạm -->
+                <button type="button" class="btn-google-flat" id="btnGoogleCheckout" style="display: none !important; width: 100%; margin-bottom: 12px;" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                  </svg>
+                  <span>Tiếp tục với Google</span>
+                </button>
+
+                <div class="checkout-divider" style="display: none !important; margin: 12px 0 14px 0;">
+                  <span style="flex: 1; border-bottom: 1px solid #e2e8f0;"></span>
+                  <span style="padding: 0 10px; font-weight: 500;">Hoặc</span>
+                  <span style="flex: 1; border-bottom: 1px solid #e2e8f0;"></span>
+                </div>
+
+                <!-- Field 1: Gmail nhận file Drive (BẮT BUỘC DUY NHẤT) -->
+                <div class="checkout-field" id="quickEmailGroup">
+                  <label class="checkout-label" for="quickEmail">
+                    Gmail
+                  </label>
+                  <input id="quickEmail" type="email" enterkeyhint="done" autocomplete="email" placeholder="" required class="checkout-input" />
+                </div>
+
+                <!-- Field 2: SĐT / Zalo -->
+                <div class="checkout-field">
+                  <label class="checkout-label" id="quickPhoneLabel" for="quickPhone">
+                    SĐT / Zalo
+                  </label>
+                  <input id="quickPhone" type="tel" inputmode="numeric" enterkeyhint="go" autocomplete="tel" placeholder="" class="checkout-input" />
+                </div>
+
+
+                <!-- Submit Button -->
+                <button class="button-primary button-full btn-place-order" id="btnQuickSubmit" type="submit" style="margin-top: 14px;">
+                  <span id="btnQuickSubmitText">Tiếp tục thanh toán</span>
+                </button>
+              </form>
+
+              <!-- Helpful Note (Concise) -->
+              <div class="checkout-help-note">
+                <div class="checkout-terms-note">Hỗ trợ Zalo: <strong>0938 134 576</strong> · Khi tạo đơn, bạn đồng ý với <a href="/chinh-sach.html#dieu-khoan-su-dung" target="_blank">Điều khoản</a>, <a href="/chinh-sach.html#doi-tra-va-hoan-tien" target="_blank">Đổi trả</a> và <a href="/chinh-sach.html#bao-mat-thong-tin" target="_blank">Bảo mật</a>.</div>
+              </div>
+
+              <!-- Hidden elements for backward compatibility -->
+              <input type="hidden" id="quickName" value="" />
+              <div id="quickPassGroup" style="display:none !important;"><input type="password" id="quickPassword" value="" /></div>
+              <div id="tabNewBuyer" style="display:none !important;"></div>
+              <div id="tabReturningBuyer" style="display:none !important;"></div>
+
+              <!-- Hidden bridge elements for backward compatibility -->
+              <span id="quickToggleText" style="display:none;"></span>
+              <a href="#" id="quickToggleLink" style="display:none;"></a>
+            </div>
+            <!-- QR payment appears after the order is created -->
+            <div class="checkout-qr-card">
+              <div class="bank-box" style="padding: 12px 14px; border-radius: 12px; background: #f8fafc; border: 1px solid var(--line);">
+                
+                <!-- Compact Package Switcher Pills (Shopee Upsell) -->
+                <div class="package-step2-pills" id="packageStep2Pills" style="display: none; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px;">
+                  <button type="button" class="pkg-step2-btn active" id="btnSwitchPkgStandard" style="padding: 7px 6px; font-size: 0.8rem; font-weight: 600; border: 1.5px solid var(--mint-strong, #059669); background: #f0fdf4; color: #065f46; border-radius: 8px; cursor: pointer; text-align: center; transition: all 0.2s ease;">
+                    📦 Bản Tự Dùng (<span id="pillPriceStandard">99k</span>)
+                  </button>
+                  <button type="button" class="pkg-step2-btn" id="btnSwitchPkgCoaching" style="padding: 7px 6px; font-size: 0.8rem; font-weight: 600; border: 1.5px solid #e2e8f0; background: #fff; color: #475569; border-radius: 8px; cursor: pointer; text-align: center; transition: all 0.2s ease;">
+                    <span id="pillTitleCoaching">🎓 Kèm 1-1</span> (<span id="pillPriceCoaching">199k</span>)
+                  </button>
+                </div>
+
+                <div class="qr-box" id="qrBox" style="min-height: 220px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px;">
+                  <div class="empty-state">Đang tạo mã VietQR...</div>
+                </div>
+
+                <details class="checkout-manual-transfer">
+                  <summary>Chuyển khoản thủ công</summary>
+                  <p class="checkout-manual-warning">Nhập đúng số tiền và nội dung CK bên dưới để hệ thống xác nhận và giao file tự động.</p>
+                <!-- Structured Bank Transfer Details (Crisp typography & One-click copy) -->
+                <div id="qrBankInfoBox" style="margin-bottom: 12px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 0.84rem;">
+                  <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="color: #64748b; font-size: 0.78rem;">Ngân hàng</span>
+                    <span style="font-weight: 600; color: #0f172a;">TPBank (Tiên Phong)</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="color: #64748b; font-size: 0.78rem;">Chủ tài khoản</span>
+                    <span id="qrOwnerDisplay" style="font-weight: 700; color: #0f172a; text-transform: uppercase;">HUYNH KIEN CAM</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="color: #64748b; font-size: 0.78rem;">Số tài khoản</span>
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                      <span id="qrAccDisplay" style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 700; color: #0f172a;">59215112002</span>
+                      <button type="button" id="copyBankNumberBtn" title="Sao chép số tài khoản" style="background: none; border: none; padding: 2px 4px; cursor: pointer; color: #059669; display: inline-flex; align-items: center;">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="color: #64748b; font-size: 0.78rem;">Số tiền</span>
+                    <span id="qrAmountDisplay" style="font-weight: 700; color: #059669; font-size: 0.92rem;">0 đ</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; background: #f8fafc; padding: 6px 8px; border-radius: 6px; border: 1px dashed #cbd5e1;">
+                    <span style="color: #475569; font-size: 0.78rem; font-weight: 600;">Nội dung CK</span>
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                      <span id="qrTransferNoteDisplay" style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 700; color: #dc2626;">Đang tạo...</span>
+                      <button type="button" id="copyTransferNoteBtn" title="Sao chép nội dung chuyển khoản" style="background: none; border: none; padding: 2px 4px; cursor: pointer; color: #dc2626; display: inline-flex; align-items: center;">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                </details>
+
+                <!-- Quick Mobile Actions (Always 2 Balanced Buttons: Tải ảnh QR & Mở App Bank) -->
+                <div class="qr-action-buttons" id="qrActionButtons" style="display: flex; gap: 8px; margin-bottom: 10px;">
+                  <button class="btn-qr-action btn-save-qr" id="saveQrBtn" type="button" title="Tải mã QR về máy">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    <span>Tải ảnh QR</span>
+                  </button>
+                  <button class="btn-qr-action btn-open-bank" id="openBankBtn" type="button" title="Mở ứng dụng ngân hàng">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
+                    <span>Mở App Bank</span>
+                  </button>
+                </div>
+                <p class="checkout-payment-guide checkout-guide-mobile">Nhấn giữ ảnh để Lưu hoặc bấm nút Tải ảnh QR, sau đó mở App ngân hàng quét ảnh.</p>
+
+                <button id="backToInfoBtn" type="button" style="display: none;"></button>
+              </div>
+            </div>
+
+          </div>
+
+          <div class="checkout-order-col">
+            <div class="checkout-summary-card">
+              <div class="checkout-payment-customer" aria-label="Thông tin nhận file">
+
+                <div style="display:none;"><span>Người nhận</span><strong id="checkoutPaymentCustomerName"></strong></div>
+                <div id="checkoutPaymentCustomerPhoneRow"><span>SĐT / Zalo</span><strong id="checkoutPaymentCustomerPhone"></strong></div>
+                <div><span>Gmail nhận file</span><strong id="checkoutPaymentCustomerEmail"></strong></div>
+                <p class="checkout-email-reminder">Kiểm tra kỹ Gmail nhận file trước khi thanh toán.</p>
+              </div>
+              <div class="checkout-summary-col">
+                <div class="checkout-hero-section">
+
+                </div>
+
+                <!-- List of items in checkout -->
+                <div class="checkout-summary-header-row">
+                  <span class="checkout-summary-header-title">Tóm tắt đơn hàng</span>
+                  <button type="button" class="checkout-add-items-link" id="checkoutAddMoreBtn">Thêm file</button>
+                </div>
+                <div class="checkout-items-list" id="checkoutItems"></div>
+              </div>
+
+              <div class="checkout-totals">
+
+                <!-- Discount coupon row -->
+                <div class="checkout-coupon-box" id="checkoutCouponBox">
+                  <button type="button" class="shopee-voucher-bar-btn" id="btnOpenVoucherBar">
+                    <span class="shopee-voucher-bar-left">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path><path d="m9 12 2 2 4-4"></path></svg>
+                      <span class="shopee-voucher-bar-title">Voucher File Đi Làm</span>
+                    </span>
+                    <span class="shopee-voucher-bar-right">
+                      <span class="shopee-voucher-mini-pill" id="shopeeVoucherBarBadge">Chọn hoặc nhập mã</span>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                    </span>
+                  </button>
+                  <div id="checkoutAppliedCouponBar" style="display:none;"><span id="appliedCouponCodeDisplay"></span><span id="appliedCouponDescDisplay"></span><button type="button" id="btnDeselectAppliedCoupon" style="display:none;"></button></div>
+                  <div id="checkoutPromoToggleWrap" style="display:none;"><button type="button" id="btnTogglePromoForm" style="display:none;"></button></div>
+                  <div class="checkout-promo-collapse-content" id="checkoutPromoCollapseContent" style="display: none;">
+                    <div class="checkout-promo-sheet-header">
+                      <button type="button" class="checkout-promo-sheet-back" id="btnClosePromoSheet" aria-label="Quay lại">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                      </button>
+                      <span class="checkout-promo-sheet-title">Chọn Voucher</span>
+                    </div>
+                    <!-- Form nhập mã riêng (Private / Secret Voucher) -->
+                    <form class="checkout-promo-input-form" id="privateCouponForm" onsubmit="event.preventDefault();">
+                      <div class="promo-input-wrap">
+                        <input 
+                          type="text" 
+                          id="privateCouponInput" 
+                          class="checkout-promo-input" 
+                          placeholder="Nhập mã ưu đãi riêng (nếu có)" 
+                          autocomplete="off" 
+                          autocapitalize="characters" 
+                          spellcheck="false" 
+                          maxlength="20"
+                        />
+                        <button type="button" class="btn-promo-apply" id="btnApplyPrivateCoupon">
+                          Áp dụng
+                        </button>
+                      </div>
+                    </form>
+
+                    <!-- Thông báo trạng thái kiểm tra mã (lỗi / thành công) -->
+                    <div id="checkoutCouponMsg" class="checkout-coupon-msg" style="font-size: 0.78rem; margin-top: 6px; padding: 6px 10px; border-radius: 6px; display: none; line-height: 1.4;"></div>
+
+                    <!-- Danh sách mã công khai (chỉ hiện khi bung ra nếu có mã) -->
+                    <div class="checkout-coupon-list" id="checkoutCouponList" aria-live="polite">
+                      <div class="checkout-coupon-empty">Đang tải mã giảm giá...</div>
+                    </div>
+                    <div class="checkout-promo-sheet-footer" id="checkoutPromoSheetFooter">
+                      <div class="checkout-promo-sheet-summary" id="checkoutPromoSheetSummary" style="display: none;"></div>
+                      <button type="button" class="checkout-promo-sheet-confirm" id="btnConfirmPromoSheet">Đồng ý</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Order Bump (< 10.000đ) -->
+                <div class="checkout-order-bump-box" id="checkoutOrderBumpBox" style="display: none;">
+                  <div class="order-bump-header">
+                    <span class="order-bump-title">Mua kèm nhanh (Từ 2.000đ – 9.000đ)</span>
+                  </div>
+                  <div class="order-bump-list" id="checkoutOrderBumpList"></div>
+                </div>
+
+              </div>
+              <div class="checkout-payment-notes">
+                <div id="qrCountdownContainer" aria-live="polite"><span>Mã có hiệu lực trong <strong id="qrTimerDisplay">10:00</strong></span></div>
+              </div>
+
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Khối gợi ý mua kèm đặt ở chân toàn bộ màn hình thanh toán chuẩn Detail -->
+        <div class="checkout-related-section" id="checkoutUpsellBox" style="display: none;">
+          <div class="checkout-related-container">
+            <h3 class="checkout-related-title">Các file template liên quan khác</h3>
+            <div class="detail-related-grid" id="checkoutUpsellList"></div>
+          </div>
+        </div>
+
+        <!-- Hidden container for backward compatibility -->
+        <div id="checkoutPaymentStep" style="display: none !important;"></div>
+        <div class="checkout-footer-mount" id="checkoutFooterMount"></div>
+      </div>
+      <!-- Mobile Sticky Checkout Bottom Bar (Step 1) -->
+      <div class="checkout-mobile-sticky-bar" id="checkoutMobileStickyBar" role="region" aria-label="Thanh toán đơn hàng">
+        <div class="checkout-sticky-promo-row" id="checkoutStickyPromoRow" role="button" tabindex="0">
+          <span class="checkout-sticky-promo-left">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="#ef4444" stroke="#ef4444" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><circle cx="7.5" cy="7.5" r="1.5" fill="#ffffff" stroke="none"></circle></svg>
+            <span id="checkoutStickyPromoText">Chọn hoặc nhập mã ưu đãi</span>
+          </span>
+        </div>
+        <div class="checkout-sticky-top-row" id="checkoutStickyToggleBtn" role="button" tabindex="0" aria-expanded="false">
+          <div class="checkout-sticky-left-col">
+            <span class="checkout-sticky-label" id="checkoutStickyCountLabel">Tổng (1 file)</span>
+            <span class="checkout-sticky-savings" id="checkoutStickySavingsText" style="display:none;"></span>
+          </div>
+          <div class="checkout-sticky-price-wrap">
+            <span class="checkout-sticky-total-line"><span class="checkout-sticky-total" id="checkoutStickyTotalPrice">0 đ</span><svg class="checkout-sticky-chevron" id="checkoutStickyChevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg></span>
+            <span class="checkout-sticky-orig-price" id="checkoutStickyOrigPrice" style="display:none;"></span>
+          </div>
+        </div>
+        <div class="checkout-sticky-breakdown" id="checkoutStickyBreakdown" style="display:none;"><div class="checkout-sticky-bd-row"><span>Tạm tính</span><span id="checkoutStickySubTotal">0 đ</span></div><div class="checkout-sticky-bd-row"><span id="checkoutStickyDiscountLabel">Khuyến mãi</span><span id="checkoutStickyDiscountVal">0 đ</span></div></div>
+        <button type="button" class="checkout-sticky-cta is-incomplete" id="checkoutStickySubmitBtn">
+          <span class="checkout-sticky-cta-main" id="checkoutStickyCtaMain">Tiếp tục thanh toán</span>
+          <span class="checkout-sticky-cta-sub" id="checkoutStickyCountdownWrap">Ưu đãi kết thúc sau <strong id="checkoutStickyCountdown">00:00:00</strong></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Bank App Picker Modal -->
+    <div class="modal-backdrop" id="bankPickerModal" aria-hidden="true" style="z-index: 10008;">
+      <div class="modal-card bank-picker-card">
+        <div class="drawer-header">
+          <h3>Chọn ứng dụng ngân hàng</h3>
+          <button class="icon-button" id="closeBankPicker" type="button" aria-label="Đóng">×</button>
+        </div>
+        <div class="modal-body bank-picker-body">
+          <div class="bank-search-wrap">
+            <input type="search" id="bankSearchInput" class="bank-search-input" placeholder="🔍 Tìm nhanh ngân hàng (VCB, MB, ACB, MoMo...)" />
+          </div>
+          <div class="bank-grid" id="bankGrid">
+            <!-- 1. Vietcombank -->
+            <button type="button" class="bank-item" data-app-id="vcb" data-scheme="vietcombankmobile://" data-name="Vietcombank" data-search="vcb vietcombank ng n ha ng tmcp ngoa i th  ng vi  t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/VCB.png" alt="Vietcombank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Vietcombank</span>
+            </button>
+            <!-- 2. MB Bank -->
+            <button type="button" class="bank-item" data-app-id="mb" data-scheme="mbmobile://" data-name="MB Bank" data-search="mb mb bank ng n h ng tmcp qu n   i">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/MB.png" alt="MB Bank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">MB Bank</span>
+            </button>
+            <!-- 3. Techcombank -->
+            <button type="button" class="bank-item" data-app-id="tcb" data-scheme="tcb://" data-name="Techcombank" data-search="tcb techcombank ng n h ng tmcp k  th  ng vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/TCB.png" alt="Techcombank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Techcombank</span>
+            </button>
+            <!-- 4. TPBank -->
+            <button type="button" class="bank-item" data-app-id="tpb" data-scheme="hydro://" data-name="TPBank" data-search="tpb tpbank ng n h ng tmcp ti n phong">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/TPB.png" alt="TPBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">TPBank</span>
+            </button>
+            <!-- 5. VPBank -->
+            <button type="button" class="bank-item" data-app-id="vpb" data-scheme="vpbankneo://" data-name="VPBank" data-search="vpb vpbank ng n h ng tmcp vi t nam th nh v  ng">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/VPB.png" alt="VPBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">VPBank</span>
+            </button>
+            <!-- 6. ACB -->
+            <button type="button" class="bank-item" data-app-id="acb" data-scheme="acbapp://" data-name="ACB" data-search="acb acb ng n h ng tmcp   ch u">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/ACB.png" alt="ACB" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">ACB</span>
+            </button>
+            <!-- 7. BIDV -->
+            <button type="button" class="bank-item" data-app-id="bidv" data-scheme="bidvsmartbanking://" data-name="BIDV" data-search="bidv bidv ng n h ng tmcp   u t  v  ph t tri n vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/BIDV.png" alt="BIDV" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">BIDV</span>
+            </button>
+            <!-- 8. VietinBank -->
+            <button type="button" class="bank-item" data-app-id="icb" data-scheme="vietinbankmobile://" data-name="VietinBank" data-search="icb vietinbank ng n h ng tmcp c ng th  ng vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/ICB.png" alt="VietinBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">VietinBank</span>
+            </button>
+            <!-- 9. Agribank -->
+            <button type="button" class="bank-item" data-app-id="vba" data-scheme="agribankmobile://" data-name="Agribank" data-search="vba agribank ng n h ng n ng nghi p v  ph t tri n n ng th n vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/VBA.png" alt="Agribank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Agribank</span>
+            </button>
+            <!-- 10. Sacombank -->
+            <button type="button" class="bank-item" data-app-id="stb" data-scheme="sacombankmobile://" data-name="Sacombank" data-search="stb sacombank ng n h ng tmcp s i g n th  ng t n">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/STB.png" alt="Sacombank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Sacombank</span>
+            </button>
+            <!-- 11. VIB -->
+            <button type="button" class="bank-item" data-app-id="vib-2" data-scheme="myvib2://" data-name="VIB" data-search="vib vib ng n ha ng tmcp qu c t  vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/VIB.png" alt="VIB" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">VIB</span>
+            </button>
+            <!-- 12. Ví MoMo -->
+            <button type="button" class="bank-item" data-app-id="momo" data-scheme="momo://" data-name="Ví MoMo" data-search="momo vi momo ctcp dich vu di dong truc tuyen">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/momo.png" alt="Ví MoMo" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Ví MoMo</span>
+            </button>
+            <!-- 13. Ví ZaloPay -->
+            <button type="button" class="bank-item" data-app-id="zalopay" data-scheme="zalopay://" data-name="Ví ZaloPay" data-search="zalopay v  zalopay v   i n t  zalopay">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.haitrieu.com/wp-content/uploads/2022/10/Logo-ZaloPay-Square.png" alt="Ví ZaloPay" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Ví ZaloPay</span>
+            </button>
+            <!-- 14. HDBank -->
+            <button type="button" class="bank-item" data-app-id="hdb" data-scheme="hdbankmobile://" data-name="HDBank" data-search="hdb hdbank ng n h ng tmcp ph t tri n th nh ph  h  ch  minh">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/HDB.png" alt="HDBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">HDBank</span>
+            </button>
+            <!-- 15. SHB -->
+            <button type="button" class="bank-item" data-app-id="shb" data-scheme="shbmobile://" data-name="SHB" data-search="shb shb ng n h ng tmcp s i g n   h  n i">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/SHB.png" alt="SHB" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">SHB</span>
+            </button>
+            <!-- 16. MSB -->
+            <button type="button" class="bank-item" data-app-id="msb" data-scheme="msbmobile://" data-name="MSB" data-search="msb msb ng n ha ng tmcp ha ng ha i vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/MSB.png" alt="MSB" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">MSB</span>
+            </button>
+            <!-- 17. OCB -->
+            <button type="button" class="bank-item" data-app-id="ocb" data-scheme="omniapp://" data-name="OCB" data-search="ocb ocb ng n h ng tmcp ph  ng   ng">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/OCB.png" alt="OCB" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">OCB</span>
+            </button>
+            <!-- 18. SeABank -->
+            <button type="button" class="bank-item" data-app-id="seab" data-scheme="seabankmobile://" data-name="SeABank" data-search="seab seabank ng n ha ng tmcp   ng nam a ">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/SEAB.png" alt="SeABank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">SeABank</span>
+            </button>
+            <!-- 19. LPBank -->
+            <button type="button" class="bank-item" data-app-id="lpb" data-scheme="lv24h://" data-name="LPBank" data-search="lpb lpbank ng n h ng tmcp l c ph t vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/LPB.png" alt="LPBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">LPBank</span>
+            </button>
+            <!-- 20. Viettel Money -->
+            <button type="button" class="bank-item" data-app-id="viettelmoney" data-scheme="viettelpay://" data-name="Viettel Money" data-search="viettelmoney viettel money d ch v  t i ch nh s  viettel money">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/VIETTELMONEY.png" alt="Viettel Money" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Viettel Money</span>
+            </button>
+            <!-- 21. Cake by VPBank -->
+            <button type="button" class="bank-item" data-app-id="cake" data-scheme="cake.vn://" data-name="Cake by VPBank" data-search="cake cake by vpbank tmcp vi t nam th nh v  ng   ng n h ng s  cake by vpbank">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/CAKE.png" alt="Cake by VPBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Cake by VPBank</span>
+            </button>
+            <!-- 22. Shinhan Bank -->
+            <button type="button" class="bank-item" data-app-id="shbvn" data-scheme="shinhanglbvnbank://" data-name="Shinhan Bank" data-search="shbvn shinhan bank ng n h ng tnhh mtv shinhan vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/SHBVN.png" alt="Shinhan Bank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Shinhan Bank</span>
+            </button>
+            <!-- 23. Eximbank -->
+            <button type="button" class="bank-item" data-app-id="eib" data-scheme="eximbankmobile://" data-name="Eximbank" data-search="eib eximbank ng n h ng tmcp xu t nh p kh u vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/EIB.png" alt="Eximbank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Eximbank</span>
+            </button>
+            <!-- 24. Nam A Bank -->
+            <button type="button" class="bank-item" data-app-id="nab" data-scheme="deeplinkapp://" data-name="Nam A Bank" data-search="nab nam a bank ng n h ng tmcp nam  ">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/NAB.png" alt="Nam A Bank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Nam A Bank</span>
+            </button>
+            <!-- 25. ABBank -->
+            <button type="button" class="bank-item" data-app-id="abb" data-scheme="abbankmobile://" data-name="ABBank" data-search="abb abbank ng n h ng tmcp an b nh">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/ABB.png" alt="ABBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">ABBank</span>
+            </button>
+            <!-- 26. BVBank -->
+            <button type="button" class="bank-item" data-app-id="timo" data-scheme="bvbankdigimi://" data-name="BVBank" data-search="vccb bvbank ng n ha ng tmcp ba n vi  t">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/VCCB.png" alt="BVBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">BVBank</span>
+            </button>
+            <!-- 27. VietABank -->
+            <button type="button" class="bank-item" data-app-id="vab" data-scheme="vabmobilebanking://" data-name="VietABank" data-search="vab vietabank ng n h ng tmcp vi t  ">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/VAB.png" alt="VietABank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">VietABank</span>
+            </button>
+            <!-- 28. KienlongBank -->
+            <button type="button" class="bank-item" data-app-id="klb" data-scheme="kienlongbankmobilebanking://" data-name="KienlongBank" data-search="klb kienlongbank ng n h ng tmcp ki n long">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/KLB.png" alt="KienlongBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">KienlongBank</span>
+            </button>
+            <!-- 29. BaoViet Bank -->
+            <button type="button" class="bank-item" data-app-id="bvb" data-scheme="baovietmobile://" data-name="BaoViet Bank" data-search="bvb baoviet bank ng n h ng tmcp b o vi t">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/BVB.png" alt="BaoViet Bank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">BaoViet Bank</span>
+            </button>
+            <!-- 30. SCB -->
+            <button type="button" class="bank-item" data-app-id="scb" data-scheme="scbmobilebanking://" data-name="SCB" data-search="scb scb ng n h ng tmcp s i g n">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/SCB.png" alt="SCB" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">SCB</span>
+            </button>
+            <!-- 31. NCB -->
+            <button type="button" class="bank-item" data-app-id="ncb" data-scheme="izimobile://" data-name="NCB" data-search="ncb ncb ng n h ng tmcp qu c d n">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/NCB.png" alt="NCB" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">NCB</span>
+            </button>
+            <!-- 32. Vietbank -->
+            <button type="button" class="bank-item" data-app-id="vietbank" data-scheme="vietbankdigital://" data-name="Vietbank" data-search="vietbank vietbank ng n h ng tmcp vi t nam th  ng t n">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/VIETBANK.png" alt="Vietbank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Vietbank</span>
+            </button>
+            <!-- 33. UOB -->
+            <button type="button" class="bank-item" data-app-id="uob" data-scheme="uobmighty://" data-name="UOB" data-search="uob uob ng n h ng united overseas   chi nh nh tp  h  ch  minh">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/UOB.png" alt="UOB" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">UOB</span>
+            </button>
+            <!-- 34. CIMB -->
+            <button type="button" class="bank-item" data-app-id="cimb" data-scheme="cimb://" data-name="CIMB" data-search="cimb cimb ng n h ng tnhh mtv cimb vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/CIMB.png" alt="CIMB" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">CIMB</span>
+            </button>
+            <!-- 35. Woori Bank -->
+            <button type="button" class="bank-item" data-app-id="wvn" data-scheme="wooriwonvietnam://" data-name="Woori Bank" data-search="wvn woori bank ng n h ng tnhh mtv woori vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/WVN.png" alt="Woori Bank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Woori Bank</span>
+            </button>
+            <!-- 36. Public Bank -->
+            <button type="button" class="bank-item" data-app-id="pbvn" data-scheme="pbvn://" data-name="Public Bank" data-search="pbvn public bank ng n h ng tnhh mtv public vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/PBVN.png" alt="Public Bank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Public Bank</span>
+            </button>
+            <!-- 37. Co-opBank -->
+            <button type="button" class="bank-item" data-app-id="coopbank" data-scheme="coopbank://" data-name="Co-opBank" data-search="coopbank co opbank ng n h ng h p t c x  vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/COOPBANK.png" alt="Co-opBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Co-opBank</span>
+            </button>
+            <!-- 38. VRB -->
+            <button type="button" class="bank-item" data-app-id="vrb" data-scheme="vrb://" data-name="VRB" data-search="vrb vrb ng n h ng li n doanh vi t   nga">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/VRB.png" alt="VRB" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">VRB</span>
+            </button>
+            <!-- 39. Indovina Bank -->
+            <button type="button" class="bank-item" data-app-id="ivb" data-scheme="ivb://" data-name="Indovina Bank" data-search="ivb indovina bank ng n h ng tnhh indovina">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/IVB.png" alt="Indovina Bank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Indovina Bank</span>
+            </button>
+            <!-- 40. HSBC -->
+            <button type="button" class="bank-item" data-app-id="hsbc" data-scheme="hsbc://" data-name="HSBC" data-search="hsbc hsbc ng n h ng tnhh mtv hsbc  vi t nam ">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/HSBC.png" alt="HSBC" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">HSBC</span>
+            </button>
+            <!-- 41. Standard Chartered -->
+            <button type="button" class="bank-item" data-app-id="scvn" data-scheme="scvn://" data-name="Standard Chartered" data-search="scvn standard chartered ng n h ng tnhh mtv standard chartered bank vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/SCVN.png" alt="Standard Chartered" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Standard Chartered</span>
+            </button>
+            <!-- 42. Citibank -->
+            <button type="button" class="bank-item" data-app-id="citibank" data-scheme="citibank://" data-name="Citibank" data-search="citibank citibank ng n h ng citibank  n a    chi nh nh h  n i">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/CITIBANK.png" alt="Citibank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Citibank</span>
+            </button>
+            <!-- 43. KBank -->
+            <button type="button" class="bank-item" data-app-id="kbank" data-scheme="kbank://" data-name="KBank" data-search="kbank kbank ng n h ng   i ch ng tnhh kasikornbank">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/KBANK.png" alt="KBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">KBank</span>
+            </button>
+            <!-- 44. DBS Bank -->
+            <button type="button" class="bank-item" data-app-id="dbs" data-scheme="dbs://" data-name="DBS Bank" data-search="dbs dbs bank dbs bank ltd   chi nh nh th nh ph  h  ch  minh">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/DBS.png" alt="DBS Bank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">DBS Bank</span>
+            </button>
+            <!-- 45. Hong Leong -->
+            <button type="button" class="bank-item" data-app-id="hlbvn" data-scheme="hlbvn://" data-name="Hong Leong" data-search="hlbvn hong leong ng n h ng tnhh mtv hong leong vi t nam">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/HLBVN.png" alt="Hong Leong" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Hong Leong</span>
+            </button>
+            <!-- 46. PGBank -->
+            <button type="button" class="bank-item" data-app-id="pgb" data-scheme="pgbank://" data-name="PGBank" data-search="pgb pgbank ng n h ng tmcp th nh v  ng v  ph t tri n">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/PGB.png" alt="PGBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">PGBank</span>
+            </button>
+            <!-- 47. Ubank -->
+            <button type="button" class="bank-item" data-app-id="ubank" data-scheme="ubank://" data-name="Ubank" data-search="ubank ubank tmcp vi t nam th nh v  ng   ng n h ng s  ubank by vpbank">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/UBANK.png" alt="Ubank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">Ubank</span>
+            </button>
+            <!-- 48. OceanBank -->
+            <button type="button" class="bank-item" data-app-id="ojb" data-scheme="oceanbankmobile://" data-name="OceanBank" data-search="ojb oceanbank ngan hang tm tnhh mtv dai duong">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/OCEANBANK.png" alt="OceanBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">OceanBank</span>
+            </button>
+            <!-- 49. VNPTMoney -->
+            <button type="button" class="bank-item" data-app-id="vnptmoney" data-scheme="vnptmoney://" data-name="VNPTMoney" data-search="vnptmoney vnptmoney vnpt money">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/VNPTMONEY.png" alt="VNPTMoney" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">VNPTMoney</span>
+            </button>
+            <!-- 50. SaigonBank -->
+            <button type="button" class="bank-item" data-app-id="sgicb" data-scheme="sgicb://" data-name="SaigonBank" data-search="sgicb saigonbank ng n h ng tmcp s i g n c ng th  ng">
+              <div class="bank-logo-wrap">
+                <img src="https://cdn.vietqr.io/img/SGICB.png" alt="SaigonBank" class="bank-logo-img" loading="lazy" />
+              </div>
+              <span class="bank-label">SaigonBank</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Review Modal (Đánh giá thật - Bottom Sheet on Mobile / Centered Card on Desktop) -->
+    <div class="modal-backdrop review-modal-backdrop" id="reviewModal" aria-hidden="true" style="z-index: 100050;">
+      <div class="modal-card review-modal-card" id="reviewModalCard">
+        <!-- Handle bar for mobile bottom-sheet feel -->
+        <div class="sheet-handle-bar hide-on-desktop">
+          <div class="sheet-handle-pill"></div>
+        </div>
+        <div class="drawer-header review-modal-header">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 1.25rem;">⭐</span>
+            <h3 id="reviewModalTitle" style="font-size: 1.1rem; font-weight: 700; margin: 0; color: var(--text);">Đánh giá trải nghiệm file</h3>
+          </div>
+          <button class="icon-button" id="closeReviewModal" type="button" aria-label="Đóng">✕</button>
+        </div>
+        <form id="reviewForm" class="review-modal-body">
+          <input type="hidden" id="reviewOrderId" value="" />
+          <input type="hidden" id="reviewProductId" value="" />
+          <input type="hidden" id="reviewStars" value="5" />
+
+          <!-- Product Info Card -->
+          <div class="review-product-banner">
+            <div id="reviewProductName" class="review-product-name"></div>
+            <div class="review-product-sub">
+              <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>
+              <span>File đã mua & kích hoạt thành công</span>
+            </div>
+          </div>
+
+          <!-- Star Rating Section -->
+          <div class="review-picker-section">
+            <div class="review-picker-hint">Chạm vào sao để đánh giá:</div>
+            <div class="star-rating-picker" id="starRatingPicker">
+              <span class="star-pick active" data-star="1" aria-label="1 sao">★</span>
+              <span class="star-pick active" data-star="2" aria-label="2 sao">★</span>
+              <span class="star-pick active" data-star="3" aria-label="3 sao">★</span>
+              <span class="star-pick active" data-star="4" aria-label="4 sao">★</span>
+              <span class="star-pick active" data-star="5" aria-label="5 sao">★</span>
+            </div>
+            <div class="star-rating-badge" id="starRatingLabel">Rất hài lòng & hữu ích! (5 sao)</div>
+          </div>
+
+          <!-- Comment Textarea -->
+          <div class="review-comment-section">
+            <label for="reviewComment" class="review-comment-label">
+              <span>Nhận xét của bạn:</span>
+              <span style="font-weight: 400; color: var(--muted); font-size: 0.8rem;">(Không bắt buộc)</span>
+            </label>
+            <textarea id="reviewComment" class="review-comment-textarea" rows="4" placeholder="Chia sẻ cảm nhận về file (công thức, giao diện, độ dễ dùng hoặc góp ý để hoàn thiện hơn)..."></textarea>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="review-modal-actions">
+            <button type="button" class="button-secondary btn-review-cancel" id="cancelReviewBtn">Hủy</button>
+            <button type="submit" class="button-primary btn-review-submit" id="submitReviewBtn">Gửi đánh giá</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Floating Pending Order Bar -->
+    <div id="floatingOrderBar" style="display: none; position: fixed; bottom: 85px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 30px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.3); z-index: 900; align-items: center; gap: 12px; font-size: 0.88rem; max-width: 90vw; width: max-content; border: 1px solid rgba(255,255,255,0.15);">
+      <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #22c55e;"></span>
+      <span>Đơn hàng <strong id="floatingOrderId">#DH...</strong> đang chờ (<span id="floatingOrderTimer">09:59</span>)</span>
+      <button type="button" id="btnResumeOrder" style="background: var(--mint-strong, #059669); color: #fff; border: none; padding: 5px 14px; border-radius: 20px; font-weight: 600; font-size: 0.82rem; cursor: pointer;">Tiếp tục</button>
+    </div>
+
+    <!-- Retention Modal (Món quà tri ân khách hàng - Voucher 20%) -->
+    <div class="modal-backdrop exit-intent-backdrop hidden" id="exitIntentModal" aria-hidden="true" style="display: none; z-index: 2000000 !important; background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px);">
+      <div class="modal-card" style="max-width: 380px; width: 90%; margin: auto; background: #ffffff; border-radius: 18px; padding: 24px; box-shadow: 0 20px 40px -10px rgba(0,0,0,0.25); text-align: center; position: relative;">
+        <button type="button" class="icon-button" id="closeExitIntentBtn" style="position: absolute; top: 14px; right: 14px; border: none; background: #f1f5f9; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #64748b;" aria-label="Đóng">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+
+        <div style="width: 52px; height: 52px; border-radius: 50%; background: #ecfdf5; border: 1.5px solid #a7f3d0; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; color: #059669;">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"></path>
+            <path d="M4 6v12c0 1.1.9 2 2 2h14v-4"></path>
+            <path d="M18 12a2 2 0 0 0-2 2c0 1.1.9 2 2 2h4v-4h-4z"></path>
+          </svg>
+        </div>
+
+        <h3 id="exitIntentTitle" style="font-size: 1.15rem; font-weight: 700; color: #0f172a; margin: 0 0 6px 0;">Món quà tri ân dành riêng cho bạn</h3>
+        <p id="exitIntentDesc" style="font-size: 0.84rem; color: #64748b; line-height: 1.45; margin: 0 0 18px 0;">
+          Nhận ngay mã tri ân <strong style="color: #059669; font-family: monospace; background: #f0fdf4; padding: 2px 6px; border-radius: 4px; border: 1px dashed #059669;">TRIAN20</strong> để sở hữu file ngay hôm nay!
+        </p>
+
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <button type="button" class="button-primary button-full" id="btnApplyExitIntentCoupon" style="height: 46px; font-weight: 700; font-size: 0.95rem; border-radius: 10px; background: #059669; color: #ffffff; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span id="exitIntentApplyText">Áp mã tri ân &amp; Lấy QR ngay</span>
+          </button>
+          <button type="button" id="btnDismissExitIntent" style="background: none; border: none; font-size: 0.8rem; color: #94a3b8; cursor: pointer; padding: 6px;">
+            Bỏ qua ưu đãi này
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Action Button (Mobile Cart FAB) -->
+    <button class="cart-fab" id="cartFab" type="button" aria-label="Giỏ hàng">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="9" cy="21" r="1"></circle>
+              <circle cx="20" cy="21" r="1"></circle>
+              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+      </svg>
+      <span class="cart-fab-badge" id="cartFabCount">0</span>
+    </button>
+
+    <!-- Floating Cart Bar (GrabFood 2-row style with Gamification Progress Bar & Confetti) -->
+    <div class="floating-cart-bar" id="floatingCartBar" role="region" aria-label="Giỏ hàng hiện tại">
+      <div class="floating-cart-confetti-layer" id="floatingCartConfettiLayer" aria-hidden="true"></div>
+      <div class="floating-cart-progress-wrap" id="floatingCartProgressWrap">
+        <div class="floating-cart-progress-text" id="floatingCartSubText">Đang cập nhật ưu đãi hôm nay...</div>
+        <div class="floating-cart-progress-track-row">
+          <span class="floating-cart-progress-icon" style="color:#059669;" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <path d="M16 10a4 4 0 0 1-8 0"></path>
+            </svg>
+          </span>
+          <div class="floating-cart-progress-track">
+            <div class="floating-cart-progress-fill" id="floatingCartProgressFill"></div>
+          </div>
+          <span class="floating-cart-progress-icon" style="color:#ef4444;" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="#ef4444" stroke="#ef4444" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+              <line x1="7" y1="7" x2="7.01" y2="7"></line>
+            </svg>
+          </span>
+        </div>
+      </div>
+      <button type="button" class="floating-cart-bar-cta" id="floatingCartOpenBtn">
+        <span class="floating-cart-cta-left" id="floatingCartMainText">Thanh toán • 0 file</span>
+        <span class="floating-cart-cta-right" id="floatingCartPriceText">0 đ</span>
+      </button>
+    </div>
+
+    <div class="toast" id="toast"></div>
+    <!-- Firebase SDK (CDN with local fallback) -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <script src="./firebase-config.js"></script>
+    <script src="/__/firebase/init.js"></script>
+    <script src="./storefront-data.js?v=22"></script>
+    <script src="./storefront-products.generated.js?v=20261217_01"></script>
+    <script src="assets/qrcode-generator-1.4.4.js" defer></script>
+    <script src="storefront.js?v=202612190146"></script>
+    <!-- Agentation: Visual Feedback & Annotation for AI agents -->
+    <script src="./agentation-vanilla.js" defer></script>
+  <script defer src="./themes/noel.js?v=5"></script>
+</body>
+</html>
+

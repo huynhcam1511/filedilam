@@ -180,53 +180,80 @@
         </button>
       </div>
 
-      <!-- Navigation Groups (3 Frequency Tiers) -->
+      <!-- Navigation Groups (4 Shop/SME Groups - 12 Modules) -->
       <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-        <!-- Tier 1: VẬN HÀNH -->
+        <!-- Group 1: VẬN HÀNH HẰNG NGÀY -->
         <div>
-          <div class="sidebar-group-title px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Vận hành</div>
+          <div class="sidebar-group-title px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Vận hành hằng ngày</div>
           <div class="space-y-1">
             <button type="button" data-nav="dashboard" onclick="App.navigate('dashboard')" class="sidebar-nav-btn w-full flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
               <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
               <span class="sidebar-label truncate">Tổng quan &amp; Việc hôm nay</span>
             </button>
+            <button type="button" data-nav="leaves" onclick="App.navigate('leaves')" class="sidebar-nav-btn w-full flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+              <i data-lucide="calendar-plus" class="w-4 h-4 shrink-0"></i>
+              <span class="sidebar-label truncate">Xin nghỉ phép &amp; OT</span>
+            </button>
+            <button type="button" data-nav="attendance" onclick="App.navigate('attendance')" class="sidebar-nav-btn w-full flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+              <i data-lucide="calendar-check-2" class="w-4 h-4 shrink-0"></i>
+              <span class="sidebar-label truncate">Chấm công &amp; Phép năm</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Group 2: LƯƠNG, ỨNG LƯƠNG & HOA HỒNG -->
+        <div>
+          <div class="sidebar-group-title px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Lương, Ứng &amp; Hoa hồng</div>
+          <div class="space-y-1">
+            <button type="button" data-nav="kpi" onclick="App.navigate('kpi')" class="sidebar-nav-btn w-full flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+              <i data-lucide="award" class="w-4 h-4 shrink-0"></i>
+              <span class="sidebar-label truncate">Thưởng, Hoa hồng &amp; Ứng</span>
+            </button>
             <button type="button" data-nav="payroll" onclick="App.navigate('payroll')" class="sidebar-nav-btn w-full flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
               <i data-lucide="wallet" class="w-4 h-4 shrink-0"></i>
-              <span class="sidebar-label truncate">Chấm công, KPI &amp; Lương</span>
+              <span class="sidebar-label truncate">Bảng lương &amp; Thuế TNCN</span>
             </button>
           </div>
         </div>
 
-        <!-- Tier 2: QUẢN LÝ -->
+        <!-- Group 3: NHÂN SỰ, HỢP ĐỒNG & BHXH -->
         <div>
-          <div class="sidebar-group-title px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Quản lý</div>
+          <div class="sidebar-group-title px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Nhân sự, HĐ &amp; BHXH</div>
           <div class="space-y-1">
-            <button type="button" data-nav="bhxh" onclick="App.navigate('bhxh')" class="sidebar-nav-btn w-full flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
-              <i data-lucide="shield-check" class="w-4 h-4 shrink-0"></i>
-              <span class="sidebar-label truncate">Sổ theo dõi BHXH</span>
-            </button>
             <button type="button" data-nav="employees" onclick="App.navigate('employees')" class="sidebar-nav-btn w-full flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
               <i data-lucide="users" class="w-4 h-4 shrink-0"></i>
-              <span class="sidebar-label truncate">Hồ sơ Nhân sự &amp; HĐ</span>
+              <span class="sidebar-label truncate">Hồ sơ Nhân viên</span>
+            </button>
+            <button type="button" data-nav="contracts" onclick="App.navigate('contracts')" class="sidebar-nav-btn w-full flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+              <i data-lucide="file-signature" class="w-4 h-4 shrink-0"></i>
+              <span class="sidebar-label truncate">Hợp đồng &amp; Tăng lương</span>
+            </button>
+            <button type="button" data-nav="bhxh" onclick="App.navigate('bhxh')" class="sidebar-nav-btn w-full flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+              <i data-lucide="shield-check" class="w-4 h-4 shrink-0"></i>
+              <span class="sidebar-label truncate">Sổ theo dõi BHXH (12T)</span>
             </button>
           </div>
         </div>
 
-        <!-- Tier 3: HỆ THỐNG -->
+        <!-- Group 4: BÁO CÁO & HỆ THỐNG -->
         <div>
-          <div class="sidebar-group-title px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Hệ thống</div>
+          <div class="sidebar-group-title px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Báo cáo &amp; Hệ thống</div>
           <div class="space-y-1">
+            <button type="button" data-nav="reports" onclick="App.navigate('reports')" class="sidebar-nav-btn w-full flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+              <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
+              <span class="sidebar-label truncate">Báo cáo Quỹ lương &amp; CP</span>
+            </button>
             <button type="button" data-nav="catalogs" onclick="App.navigate('catalogs')" class="sidebar-nav-btn w-full flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
               <i data-lucide="sliders-horizontal" class="w-4 h-4 shrink-0"></i>
-              <span class="sidebar-label truncate">Danh mục &amp; Tỷ lệ</span>
+              <span class="sidebar-label truncate">Danh mục chuẩn hóa</span>
             </button>
             <button type="button" data-nav="settings" onclick="App.navigate('settings')" class="sidebar-nav-btn w-full flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
               <i data-lucide="settings" class="w-4 h-4 shrink-0"></i>
-              <span class="sidebar-label truncate">Cài đặt White-Label</span>
+              <span class="sidebar-label truncate">Cài đặt, Thương hiệu &amp; PIN</span>
             </button>
             <button type="button" data-nav="guide" onclick="App.navigate('guide')" class="sidebar-nav-btn w-full flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
               <i data-lucide="book-open" class="w-4 h-4 shrink-0"></i>
-              <span class="sidebar-label truncate">Hướng dẫn sử dụng</span>
+              <span class="sidebar-label truncate">Hướng dẫn 3 Cấp (A–Z)</span>
             </button>
           </div>
         </div>
@@ -234,30 +261,47 @@
 
       <!-- Sidebar Footer -->
       <div class="p-3 border-t border-slate-200 shrink-0 flex items-center justify-center">
-        <span id="appBuildVersionBadge" class="sidebar-footer-badge text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Phiên bản v1.0.2 (Active)</span>
+        <span id="appBuildVersionBadge" class="sidebar-footer-badge text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Phiên bản v3.1.3 (Active)</span>
       </div>
     </aside>
 
     <!-- Main Workspace Column -->
     <div class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
 
+      <!-- GAS Boot Metadata & Role Lock / Sheet Access Banner -->
+      <div id="gas-boot-meta" data-ssid="<?= typeof ssId !== 'undefined' ? ssId : '' ?>" data-mode="<?= typeof mode !== 'undefined' ? mode : 'app' ?>" class="hidden"></div>
+      <div id="role-lock-screen" class="hidden fixed inset-0 z-[100] bg-slate-900/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"></div>
+      <div id="sheet-access-banner" class="hidden bg-rose-50 border-b border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex flex-wrap items-center justify-between gap-2 shrink-0"></div>
+
       <!-- Topbar locked at h-16 (64px) + border-b -->
       <header class="h-16 px-4 lg:px-6 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
-        <div class="flex items-center gap-2.5 min-w-0">
+        <div class="flex items-center gap-2 min-w-0">
           <button type="button" onclick="App.toggleMobileSidebar(true)" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 shrink-0" aria-label="Mở menu">
             <i data-lucide="menu" class="w-5 h-5"></i>
           </button>
-          <h1 id="topbar-title" class="text-base lg:text-lg font-bold text-slate-900 truncate">Tổng quan &amp; Việc hôm nay</h1>
-          <span class="text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">v1.0.2</span>
+          <h1 id="topbar-title" class="text-sm sm:text-base lg:text-lg font-bold text-slate-900 truncate">Tổng quan &amp; Việc hôm nay</h1>
+          <span class="text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">v3.1.3</span>
+          <button id="btn-role-switch" type="button" onclick="App.openRoleSwitchModal()" title="Chuyển vai trò (Chủ Shop / Quản lý / Nhân viên)" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold shrink-0">
+            <i data-lucide="user-check" class="w-3.5 h-3.5 text-emerald-600"></i>
+            <span id="topbar-role-label">Chủ Shop</span>
+          </button>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
-          <span id="sync-status-label" class="hidden sm:inline-block text-xs text-slate-500">Sẵn sàng</span>
-          <button type="button" id="btn-sync-server" onclick="App.syncWithServer(true)" title="Đồng bộ dữ liệu Google Sheets" class="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors">
+          <span id="sync-status-label" class="hidden xl:inline-block text-xs text-slate-500">Sẵn sàng</span>
+          <button type="button" onclick="App.confirmResetSeed()" title="Khởi tạo / Nạp lại dữ liệu mẫu chuẩn" class="hidden sm:inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors whitespace-nowrap">
+            <i data-lucide="database" class="w-3.5 h-3.5 text-slate-600"></i>
+            <span>Dữ liệu mẫu</span>
+          </button>
+          <button type="button" id="btn-sync-server" onclick="App.syncWithServer(true)" title="Đồng bộ dữ liệu Google Sheets" class="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors whitespace-nowrap">
             <i id="sync-icon" data-lucide="refresh-cw" class="w-4 h-4 text-slate-600"></i>
             <span class="hidden md:inline">Đồng bộ</span>
           </button>
-          <button type="button" id="btn-topbar-quick-action" onclick="App.handleQuickAction()" class="inline-flex items-center justify-center gap-1.5 h-[42px] lg:h-[46px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs lg:text-sm font-semibold transition-colors">
+          <button type="button" onclick="App.navigate('payroll')" class="hidden lg:inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors whitespace-nowrap">
+            <i data-lucide="calculator" class="w-3.5 h-3.5 text-emerald-600"></i>
+            <span>Tính lương</span>
+          </button>
+          <button type="button" id="btn-topbar-quick-action" onclick="App.handleQuickAction()" class="inline-flex items-center justify-center gap-1.5 h-[42px] lg:h-[46px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs lg:text-sm font-semibold transition-colors whitespace-nowrap">
             <i data-lucide="plus" class="w-4 h-4"></i>
             <span class="hidden sm:inline">Thêm Nhân Sự</span>
           </button>
@@ -270,7 +314,7 @@
     </div>
   </div>
 
-  <!-- Mobile Bottom Navigation Dock (4 icons) -->
+  <!-- Mobile Bottom Navigation Dock (4 icons + 2-tier More Drawer) -->
   <nav class="lg:hidden fixed bottom-0 inset-x-0 z-20 h-16 bg-white border-t border-slate-200 grid grid-cols-4">
     <button type="button" data-mobile-nav="dashboard" onclick="App.navigate('dashboard')" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-500">
       <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
@@ -284,9 +328,9 @@
       <i data-lucide="shield-check" class="w-5 h-5"></i>
       <span>Sổ BHXH</span>
     </button>
-    <button type="button" data-mobile-nav="settings" onclick="App.navigate('settings')" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-500">
-      <i data-lucide="settings" class="w-5 h-5"></i>
-      <span>Hệ thống</span>
+    <button type="button" data-mobile-nav="more" onclick="App.openMobileMenuDrawer()" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-500">
+      <i data-lucide="grid" class="w-5 h-5"></i>
+      <span>Thêm</span>
     </button>
   </nav>
 
@@ -752,7 +796,7 @@
         totalBhxhNv += Number(r.BHXH_NV || 0);
         totalBhxhDn += Number(r.BHXH_DN || 0);
         totalKpiOt += Number(r.ThuongKPI || 0) + Number(r.HoaHong || 0) + Number(r.TienOT || 0);
-        if (r.TrangThai === 'Đã chi') paidCount++;
+        if (r.TrangThai === 'Đã chi' || r.TrangThai === 'Đã chi trả') paidCount++;
       });
 
       var totalBhxh32 = totalBhxhNv + totalBhxhDn;
@@ -2080,6 +2124,7 @@
 
   function getContainer() {
     return (
+      document.getElementById('main-content') ||
       document.getElementById('main-view') ||
       document.getElementById('app-content') ||
       document.getElementById('mainContent') ||
@@ -2846,7 +2891,7 @@
         emp.ghiChuBHXH = ghiChu;
       }
 
-      persistState('saveBHXHRecord', record);
+      persistState('saveBHXH', record);
       safeCloseDrawer();
       safeToast('Đã cập nhật biến động BHXH kỳ ' + month + '.');
       this.state.month = month;
@@ -3081,7 +3126,7 @@
             '</div>' +
             '<div>' +
               '<label class="block text-xs font-semibold text-slate-700 mb-1.5">Số điện thoại <span class="text-rose-500">*</span></label>' +
-              '<input id="emp-sdt" type="tel" inputmode="tel" value="' + safeEscapeHtml(cur.sdt) + '" placeholder="0901234567" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-emerald-500" />' +
+              '<input id="emp-sdt" type="tel" inputmode="tel" value="' + safeEscapeHtml(cur.sdt) + '" placeholder="0938134576" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-emerald-500" />' +
             '</div>' +
           '</div>' +
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
@@ -3259,10 +3304,15 @@
     },
 
     groups: [
-      { key: 'phongBan', label: 'Phòng ban' },
-      { key: 'capBac', label: 'Cấp bậc' },
+      { key: 'phongBan', label: 'Bộ phận / Phòng ban' },
+      { key: 'capBac', label: 'Cấp bậc / Chức vụ' },
       { key: 'loaiHD', label: 'Loại hợp đồng' },
-      { key: 'mauZalo', label: 'Mẫu tin nhắn Zalo' }
+      { key: 'caLamViec', label: 'Ca làm việc' },
+      { key: 'phuCap', label: 'Loại phụ cấp' },
+      { key: 'lyDoThuongPhat', label: 'Lý do Thưởng / Trừ' },
+      { key: 'nganHang', label: 'Ngân hàng trả lương' },
+      { key: 'mauZalo', label: 'Tin nhắn mẫu Zalo' },
+      { key: 'mauIn', label: 'Biểu mẫu in A4' }
     ],
 
     render: function (groupKey) {
@@ -3277,12 +3327,12 @@
       const headerHtml =
         '<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">' +
           '<div>' +
-            '<h1 class="text-xl font-bold text-slate-900 tracking-tight">Danh Mục Hệ Thống</h1>' +
-            '<p class="text-sm text-slate-500 mt-0.5">Thiết lập cấu trúc Phòng ban, Cấp bậc, Hợp đồng và Mẫu tin nhắn Zalo tự động</p>' +
+            '<h1 class="text-xl font-bold text-slate-900 tracking-tight">Danh Mục Chuẩn Hóa</h1>' +
+            '<p class="text-sm text-slate-500 mt-0.5">Thiết lập dữ liệu chuẩn chống nhập tay: Phòng ban, Ca làm, Phụ cấp, Thưởng/Trừ, Ngân hàng, Mẫu Zalo &amp; Biểu mẫu in A4</p>' +
           '</div>' +
-          '<button type="button" onclick="ModuleCatalogs.openAddDrawer()" class="h-[46px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition cursor-pointer">' +
+          '<button type="button" onclick="ModuleCatalogs.openAddDrawer()" class="h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition cursor-pointer shrink-0">' +
             '<i data-lucide="plus" class="w-4 h-4"></i>' +
-            '<span>Thêm danh mục</span>' +
+            '<span>Thêm mục mới</span>' +
           '</button>' +
         '</div>';
 
@@ -3292,7 +3342,7 @@
             const count = (d.catalogs[g.key] || []).length;
             const isAct = g.key === active;
             return (
-              '<button type="button" onclick="ModuleCatalogs.render(\'' + g.key + '\')" class="px-4 py-2 rounded-xl text-xs font-semibold border transition ' +
+              '<button type="button" onclick="ModuleCatalogs.render(\'' + g.key + '\')" class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition ' +
               (isAct ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50') + '">' +
                 safeEscapeHtml(g.label) + ' <span class="ml-1 font-mono opacity-75">(' + count + ')</span>' +
               '</button>'
@@ -3300,123 +3350,123 @@
           }).join('') +
         '</div>';
 
-      let listHtml = '';
-      if (active === 'mauZalo') {
-        listHtml =
-          '<div class="bg-white border border-slate-200 rounded-xl mt-4 divide-y divide-slate-100">' +
-            (items.length === 0
-              ? '<div class="py-10 text-center text-sm text-slate-500">Chưa có mẫu tin nhắn Zalo nào.</div>'
-              : items.map(function (tpl, idx) {
-                  return (
-                    '<div class="p-4 flex items-start justify-between gap-4 hover:bg-slate-50/70">' +
-                      '<div>' +
-                        '<div class="flex items-center gap-2">' +
-                          '<span class="font-mono text-xs font-semibold text-slate-600">' + safeEscapeHtml(tpl.id || ('ZALO-' + (100001 + idx))) + '</span>' +
-                          '<span class="text-sm font-bold text-slate-900">' + safeEscapeHtml(tpl.ten) + '</span>' +
-                        '</div>' +
-                        '<p class="text-xs text-slate-600 mt-1.5 leading-relaxed">' + safeEscapeHtml(tpl.noiDung) + '</p>' +
-                      '</div>' +
-                      '<button type="button" onclick="ModuleCatalogs.deleteItem(\'mauZalo\', ' + idx + ')" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0" title="Xóa mẫu">' +
-                        '<i data-lucide="trash-2" class="w-4 h-4"></i>' +
-                      '</button>' +
-                    '</div>'
-                  );
-                }).join('')) +
-          '</div>';
-      } else {
-        listHtml =
-          '<div class="bg-white border border-slate-200 rounded-xl mt-4 divide-y divide-slate-100">' +
-            (items.length === 0
-              ? '<div class="py-10 text-center text-sm text-slate-500">Danh mục hiện đang trống.</div>'
-              : items.map(function (val, idx) {
-                  return (
-                    '<div class="px-4 py-3 flex items-center justify-between hover:bg-slate-50/70">' +
-                      '<div class="flex items-center gap-3">' +
-                        '<span class="font-mono text-xs text-slate-400 w-6">' + String(idx + 1).padStart(2, '0') + '</span>' +
-                        '<span class="text-sm font-medium text-slate-800">' + safeEscapeHtml(val) + '</span>' +
-                      '</div>' +
-                      '<button type="button" onclick="ModuleCatalogs.deleteItem(\'' + active + '\', ' + idx + ')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Xóa">' +
-                        '<i data-lucide="trash-2" class="w-4 h-4"></i>' +
-                      '</button>' +
-                    '</div>'
-                  );
-                }).join('')) +
-          '</div>';
-      }
+      const tableRows = items.length === 0
+        ? '<tr><td colspan="4" class="py-10 text-center text-sm text-slate-500">Danh mục hiện đang trống.</td></tr>'
+        : items.map(function (item, idx) {
+            const isObj = item && typeof item === 'object';
+            const code = (isObj && item.id) ? item.id : ('DMUC-' + String(500001 + idx));
+            const name = isObj ? (item.ten || item.name || '') : String(item || '');
+            const note = isObj ? (item.noiDung || item.ghiChu || '') : 'Áp dụng chọn nhanh trên toàn bộ hệ thống';
+            return (
+              '<tr class="border-b border-slate-100 hover:bg-slate-50/70 transition-colors">' +
+                '<td class="py-3 px-4 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">' + safeEscapeHtml(code) + '</td>' +
+                '<td class="py-3 px-4 text-sm font-semibold text-slate-900">' + safeEscapeHtml(name) + '</td>' +
+                '<td class="py-3 px-4 text-xs text-slate-600 leading-relaxed">' + safeEscapeHtml(note) + '</td>' +
+                '<td class="py-3 px-4 text-right whitespace-nowrap space-x-1">' +
+                  '<button type="button" onclick="ModuleCatalogs.openEditDrawer(\'' + active + '\', ' + idx + ')" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50" title="Chỉnh sửa">' +
+                    '<i data-lucide="pencil" class="w-4 h-4"></i>' +
+                  '</button>' +
+                  '<button type="button" onclick="ModuleCatalogs.deleteItem(\'' + active + '\', ' + idx + ')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Xóa">' +
+                    '<i data-lucide="trash-2" class="w-4 h-4"></i>' +
+                  '</button>' +
+                '</td>' +
+              '</tr>'
+            );
+          }).join('');
+
+      const listHtml =
+        '<div class="bg-white border border-slate-200 rounded-xl mt-4 overflow-x-auto">' +
+          '<table class="w-full text-left border-collapse">' +
+            '<thead><tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">' +
+              '<th class="py-3 px-4">Mã</th>' +
+              '<th class="py-3 px-4">Tên danh mục</th>' +
+              '<th class="py-3 px-4">Mô tả / Nội dung chi tiết</th>' +
+              '<th class="py-3 px-4"></th>' +
+            '</tr></thead>' +
+            '<tbody>' + tableRows + '</tbody>' +
+          '</table>' +
+        '</div>';
 
       container.innerHTML = headerHtml + tabsHtml + listHtml;
       refreshIcons();
     },
 
     openAddDrawer: function () {
-      const active = this.state.activeGroup || 'phongBan';
-      const groupObj = this.groups.find(function (g) { return g.key === active; }) || this.groups[0];
+      this.openEditDrawer(this.state.activeGroup || 'phongBan', -1);
+    },
 
-      const bodyHtml = active === 'mauZalo'
-        ? '<div class="space-y-4">' +
-            '<div>' +
-              '<label class="block text-xs font-semibold text-slate-700 mb-1.5">Tên mẫu tin nhắn <span class="text-rose-500">*</span></label>' +
-              '<input id="cat-zalo-ten" type="text" placeholder="VD: Chúc mừng sinh nhật nhân viên" class="w-full h-[44px] px-3 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-emerald-500" />' +
-            '</div>' +
-            '<div>' +
-              '<label class="block text-xs font-semibold text-slate-700 mb-1.5">Nội dung mẫu <span class="text-rose-500">*</span></label>' +
-              '<textarea id="cat-zalo-noidung" rows="4" placeholder="Chào {hoTen}, ..." class="w-full p-3 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-emerald-500"></textarea>' +
-              '<p class="text-[11px] text-slate-500 mt-1">Biến hỗ trợ: {hoTen}, {thang}, {thucLinh}, {hanHD}</p>' +
-            '</div>' +
-          '</div>'
-        : '<div class="space-y-4">' +
-            '<div>' +
-              '<label class="block text-xs font-semibold text-slate-700 mb-1.5">Tên mục mới (' + safeEscapeHtml(groupObj.label) + ') <span class="text-rose-500">*</span></label>' +
-              '<input id="cat-item-val" type="text" placeholder="Nhập tên..." class="w-full h-[44px] px-3 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-emerald-500" />' +
-            '</div>' +
-          '</div>';
+    openEditDrawer: function (groupKey, idx) {
+      const d = ensureDataRoot();
+      const active = groupKey || this.state.activeGroup || 'phongBan';
+      const groupObj = this.groups.find(function (g) { return g.key === active; }) || this.groups[0];
+      const items = d.catalogs[active] || [];
+      const isEdit = idx >= 0 && idx < items.length;
+      const cur = isEdit ? items[idx] : null;
+      const isObj = cur && typeof cur === 'object';
+      const curName = isEdit ? (isObj ? (cur.ten || cur.name || '') : String(cur || '')) : '';
+      const curNote = isEdit ? (isObj ? (cur.noiDung || cur.ghiChu || '') : '') : '';
+      const isRich = active === 'mauZalo' || active === 'mauIn';
+
+      const bodyHtml =
+        '<div class="space-y-4">' +
+          '<div>' +
+            '<label class="block text-xs font-semibold text-slate-700 mb-1.5">Nhóm danh mục</label>' +
+            '<input type="text" readonly value="' + safeEscapeHtml(groupObj.label) + '" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-600" />' +
+          '</div>' +
+          '<div>' +
+            '<label class="block text-xs font-semibold text-slate-700 mb-1.5">Tên danh mục <span class="text-rose-500">*</span></label>' +
+            '<input id="cat-item-val" type="text" value="' + safeEscapeHtml(curName) + '" placeholder="Nhập tên mục..." class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-emerald-500" />' +
+          '</div>' +
+          '<div>' +
+            '<label class="block text-xs font-semibold text-slate-700 mb-1.5">' + (isRich ? 'Nội dung mẫu / Biến tự động' : 'Mô tả / Ghi chú áp dụng') + '</label>' +
+            '<textarea id="cat-item-note" rows="' + (isRich ? 5 : 3) + '" placeholder="' + (isRich ? 'VD: Chào {hoTen}, gửi bạn phiếu lương kỳ {kyLuong}...' : 'VD: Áp dụng cho nhân viên chính thức / cửa hàng...') + '" class="w-full p-3 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-emerald-500">' + safeEscapeHtml(curNote) + '</textarea>' +
+            (active === 'mauZalo' ? '<p class="text-[11px] text-slate-500 mt-1">Biến hỗ trợ: {hoTen}, {kyLuong}, {thucLinh}, {hanHD}</p>' : '') +
+          '</div>' +
+        '</div>';
 
       const footerHtml =
         '<div class="flex items-center justify-end gap-3 w-full">' +
-          '<button type="button" onclick="ModuleCatalogs.closeDrawer()" class="px-4 h-[46px] rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50">Đóng</button>' +
-          '<button type="button" onclick="ModuleCatalogs.saveNewItem()" class="px-5 h-[46px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Thêm mới</button>' +
+          '<button type="button" onclick="ModuleCatalogs.closeDrawer()" class="px-4 h-[44px] rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">Đóng</button>' +
+          '<button type="button" onclick="ModuleCatalogs.saveItem(' + idx + ')" class="px-5 h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">' + (isEdit ? 'Lưu thay đổi' : 'Thêm mới') + '</button>' +
         '</div>';
 
-      safeOpenDrawer('Thêm ' + groupObj.label, bodyHtml, footerHtml);
+      safeOpenDrawer((isEdit ? 'Sửa ' : 'Thêm ') + groupObj.label, bodyHtml, footerHtml);
     },
 
     closeDrawer: function () {
       safeCloseDrawer();
     },
 
-    saveNewItem: function () {
+    saveItem: function (idx) {
       const d = ensureDataRoot();
       const active = this.state.activeGroup || 'phongBan';
+      const ten = (document.getElementById('cat-item-val').value || '').trim();
+      const note = (document.getElementById('cat-item-note').value || '').trim();
+      if (!ten) {
+        safeToast('Vui lòng nhập Tên danh mục.', 'error');
+        return;
+      }
+      if (!Array.isArray(d.catalogs[active])) d.catalogs[active] = [];
+      const isRich = active === 'mauZalo' || active === 'mauIn';
+      const existing = (idx >= 0 && idx < d.catalogs[active].length) ? d.catalogs[active][idx] : null;
+      const newObj = (isRich || note || (existing && typeof existing === 'object'))
+        ? {
+            id: (existing && existing.id) ? existing.id : generateCode(active === 'mauZalo' ? 'ZALO' : 'DMUC'),
+            ten: ten,
+            noiDung: note || 'Áp dụng chuẩn trên toàn hệ thống',
+            ghiChu: note || 'Áp dụng chuẩn trên toàn hệ thống'
+          }
+        : ten;
 
-      if (active === 'mauZalo') {
-        const ten = document.getElementById('cat-zalo-ten').value.trim();
-        const noiDung = document.getElementById('cat-zalo-noidung').value.trim();
-        if (!ten || !noiDung) {
-          safeToast('Vui lòng nhập Tên mẫu và Nội dung mẫu.', 'error');
-          return;
-        }
-        d.catalogs.mauZalo.push({
-          id: generateCode('ZALO'),
-          ten: ten,
-          noiDung: noiDung
-        });
+      if (idx >= 0 && idx < d.catalogs[active].length) {
+        d.catalogs[active][idx] = newObj;
       } else {
-        const val = document.getElementById('cat-item-val').value.trim();
-        if (!val) {
-          safeToast('Vui lòng nhập tên danh mục.', 'error');
-          return;
-        }
-        if (!Array.isArray(d.catalogs[active])) d.catalogs[active] = [];
-        if (d.catalogs[active].indexOf(val) !== -1) {
-          safeToast('Giá trị này đã tồn tại trong danh mục.', 'warning');
-          return;
-        }
-        d.catalogs[active].push(val);
+        d.catalogs[active].push(newObj);
       }
 
       persistState('saveCatalogs', d.catalogs);
       safeCloseDrawer();
-      safeToast('Đã thêm danh mục mới.');
+      safeToast(idx >= 0 ? 'Đã cập nhật danh mục.' : 'Đã thêm danh mục mới.');
       this.render(active);
     },
 
@@ -3535,6 +3585,25 @@
               '</div>' +
             '</div>' +
 
+            '<div class="p-6">' +
+              '<div class="flex items-center gap-2 mb-4">' +
+                '<i data-lucide="lock" class="w-4 h-4 text-emerald-600"></i>' +
+                '<h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Phân Quyền 3 Cấp &amp; Mật Khẩu PIN</h2>' +
+              '</div>' +
+              '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' +
+                '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">PIN Chủ Shop (OWNER)</label><input id="set-pin-owner" type="text" inputmode="numeric" value="' + safeEscapeHtml(s.pin_owner || '8888') + '" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm font-mono" /></div>' +
+                '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">PIN Quản Lý / Kế Toán</label><input id="set-pin-manager" type="text" inputmode="numeric" value="' + safeEscapeHtml(s.pin_manager || '6666') + '" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm font-mono" /></div>' +
+                '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">PIN Nhân Viên (STAFF)</label><input id="set-pin-staff" type="text" inputmode="numeric" value="' + safeEscapeHtml(s.pin_staff || '1111') + '" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm font-mono" /></div>' +
+              '</div>' +
+              '<div class="mt-4 flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">' +
+                '<label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">' +
+                  '<input id="set-require-pin" type="checkbox" class="w-4 h-4 accent-emerald-600"' + (String(s.require_pin_on_open) === 'true' ? ' checked' : '') + ' />' +
+                  '<span>Ẩn số liệu &amp; bắt buộc nhập PIN khi mới mở link</span>' +
+                '</label>' +
+                '<div class="flex items-center gap-2 text-xs"><span class="text-slate-500">Vai trò mặc định:</span><select id="set-default-role" class="h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-semibold"><option value="OWNER"' + (s.default_role !== 'STAFF' && s.default_role !== 'MANAGER' ? ' selected' : '') + '>Chủ Shop (OWNER)</option><option value="MANAGER"' + (s.default_role === 'MANAGER' ? ' selected' : '') + '>Quản lý (MANAGER)</option><option value="STAFF"' + (s.default_role === 'STAFF' ? ' selected' : '') + '>Nhân viên (STAFF)</option></select></div>' +
+              '</div>' +
+            '</div>' +
+
             '<div class="p-6 bg-slate-50/70 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-b-xl">' +
               '<button type="button" onclick="ModuleSettings.resetSampleData()" class="h-[46px] px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer">' +
                 '<i data-lucide="database" class="w-4 h-4"></i>' +
@@ -3569,7 +3638,12 @@
         giamTruBanThan: Number(document.getElementById('set-gtbt').value) || 15500000,
         giamTruPhuThuoc: Number(document.getElementById('set-gtpt').value) || 6200000,
         tyLeBHXH_NV: Number(document.getElementById('set-bhxh-nv').value) || 10.5,
-        tyLeBHXH_DN: Number(document.getElementById('set-bhxh-dn').value) || 21.5
+        tyLeBHXH_DN: Number(document.getElementById('set-bhxh-dn').value) || 21.5,
+        pin_owner: (document.getElementById('set-pin-owner') ? document.getElementById('set-pin-owner').value.trim() : '') || '8888',
+        pin_manager: (document.getElementById('set-pin-manager') ? document.getElementById('set-pin-manager').value.trim() : '') || '6666',
+        pin_staff: (document.getElementById('set-pin-staff') ? document.getElementById('set-pin-staff').value.trim() : '') || '1111',
+        require_pin_on_open: document.getElementById('set-require-pin') && document.getElementById('set-require-pin').checked ? 'true' : 'false',
+        default_role: document.getElementById('set-default-role') ? document.getElementById('set-default-role').value : 'OWNER'
       };
 
       d.settings = updated;
@@ -3633,67 +3707,104 @@
       }
     ],
 
+    activeGuideMode: 'beginner',
+
     render: function () {
       const container = getContainer();
       if (!container) return;
 
       const s = getSettings();
-      const hotlineClean = String(s.hotline || '0938134576').replace(/\D/g, '');
+      const hotlineClean = String(s.hotline || '0938134576').replace(/\D/g, '') || '0938134576';
+      const isPro = this.activeGuideMode === 'pro';
 
-      const stepsHtml =
-        '<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">' +
-          '<div class="bg-white border border-slate-200 rounded-xl p-5">' +
-            '<div class="font-mono text-xs font-bold text-emerald-700 mb-2">BƯỚC 01</div>' +
-            '<h3 class="text-sm font-bold text-slate-900 mb-1.5">Thiết Lập Pháp Lý &amp; Danh Mục</h3>' +
-            '<p class="text-xs text-slate-600 leading-relaxed">Chọn đúng Vùng lương tối thiểu tại Cài đặt, khai báo Phòng ban, Cấp bậc và Loại hợp đồng trong Danh mục.</p>' +
-          '</div>' +
-          '<div class="bg-white border border-slate-200 rounded-xl p-5">' +
-            '<div class="font-mono text-xs font-bold text-emerald-700 mb-2">BƯỚC 02</div>' +
-            '<h3 class="text-sm font-bold text-slate-900 mb-1.5">Nhập Hồ Sơ Nhân Sự &amp; Hợp Đồng</h3>' +
-            '<p class="text-xs text-slate-600 leading-relaxed">Tạo hồ sơ NHAN-XXXXXX kèm Lương cơ bản, Lương đóng BHXH, số Người phụ thuộc và Phép năm.</p>' +
-          '</div>' +
-          '<div class="bg-white border border-slate-200 rounded-xl p-5">' +
-            '<div class="font-mono text-xs font-bold text-emerald-700 mb-2">BƯỚC 03</div>' +
-            '<h3 class="text-sm font-bold text-slate-900 mb-1.5">Chấm Công, Tính Lương &amp; BHXH</h3>' +
-            '<p class="text-xs text-slate-600 leading-relaxed">Theo dõi công chuẩn, kiểm soát trần OT 40h/tháng, tính Thuế TNCN 5 bậc và xuất Ma trận BHXH 12 tháng.</p>' +
+      const headerCard =
+        '<div class="bg-white border border-slate-200 rounded-xl p-5 mb-5">' +
+          '<h2 class="text-base font-bold text-slate-900">Trung Tâm Hướng Dẫn Sử Dụng (v2.0.0)</h2>' +
+          '<p class="text-xs text-slate-500 mt-1">Chọn lộ trình phù hợp: Người mới quản lý nhân sự từ A–Z hoặc HR / Kế toán tiền lương chuyên nghiệp</p>' +
+          '<div class="flex flex-wrap items-center gap-2 mt-4">' +
+            '<button type="button" onclick="ModuleGuide.setMode(\'beginner\')" class="h-10 px-4 rounded-xl text-xs font-semibold transition-colors ' + (!isPro ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50') + '">1. Người Mới (Từ A–Z)</button>' +
+            '<button type="button" onclick="ModuleGuide.setMode(\'pro\')" class="h-10 px-4 rounded-xl text-xs font-semibold transition-colors ' + (isPro ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50') + '">2. HR / Kế Toán Lương Chuyên Nghiệp</button>' +
+            '<button type="button" onclick="App.confirmResetSeed()" class="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5">' +
+              '<i data-lucide="database" class="w-3.5 h-3.5 text-slate-600"></i><span>Nạp Dữ Liệu Mẫu</span>' +
+            '</button>' +
           '</div>' +
         '</div>';
 
-      const legalHtml =
-        '<div class="bg-white border border-slate-200 rounded-xl p-6 mb-6">' +
-          '<div class="flex items-center gap-2 mb-4">' +
-            '<i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>' +
-            '<h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Tóm Tắt Quy Định Pháp Lý Áp Dụng Năm 2026</h2>' +
+      const roadmapSteps = isPro ? [
+        { step: 'Bước 1 — Khóa tham số pháp lý 2026', desc: 'Vào Cài đặt & Thương hiệu chọn đúng Vùng lương tối thiểu (I–IV theo NĐ 293/2025/NĐ-CP), kiểm tra giảm trừ gia cảnh 15,5tr / 6,2tr và tỷ lệ BHXH 10.5% / 21.5%.' },
+        { step: 'Bước 2 — Đồng bộ Hồ sơ & Mã BHXH', desc: 'Kiểm tra danh sách NHAN-XXXXXX, số người phụ thuộc, loại hợp đồng (Thử việc / XĐTH lần 1 / XĐTH lần 2 / Không XĐTH) và ngày hết hạn.' },
+        { step: 'Bước 3 — Kiểm soát Công & Trần OT 40h', desc: 'Tại Chấm công, OT & Phép năm, nhập công thực tế, phép có lương (P), không lương (KL). Hệ thống tự báo đỏ nếu nhân sự vượt trần OT 40 giờ/tháng.' },
+        { step: 'Bước 4 — Chốt Lương & Thuế TNCN 5 Bậc', desc: 'Vào Bảng lương & Thuế TNCN bấm Tính & Chốt Lương Tháng để tự trừ 10.5% BHXH, cấn trừ tạm ứng và tính thuế lũy tiến 5 bậc mới.' },
+        { step: 'Bước 5 — Đối soát Ma trận BHXH 12T & A4', desc: 'Kiểm tra Sổ theo dõi BHXH (12T) và tab View-Only BAOCAO_BHXH_TH trên Google Sheets, xuất Phiếu lương & Báo cáo Quỹ lương A4.' }
+      ] : [
+        { step: 'Bước 1 — Thiết lập tên công ty & logo', desc: 'Vào Cài đặt & Thương hiệu để nhập tên doanh nghiệp, hotline, tải logo riêng để hiển thị lên mọi Phiếu lương A4.' },
+        { step: 'Bước 2 — Kiểm tra Danh mục chuẩn', desc: 'Vào Danh mục chuẩn hóa để xem sẵn Phòng ban, Cấp bậc, Loại hợp đồng và Mẫu tin nhắn Zalo nhắc gia hạn / gửi lương.' },
+        { step: 'Bước 3 — Thêm danh sách Nhân sự', desc: 'Bấm nút + Thêm Nhân Sự ở góc trên bên phải để nhập họ tên, SĐT, lương cơ bản, lương đóng BHXH và ngày hết hạn hợp đồng.' },
+        { step: 'Bước 4 — Chấm công & Ghi thưởng/tạm ứng', desc: 'Mở mục Chấm công, OT & Phép năm và Thưởng KPI & Tạm ứng mỗi khi có phát sinh — không cần gõ công thức Excel.' },
+        { step: 'Bước 5 — Xuất Phiếu lương & Gửi Zalo 1 chạm', desc: 'Mở Tổng quan mỗi sáng để xem cảnh báo hết hạn hợp đồng, vào Bảng lương bấm In Phiếu Lương A4 hoặc Copy gửi Zalo cho nhân viên.' }
+      ];
+
+      const glossaryItems = [
+        { term: 'Thuế TNCN 5 bậc (2026)', desc: 'Giảm trừ bản thân 15,5 triệu/tháng + 6,2 triệu/người phụ thuộc. Phần thu nhập tính thuế áp dụng 5 bậc: 5% (<=10tr), 10% (10–30tr), 20% (30–60tr), 30% (60–100tr), 35% (>100tr).' },
+        { term: 'BHXH 32% (Luật BHXH 2024)', desc: 'Nhân viên đóng 10.5% (8% BHXH + 1.5% BHYT + 1% BHTN). Doanh nghiệp đóng 21.5% (17.5% BHXH + 3% BHYT + 1% BHTN).' },
+        { term: 'Lương tối thiểu vùng 2026', desc: 'Theo NĐ 293/2025/NĐ-CP: Vùng I (5.310.000đ), Vùng II (4.730.000đ), Vùng III (4.140.000đ), Vùng IV (3.700.000đ). Không được đóng BHXH thấp hơn mức này.' },
+        { term: 'Cảnh báo HĐ XĐTH lần 2', desc: 'Theo Bộ luật Lao động, hợp đồng xác định thời hạn chỉ được ký tối đa 2 lần; hết lần 2 nếu tiếp tục làm việc phải chuyển sang Không xác định thời hạn.' }
+      ];
+
+      const checklistItems = [
+        { freq: 'Hằng ngày', desc: 'Mở Tổng quan kiểm tra cảnh báo hợp đồng sắp hết hạn, thử việc sắp kết thúc và nhân sự chưa báo tăng BHXH.' },
+        { freq: 'Hằng tuần', desc: 'Cập nhật đơn nghỉ phép (P/KL), giờ tăng ca (OT) và ghi nhận các khoản tạm ứng giữa kỳ.' },
+        { freq: 'Hằng tháng', desc: 'Chốt công, chạy Tính & Chốt Lương Tháng, đối chiếu Ma trận BHXH 12 tháng, xuất Phiếu lương A4 / gửi Zalo.' }
+      ];
+
+      const bodyGrid =
+        '<div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">' +
+          '<div class="bg-white border border-slate-200 rounded-xl p-5">' +
+            '<h3 class="text-sm font-bold text-slate-900 mb-3">Lộ Trình 5 Bước Bắt Đầu Trong 10 Phút</h3>' +
+            '<div class="divide-y divide-slate-100">' +
+              roadmapSteps.map(function (st) {
+                return '<div class="py-3 first:pt-1 last:pb-1">' +
+                  '<div class="text-xs font-bold text-slate-900">' + safeEscapeHtml(st.step) + '</div>' +
+                  '<p class="text-xs text-slate-600 mt-1 leading-relaxed">' + safeEscapeHtml(st.desc) + '</p>' +
+                '</div>';
+              }).join('') +
+            '</div>' +
           '</div>' +
-          '<div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">' +
-            '<div class="p-4 rounded-lg bg-slate-50 border border-slate-100">' +
-              '<div class="font-bold text-slate-900 mb-1">1. Thuế TNCN Biểu 5 Bậc (2026)</div>' +
-              '<p class="text-slate-600 leading-relaxed">Giảm trừ gia cảnh bản thân: <span class="font-semibold text-slate-800">15.500.000đ/tháng</span>. Giảm trừ người phụ thuộc: <span class="font-semibold text-slate-800">6.200.000đ/người/tháng</span>. Biểu thuế lũy tiến rút gọn 5 bậc (5% - 10% - 20% - 30% - 35%).</p>' +
+          '<div class="space-y-5">' +
+            '<div class="bg-white border border-slate-200 rounded-xl p-5">' +
+              '<h3 class="text-sm font-bold text-slate-900 mb-3">Giải Thích Thuật Ngữ &amp; Pháp Lý 2026</h3>' +
+              '<div class="divide-y divide-slate-100">' +
+                glossaryItems.map(function (g) {
+                  return '<div class="py-2.5 first:pt-0 last:pb-0 text-xs leading-relaxed">' +
+                    '<span class="font-bold text-slate-900">' + safeEscapeHtml(g.term) + ': </span>' +
+                    '<span class="text-slate-600">' + safeEscapeHtml(g.desc) + '</span>' +
+                  '</div>';
+                }).join('') +
+              '</div>' +
             '</div>' +
-            '<div class="p-4 rounded-lg bg-slate-50 border border-slate-100">' +
-              '<div class="font-bold text-slate-900 mb-1">2. Lương Tối Thiểu Vùng (NĐ 293/2025/NĐ-CP)</div>' +
-              '<p class="text-slate-600 leading-relaxed">Vùng I: <span class="font-semibold text-slate-800">5.310.000đ</span> | Vùng II: <span class="font-semibold text-slate-800">4.730.000đ</span> | Vùng III: <span class="font-semibold text-slate-800">4.140.000đ</span> | Vùng IV: <span class="font-semibold text-slate-800">3.700.000đ</span>.</p>' +
-            '</div>' +
-            '<div class="p-4 rounded-lg bg-slate-50 border border-slate-100">' +
-              '<div class="font-bold text-slate-900 mb-1">3. Luật BHXH 2024 (Tổng 32%)</div>' +
-              '<p class="text-slate-600 leading-relaxed">Nhân viên đóng <span class="font-semibold text-sky-700">10.5%</span> (8% BHXH + 1.5% BHYT + 1% BHTN). Công ty đóng <span class="font-semibold text-emerald-700">21.5%</span> (17.5% BHXH + 3% BHYT + 1% BHTN).</p>' +
-            '</div>' +
-            '<div class="p-4 rounded-lg bg-slate-50 border border-slate-100">' +
-              '<div class="font-bold text-slate-900 mb-1">4. Trần Làm Thêm Giờ (OT)</div>' +
-              '<p class="text-slate-600 leading-relaxed">Giới hạn làm thêm giờ tối đa <span class="font-semibold text-rose-600">40 giờ/tháng</span> theo Bộ luật Lao động. Hệ thống tự động cảnh báo khi nhân sự vượt trần OT.</p>' +
+            '<div class="bg-white border border-slate-200 rounded-xl p-5">' +
+              '<h3 class="text-sm font-bold text-slate-900 mb-3">Checklist Vận Hành Ngày / Tuần / Tháng</h3>' +
+              '<div class="divide-y divide-slate-100">' +
+                checklistItems.map(function (c) {
+                  return '<div class="py-2.5 first:pt-0 last:pb-0 text-xs leading-relaxed">' +
+                    '<span class="font-bold text-slate-900">' + safeEscapeHtml(c.freq) + ': </span>' +
+                    '<span class="text-slate-600">' + safeEscapeHtml(c.desc) + '</span>' +
+                  '</div>';
+                }).join('') +
+              '</div>' +
             '</div>' +
           '</div>' +
         '</div>';
 
       const faqHtml =
-        '<div class="bg-white border border-slate-200 rounded-xl p-6 mb-6">' +
-          '<h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide mb-4">Câu Hỏi Thường Gặp (FAQ)</h2>' +
+        '<div class="bg-white border border-slate-200 rounded-xl p-5 mb-5">' +
+          '<h3 class="text-sm font-bold text-slate-900 mb-3">Câu Hỏi Thường Gặp (FAQ)</h3>' +
           '<div class="divide-y divide-slate-100">' +
             this.faqs.map(function (item, idx) {
               return (
-                '<div class="py-3">' +
-                  '<button type="button" onclick="ModuleGuide.toggleFaq(' + idx + ')" class="w-full flex items-center justify-between text-left gap-3 py-1 cursor-pointer">' +
-                    '<span class="text-sm font-semibold text-slate-800">' + safeEscapeHtml(item.q) + '</span>' +
+                '<div class="py-3 first:pt-1 last:pb-1">' +
+                  '<button type="button" onclick="ModuleGuide.toggleFaq(' + idx + ')" class="w-full flex items-center justify-between text-left gap-3 py-0.5 cursor-pointer">' +
+                    '<span class="text-xs font-semibold text-slate-800">' + safeEscapeHtml(item.q) + '</span>' +
                     '<i id="faq-icon-' + idx + '" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 shrink-0 transition-transform"></i>' +
                   '</button>' +
                   '<div id="faq-ans-' + idx + '" class="hidden pt-2 text-xs text-slate-600 leading-relaxed">' + safeEscapeHtml(item.a) + '</div>' +
@@ -3704,33 +3815,30 @@
         '</div>';
 
       const supportHtml =
-        '<div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">' +
+        '<div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">' +
           '<div>' +
-            '<h3 class="text-sm font-bold text-emerald-950">Hỗ Trợ Kỹ Thuật FILE ĐI LÀM</h3>' +
-            '<p class="text-xs text-emerald-800 mt-1">Cần tùy biến công thức lương, biểu mẫu in hoặc cài đặt Google Sheets? Liên hệ trực tiếp đội ngũ kỹ thuật.</p>' +
+            '<h3 class="text-sm font-bold text-emerald-950">Hỗ Trợ Kỹ Thuật &amp; Hướng Dẫn 1-1 FILE ĐI LÀM</h3>' +
+            '<p class="text-xs text-emerald-800 mt-1">Liên hệ trực tiếp qua Hotline hoặc Zalo chính thức: 0938134576</p>' +
           '</div>' +
           '<div class="flex flex-wrap items-center gap-2.5 shrink-0">' +
-            '<a href="tel:' + safeEscapeHtml(hotlineClean) + '" class="h-[46px] px-4 rounded-xl border border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-800 text-sm font-semibold inline-flex items-center gap-2">' +
+            '<a href="tel:' + safeEscapeHtml(hotlineClean) + '" class="h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-2">' +
               '<i data-lucide="phone" class="w-4 h-4"></i>' +
-              '<span>0938.134.576</span>' +
+              '<span>Gọi 0938134576</span>' +
             '</a>' +
-            '<a href="https://zalo.me/' + safeEscapeHtml(hotlineClean) + '" target="_blank" rel="noopener" class="h-[46px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center gap-2">' +
+            '<a href="https://zalo.me/' + safeEscapeHtml(hotlineClean) + '" target="_blank" rel="noopener" class="h-[44px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center gap-2">' +
               '<i data-lucide="message-circle" class="w-4 h-4"></i>' +
-              '<span>Hỗ trợ Zalo 1 chạm</span>' +
+              '<span>Nhắn Zalo Hỗ Trợ</span>' +
             '</a>' +
           '</div>' +
         '</div>';
 
-      container.innerHTML =
-        '<div class="max-w-5xl">' +
-          '<div class="mb-6">' +
-            '<h1 class="text-xl font-bold text-slate-900 tracking-tight">Hướng Dẫn Sử Dụng &amp; Pháp Lý 2026</h1>' +
-            '<p class="text-sm text-slate-500 mt-0.5">Quy trình vận hành chuẩn 3 bước và tài liệu tra cứu nhanh cho bộ phận Nhân sự - Kế toán</p>' +
-          '</div>' +
-          stepsHtml + legalHtml + faqHtml + supportHtml +
-        '</div>';
-
+      container.innerHTML = headerCard + bodyGrid + faqHtml + supportHtml;
       refreshIcons();
+    },
+
+    setMode: function (mode) {
+      this.activeGuideMode = mode === 'pro' ? 'pro' : 'beginner';
+      this.render();
     },
 
     toggleFaq: function (idx) {
@@ -3742,18 +3850,403 @@
       if (icon) icon.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
     }
   };
+
+  window.ModuleReports = {
+    selectedMonth: 'T12/2026',
+    render: function () {
+      const container = getContainer();
+      if (!container) return;
+      const data = (window.AppState && window.AppState.data) || {};
+      const payrolls = Array.isArray(data.payroll) ? data.payroll : [];
+      const monthsSet = {};
+      ['T12/2026', 'T11/2026', 'T10/2026', 'T09/2026', 'T08/2026', 'T07/2026'].forEach(function (m) { monthsSet[m] = true; });
+      payrolls.forEach(function (p) { if (p && (p.kyLuong || p.Thang)) monthsSet[p.kyLuong || p.Thang] = true; });
+      const months = Object.keys(monthsSet);
+      const activeMonth = months.indexOf(this.selectedMonth) >= 0 ? this.selectedMonth : (months[0] || 'T12/2026');
+      this.selectedMonth = activeMonth;
+
+      const monthRows = payrolls.filter(function (p) { return (p.kyLuong || p.Thang) === activeMonth; });
+      const deptMap = {};
+      let grandGross = 0, grandNet = 0, grandPit = 0, grandBhxhNv = 0, grandBhxhDn = 0;
+
+      monthRows.forEach(function (r) {
+        const dept = r.phongBan || r.PhongBan || 'Khác';
+        if (!deptMap[dept]) deptMap[dept] = { dept: dept, count: 0, gross: 0, net: 0, pit: 0, bhxhNv: 0, bhxhDn: 0 };
+        const gross = Number(r.tongThuNhap || r.TongThuNhap || 0);
+        const net = Number(r.thucLinh || r.ThucLinh || 0);
+        const pit = Number(r.thueTNCN || r.ThueTNCN || 0);
+        const nv = Number(r.bhxhNV || r.BHXH_NV || 0);
+        const dn = Number(r.bhxhDN || r.BHXH_DN || 0);
+        deptMap[dept].count += 1;
+        deptMap[dept].gross += gross;
+        deptMap[dept].net += net;
+        deptMap[dept].pit += pit;
+        deptMap[dept].bhxhNv += nv;
+        deptMap[dept].bhxhDn += dn;
+        grandGross += gross;
+        grandNet += net;
+        grandPit += pit;
+        grandBhxhNv += nv;
+        grandBhxhDn += dn;
+      });
+
+      const depts = Object.keys(deptMap).map(function (k) { return deptMap[k]; });
+      const grandTotalCost = grandGross + grandBhxhDn;
+
+      const monthOptions = months.map(function (m) {
+        return '<option value="' + safeEscapeHtml(m) + '"' + (m === activeMonth ? ' selected' : '') + '>' + safeEscapeHtml(m) + '</option>';
+      }).join('');
+
+      const rowsHtml = depts.length ? depts.map(function (d) {
+        const totalCost = d.gross + d.bhxhDn;
+        return '<tr class="border-b border-slate-100 hover:bg-slate-50">' +
+          '<td class="py-3 px-4 font-semibold text-slate-900">' + safeEscapeHtml(d.dept) + '</td>' +
+          '<td class="py-3 px-4 text-right text-xs text-slate-600">' + d.count + '</td>' +
+          '<td class="py-3 px-4 text-right text-xs font-medium text-slate-800 whitespace-nowrap">' + safeFormatVND(d.gross) + '</td>' +
+          '<td class="py-3 px-4 text-right text-xs text-slate-600 whitespace-nowrap">' + safeFormatVND(d.bhxhNv) + '</td>' +
+          '<td class="py-3 px-4 text-right text-xs text-slate-600 whitespace-nowrap">' + safeFormatVND(d.pit) + '</td>' +
+          '<td class="py-3 px-4 text-right text-xs font-semibold text-emerald-700 whitespace-nowrap">' + safeFormatVND(d.net) + '</td>' +
+          '<td class="py-3 px-4 text-right text-xs text-slate-600 whitespace-nowrap">' + safeFormatVND(d.bhxhDn) + '</td>' +
+          '<td class="py-3 px-4 text-right text-xs font-bold text-slate-900 whitespace-nowrap">' + safeFormatVND(totalCost) + '</td>' +
+        '</tr>';
+      }).join('') : '<tr><td colspan="8" class="py-8 text-center text-sm text-slate-500">Chưa có dữ liệu bảng lương cho kỳ ' + safeEscapeHtml(activeMonth) + '</td></tr>';
+
+      container.innerHTML =
+        '<div class="space-y-5">' +
+          '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
+            '<div>' +
+              '<h2 class="text-lg font-bold text-slate-900">Báo Cáo Quỹ Lương &amp; Tổng Chi Phí Nhân Sự</h2>' +
+              '<p class="text-xs text-slate-500 mt-0.5">Đối soát tổng chi phí doanh nghiệp (Thu nhập Gross + 21.5% BHXH công ty đóng) theo phòng ban</p>' +
+            '</div>' +
+            '<div class="flex items-center gap-2">' +
+              '<select id="rep-month-select" onchange="ModuleReports.onMonthChange(this.value)" class="h-10 px-3 text-xs font-semibold text-slate-800 bg-white border border-slate-200 rounded-xl">' + monthOptions + '</select>' +
+              '<button type="button" onclick="ModuleReports.printReport()" class="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5">' +
+                '<i data-lucide="printer" class="w-4 h-4"></i><span>In Báo Cáo A4</span>' +
+              '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">' +
+            '<div class="p-4"><div class="text-xs text-slate-500">Tổng Thu Nhập (Gross)</div><div class="text-base font-bold text-slate-900 mt-1">' + safeFormatVND(grandGross) + '</div></div>' +
+            '<div class="p-4"><div class="text-xs text-slate-500">Tổng Thực Lĩnh NV</div><div class="text-base font-bold text-emerald-700 mt-1">' + safeFormatVND(grandNet) + '</div></div>' +
+            '<div class="p-4"><div class="text-xs text-slate-500">BHXH Công Ty (21.5%)</div><div class="text-base font-bold text-slate-900 mt-1">' + safeFormatVND(grandBhxhDn) + '</div></div>' +
+            '<div class="p-4"><div class="text-xs text-slate-500">Tổng Chi Phí Nhân Sự DN</div><div class="text-base font-bold text-rose-700 mt-1">' + safeFormatVND(grandTotalCost) + '</div></div>' +
+          '</div>' +
+          '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto">' +
+            '<table class="w-full text-left border-collapse">' +
+              '<thead><tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">' +
+                '<th class="py-3 px-4">Phòng ban</th>' +
+                '<th class="py-3 px-4 text-right">SL</th>' +
+                '<th class="py-3 px-4 text-right">Thu nhập Gross</th>' +
+                '<th class="py-3 px-4 text-right">BHXH NV (10.5%)</th>' +
+                '<th class="py-3 px-4 text-right">Thuế TNCN</th>' +
+                '<th class="py-3 px-4 text-right">Thực lĩnh</th>' +
+                '<th class="py-3 px-4 text-right">BHXH DN (21.5%)</th>' +
+                '<th class="py-3 px-4 text-right">Tổng CP DN</th>' +
+              '</tr></thead>' +
+              '<tbody class="text-sm">' + rowsHtml + '</tbody>' +
+            '</table>' +
+          '</div>' +
+        '</div>';
+      refreshIcons();
+    },
+
+    onMonthChange: function (val) {
+      this.selectedMonth = val;
+      this.render();
+    },
+
+    printReport: function () {
+      const s = getSettings();
+      const company = s.tenCongTy || s.companyName || 'FILE ĐI LÀM';
+      const tbl = document.getElementById('main-content') ? document.getElementById('main-content').querySelector('table') : null;
+      const html = '<div class="p-6 text-slate-900">' +
+        '<div class="text-center border-b border-slate-300 pb-3 mb-4">' +
+          '<div class="text-base font-bold uppercase">' + safeEscapeHtml(company) + '</div>' +
+          '<div class="text-lg font-extrabold mt-1">BÁO CÁO QUỸ LƯƠNG &amp; CHI PHÍ NHÂN SỰ KỲ ' + safeEscapeHtml(this.selectedMonth) + '</div>' +
+        '</div>' +
+        (tbl ? tbl.outerHTML : '') +
+      '</div>';
+      if (window.App && typeof window.App.openPrintModal === 'function') {
+        window.App.openPrintModal(html);
+      }
+    }
+  };
+
+  // =========================================================================
+  // 6. MODULE LEAVES & OT (ĐƠN XIN NGHỈ PHÉP & ĐĂNG KÝ TĂNG CA)
+  // =========================================================================
+  window.ModuleLeaves = {
+    filterStatus: 'ALL',
+    render: function () {
+      const container = getContainer();
+      if (!container) return;
+      const d = (window.AppState && window.AppState.data) || {};
+      const list = Array.isArray(d.donNghiPhepOT) ? d.donNghiPhepOT : [];
+      const emps = Array.isArray(d.employees) ? d.employees : [];
+      const empMap = {};
+      emps.forEach(function (e) { if (e && (e.id || e.maNV)) empMap[e.id || e.maNV] = e; });
+      const role = (window.AppState && window.AppState.role) || 'OWNER';
+      const canApprove = role === 'OWNER' || role === 'MANAGER';
+
+      const rows = list.filter(function (r) {
+        return ModuleLeaves.filterStatus === 'ALL' || r.trangThai === ModuleLeaves.filterStatus;
+      });
+      const pendingCount = list.filter(function (r) { return r.trangThai === 'Chờ duyệt'; }).length;
+
+      const bodyRows = rows.length ? rows.map(function (r) {
+        const emp = empMap[r.maNV] || {};
+        const dotCls = r.trangThai === 'Đã duyệt' ? 'text-emerald-600' : (r.trangThai === 'Từ chối' ? 'text-rose-600' : 'text-amber-600');
+        const actions = canApprove && r.trangThai === 'Chờ duyệt'
+          ? '<button type="button" onclick="ModuleLeaves.setStatus(\'' + safeEscapeHtml(r.maDon) + '\',\'Đã duyệt\')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">Duyệt</button> ' +
+            '<button type="button" onclick="ModuleLeaves.setStatus(\'' + safeEscapeHtml(r.maDon) + '\',\'Từ chối\')" class="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 text-xs font-semibold hover:bg-rose-50">Từ chối</button>'
+          : '<button type="button" onclick="ModuleLeaves.remove(\'' + safeEscapeHtml(r.maDon) + '\')" class="px-2 py-1 rounded-lg border border-slate-200 text-slate-500 text-xs hover:bg-slate-50">Xóa</button>';
+        return '<tr class="border-b border-slate-100 hover:bg-slate-50">' +
+          '<td class="py-3 px-4 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">' + safeEscapeHtml(r.maDon) + '</td>' +
+          '<td class="py-3 px-4"><div class="text-sm font-semibold text-slate-900">' + safeEscapeHtml(emp.hoTen || r.maNV) + '</div><div class="text-xs text-slate-500">' + safeEscapeHtml(emp.phongBan || '') + '</div></td>' +
+          '<td class="py-3 px-4 text-xs font-semibold text-slate-800 whitespace-nowrap">' + safeEscapeHtml(r.loaiDon) + '</td>' +
+          '<td class="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">' + safeEscapeHtml(r.tuNgay) + (r.denNgay && r.denNgay !== r.tuNgay ? ' - ' + safeEscapeHtml(r.denNgay) : '') + '</td>' +
+          '<td class="py-3 px-4 text-right text-xs font-bold text-slate-900">' + safeEscapeHtml(String(r.soLuong || 1)) + (String(r.loaiDon).indexOf('OT') >= 0 ? ' giờ' : ' ngày') + '</td>' +
+          '<td class="py-3 px-4 text-xs text-slate-600">' + safeEscapeHtml(r.lyDo || '-') + '</td>' +
+          '<td class="py-3 px-4 text-xs font-medium whitespace-nowrap ' + dotCls + '">● ' + safeEscapeHtml(r.trangThai) + '</td>' +
+          '<td class="py-3 px-4 text-right whitespace-nowrap space-x-1">' + actions + '</td>' +
+        '</tr>';
+      }).join('') : '<tr><td colspan="8" class="py-8 text-center text-sm text-slate-500">Chưa có đơn nghỉ phép hoặc đăng ký OT nào.</td></tr>';
+
+      container.innerHTML =
+        '<div class="space-y-5">' +
+          '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
+            '<div>' +
+              '<h2 class="text-lg font-bold text-slate-900">Đơn Xin Nghỉ Phép &amp; Đăng Ký Tăng Ca (OT)</h2>' +
+              '<p class="text-xs text-slate-500 mt-0.5">Nhân viên gửi đơn trực tiếp, Quản lý / Chủ shop duyệt 1 chạm — tự cộng vào bảng công</p>' +
+            '</div>' +
+            '<div class="flex items-center gap-2">' +
+              '<select onchange="ModuleLeaves.filterStatus=this.value;ModuleLeaves.render()" class="h-10 px-3 text-xs font-semibold bg-white border border-slate-200 rounded-xl">' +
+                '<option value="ALL"' + (this.filterStatus === 'ALL' ? ' selected' : '') + '>Tất cả (' + list.length + ')</option>' +
+                '<option value="Chờ duyệt"' + (this.filterStatus === 'Chờ duyệt' ? ' selected' : '') + '>Chờ duyệt (' + pendingCount + ')</option>' +
+                '<option value="Đã duyệt"' + (this.filterStatus === 'Đã duyệt' ? ' selected' : '') + '>Đã duyệt</option>' +
+              '</select>' +
+              '<button type="button" onclick="ModuleLeaves.openForm()" class="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5">' +
+                '<i data-lucide="plus" class="w-4 h-4"></i><span>Tạo Đơn Mới</span>' +
+              '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto">' +
+            '<table class="w-full text-left border-collapse">' +
+              '<thead><tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">' +
+                '<th class="py-3 px-4">Mã Đơn</th><th class="py-3 px-4">Nhân viên</th><th class="py-3 px-4">Loại đơn</th><th class="py-3 px-4">Thời gian</th><th class="py-3 px-4 text-right">Số lượng</th><th class="py-3 px-4">Lý do</th><th class="py-3 px-4">Trạng thái</th><th class="py-3 px-4"></th>' +
+              '</tr></thead>' +
+              '<tbody>' + bodyRows + '</tbody>' +
+            '</table>' +
+          '</div>' +
+        '</div>';
+      refreshIcons();
+    },
+
+    openForm: function () {
+      const d = (window.AppState && window.AppState.data) || {};
+      const emps = Array.isArray(d.employees) ? d.employees : [];
+      const empOpts = emps.map(function (e) {
+        return '<option value="' + safeEscapeHtml(e.id || e.maNV) + '">' + safeEscapeHtml(e.hoTen) + ' (' + safeEscapeHtml(e.phongBan || '') + ')</option>';
+      }).join('');
+      const body = '<div class="space-y-4">' +
+        '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Nhân viên <span class="text-rose-500">*</span></label><select id="lv-emp" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm bg-white">' + empOpts + '</select></div>' +
+        '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Loại đơn <span class="text-rose-500">*</span></label><select id="lv-type" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm bg-white"><option value="Nghỉ phép (P)">Nghỉ phép có lương (P)</option><option value="Nghỉ không lương (KL)">Nghỉ không lương (KL)</option><option value="Đăng ký OT">Đăng ký tăng ca (OT)</option></select></div>' +
+        '<div class="grid grid-cols-2 gap-3">' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Từ ngày</label><input id="lv-from" type="text" value="20/12/2026" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm" /></div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Số ngày / giờ OT</label><input id="lv-qty" type="number" inputmode="numeric" value="1" min="0.5" step="0.5" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm" /></div>' +
+        '</div>' +
+        '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Lý do chi tiết</label><textarea id="lv-reason" rows="3" placeholder="VD: Xin nghỉ giải quyết việc gia đình..." class="w-full p-3 rounded-lg border border-slate-200 text-sm"></textarea></div>' +
+      '</div>';
+      const footer = '<button type="button" onclick="App.closeDrawer()" class="h-[42px] px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700">Đóng</button>' +
+        '<button type="button" onclick="ModuleLeaves.saveForm()" class="h-[42px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Gửi Đơn</button>';
+      safeOpenDrawer('Tạo Đơn Nghỉ Phép / OT', body, footer);
+    },
+
+    saveForm: function () {
+      const d = ensureDataRoot();
+      if (!Array.isArray(d.donNghiPhepOT)) d.donNghiPhepOT = [];
+      const item = {
+        maDon: (window.App && App.genId) ? App.genId('DNOT') : 'DNOT-600099',
+        maNV: document.getElementById('lv-emp').value,
+        loaiDon: document.getElementById('lv-type').value,
+        tuNgay: document.getElementById('lv-from').value.trim() || '20/12/2026',
+        denNgay: document.getElementById('lv-from').value.trim() || '20/12/2026',
+        soLuong: Number(document.getElementById('lv-qty').value) || 1,
+        lyDo: document.getElementById('lv-reason').value.trim() || 'Theo kế hoạch cá nhân',
+        trangThai: 'Chờ duyệt',
+        nguoiDuyet: ''
+      };
+      d.donNghiPhepOT.unshift(item);
+      persistState('saveLeaveOT', item);
+      if (window.App && App.closeDrawer) App.closeDrawer();
+      safeToast('Đã gửi đơn thành công.');
+      this.render();
+    },
+
+    setStatus: function (maDon, status) {
+      const d = ensureDataRoot();
+      const list = Array.isArray(d.donNghiPhepOT) ? d.donNghiPhepOT : [];
+      const item = list.find(function (x) { return x.maDon === maDon; });
+      if (!item) return;
+      const wasApproved = item.trangThai === 'Đã duyệt';
+      item.trangThai = status;
+      item.nguoiDuyet = (window.AppState && window.AppState.role === 'OWNER') ? 'Chủ shop' : 'Quản lý';
+      if (status === 'Đã duyệt' && !wasApproved && window.App && typeof window.App.cascadeLeaveToAttendanceAndPayroll === 'function') {
+        window.App.cascadeLeaveToAttendanceAndPayroll(item);
+      }
+      persistState('saveLeaveOT', item);
+      safeToast('Đã duyệt đơn và tự động đồng bộ sang Chấm công & Bảng lương.');
+      this.render();
+    },
+
+    remove: function (maDon) {
+      const d = ensureDataRoot();
+      d.donNghiPhepOT = (d.donNghiPhepOT || []).filter(function (x) { return x.maDon !== maDon; });
+      persistState('deleteLeaveOT', maDon);
+      safeToast('Đã xóa đơn.');
+      this.render();
+    }
+  };
+
+  // =========================================================================
+  // 7. MODULE CONTRACTS (HỢP ĐỒNG LAO ĐỘNG & ĐIỀU CHỈNH LƯƠNG + IN A4)
+  // =========================================================================
+  window.ModuleContracts = {
+    render: function () {
+      const container = getContainer();
+      if (!container) return;
+      const d = (window.AppState && window.AppState.data) || {};
+      const list = Array.isArray(d.hopDong) ? d.hopDong : [];
+      const emps = Array.isArray(d.employees) ? d.employees : [];
+      const empMap = {};
+      emps.forEach(function (e) { if (e && (e.id || e.maNV)) empMap[e.id || e.maNV] = e; });
+
+      const rowsHtml = list.length ? list.map(function (c) {
+        const emp = empMap[c.maNV] || {};
+        return '<tr class="border-b border-slate-100 hover:bg-slate-50">' +
+          '<td class="py-3 px-4 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">' + safeEscapeHtml(c.maHD) + '</td>' +
+          '<td class="py-3 px-4"><div class="text-sm font-semibold text-slate-900">' + safeEscapeHtml(emp.hoTen || c.maNV) + '</div><div class="text-xs text-slate-500">' + safeEscapeHtml(emp.phongBan || '') + '</div></td>' +
+          '<td class="py-3 px-4 text-xs font-semibold text-slate-800 whitespace-nowrap">' + safeEscapeHtml(c.loaiHopDong) + '</td>' +
+          '<td class="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">' + safeEscapeHtml(c.ngayKy) + '</td>' +
+          '<td class="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">' + safeEscapeHtml(c.ngayHetHan || 'Không xác định') + '</td>' +
+          '<td class="py-3 px-4 text-right text-xs font-bold text-emerald-700 whitespace-nowrap">' + safeFormatVND(c.mucLuongMoi) + '</td>' +
+          '<td class="py-3 px-4 text-xs text-slate-600">' + safeEscapeHtml(c.ghiChu || '-') + '</td>' +
+          '<td class="py-3 px-4 text-right whitespace-nowrap space-x-1">' +
+            '<button type="button" onclick="ModuleContracts.printA4(\'' + safeEscapeHtml(c.maHD) + '\')" class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50">In A4</button>' +
+          '</td>' +
+        '</tr>';
+      }).join('') : '<tr><td colspan="8" class="py-8 text-center text-sm text-slate-500">Chưa có bản ghi hợp đồng hoặc điều chỉnh lương.</td></tr>';
+
+      container.innerHTML =
+        '<div class="space-y-5">' +
+          '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
+            '<div>' +
+              '<h2 class="text-lg font-bold text-slate-900">Hợp Đồng Lao Động &amp; Điều Chỉnh Lương</h2>' +
+              '<p class="text-xs text-slate-500 mt-0.5">Lưu lịch sử ký hợp đồng, tăng lương và in Quyết định / Phụ lục chuẩn A4</p>' +
+            '</div>' +
+            '<button type="button" onclick="ModuleContracts.openForm()" class="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5">' +
+              '<i data-lucide="plus" class="w-4 h-4"></i><span>Thêm Hợp Đồng / Tăng Lương</span>' +
+            '</button>' +
+          '</div>' +
+          '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto">' +
+            '<table class="w-full text-left border-collapse">' +
+              '<thead><tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">' +
+                '<th class="py-3 px-4">Mã HĐ</th><th class="py-3 px-4">Nhân viên</th><th class="py-3 px-4">Loại HĐ</th><th class="py-3 px-4">Ngày ký</th><th class="py-3 px-4">Hết hạn</th><th class="py-3 px-4 text-right">Mức lương</th><th class="py-3 px-4">Ghi chú</th><th class="py-3 px-4"></th>' +
+              '</tr></thead>' +
+              '<tbody>' + rowsHtml + '</tbody>' +
+            '</table>' +
+          '</div>' +
+        '</div>';
+      refreshIcons();
+    },
+
+    openForm: function () {
+      const d = (window.AppState && window.AppState.data) || {};
+      const emps = Array.isArray(d.employees) ? d.employees : [];
+      const empOpts = emps.map(function (e) {
+        return '<option value="' + safeEscapeHtml(e.id || e.maNV) + '">' + safeEscapeHtml(e.hoTen) + '</option>';
+      }).join('');
+      const body = '<div class="space-y-4">' +
+        '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Nhân viên <span class="text-rose-500">*</span></label><select id="ct-emp" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm bg-white">' + empOpts + '</select></div>' +
+        '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Loại hợp đồng / Quyết định</label><select id="ct-type" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm bg-white"><option value="Thử việc">Hợp đồng Thử việc</option><option value="XĐTH lần 1">HĐ Xác định thời hạn (lần 1)</option><option value="XĐTH lần 2">HĐ Xác định thời hạn (lần 2)</option><option value="Không XĐTH">HĐ Không xác định thời hạn</option><option value="Phụ lục tăng lương">Phụ lục điều chỉnh tăng lương</option></select></div>' +
+        '<div class="grid grid-cols-2 gap-3">' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Ngày ký</label><input id="ct-sign" type="text" value="01/01/2027" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm" /></div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Ngày hết hạn</label><input id="ct-exp" type="text" placeholder="Để trống nếu Không XĐTH" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm" /></div>' +
+        '</div>' +
+        '<div class="grid grid-cols-2 gap-3">' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Mức lương mới (VND)</label><input id="ct-sal" type="number" inputmode="numeric" value="12000000" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm" /></div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Phụ cấp mới (VND)</label><input id="ct-all" type="number" inputmode="numeric" value="1000000" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm" /></div>' +
+        '</div>' +
+        '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Ghi chú</label><input id="ct-note" type="text" placeholder="VD: Tăng lương định kỳ 6 tháng" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm" /></div>' +
+      '</div>';
+      const footer = '<button type="button" onclick="App.closeDrawer()" class="h-[42px] px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700">Đóng</button>' +
+        '<button type="button" onclick="ModuleContracts.saveForm()" class="h-[42px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Lưu Hợp Đồng</button>';
+      safeOpenDrawer('Thêm Hợp Đồng / Điều Chỉnh Lương', body, footer);
+    },
+
+    saveForm: function () {
+      const d = ensureDataRoot();
+      if (!Array.isArray(d.hopDong)) d.hopDong = [];
+      const item = {
+        maHD: (window.App && App.genId) ? App.genId('HDLD') : 'HDLD-700099',
+        maNV: document.getElementById('ct-emp').value,
+        loaiHopDong: document.getElementById('ct-type').value,
+        ngayKy: document.getElementById('ct-sign').value.trim(),
+        ngayHetHan: document.getElementById('ct-exp').value.trim(),
+        mucLuongMoi: Number(document.getElementById('ct-sal').value) || 0,
+        phuCapMoi: Number(document.getElementById('ct-all').value) || 0,
+        ghiChu: document.getElementById('ct-note').value.trim()
+      };
+      d.hopDong.unshift(item);
+      if (window.App && typeof window.App.cascadeContractToEmployeeAndPayroll === 'function') {
+        window.App.cascadeContractToEmployeeAndPayroll(item);
+      }
+      persistState('saveContract', item);
+      if (window.App && App.closeDrawer) App.closeDrawer();
+      safeToast('Đã lưu hợp đồng và tự động cập nhật Hồ sơ & Bảng lương.');
+      this.render();
+    },
+
+    printA4: function (maHD) {
+      const d = (window.AppState && window.AppState.data) || {};
+      const c = (d.hopDong || []).find(function (x) { return x.maHD === maHD; });
+      if (!c) return;
+      const emp = (d.employees || []).find(function (e) { return (e.id || e.maNV) === c.maNV; }) || {};
+      const s = getSettings();
+      const company = s.tenCongTy || s.companyName || 'FILE ĐI LÀM';
+      const html = '<div class="p-8 text-slate-900 space-y-4 text-sm leading-relaxed">' +
+        '<div class="text-center border-b border-slate-300 pb-4">' +
+          '<div class="font-bold uppercase text-base">' + safeEscapeHtml(company) + '</div>' +
+          '<div class="text-xl font-extrabold mt-2">QUYẾT ĐỊNH / THỎA THUẬN HỢP ĐỒNG LAO ĐỘNG</div>' +
+          '<div class="text-xs text-slate-500 mt-1">Số: ' + safeEscapeHtml(c.maHD) + ' · Ngày ký: ' + safeEscapeHtml(c.ngayKy) + '</div>' +
+        '</div>' +
+        '<p><strong>Bên sử dụng lao động:</strong> ' + safeEscapeHtml(company) + ' (Hotline: ' + safeEscapeHtml(s.hotline || '0938134576') + ')</p>' +
+        '<p><strong>Người lao động:</strong> ' + safeEscapeHtml(emp.hoTen || c.maNV) + ' — Mã NV: <span class="font-mono">' + safeEscapeHtml(c.maNV) + '</span> — Bộ phận: ' + safeEscapeHtml(emp.phongBan || '') + '</p>' +
+        '<p><strong>Loại hợp đồng:</strong> ' + safeEscapeHtml(c.loaiHopDong) + ' · <strong>Thời hạn đến:</strong> ' + safeEscapeHtml(c.ngayHetHan || 'Không xác định thời hạn') + '</p>' +
+        '<p><strong>Mức lương cơ bản mới:</strong> <span class="font-bold">' + safeFormatVND(c.mucLuongMoi) + '</span> · <strong>Phụ cấp:</strong> ' + safeFormatVND(c.phuCapMoi) + '</p>' +
+        '<p><strong>Ghi chú:</strong> ' + safeEscapeHtml(c.ghiChu || 'Áp dụng theo quy chế tiền lương của đơn vị.') + '</p>' +
+        '<div class="grid grid-cols-2 gap-8 pt-8 text-center font-semibold">' +
+          '<div>NGƯỜI LAO ĐỘNG<br><span class="text-xs font-normal text-slate-500">(Ký, ghi rõ họ tên)</span></div>' +
+          '<div>ĐẠI DIỆN ĐƠN VỊ<br><span class="text-xs font-normal text-slate-500">(Ký, đóng dấu)</span></div>' +
+        '</div>' +
+      '</div>';
+      if (window.App && typeof window.App.openPrintModal === 'function') {
+        window.App.openPrintModal(html);
+      }
+    }
+  };
 })();
 </script>
 
   <script>
     (function() {
-      const STORAGE_KEY = 'FDL_HR_DATA_V101';
+      const STORAGE_KEY = 'FDL_HR_DATA_V311';
 
       const DEFAULT_SETTINGS = {
         tenCongTy: 'CÔNG TY TNHH GIẢI PHÁP FILE ĐI LÀM',
         maSoThue: '0318294012',
         diaChi: '128 Nguyễn Thị Minh Khai, Phường Võ Thị Sáu, Quận 3, TP.HCM',
-        hotline: '0901234567',
+        hotline: '0938134576',
         emailLienHe: 'nhansu@filedilam.vn',
         vungMacDinh: 'I',
         luongToiThieuVung: {
@@ -3774,8 +4267,25 @@
 
       const DEFAULT_CATALOGS = {
         phongBan: ['Ban Giám đốc', 'Kinh doanh & CSKH', 'Kỹ thuật & Sản phẩm', 'Kế toán & Tài chính', 'Hành chính Nhân sự', 'Kho vận & Giao nhận'],
-        chucVu: ['Giám đốc điều hành', 'Trưởng phòng', 'Chuyên viên cao cấp', 'Chuyên viên', 'Kế toán tổng hợp', 'Nhân viên kinh doanh', 'Nhân viên kho'],
-        loaiHopDong: ['Thử việc', 'XĐTH lần 1', 'XĐTH lần 2', 'Không XĐTH'],
+        capBac: ['Giám đốc điều hành', 'Quản lý cửa hàng', 'Trưởng phòng / Trưởng ca', 'Chuyên viên cao cấp', 'Chuyên viên', 'Kế toán tổng hợp', 'Nhân viên kinh doanh', 'Nhân viên kho', 'Nhân viên Part-time'],
+        chucVu: ['Giám đốc điều hành', 'Quản lý cửa hàng', 'Trưởng phòng / Trưởng ca', 'Chuyên viên cao cấp', 'Chuyên viên', 'Kế toán tổng hợp', 'Nhân viên kinh doanh', 'Nhân viên kho', 'Nhân viên Part-time'],
+        loaiHD: ['Thử việc', 'XĐTH lần 1', 'XĐTH lần 2', 'Không XĐTH', 'Part-time / Thời vụ'],
+        loaiHopDong: ['Thử việc', 'XĐTH lần 1', 'XĐTH lần 2', 'Không XĐTH', 'Part-time / Thời vụ'],
+        caLamViec: ['Ca Hành chính (08:00 - 17:30)', 'Ca Sáng (07:30 - 12:00)', 'Ca Chiều (13:00 - 17:30)', 'Ca Tối (17:30 - 22:00)', 'Ca Full-time Shop (08:30 - 21:00)'],
+        phuCap: ['Phụ cấp ăn trưa', 'Phụ cấp xăng xe / đi lại', 'Phụ cấp điện thoại', 'Phụ cấp trách nhiệm / quản lý', 'Phụ cấp chuyên cần'],
+        lyDoThuongPhat: ['Thưởng đạt KPI tháng', 'Hoa hồng doanh số', 'Thưởng chuyên cần', 'Tạm ứng lương giữa kỳ', 'Khấu trừ đi trễ / thiếu ca', 'Khấu trừ làm hỏng hàng'],
+        nganHang: ['Vietcombank (VCB)', 'Techcombank (TCB)', 'MB Bank (MB)', 'ACB', 'TPBank', 'BIDV', 'VPBank', 'Tiền mặt tại quầy'],
+        mauZalo: [
+          { id: 'ZALO-101001', ten: 'Gửi phiếu lương tháng', noiDung: 'Chào {hoTen}, gửi bạn phiếu lương kỳ {kyLuong}: Tổng thu nhập {tongTN}, BHXH + Thuế {khauTru}, Thực lĩnh {thucLinh}. Vui lòng kiểm tra và phản hồi nếu có sai sót.' },
+          { id: 'ZALO-101002', ten: 'Nhắc gia hạn hợp đồng', noiDung: 'Chào {hoTen}, hợp đồng lao động của bạn sắp hết hạn vào ngày {hanHD}. Mời bạn trao đổi với Quản lý trực tiếp để làm thủ tục tái ký.' },
+          { id: 'ZALO-101003', ten: 'Xác nhận duyệt nghỉ phép / OT', noiDung: 'Chào {hoTen}, đơn {loaiDon} của bạn đã được duyệt và cập nhật tự động vào bảng chấm công tháng.' },
+          { id: 'ZALO-101004', ten: 'Xác nhận tạm ứng lương', noiDung: 'Chào {hoTen}, shop đã duyệt khoản tạm ứng {soTien} và sẽ cấn trừ vào kỳ lương cuối tháng.' }
+        ],
+        mauIn: [
+          { id: 'MAIN-201001', ten: 'Phiếu lương cá nhân A4', noiDung: 'Mẫu A4 White-Label hiển thị Logo, Lương CB, Phụ cấp, OT, KPI, BHXH 10.5%, Thuế TNCN 5 bậc & Thực lĩnh' },
+          { id: 'MAIN-201002', ten: 'Quyết định / Hợp đồng lao động A4', noiDung: 'Mẫu A4 đầy đủ thông tin Bên A/Bên B, loại HĐ, mức lương mới & chữ ký 2 bên' },
+          { id: 'MAIN-201003', ten: 'Báo cáo Quỹ lương & Chi phí A4', noiDung: 'Bảng tổng hợp Gross, Thực lĩnh, BHXH DN 21.5% & Tổng chi phí nhân sự theo bộ phận' }
+        ],
         vungLuong: [
           { code: 'I', label: 'Vùng I (5.310.000 đ)', minWage: 5310000 },
           { code: 'II', label: 'Vùng II (4.730.000 đ)', minWage: 4730000 },
@@ -3919,12 +4429,28 @@
           });
         });
 
+        const donNghiPhepOT = [
+          { maDon: 'DNOT-600001', maNV: 'NHAN-100004', loaiDon: 'Nghỉ phép (P)', tuNgay: '12/12/2026', denNgay: '12/12/2026', soLuong: 1, lyDo: 'Nghỉ giải quyết việc gia đình', trangThai: 'Đã duyệt', nguoiDuyet: 'Quản lý' },
+          { maDon: 'DNOT-600002', maNV: 'NHAN-100009', loaiDon: 'Đăng ký OT', tuNgay: '15/12/2026', denNgay: '15/12/2026', soLuong: 4, lyDo: 'Kiểm kê kho cuối năm', trangThai: 'Chờ duyệt', nguoiDuyet: '' },
+          { maDon: 'DNOT-600003', maNV: 'NHAN-100006', loaiDon: 'Nghỉ không lương (KL)', tuNgay: '18/12/2026', denNgay: '18/12/2026', soLuong: 1, lyDo: 'Nghỉ việc riêng', trangThai: 'Chờ duyệt', nguoiDuyet: '' },
+          { maDon: 'DNOT-600004', maNV: 'NHAN-100005', loaiDon: 'Đăng ký OT', tuNgay: '20/12/2026', denNgay: '20/12/2026', soLuong: 3, lyDo: 'Livestream bán hàng cuối tuần', trangThai: 'Đã duyệt', nguoiDuyet: 'Chủ shop' }
+        ];
+
+        const hopDong = [
+          { maHD: 'HDLD-700001', maNV: 'NHAN-100001', loaiHopDong: 'Không XĐTH', ngayKy: '05/02/2020', ngayHetHan: '', mucLuongMoi: 28000000, phuCapMoi: 3000000, ghiChu: 'Hợp đồng chính thức' },
+          { maHD: 'HDLD-700002', maNV: 'NHAN-100004', loaiHopDong: 'XĐTH lần 2', ngayKy: '10/04/2025', ngayHetHan: '10/04/2026', mucLuongMoi: 12000000, phuCapMoi: 1200000, ghiChu: 'Chuẩn bị tái ký sang Không XĐTH' },
+          { maHD: 'HDLD-700003', maNV: 'NHAN-100006', loaiHopDong: 'XĐTH lần 1', ngayKy: '01/02/2026', ngayHetHan: '31/01/2027', mucLuongMoi: 13000000, phuCapMoi: 1500000, ghiChu: 'Điều chỉnh tăng lương sau thử việc' },
+          { maHD: 'HDLD-700004', maNV: 'NHAN-100011', loaiHopDong: 'Thử việc', ngayKy: '15/02/2026', ngayHetHan: '15/04/2026', mucLuongMoi: 16000000, phuCapMoi: 1000000, ghiChu: 'Thử việc 2 tháng' }
+        ];
+
         return normalizeDataShape({
           employees: SEED_EMPLOYEES.map(e => Object.assign({}, e)),
           attendance: attendance,
           kpiAdvances: kpiAdvances,
           bhxh: bhxh,
           payroll: payroll,
+          donNghiPhepOT: donNghiPhepOT,
+          hopDong: hopDong,
           catalogs: JSON.parse(JSON.stringify(DEFAULT_CATALOGS)),
           settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS))
         });
@@ -4117,7 +4643,41 @@
         });
 
         const settings = Object.assign({}, DEFAULT_SETTINGS, src.settings || src.caiDat || {});
-        const catalogs = src.catalogs || JSON.parse(JSON.stringify(DEFAULT_CATALOGS));
+        const baseCat = JSON.parse(JSON.stringify(DEFAULT_CATALOGS));
+        const rawCat = src.catalogs || {};
+        const catalogs = {};
+        Object.keys(baseCat).forEach(function(k) {
+          if (Array.isArray(rawCat[k]) && rawCat[k].length > 0) {
+            catalogs[k] = rawCat[k];
+          } else {
+            catalogs[k] = baseCat[k];
+          }
+        });
+        if (Array.isArray(src.danhMuc) && src.danhMuc.length > 0 && !src.catalogs) {
+          const grouped = { phongBan: [], capBac: [], loaiHD: [], caLamViec: [], phuCap: [], lyDoThuongPhat: [], nganHang: [], mauZalo: [], mauIn: [] };
+          src.danhMuc.forEach(function(dm) {
+            const nh = String(dm.nhom || dm.Nhom || dm['Nhóm'] || '').toLowerCase();
+            const ten = dm.ten || dm.Ten || dm['Tên'] || '';
+            const gc = dm.ghiChu || dm.GhiChu || dm['Ghi Chú'] || '';
+            if (!ten) return;
+            if (nh.indexOf('phòng') >= 0 || nh.indexOf('bộ phận') >= 0) grouped.phongBan.push(ten);
+            else if (nh.indexOf('cấp') >= 0 || nh.indexOf('chức') >= 0) grouped.capBac.push(ten);
+            else if (nh.indexOf('hợp đồng') >= 0) grouped.loaiHD.push(ten);
+            else if (nh.indexOf('ca làm') >= 0) grouped.caLamViec.push(ten);
+            else if (nh.indexOf('phụ cấp') >= 0) grouped.phuCap.push(ten);
+            else if (nh.indexOf('thưởng') >= 0 || nh.indexOf('trừ') >= 0) grouped.lyDoThuongPhat.push(ten);
+            else if (nh.indexOf('ngân hàng') >= 0) grouped.nganHang.push(ten);
+            else if (nh.indexOf('zalo') >= 0) grouped.mauZalo.push({ id: dm.ma || dm.Ma || '', ten: ten, noiDung: gc });
+            else if (nh.indexOf('biểu mẫu') >= 0 || nh.indexOf('mẫu in') >= 0) grouped.mauIn.push({ id: dm.ma || dm.Ma || '', ten: ten, noiDung: gc });
+          });
+          Object.keys(grouped).forEach(function(k) {
+            if (grouped[k].length > 0) catalogs[k] = grouped[k];
+          });
+        }
+        catalogs.chucVu = catalogs.capBac;
+        catalogs.loaiHopDong = catalogs.loaiHD;
+        const donNghiPhepOT = Array.isArray(src.donNghiPhepOT) ? src.donNghiPhepOT : [];
+        const hopDong = Array.isArray(src.hopDong) ? src.hopDong : [];
 
         return {
           employees: employees,
@@ -4129,6 +4689,8 @@
           bhxh: bhxh,
           payroll: payroll,
           bangLuong: payroll,
+          donNghiPhepOT: donNghiPhepOT,
+          hopDong: hopDong,
           catalogs: catalogs,
           settings: settings
         };
@@ -4137,6 +4699,8 @@
       window.AppState = {
         currentTab: 'dashboard',
         selectedMonth: 'T12/2026',
+        role: 'OWNER',
+        ssId: '',
         sidebarCollapsed: false,
         isSyncing: false,
         data: buildSeedData()
@@ -4144,12 +4708,17 @@
 
       const TAB_TITLES = {
         dashboard: 'Tổng quan & Việc hôm nay',
-        payroll: 'Chấm công, KPI & Lương',
-        bhxh: 'Sổ theo dõi BHXH',
-        employees: 'Hồ sơ Nhân sự & HĐ',
-        catalogs: 'Danh mục & Tỷ lệ',
-        settings: 'Cài đặt White-Label',
-        guide: 'Hướng dẫn sử dụng'
+        leaves: 'Xin nghỉ phép & Đăng ký OT',
+        attendance: 'Chấm công & Phép năm',
+        kpi: 'Thưởng, Hoa hồng & Tạm ứng',
+        payroll: 'Bảng lương & Thuế TNCN 2026',
+        employees: 'Hồ sơ Nhân viên',
+        contracts: 'Hợp đồng & Điều chỉnh lương',
+        bhxh: 'Sổ theo dõi BHXH (12 tháng)',
+        reports: 'Báo cáo Quỹ lương & Chi phí',
+        catalogs: 'Danh mục chuẩn hóa',
+        settings: 'Cài đặt, Thương hiệu & PIN',
+        guide: 'Hướng dẫn 3 Cấp (A–Z)'
       };
 
       window.App = {
@@ -4232,64 +4801,90 @@
           const minWages = st.luongToiThieuVung || DEFAULT_SETTINGS.luongToiThieuVung;
           const emps = Array.isArray(d.employees) ? d.employees : [];
           const atts = Array.isArray(d.attendance) ? d.attendance : [];
+          const empMap = {};
+          emps.forEach(e => {
+            const eid = e.id || e.maNV || e.MaNV;
+            if (eid) empMap[eid] = e;
+          });
           const alerts = [];
-          const today = new Date('2026-03-25T00:00:00');
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
 
           emps.forEach(emp => {
-            if (emp.trangThai === 'Nghỉ việc') return;
+            const status = emp.trangThai || emp.TrangThai || '';
+            if (status === 'Nghỉ việc' || status === 'Đã nghỉ việc') return;
+            const empId = emp.id || emp.maNV || emp.MaNV || '';
+            const empName = emp.hoTen || emp.HoTen || 'Nhân sự';
+            const dept = emp.phongBan || emp.PhongBan || '';
+            const phone = emp.sdt || emp.SDT || '';
+            const loaiHD = emp.loaiHD || emp.LoaiHD || emp.loaiHopDong || emp.LoaiHopDong || 'XĐTH lần 1';
+            const luongBH = Number(emp.luongBHXH != null ? emp.luongBHXH : (emp.luongDongBHXH || 0));
+            const daDong = emp.daDongBHXH != null ? Boolean(emp.daDongBHXH) : (luongBH > 0);
+            const hanHD = emp.ngayHetHan || emp.hanHopDong || emp.HanHopDong || '';
             const vung = emp.vung || st.vungMacDinh || 'I';
             const minWage = Number(minWages[vung] || 5310000);
 
-            // 1. Lương BHXH < tối thiểu vùng
-            if (emp.daDongBHXH && Number(emp.luongBHXH) > 0 && Number(emp.luongBHXH) < minWage) {
+            function pushAlert(opts) {
               alerts.push({
-                id: 'ALRT-WAGE-' + emp.id,
+                id: opts.id,
+                severity: opts.severity,
+                title: opts.category,
+                category: opts.category,
+                maNV: empId,
+                empId: empId,
+                hoTen: empName,
+                empName: empName,
+                phongBan: dept,
+                sdt: phone,
+                detail: opts.message,
+                message: opts.message,
+                actionTab: opts.actionTab
+              });
+            }
+
+            // 1. Lương BHXH < tối thiểu vùng
+            if (daDong && luongBH > 0 && luongBH < minWage) {
+              pushAlert({
+                id: 'ALRT-WAGE-' + empId,
                 severity: 'high',
                 category: 'Lương BHXH dưới tối thiểu vùng',
-                empId: emp.id,
-                empName: emp.hoTen,
-                message: 'Mức đóng BHXH ' + App.formatVND(emp.luongBHXH) + ' thấp hơn tối thiểu Vùng ' + vung + ' (' + App.formatVND(minWage) + ').',
+                message: 'Mức đóng BHXH ' + App.formatVND(luongBH) + ' thấp hơn tối thiểu Vùng ' + vung + ' (' + App.formatVND(minWage) + ').',
                 actionTab: 'bhxh'
               });
             }
 
             // 2. HĐ >= 1 tháng chưa đóng BHXH
-            if (emp.loaiHD !== 'Thử việc' && (!emp.daDongBHXH || Number(emp.luongBHXH) <= 0)) {
-              alerts.push({
-                id: 'ALRT-NOINS-' + emp.id,
+            if (loaiHD !== 'Thử việc' && (!daDong || luongBH <= 0)) {
+              pushAlert({
+                id: 'ALRT-NOINS-' + empId,
                 severity: 'high',
                 category: 'HĐ từ 1 tháng chưa đóng BHXH',
-                empId: emp.id,
-                empName: emp.hoTen,
-                message: 'Nhân sự đã ký ' + emp.loaiHD + ' nhưng chưa báo tăng BHXH bắt buộc.',
+                message: 'Nhân sự đã ký ' + loaiHD + ' nhưng chưa báo tăng BHXH bắt buộc.',
                 actionTab: 'bhxh'
               });
             }
 
             // 3. Sắp hết thử việc / hợp đồng & HĐ XĐTH lần 2 sắp hết
-            if (emp.ngayHetHan) {
-              const exp = new Date(emp.ngayHetHan + 'T00:00:00');
+            if (hanHD) {
+              const iso = /^\d{2}\/\d{2}\/\d{4}$/.test(hanHD) ? hanHD.split('/').reverse().join('-') : hanHD;
+              const exp = new Date(iso + 'T00:00:00');
               if (!isNaN(exp.getTime())) {
                 const diffDays = Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
                 if (diffDays <= 45) {
-                  if (emp.loaiHD === 'XĐTH lần 2') {
-                    alerts.push({
-                      id: 'ALRT-HD2-' + emp.id,
+                  if (loaiHD === 'XĐTH lần 2') {
+                    pushAlert({
+                      id: 'ALRT-HD2-' + empId,
                       severity: 'high',
                       category: 'HĐ XĐTH lần 2 sắp hết hạn',
-                      empId: emp.id,
-                      empName: emp.hoTen,
-                      message: 'Hết hạn ngày ' + App.formatDate(emp.ngayHetHan) + ' (còn ' + diffDays + ' ngày). Bắt buộc chuyển sang Không XĐTH nếu tiếp tục.',
+                      message: 'Hết hạn ngày ' + App.formatDate(hanHD) + ' (còn ' + diffDays + ' ngày). Bắt buộc chuyển sang Không XĐTH nếu tiếp tục.',
                       actionTab: 'employees'
                     });
                   } else {
-                    alerts.push({
-                      id: 'ALRT-EXP-' + emp.id,
+                    pushAlert({
+                      id: 'ALRT-EXP-' + empId,
                       severity: 'medium',
-                      category: emp.loaiHD === 'Thử việc' ? 'Sắp hết thử việc' : 'Sắp hết hạn hợp đồng',
-                      empId: emp.id,
-                      empName: emp.hoTen,
-                      message: emp.loaiHD + ' hết hạn ngày ' + App.formatDate(emp.ngayHetHan) + ' (còn ' + diffDays + ' ngày).',
+                      category: loaiHD === 'Thử việc' ? 'Sắp hết thử việc' : 'Sắp hết hạn hợp đồng',
+                      message: loaiHD + ' hết hạn ngày ' + App.formatDate(hanHD) + ' (còn ' + diffDays + ' ngày).',
                       actionTab: 'employees'
                     });
                   }
@@ -4300,15 +4895,26 @@
 
           // 4. OT > 40h/tháng
           atts.forEach(att => {
-            if (Number(att.gioOT) > 40) {
+            const ot = Number(att.gioOT || att.GioOT || 0);
+            if (ot > 40) {
+              const eid = att.empId || att.maNV || att.MaNV || '';
+              const emp = empMap[eid] || {};
+              const ename = att.empName || att.hoTen || emp.hoTen || 'Nhân sự';
+              const ky = att.kyLuong || att.thang || att.Thang || '';
               alerts.push({
-                id: 'ALRT-OT-' + att.id,
+                id: 'ALRT-OT-' + (att.id || eid),
                 severity: 'high',
+                title: 'Vượt trần tăng ca 40h/tháng',
                 category: 'Vượt trần tăng ca 40h/tháng',
-                empId: att.empId,
-                empName: att.empName,
-                message: 'Kỳ ' + att.kyLuong + ' ghi nhận ' + att.gioOT + ' giờ OT (vượt giới hạn 40 giờ/tháng theo BLLĐ).',
-                actionTab: 'payroll'
+                maNV: eid,
+                empId: eid,
+                hoTen: ename,
+                empName: ename,
+                phongBan: att.phongBan || emp.phongBan || '',
+                sdt: emp.sdt || emp.SDT || '',
+                detail: 'Kỳ ' + ky + ' ghi nhận ' + ot + ' giờ OT (vượt giới hạn 40 giờ/tháng theo BLLĐ).',
+                message: 'Kỳ ' + ky + ' ghi nhận ' + ot + ' giờ OT (vượt giới hạn 40 giờ/tháng theo BLLĐ).',
+                actionTab: 'attendance'
               });
             }
           });
@@ -4541,6 +5147,350 @@
           App.navigate('employees');
         },
 
+        callServer: function(method, payload, onSuccess) {
+          if (typeof google === 'undefined' || !google.script || !google.script.run) return;
+          const sid = window.AppState.ssId || '';
+          try {
+            const runner = google.script.run
+              .withSuccessHandler(function(res) {
+                if (res && !res.success && res.message && String(res.message).indexOf('NO_SHEET_ACCESS') >= 0) {
+                  App.showSheetAccessBanner(res.message);
+                  return;
+                }
+                if (typeof onSuccess === 'function') onSuccess(res);
+              })
+              .withFailureHandler(function(err) {
+                const msg = (err && err.message) ? err.message : String(err || 'Lỗi đồng bộ Google Sheets');
+                if (msg.indexOf('NO_SHEET_ACCESS') >= 0) App.showSheetAccessBanner(msg);
+                else App.toast(msg, 'error');
+              });
+            if (typeof runner[method] === 'function') {
+              if (payload !== undefined) runner[method](payload, sid);
+              else runner[method](sid);
+            }
+          } catch (e) {}
+        },
+
+        recalcEmployeePayroll: function(empId, kyLuong) {
+          const d = window.AppState && window.AppState.data;
+          if (!d) return;
+          const ky = kyLuong || window.AppState.selectedMonth || 'T12/2026';
+          const emp = (d.employees || []).find(function(e) { return (e.id || e.maNV) === empId; });
+          if (!emp) return;
+          const att = (d.attendance || []).find(function(a) { return (a.empId || a.maNV) === empId && (a.kyLuong || a.thang) === ky; }) || { ngayCongChuan: 26, ngayCongThucTe: 26, gioOT: 0 };
+          const kpiList = (d.kpiAdvances || []).filter(function(k) { return (k.empId || k.maNV) === empId && (k.kyLuong || k.thang) === ky; });
+          let thuong = 0, tamUng = 0;
+          kpiList.forEach(function(k) {
+            thuong += Number(k.thuongKPI || 0) + Number(k.hoaHong || 0);
+            tamUng += Number(k.tamUng || 0) + Number(k.khauTru || 0);
+          });
+          const congChuan = Number(att.ngayCongChuan || att.congChuan || 26);
+          const congTT = Number(att.ngayCongThucTe != null ? att.ngayCongThucTe : (att.congThucTe != null ? att.congThucTe : 26));
+          const gioOT = Number(att.gioOT || 0);
+          const luongCB = Number(emp.luongCoBan || 0);
+          const phuCap = Number(emp.phuCap || 0);
+          const luongCong = Math.round((luongCB / congChuan) * congTT);
+          const luongOT = Math.round((luongCB / (congChuan * 8)) * 1.5 * gioOT);
+          const tongTN = luongCong + phuCap + thuong + luongOT;
+          const bhxhNV = emp.daDongBHXH ? Math.round(Number(emp.luongBHXH || 0) * 0.105) : 0;
+          const bhxhDN = emp.daDongBHXH ? Math.round(Number(emp.luongBHXH || 0) * 0.215) : 0;
+          const st = d.settings || DEFAULT_SETTINGS;
+          const pitRes = App.calcPIT2026(tongTN, bhxhNV, Number(emp.nguoiPhuThuoc || 0), st);
+          const thucLinh = Math.max(0, tongTN - bhxhNV - pitRes.thueTNCN - tamUng);
+          const payArr = d.payroll || [];
+          const existing = payArr.find(function(p) { return (p.empId || p.maNV) === empId && (p.kyLuong || p.thang) === ky; });
+          if (existing) {
+            Object.assign(existing, {
+              ngayCong: congTT, congThucTe: congTT, CongThucTe: congTT,
+              gioOT: gioOT, GioOT: gioOT,
+              luongCoBan: luongCB, LuongCoBan: luongCB,
+              phuCap: phuCap, PhuCap: phuCap,
+              thuongKPI: thuong, ThuongKPI: thuong,
+              luongOT: luongOT, tienOT: luongOT, TienOT: luongOT,
+              tongThuNhap: tongTN, TongThuNhap: tongTN,
+              bhxhNV: bhxhNV, BHXH_NV: bhxhNV,
+              bhxhDN: bhxhDN, BHXH_DN: bhxhDN,
+              thueTNCN: pitRes.thueTNCN, ThueTNCN: pitRes.thueTNCN,
+              tamUng: tamUng, TamUng: tamUng,
+              thucLinh: thucLinh, ThucLinh: thucLinh
+            });
+          }
+        },
+
+        cascadeLeaveToAttendanceAndPayroll: function(leaveItem) {
+          const d = window.AppState && window.AppState.data;
+          if (!d || !leaveItem) return;
+          const m = String(leaveItem.tuNgay || '').match(/(\d{2})\/(\d{4})/);
+          const ky = m ? ('T' + m[1] + '/' + m[2]) : (window.AppState.selectedMonth || 'T12/2026');
+          const empId = leaveItem.maNV;
+          const qty = Number(leaveItem.soLuong || 1);
+          const loai = String(leaveItem.loaiDon || '');
+          const emp = (d.employees || []).find(function(e) { return (e.id || e.maNV) === empId; });
+          let att = (d.attendance || []).find(function(a) { return (a.empId || a.maNV) === empId && (a.kyLuong || a.thang) === ky; });
+          if (!att && emp) {
+            att = {
+              id: App.genId('CCON'), kyLuong: ky, thang: ky, Thang: ky,
+              empId: empId, maNV: empId, MaNV: empId,
+              empName: emp.hoTen, hoTen: emp.hoTen, HoTen: emp.hoTen,
+              phongBan: emp.phongBan, PhongBan: emp.phongBan,
+              ngayCongChuan: 26, congChuan: 26, CongChuan: 26,
+              ngayCongThucTe: 26, congThucTe: 26, CongThucTe: 26,
+              gioOT: 0, GioOT: 0, nghiPhep: 0, NghiPhep: 0,
+              nghiKhongLuong: 0, khongLuong: 0, KhongLuong: 0
+            };
+            d.attendance.unshift(att);
+          }
+          if (att) {
+            if (loai.indexOf('OT') >= 0) {
+              att.gioOT = Number(att.gioOT || 0) + qty;
+              att.GioOT = att.gioOT;
+            } else if (loai.indexOf('KL') >= 0) {
+              att.nghiKhongLuong = Number(att.nghiKhongLuong || 0) + qty;
+              att.khongLuong = att.nghiKhongLuong;
+              att.KhongLuong = att.nghiKhongLuong;
+              att.ngayCongThucTe = Math.max(0, Number(att.ngayCongThucTe || 26) - qty);
+              att.congThucTe = att.ngayCongThucTe;
+              att.CongThucTe = att.ngayCongThucTe;
+            } else {
+              att.nghiPhep = Number(att.nghiPhep || 0) + qty;
+              att.NghiPhep = att.nghiPhep;
+              if (emp && emp.phepNam != null) emp.phepNam = Math.max(0, Number(emp.phepNam) - qty);
+            }
+          }
+          App.recalcEmployeePayroll(empId, ky);
+          App.saveLocal();
+        },
+
+        cascadeContractToEmployeeAndPayroll: function(contractItem) {
+          const d = window.AppState && window.AppState.data;
+          if (!d || !contractItem) return;
+          const emp = (d.employees || []).find(function(e) { return (e.id || e.maNV) === contractItem.maNV; });
+          if (emp) {
+            if (contractItem.loaiHopDong && contractItem.loaiHopDong !== 'Phụ lục tăng lương') {
+              emp.loaiHD = contractItem.loaiHopDong;
+              emp.LoaiHD = contractItem.loaiHopDong;
+              emp.loaiHopDong = contractItem.loaiHopDong;
+              emp.ngayHetHan = contractItem.ngayHetHan || '';
+              emp.hanHopDong = emp.ngayHetHan;
+              emp.HanHopDong = emp.ngayHetHan;
+            }
+            if (Number(contractItem.mucLuongMoi) > 0) {
+              emp.luongCoBan = Number(contractItem.mucLuongMoi);
+              emp.LuongCoBan = emp.luongCoBan;
+            }
+            if (Number(contractItem.phuCapMoi) >= 0) {
+              emp.phuCap = Number(contractItem.phuCapMoi);
+              emp.PhuCap = emp.phuCap;
+            }
+          }
+          App.recalcEmployeePayroll(contractItem.maNV, window.AppState.selectedMonth || 'T12/2026');
+          App.saveLocal();
+        },
+
+        openZaloDrawer: function(opts) {
+          const o = opts || {};
+          const d = (window.AppState && window.AppState.data) || {};
+          const templates = (d.catalogs && Array.isArray(d.catalogs.mauZalo)) ? d.catalogs.mauZalo : [];
+          const emp = (d.employees || []).find(function(e) { return (e.id || e.maNV) === o.empId; }) || {};
+          const hoTen = o.hoTen || emp.hoTen || 'Anh/Chị';
+          const sdt = String(o.sdt || emp.sdt || '').replace(/\D/g, '');
+          const vars = {
+            '{hoTen}': hoTen,
+            '{kyLuong}': o.kyLuong || (window.AppState && window.AppState.selectedMonth) || 'T12/2026',
+            '{tongTN}': o.tongTN ? App.formatVND(o.tongTN) : '0 đ',
+            '{khauTru}': o.khauTru ? App.formatVND(o.khauTru) : '0 đ',
+            '{thucLinh}': o.thucLinh ? App.formatVND(o.thucLinh) : '0 đ',
+            '{hanHD}': App.formatDate(o.hanHD || emp.ngayHetHan || ''),
+            '{loaiDon}': o.loaiDon || 'nghỉ phép / OT',
+            '{soTien}': o.soTien ? App.formatVND(o.soTien) : '0 đ'
+          };
+          function fillTpl(txt) {
+            let out = String(txt || '');
+            Object.keys(vars).forEach(function(k) { out = out.split(k).join(vars[k]); });
+            return out;
+          }
+          const initialMsg = o.message || (templates[0] ? fillTpl(templates[0].noiDung) : ('Chào ' + hoTen + ', gửi bạn thông tin từ bộ phận Nhân sự.'));
+          const tplOpts = templates.map(function(t, idx) {
+            return '<option value="' + idx + '">' + App.escapeHtml(t.ten) + '</option>';
+          }).join('');
+          const body = '<div class="space-y-4">' +
+            '<div class="text-xs text-slate-600">Người nhận: <b class="text-slate-900">' + App.escapeHtml(hoTen) + '</b>' + (sdt ? ' · SĐT: <span class="font-mono">' + App.escapeHtml(sdt) + '</span>' : '') + '</div>' +
+            (tplOpts ? '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Chọn mẫu tin nhắn Zalo</label><select id="zalo-tpl-select" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm bg-white">' + tplOpts + '</select></div>' : '') +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Nội dung tin nhắn</label><textarea id="zalo-msg-box" rows="5" class="w-full p-3 rounded-lg border border-slate-200 text-sm text-slate-900">' + App.escapeHtml(initialMsg) + '</textarea></div>' +
+          '</div>';
+          const footer = '<button type="button" onclick="App.closeDrawer()" class="h-[42px] px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700">Đóng</button>' +
+            '<button type="button" id="btn-zalo-copy-send" class="h-[42px] px-5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">Copy &amp; Mở Zalo</button>';
+          App.openDrawer('Nhắn Zalo Thông Minh', body, footer);
+          const sel = document.getElementById('zalo-tpl-select');
+          if (sel) {
+            sel.onchange = function() {
+              const t = templates[Number(this.value)];
+              const box = document.getElementById('zalo-msg-box');
+              if (t && box) box.value = fillTpl(t.noiDung);
+            };
+          }
+          const sendBtn = document.getElementById('btn-zalo-copy-send');
+          if (sendBtn) {
+            sendBtn.onclick = function() {
+              const box = document.getElementById('zalo-msg-box');
+              const txt = box ? box.value : initialMsg;
+              App.copyZalo(txt, 'Đã copy nội dung Zalo!');
+              if (sdt && typeof window.open === 'function') {
+                window.open('https://zalo.me/' + sdt, '_blank');
+              }
+            };
+          }
+        },
+
+        showLockScreenIfNeeded: function() {
+          const st = (window.AppState && window.AppState.data && window.AppState.data.settings) || {};
+          if (String(st.require_pin_on_open) !== 'true') return;
+          const ls = document.getElementById('role-lock-screen');
+          if (!ls) return;
+          ls.innerHTML = '<div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-6 space-y-4">' +
+            '<div class="flex items-center gap-2.5"><div class="w-9 h-9 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center">F</div><div><div class="text-sm font-bold text-slate-900">' + App.escapeHtml(st.companyName || 'FILE ĐI LÀM') + '</div><div class="text-xs text-slate-500">Vui lòng nhập PIN để mở hệ thống</div></div></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Vai trò</label><select id="lock-role-sel" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm bg-white"><option value="OWNER">Chủ Shop (OWNER)</option><option value="MANAGER">Quản lý / Kế toán</option><option value="STAFF">Nhân viên (STAFF)</option></select></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Mã PIN</label><input id="lock-pin-inp" type="password" inputmode="numeric" placeholder="Nhập mã PIN..." class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm font-mono" /></div>' +
+            '<button type="button" onclick="App.unlockRole(document.getElementById(\'lock-role-sel\').value, document.getElementById(\'lock-pin-inp\').value, true)" class="w-full h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Mở Khóa Ứng Dụng</button>' +
+            '<div class="text-[11px] text-slate-500 leading-relaxed"><b>Chủ tiệm quên mật khẩu?</b> Mở file Google Sheet gốc → menu <b>File Đi Làm → Xem / Đặt Lại Mật Khẩu 3 Cấp (Chủ Tiệm)</b>.</div>' +
+          '</div>';
+          ls.classList.remove('hidden');
+        },
+
+        applyWhiteLabel: function() {
+          const st = (window.AppState && window.AppState.data && window.AppState.data.settings) || {};
+          const color = st.primaryColor || '#059669';
+          try { document.documentElement.style.setProperty('--brand-color', color); } catch (e) {}
+          const btnQuick = document.getElementById('btn-topbar-quick-action');
+          if (btnQuick) btnQuick.style.backgroundColor = color;
+          const badge = document.querySelector('#desktop-sidebar .bg-emerald-600');
+          if (badge && !st.logoUrl) badge.style.backgroundColor = color;
+        },
+
+        getRoleLabel: function(role) {
+          if (role === 'MANAGER') return 'Quản lý';
+          if (role === 'STAFF') return 'Nhân viên';
+          return 'Chủ Shop';
+        },
+
+        applyRoleVisibility: function() {
+          const role = (window.AppState && window.AppState.role) || 'OWNER';
+          const lbl = document.getElementById('topbar-role-label');
+          if (lbl) lbl.textContent = App.getRoleLabel(role);
+          document.querySelectorAll('.sidebar-nav-btn').forEach(function(btn) {
+            const nav = btn.getAttribute('data-nav');
+            const hideForStaff = (role === 'STAFF') && (nav === 'settings' || nav === 'catalogs' || nav === 'reports' || nav === 'contracts' || nav === 'bhxh');
+            const hideForMgr = (role === 'MANAGER') && (nav === 'settings');
+            btn.classList.toggle('hidden', hideForStaff || hideForMgr);
+          });
+        },
+
+        openRoleSwitchModal: function() {
+          const cur = (window.AppState && window.AppState.role) || 'OWNER';
+          const body = '<div class="space-y-4">' +
+            '<p class="text-xs text-slate-600">Chọn vai trò làm việc và nhập mã PIN tương ứng (Mặc định: Chủ Shop <b>8888</b>, Quản lý <b>6666</b>, Nhân viên <b>1111</b>).</p>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Vai trò muốn chuyển</label>' +
+              '<select id="role-sw-select" class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm bg-white">' +
+                '<option value="OWNER"' + (cur === 'OWNER' ? ' selected' : '') + '>Chủ Shop (Toàn quyền)</option>' +
+                '<option value="MANAGER"' + (cur === 'MANAGER' ? ' selected' : '') + '>Quản lý / Kế toán</option>' +
+                '<option value="STAFF"' + (cur === 'STAFF' ? ' selected' : '') + '>Nhân viên (Chỉ gửi đơn & xem công)</option>' +
+              '</select></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Mã PIN xác nhận</label>' +
+              '<input id="role-sw-pin" type="password" inputmode="numeric" placeholder="Nhập PIN..." class="w-full h-[42px] px-3 rounded-lg border border-slate-200 text-sm font-mono" /></div>' +
+            '<div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600"><b>Chủ tiệm quên mật khẩu?</b> Mở file Google Sheet gốc → chọn menu <b>File Đi Làm → Xem / Đặt Lại Mật Khẩu 3 Cấp (Chủ Tiệm)</b>.</div>' +
+          '</div>';
+          const footer = '<button type="button" onclick="App.closeDrawer()" class="h-[42px] px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700">Đóng</button>' +
+            '<button type="button" onclick="App.unlockRole()" class="h-[42px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Xác nhận đổi vai trò</button>';
+          App.openDrawer('Đổi Vai Trò & Khóa Màn Hình', body, footer);
+        },
+
+        unlockRole: function(roleVal, pinVal, fromLockScreen) {
+          const targetRole = roleVal || (document.getElementById('role-sw-select') ? document.getElementById('role-sw-select').value : 'OWNER');
+          const pin = String(pinVal != null ? pinVal : (document.getElementById('role-sw-pin') ? document.getElementById('role-sw-pin').value : '')).trim();
+          const st = (window.AppState && window.AppState.data && window.AppState.data.settings) || {};
+          const expected = targetRole === 'OWNER' ? (st.pin_owner || '8888') : (targetRole === 'MANAGER' ? (st.pin_manager || '6666') : (st.pin_staff || '1111'));
+          if (pin !== String(expected)) {
+            App.toast('Mã PIN không đúng, vui lòng kiểm tra lại.', 'error');
+            return;
+          }
+          window.AppState.role = targetRole;
+          App.applyRoleVisibility();
+          if (fromLockScreen) {
+            const ls = document.getElementById('role-lock-screen');
+            if (ls) ls.classList.add('hidden');
+          } else {
+            App.closeDrawer();
+          }
+          App.navigate(targetRole === 'STAFF' ? 'leaves' : (window.AppState.currentTab || 'dashboard'));
+          App.toast('Đã chuyển sang vai trò: ' + App.getRoleLabel(targetRole), 'success');
+        },
+
+        openMobileMenuDrawer: function() {
+          const role = (window.AppState && window.AppState.role) || 'OWNER';
+          const groups = [
+            { label: 'Vận hành hằng ngày', items: [
+              { tab: 'dashboard', title: 'Tổng quan & Việc hôm nay' },
+              { tab: 'leaves', title: 'Xin nghỉ phép & OT' },
+              { tab: 'attendance', title: 'Chấm công & Phép năm' }
+            ]},
+            { label: 'Lương, Ứng & Hoa hồng', items: [
+              { tab: 'kpi', title: 'Thưởng, Hoa hồng & Ứng' },
+              { tab: 'payroll', title: 'Bảng lương & Thuế TNCN' }
+            ]},
+            { label: 'Nhân sự, HĐ & BHXH', items: [
+              { tab: 'employees', title: 'Hồ sơ Nhân viên' },
+              { tab: 'contracts', title: 'Hợp đồng & Tăng lương' },
+              { tab: 'bhxh', title: 'Sổ theo dõi BHXH (12T)' }
+            ]},
+            { label: 'Báo cáo & Hệ thống', items: [
+              { tab: 'reports', title: 'Báo cáo Quỹ lương & CP' },
+              { tab: 'catalogs', title: 'Danh mục chuẩn hóa' },
+              { tab: 'settings', title: 'Cài đặt, Thương hiệu & PIN' },
+              { tab: 'guide', title: 'Hướng dẫn 3 Cấp (A–Z)' }
+            ]}
+          ];
+          const html = '<div class="space-y-4">' + groups.map(function(g) {
+            return '<div><div class="text-[11px] font-bold uppercase text-slate-400 mb-2">' + App.escapeHtml(g.label) + '</div>' +
+              '<div class="grid grid-cols-1 gap-1.5">' + g.items.map(function(it) {
+                if (role === 'STAFF' && (it.tab === 'settings' || it.tab === 'catalogs' || it.tab === 'reports')) return '';
+                return '<button type="button" onclick="App.closeDrawer();App.navigate(\'' + it.tab + '\')" class="w-full text-left px-3.5 py-2.5 rounded-xl border border-slate-200 hover:bg-emerald-50 text-xs font-semibold text-slate-800">' + App.escapeHtml(it.title) + '</button>';
+              }).join('') + '</div></div>';
+          }).join('') + '</div>';
+          App.openDrawer('Toàn Bộ Phân Hệ (12 Mục)', html);
+        },
+
+        showSheetAccessBanner: function(msg) {
+          const b = document.getElementById('sheet-access-banner');
+          if (!b) return;
+          b.innerHTML = '<span><b>Mất kết nối Google Sheet:</b> ' + App.escapeHtml(msg || 'Vui lòng dán link Google Sheet bản sao của bạn để đồng bộ.') + '</span>' +
+            '<div class="flex items-center gap-2"><input id="banner-sheet-input" type="text" placeholder="Dán link Google Sheet..." class="h-8 px-2.5 rounded-lg border border-rose-300 bg-white text-xs w-56" />' +
+            '<button type="button" onclick="App.connectSheetFromBanner()" class="h-8 px-3 rounded-lg bg-rose-600 text-white text-xs font-semibold">Kết nối lại</button></div>';
+          b.classList.remove('hidden');
+        },
+
+        connectSheetFromBanner: function() {
+          const inp = document.getElementById('banner-sheet-input');
+          const val = inp ? inp.value.trim() : '';
+          if (!val) { App.toast('Vui lòng dán link Google Sheet.', 'warning'); return; }
+          if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+              .withSuccessHandler(function(res) {
+                if (res && res.success && res.data) {
+                  window.AppState.ssId = res.ssId || '';
+                  window.AppState.data = normalizeDataShape(res.data);
+                  App.saveLocal();
+                  const b = document.getElementById('sheet-access-banner');
+                  if (b) b.classList.add('hidden');
+                  App.navigate(window.AppState.currentTab);
+                  App.toast('Đã kết nối lại Google Sheet thành công!', 'success');
+                } else {
+                  App.toast((res && res.message) || 'Không thể mở Google Sheet này.', 'error');
+                }
+              })
+              .connectSheetByInput(val);
+          }
+        },
+
         syncWithServer: function(force) {
           const icon = document.getElementById('sync-icon');
           const label = document.getElementById('sync-status-label');
@@ -4572,9 +5522,16 @@
               clearTimeout(timeoutId);
               window.AppState.isSyncing = false;
               if (icon) icon.classList.remove('animate-fdl-spin');
+              if (res && !res.success && res.message && String(res.message).indexOf('NO_SHEET_ACCESS') >= 0) {
+                App.showSheetAccessBanner(res.message);
+                if (label) label.textContent = 'Chưa kết nối Sheet';
+                return;
+              }
               if (res && res.success && res.data && (Array.isArray(res.data.employees) && res.data.employees.length > 0 || Array.isArray(res.data.nhanSu) && res.data.nhanSu.length > 0)) {
                 window.AppState.data = normalizeDataShape(res.data);
+                if (res.data.ssId) window.AppState.ssId = res.data.ssId;
                 App.saveLocal();
+                App.applyWhiteLabel();
                 App.navigate(window.AppState.currentTab);
                 if (label) label.textContent = 'Đã đồng bộ';
                 if (force) App.toast('Đã đồng bộ dữ liệu từ Google Sheets', 'success');
@@ -4591,7 +5548,32 @@
               if (label) label.textContent = 'Lỗi kết nối';
               if (force) App.toast('Không thể kết nối máy chủ Apps Script', 'error');
             })
-            .getInitialData();
+            .getInitialData(window.AppState.ssId || '');
+        },
+
+        confirmResetSeed: function() {
+          App.confirmAction(
+            'Khởi tạo / Nạp lại dữ liệu mẫu',
+            'Thao tác này sẽ nạp lại bộ dữ liệu mẫu chuẩn 2026 (12 nhân sự, 72 dòng công/lương, 120 dòng BHXH 12 tháng). Bạn có muốn tiếp tục?',
+            function() {
+              window.AppState.data = buildSeedData();
+              App.saveLocal();
+              App.navigate(window.AppState.currentTab || 'dashboard');
+              App.toast('Đã nạp lại bộ dữ liệu mẫu chuẩn 2026', 'success');
+              if (typeof google !== 'undefined' && google.script && google.script.run) {
+                google.script.run
+                  .withSuccessHandler(function(res) {
+                    if (res && res.success && res.data) {
+                      window.AppState.data = normalizeDataShape(res.data);
+                      App.saveLocal();
+                      App.navigate(window.AppState.currentTab || 'dashboard');
+                    }
+                  })
+                  .resetSampleData();
+              }
+            },
+            'Nạp dữ liệu mẫu'
+          );
         },
 
         navigate: function(tab) {
@@ -4622,18 +5604,28 @@
 
           if (target === 'dashboard' && window.ModuleDashboard && typeof window.ModuleDashboard.render === 'function') {
             window.ModuleDashboard.render(container);
+          } else if (target === 'leaves' && window.ModuleLeaves && typeof window.ModuleLeaves.render === 'function') {
+            window.ModuleLeaves.render();
+          } else if (target === 'attendance' && window.ModulePayroll && typeof window.ModulePayroll.render === 'function') {
+            window.ModulePayroll.render('chamcong');
+          } else if (target === 'kpi' && window.ModulePayroll && typeof window.ModulePayroll.render === 'function') {
+            window.ModulePayroll.render('kpi');
           } else if (target === 'payroll' && window.ModulePayroll && typeof window.ModulePayroll.render === 'function') {
-            window.ModulePayroll.render(container);
-          } else if (target === 'bhxh' && window.ModuleBHXH && typeof window.ModuleBHXH.render === 'function') {
-            window.ModuleBHXH.render(container);
+            window.ModulePayroll.render('bangluong');
           } else if (target === 'employees' && window.ModuleEmployees && typeof window.ModuleEmployees.render === 'function') {
-            window.ModuleEmployees.render(container);
+            window.ModuleEmployees.render();
+          } else if (target === 'contracts' && window.ModuleContracts && typeof window.ModuleContracts.render === 'function') {
+            window.ModuleContracts.render();
+          } else if (target === 'bhxh' && window.ModuleBHXH && typeof window.ModuleBHXH.render === 'function') {
+            window.ModuleBHXH.render('chitiet');
+          } else if (target === 'reports' && window.ModuleReports && typeof window.ModuleReports.render === 'function') {
+            window.ModuleReports.render();
           } else if (target === 'catalogs' && window.ModuleCatalogs && typeof window.ModuleCatalogs.render === 'function') {
-            window.ModuleCatalogs.render(container);
+            window.ModuleCatalogs.render();
           } else if (target === 'settings' && window.ModuleSettings && typeof window.ModuleSettings.render === 'function') {
-            window.ModuleSettings.render(container);
+            window.ModuleSettings.render();
           } else if (target === 'guide' && window.ModuleGuide && typeof window.ModuleGuide.render === 'function') {
-            window.ModuleGuide.render(container);
+            window.ModuleGuide.render();
           } else {
             container.innerHTML = '<div class="bg-white border border-slate-200 rounded-xl p-6 text-sm text-slate-600">Đang nạp phân hệ...</div>';
           }
@@ -4642,12 +5634,22 @@
         },
 
         init: function() {
+          const bootEl = document.getElementById('gas-boot-meta');
+          if (bootEl) {
+            const sid = bootEl.getAttribute('data-ssid');
+            if (sid && sid.indexOf('<') === -1) window.AppState.ssId = sid;
+          }
           const cached = App.loadLocal();
           if (cached) {
             window.AppState.data = normalizeDataShape(cached);
           } else {
             App.saveLocal();
           }
+          const st = (window.AppState.data && window.AppState.data.settings) || {};
+          window.AppState.role = st.default_role || 'OWNER';
+          App.applyWhiteLabel();
+          App.applyRoleVisibility();
+          App.showLockScreenIfNeeded();
           // Instant Render in 0ms
           App.navigate(window.AppState.currentTab || 'dashboard');
           // Background Sync

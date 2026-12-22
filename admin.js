@@ -178,6 +178,8 @@ document.addEventListener('DOMContentLoaded', () => {
       loadSocialPosts();
     } else if (tabId === 'adsTab') {
       loadAdsCampaigns();
+    } else if (tabId === 'webappSystemTab') {
+      if (typeof window.loadWebAppSystemTab === 'function') window.loadWebAppSystemTab();
     }
   }
 
@@ -774,8 +776,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const effectiveCatKey = getEffectiveProductCategory(p);
       const catName = catMap[effectiveCatKey] || catMap[p.categoryId] || 'Kinh doanh';
       let formatHtml = '<span style="font-size:0.83rem; font-weight:500; color:#475569;">Excel (.xlsx)</span>';
-      if (p.type === 'apps_script' || p.type === 'web_app') {
-        formatHtml = '<span style="font-size:0.83rem; font-weight:500; color:#7c3aed;">Web App</span>';
+      if (p.type === 'web_app') {
+        formatHtml = '<span style="font-size:0.83rem; font-weight:700; color:#059669; background:#ecfdf5; padding:2px 8px; border-radius:999px;">Web App</span>';
+      } else if (p.type === 'apps_script') {
+        formatHtml = '<span style="font-size:0.83rem; font-weight:500; color:#7c3aed;">App Script</span>';
       } else if (p.type === 'combo') {
         formatHtml = '<span style="font-size:0.83rem; font-weight:500; color:#b45309;">Combo File</span>';
       } else if (p.type === 'google_docs') {
@@ -1048,6 +1052,16 @@ document.addEventListener('DOMContentLoaded', () => {
           if (pSlugInput) pSlugInput.value = product.slug || '';
           document.getElementById('productCategory').value = product.categoryId || '';
           document.getElementById('productFormat').value = product.type || (product.sheetUrl ? 'google_sheets' : 'excel');
+          if (document.getElementById('productWebAppId')) {
+            document.getElementById('productWebAppId').value = product.webapp_app_id || product.appId || 'pos';
+          }
+          if (document.getElementById('productWebAppTier')) {
+            document.getElementById('productWebAppTier').value = product.webapp_tier || product.tier || 'starter';
+          }
+          if (document.getElementById('productWebAppUrl')) {
+            document.getElementById('productWebAppUrl').value = product.webapp_url || product.appUrl || '/pos';
+          }
+          document.getElementById('productFormat')?.dispatchEvent(new Event('change'));
           document.getElementById('productPrice').value = new Intl.NumberFormat('vi-VN').format(product.price || 0);
           document.getElementById('productOriginalPrice').value = product.originalPrice ? new Intl.NumberFormat('vi-VN').format(product.originalPrice) : '';
           document.getElementById('productTag').value = product.tag || '';
@@ -1172,18 +1186,26 @@ document.addEventListener('DOMContentLoaded', () => {
   const formatSelect = document.getElementById('productFormat');
   const sheetGroup = document.getElementById('sheetUrlGroup');
   const fileGroup = document.getElementById('fileUploadGroup');
+  const webAppConfigGroup = document.getElementById('webAppConfigGroup');
 
   function updateFormatFields() {
     const val = formatSelect ? formatSelect.value : 'google_sheets';
-    if (val === 'google_sheets' || val === 'google_docs' || val === 'apps_script') {
+    if (val === 'web_app') {
+      if (sheetGroup) sheetGroup.style.display = 'none';
+      if (fileGroup) fileGroup.style.display = 'none';
+      if (webAppConfigGroup) webAppConfigGroup.style.display = 'block';
+    } else if (val === 'google_sheets' || val === 'google_docs' || val === 'apps_script') {
       if (sheetGroup) sheetGroup.style.display = 'block';
       if (fileGroup) fileGroup.style.display = 'none';
+      if (webAppConfigGroup) webAppConfigGroup.style.display = 'none';
     } else if (val === 'excel') {
       if (sheetGroup) sheetGroup.style.display = 'none';
       if (fileGroup) fileGroup.style.display = 'block';
+      if (webAppConfigGroup) webAppConfigGroup.style.display = 'none';
     } else { // combo
       if (sheetGroup) sheetGroup.style.display = 'block';
       if (fileGroup) fileGroup.style.display = 'block';
+      if (webAppConfigGroup) webAppConfigGroup.style.display = 'none';
     }
   }
   if (formatSelect) {
@@ -1441,6 +1463,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const imageFile = document.getElementById('productImage').files[0];
     const excelFile = document.getElementById('productFile').files[0];
     const sheetUrl = document.getElementById('productSheetUrl').value.trim();
+    const webAppId = (document.getElementById('productWebAppId')?.value || 'pos').trim();
+    const webAppTier = (document.getElementById('productWebAppTier')?.value || 'starter').trim();
+    const webAppUrl = (document.getElementById('productWebAppUrl')?.value || ('/' + webAppId)).trim();
 
     const hasCoaching = document.getElementById('productHasCoaching')?.checked || false;
     const coachingPriceRaw = (document.getElementById('productCoachingPrice')?.value || '').replace(/\D/g, '');
@@ -1453,7 +1478,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    if (!editingId && !excelFile && !sheetUrl) {
+    if (!editingId && format !== 'web_app' && !excelFile && !sheetUrl) {
       showToast('Vui lòng chọn file sản phẩm hoặc nhập link Google Sheets', true);
       return;
     }
@@ -1487,16 +1512,21 @@ document.addEventListener('DOMContentLoaded', () => {
         description,
         featuresDetail: featuresRaw,
         highlights,
-        sheetUrl,
+        sheetUrl: format === 'web_app' ? webAppUrl : sheetUrl,
         type: format,
-        delivery_link: sheetUrl || "",
-        delivery: format === 'apps_script'
-          ? "Nhận link tạo bản sao Google Sheets tích hợp Web App tự động vào Drive"
-          : (format === 'google_docs'
-            ? "Nhận link tạo bản sao Google Docs vào Google Drive"
-            : (format === 'google_sheets' 
-              ? "Nhận link tạo bản sao Google Sheets vào Google Drive" 
-              : (format === 'combo' ? "Nhận trọn bộ link/file combo sau thanh toán" : "Tải file Excel (.xlsx) trực tiếp"))),
+        webapp_app_id: format === 'web_app' ? webAppId : null,
+        webapp_tier: format === 'web_app' ? webAppTier : null,
+        webapp_url: format === 'web_app' ? webAppUrl : null,
+        delivery_link: format === 'web_app' ? webAppUrl : (sheetUrl || ""),
+        delivery: format === 'web_app'
+          ? "Mở khóa trực tiếp trên Web App sau khi thanh toán"
+          : (format === 'apps_script'
+            ? "Nhận link tạo bản sao Google Sheets tích hợp App Script tự động vào Drive"
+            : (format === 'google_docs'
+              ? "Nhận link tạo bản sao Google Docs vào Google Drive"
+              : (format === 'google_sheets' 
+                ? "Nhận link tạo bản sao Google Sheets vào Google Drive" 
+                : (format === 'combo' ? "Nhận trọn bộ link/file combo sau thanh toán" : "Tải file Excel (.xlsx) trực tiếp")))),
         fileCount: format === 'combo' ? 2 : 1,
         hasCoaching: hasCoaching,
         coachingPrice: hasCoaching && coachingPrice > 0 ? coachingPrice : null,
@@ -11549,5 +11579,143 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   }
 });
 // =============================================================================
+// HỆ THỐNG WEB APP & ĐO LƯỜNG GIỮ CHÂN (KHÔNG ĐỌC DỮ LIỆU SHOP)
+// =============================================================================
+(function initWebAppSystemModule() {
+  const appFilter = document.getElementById('webappSystemAppFilter');
+  const refreshBtn = document.getElementById('btnRefreshWebAppSystem');
+  const betaToggle = document.getElementById('waFreeBetaToggle');
+
+  async function loadWebAppSystemTab() {
+    if (typeof firebase === 'undefined' || !firebase.firestore) return;
+    const db = firebase.firestore();
+    const appId = (appFilter && appFilter.value) || 'pos';
+    const todayKey = new Date().toISOString().slice(0, 10);
+
+    try {
+      // 1. Công tắc Free Beta
+      const cfgSnap = await db.collection('webapp_config').doc(appId).get();
+      const cfg = cfgSnap.exists ? cfgSnap.data() : { freeBetaMode: true };
+      if (betaToggle) betaToggle.checked = cfg.freeBetaMode !== false;
+
+      // 2. Đo lường ẩn danh (webapp_telemetry)
+      const telSnap = await db.collection('webapp_telemetry').where('appId', '==', appId).get();
+      let signins = 0, activated = 0, dau = 0, quotaHits = 0;
+      telSnap.forEach(doc => {
+        const d = doc.data() || {};
+        signins += 1;
+        if (d.activated) activated += 1;
+        if (d.lastActiveDate === todayKey) dau += 1;
+        if ((d.quotaHits || 0) > 0) quotaHits += 1;
+      });
+      const actRate = signins > 0 ? Math.round((activated / signins) * 100) : 0;
+      const setEl = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+      setEl('waMetricSignins', String(signins));
+      setEl('waMetricActivated', `${activated} (${actRate}%)`);
+      setEl('waMetricDau', String(dau));
+      setEl('waMetricQuotaHits', String(quotaHits));
+
+      // 3. Danh sách gói quyền (webapp_entitlements)
+      const entSnap = await db.collection('webapp_entitlements').limit(100).get();
+      const entBody = document.getElementById('waEntitlementsBody');
+      if (entBody) {
+        const rows = [];
+        entSnap.forEach(doc => {
+          const d = doc.data() || {};
+          const appInfo = (d.apps && d.apps[appId]) || { tier: 'free', lastOrderId: '-' };
+          rows.push(`
+            <tr>
+              <td><div style="font-weight:600; color:#0f172a;">${escapeHtml(d.email || doc.id)}</div><div style="font-size:0.74rem; color:#64748b;">${escapeHtml(doc.id)}</div></td>
+              <td><span style="font-weight:700; color:${appInfo.tier === 'pro' ? '#7c3aed' : (appInfo.tier === 'starter' ? '#059669' : '#475569')}; text-transform:uppercase;">${escapeHtml(appInfo.tier || 'free')}</span></td>
+              <td>${escapeHtml(appInfo.lastOrderId || '-')}</td>
+              <td style="font-size:0.8rem; color:#64748b;">${appInfo.updatedAt && appInfo.updatedAt.toDate ? appInfo.updatedAt.toDate().toLocaleDateString('vi-VN') : '-'}</td>
+              <td style="text-align:right;">
+                <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(doc.id)}" data-email="${escapeHtml(d.email || '')}" data-tier="starter" style="padding:4px 8px; border:1px solid #10b981; background:#ecfdf5; color:#065f46; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer;">Cấp Starter</button>
+              </td>
+            </tr>
+          `);
+        });
+        entBody.innerHTML = rows.length ? rows.join('') : '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Chưa có tài khoản nào đăng nhập phân hệ này.</td></tr>';
+      }
+
+      // 4. Hộp thư góp ý Beta (webapp_feedback)
+      const fbSnap = await db.collection('webapp_feedback').orderBy('createdAt', 'desc').limit(50).get().catch(() => db.collection('webapp_feedback').limit(50).get());
+      const fbBody = document.getElementById('waFeedbackBody');
+      const fbBadge = document.getElementById('sidebarWebAppFeedbackCount');
+      if (fbBadge) {
+        fbBadge.textContent = String(fbSnap.size);
+        fbBadge.style.display = fbSnap.size > 0 ? 'inline-block' : 'none';
+      }
+      if (fbBody) {
+        const fbRows = [];
+        fbSnap.forEach(doc => {
+          const d = doc.data() || {};
+          const dt = d.createdAt && d.createdAt.toDate ? d.createdAt.toDate().toLocaleString('vi-VN') : '-';
+          fbRows.push(`
+            <tr>
+              <td style="font-size:0.78rem; color:#64748b; white-space:nowrap;">${escapeHtml(dt)}</td>
+              <td><span style="font-weight:600; color:#059669;">${escapeHtml(d.appId || 'pos')}</span></td>
+              <td style="font-size:0.82rem;">${escapeHtml(d.email || d.uid || '-')}</td>
+              <td style="font-size:0.85rem; color:#0f172a;">${escapeHtml(d.message || '')}</td>
+            </tr>
+          `);
+        });
+        fbBody.innerHTML = fbRows.length ? fbRows.join('') : '<tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">Chưa có góp ý Beta nào.</td></tr>';
+      }
+    } catch (err) {
+      console.error('[WebApp System Tab]', err);
+      if (typeof showToast === 'function') showToast('Lỗi tải dữ liệu Web App: ' + (err.message || err), true);
+    }
+  }
+
+  if (betaToggle) {
+    betaToggle.addEventListener('change', async () => {
+      if (typeof firebase === 'undefined' || !firebase.firestore) return;
+      const appId = (appFilter && appFilter.value) || 'pos';
+      try {
+        await firebase.firestore().collection('webapp_config').doc(appId).set({
+          appId,
+          freeBetaMode: !!betaToggle.checked,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+        if (typeof showToast === 'function') showToast(betaToggle.checked ? `Đã BẬT Free Beta cho ${appId}` : `Đã TẮT Free Beta cho ${appId}`);
+      } catch (err) {
+        if (typeof showToast === 'function') showToast('Lỗi lưu cấu hình: ' + err.message, true);
+      }
+    });
+  }
+
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.btn-wa-grant');
+    if (!btn) return;
+    const uid = btn.dataset.uid;
+    const email = btn.dataset.email || '';
+    const tier = btn.dataset.tier || 'starter';
+    const appId = (appFilter && appFilter.value) || 'pos';
+    if (!uid || !confirm(`Cấp gói ${tier.toUpperCase()} cho ${email || uid} trên phân hệ ${appId}?`)) return;
+    try {
+      const db = firebase.firestore();
+      const docRef = db.collection('webapp_entitlements').doc(uid);
+      const snap = await docRef.get();
+      const existing = snap.exists ? snap.data() : {};
+      const apps = Object.assign({}, existing.apps || {});
+      apps[appId] = {
+        tier,
+        lastOrderId: 'ADMIN_MANUAL',
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+      await docRef.set({ uid, email, apps, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      if (typeof showToast === 'function') showToast(`Đã cấp gói ${tier.toUpperCase()} cho ${email || uid}`);
+      loadWebAppSystemTab();
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('Lỗi cấp gói: ' + err.message, true);
+    }
+  });
+
+  if (appFilter) appFilter.addEventListener('change', loadWebAppSystemTab);
+  if (refreshBtn) refreshBtn.addEventListener('click', loadWebAppSystemTab);
+  window.loadWebAppSystemTab = loadWebAppSystemTab;
+})();
+
 
 

@@ -2420,6 +2420,12 @@
               </div>
               <span class="sidebar-badge mint" id="sidebarAdsCount" style="display:none;">0</span>
             </li>
+            <li data-tab="webappSystemTab">
+              <div class="menu-left">
+                <span>Web App &amp; Đo lường</span>
+              </div>
+              <span class="sidebar-badge mint" id="sidebarWebAppFeedbackCount" style="display:none;">0</span>
+            </li>
           </ul>
         </div>
       </div>
@@ -2511,7 +2517,8 @@
               <option value="ALL">Tất cả định dạng</option>
               <option value="google_sheets">Google Sheets (Bảng tính)</option>
               <option value="google_docs">Google Docs (Tài liệu / SOP / Prompt)</option>
-              <option value="apps_script">Web App (Google Apps Script)</option>
+              <option value="apps_script">App Script (Google Apps Script)</option>
+              <option value="web_app">Web App (Phần mềm Online)</option>
               <option value="excel">Excel (.xlsx)</option>
               <option value="combo">Combo tiết kiệm</option>
             </select>
@@ -2633,7 +2640,8 @@
                     <select id="productFormat" class="canvas-select" required>
                       <option value="google_sheets">Google Sheets • Bảng tính tự động tạo bản sao</option>
                       <option value="google_docs">Google Docs • Tài liệu / SOP / Prompt tự động tạo bản sao</option>
-                      <option value="apps_script">Web App (Google Apps Script) • Ứng dụng Web trên Sheets</option>
+                      <option value="apps_script">App Script (Google Apps Script) • Ứng dụng trên Sheets</option>
+                      <option value="web_app">Web App • Phần mềm chạy trực tiếp trên Web</option>
                       <option value="excel">File Excel (.xlsx) • Tải trực tiếp</option>
                       <option value="combo">Combo Tiết Kiệm (Folder Drive / Zip)</option>
                     </select>
@@ -2798,6 +2806,31 @@
                     </a>
                   </div>
                   <input type="url" id="productSheetUrl" class="canvas-input" placeholder="https://docs.google.com/spreadsheets/d/... (Khách nhận link tạo bản sao)">
+                </div>
+
+                <div class="canvas-field-group" id="webAppConfigGroup" style="display: none; padding: 14px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px;">
+                  <div style="font-size: 0.84rem; font-weight: 700; color: #065f46; margin-bottom: 10px;">Cấu hình Phân hệ Web App (Mở khóa tự động sau thanh toán)</div>
+                  <div class="canvas-row-2" style="margin-bottom: 10px;">
+                    <div>
+                      <label for="productWebAppId" class="canvas-label">Mã phân hệ (appId) <span class="req">*</span></label>
+                      <select id="productWebAppId" class="canvas-select">
+                        <option value="pos">pos • Bán hàng POS &amp; Kho</option>
+                        <option value="nhatro">nhatro • Quản lý Nhà trọ</option>
+                        <option value="congno">congno • Công nợ &amp; Thu chi</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="productWebAppTier" class="canvas-label">Gói mở khóa (tier) <span class="req">*</span></label>
+                      <select id="productWebAppTier" class="canvas-select">
+                        <option value="starter">starter • Khởi đầu (Trọn đời 1 chủ)</option>
+                        <option value="pro">pro • Mở rộng hạn mức (30 ngày)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label for="productWebAppUrl" class="canvas-label">Đường dẫn mở App (appUrl)</label>
+                    <input type="text" id="productWebAppUrl" class="canvas-input" value="/pos" placeholder="/pos">
+                  </div>
                 </div>
 
                 <div class="canvas-field-group" id="fileUploadGroup">
@@ -3847,7 +3880,96 @@
             </table>
           </div>
         </div>
+      </div>
 
+      <!-- TAB: HỆ THỐNG WEB APP & ĐO LƯỜNG (ẨN DANH, KHÔNG ĐỌC DỮ LIỆU SHOP) -->
+      <div id="webappSystemTab" class="tab-pane" style="padding: 20px 24px;">
+        <div class="tab-header-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
+          <div>
+            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Hệ thống Web App &amp; Đo lường Giữ chân</h2>
+            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Chỉ theo dõi trạng thái gói cước, chỉ số giữ chân ẩn danh &amp; góp ý Beta. Tuyệt đối không truy cập dữ liệu kinh doanh của khách.</p>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <select id="webappSystemAppFilter" class="pill-select">
+              <option value="pos">Phân hệ: POS &amp; Kho (pos)</option>
+              <option value="nhatro">Phân hệ: Nhà trọ (nhatro)</option>
+              <option value="congno">Phân hệ: Công nợ (congno)</option>
+            </select>
+            <button type="button" id="btnRefreshWebAppSystem" class="btn-create-pill" style="background: #0f172a;">Làm mới số liệu</button>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px;">
+          <div class="data-table-card" style="padding: 16px;">
+            <div style="font-size: 0.78rem; font-weight: 600; color: #64748b;">Đăng nhập Google (Total)</div>
+            <div id="waMetricSignins" style="font-size: 1.6rem; font-weight: 800; color: #0f172a; margin-top: 4px;">0</div>
+          </div>
+          <div class="data-table-card" style="padding: 16px;">
+            <div style="font-size: 0.78rem; font-weight: 600; color: #64748b;">Kích hoạt (Activation)</div>
+            <div id="waMetricActivated" style="font-size: 1.6rem; font-weight: 800; color: #059669; margin-top: 4px;">0 (0%)</div>
+          </div>
+          <div class="data-table-card" style="padding: 16px;">
+            <div style="font-size: 0.78rem; font-weight: 600; color: #64748b;">Hoạt động hôm nay (DAU)</div>
+            <div id="waMetricDau" style="font-size: 1.6rem; font-weight: 800; color: #2563eb; margin-top: 4px;">0</div>
+          </div>
+          <div class="data-table-card" style="padding: 16px;">
+            <div style="font-size: 0.78rem; font-weight: 600; color: #64748b;">Chạm ngưỡng (Quota Hit)</div>
+            <div id="waMetricQuotaHits" style="font-size: 1.6rem; font-weight: 800; color: #d97706; margin-top: 4px;">0</div>
+          </div>
+        </div>
+
+        <div class="data-table-card" style="padding: 16px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+          <div>
+            <div style="font-weight: 700; color: #0f172a; font-size: 0.95rem;">Công tắc Giai đoạn Miễn Phí (Free Beta Mode)</div>
+            <div style="font-size: 0.82rem; color: #64748b;">Khi BẬT, tất cả người dùng đăng nhập Google được dùng rộng rãi để kéo tệp &amp; đo giữ chân trước khi thu phí.</div>
+          </div>
+          <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700; color: #059669;">
+            <input type="checkbox" id="waFreeBetaToggle" style="width: 18px; height: 18px; accent-color: #059669;" />
+            <span>Bật Free Beta rộng rãi</span>
+          </label>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr; gap: 20px;">
+          <div class="data-table-card">
+            <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0f172a;">Danh sách Tài khoản &amp; Gói Web App</div>
+            <div class="table-responsive">
+              <table class="alocal-table">
+                <thead>
+                  <tr>
+                    <th>Email / UID</th>
+                    <th>Gói hiện tại</th>
+                    <th>Đơn hàng mở khóa</th>
+                    <th>Cập nhật</th>
+                    <th style="text-align: right;">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="waEntitlementsBody">
+                  <tr><td colspan="5" style="text-align: center; padding: 24px; color: #64748b;">Chưa có dữ liệu tài khoản Web App.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="data-table-card">
+            <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0f172a;">Hộp thư Góp ý Beta</div>
+            <div class="table-responsive">
+              <table class="alocal-table">
+                <thead>
+                  <tr>
+                    <th>Thời gian</th>
+                    <th>Phân hệ</th>
+                    <th>Email</th>
+                    <th>Nội dung góp ý</th>
+                  </tr>
+                </thead>
+                <tbody id="waFeedbackBody">
+                  <tr><td colspan="4" style="text-align: center; padding: 24px; color: #64748b;">Chưa có góp ý nào.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
 
     </main>
     </div> <!-- /.main-workspace -->

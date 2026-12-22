@@ -2,17 +2,45 @@
  * ============================================================================
  * FILE ĐI LÀM — HỆ THỐNG QUẢN LÝ NHÂN SỰ, CHẤM CÔNG, TÍNH LƯƠNG & BHXH
  * Kiến trúc: Hybrid Mode (Google Sheets View-Only + Drawer Sidebar + Web App Fullscreen)
- * Phiên bản: v1.0.0
+ * Phiên bản: v2.0.0
  * ============================================================================
  */
 
-var APP_VERSION = 'v1.0.0';
-var APP_TITLE = 'QUẢN LÝ NHÂN SỰ, CHẤM CÔNG, TÍNH LƯƠNG & BHXH — WEB APP v1.0.0 — FILE ĐI LÀM';
+var APP_VERSION = 'v3.1.3';
+var APP_TITLE = 'QUẢN LÝ NHÂN SỰ, CHẤM CÔNG, TÍNH LƯƠNG & BHXH — WEB APP v3.1.3 — FILE ĐI LÀM';
 var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyDJpIsIse-tZm0-U3LNIMCrYU8TYu0STz7U4NydBtrQiy_O9g4jivJp7wQeDltM-ja/exec';
 var DEFAULT_HOTLINE = '0938134576';
 
-function getEffectiveWebAppUrl() {
-  return WEB_APP_URL;
+function getEffectiveWebAppUrl(ssId) {
+  var base = WEB_APP_URL;
+  if (!ssId) return base;
+  var sep = base.indexOf('?') >= 0 ? '&' : '?';
+  return base + sep + 'ssId=' + encodeURIComponent(ssId);
+}
+
+function getTargetSpreadsheet_(ssId) {
+  if (ssId && String(ssId).trim()) {
+    try {
+      return SpreadsheetApp.openById(String(ssId).trim());
+    } catch (err) {
+      throw new Error('NO_SHEET_ACCESS: Không thể truy cập Google Sheet ID "' + ssId + '". Vui lòng kiểm tra quyền chia sẻ hoặc dán lại link Google Sheet.');
+    }
+  }
+  var active = SpreadsheetApp.getActiveSpreadsheet();
+  if (!active) {
+    throw new Error('NO_SHEET_ACCESS: Không xác định được Google Sheet đang kết nối. Vui lòng mở lại từ nút Mint trên tab HDSD hoặc dán link Google Sheet.');
+  }
+  return active;
+}
+
+function syncHdsdLauncherLink_(ss) {
+  if (!ss) return;
+  try {
+    var sh = ss.getSheetByName('HDSD');
+    if (!sh) return;
+    var url = getEffectiveWebAppUrl(ss.getId());
+    sh.getRange('B2:D3').setFormula('=HYPERLINK("' + url + '", "MỞ ỨNG DỤNG WEB APP (BẤM VÀO ĐÂY)")');
+  } catch (e) {}
 }
 
 // ============================================================================
@@ -26,32 +54,86 @@ function onOpen() {
     if (currentName !== APP_TITLE && currentName.indexOf('Bản sao của') !== 0) {
       ss.rename(APP_TITLE);
     }
+    syncHdsdLauncherLink_(ss);
   } catch (e) {}
 
   var ui = SpreadsheetApp.getUi();
   ui.createMenu('File Đi Làm')
-    .addItem('Mở Drawer Nhập Liệu', 'showDrawer')
-    .addItem('Mở Web App Toàn Màn Hình', 'openFullscreenLink')
+    .addItem('Mở Ứng Dụng Trong Google Sheets (Khuyên Dùng)', 'showAppModal')
+    .addItem('Mở Drawer Nhập Liệu Nhanh', 'showDrawer')
+    .addItem('Mở Web App Tab Mới (Toàn Màn Hình)', 'openFullscreenLink')
     .addSeparator()
+    .addItem('Xem / Đặt Lại Mật Khẩu 3 Cấp (Chủ Tiệm)', 'resetThreeTierPinsPrompt')
     .addItem('Khóa & Ẩn Database (Bảo vệ dữ liệu)', 'lockAndHideDatabaseSheets')
     .addItem('Khởi Tạo / Làm Mới Dữ Liệu Mẫu', 'setupDatabaseSheets')
     .addToUi();
 }
 
+function resetThreeTierPinsPrompt() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName('DB_CaiDat');
+  var ui = SpreadsheetApp.getUi();
+  if (!sh) {
+    ui.alert('Chưa có bảng DB_CaiDat. Vui lòng chạy Khởi Tạo Dữ Liệu Mẫu trước.');
+    return;
+  }
+  var snap = getAllDataSnapshot_(ss).caiDat || {};
+  var msg = 'Mật khẩu 3 cấp hiện tại:\n' +
+    '- Chủ Shop (OWNER): ' + (snap.pin_owner || '8888') + '\n' +
+    '- Quản lý / Kế toán (MANAGER): ' + (snap.pin_manager || '6666') + '\n' +
+    '- Nhân viên (STAFF): ' + (snap.pin_staff || '1111') + '\n\n' +
+    'Bạn có muốn đặt lại toàn bộ về mặc định (8888 / 6666 / 1111) và tắt khóa mở link không?';
+  var res = ui.alert('Cứu Hộ Mật Khẩu 3 Cấp (Chủ Tiệm)', msg, ui.ButtonSet.YES_NO);
+  if (res === ui.Button.YES) {
+    withScriptLock_(function() {
+      upsertRowByKey_(sh, 1, 'pin_owner', ['pin_owner', '8888']);
+      upsertRowByKey_(sh, 1, 'pin_manager', ['pin_manager', '6666']);
+      upsertRowByKey_(sh, 1, 'pin_staff', ['pin_staff', '1111']);
+      upsertRowByKey_(sh, 1, 'require_pin_on_open', ['require_pin_on_open', 'false']);
+      upsertRowByKey_(sh, 1, 'default_role', ['default_role', 'OWNER']);
+    });
+    ui.alert('Đã đặt lại mật khẩu 3 cấp về mặc định (8888 / 6666 / 1111).');
+  }
+}
+
 function doGet(e) {
+  var ssId = (e && e.parameter && e.parameter.ssId) ? String(e.parameter.ssId).trim() : '';
+  if (!ssId) {
+    try {
+      var active = SpreadsheetApp.getActiveSpreadsheet();
+      if (active) ssId = active.getId();
+    } catch (err) {}
+  }
   var template = HtmlService.createTemplateFromFile('QuanLyNhanSu_Index');
   template.mode = (e && e.parameter && e.parameter.mode) ? e.parameter.mode : 'app';
-  template.webAppUrl = getEffectiveWebAppUrl();
+  template.ssId = ssId;
+  template.webAppUrl = getEffectiveWebAppUrl(ssId);
   return template.evaluate()
     .setTitle(APP_TITLE)
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no');
 }
 
+function showAppModal() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ssId = ss ? ss.getId() : '';
+  var template = HtmlService.createTemplateFromFile('QuanLyNhanSu_Index');
+  template.mode = 'modal';
+  template.ssId = ssId;
+  template.webAppUrl = getEffectiveWebAppUrl(ssId);
+  var html = template.evaluate()
+    .setWidth(1240)
+    .setHeight(760);
+  SpreadsheetApp.getUi().showModalDialog(html, APP_TITLE);
+}
+
 function showDrawer() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ssId = ss ? ss.getId() : '';
   var template = HtmlService.createTemplateFromFile('QuanLyNhanSu_Index');
   template.mode = 'drawer';
-  template.webAppUrl = getEffectiveWebAppUrl();
+  template.ssId = ssId;
+  template.webAppUrl = getEffectiveWebAppUrl(ssId);
   var html = template.evaluate()
     .setTitle('File Đi Làm — Nhập Liệu Nhanh')
     .setWidth(360);
@@ -59,7 +141,8 @@ function showDrawer() {
 }
 
 function openFullscreenLink() {
-  var url = getEffectiveWebAppUrl();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var url = getEffectiveWebAppUrl(ss ? ss.getId() : '');
   var htmlContent =
     '<div style="font-family:Inter,Arial,sans-serif;padding:20px;text-align:center;color:#0f172a;">' +
     '<h3 style="margin:0 0 10px 0;font-size:16px;font-weight:700;color:#059669;">MỞ ỨNG DỤNG WEB APP TOÀN MÀN HÌNH</h3>' +
@@ -177,13 +260,12 @@ function formatDateVN_(val) {
 function calcPIT_(taxableIncome) {
   var tn = parseNumber_(taxableIncome);
   if (tn <= 0) return 0;
-  if (tn <= 5000000) return Math.round(tn * 0.05);
-  if (tn <= 10000000) return Math.round(tn * 0.10 - 250000);
-  if (tn <= 18000000) return Math.round(tn * 0.15 - 750000);
-  if (tn <= 32000000) return Math.round(tn * 0.20 - 1650000);
-  if (tn <= 52000000) return Math.round(tn * 0.25 - 3250000);
-  if (tn <= 80000000) return Math.round(tn * 0.30 - 5850000);
-  return Math.round(tn * 0.35 - 9850000);
+  // Biểu thuế lũy tiến 5 bậc 2026: 5% (<=10tr), 10% (10-30tr), 20% (30-60tr), 30% (60-100tr), 35% (>100tr)
+  if (tn <= 10000000) return Math.round(tn * 0.05);
+  if (tn <= 30000000) return Math.round(500000 + (tn - 10000000) * 0.10);
+  if (tn <= 60000000) return Math.round(2500000 + (tn - 30000000) * 0.20);
+  if (tn <= 100000000) return Math.round(8500000 + (tn - 60000000) * 0.30);
+  return Math.round(20500000 + (tn - 100000000) * 0.35);
 }
 
 function calcBHXHBreakdown_(luongBHXH, bienDong) {
@@ -277,27 +359,27 @@ function setupDatabaseSheets(ss) {
   ];
   writeSheetTable_(getOrCreateSheet_(ss, 'DB_NhanSu'), headersNhanSu, employees);
 
-  // 2. DB_ChamCong (36 rows: T10/2026, T11/2026, T12/2026)
+  // 2. DB_ChamCong (72 rows: T07/2026..T12/2026)
   var headersChamCong = [
     'Mã CC', 'Tháng', 'Mã NV', 'Công Chuẩn', 'Công Thực Tế',
     'Nghỉ Phép (P)', 'Không Lương (KL)', 'Giờ OT', 'Hệ Số OT (%)', 'Ghi Chú'
   ];
-  var months3 = ['T10/2026', 'T11/2026', 'T12/2026'];
+  var months6 = ['T07/2026', 'T08/2026', 'T09/2026', 'T10/2026', 'T11/2026', 'T12/2026'];
   var rowsChamCong = [];
   var ccSeq = 100001;
-  for (var mIdx = 0; mIdx < months3.length; mIdx++) {
-    var thangCC = months3[mIdx];
+  for (var mIdx = 0; mIdx < months6.length; mIdx++) {
+    var thangCC = months6[mIdx];
     for (var eIdx = 0; eIdx < employees.length; eIdx++) {
       var emp = employees[eIdx];
       var maNV = emp[0];
       var trangThai = emp[15];
       var congChuan = 26;
       var nghiPhep = (eIdx % 4 === 0 && trangThai === 'Đang làm việc') ? 1 : 0;
-      var khongLuong = (trangThai === 'Thai sản') ? 26 : ((eIdx === 6 && mIdx === 1) ? 1 : 0);
+      var khongLuong = (trangThai === 'Thai sản') ? 26 : ((eIdx === 6 && mIdx === 4) ? 1 : 0);
       var congThucTe = (trangThai === 'Thai sản') ? 0 : (congChuan - khongLuong);
-      var gioOT = (trangThai === 'Thai sản' || trangThai === 'Thử việc') ? 0 : ((eIdx % 3 === 0) ? 8 : (eIdx % 2 === 0 ? 4 : 0));
+      var gioOT = (trangThai === 'Thai sản' || trangThai === 'Thử việc') ? 0 : ((eIdx === 8 && mIdx === 5) ? 44 : ((eIdx % 3 === 0) ? 8 : (eIdx % 2 === 0 ? 4 : 0)));
       var heSoOT = 150;
-      var ghiChuCC = trangThai === 'Thai sản' ? 'Nghỉ chế độ thai sản' : (gioOT > 0 ? 'Tăng ca dự án cuối tháng' : 'Đủ công chuẩn');
+      var ghiChuCC = trangThai === 'Thai sản' ? 'Nghỉ chế độ thai sản' : (gioOT > 40 ? 'Vượt trần OT 40h/tháng' : (gioOT > 0 ? 'Tăng ca dự án cuối tháng' : 'Đủ công chuẩn'));
       rowsChamCong.push([
         'CCNG-' + ccSeq++, thangCC, maNV, congChuan, congThucTe,
         nghiPhep, khongLuong, gioOT, heSoOT, ghiChuCC
@@ -393,7 +475,7 @@ function setupDatabaseSheets(ss) {
   }
   writeSheetTable_(getOrCreateSheet_(ss, 'DB_BHXH'), headersBHXH, rowsBHXH);
 
-  // 5. DB_BangLuong (36 rows: T10/2026, T11/2026, T12/2026)
+  // 5. DB_BangLuong (72 rows: T07/2026..T12/2026)
   var headersBangLuong = [
     'Mã BL', 'Tháng', 'Mã NV', 'Lương CB', 'Phụ Cấp', 'Tiền OT',
     'Thưởng KPI', 'Tổng Thu Nhập', 'BHXH NV (10.5%)', 'Thuế TNCN',
@@ -401,11 +483,11 @@ function setupDatabaseSheets(ss) {
   ];
   var rowsBangLuong = [];
   var blSeq = 400001;
-  var giamTruBanThan = 11000000;
-  var giamTruPhuThuoc = 4400000;
+  var giamTruBanThan = 15500000;
+  var giamTruPhuThuoc = 6200000;
 
-  for (var mB = 0; mB < months3.length; mB++) {
-    var thangBL = months3[mB];
+  for (var mB = 0; mB < months6.length; mB++) {
+    var thangBL = months6[mB];
     for (var eB = 0; eB < employees.length; eB++) {
       var empBL = employees[eB];
       var idNV = empBL[0];
@@ -450,7 +532,7 @@ function setupDatabaseSheets(ss) {
       var tnct = Math.max(0, tongThuNhap - bhxhNV - giamTruBanThan - (phuThuoc * giamTruPhuThuoc));
       var thueTNCN = calcPIT_(tnct);
       var thucLinh = Math.max(0, tongThuNhap - bhxhNV - thueTNCN - tamUngTru);
-      var trangThaiBL = (thangBL === 'T12/2026') ? 'Chờ duyệt' : 'Đã chi trả';
+      var trangThaiBL = (thangBL === 'T12/2026' && eB >= 8) ? 'Chờ chi' : 'Đã chi';
 
       rowsBangLuong.push([
         'BLNG-' + blSeq++, thangBL, idNV, luongTheoCong, phuCapThuc, tienOT,
@@ -493,11 +575,36 @@ function setupDatabaseSheets(ss) {
     ['hotline', DEFAULT_HOTLINE],
     ['vungLuong', 'Vùng I (4.960.000 đ)'],
     ['mucThamChieu', '2340000'],
-    ['giamTruBanThan', '11000000'],
-    ['giamTruPhuThuoc', '4400000'],
-    ['congChuan', '26']
+    ['giamTruBanThan', '15500000'],
+    ['giamTruPhuThuoc', '6200000'],
+    ['congChuan', '26'],
+    ['pin_owner', '8888'],
+    ['pin_manager', '6666'],
+    ['pin_staff', '1111'],
+    ['require_pin_on_open', 'false'],
+    ['default_role', 'OWNER']
   ];
   writeSheetTable_(getOrCreateSheet_(ss, 'DB_CaiDat'), headersCaiDat, rowsCaiDat);
+
+  // 7b. DB_DonNghiPhepOT (Leaves & OT requests)
+  var headersDon = ['Mã Đơn', 'Mã NV', 'Loại Đơn', 'Từ Ngày', 'Đến Ngày', 'Số Lượng', 'Lý Do', 'Trạng Thái', 'Người Duyệt'];
+  var rowsDon = [
+    ['DNOT-600001', 'NHAN-100004', 'Nghỉ phép (P)', '12/12/2026', '12/12/2026', 1, 'Nghỉ giải quyết việc gia đình', 'Đã duyệt', 'Quản lý'],
+    ['DNOT-600002', 'NHAN-100009', 'Đăng ký OT', '15/12/2026', '15/12/2026', 4, 'Kiểm kê kho cuối năm', 'Chờ duyệt', ''],
+    ['DNOT-600003', 'NHAN-100006', 'Nghỉ không lương (KL)', '18/12/2026', '18/12/2026', 1, 'Nghỉ việc riêng', 'Chờ duyệt', ''],
+    ['DNOT-600004', 'NHAN-100005', 'Đăng ký OT', '20/12/2026', '20/12/2026', 3, 'Livestream bán hàng cuối tuần', 'Đã duyệt', 'Chủ shop']
+  ];
+  writeSheetTable_(getOrCreateSheet_(ss, 'DB_DonNghiPhepOT'), headersDon, rowsDon);
+
+  // 7c. DB_HopDong (Contracts & Salary Adjustments)
+  var headersHD = ['Mã HĐ', 'Mã NV', 'Loại Hợp Đồng', 'Ngày Ký', 'Ngày Hết Hạn', 'Mức Lương Mới', 'Phụ Cấp Mới', 'Ghi Chú'];
+  var rowsHD = [
+    ['HDLD-700001', 'NHAN-100001', 'Không XĐTH', '05/02/2020', '', 28000000, 3000000, 'Hợp đồng chính thức'],
+    ['HDLD-700002', 'NHAN-100004', 'XĐTH lần 2', '10/04/2025', '10/04/2026', 12000000, 1200000, 'Chuẩn bị tái ký sang Không XĐTH'],
+    ['HDLD-700003', 'NHAN-100006', 'XĐTH lần 1', '01/02/2026', '31/01/2027', 13000000, 1500000, 'Điều chỉnh tăng lương sau thử việc'],
+    ['HDLD-700004', 'NHAN-100011', 'Thử việc', '15/02/2026', '15/04/2026', 16000000, 1000000, 'Thử việc 2 tháng']
+  ];
+  writeSheetTable_(getOrCreateSheet_(ss, 'DB_HopDong'), headersHD, rowsHD);
 
   // 8. HDSD Sheet
   setupTabHDSD(ss);
@@ -525,7 +632,7 @@ function setupTabHDSD(ss) {
   sh.setColumnWidth(3, 260);
   sh.setColumnWidth(4, 260);
 
-  var webUrl = getEffectiveWebAppUrl();
+  var webUrl = getEffectiveWebAppUrl(ss.getId());
 
   // Mint button at B2:D3
   var btnRange = sh.getRange('B2:D3');
@@ -797,7 +904,31 @@ function getAllDataSnapshot_(ss) {
     if (k) caiDat[k] = caiDatRows[i].giaTri;
   }
 
+  var donNghiPhepOT = readSheetObjects_(ss, 'DB_DonNghiPhepOT', {
+    'Mã Đơn': 'maDon',
+    'Mã NV': 'maNV',
+    'Loại Đơn': 'loaiDon',
+    'Từ Ngày': 'tuNgay',
+    'Đến Ngày': 'denNgay',
+    'Số Lượng': 'soLuong',
+    'Lý Do': 'lyDo',
+    'Trạng Thái': 'trangThai',
+    'Người Duyệt': 'nguoiDuyet'
+  });
+
+  var hopDong = readSheetObjects_(ss, 'DB_HopDong', {
+    'Mã HĐ': 'maHD',
+    'Mã NV': 'maNV',
+    'Loại Hợp Đồng': 'loaiHopDong',
+    'Ngày Ký': 'ngayKy',
+    'Ngày Hết Hạn': 'ngayHetHan',
+    'Mức Lương Mới': 'mucLuongMoi',
+    'Phụ Cấp Mới': 'phuCapMoi',
+    'Ghi Chú': 'ghiChu'
+  });
+
   return {
+    ssId: ss.getId(),
     nhanSu: nhanSu,
     chamCong: chamCong,
     kpiTamUng: kpiTamUng,
@@ -806,17 +937,63 @@ function getAllDataSnapshot_(ss) {
     danhMuc: danhMuc,
     caiDat: caiDat,
     caiDatRows: caiDatRows,
+    donNghiPhepOT: donNghiPhepOT,
+    hopDong: hopDong,
     appVersion: APP_VERSION,
-    webAppUrl: getEffectiveWebAppUrl()
+    webAppUrl: getEffectiveWebAppUrl(ss.getId())
   };
 }
 
-function getInitialData() {
+function ensureMissingSchema_(ss) {
+  if (!ss) return;
+  if (!ss.getSheetByName('DB_DonNghiPhepOT')) {
+    var headersDon = ['Mã Đơn', 'Mã NV', 'Loại Đơn', 'Từ Ngày', 'Đến Ngày', 'Số Lượng', 'Lý Do', 'Trạng Thái', 'Người Duyệt'];
+    var shDon = getOrCreateSheet_(ss, 'DB_DonNghiPhepOT');
+    writeSheetTable_(shDon, headersDon, []);
+    try { shDon.hideSheet(); protectSheetWarningOnly_(shDon, 'Dữ liệu hệ thống — Vui lòng thao tác qua Web App'); } catch (e) {}
+  }
+  if (!ss.getSheetByName('DB_HopDong')) {
+    var headersHD = ['Mã HĐ', 'Mã NV', 'Loại Hợp Đồng', 'Ngày Ký', 'Ngày Hết Hạn', 'Mức Lương Mới', 'Phụ Cấp Mới', 'Ghi Chú'];
+    var shHD = getOrCreateSheet_(ss, 'DB_HopDong');
+    writeSheetTable_(shHD, headersHD, []);
+    try { shHD.hideSheet(); protectSheetWarningOnly_(shHD, 'Dữ liệu hệ thống — Vui lòng thao tác qua Web App'); } catch (e) {}
+  }
+  var shCD = ss.getSheetByName('DB_CaiDat');
+  if (shCD) {
+    var cdVals = shCD.getDataRange().getValues();
+    var hasPinOwner = false;
+    for (var i = 1; i < cdVals.length; i++) {
+      if (String(cdVals[i][0]).trim() === 'pin_owner') { hasPinOwner = true; break; }
+    }
+    if (!hasPinOwner) {
+      upsertRowByKey_(shCD, 1, 'pin_owner', ['pin_owner', '8888']);
+      upsertRowByKey_(shCD, 1, 'pin_manager', ['pin_manager', '6666']);
+      upsertRowByKey_(shCD, 1, 'pin_staff', ['pin_staff', '1111']);
+      upsertRowByKey_(shCD, 1, 'require_pin_on_open', ['require_pin_on_open', 'false']);
+      upsertRowByKey_(shCD, 1, 'default_role', ['default_role', 'OWNER']);
+    }
+  }
+}
+
+function getInitialData(ssId) {
   try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var shNhanSu = ss.getSheetByName('DB_NhanSu');
-    if (!shNhanSu || shNhanSu.getLastRow() < 2) {
+    var clearedFlag = false;
+    var shCD = ss.getSheetByName('DB_CaiDat');
+    if (shCD && shCD.getLastRow() >= 2) {
+      var cdRows = shCD.getDataRange().getValues();
+      for (var i = 1; i < cdRows.length; i++) {
+        if (String(cdRows[i][0]).trim() === 'cleared_sample' && String(cdRows[i][1]).trim() === 'true') {
+          clearedFlag = true;
+          break;
+        }
+      }
+    }
+    if (!shNhanSu || (shNhanSu.getLastRow() < 2 && !clearedFlag)) {
       setupDatabaseSheets(ss);
+    } else {
+      ensureMissingSchema_(ss);
     }
     return {
       success: true,
@@ -827,6 +1004,23 @@ function getInitialData() {
       success: false,
       message: err && err.message ? err.message : String(err)
     };
+  }
+}
+
+function connectSheetByInput(urlOrId) {
+  try {
+    var raw = String(urlOrId || '').trim();
+    var m = raw.match(/\/d\/([a-zA-Z0-9-_]+)/);
+    var id = m ? m[1] : raw;
+    if (!id) throw new Error('Vui lòng dán link Google Sheet hoặc Spreadsheet ID hợp lệ.');
+    var ss = getTargetSpreadsheet_(id);
+    var shNhanSu = ss.getSheetByName('DB_NhanSu');
+    if (!shNhanSu || shNhanSu.getLastRow() < 2) {
+      setupDatabaseSheets(ss);
+    }
+    return { success: true, ssId: ss.getId(), data: getAllDataSnapshot_(ss) };
+  } catch (err) {
+    return { success: false, message: err && err.message ? err.message : String(err) };
   }
 }
 
@@ -862,10 +1056,10 @@ function deleteRowByKey_(sh, keyColIndex, keyValue) {
   return false;
 }
 
-function saveEmployee(payload) {
+function saveEmployee(payload, ssId) {
   return withScriptLock_(function() {
     if (!payload) throw new Error('Thiếu dữ liệu nhân sự.');
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var sh = ss.getSheetByName('DB_NhanSu');
     if (!sh) throw new Error('Chưa khởi tạo bảng DB_NhanSu.');
 
@@ -900,10 +1094,10 @@ function saveEmployee(payload) {
   });
 }
 
-function deleteEmployee(maNV) {
+function deleteEmployee(maNV, ssId) {
   return withScriptLock_(function() {
     if (!maNV) throw new Error('Thiếu mã nhân viên cần xóa.');
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var sh = ss.getSheetByName('DB_NhanSu');
     if (!sh) throw new Error('Chưa khởi tạo bảng DB_NhanSu.');
 
@@ -916,10 +1110,10 @@ function deleteEmployee(maNV) {
   });
 }
 
-function saveAttendance(payload) {
+function saveAttendance(payload, ssId) {
   return withScriptLock_(function() {
     if (!payload) throw new Error('Thiếu dữ liệu chấm công.');
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var sh = ss.getSheetByName('DB_ChamCong');
     if (!sh) throw new Error('Chưa khởi tạo bảng DB_ChamCong.');
 
@@ -948,10 +1142,10 @@ function saveAttendance(payload) {
   });
 }
 
-function deleteAttendance(maCC) {
+function deleteAttendance(maCC, ssId) {
   return withScriptLock_(function() {
     if (!maCC) throw new Error('Thiếu mã chấm công cần xóa.');
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var sh = ss.getSheetByName('DB_ChamCong');
     if (!sh) throw new Error('Chưa khởi tạo bảng DB_ChamCong.');
 
@@ -964,10 +1158,10 @@ function deleteAttendance(maCC) {
   });
 }
 
-function saveKpiAdvance(payload) {
+function saveKpiAdvance(payload, ssId) {
   return withScriptLock_(function() {
     if (!payload) throw new Error('Thiếu dữ liệu KPI / Tạm ứng.');
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var sh = ss.getSheetByName('DB_KPI_TamUng');
     if (!sh) throw new Error('Chưa khởi tạo bảng DB_KPI_TamUng.');
 
@@ -993,10 +1187,10 @@ function saveKpiAdvance(payload) {
   });
 }
 
-function deleteKpiAdvance(maKT) {
+function deleteKpiAdvance(maKT, ssId) {
   return withScriptLock_(function() {
     if (!maKT) throw new Error('Thiếu mã phát sinh cần xóa.');
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var sh = ss.getSheetByName('DB_KPI_TamUng');
     if (!sh) throw new Error('Chưa khởi tạo bảng DB_KPI_TamUng.');
 
@@ -1009,10 +1203,14 @@ function deleteKpiAdvance(maKT) {
   });
 }
 
-function saveBHXH(payload) {
+function saveBHXHRecord(payload, ssId) {
+  return saveBHXH(payload, ssId);
+}
+
+function saveBHXH(payload, ssId) {
   return withScriptLock_(function() {
     if (!payload) throw new Error('Thiếu dữ liệu BHXH.');
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var sh = ss.getSheetByName('DB_BHXH');
     if (!sh) throw new Error('Chưa khởi tạo bảng DB_BHXH.');
 
@@ -1050,10 +1248,10 @@ function saveBHXH(payload) {
   });
 }
 
-function deleteBHXH(maBH) {
+function deleteBHXH(maBH, ssId) {
   return withScriptLock_(function() {
     if (!maBH) throw new Error('Thiếu mã BHXH cần xóa.');
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var sh = ss.getSheetByName('DB_BHXH');
     if (!sh) throw new Error('Chưa khởi tạo bảng DB_BHXH.');
 
@@ -1066,10 +1264,10 @@ function deleteBHXH(maBH) {
   });
 }
 
-function generateMonthlyPayroll(thang) {
+function generateMonthlyPayroll(thang, ssId) {
   return withScriptLock_(function() {
     var targetMonth = (thang || 'T12/2026').trim();
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var shBL = ss.getSheetByName('DB_BangLuong');
     if (!shBL) throw new Error('Chưa khởi tạo bảng DB_BangLuong.');
 
@@ -1167,10 +1365,10 @@ function generateMonthlyPayroll(thang) {
   });
 }
 
-function updatePayrollStatus(maBL, trangThai) {
+function updatePayrollStatus(maBL, trangThai, ssId) {
   return withScriptLock_(function() {
     if (!maBL) throw new Error('Thiếu mã bảng lương.');
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var sh = ss.getSheetByName('DB_BangLuong');
     if (!sh) throw new Error('Chưa khởi tạo bảng DB_BangLuong.');
 
@@ -1194,10 +1392,10 @@ function updatePayrollStatus(maBL, trangThai) {
   });
 }
 
-function saveCatalog(payload) {
+function saveCatalog(payload, ssId) {
   return withScriptLock_(function() {
     if (!payload) throw new Error('Thiếu dữ liệu danh mục.');
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var sh = ss.getSheetByName('DB_DanhMuc');
     if (!sh) throw new Error('Chưa khởi tạo bảng DB_DanhMuc.');
 
@@ -1220,10 +1418,10 @@ function saveCatalog(payload) {
   });
 }
 
-function deleteCatalog(ma) {
+function deleteCatalog(ma, ssId) {
   return withScriptLock_(function() {
     if (!ma) throw new Error('Thiếu mã danh mục cần xóa.');
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var sh = ss.getSheetByName('DB_DanhMuc');
     if (!sh) throw new Error('Chưa khởi tạo bảng DB_DanhMuc.');
 
@@ -1236,10 +1434,10 @@ function deleteCatalog(ma) {
   });
 }
 
-function saveSettings(payload) {
+function saveSettings(payload, ssId) {
   return withScriptLock_(function() {
     if (!payload) throw new Error('Thiếu dữ liệu cài đặt.');
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_(ssId);
     var sh = ss.getSheetByName('DB_CaiDat');
     if (!sh) throw new Error('Chưa khởi tạo bảng DB_CaiDat.');
 
@@ -1256,9 +1454,163 @@ function saveSettings(payload) {
   });
 }
 
-function resetSampleData() {
+function saveCatalogs(catalogsObj, ssId) {
   return withScriptLock_(function() {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (!catalogsObj) throw new Error('Thiếu dữ liệu danh mục.');
+    var ss = getTargetSpreadsheet_(ssId);
+    var sh = ss.getSheetByName('DB_DanhMuc');
+    if (!sh) throw new Error('Chưa khởi tạo bảng DB_DanhMuc.');
+    var headers = ['Nhóm', 'Mã', 'Tên', 'Ghi Chú'];
+    var rows = [];
+    var seq = 500001;
+    var map = { phongBan: 'Phòng Ban', capBac: 'Cấp Bậc', loaiHD: 'Loại Hợp Đồng', mauZalo: 'Mẫu Zalo' };
+    Object.keys(map).forEach(function(key) {
+      var arr = Array.isArray(catalogsObj[key]) ? catalogsObj[key] : [];
+      arr.forEach(function(item) {
+        if (typeof item === 'string') {
+          rows.push([map[key], 'DMUC-' + seq++, item, '']);
+        } else if (item && typeof item === 'object') {
+          rows.push([map[key], item.id || ('DMUC-' + seq++), item.ten || item.name || '', item.noiDung || item.ghiChu || '']);
+        }
+      });
+    });
+    writeSheetTable_(sh, headers, rows);
+    return { success: true, data: getAllDataSnapshot_(ss).danhMuc };
+  });
+}
+
+function saveLeaveOT(payload, ssId) {
+  return withScriptLock_(function() {
+    if (!payload) throw new Error('Thiếu dữ liệu đơn nghỉ phép / OT.');
+    var ss = getTargetSpreadsheet_(ssId);
+    var sh = ss.getSheetByName('DB_DonNghiPhepOT');
+    if (!sh) throw new Error('Chưa khởi tạo bảng DB_DonNghiPhepOT.');
+    var ma = String(payload.maDon || payload.id || '').trim() || generateId_('DNOT');
+    var trangThai = payload.trangThai || 'Chờ duyệt';
+    var maNV = payload.maNV || payload.empId || '';
+    var loaiDon = payload.loaiDon || 'Nghỉ phép (P)';
+    var qty = parseNumber_(payload.soLuong || 1);
+    var row = [
+      ma, maNV, loaiDon,
+      payload.tuNgay || '',
+      payload.denNgay || payload.tuNgay || '',
+      qty,
+      payload.lyDo || '',
+      trangThai,
+      payload.nguoiDuyet || ''
+    ];
+    upsertRowByKey_(sh, 1, ma, row);
+
+    // Cross-Link Cascade: khi Duyệt đơn -> tự động cập nhật DB_ChamCong & DB_NhanSu (Phép Năm)
+    if (trangThai === 'Đã duyệt' && maNV) {
+      var mMatch = String(payload.tuNgay || '').match(/(\d{2})\/(\d{4})/);
+      var thangCC = mMatch ? ('T' + mMatch[1] + '/' + mMatch[2]) : 'T12/2026';
+      var shCC = ss.getSheetByName('DB_ChamCong');
+      if (shCC) {
+        var ccVals = shCC.getDataRange().getValues();
+        var foundRow = -1;
+        for (var r = 1; r < ccVals.length; r++) {
+          if (String(ccVals[r][1]).trim() === thangCC && String(ccVals[r][2]).trim() === maNV) {
+            foundRow = r + 1;
+            var curTT = parseNumber_(ccVals[r][4]);
+            var curP = parseNumber_(ccVals[r][5]);
+            var curKL = parseNumber_(ccVals[r][6]);
+            var curOT = parseNumber_(ccVals[r][7]);
+            if (loaiDon.indexOf('OT') >= 0) curOT += qty;
+            else if (loaiDon.indexOf('KL') >= 0) { curKL += qty; curTT = Math.max(0, curTT - qty); }
+            else curP += qty;
+            shCC.getRange(foundRow, 5, 1, 4).setValues([[curTT, curP, curKL, curOT]]);
+            break;
+          }
+        }
+      }
+      if (loaiDon.indexOf('Nghỉ phép') >= 0) {
+        var shNS = ss.getSheetByName('DB_NhanSu');
+        if (shNS) {
+          var nsVals = shNS.getDataRange().getValues();
+          for (var n = 1; n < nsVals.length; n++) {
+            if (String(nsVals[n][0]).trim() === maNV) {
+              var curPhep = parseNumber_(nsVals[n][14]);
+              shNS.getRange(n + 1, 15).setValue(Math.max(0, curPhep - qty));
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    return { success: true, data: getAllDataSnapshot_(ss), savedId: ma };
+  });
+}
+
+function deleteLeaveOT(maDon, ssId) {
+  return withScriptLock_(function() {
+    var ss = getTargetSpreadsheet_(ssId);
+    var sh = ss.getSheetByName('DB_DonNghiPhepOT');
+    if (!sh) throw new Error('Chưa khởi tạo bảng DB_DonNghiPhepOT.');
+    deleteRowByKey_(sh, 1, maDon);
+    return { success: true, data: getAllDataSnapshot_(ss).donNghiPhepOT };
+  });
+}
+
+function saveContract(payload, ssId) {
+  return withScriptLock_(function() {
+    if (!payload) throw new Error('Thiếu dữ liệu hợp đồng.');
+    var ss = getTargetSpreadsheet_(ssId);
+    var sh = ss.getSheetByName('DB_HopDong');
+    if (!sh) throw new Error('Chưa khởi tạo bảng DB_HopDong.');
+    var ma = String(payload.maHD || payload.id || '').trim() || generateId_('HDLD');
+    var maNV = payload.maNV || payload.empId || '';
+    var loaiHD = payload.loaiHopDong || payload.loaiHD || 'XĐTH lần 1';
+    var ngayHetHan = payload.ngayHetHan || '';
+    var mucLuongMoi = parseNumber_(payload.mucLuongMoi);
+    var phuCapMoi = parseNumber_(payload.phuCapMoi);
+    var row = [
+      ma, maNV, loaiHD,
+      payload.ngayKy || '',
+      ngayHetHan,
+      mucLuongMoi,
+      phuCapMoi,
+      payload.ghiChu || ''
+    ];
+    upsertRowByKey_(sh, 1, ma, row);
+
+    // Cross-Link Cascade: tự động cập nhật DB_NhanSu (Loại HĐ, Hạn HĐ, Lương CB, Phụ Cấp)
+    if (maNV) {
+      var shNS = ss.getSheetByName('DB_NhanSu');
+      if (shNS) {
+        var nsVals = shNS.getDataRange().getValues();
+        for (var i = 1; i < nsVals.length; i++) {
+          if (String(nsVals[i][0]).trim() === maNV) {
+            if (loaiHD !== 'Phụ lục tăng lương') {
+              shNS.getRange(i + 1, 6).setValue(loaiHD);
+              shNS.getRange(i + 1, 9).setValue(ngayHetHan);
+            }
+            if (mucLuongMoi > 0) shNS.getRange(i + 1, 10).setValue(mucLuongMoi);
+            if (phuCapMoi >= 0) shNS.getRange(i + 1, 11).setValue(phuCapMoi);
+            break;
+          }
+        }
+      }
+    }
+
+    return { success: true, data: getAllDataSnapshot_(ss), savedId: ma };
+  });
+}
+
+function deleteContract(maHD, ssId) {
+  return withScriptLock_(function() {
+    var ss = getTargetSpreadsheet_(ssId);
+    var sh = ss.getSheetByName('DB_HopDong');
+    if (!sh) throw new Error('Chưa khởi tạo bảng DB_HopDong.');
+    deleteRowByKey_(sh, 1, maHD);
+    return { success: true, data: getAllDataSnapshot_(ss).hopDong };
+  });
+}
+
+function resetSampleData(ssId) {
+  return withScriptLock_(function() {
+    var ss = getTargetSpreadsheet_(ssId);
     setupDatabaseSheets(ss);
     return {
       success: true,

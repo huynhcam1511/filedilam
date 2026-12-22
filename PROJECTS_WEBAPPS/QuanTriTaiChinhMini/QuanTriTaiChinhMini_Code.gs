@@ -2,16 +2,60 @@
  * QUẢN TRỊ TÀI CHÍNH MINI — KẾ TOÁN, DÒNG TIỀN, BÁN HÀNG & KHO VẬN
  * Thương hiệu: FILE ĐI LÀM
  * Mô hình: Hybrid (Google Sheets View-Only + Drawer Sidebar + Web App Fullscreen)
- * Phiên bản: v2.0.0 (Enterprise Mini ERP - Đa quỹ, Đơn hàng, P&L, Kiểm kê, In A4/A5, Zalo & White-Label)
+ * Phiên bản: v2.2.0 (POS 0s, Tạm Thu QR, Phân Quyền 3 Cấp & Khóa PIN, Đa Khổ Máy In)
  */
 
-var APP_VERSION = 'v2.1.0';
-var APP_TITLE = 'QUẢN TRỊ TÀI CHÍNH MINI — WEB APP v2.1.0 — FILE ĐI LÀM';
-var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzbC5HwM1mCOfQ0d8jve_YdgVBoO2TFrwR6iAridYPrVKVcFwXLPhg49-gUm4KEOiWvYQ/exec';
+var APP_VERSION = 'v2.2.0';
+var APP_TITLE = 'QUẢN TRỊ TÀI CHÍNH MINI — WEB APP v2.2.0 — FILE ĐI LÀM';
+var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzTIIDageD2Jf9ISC3s-lh1P67KmiTj7gvEUFd1GGuD6TRw9dWEeoQIky9IqcqrQOBwwA/exec';
 var DEFAULT_HOTLINE = '0938134576';
 
-function getEffectiveWebAppUrl() {
-  return WEB_APP_URL;
+function getEffectiveWebAppUrl(ssId) {
+  var base = WEB_APP_URL;
+  var cleanId = String(ssId || '').trim();
+  if (!cleanId) return base;
+  return base + (base.indexOf('?') === -1 ? '?' : '&') + 'ssId=' + encodeURIComponent(cleanId);
+}
+
+function getTargetSpreadsheet_(ssId) {
+  var cleanId = String(ssId || '').trim();
+  if (cleanId) {
+    if (!/^[a-zA-Z0-9_-]{20,}$/.test(cleanId)) {
+      throw new Error('Mã Google Sheet (ssId) không hợp lệ.');
+    }
+    return SpreadsheetApp.openById(cleanId);
+  }
+  var active = SpreadsheetApp.getActiveSpreadsheet();
+  if (!active) {
+    throw new Error('Không xác định được Google Sheet đang mở. Vui lòng mở ứng dụng từ file Google Sheets của bạn.');
+  }
+  return active;
+}
+
+function isPermissionAccessError_(err) {
+  var msg = String(err && err.message ? err.message : (err || '')).toLowerCase();
+  return msg.indexOf('permission') !== -1 ||
+    msg.indexOf('quyền truy cập') !== -1 ||
+    msg.indexOf('do not have access') !== -1 ||
+    msg.indexOf('authorization') !== -1 ||
+    msg.indexOf('view-only') !== -1 ||
+    msg.indexOf('chỉ xem') !== -1;
+}
+
+function syncHdsdLauncherLink_(ss) {
+  if (!ss) return;
+  try {
+    var hdsd = ss.getSheetByName('HDSD');
+    if (!hdsd) return;
+    var ssId = ss.getId();
+    if (!ssId) return;
+    var targetUrl = getEffectiveWebAppUrl(ssId);
+    var cell = hdsd.getRange('B2');
+    var curFormula = String(cell.getFormula() || '');
+    if (curFormula.indexOf(targetUrl) === -1) {
+      cell.setFormula('=HYPERLINK("' + targetUrl + '", "MỞ ỨNG DỤNG WEB APP ' + APP_VERSION + ' (BẤM VÀO ĐÂY)")');
+    }
+  } catch (e) {}
 }
 
 function onOpen() {
@@ -23,42 +67,121 @@ function onOpen() {
     }
   } catch (e) {}
 
+  syncHdsdLauncherLink_(ss);
+
   SpreadsheetApp.getUi()
     .createMenu('File Đi Làm')
-    .addItem('Mở Drawer Nhập Liệu', 'showDrawer')
-    .addItem('Mở Web App Toàn Màn Hình', 'openFullscreenLink')
+    .addItem('Mở Ứng Dụng Trong Google Sheets (Khuyên Dùng)', 'showAppModal')
+    .addItem('Mở Drawer Nhập Liệu Nhanh', 'showDrawer')
+    .addItem('Mở Web App Tab Mới (Toàn Màn Hình)', 'openFullscreenLink')
     .addSeparator()
+    .addItem('Xem / Đặt Lại Mật Khẩu 3 Cấp (Chủ Tiệm)', 'resetThreeTierPinsPrompt')
     .addItem('Khóa & Ẩn Database (Bảo vệ dữ liệu)', 'lockAndHideDatabaseSheets')
     .addItem('Khởi Tạo / Làm Mới Dữ Liệu Mẫu', 'setupDatabaseSheets')
     .addToUi();
 }
 
+function resetThreeTierPinsPrompt() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ui = SpreadsheetApp.getUi();
+  var sh = ss.getSheetByName('DB_CaiDat');
+  if (!sh) {
+    ui.alert('Chưa tìm thấy sheet DB_CaiDat. Hãy mở Web App ít nhất 1 lần hoặc chạy Khởi tạo dữ liệu.');
+    return;
+  }
+  var vals = sh.getDataRange().getValues();
+  var map = {};
+  for (var i = 1; i < vals.length; i++) {
+    var k = String(vals[i][0] || '').trim();
+    if (k) map[k] = String(vals[i][1] !== undefined && vals[i][1] !== null ? vals[i][1] : '');
+  }
+  var pOwner = map.pin_owner || '1234';
+  var pMgr = map.pin_manager || '1111';
+  var pStaff = map.pin_staff || '0000';
+  var res = ui.alert(
+    'Khôi Phục Mật Khẩu 3 Cấp (Chỉ Chủ Sheet Mới Mở Được)',
+    'Mật khẩu hiện tại của quán:\n' +
+    '• Chủ cửa hàng: ' + pOwner + '\n' +
+    '• Quản lý / Trưởng ca: ' + pMgr + '\n' +
+    '• Nhân viên thu ngân: ' + pStaff + '\n\n' +
+    'Bấm YES nếu bạn muốn đặt lại về mặc định (1234 / 1111 / 0000) và tạm tắt khóa màn hình mở link; hoặc bấm NO để giữ nguyên.',
+    ui.ButtonSet.YES_NO
+  );
+  if (res === ui.Button.YES) {
+    var updates = { pin_owner: '1234', pin_manager: '1111', pin_staff: '0000', require_pin_on_open: 'false' };
+    var keys = Object.keys(updates);
+    for (var ki = 0; ki < keys.length; ki++) {
+      var uk = keys[ki];
+      var found = false;
+      for (var ri = 1; ri < vals.length; ri++) {
+        if (String(vals[ri][0] || '').trim() === uk) {
+          sh.getRange(ri + 1, 2).setValue(updates[uk]);
+          found = true;
+          break;
+        }
+      }
+      if (!found) sh.appendRow([uk, updates[uk]]);
+    }
+    ui.alert('Đã đặt lại mật khẩu 3 cấp về 1234 / 1111 / 0000 và tắt khóa mở link. Hãy tải lại Web App để áp dụng.');
+  }
+}
+
 function doGet(e) {
+  var ssId = (e && e.parameter && e.parameter.ssId) ? String(e.parameter.ssId).trim() : '';
+  var roleParam = (e && e.parameter && e.parameter.role) ? String(e.parameter.role).trim().toUpperCase() : '';
   var template = HtmlService.createTemplateFromFile('QuanTriTaiChinhMini_Index');
   template.mode = (e && e.parameter && e.parameter.mode) ? e.parameter.mode : 'fullscreen';
-  template.webAppUrl = getEffectiveWebAppUrl();
+  template.ssId = ssId;
+  template.role = (roleParam === 'STAFF' || roleParam === 'MANAGER' || roleParam === 'OWNER') ? roleParam : '';
+  template.webAppUrl = getEffectiveWebAppUrl(ssId);
   return template.evaluate()
     .setTitle(APP_TITLE)
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no');
 }
 
+function showAppModal() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ssId = ss ? ss.getId() : '';
+  var template = HtmlService.createTemplateFromFile('QuanTriTaiChinhMini_Index');
+  template.mode = 'fullscreen';
+  template.ssId = ssId;
+  template.role = '';
+  template.webAppUrl = getEffectiveWebAppUrl(ssId);
+  var html = template.evaluate()
+    .setWidth(1400)
+    .setHeight(860);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Quản Trị Tài Chính Mini ' + APP_VERSION + ' — FILE ĐI LÀM');
+}
+
 function showDrawer() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ssId = ss ? ss.getId() : '';
   var template = HtmlService.createTemplateFromFile('QuanTriTaiChinhMini_Index');
   template.mode = 'drawer';
-  template.webAppUrl = getEffectiveWebAppUrl();
+  template.ssId = ssId;
+  template.role = '';
+  template.webAppUrl = getEffectiveWebAppUrl(ssId);
   var html = template.evaluate()
-    .setTitle('Quản Trị Tài Chính Mini v2.0.0')
+    .setTitle('Quản Trị Tài Chính Mini ' + APP_VERSION)
     .setWidth(360);
   SpreadsheetApp.getUi().showSidebar(html);
 }
 
 function openFullscreenLink() {
-  var url = getEffectiveWebAppUrl();
-  var html = HtmlService.createHtmlOutput(
-    '<script>window.open("' + url + '", "_blank"); google.script.host.close();</script>'
-  ).setWidth(200).setHeight(60);
-  SpreadsheetApp.getUi().showModalDialog(html, 'Đang mở Web App...');
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ssId = ss ? ss.getId() : '';
+  syncHdsdLauncherLink_(ss);
+  var url = getEffectiveWebAppUrl(ssId);
+  var htmlContent =
+    '<div style="font-family:Inter,Arial,sans-serif;padding:20px;text-align:center;color:#0f172a;">' +
+    '<h3 style="margin:0 0 10px 0;font-size:16px;font-weight:700;color:#059669;">MỞ ỨNG DỤNG WEB APP TOÀN MÀN HÌNH</h3>' +
+    '<p style="margin:0 0 18px 0;font-size:13px;color:#475569;line-height:1.5;">Link đã được tự động gắn với file Google Sheets hiện tại của bạn. Nhấn nút bên dưới để mở trên tab mới.</p>' +
+    '<a href="' + url + '" target="_blank" rel="noopener noreferrer" onclick="setTimeout(function(){google.script.host.close();},300);" ' +
+    'style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 24px;border-radius:10px;">Mở Web App Ngay</a>' +
+    '</div>';
+  var html = HtmlService.createHtmlOutput(htmlContent).setWidth(440).setHeight(200);
+  SpreadsheetApp.getUi().showModalDialog(html, 'File Đi Làm — Web App');
 }
 
 /**
@@ -442,6 +565,12 @@ function getDbConfigs_(useSampleRows) {
   var discRows = useSampleRows ? getSampleDiscounts_().map(function(r) {
     var c = r.slice(); c[7] = parseVNDate_(c[7]); c[8] = parseVNDate_(c[8]); return c;
   }) : [];
+  var provRows = useSampleRows ? getSampleProvisionalReceipts_().map(function(r) {
+    var c = r.slice(); c[2] = parseVNDate_(c[2]); if (c[13]) c[13] = parseVNDate_(c[13]); return c;
+  }) : [];
+  var shiftRows = useSampleRows ? getSampleWorkShifts_().map(function(r) {
+    var c = r.slice(); c[2] = parseVNDate_(c[2]); if (c[8]) c[8] = parseVNDate_(c[8]); return c;
+  }) : [];
 
   return [
     {
@@ -557,6 +686,27 @@ function getDbConfigs_(useSampleRows) {
       numCols: []
     },
     {
+      name: 'DB_PhieuTamThu',
+      headers: ['ID', 'MaPhieu', 'Ngay', 'DoiTacID', 'TenDoiTac', 'SoTien', 'QuyID', 'NoiDungCK', 'DonHangID', 'HoaDonID', 'ChiTietJSON', 'TrangThai', 'GiaoDichID', 'NgayThanhToan', 'NhanVienID', 'GhiChu'],
+      rows: provRows,
+      dateCols: [3, 14],
+      numCols: [6]
+    },
+    {
+      name: 'DB_CaLamViec',
+      headers: ['ID', 'MaCa', 'NgayMo', 'GioMo', 'NhanVienMoID', 'TenNhanVienMo', 'TienDauCa', 'TrangThai', 'NgayDong', 'GioDong', 'NguoiDong', 'ThuTienMat', 'ChiTienMat', 'ThuChuyenKhoan', 'TienLyThuyet', 'TienThucTeKet', 'ChenhLech', 'GhiChuBanGiao', 'ChecklistHoanThanhJSON', 'TxIdsJSON'],
+      rows: shiftRows,
+      dateCols: [3, 9],
+      numCols: [7, 12, 13, 14, 15, 16, 17]
+    },
+    {
+      name: 'DB_Checklist',
+      headers: ['ID', 'TenCongViec', 'GiaiDoan', 'VaiTroThucHien', 'BatBuoc', 'ThuTu', 'TrangThai', 'GhiChu'],
+      rows: useSampleRows ? getSampleChecklists_() : [],
+      dateCols: [],
+      numCols: [6]
+    },
+    {
       name: 'DB_CaiDat',
       headers: ['Key', 'Value'],
       rows: useSampleRows ? getSampleSettingsRows_() : [],
@@ -659,6 +809,20 @@ function ensureMissingV2Schema_(ss) {
         mutated = true;
       }
     }
+    if (cfg.name === 'DB_BieuMauIn' && sh.getLastRow() >= 2) {
+      var bmVals = sh.getDataRange().getValues();
+      var hasBmTypes = {};
+      for (var bi = 1; bi < bmVals.length; bi++) {
+        hasBmTypes[String(bmVals[bi][1] || '')] = true;
+      }
+      var missingBmRows = cfg.rows.filter(function(r) {
+        return !hasBmTypes[String(r[1])];
+      });
+      if (missingBmRows.length > 0) {
+        sh.getRange(sh.getLastRow() + 1, 1, missingBmRows.length, cfg.headers.length).setValues(missingBmRows);
+        mutated = true;
+      }
+    }
     if (cfg.name === 'DB_CaiDat' && sh.getLastRow() >= 2) {
       var setMap = readSettingsMap_(sh);
       var missingSettings = cfg.rows.filter(function(r) {
@@ -688,9 +852,10 @@ function setupTabHDSD_(ss) {
   sh.setColumnWidth(4, 210);
   sh.setColumnWidth(5, 250);
 
+  var launchUrl = getEffectiveWebAppUrl(ss.getId());
   var btnRange = sh.getRange('B2:D3');
   btnRange.merge()
-    .setFormula('=HYPERLINK("' + getEffectiveWebAppUrl() + '", "MỞ ỨNG DỤNG WEB APP v2.0.0 (BẤM VÀO ĐÂY)")')
+    .setFormula('=HYPERLINK("' + launchUrl + '", "MỞ ỨNG DỤNG WEB APP ' + APP_VERSION + ' (BẤM VÀO ĐÂY)")')
     .setBackground('#059669')
     .setFontColor('#ffffff')
     .setFontWeight('bold')
@@ -701,20 +866,22 @@ function setupTabHDSD_(ss) {
   sh.setRowHeight(3, 28);
 
   sh.getRange('B5:E5').merge()
-    .setValue('HƯỚNG DẪN SỬ DỤNG — QUẢN TRỊ TÀI CHÍNH MINI v2.0.0 (HYBRID VIEW-ONLY + WEB APP)')
+    .setValue('HƯỚNG DẪN SỬ DỤNG CHO NGƯỜI MỚI — QUẢN TRỊ TÀI CHÍNH MINI ' + APP_VERSION)
     .setFontWeight('bold').setFontSize(11).setFontColor('#0f172a');
 
   var steps = [
-    ['Bước 1: Mở Ứng Dụng', 'Bấm nút xanh Mint phía trên để mở Web App Fullscreen (hỗ trợ cả Laptop & Điện thoại), hoặc vào menu "File Đi Làm" -> "Mở Drawer Nhập Liệu".'],
-    ['Bước 2: Dành cho Người Mới (A-Z)', 'Thiết lập Thương hiệu & Logo tại mục Cài đặt -> Kiểm tra 11+ Danh mục chuẩn (ĐVT, Nhóm SP, Quỹ/TK, Kho, Nhân viên, Kênh bán) -> Nhập Thu/Chi, Đơn hàng, Công nợ mỗi ngày.'],
-    ['Bước 3: Dành cho Kế Toán Chuyên Sâu', 'Liên kết khép kín 4 chiều: Đơn hàng -> Hóa đơn công nợ -> Phiếu Kho (Xuất/Nhập/Kiểm kê) -> Phiếu Thu/Chi & Chuyển quỹ. In chứng từ A4/A5 & Nhắn Zalo 1 chạm có biến động.'],
-    ['Bước 4: Bảo Vệ Tab Dữ Liệu', 'Toàn bộ 17 tab DB_* được ẩn & khóa tự động. Các tab BAOCAO_THUCHI, CONGNO_KH, CONGNO_NCC, BAOCAO_XNT cập nhật View-Only tự động, chuẩn ngày dd/mm/yyyy.'],
-    ['Hỗ Trợ Kỹ Thuật FILE ĐI LÀM', 'Hotline / Zalo 1-1: ' + DEFAULT_HOTLINE + ' (https://zalo.me/' + DEFAULT_HOTLINE + ') — Hoặc xem chi tiết hướng dẫn A-Z & Kế toán trong mục Hướng Dẫn trên Web App.']
+    ['Bước 1: Mở Web App & Cấp Quyền Lần Đầu', 'Bấm nút xanh Mint phía trên để mở Web App (tự gắn đúng file Google Sheet này). Lần đầu chạy sau khi Tạo bản sao, Google sẽ hỏi cấp quyền: bấm "Tiếp tục" -> chọn Gmail của bạn -> bấm "Nâng cao (Advanced)" -> bấm "Chuyển tới... (không an toàn)" -> bấm "Cho phép (Allow)". Chỉ làm đúng 1 lần duy nhất!'],
+    ['Bước 2: Nếu Báo Lỗi Quyền Truy Cập', 'Tuyệt đối KHÔNG dùng lại link Web App của file mẫu gốc. Luôn bấm nút xanh Mint trên tab HDSD của file bản sao riêng của bạn (hoặc vào menu "File Đi Làm" -> "Mở Ứng Dụng Trong Google Sheets"). Nếu mở link trần, chỉ cần copy đường link Google Sheet của bạn dán vào ô Kết nối trên màn hình.'],
+    ['Bước 3: Cài Đặt Shop & Xóa Mẫu Về Trống', 'Khi mở Web App, bạn có sẵn 134 dòng dữ liệu mẫu để bấm thử cho quen tay. Khi sẵn sàng dùng thật: vào mục "Cài đặt & Thương hiệu" -> nhập Tên shop, Hotline, Ngân hàng + STK + Chủ TK (không dấu) để tạo VietQR, chọn Màu & Logo -> bấm "Lưu Toàn Bộ Cài Đặt & Áp Dụng Theme" -> sau đó bấm "Xóa Dữ Liệu Về Trống".'],
+    ['Bước 4: Khai Báo Quỹ, Sản Phẩm & Khách Hàng', 'Nhập số tiền đang có thực tế tại "Quỹ tiền & TK Ngân hàng" (Tiền mặt, Ngân hàng). Vào "Kho hàng & XNT" nhập danh mục sản phẩm (Giá vốn, Giá bán, Tồn đầu). Vào "Danh mục chuẩn hóa" khai báo Khách hàng, Nhà cung cấp, Nhân viên, Kênh bán.'],
+    ['Bước 5: Bán Hàng Hàng Ngày & Quét QR Tạm Thu', '• Thu chuyển khoản nhanh: bấm "Tạm Thu QR" -> nhập tiền/chọn SP -> đưa mã VietQR hoặc in Phiếu Tạm Thu cho khách quét -> tiền về TK bấm "Xác Nhận Khách Đã Thanh Toán" để tự ghi Sổ Thu Chi & In Hóa Đơn.\n• Bán sỉ/nợ/nhập hàng: bấm "+ Tạo Đơn" -> bấm "Xuất HĐ/Kho" để tự trừ kho & ghi công nợ.\n• Thu/chi tiền mặt lặt vặt: bấm "+ Ghi Thu / Chi".'],
+    ['Bước 6: Bảo Vệ 20 Tab DB_* & 4 Tab Báo Cáo', 'KHÔNG sửa trực tiếp vào 20 tab DB_* (đã ẩn & khóa để chống lỗi công thức). Mọi thao tác nhập/sửa/xóa thực hiện 100% trên Web App. 4 tab BAOCAO_THUCHI, CONGNO_KH, CONGNO_NCC, BAOCAO_XNT cập nhật View-Only tự động theo ngày dd/mm/yyyy.'],
+    ['Hỗ Trợ Kỹ Thuật 1-1 FILE ĐI LÀM', 'Xem cẩm nang chi tiết từng nút bấm ngay trong tab "Hướng dẫn" trên Web App. Hotline / Zalo hỗ trợ trực tiếp: ' + DEFAULT_HOTLINE + ' (https://zalo.me/' + DEFAULT_HOTLINE + ').']
   ];
   for (var i = 0; i < steps.length; i++) {
-    sh.getRange(7 + i, 2).setValue(steps[i][0]).setFontWeight('bold').setFontColor('#059669').setVerticalAlignment('top');
+    sh.getRange(7 + i, 2).setValue(steps[i][0]).setFontWeight('bold').setFontColor('#059669').setWrap(true).setVerticalAlignment('top');
     sh.getRange(7 + i, 3, 1, 3).merge().setValue(steps[i][1]).setWrap(true).setVerticalAlignment('top');
-    sh.setRowHeight(7 + i, 44);
+    sh.setRowHeight(7 + i, (i === 4 || i === 2) ? 74 : 56);
   }
   protectViewOnly_(sh, 'HDSD View-Only');
 }
@@ -929,59 +1096,76 @@ function buildInitialDataPayload_(ss) {
     staff: readSheetObjects_(ss.getSheetByName('DB_NhanVien')),
     messageTemplates: readSheetObjects_(ss.getSheetByName('DB_TinNhanMau')),
     printTemplates: readSheetObjects_(ss.getSheetByName('DB_BieuMauIn')),
+    provisionalReceipts: readSheetObjects_(ss.getSheetByName('DB_PhieuTamThu')),
+    workShifts: readSheetObjects_(ss.getSheetByName('DB_CaLamViec')),
+    checklists: readSheetObjects_(ss.getSheetByName('DB_Checklist')),
     settings: readSettingsMap_(ss.getSheetByName('DB_CaiDat'))
   };
 }
 
-function getInitialData() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var coreSheets = ['DB_GiaoDich', 'DB_HoaDonKH', 'DB_HoaDonNCC', 'DB_SanPham', 'DB_DoiTac', 'DB_DanhMuc', 'DB_CaiDat'];
-  var allDbSheets = getDbConfigs_(false).map(function(c) { return c.name; });
+function getInitialData(ssId) {
+  try {
+    var ss = getTargetSpreadsheet_(ssId);
+    var coreSheets = ['DB_GiaoDich', 'DB_HoaDonKH', 'DB_HoaDonNCC', 'DB_SanPham', 'DB_DoiTac', 'DB_DanhMuc', 'DB_CaiDat'];
+    var allDbSheets = getDbConfigs_(false).map(function(c) { return c.name; });
 
-  var missingCore = coreSheets.some(function(name) {
-    return !ss.getSheetByName(name);
-  });
-  var txSh = ss.getSheetByName('DB_GiaoDich');
-  var isEmptyCore = !txSh || txSh.getLastRow() < 2;
-  var settingsMap = readSettingsMap_(ss.getSheetByName('DB_CaiDat'));
-  var isClearedSample = String(settingsMap.cleared_sample || '') === '1';
-
-  if (missingCore || (isEmptyCore && !isClearedSample)) {
-    withScriptLock_(function() {
-      var stillMissingCore = coreSheets.some(function(name) { return !ss.getSheetByName(name); });
-      var txCheck = ss.getSheetByName('DB_GiaoDich');
-      var cfgCheck = readSettingsMap_(ss.getSheetByName('DB_CaiDat'));
-      if (stillMissingCore || ((!txCheck || txCheck.getLastRow() < 2) && String(cfgCheck.cleared_sample || '') !== '1')) {
-        setupDatabaseSheetsInternal_(ss);
-      }
-    });
-  } else {
-    var visibleReportTabs = ['HDSD', 'BAOCAO_THUCHI', 'CONGNO_KH', 'CONGNO_NCC', 'BAOCAO_XNT'];
-    var missingAnyV2 = allDbSheets.concat(visibleReportTabs).some(function(name) {
+    var missingCore = coreSheets.some(function(name) {
       return !ss.getSheetByName(name);
     });
-    if (missingAnyV2) {
-      withScriptLock_(function() {
-        ensureMissingV2Schema_(ss);
-      });
-    }
-    refreshOverdueStatuses_(ss);
-    refreshProductStockStatuses_(ss);
-  }
+    var txSh = ss.getSheetByName('DB_GiaoDich');
+    var isEmptyCore = !txSh || txSh.getLastRow() < 2;
+    var settingsMap = readSettingsMap_(ss.getSheetByName('DB_CaiDat'));
+    var isClearedSample = String(settingsMap.cleared_sample || '') === '1';
 
-  var payload = buildInitialDataPayload_(ss);
-  payload.success = true;
-  return payload;
+    if (missingCore || (isEmptyCore && !isClearedSample)) {
+      withScriptLock_(function() {
+        var stillMissingCore = coreSheets.some(function(name) { return !ss.getSheetByName(name); });
+        var txCheck = ss.getSheetByName('DB_GiaoDich');
+        var cfgCheck = readSettingsMap_(ss.getSheetByName('DB_CaiDat'));
+        if (stillMissingCore || ((!txCheck || txCheck.getLastRow() < 2) && String(cfgCheck.cleared_sample || '') !== '1')) {
+          setupDatabaseSheetsInternal_(ss);
+        }
+      });
+    } else {
+      var visibleReportTabs = ['HDSD', 'BAOCAO_THUCHI', 'CONGNO_KH', 'CONGNO_NCC', 'BAOCAO_XNT'];
+      var missingAnyV2 = allDbSheets.concat(visibleReportTabs).some(function(name) {
+        return !ss.getSheetByName(name);
+      });
+      if (missingAnyV2) {
+        withScriptLock_(function() {
+          ensureMissingV2Schema_(ss);
+        });
+      }
+      refreshOverdueStatuses_(ss);
+      refreshProductStockStatuses_(ss);
+      syncHdsdLauncherLink_(ss);
+    }
+
+    var payload = buildInitialDataPayload_(ss);
+    payload.success = true;
+    payload.ssId = ss.getId();
+    payload.sheetName = ss.getName();
+    return payload;
+  } catch (e) {
+    var noAccess = isPermissionAccessError_(e);
+    return {
+      success: false,
+      code: noAccess ? 'NO_SHEET_ACCESS' : 'LOAD_ERROR',
+      message: noAccess
+        ? 'Bạn chưa có quyền ghi vào Google Sheet đang liên kết. Vui lòng mở Web App từ menu "File Đi Làm" trong bản sao Google Sheets của bạn hoặc dán link Google Sheet của bạn để kết nối.'
+        : ('Lỗi tải dữ liệu Google Sheets: ' + e.message)
+    };
+  }
 }
 
-function resetSampleData() {
+function resetSampleData(ssId) {
   return withScriptLock_(function() {
     try {
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       setupDatabaseSheetsInternal_(ss);
       return {
         success: true,
-        message: 'Đã nạp lại toàn bộ 134 dòng dữ liệu mẫu v2.1.0 chuẩn.',
+        message: 'Đã nạp lại toàn bộ 134 dòng dữ liệu mẫu ' + APP_VERSION + ' chuẩn.',
         data: buildInitialDataPayload_(ss)
       };
     } catch (e) {
@@ -990,11 +1174,11 @@ function resetSampleData() {
   });
 }
 
-function clearTransactionalData() {
+function clearTransactionalData(ssId) {
   return withScriptLock_(function() {
     try {
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
-      var targetSheets = ['DB_GiaoDich', 'DB_HoaDonKH', 'DB_HoaDonNCC', 'DB_DonHang', 'DB_KiemKe', 'DB_ChiPhiDinhKy', 'DB_ChuyenQuy'];
+      var ss = getTargetSpreadsheet_(ssId);
+      var targetSheets = ['DB_GiaoDich', 'DB_HoaDonKH', 'DB_HoaDonNCC', 'DB_DonHang', 'DB_PhieuKho', 'DB_ChiPhiDinhKy', 'DB_ChuyenQuy', 'DB_PhieuTamThu', 'DB_CaLamViec'];
       targetSheets.forEach(function(name) {
         var sh = ss.getSheetByName(name);
         if (sh && sh.getLastRow() > 1) {
@@ -1014,6 +1198,7 @@ function clearTransactionalData() {
         }
         if (!found) setSh.appendRow(['cleared_sample', '1']);
       }
+      refreshProductStockStatuses_(ss);
       return {
         success: true,
         message: 'Đã xóa sạch dữ liệu phát sinh về trống để bắt đầu dùng thật.',
@@ -1068,11 +1253,11 @@ function ensureSheetHeadersLen_(sh, headers) {
  * RPC: CRUD & MULTI-DIMENSIONAL LINKAGE (LOCKED & ATOMIC)
  * ========================================================================== */
 
-function saveTransaction(payload) {
+function saveTransaction(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu giao dịch trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_GiaoDich');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_GiaoDich.' };
       ensureSheetHeadersLen_(sh, ['ID', 'Ngay', 'Nam', 'Thang', 'Loai', 'HangMuc', 'DoiTacID', 'TenDoiTac', 'SanPhamID', 'SoLuong', 'DonGia', 'SoTien', 'TrangThai', 'GhiChu', 'QuyID', 'PhuongThucTT', 'KenhBan', 'KhoID', 'NhanVienID', 'DonHangID']);
@@ -1184,11 +1369,11 @@ function saveTransaction(payload) {
   });
 }
 
-function saveFund(payload) {
+function saveFund(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu quỹ tiền trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_QuyTaiKhoan');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_QuyTaiKhoan.' };
 
@@ -1227,11 +1412,11 @@ function saveFund(payload) {
   });
 }
 
-function transferFund(payload) {
+function transferFund(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu chuyển quỹ trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_ChuyenQuy');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_ChuyenQuy.' };
 
@@ -1283,11 +1468,523 @@ function transferFund(payload) {
   });
 }
 
-function saveOrder(payload) {
+function ensureProvisionalSheet_(ss) {
+  var sh = ss.getSheetByName('DB_PhieuTamThu');
+  if (!sh) {
+    var cfgs = getDbConfigs_(false);
+    var cfg = cfgs.filter(function(c) { return c.name === 'DB_PhieuTamThu'; })[0];
+    if (cfg) {
+      writeDbConfigToSheet_(ss, cfg);
+      sh = ss.getSheetByName('DB_PhieuTamThu');
+    }
+  }
+  return sh;
+}
+
+function saveProvisionalReceipt(payload, ssId) {
+  return withScriptLock_(function() {
+    try {
+      if (!payload) return { success: false, message: 'Dữ liệu phiếu tạm thu trống.' };
+      var ss = getTargetSpreadsheet_(ssId);
+      var sh = ensureProvisionalSheet_(ss);
+      if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_PhieuTamThu.' };
+
+      var soTien = toFiniteNumber_(payload.SoTien, NaN);
+      if (isNaN(soTien) || !isFinite(soTien) || soTien <= 0) {
+        return { success: false, message: 'Số tiền tạm thu phải lớn hơn 0.' };
+      }
+
+      var existingRowIdx = payload.ID ? findRowById_(sh, payload.ID) : -1;
+      var id = (existingRowIdx > 0) ? String(payload.ID) : genId_('TTHU', getExistingIdSet_(sh));
+      var maPhieu = String(payload.MaPhieu || ('TT-' + id.slice(-6))).trim();
+      var ngayDate = parseVNDate_(payload.Ngay || new Date());
+      var resolvedPt = resolvePartner_(ss, payload.DoiTacID, payload.TenDoiTac || 'Khách lẻ');
+      var quyId = String(payload.QuyID || 'QUYT-800102').trim();
+      var noiDungCK = String(payload.NoiDungCK || ('TT ' + maPhieu)).trim();
+      var donHangId = String(payload.DonHangID || '').trim();
+      var hoaDonId = String(payload.HoaDonID || '').trim();
+      var linesJson = typeof payload.ChiTietJSON === 'string' ? payload.ChiTietJSON : JSON.stringify(payload.ChiTietJSON || []);
+      var trangThai = existingRowIdx > 0 ? String(sh.getRange(existingRowIdx, 12).getValue() || 'Chờ thanh toán QR') : 'Chờ thanh toán QR';
+      var gdId = existingRowIdx > 0 ? String(sh.getRange(existingRowIdx, 13).getValue() || '') : '';
+      var ngayTT = existingRowIdx > 0 ? sh.getRange(existingRowIdx, 14).getValue() : '';
+
+      var row = [
+        id, maPhieu, ngayDate, resolvedPt.id, resolvedPt.ten || 'Khách lẻ',
+        soTien, quyId, noiDungCK, donHangId, hoaDonId, linesJson,
+        trangThai, gdId, ngayTT, String(payload.NhanVienID || ''), String(payload.GhiChu || '').trim()
+      ];
+
+      if (existingRowIdx > 0) {
+        sh.getRange(existingRowIdx, 1, 1, 16).setValues([row]);
+        sh.getRange(existingRowIdx, 3).setNumberFormat('dd/mm/yyyy');
+        sh.getRange(existingRowIdx, 6).setNumberFormat('#,##0');
+      } else {
+        sh.appendRow(row);
+        var lr = sh.getLastRow();
+        sh.getRange(lr, 3).setNumberFormat('dd/mm/yyyy');
+        sh.getRange(lr, 6).setNumberFormat('#,##0');
+      }
+      return { success: true, id: id, maPhieu: maPhieu, message: 'Đã tạo Phiếu Tạm Thu kèm mã QR.', data: buildInitialDataPayload_(ss) };
+    } catch (e) {
+      return { success: false, message: 'Lỗi lưu phiếu tạm thu: ' + e.message };
+    }
+  });
+}
+
+function confirmProvisionalReceipt(id, options, ssId) {
+  return withScriptLock_(function() {
+    try {
+      if (!id) return { success: false, message: 'Thiếu mã phiếu tạm thu.' };
+      var ss = getTargetSpreadsheet_(ssId);
+      var sh = ensureProvisionalSheet_(ss);
+      if (!sh || sh.getLastRow() < 2) return { success: false, message: 'Không tìm thấy DB_PhieuTamThu.' };
+      var rowIdx = findRowById_(sh, id);
+      if (rowIdx < 2) return { success: false, message: 'Không tìm thấy phiếu tạm thu ' + id };
+
+      var r = sh.getRange(rowIdx, 1, 1, 16).getValues()[0];
+      var maPhieu = String(r[1] || id);
+      var curStatus = String(r[11] || '');
+      var existingTxId = String(r[12] || '');
+      if (curStatus === 'Đã thanh toán' && existingTxId) {
+        return { success: true, id: id, txId: existingTxId, alreadyPaid: true, message: 'Phiếu tạm thu ' + maPhieu + ' đã được thanh toán trước đó.', data: buildInitialDataPayload_(ss) };
+      }
+
+      var doiTacId = String(r[3] || '');
+      var tenDoiTac = String(r[4] || 'Khách lẻ');
+      var soTien = Number(r[5] || 0);
+      var quyId = String((options && options.QuyID) || r[6] || 'QUYT-800102');
+      var noiDungCK = String(r[7] || maPhieu);
+      var donHangId = String(r[8] || '').trim();
+      var hoaDonId = String(r[9] || '').trim();
+      var linesJson = String(r[10] || '[]');
+      var nhanVienId = String(r[14] || '');
+      var ghiChu = String(r[15] || '');
+      var payDate = todayMidnight_();
+
+      var lines = [];
+      try { lines = JSON.parse(linesJson); } catch (e) { lines = []; }
+      var hasProductLines = !donHangId && Array.isArray(lines) && lines.some(function(l) { return l && l.MaSP && Number(l.SoLuong || 0) > 0; });
+
+      var txSh = ss.getSheetByName('DB_GiaoDich');
+      if (!txSh) return { success: false, message: 'Không tìm thấy DB_GiaoDich.' };
+      var txId = genId_('GDIC', getExistingIdSet_(txSh));
+      var hangMuc = hoaDonId ? 'Thu công nợ KH' : 'Doanh thu bán hàng';
+      var noteParts = ['Thu QR ' + maPhieu + ' (' + noiDungCK + ')'];
+      if (hoaDonId) noteParts.push('[' + hoaDonId + ']');
+      if (ghiChu) noteParts.push(ghiChu);
+
+      txSh.appendRow([
+        txId, payDate, payDate.getFullYear(), payDate.getMonth() + 1,
+        'THU', hangMuc, doiTacId, tenDoiTac,
+        '', 0, 0, soTien, 'Hoàn tất', noteParts.join(' '),
+        quyId, String((options && options.PhuongThucTT) || 'Chuyển khoản'), 'Trực tiếp / QR', 'KHOH-810101', nhanVienId, donHangId
+      ]);
+      var lrTx = txSh.getLastRow();
+      txSh.getRange(lrTx, 2).setNumberFormat('dd/mm/yyyy');
+      txSh.getRange(lrTx, 10, 1, 3).setNumberFormat('#,##0');
+
+      if (hasProductLines) {
+        var pkSh = ss.getSheetByName('DB_PhieuKho');
+        if (pkSh) {
+          var pkId = genId_('PKHO', getExistingIdSet_(pkSh));
+          var spList = readSheetObjects_(ss.getSheetByName('DB_SanPham'));
+          var stockLines = lines.filter(function(l) { return l && l.MaSP && Number(l.SoLuong || 0) > 0; }).map(function(l) {
+            var sp = spList.filter(function(p) { return p.MaSP === l.MaSP; })[0];
+            var giaVon = sp ? Number(sp.GiaVon || 0) : Number(l.DonGia || 0);
+            return { MaSP: l.MaSP, TenSP: l.TenSP || (sp ? sp.TenSP : l.MaSP), SoLuong: Number(l.SoLuong || 0), DonGia: giaVon };
+          });
+          var tongGiaVon = stockLines.reduce(function(s, l) { return s + (l.SoLuong * l.DonGia); }, 0);
+          pkSh.appendRow([
+            pkId, 'PXK-' + maPhieu, payDate, 'XUAT',
+            'KHOH-810101', doiTacId, nhanVienId, JSON.stringify(stockLines), tongGiaVon, 'Đã duyệt',
+            'Xuất kho tự động từ Phiếu Tạm Thu ' + maPhieu + ' [' + id + ']'
+          ]);
+          var lrPk = pkSh.getLastRow();
+          pkSh.getRange(lrPk, 3).setNumberFormat('dd/mm/yyyy');
+          pkSh.getRange(lrPk, 9).setNumberFormat('#,##0');
+          refreshProductStockStatuses_(ss);
+        }
+      }
+
+      if (hoaDonId) {
+        adjustInvoicePaidByDelta_(ss, hoaDonId, soTien);
+      }
+
+      if (donHangId) {
+        var ordSh = ss.getSheetByName('DB_DonHang');
+        var ordIdx = ordSh ? findRowById_(ordSh, donHangId) : -1;
+        if (ordIdx >= 2) {
+          var ordVals = ordSh.getRange(ordIdx, 1, 1, 21).getValues()[0];
+          var ordTotal = Number(ordVals[13] || 0);
+          var ordPaid = Number(ordVals[14] || 0);
+          var newOrdPaid = Math.min(ordTotal, ordPaid + soTien);
+          ordSh.getRange(ordIdx, 15).setValue(newOrdPaid).setNumberFormat('#,##0');
+          if (newOrdPaid >= ordTotal && String(ordVals[17] || '') !== 'Hoàn tất') {
+            ordSh.getRange(ordIdx, 18).setValue('Hoàn tất');
+          }
+          if (!hoaDonId && String(ordVals[18] || '').trim()) {
+            adjustInvoicePaidByDelta_(ss, String(ordVals[18]).trim(), soTien);
+          }
+        }
+      }
+
+      sh.getRange(rowIdx, 7).setValue(quyId);
+      sh.getRange(rowIdx, 12, 1, 3).setValues([['Đã thanh toán', txId, payDate]]);
+      sh.getRange(rowIdx, 14).setNumberFormat('dd/mm/yyyy');
+
+      refreshProductStockStatuses_(ss);
+      return {
+        success: true,
+        id: id,
+        maPhieu: maPhieu,
+        txId: txId,
+        message: 'Thanh toán thành công! Đã ghi sổ Thu (' + txId + ') và sẵn sàng in Hóa đơn.',
+        data: buildInitialDataPayload_(ss)
+      };
+    } catch (e) {
+      return { success: false, message: 'Lỗi xác nhận thanh toán QR: ' + e.message };
+    }
+  });
+}
+
+function formatTimeHHMM_(d) {
+  var dt = d || new Date();
+  return pad2_(dt.getHours()) + ':' + pad2_(dt.getMinutes());
+}
+
+function ensureSheetByConfigName_(ss, sheetName) {
+  var sh = ss.getSheetByName(sheetName);
+  if (sh) return sh;
+  var cfgs = getDbConfigs_(false);
+  for (var i = 0; i < cfgs.length; i++) {
+    if (cfgs[i].name === sheetName) {
+      writeDbConfigToSheet_(ss, cfgs[i]);
+      return ss.getSheetByName(sheetName);
+    }
+  }
+  return null;
+}
+
+function quickPosCheckout(payload, ssId) {
+  return withScriptLock_(function() {
+    try {
+      if (!payload) return { success: false, message: 'Dữ liệu giỏ hàng trống.' };
+      var ss = getTargetSpreadsheet_(ssId);
+      var lines = [];
+      try {
+        lines = typeof payload.ChiTietJSON === 'string' ? JSON.parse(payload.ChiTietJSON) : (payload.ChiTietJSON || []);
+      } catch (e) { lines = []; }
+      if (!Array.isArray(lines) || lines.length === 0) {
+        return { success: false, message: 'Giỏ hàng chưa có sản phẩm nào.' };
+      }
+
+      var ngayDate = parseVNDate_(payload.Ngay || new Date());
+      var resolvedPt = resolvePartner_(ss, payload.DoiTacID, payload.TenDoiTac || 'Khách lẻ');
+      var tamTinh = lines.reduce(function(s, l) { return s + (Number(l.SoLuong || 0) * Number(l.DonGia || 0)); }, 0);
+      var giamGia = Math.max(0, toFiniteNumber_(payload.GiamGia, 0) || 0);
+      var tongThanhToan = Math.max(0, tamTinh - giamGia);
+      if (tongThanhToan <= 0) return { success: false, message: 'Tổng tiền đơn phải lớn hơn 0.' };
+
+      var quyId = String(payload.QuyID || 'QUYT-800101');
+      var khoId = String(payload.KhoID || 'KHOH-810101');
+      var nvId = String(payload.NhanVienID || '');
+      var kenhBan = String(payload.KenhBan || 'POS Tại Quầy');
+      var pttt = String(payload.PhuongThucTT || 'Tiền mặt');
+      var paymentMode = String(payload.PaymentMode || 'PAID_NOW');
+
+      if (paymentMode === 'QR_PENDING') {
+        var provSh = ensureProvisionalSheet_(ss);
+        var existingProvIds = getExistingIdSet_(provSh);
+        var reqProvId = String(payload.ClientProvId || '').trim();
+        var provId = (reqProvId && !existingProvIds[reqProvId]) ? reqProvId : genId_('TTHU', existingProvIds);
+        var maPhieu = 'TT-' + provId.slice(-6);
+        var memo = String(payload.NoiDungCK || ('TT ' + maPhieu)).trim();
+        provSh.appendRow([
+          provId, maPhieu, ngayDate, resolvedPt.id, resolvedPt.ten || 'Khách lẻ',
+          tongThanhToan, quyId === 'QUYT-800101' ? 'QUYT-800102' : quyId, memo,
+          '', '', JSON.stringify(lines), 'Chờ thanh toán QR', '', '', nvId,
+          String(payload.GhiChu || ('Bán nhanh tại quầy (' + kenhBan + ')')).trim()
+        ]);
+        var lrP = provSh.getLastRow();
+        provSh.getRange(lrP, 3).setNumberFormat('dd/mm/yyyy');
+        provSh.getRange(lrP, 6).setNumberFormat('#,##0');
+        return {
+          success: true,
+          mode: 'QR_PENDING',
+          id: provId,
+          maPhieu: maPhieu,
+          message: 'Đã tạo Phiếu Tạm Thu QR ' + maPhieu + '. Mời khách quét mã!',
+          data: payload.lightweight ? null : buildInitialDataPayload_(ss)
+        };
+      }
+
+      var ordSh = ss.getSheetByName('DB_DonHang');
+      var pkSh = ss.getSheetByName('DB_PhieuKho');
+      var txSh = ss.getSheetByName('DB_GiaoDich');
+      if (!ordSh || !txSh) return { success: false, message: 'Thiếu sheet DB_DonHang hoặc DB_GiaoDich.' };
+
+      var existingOrdIds = getExistingIdSet_(ordSh);
+      var reqOrdId = String(payload.ClientOrderId || '').trim();
+      var ordId = (reqOrdId && !existingOrdIds[reqOrdId]) ? reqOrdId : genId_('DHNG', existingOrdIds);
+      var pkId = '';
+      if (pkSh) {
+        pkId = genId_('PKHO', getExistingIdSet_(pkSh));
+        var spList = readSheetObjects_(ss.getSheetByName('DB_SanPham'));
+        var stockLines = lines.map(function(l) {
+          var sp = spList.filter(function(p) { return p.MaSP === l.MaSP; })[0];
+          var giaVon = sp ? Number(sp.GiaVon || 0) : Number(l.DonGia || 0);
+          return { MaSP: l.MaSP, TenSP: l.TenSP || (sp ? sp.TenSP : l.MaSP), SoLuong: Number(l.SoLuong || 0), DonGia: giaVon };
+        });
+        var tongGiaVon = stockLines.reduce(function(s, l) { return s + (l.SoLuong * l.DonGia); }, 0);
+        pkSh.appendRow([
+          pkId, 'PXK-' + ordId, ngayDate, 'XUAT',
+          khoId, resolvedPt.id, nvId, JSON.stringify(stockLines), tongGiaVon, 'Đã duyệt',
+          'Xuất bán nhanh tại quầy ' + ordId
+        ]);
+        var lrPk = pkSh.getLastRow();
+        pkSh.getRange(lrPk, 3).setNumberFormat('dd/mm/yyyy');
+        pkSh.getRange(lrPk, 9).setNumberFormat('#,##0');
+      }
+
+      ordSh.appendRow([
+        ordId, ordId, ngayDate, 'DON_LE',
+        resolvedPt.id, resolvedPt.ten || 'Khách lẻ', kenhBan, khoId, nvId,
+        JSON.stringify(lines), tamTinh, String(payload.ChietKhauID || ''), giamGia,
+        tongThanhToan, tongThanhToan, pttt, quyId, 'Hoàn tất', '', pkId,
+        String(payload.GhiChu || 'Bán nhanh tại quầy').trim()
+      ]);
+      var lrOrd = ordSh.getLastRow();
+      ordSh.getRange(lrOrd, 3).setNumberFormat('dd/mm/yyyy');
+      ordSh.getRange(lrOrd, 11).setNumberFormat('#,##0');
+      ordSh.getRange(lrOrd, 13, 1, 3).setNumberFormat('#,##0');
+
+      var txId = genId_('GDIC', getExistingIdSet_(txSh));
+      txSh.appendRow([
+        txId, ngayDate, ngayDate.getFullYear(), ngayDate.getMonth() + 1,
+        'THU', 'Doanh thu bán hàng', resolvedPt.id, resolvedPt.ten || 'Khách lẻ',
+        '', 0, 0, tongThanhToan, 'Hoàn tất',
+        'Bán nhanh tại quầy ' + ordId + (payload.GhiChu ? (' — ' + payload.GhiChu) : ''),
+        quyId, pttt, kenhBan, khoId, nvId, ordId
+      ]);
+      var lrTx = txSh.getLastRow();
+      txSh.getRange(lrTx, 2).setNumberFormat('dd/mm/yyyy');
+      txSh.getRange(lrTx, 10, 1, 3).setNumberFormat('#,##0');
+
+      if (!payload.lightweight) {
+        refreshProductStockStatuses_(ss);
+      }
+      return {
+        success: true,
+        mode: 'PAID_NOW',
+        id: ordId,
+        txId: txId,
+        pkId: pkId,
+        message: 'Đã thu tiền ' + ordId + ' (' + pttt + ') và trừ tồn kho xong!',
+        data: payload.lightweight ? null : buildInitialDataPayload_(ss)
+      };
+    } catch (e) {
+      return { success: false, message: 'Lỗi thanh toán nhanh tại quầy: ' + e.message };
+    }
+  });
+}
+
+function computeShiftCashSummary_(ss, ngayMo) {
+  var startDate = parseVNDate_(ngayMo || new Date());
+  var endDate = todayMidnight_();
+  var settledTxIds = {};
+  var shShift = ss.getSheetByName('DB_CaLamViec');
+  if (shShift && shShift.getLastRow() >= 2) {
+    var shRows = shShift.getDataRange().getValues();
+    for (var i = 1; i < shRows.length; i++) {
+      if (String(shRows[i][7] || '') === 'Đã đóng' && shRows[i][19]) {
+        try {
+          var arr = JSON.parse(String(shRows[i][19]));
+          if (Array.isArray(arr)) arr.forEach(function(tid) { settledTxIds[String(tid)] = true; });
+        } catch (e) {}
+      }
+    }
+  }
+  var thuTienMat = 0, chiTienMat = 0, thuChuyenKhoan = 0;
+  var txIds = [];
+  var txSh = ss.getSheetByName('DB_GiaoDich');
+  if (txSh && txSh.getLastRow() >= 2) {
+    var txRows = txSh.getDataRange().getValues();
+    for (var t = 1; t < txRows.length; t++) {
+      var id = String(txRows[t][0] || '');
+      if (!id || settledTxIds[id]) continue;
+      var d = parseVNDate_(txRows[t][1]);
+      if (d.getTime() < startDate.getTime() || d.getTime() > endDate.getTime()) continue;
+      var loai = String(txRows[t][4] || '');
+      var amt = Number(txRows[t][11] || 0);
+      var pttt = String(txRows[t][15] || '').toLowerCase();
+      var quyId = String(txRows[t][14] || '');
+      var isCash = pttt.indexOf('tiền mặt') !== -1 || quyId === 'QUYT-800101';
+      if (loai === 'THU') {
+        if (isCash) thuTienMat += amt;
+        else thuChuyenKhoan += amt;
+      } else if (loai === 'CHI' && isCash) {
+        chiTienMat += amt;
+      }
+      txIds.push(id);
+    }
+  }
+  return { thuTienMat: thuTienMat, chiTienMat: chiTienMat, thuChuyenKhoan: thuChuyenKhoan, txIds: txIds };
+}
+
+function openWorkShift(payload, ssId) {
+  return withScriptLock_(function() {
+    try {
+      var ss = getTargetSpreadsheet_(ssId);
+      var sh = ensureSheetByConfigName_(ss, 'DB_CaLamViec');
+      if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_CaLamViec.' };
+
+      if (sh.getLastRow() >= 2) {
+        var rows = sh.getDataRange().getValues();
+        for (var i = 1; i < rows.length; i++) {
+          if (String(rows[i][7] || '') === 'Đang mở') {
+            return { success: false, message: 'Đang có ca "' + rows[i][1] + '" chưa đóng. Vui lòng Đóng Ca cũ trước khi Mở Ca mới.' };
+          }
+        }
+      }
+
+      var now = new Date();
+      var ngayMo = parseVNDate_((payload && payload.NgayMo) || now);
+      var gioMo = String((payload && payload.GioMo) || formatTimeHHMM_(now));
+      var id = genId_('SHFT', getExistingIdSet_(sh));
+      var maCa = 'CA-' + ngayMo.getFullYear() + pad2_(ngayMo.getMonth() + 1) + pad2_(ngayMo.getDate()) + '-' + id.slice(-3);
+      var tienDauCa = Math.max(0, toFiniteNumber_(payload && payload.TienDauCa, 0) || 0);
+      var nvId = String((payload && payload.NhanVienMoID) || '');
+      var nvName = String((payload && payload.TenNhanVienMo) || 'Quản lý ca');
+
+      sh.appendRow([
+        id, maCa, ngayMo, gioMo, nvId, nvName, tienDauCa, 'Đang mở',
+        '', '', '', 0, 0, 0, tienDauCa, 0, 0, String((payload && payload.GhiChuBanGiao) || '').trim(), '[]', '[]'
+      ]);
+      var lr = sh.getLastRow();
+      sh.getRange(lr, 3).setNumberFormat('dd/mm/yyyy');
+      sh.getRange(lr, 7).setNumberFormat('#,##0');
+
+      return { success: true, id: id, maCa: maCa, message: 'Đã mở ca ' + maCa + ' với tiền đầu ca ' + tienDauCa + 'đ.', data: buildInitialDataPayload_(ss) };
+    } catch (e) {
+      return { success: false, message: 'Lỗi mở ca: ' + e.message };
+    }
+  });
+}
+
+function toggleShiftChecklist(shiftId, itemId, done, byName, ssId) {
+  return withScriptLock_(function() {
+    try {
+      var ss = getTargetSpreadsheet_(ssId);
+      var sh = ensureSheetByConfigName_(ss, 'DB_CaLamViec');
+      if (!sh || sh.getLastRow() < 2) return { success: false, message: 'Không tìm thấy DB_CaLamViec.' };
+      var rowIdx = findRowById_(sh, shiftId);
+      if (rowIdx < 2) return { success: false, message: 'Không tìm thấy ca ' + shiftId };
+
+      var raw = String(sh.getRange(rowIdx, 19).getValue() || '[]');
+      var list = [];
+      try { list = JSON.parse(raw); } catch (e) { list = []; }
+      if (!Array.isArray(list)) list = [];
+
+      var idx = -1;
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && list[i].id === itemId) { idx = i; break; }
+      }
+      var entry = { id: itemId, done: Boolean(done), at: formatTimeHHMM_(new Date()), by: String(byName || 'Nhân viên') };
+      if (idx !== -1) list[idx] = entry;
+      else list.push(entry);
+
+      sh.getRange(rowIdx, 19).setValue(JSON.stringify(list));
+      return { success: true, message: done ? 'Đã đánh dấu hoàn thành đầu việc.' : 'Đã bỏ đánh dấu đầu việc.', data: buildInitialDataPayload_(ss) };
+    } catch (e) {
+      return { success: false, message: 'Lỗi cập nhật checklist ca: ' + e.message };
+    }
+  });
+}
+
+function closeWorkShift(shiftId, payload, ssId) {
+  return withScriptLock_(function() {
+    try {
+      var ss = getTargetSpreadsheet_(ssId);
+      var sh = ensureSheetByConfigName_(ss, 'DB_CaLamViec');
+      if (!sh || sh.getLastRow() < 2) return { success: false, message: 'Không tìm thấy DB_CaLamViec.' };
+      var rowIdx = findRowById_(sh, shiftId);
+      if (rowIdx < 2) return { success: false, message: 'Không tìm thấy ca ' + shiftId };
+
+      var r = sh.getRange(rowIdx, 1, 1, 20).getValues()[0];
+      if (String(r[7] || '') === 'Đã đóng') {
+        return { success: false, message: 'Ca ' + r[1] + ' đã được đóng trước đó.' };
+      }
+      var tienDauCa = Number(r[6] || 0);
+      var summary = computeShiftCashSummary_(ss, r[2]);
+      var tienLyThuyet = tienDauCa + summary.thuTienMat - summary.chiTienMat;
+      var tienThucTe = Math.max(0, toFiniteNumber_(payload && payload.TienThucTeKet, tienLyThuyet) || 0);
+      var chenhLech = tienThucTe - tienLyThuyet;
+      var now = new Date();
+      var ngayDong = todayMidnight_();
+      var gioDong = formatTimeHHMM_(now);
+      var nguoiDong = String((payload && payload.NguoiDong) || 'Quản lý ca');
+      var ghiChu = String((payload && payload.GhiChuBanGiao) || r[17] || '').trim();
+
+      sh.getRange(rowIdx, 8, 1, 11).setValues([[
+        'Đã đóng', ngayDong, gioDong, nguoiDong,
+        summary.thuTienMat, summary.chiTienMat, summary.thuChuyenKhoan,
+        tienLyThuyet, tienThucTe, chenhLech, ghiChu
+      ]]);
+      sh.getRange(rowIdx, 20).setValue(JSON.stringify(summary.txIds));
+      sh.getRange(rowIdx, 9).setNumberFormat('dd/mm/yyyy');
+      sh.getRange(rowIdx, 12, 1, 6).setNumberFormat('#,##0');
+
+      return {
+        success: true,
+        id: shiftId,
+        maCa: String(r[1]),
+        chenhLech: chenhLech,
+        message: 'Đã chốt Đóng Ca ' + r[1] + (chenhLech === 0 ? ' — Tiền két khớp 100%!' : (' — Chênh lệch két: ' + chenhLech + 'đ')),
+        data: buildInitialDataPayload_(ss)
+      };
+    } catch (e) {
+      return { success: false, message: 'Lỗi đóng ca: ' + e.message };
+    }
+  });
+}
+
+function saveChecklistItem(payload, ssId) {
+  return withScriptLock_(function() {
+    try {
+      if (!payload || !payload.TenCongViec) return { success: false, message: 'Thiếu tên công việc checklist.' };
+      var ss = getTargetSpreadsheet_(ssId);
+      var sh = ensureSheetByConfigName_(ss, 'DB_Checklist');
+      if (!sh) return { success: false, message: 'Không tìm thấy DB_Checklist.' };
+
+      var existingIdx = payload.ID ? findRowById_(sh, payload.ID) : -1;
+      var id = (existingIdx > 0) ? String(payload.ID) : genId_('CHKL', getExistingIdSet_(sh));
+      var row = [
+        id,
+        String(payload.TenCongViec || '').trim(),
+        String(payload.GiaiDoan || 'Đầu ca'),
+        String(payload.VaiTroThucHien || 'Nhân viên'),
+        payload.BatBuoc === false || payload.BatBuoc === 'false' ? false : true,
+        toFiniteNumber_(payload.ThuTu, 10) || 10,
+        String(payload.TrangThai || 'Đang áp dụng'),
+        String(payload.GhiChu || '').trim()
+      ];
+      if (existingIdx > 0) {
+        sh.getRange(existingIdx, 1, 1, 8).setValues([row]);
+      } else {
+        sh.appendRow(row);
+      }
+      return { success: true, id: id, message: existingIdx > 0 ? 'Đã cập nhật checklist.' : 'Đã thêm đầu việc checklist mới.', data: buildInitialDataPayload_(ss) };
+    } catch (e) {
+      return { success: false, message: 'Lỗi lưu checklist: ' + e.message };
+    }
+  });
+}
+
+function saveOrder(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu đơn hàng trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_DonHang');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_DonHang.' };
 
@@ -1365,10 +2062,10 @@ function saveOrder(payload) {
   });
 }
 
-function convertOrder(orderId, options) {
+function convertOrder(orderId, options, ssId) {
   return withScriptLock_(function() {
     try {
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var ordSh = ss.getSheetByName('DB_DonHang');
       if (!ordSh || ordSh.getLastRow() < 2) return { success: false, message: 'Không tìm thấy DB_DonHang.' };
       var rowIdx = findRowById_(ordSh, orderId);
@@ -1486,6 +2183,7 @@ function convertOrder(orderId, options) {
           var lrPk = pkSh.getLastRow();
           pkSh.getRange(lrPk, 3).setNumberFormat('dd/mm/yyyy');
           pkSh.getRange(lrPk, 9).setNumberFormat('#,##0');
+          refreshProductStockStatuses_(ss);
         }
       }
 
@@ -1498,11 +2196,11 @@ function convertOrder(orderId, options) {
   });
 }
 
-function saveInvoice(payload) {
+function saveInvoice(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu hóa đơn trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var isKH = payload.target === 'KH';
       var sh = ss.getSheetByName(isKH ? 'DB_HoaDonKH' : 'DB_HoaDonNCC');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet hóa đơn.' };
@@ -1622,11 +2320,11 @@ function saveInvoice(payload) {
   });
 }
 
-function payInvoice(payload) {
+function payInvoice(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload || !payload.ID) return { success: false, message: 'Thiếu mã hóa đơn.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var isKH = payload.target === 'KH' || String(payload.ID).indexOf('HDKH-') === 0;
       var sh = ss.getSheetByName(isKH ? 'DB_HoaDonKH' : 'DB_HoaDonNCC');
       if (!sh || sh.getLastRow() < 2) return { success: false, message: 'Không tìm thấy dữ liệu hóa đơn.' };
@@ -1704,11 +2402,11 @@ function payInvoice(payload) {
   });
 }
 
-function saveProduct(payload) {
+function saveProduct(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu sản phẩm trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_SanPham');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_SanPham.' };
       ensureSheetHeadersLen_(sh, ['ID', 'MaSP', 'TenSP', 'DVT', 'TonDau', 'GiaVon', 'GiaBan', 'CanhBaoTon', 'TrangThai', 'NhomSP', 'KhoMacDinh']);
@@ -1782,11 +2480,11 @@ function saveProduct(payload) {
   });
 }
 
-function saveStockSlip(payload) {
+function saveStockSlip(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu phiếu kho trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_PhieuKho');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_PhieuKho.' };
 
@@ -1842,11 +2540,11 @@ function saveStockSlip(payload) {
   });
 }
 
-function saveRecurringCost(payload) {
+function saveRecurringCost(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu chi phí định kỳ trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_ChiPhiDinhKy');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_ChiPhiDinhKy.' };
 
@@ -1894,10 +2592,10 @@ function saveRecurringCost(payload) {
   });
 }
 
-function postRecurringCost(id) {
+function postRecurringCost(id, ssId) {
   return withScriptLock_(function() {
     try {
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_ChiPhiDinhKy');
       if (!sh || sh.getLastRow() < 2) return { success: false, message: 'Không tìm thấy DB_ChiPhiDinhKy.' };
       var rowIdx = findRowById_(sh, id);
@@ -1936,11 +2634,11 @@ function postRecurringCost(id) {
   });
 }
 
-function saveDiscount(payload) {
+function saveDiscount(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu chiết khấu trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_ChietKhau');
       if (!sh) return { success: false, message: 'Không tìm thấy DB_ChietKhau.' };
 
@@ -1984,11 +2682,11 @@ function saveDiscount(payload) {
   });
 }
 
-function savePartner(payload) {
+function savePartner(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu đối tác trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_DoiTac');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_DoiTac.' };
       ensureSheetHeadersLen_(sh, ['ID', 'Loai', 'Ten', 'SDT', 'HanMucNo', 'GhiChu', 'Email', 'DiaChi', 'MST', 'NhomDT']);
@@ -2064,11 +2762,11 @@ function cascadePartnerName_(ss, partnerId, oldName, newName) {
   }
 }
 
-function saveCategory(payload) {
+function saveCategory(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu danh mục trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_DanhMuc');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_DanhMuc.' };
       ensureSheetHeadersLen_(sh, ['ID', 'Loai', 'TenHangMuc', 'GhiChu', 'MaCode']);
@@ -2121,11 +2819,11 @@ function saveCategory(payload) {
   });
 }
 
-function saveWarehouse(payload) {
+function saveWarehouse(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu kho hàng trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_KhoHang');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_KhoHang.' };
 
@@ -2152,11 +2850,11 @@ function saveWarehouse(payload) {
   });
 }
 
-function saveStaff(payload) {
+function saveStaff(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu nhân viên trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_NhanVien');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_NhanVien.' };
 
@@ -2194,11 +2892,11 @@ function saveStaff(payload) {
   });
 }
 
-function saveMessageTemplate(payload) {
+function saveMessageTemplate(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu tin nhắn mẫu trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_TinNhanMau');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_TinNhanMau.' };
 
@@ -2221,11 +2919,11 @@ function saveMessageTemplate(payload) {
   });
 }
 
-function savePrintTemplate(payload) {
+function savePrintTemplate(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu biểu mẫu in trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_BieuMauIn');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_BieuMauIn.' };
 
@@ -2258,11 +2956,11 @@ function savePrintTemplate(payload) {
   });
 }
 
-function saveSettings(payload) {
+function saveSettings(payload, ssId) {
   return withScriptLock_(function() {
     try {
       if (!payload) return { success: false, message: 'Dữ liệu cài đặt trống.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName('DB_CaiDat');
       if (!sh) return { success: false, message: 'Không tìm thấy sheet DB_CaiDat.' };
 
@@ -2327,7 +3025,33 @@ function saveSettings(payload) {
 
       sh.clearContents();
       sh.getRange(1, 1, rows.length, 2).setValues(rows);
-      return { success: true, message: 'Đã lưu cài đặt thương hiệu & hệ thống.', data: buildInitialDataPayload_(ss) };
+
+      var shFund = ss.getSheetByName('DB_QuyTaiKhoan');
+      if (shFund && shFund.getLastRow() >= 2) {
+        var fVals = shFund.getDataRange().getValues();
+        var fChanged = false;
+        for (var fi = 1; fi < fVals.length; fi++) {
+          var fid = String(fVals[fi][0] || '').trim();
+          if (fid === 'QUYT-800102') {
+            if (payload.ngan_hang) fVals[fi][5] = String(payload.ngan_hang).trim().toUpperCase();
+            if (payload.so_tai_khoan !== undefined) fVals[fi][4] = String(payload.so_tai_khoan || '').trim();
+            if (payload.chu_tai_khoan !== undefined) fVals[fi][6] = String(payload.chu_tai_khoan || '').trim();
+            if (payload.ngan_hang) fVals[fi][2] = 'TK Ngân Hàng ' + String(payload.ngan_hang).trim().toUpperCase();
+            fChanged = true;
+          } else if (fid === 'QUYT-800103' && payload.momo_so_tk !== undefined) {
+            fVals[fi][4] = String(payload.momo_so_tk || '').trim();
+            fChanged = true;
+          } else if (fid === 'QUYT-800101' && payload.quy_tien_mat_dau !== undefined && payload.quy_tien_mat_dau !== '') {
+            fVals[fi][7] = Math.max(0, Number(payload.quy_tien_mat_dau || 0));
+            fChanged = true;
+          }
+        }
+        if (fChanged) {
+          shFund.getRange(1, 1, fVals.length, fVals[0].length).setValues(fVals);
+        }
+      }
+
+      return { success: true, message: 'Đã lưu cài đặt thương hiệu & đồng bộ Quỹ/VietQR.', data: buildInitialDataPayload_(ss) };
     } catch (e) {
       return { success: false, message: 'Lỗi lưu cài đặt: ' + e.message };
     }
@@ -2421,16 +3145,17 @@ function clearDanglingOrderLinks_(ss, colIdx0, refId) {
   }
 }
 
-function deleteRecord(sheetName, id) {
+function deleteRecord(sheetName, id, ssId) {
   return withScriptLock_(function() {
     try {
       var allowed = [
         'DB_GiaoDich', 'DB_ChuyenQuy', 'DB_DonHang', 'DB_HoaDonKH', 'DB_HoaDonNCC',
         'DB_SanPham', 'DB_PhieuKho', 'DB_ChiPhiDinhKy', 'DB_ChietKhau', 'DB_DoiTac',
-        'DB_DanhMuc', 'DB_QuyTaiKhoan', 'DB_KhoHang', 'DB_NhanVien', 'DB_TinNhanMau', 'DB_BieuMauIn'
+        'DB_DanhMuc', 'DB_QuyTaiKhoan', 'DB_KhoHang', 'DB_NhanVien', 'DB_TinNhanMau', 'DB_BieuMauIn', 'DB_PhieuTamThu',
+        'DB_CaLamViec', 'DB_Checklist'
       ];
       if (allowed.indexOf(sheetName) === -1) return { success: false, message: 'Sheet không hợp lệ.' };
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = getTargetSpreadsheet_(ssId);
       var sh = ss.getSheetByName(sheetName);
       if (!sh || sh.getLastRow() < 2) return { success: false, message: 'Không tìm thấy bản ghi để xóa.' };
 
@@ -2452,17 +3177,18 @@ function deleteRecord(sheetName, id) {
           sheetHasValueInCol_(ss, 'DB_HoaDonKH', 6, targetIdStr) ||
           sheetHasValueInCol_(ss, 'DB_HoaDonNCC', 6, targetIdStr) ||
           sheetHasValueInCol_(ss, 'DB_DonHang', 4, targetIdStr) ||
-          sheetHasValueInCol_(ss, 'DB_PhieuKho', 5, targetIdStr)
+          sheetHasValueInCol_(ss, 'DB_PhieuKho', 5, targetIdStr) ||
+          sheetHasValueInCol_(ss, 'DB_PhieuTamThu', 3, targetIdStr)
         ) {
-          return { success: false, message: 'Không thể xóa đối tác đang phát sinh chứng từ (Thu/Chi, Hóa đơn, Đơn hàng hoặc Phiếu kho).' };
+          return { success: false, message: 'Không thể xóa đối tác đang phát sinh chứng từ (Thu/Chi, Tạm Thu QR, Hóa đơn, Đơn hàng hoặc Phiếu kho).' };
         }
       } else if (sheetName === 'DB_SanPham') {
         var maSP = String(values[targetIdx][1] || '').trim();
         if (maSP && sheetHasValueInCol_(ss, 'DB_GiaoDich', 8, maSP)) {
           return { success: false, message: 'Không thể xóa sản phẩm "' + maSP + '" vì đang có giao dịch Thu/Chi phát sinh.' };
         }
-        if (maSP && (sheetJsonHasMaSP_(ss, 'DB_DonHang', 9, maSP) || sheetJsonHasMaSP_(ss, 'DB_PhieuKho', 7, maSP))) {
-          return { success: false, message: 'Không thể xóa sản phẩm "' + maSP + '" vì đang nằm trong chi tiết Đơn hàng hoặc Phiếu kho.' };
+        if (maSP && (sheetJsonHasMaSP_(ss, 'DB_DonHang', 9, maSP) || sheetJsonHasMaSP_(ss, 'DB_PhieuKho', 7, maSP) || sheetJsonHasMaSP_(ss, 'DB_PhieuTamThu', 10, maSP))) {
+          return { success: false, message: 'Không thể xóa sản phẩm "' + maSP + '" vì đang nằm trong chi tiết Đơn hàng, Phiếu kho hoặc Phiếu Tạm Thu.' };
         }
       } else if (sheetName === 'DB_QuyTaiKhoan') {
         if (sheetHasValueInCol_(ss, 'DB_GiaoDich', 14, targetIdStr)) {
@@ -2475,9 +3201,10 @@ function deleteRecord(sheetName, id) {
           sheetHasValueInCol_(ss, 'DB_ChiPhiDinhKy', 7, targetIdStr) ||
           sheetHasValueInCol_(ss, 'DB_DonHang', 16, targetIdStr) ||
           sheetHasValueInCol_(ss, 'DB_HoaDonKH', 17, targetIdStr) ||
-          sheetHasValueInCol_(ss, 'DB_HoaDonNCC', 18, targetIdStr)
+          sheetHasValueInCol_(ss, 'DB_HoaDonNCC', 18, targetIdStr) ||
+          sheetHasValueInCol_(ss, 'DB_PhieuTamThu', 6, targetIdStr)
         ) {
-          return { success: false, message: 'Không thể xóa quỹ đang gắn với Chi phí định kỳ, Đơn hàng hoặc Hóa đơn.' };
+          return { success: false, message: 'Không thể xóa quỹ đang gắn với Chi phí định kỳ, Đơn hàng, Tạm Thu QR hoặc Hóa đơn.' };
         }
       } else if (sheetName === 'DB_KhoHang') {
         if (
@@ -2496,13 +3223,21 @@ function deleteRecord(sheetName, id) {
           sheetHasValueInCol_(ss, 'DB_ChiPhiDinhKy', 8, targetIdStr) ||
           sheetHasValueInCol_(ss, 'DB_ChuyenQuy', 7, targetIdStr) ||
           sheetHasValueInCol_(ss, 'DB_HoaDonKH', 16, targetIdStr) ||
-          sheetHasValueInCol_(ss, 'DB_HoaDonNCC', 17, targetIdStr)
+          sheetHasValueInCol_(ss, 'DB_HoaDonNCC', 17, targetIdStr) ||
+          sheetHasValueInCol_(ss, 'DB_PhieuTamThu', 14, targetIdStr) ||
+          sheetHasValueInCol_(ss, 'DB_CaLamViec', 4, targetIdStr)
         ) {
-          return { success: false, message: 'Không thể xóa nhân viên đang phụ trách chứng từ hoặc lương/định kỳ.' };
+          return { success: false, message: 'Không thể xóa nhân viên đang phụ trách chứng từ, ca làm việc hoặc lương/định kỳ.' };
         }
       } else if (sheetName === 'DB_ChietKhau') {
         if (sheetHasValueInCol_(ss, 'DB_DonHang', 11, targetIdStr)) {
           return { success: false, message: 'Không thể xóa chương trình chiết khấu đang được áp dụng trên Đơn hàng.' };
+        }
+      } else if (sheetName === 'DB_DonHang') {
+        var ordHoaDonId = String(values[targetIdx][18] || '').trim();
+        var ordPhieuKhoId = String(values[targetIdx][19] || '').trim();
+        if (ordHoaDonId || ordPhieuKhoId || sheetHasValueInCol_(ss, 'DB_GiaoDich', 19, targetIdStr)) {
+          return { success: false, message: 'Không thể xóa đơn hàng đã xuất Hóa đơn, Phiếu kho hoặc ghi Thu/Chi. Vui lòng xóa chứng từ liên quan trước.' };
         }
       }
 
@@ -2516,6 +3251,57 @@ function deleteRecord(sheetName, id) {
         var linkedInvoiceId = findInvoiceIdByLegacyNote_(ss, deletedNote, deletedLoai);
         if (linkedInvoiceId && deletedAmount > 0) {
           adjustInvoicePaidByDelta_(ss, linkedInvoiceId, -deletedAmount);
+        }
+        var ptSh = ss.getSheetByName('DB_PhieuTamThu');
+        if (ptSh && ptSh.getLastRow() >= 2) {
+          var ptVals = ptSh.getDataRange().getValues();
+          for (var pr = 1; pr < ptVals.length; pr++) {
+            if (String(ptVals[pr][12] || '').trim() === targetIdStr) {
+              ptSh.getRange(pr + 1, 12, 1, 3).setValues([['Chờ thanh toán QR', '', '']]);
+              var ptOrdId = String(ptVals[pr][8] || '').trim();
+              if (ptOrdId && deletedAmount > 0) {
+                var oSh2 = ss.getSheetByName('DB_DonHang');
+                var oIdx2 = oSh2 ? findRowById_(oSh2, ptOrdId) : -1;
+                if (oIdx2 >= 2) {
+                  var prevPaid2 = Number(oSh2.getRange(oIdx2, 15).getValue() || 0);
+                  oSh2.getRange(oIdx2, 15).setValue(Math.max(0, prevPaid2 - deletedAmount));
+                  oSh2.getRange(oIdx2, 18).setValue('Đang xử lý');
+                }
+              }
+            }
+          }
+        }
+        refreshProductStockStatuses_(ss);
+      } else if (sheetName === 'DB_PhieuTamThu') {
+        var delPtStatus = String(deletedRow[11] || '');
+        var delPtTxId = String(deletedRow[12] || '').trim();
+        var delPtAmt = Number(deletedRow[5] || 0);
+        var delPtInvId = String(deletedRow[9] || '').trim();
+        var delPtOrdId = String(deletedRow[8] || '').trim();
+        if (delPtStatus === 'Đã thanh toán' && delPtTxId) {
+          var txShPt = ss.getSheetByName('DB_GiaoDich');
+          var txRowPt = txShPt ? findRowById_(txShPt, delPtTxId) : -1;
+          if (txRowPt >= 2) txShPt.deleteRow(txRowPt);
+          if (delPtInvId && delPtAmt > 0) adjustInvoicePaidByDelta_(ss, delPtInvId, -delPtAmt);
+          if (delPtOrdId && delPtAmt > 0) {
+            var oShPt = ss.getSheetByName('DB_DonHang');
+            var oIdxPt = oShPt ? findRowById_(oShPt, delPtOrdId) : -1;
+            if (oIdxPt >= 2) {
+              var curPaidPt = Number(oShPt.getRange(oIdxPt, 15).getValue() || 0);
+              oShPt.getRange(oIdxPt, 15).setValue(Math.max(0, curPaidPt - delPtAmt));
+              oShPt.getRange(oIdxPt, 18).setValue('Đang xử lý');
+            }
+          }
+          var pkShPt = ss.getSheetByName('DB_PhieuKho');
+          if (pkShPt && pkShPt.getLastRow() >= 2) {
+            var pkValsPt = pkShPt.getDataRange().getValues();
+            var ptTag = '[' + targetIdStr + ']';
+            for (var pkR = pkValsPt.length - 1; pkR >= 1; pkR--) {
+              if (String(pkValsPt[pkR][10] || '').indexOf(ptTag) !== -1) {
+                pkShPt.deleteRow(pkR + 1);
+              }
+            }
+          }
         }
         refreshProductStockStatuses_(ss);
       } else if (sheetName === 'DB_PhieuKho') {
@@ -2993,7 +3779,35 @@ function getSamplePrintTemplates_() {
     ['BMAU-840102', 'PHIEU_CHI', 'PHIẾU CHI TIỀN', 'Liên 1: Lưu Kế toán / Thủ quỹ', 'A5', true, false, 'Người lập phiếu', 'Người nhận tiền', 'Vui lòng kiểm tra kỹ số tiền và nội dung chi trước khi ký nhận.', 'Mẫu chuẩn Phiếu Chi A5/A4'],
     ['BMAU-840103', 'HOA_DON', 'HÓA ĐƠN BÁN HÀNG & ĐƠN ĐẶT HÀNG', 'Kiêm phiếu giao nhận hàng hóa', 'A4', true, true, 'Đại diện bên bán', 'Khách hàng ký nhận', 'Quét mã VietQR để thanh toán chính xác số tiền. Hỗ trợ bảo hành & đối soát: ' + DEFAULT_HOTLINE, 'Mẫu chuẩn Hóa đơn A4/A5'],
     ['BMAU-840104', 'DOI_CHIEU_CONG_NO', 'BIÊN BẢN ĐỐI CHIẾU CÔNG NỢ', 'Tổng hợp các hóa đơn chưa tất toán', 'A4', true, true, 'Kế toán công nợ', 'Đại diện đối tác', 'Hai bên xác nhận số dư công nợ là chính xác đến ngày lập biên bản.', 'Mẫu Đối chiếu công nợ A4'],
-    ['BMAU-840105', 'PHIEU_KHO', 'PHIẾU XUẤT / NHẬP / KIỂM KÊ KHO', 'Chứng từ biến động hàng hóa trong kho', 'A4', true, false, 'Thủ kho / Người lập', 'Người giao / Nhận hàng', 'Số lượng thực tế được đối chiếu và cập nhật trực tiếp vào báo cáo XNT.', 'Mẫu Phiếu Kho A4/A5']
+    ['BMAU-840105', 'PHIEU_KHO', 'PHIẾU XUẤT / NHẬP / KIỂM KÊ KHO', 'Chứng từ biến động hàng hóa trong kho', 'A4', true, false, 'Thủ kho / Người lập', 'Người giao / Nhận hàng', 'Số lượng thực tế được đối chiếu và cập nhật trực tiếp vào báo cáo XNT.', 'Mẫu Phiếu Kho A4/A5'],
+    ['BMAU-840106', 'PHIEU_TAM_THU', 'PHIẾU TẠM THU & MÃ QR THANH TOÁN', 'Quét mã VietQR để thanh toán nhanh cho đơn hàng', 'A5', true, true, 'Nhân viên bán hàng', 'Khách hàng xác nhận', 'Quét mã VietQR đúng số tiền và nội dung để hệ thống xuất Hóa đơn chính thức.', 'Mẫu Phiếu Tạm Thu kèm QR A5/A4'],
+    ['BMAU-840107', 'PHIEU_KET_CA', 'PHIẾU BÀN GIAO & KẾT CA LÀM VIỆC', 'Đối soát tiền mặt trong két & chuyển khoản QR theo ca', 'A5', true, false, 'Trưởng ca / Quản lý', 'Chủ cửa hàng kiểm tra', 'Quản lý kiểm đếm tiền két thực tế trước khi ký bàn giao ca.', 'Mẫu Phiếu Kết Ca A5/K80']
+  ];
+}
+
+function getSampleProvisionalReceipts_() {
+  return [
+    ['TTHU-350101', 'TT-2026-01', '06/12/2026', 'KHNG-100004', 'Siêu thị EcoMart', 13500000, 'QUYT-800102', 'TT TT-2026-01 DB-2026-03', 'DHNG-310105', '', JSON.stringify([{MaSP:'SP03',TenSP:'Combo Quà Tặng Cao Cấp',SoLuong:30,DonGia:450000}]), 'Chờ thanh toán QR', '', '', 'NHAN-820103', 'Quét QR thanh toán đơn sỉ T12'],
+    ['TTHU-350102', 'TT-2026-02', '07/12/2026', 'KHNG-100002', 'Đại lý Hoàng Long', 7350000, 'QUYT-800102', 'TT TT-2026-02 DB-2026-02', 'DHNG-310104', '', JSON.stringify([{MaSP:'SP04',TenSP:'Thiết bị đóng gói Smart',SoLuong:20,DonGia:650000}]), 'Chờ thanh toán QR', '', '', 'NHAN-820103', 'Thu phần tiền hàng còn lại qua QR'],
+    ['TTHU-350103', 'TT-2026-03', '02/12/2026', 'KHNG-100005', 'Đối tác Thiên An', 35000000, 'QUYT-800102', 'TT TT-2026-03 HD-05', '', 'HDKH-300105', JSON.stringify([]), 'Đã thanh toán', 'GDIC-100221', '02/12/2026', 'NHAN-820102', 'Khách đã quét QR thanh toán thành công'],
+    ['TTHU-350104', 'TT-2026-04', '06/11/2026', 'KHNG-100007', 'Shop Gia Dụng An Nhiên', 20800000, 'QUYT-800102', 'TT TT-2026-04 DL-2026-03', 'DHNG-310108', '', JSON.stringify([{MaSP:'SP10',TenSP:'Đèn LED quầy thu ngân',SoLuong:40,DonGia:520000}]), 'Đã thanh toán', 'GDIC-100219', '06/11/2026', 'NHAN-820104', 'Đã xuất hóa đơn bán hàng']
+  ];
+}
+
+function getSampleWorkShifts_() {
+  return [
+    ['SHFT-910101', 'CA-20261206-SANG', '06/12/2026', '07:30', 'NHAN-820103', 'Lê Minh Tuấn', 1000000, 'Đã đóng', '06/12/2026', '14:00', 'Trần Thu Hà', 3200000, 350000, 4800000, 3850000, 3850000, 0, 'Ca sáng khớp 100% tiền két, đã lau dọn quầy.', JSON.stringify([{id:'CHKL-920101',done:true,at:'07:35',by:'Lê Minh Tuấn'},{id:'CHKL-920102',done:true,at:'07:40',by:'Lê Minh Tuấn'}]), JSON.stringify([])],
+    ['SHFT-910102', 'CA-20261207-CHIEU', '07/12/2026', '14:00', 'NHAN-820104', 'Phạm Ngọc Lan', 1000000, 'Đang mở', '', '', '', 0, 0, 0, 1000000, 0, 0, 'Ca bán hàng hiện tại đang mở', JSON.stringify([{id:'CHKL-920101',done:true,at:'14:05',by:'Phạm Ngọc Lan'}]), JSON.stringify([])]
+  ];
+}
+
+function getSampleChecklists_() {
+  return [
+    ['CHKL-920101', 'Đếm tiền lẻ đầu ca & kiểm tra kết nối máy/QR', 'Đầu ca', 'Nhân viên', true, 1, 'Đang áp dụng', 'Đảm bảo đủ tiền thối cho khách'],
+    ['CHKL-920102', 'Lau dọn quầy thu ngân, dụng cụ và kiểm tra hàng trưng bày', 'Đầu ca', 'Nhân viên', true, 2, 'Đang áp dụng', 'Sẵn sàng trước giờ mở cửa'],
+    ['CHKL-920103', 'Kiểm tra nguyên liệu / hàng tồn sắp hết để báo Quản lý', 'Trong ca', 'Nhân viên', false, 3, 'Đang áp dụng', 'Báo trước khi hết giờ cao điểm'],
+    ['CHKL-920104', 'Xác nhận đủ toàn bộ Phiếu Tạm Thu QR đã thu tiền trong ca', 'Đóng ca', 'Quản lý', true, 4, 'Đang áp dụng', 'Không bỏ sót bill khách đã chuyển khoản'],
+    ['CHKL-920105', 'Kiểm đếm tiền mặt trong két, nhập số thực tế & đóng ca bàn giao', 'Đóng ca', 'Quản lý', true, 5, 'Đang áp dụng', 'Chụp ảnh hoặc ký phiếu kết ca gửi Chủ']
   ];
 }
 
@@ -3003,7 +3817,7 @@ function getSampleSettingsRows_() {
     ['hotline', DEFAULT_HOTLINE],
     ['nam_tai_chinh', '2026'],
     ['heading_1', 'FILE ĐI LÀM'],
-    ['heading_2', 'Quản Trị Tài Chính v2.0'],
+    ['heading_2', 'Quản Trị Tài Chính Mini'],
     ['primary_color', '#059669'],
     ['logo_data_uri', ''],
     ['dia_chi', '128 Nguyễn Thị Minh Khai, Quận 3, TP. Hồ Chí Minh'],
@@ -3011,6 +3825,11 @@ function getSampleSettingsRows_() {
     ['chu_so_huu', 'Nguyễn Minh Khôi'],
     ['ngan_hang', 'VCB'],
     ['so_tai_khoan', '0071001234567'],
-    ['chu_tai_khoan', 'CONG TY TNHH FILE DI LAM']
+    ['chu_tai_khoan', 'CONG TY TNHH FILE DI LAM'],
+    ['pin_owner', '1234'],
+    ['pin_manager', '1111'],
+    ['pin_staff', '0000'],
+    ['default_role', 'OWNER'],
+    ['default_paper_size', 'K80']
   ];
 }
