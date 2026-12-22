@@ -215,6 +215,35 @@ export default function App() {
     };
   }, [rawProducts, privacyPin, isDemoMode]);
 
+  const handleLocalProductImage = (prodId, nextImageUrl) => {
+    setRawProducts((prev) =>
+      prev.map((p) => (p.id === prodId ? { ...p, imageUrl: nextImageUrl } : p))
+    );
+    setProducts((prev) =>
+      prev.map((p) => (p.id === prodId ? { ...p, imageUrl: nextImageUrl } : p))
+    );
+    try {
+      const cacheKey = `fdl_prod_imgs_${wsId || 'demo'}`;
+      const map = JSON.parse(localStorage.getItem(cacheKey) || '{}');
+      if (nextImageUrl) map[prodId] = nextImageUrl;
+      else delete map[prodId];
+      localStorage.setItem(cacheKey, JSON.stringify(map));
+    } catch {}
+  };
+
+  useEffect(() => {
+    try {
+      const cacheKey = `fdl_prod_imgs_${wsId || 'demo'}`;
+      const map = JSON.parse(localStorage.getItem(cacheKey) || '{}');
+      const keys = Object.keys(map);
+      if (keys.length > 0) {
+        setProducts((prev) =>
+          prev.map((p) => (!p.imageUrl && map[p.id] ? { ...p, imageUrl: map[p.id] } : p))
+        );
+      }
+    } catch {}
+  }, [wsId, rawProducts.length]);
+
   const limits = useMemo(() => getEffectiveLimits(tier, freeBetaMode), [tier, freeBetaMode]);
 
   if (user === undefined) {
@@ -478,7 +507,7 @@ export default function App() {
           className={`flex-1 min-h-0 w-full bg-white ${
             sidebarOpen ? 'rounded-tl-[20px] border-t border-l border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)]' : 'border-t border-slate-200/80'
           } ${
-            ['orders', 'cashbook', 'inventory', 'report'].includes(tab)
+            ['dashboard', 'orders', 'cashbook', 'inventory', 'report', 'lowstock', 'customers', 'settings'].includes(tab)
               ? 'overflow-hidden'
               : 'overflow-y-auto p-4 sm:p-5 space-y-4'
           }`}
@@ -535,6 +564,7 @@ export default function App() {
             <DailyReportPage
               orders={orders}
               cashbook={cashbook}
+              products={products}
               onGoPos={() => setTab('pos')}
             />
           )}
@@ -552,9 +582,11 @@ export default function App() {
           )}
           {tab === 'settings' && (
             <SimpleSettingsPage
+              user={user}
               workspace={workspace}
               wsId={wsId}
               products={products}
+              onLocalImageUpdate={handleLocalProductImage}
               onOpenGuide={() => setShowGuide(true)}
               onOpenFeedback={() => setShowFeedback(true)}
             />

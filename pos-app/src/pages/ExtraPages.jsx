@@ -29,11 +29,27 @@ const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) +
 /**
  * 1. BÁO CÁO LỜI / LỖ CUỐI NGÀY (Thân thiện người lớn tuổi)
  */
-export function DailyReportPage({ orders = [], cashbook = [], onGoPos }) {
+export function DailyReportPage({ orders = [], cashbook = [], products = [], onGoPos }) {
   const [filterMode, setFilterMode] = useState('all');
+  const [actualCash, setActualCash] = useState('');
 
   const summary = useMemo(() => {
+    const costMap = {};
+    (products || []).forEach((p) => {
+      const c = Number(p.cost) || 0;
+      if (p.id) costMap[p.id] = c;
+      if (p.name) costMap[p.name] = c;
+      if (p.displayName) costMap[p.displayName] = c;
+    });
+
     const orderTotal = orders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const totalCogs = orders.reduce((s, o) => {
+      const itemCost = (o.items || []).reduce((acc, it) => {
+        const unitCost = costMap[it.id] ?? costMap[it.name] ?? Math.round((Number(it.price) || 0) * 0.45);
+        return acc + unitCost * (Number(it.qty) || 0);
+      }, 0);
+      return s + itemCost;
+    }, 0);
     const cashOrders = orders
       .filter((o) => (o.paymentMethod || 'cash') === 'cash')
       .reduce((s, o) => s + (Number(o.total) || 0), 0);
@@ -48,13 +64,21 @@ export function DailyReportPage({ orders = [], cashbook = [], onGoPos }) {
     const totalOut = outItems.reduce((s, c) => s + (Number(c.amount) || 0), 0);
     const totalDebt = debtItems.reduce((s, c) => s + (Number(c.amount) || 0), 0);
     const totalIn = orderTotal + extraIn;
+    const grossProfit = orderTotal - totalCogs;
+    const netProfit = grossProfit + extraIn - totalOut;
     const profit = totalIn - totalOut;
-    const marginPct = totalIn > 0 ? Math.round((profit / totalIn) * 100) : 0;
+    const marginPct = totalIn > 0 ? Math.round((netProfit / totalIn) * 100) : 0;
     const qrPct = orderTotal > 0 ? Math.round((qrOrders / orderTotal) * 100) : 0;
+    const cashInDrawer = cashOrders + extraIn - totalOut;
+    const actualNum = actualCash === '' ? null : Number(actualCash) || 0;
+    const cashDiff = actualNum === null ? null : actualNum - cashInDrawer;
 
     return {
       orderCount: orders.length,
       orderTotal,
+      totalCogs,
+      grossProfit,
+      netProfit,
       cashOrders,
       qrOrders,
       qrPct,
@@ -67,9 +91,10 @@ export function DailyReportPage({ orders = [], cashbook = [], onGoPos }) {
       debtCount: debtItems.length,
       profit,
       marginPct,
-      cashInDrawer: cashOrders + extraIn - totalOut,
+      cashInDrawer,
+      cashDiff,
     };
-  }, [orders, cashbook]);
+  }, [orders, cashbook, products, actualCash]);
 
   const ledgerRows = useMemo(() => {
     const orderRows = (orders || []).map((o, idx) => ({
@@ -210,10 +235,10 @@ export function DailyReportPage({ orders = [], cashbook = [], onGoPos }) {
           </div>
 
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
-            <div className="text-xs font-bold text-emerald-800">4. TIỀN LỜI THỰC TẾ CÒN LẠI</div>
-            <div className="text-2xl font-extrabold text-emerald-700 mt-1.5 tabular-nums">{formatVnd(summary.profit)}</div>
+            <div className="text-xs font-bold text-emerald-800">4. LỢI NHUẬN RÒNG (TRỪ GIÁ VỐN)</div>
+            <div className="text-2xl font-extrabold text-emerald-700 mt-1.5 tabular-nums">{formatVnd(summary.netProfit)}</div>
             <div className="text-xs text-emerald-700 mt-1">
-              Biên dòng tiền {summary.marginPct}% &bull; Khách nợ: {formatVnd(summary.totalDebt)}
+              Biên lãi ròng {summary.marginPct}% &bull; Giá vốn: {formatVnd(summary.totalCogs)}
             </div>
           </div>
         </div>
@@ -248,16 +273,44 @@ export function DailyReportPage({ orders = [], cashbook = [], onGoPos }) {
                   <span className="text-slate-600">Tiền về tài khoản ngân hàng (VietQR)</span>
                   <span className="font-semibold text-blue-600 tabular-nums">{formatVnd(summary.qrOrders)}</span>
                 </div>
-                <div className="py-2.5 flex items-center justify-between">
+                <div className="py-2 flex items-center justify-between">
+                  <span className="text-slate-600">Giá vốn hàng bán (tự tính từ món)</span>
+                  <span className="font-semibold text-slate-700 tabular-nums">-{formatVnd(summary.totalCogs)}</span>
+                </div>
+                <div className="py-2 flex items-center justify-between">
+                  <span className="text-slate-600">Lãi gộp (Doanh thu - Giá vốn)</span>
+                  <span className="font-semibold text-emerald-700 tabular-nums">{formatVnd(summary.grossProfit)}</span>
+                </div>
+                <div className="py-2 flex items-center justify-between">
                   <span className="text-slate-600">Khách mua chịu / đang ghi nợ ({summary.debtCount})</span>
                   <span className="font-semibold text-amber-600 tabular-nums">{formatVnd(summary.totalDebt)}</span>
                 </div>
               </div>
             </div>
 
-            <div className="mt-3 pt-3 border-t border-slate-200 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">Tiền mặt thực còn trong két</span>
-              <span className="text-base font-extrabold text-emerald-700 tabular-nums">{formatVnd(summary.cashInDrawer)}</span>
+            <div className="mt-3 pt-3 border-t border-slate-200 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">Tiền mặt phải có trong két</span>
+                <span className="text-base font-extrabold text-emerald-700 tabular-nums">{formatVnd(summary.cashInDrawer)}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  value={actualCash}
+                  onChange={(e) => setActualCash(e.target.value)}
+                  placeholder="Nhập tiền mặt thực đếm được..."
+                  className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums"
+                />
+                {summary.cashDiff !== null && (
+                  <span
+                    className={`text-[11px] font-bold whitespace-nowrap ${
+                      summary.cashDiff === 0 ? 'text-emerald-700' : summary.cashDiff > 0 ? 'text-blue-600' : 'text-rose-600'
+                    }`}
+                  >
+                    {summary.cashDiff === 0 ? '✓ Khớp két' : summary.cashDiff > 0 ? `+Dư ${formatVnd(summary.cashDiff)}` : `-Thiếu ${formatVnd(Math.abs(summary.cashDiff))}`}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -348,27 +401,28 @@ export function LowStockPage({ products = [], onGoInventory }) {
   );
 
   return (
-    <div className="space-y-4 max-w-5xl">
-      <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-amber-500" />
-            <span>Hàng sắp hết cần nhập thêm</span>
+          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-500" />
+            <span>Hàng sắp hết cần nhập thêm ({lowItems.length})</span>
           </h2>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Tự động lọc những món chỉ còn từ 5 cái trở xuống để cô/chú gọi lấy hàng kịp thời, không sợ thiếu bán.
+          <p className="text-xs text-slate-500 mt-0.5">
+            Tự động lọc những món chỉ còn từ 5 cái trở xuống để cô/chú gọi lấy hàng kịp thời.
           </p>
         </div>
         <button
           type="button"
           onClick={onGoInventory}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition"
+          className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
         >
           <span>Mở Kho để nhập thêm</span>
-          <ArrowRight className="w-4 h-4" />
+          <ArrowRight className="w-3.5 h-3.5" />
         </button>
-      </div>
+      </header>
 
+      <div className="flex-1 min-h-0 overflow-y-auto p-5">
       {lowItems.length === 0 ? (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-6 flex items-center gap-3 text-emerald-800">
           <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
@@ -420,6 +474,7 @@ export function LowStockPage({ products = [], onGoInventory }) {
           })}
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -438,26 +493,28 @@ export function CustomersPage({ cashbook = [], onGoCashbook }) {
   );
 
   return (
-    <div className="space-y-4 max-w-5xl">
-      <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <Users className="w-5 h-5 text-emerald-600" />
-            <span>Sổ Khách quen &amp; Ghi nợ</span>
+          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <Users className="w-4 h-4 text-emerald-600" />
+            <span>Sổ Khách quen &amp; Ghi nợ ({debts.length})</span>
           </h2>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             Theo dõi danh sách khách đang mua thiếu để nhắc thu tiền đúng hẹn, không bị quên sót.
           </p>
         </div>
         <button
           type="button"
           onClick={onGoCashbook}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition"
+          className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
         >
           <span>Ghi thêm / Thu nợ</span>
-          <ArrowRight className="w-4 h-4" />
+          <ArrowRight className="w-3.5 h-3.5" />
         </button>
-      </div>
+      </header>
+
+      <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
 
       <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex items-center justify-between">
         <span className="text-sm font-bold text-amber-900">Tổng tiền khách đang nợ tiệm:</span>
@@ -495,6 +552,7 @@ export function CustomersPage({ cashbook = [], onGoCashbook }) {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -502,7 +560,15 @@ export function CustomersPage({ cashbook = [], onGoCashbook }) {
 /**
  * 4. TÙY BIẾN GIAO DIỆN (LOGO, MÀU CHỦ ĐẠO), NGÂN HÀNG & MÁY IN
  */
-export function SimpleSettingsPage({ workspace, wsId, products = [], onOpenGuide, onOpenFeedback }) {
+export function SimpleSettingsPage({
+  user,
+  workspace,
+  wsId,
+  products = [],
+  onLocalImageUpdate,
+  onOpenGuide,
+  onOpenFeedback,
+}) {
   const initialBrand = useMemo(() => loadShopBrand(), []);
   const [shopName, setShopName] = useState(initialBrand.shopName || workspace?.name || 'Cửa hàng của tôi');
   const [logoUrl, setLogoUrl] = useState(initialBrand.logoUrl || '');
@@ -511,32 +577,54 @@ export function SimpleSettingsPage({ workspace, wsId, products = [], onOpenGuide
   const [photoMsg, setPhotoMsg] = useState('');
 
   const handleUpdateProductImage = async (prod, file) => {
-    if (!wsId || !prod) return;
+    if (!prod) return;
     setPhotoBusyId(prod.id);
     setPhotoMsg('');
     try {
-      const nextUrl = file ? await resizeImageToDataUrl(file, 320) : '';
-      await setDoc(
-        doc(db, 'webapp_workspaces', wsId, 'products', prod.id),
-        {
-          id: prod.id,
-          name: prod.name || prod.displayName || 'Sản phẩm',
-          category: prod.category || 'Sản phẩm',
-          price: Number(prod.price) || 0,
-          cost: Number(prod.cost) || 0,
-          stock: Number(prod.stock ?? 20),
-          imageUrl: nextUrl,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
+      const nextUrl = file ? await resizeImageToDataUrl(file, 280) : '';
+      // Cập nhật ngay trên giao diện & local cache (0ms)
+      if (typeof onLocalImageUpdate === 'function') {
+        onLocalImageUpdate(prod.id, nextUrl);
+      }
+
+      // Đồng bộ lên Firestore nếu đã đăng nhập & có wsId
+      if (user?.uid && wsId) {
+        if (!workspace) {
+          await setDoc(
+            doc(db, 'webapp_workspaces', wsId),
+            {
+              ownerUid: user.uid,
+              appId: 'pos',
+              name: shopName.trim() || 'Cửa hàng của tôi',
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          );
+        }
+        await setDoc(
+          doc(db, 'webapp_workspaces', wsId, 'products', prod.id),
+          {
+            id: prod.id,
+            name: prod.name || prod.displayName || 'Sản phẩm',
+            category: prod.category || 'Sản phẩm',
+            price: Number(prod.price) || 0,
+            cost: Number(prod.cost) || 0,
+            stock: Number(prod.stock ?? 20),
+            imageUrl: nextUrl,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+
       setPhotoMsg(
         nextUrl
           ? `Đã cập nhật ảnh cho "${prod.displayName || prod.name}".`
           : `Đã gỡ ảnh của "${prod.displayName || prod.name}".`
       );
     } catch (err) {
-      setPhotoMsg(err?.message || 'Không thể cập nhật ảnh sản phẩm.');
+      setPhotoMsg(`Đã lưu ảnh trên máy (Cloud chưa đồng bộ: ${err?.message || 'kiểm tra kết nối'}).`);
     } finally {
       setPhotoBusyId('');
     }
@@ -595,16 +683,20 @@ export function SimpleSettingsPage({ workspace, wsId, products = [], onOpenGuide
   const activeTheme = SHOP_THEMES[themeId] || SHOP_THEMES.mint;
 
   return (
-    <div className="space-y-5 max-w-3xl">
-      <div>
-        <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-          <Palette className="w-5 h-5" style={{ color: activeTheme.primary }} />
-          <span>Trang trí Tiệm (Logo, Màu sắc) &amp; Cài đặt</span>
-        </h2>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Thay Logo, chọn màu yêu thích của quán/shop và điền số tài khoản để phiếu tính tiền nhìn thật chuyên nghiệp.
-        </p>
-      </div>
+    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <Palette className="w-4 h-4" style={{ color: activeTheme.primary }} />
+            <span>Trang trí Tiệm (Logo, Màu sắc) &amp; Cài đặt</span>
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Thay Logo, chọn màu yêu thích của quán/shop và điền số tài khoản để phiếu tính tiền thật chuyên nghiệp.
+          </p>
+        </div>
+      </header>
+
+      <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5 max-w-4xl">
 
       <form onSubmit={handleSave} className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5">
         {/* Khối Logo & Tên Tiệm */}
@@ -840,6 +932,7 @@ export function SimpleSettingsPage({ workspace, wsId, products = [], onOpenGuide
             Nhắn góp ý
           </button>
         </div>
+      </div>
       </div>
     </div>
   );
