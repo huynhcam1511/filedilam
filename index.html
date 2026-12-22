@@ -214,6 +214,8 @@
     </style>
   </head>
   <body>
+    <div id="root" style="display:none;"></div>
+    <div id="portalShell">
     <!-- HEADER ĐỒNG BỘ 100% VỚI /ECOM -->
     <header class="top-nav">
       <div class="nav-container">
@@ -332,7 +334,7 @@
             </ul>
             <p style="margin-top:10px; font-size:12px;"><strong>Phù hợp:</strong> Tạp hóa nhỏ, quán cà phê/ăn vặt, shop bán lẻ, bán online.</p>
           </div>
-          <a href="/pos/" class="fdl-btn fdl-btn-primary" style="width:100%;">Mở dùng miễn phí ngay &rarr;</a>
+          <button type="button" data-login-trigger="1" class="fdl-btn fdl-btn-primary" style="width:100%;">Mở dùng miễn phí ngay &rarr;</button>
         </div>
 
         <div class="portal-card">
@@ -347,7 +349,7 @@
             </ul>
             <p style="margin-top:10px; font-size:12px;"><strong>Phù hợp:</strong> Chủ hộ kinh doanh, tiệm dịch vụ, người cần khóa sổ nhanh cuối ngày.</p>
           </div>
-          <a href="/pos/" class="fdl-btn fdl-btn-outline" style="width:100%;">Trải nghiệm miễn phí</a>
+          <button type="button" data-login-trigger="1" class="fdl-btn fdl-btn-outline" style="width:100%;">Trải nghiệm miễn phí</button>
         </div>
 
         <div class="portal-card">
@@ -427,7 +429,7 @@
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
           <a href="/ecom" class="fdl-btn fdl-btn-outline">Kho File Google Sheets (/ecom)</a>
-          <a href="/pos/" class="fdl-btn fdl-btn-primary">Mở nhanh Quầy POS &rarr;</a>
+          <button type="button" data-open-webapp="1" class="fdl-btn fdl-btn-primary">Mở nhanh Quầy POS &rarr;</button>
         </div>
       </div>
 
@@ -439,7 +441,7 @@
             <p>Quầy bán hàng 0 giây, tạo VietQR tức thì, in Phiếu tính tiền K58/K80/A4, quản lý kho &amp; sổ thu chi dòng tiền.</p>
           </div>
           <div style="display:flex; gap:8px;">
-            <a id="openPosBtn" href="/pos/" class="fdl-btn fdl-btn-primary" style="flex:1;">Vào làm việc ngay &rarr;</a>
+            <button id="openPosBtn" type="button" data-open-webapp="1" class="fdl-btn fdl-btn-primary" style="flex:1;">Vào làm việc ngay &rarr;</button>
             <a id="buyPosBtn" href="/ecom" class="fdl-btn fdl-btn-outline">Nâng cấp</a>
           </div>
         </div>
@@ -512,7 +514,7 @@
               <li><a href="/ecom">Tất cả template (/ecom)</a></li>
               <li><a href="custom.html">Thiết kế file riêng</a></li>
               <li><a href="faq.html">Câu hỏi thường gặp (FAQ)</a></li>
-              <li><a href="/pos/">Web App POS &amp; Kho</a></li>
+              <li><a href="/" data-login-trigger="1">Web App POS &amp; Kho</a></li>
             </ul>
           </div>
           <div>
@@ -538,6 +540,7 @@
         </div>
       </div>
     </footer>
+    </div>
 
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
@@ -566,6 +569,26 @@
         var cancelRedirectBtn = document.getElementById('cancelRedirectBtn');
         var redirectTimer = null;
 
+        var portalShell = document.getElementById('portalShell');
+        var rootEl = document.getElementById('root');
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1797937138545';
+        var appMounted = false;
+
+        function mountWebApp() {
+          if (portalShell) portalShell.style.display = 'none';
+          if (rootEl) rootEl.style.display = 'block';
+          if (appMounted) return;
+          appMounted = true;
+          var css = document.createElement('link');
+          css.rel = 'stylesheet';
+          css.href = '/pos/assets/app.css?v=' + encodeURIComponent(POS_APP_VER);
+          document.head.appendChild(css);
+          var js = document.createElement('script');
+          js.type = 'module';
+          js.src = '/pos/assets/app.js?v=' + encodeURIComponent(POS_APP_VER);
+          document.body.appendChild(js);
+        }
+
         function doLogin() {
           auth.signInWithPopup(provider).catch(function (err) {
             alert('Không thể đăng nhập Google: ' + (err && err.message ? err.message : err));
@@ -573,6 +596,22 @@
         }
         if (topLoginBtn) topLoginBtn.addEventListener('click', doLogin);
         if (heroLoginBtn) heroLoginBtn.addEventListener('click', doLogin);
+        document.querySelectorAll('[data-login-trigger="1"]').forEach(function (el) {
+          el.addEventListener('click', function (e) {
+            e.preventDefault();
+            if (auth.currentUser) {
+              mountWebApp();
+            } else {
+              doLogin();
+            }
+          });
+        });
+        document.querySelectorAll('[data-open-webapp="1"]').forEach(function (el) {
+          el.addEventListener('click', function () {
+            try { localStorage.setItem('fdl_last_app', 'pos'); } catch (e) {}
+            mountWebApp();
+          });
+        });
         if (topLogoutBtn) {
           topLogoutBtn.addEventListener('click', function () {
             if (redirectTimer) clearTimeout(redirectTimer);
@@ -585,15 +624,11 @@
             if (redirectBanner) redirectBanner.style.display = 'none';
           });
         }
-        var openPosBtn = document.getElementById('openPosBtn');
-        if (openPosBtn) {
-          openPosBtn.addEventListener('click', function () {
-            try { localStorage.setItem('fdl_last_app', 'pos'); } catch (e) {}
-          });
-        }
 
         auth.onAuthStateChanged(function (user) {
           if (!user) {
+            if (portalShell) portalShell.style.display = 'block';
+            if (rootEl) rootEl.style.display = 'none';
             guestSec.style.display = 'block';
             portalSec.style.display = 'none';
             topLoginBtn.style.display = 'inline-flex';
@@ -601,6 +636,14 @@
             return;
           }
 
+          var params = new URLSearchParams(window.location.search || '');
+          if (params.get('view') !== 'portal') {
+            mountWebApp();
+            return;
+          }
+
+          if (portalShell) portalShell.style.display = 'block';
+          if (rootEl) rootEl.style.display = 'none';
           guestSec.style.display = 'none';
           portalSec.style.display = 'block';
           topLoginBtn.style.display = 'none';
@@ -632,15 +675,6 @@
           }).catch(function () {
             posPlanBadge.textContent = 'Gói Free Beta (Dùng thử)';
           });
-
-          try {
-            if (localStorage.getItem('fdl_last_app') === 'pos') {
-              redirectBanner.style.display = 'flex';
-              redirectTimer = setTimeout(function () {
-                window.location.href = '/pos/';
-              }, 1200);
-            }
-          } catch (e) {}
         });
       })();
     </script>

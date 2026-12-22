@@ -2420,9 +2420,31 @@
               </div>
               <span class="sidebar-badge mint" id="sidebarAdsCount" style="display:none;">0</span>
             </li>
-            <li data-tab="webappSystemTab">
+          </ul>
+        </div>
+
+        <!-- Group 4: QUẢN LÝ WEB APP -->
+        <div class="sidebar-group">
+          <div class="sidebar-group-title">Quản lý Web App</div>
+          <ul class="sidebar-menu">
+            <li data-tab="webappMatrixTab">
               <div class="menu-left">
-                <span>Web App &amp; Đo lường</span>
+                <span>Ma trận &amp; Phiên bản</span>
+              </div>
+            </li>
+            <li data-tab="webappTelemetryTab">
+              <div class="menu-left">
+                <span>Đo lường &amp; Free Beta</span>
+              </div>
+            </li>
+            <li data-tab="webappEntitlementsTab">
+              <div class="menu-left">
+                <span>Tài khoản &amp; Gói cước</span>
+              </div>
+            </li>
+            <li data-tab="webappFeedbackTab">
+              <div class="menu-left">
+                <span>Hộp thư Góp ý Beta</span>
               </div>
               <span class="sidebar-badge mint" id="sidebarWebAppFeedbackCount" style="display:none;">0</span>
             </li>
@@ -2829,7 +2851,7 @@
                   </div>
                   <div>
                     <label for="productWebAppUrl" class="canvas-label">Đường dẫn mở App (appUrl)</label>
-                    <input type="text" id="productWebAppUrl" class="canvas-input" value="/pos" placeholder="/pos">
+                    <input type="text" id="productWebAppUrl" class="canvas-input" value="/" placeholder="/">
                   </div>
                 </div>
 
@@ -3882,23 +3904,21 @@
         </div>
       </div>
 
-      <!-- TAB: HỆ THỐNG WEB APP & ĐO LƯỜNG (ẨN DANH, KHÔNG ĐỌC DỮ LIỆU SHOP) -->
-      <div id="webappSystemTab" class="tab-pane" style="padding: 20px 24px;">
+      <!-- NHÓM QUẢN LÝ WEB APP: 4 MODULE TÁCH BIỆT -->
+
+      <!-- MODULE 1: MA TRẬN SẢN PHẨM & PHIÊN BẢN -->
+      <div id="webappMatrixTab" class="tab-pane" style="padding: 20px 24px;">
         <div class="tab-header-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
           <div>
-            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Hệ thống Web App &amp; Đo lường Giữ chân</h2>
-            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Chỉ theo dõi trạng thái gói cước, chỉ số giữ chân ẩn danh &amp; góp ý Beta. Tuyệt đối không truy cập dữ liệu kinh doanh của khách.</p>
+            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Ma trận Sản phẩm &amp; Phiên bản Web App</h2>
+            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Quản lý trục Tính năng Lõi × Ngành Nghề, chỉnh Core Version / Industry Version và đẩy gói lên kệ /ecom.</p>
           </div>
           <div style="display: flex; align-items: center; gap: 10px;">
-            <select id="webappSystemAppFilter" class="pill-select">
-              <option value="pos">Lõi hệ thống: Web App POS &amp; Đa Ngành (pos)</option>
-            </select>
-            <button type="button" id="btnRefreshWebAppSystem" class="btn-create-pill" style="background: #0f172a;">Làm mới số liệu</button>
+            <button type="button" id="btnRefreshWebAppMatrix" class="btn-create-pill" style="background: #0f172a;">Làm mới ma trận</button>
           </div>
         </div>
 
-        <!-- BẢNG MA TRẬN 2 CHIỀU: HÀNG = TÍNH NĂNG LÕI × CỘT = NGÀNH NGHỀ -->
-        <div class="data-table-card" style="margin-bottom: 20px;">
+        <div class="data-table-card">
           <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
             <div>
               <div style="font-weight: 700; color: #0f172a; font-size: 0.95rem;">Ma Trận Sản Phẩm (Tính năng Lõi × Ngành Nghề)</div>
@@ -3913,6 +3933,22 @@
                 <tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Đang tải bảng ma trận...</td></tr>
               </tbody>
             </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODULE 2: ĐO LƯỜNG GIỮ CHÂN & FREE BETA -->
+      <div id="webappTelemetryTab" class="tab-pane" style="padding: 20px 24px;">
+        <div class="tab-header-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
+          <div>
+            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Đo lường Giữ chân &amp; Free Beta</h2>
+            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Theo dõi chỉ số giữ chân ẩn danh &amp; bật/tắt chế độ Free Beta. Tuyệt đối không truy cập dữ liệu kinh doanh của khách.</p>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <select id="webappSystemAppFilter" class="pill-select">
+              <option value="pos">Lõi hệ thống: Web App POS &amp; Đa Ngành (pos)</option>
+            </select>
+            <button type="button" id="btnRefreshWebAppTelemetry" class="btn-create-pill" style="background: #0f172a;">Làm mới số liệu</button>
           </div>
         </div>
 
@@ -3935,7 +3971,7 @@
           </div>
         </div>
 
-        <div class="data-table-card" style="padding: 16px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <div class="data-table-card" style="padding: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
           <div>
             <div style="font-weight: 700; color: #0f172a; font-size: 0.95rem;">Công tắc Giai đoạn Miễn Phí (Free Beta Mode)</div>
             <div style="font-size: 0.82rem; color: #64748b;">Khi BẬT, tất cả người dùng đăng nhập Google được dùng rộng rãi để kéo tệp &amp; đo giữ chân trước khi thu phí.</div>
@@ -3945,45 +3981,73 @@
             <span>Bật Free Beta rộng rãi</span>
           </label>
         </div>
+      </div>
 
-        <div style="display: grid; grid-template-columns: 1fr; gap: 20px;">
-          <div class="data-table-card">
-            <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0f172a;">Danh sách Tài khoản &amp; Gói Web App</div>
-            <div class="table-responsive">
-              <table class="alocal-table">
-                <thead>
-                  <tr>
-                    <th>Email / UID</th>
-                    <th>Gói hiện tại</th>
-                    <th>Đơn hàng mở khóa</th>
-                    <th>Cập nhật</th>
-                    <th style="text-align: right;">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody id="waEntitlementsBody">
-                  <tr><td colspan="5" style="text-align: center; padding: 24px; color: #64748b;">Chưa có dữ liệu tài khoản Web App.</td></tr>
-                </tbody>
-              </table>
-            </div>
+      <!-- MODULE 3: TÀI KHOẢN & GÓI CƯỚC WEB APP -->
+      <div id="webappEntitlementsTab" class="tab-pane" style="padding: 20px 24px;">
+        <div class="tab-header-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
+          <div>
+            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Tài khoản &amp; Gói cước Web App</h2>
+            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Quản lý trạng thái mở khóa gói Free / Starter / Pro cho từng tài khoản Google.</p>
           </div>
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <input type="search" id="waEntSearchInput" class="canvas-input" placeholder="Tìm email hoặc UID..." style="width: 220px; height: 36px; font-size: 0.82rem;" />
+            <select id="webappEntAppFilter" class="pill-select">
+              <option value="pos">Phân hệ: POS &amp; Đa Ngành (pos)</option>
+            </select>
+            <button type="button" id="btnRefreshWebAppEntitlements" class="btn-create-pill" style="background: #0f172a;">Làm mới</button>
+          </div>
+        </div>
 
-          <div class="data-table-card">
-            <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0f172a;">Hộp thư Góp ý Beta</div>
-            <div class="table-responsive">
-              <table class="alocal-table">
-                <thead>
-                  <tr>
-                    <th>Thời gian</th>
-                    <th>Phân hệ</th>
-                    <th>Email</th>
-                    <th>Nội dung góp ý</th>
-                  </tr>
-                </thead>
-                <tbody id="waFeedbackBody">
-                  <tr><td colspan="4" style="text-align: center; padding: 24px; color: #64748b;">Chưa có góp ý nào.</td></tr>
-                </tbody>
-              </table>
-            </div>
+        <div class="data-table-card">
+          <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0f172a;">Danh sách Tài khoản &amp; Gói Web App</div>
+          <div class="table-responsive">
+            <table class="alocal-table">
+              <thead>
+                <tr>
+                  <th>Email / UID</th>
+                  <th>Gói hiện tại</th>
+                  <th>Đơn hàng mở khóa</th>
+                  <th>Cập nhật</th>
+                  <th style="text-align: right;">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="waEntitlementsBody">
+                <tr><td colspan="5" style="text-align: center; padding: 24px; color: #64748b;">Chưa có dữ liệu tài khoản Web App.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODULE 4: HỘP THƯ GÓP Ý BETA -->
+      <div id="webappFeedbackTab" class="tab-pane" style="padding: 20px 24px;">
+        <div class="tab-header-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
+          <div>
+            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Hộp thư Góp ý Beta</h2>
+            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Theo dõi phản hồi trực tiếp từ người dùng đang trải nghiệm các phân hệ Web App.</p>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <button type="button" id="btnRefreshWebAppFeedback" class="btn-create-pill" style="background: #0f172a;">Làm mới góp ý</button>
+          </div>
+        </div>
+
+        <div class="data-table-card">
+          <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0f172a;">Danh sách Góp ý Beta</div>
+          <div class="table-responsive">
+            <table class="alocal-table">
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>Phân hệ</th>
+                  <th>Email</th>
+                  <th>Nội dung góp ý</th>
+                </tr>
+              </thead>
+              <tbody id="waFeedbackBody">
+                <tr><td colspan="4" style="text-align: center; padding: 24px; color: #64748b;">Chưa có góp ý nào.</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>

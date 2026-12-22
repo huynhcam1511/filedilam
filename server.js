@@ -20,7 +20,11 @@ const server = http.createServer((req, res) => {
   if (reqPath === '/') reqPath = '/index.html';
   if (reqPath === '/admin' || reqPath === '/admin/') reqPath = '/admin.html';
   if (reqPath === '/ecom' || reqPath === '/ecom/') reqPath = '/ecom.html';
-  if (reqPath === '/pos' || reqPath === '/pos/' || (reqPath.startsWith('/pos/') && !path.extname(reqPath))) reqPath = '/pos/index.html';
+  if (reqPath === '/pos' || reqPath === '/pos/') {
+    res.writeHead(302, { Location: '/' });
+    res.end();
+    return;
+  }
 
   // Provide exact Firebase config matching production
   if (reqPath === '/__/firebase/init.js') {

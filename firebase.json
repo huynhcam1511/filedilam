@@ -21,14 +21,18 @@
       {
         "source": "/ecom/**",
         "destination": "/ecom.html"
-      },
-      {
-        "source": "/pos/**",
-        "destination": "/pos/index.html"
-      },
+      }
+    ],
+    "redirects": [
       {
         "source": "/pos",
-        "destination": "/pos/index.html"
+        "destination": "/",
+        "type": 301
+      },
+      {
+        "source": "/pos/",
+        "destination": "/",
+        "type": 301
       }
     ],
     "ignore": [

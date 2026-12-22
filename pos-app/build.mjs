@@ -37,23 +37,29 @@ await esbuild.build({
   },
 });
 
-// 3. Emit production index.html with cache-busting timestamp
+// 3. Redirect legacy /pos/ -> / so the entire Web App runs at /
 const ver = Date.now();
-const html = `<!doctype html>
+const redirectHtml = `<!doctype html>
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <meta name="theme-color" content="#059669" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <title>FILE ĐI LÀM POS — Bán Hàng &amp; Kho Tối Giản</title>
-    <link rel="stylesheet" href="/pos/assets/app.css?v=${ver}" />
+    <meta http-equiv="refresh" content="0;url=/" />
+    <title>Đang chuyển hướng về File Đi Làm...</title>
+    <script>window.location.replace('/');</script>
   </head>
-  <body class="bg-slate-50 text-slate-900 antialiased">
-    <div id="root"></div>
-    <script type="module" src="/pos/assets/app.js?v=${ver}"></script>
-  </body>
+  <body></body>
 </html>
 `;
-fs.writeFileSync(path.join(outDir, 'index.html'), html, 'utf8');
-console.log('Built pos-app -> ../pos/ successfully.');
+fs.writeFileSync(path.join(outDir, 'index.html'), redirectHtml, 'utf8');
+
+// 4. Sync cache-busting asset version into root index.html
+const rootIndexPath = path.resolve(rootDir, '../index.html');
+if (fs.existsSync(rootIndexPath)) {
+  let rootIndex = fs.readFileSync(rootIndexPath, 'utf8');
+  rootIndex = rootIndex.replace(
+    /\/\*__POS_APP_VER__\*\/\s*'[^']*'/,
+    `/*__POS_APP_VER__*/ '${ver}'`
+  );
+  fs.writeFileSync(rootIndexPath, rootIndex, 'utf8');
+}
+console.log('Built pos-app -> ../pos/assets/ & synced root index.html ver:', ver);

@@ -6067,11 +6067,11 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       var itemObj = {
         product_id: p.id,
         product_name: p.name,
-        product_file_url: isWebAppItem ? (p.webapp_url || p.appUrl || pRawUrl || "/pos") : getSafeDeliveryUrl(pRawUrl, pFormat === "excel" ? "excel" : "google_sheets", p.id),
+        product_file_url: isWebAppItem ? (p.webapp_url || p.appUrl || pRawUrl || "/") : getSafeDeliveryUrl(pRawUrl, pFormat === "excel" ? "excel" : "google_sheets", p.id),
         product_type: pFormat,
         webapp_app_id: isWebAppItem ? (p.webapp_app_id || p.appId || "pos") : null,
         webapp_tier: isWebAppItem ? (p.webapp_tier || p.tier || "starter") : null,
-        webapp_url: isWebAppItem ? (p.webapp_url || p.appUrl || "/pos") : null,
+        webapp_url: isWebAppItem ? (p.webapp_url || p.appUrl || "/") : null,
         webapp_industry: isWebAppItem ? (p.webapp_industry || "retail_fnb") : null,
         webapp_modules: isWebAppItem ? (Array.isArray(p.webapp_modules) ? p.webapp_modules : []) : null,
         webapp_version: isWebAppItem ? (p.webapp_version || "v1.0.0") : null,
@@ -7954,7 +7954,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         var p = getProductById(it.product_id) || findProductForOrder(it);
         var isWebAppItem = (p && p.type === "web_app") || it.product_type === "web_app";
         if (isWebAppItem) {
-          var appUrl = (p && (p.webapp_url || p.appUrl)) || it.webapp_url || it.product_file_url || "/pos";
+          var appUrl = (p && (p.webapp_url || p.appUrl)) || it.webapp_url || it.product_file_url || "/";
           return {
             product_id: it.product_id || (p && p.id) || "",
             product_name: it.product_name || (p && p.name) || "Phần mềm Web App",

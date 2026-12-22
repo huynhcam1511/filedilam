@@ -277,13 +277,6 @@ export default function App() {
                   </div>
                 </div>
                 <a
-                  href="/"
-                  className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Cổng Hệ thống (/)</span>
-                </a>
-                <a
                   href="/ecom"
                   className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
                 >
@@ -324,7 +317,10 @@ export default function App() {
                 <div className="my-1 border-t border-slate-100" />
                 <button
                   type="button"
-                  onClick={() => signOut(auth)}
+                  onClick={async () => {
+                    await signOut(auth);
+                    window.location.replace('/');
+                  }}
                   className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
                 >
                   <LogOut className="w-3.5 h-3.5" />

@@ -178,8 +178,14 @@ document.addEventListener('DOMContentLoaded', () => {
       loadSocialPosts();
     } else if (tabId === 'adsTab') {
       loadAdsCampaigns();
-    } else if (tabId === 'webappSystemTab') {
-      if (typeof window.loadWebAppSystemTab === 'function') window.loadWebAppSystemTab();
+    } else if (tabId === 'webappMatrixTab') {
+      if (typeof window.loadWebAppMatrixTab === 'function') window.loadWebAppMatrixTab();
+    } else if (tabId === 'webappTelemetryTab') {
+      if (typeof window.loadWebAppTelemetryTab === 'function') window.loadWebAppTelemetryTab();
+    } else if (tabId === 'webappEntitlementsTab') {
+      if (typeof window.loadWebAppEntitlementsTab === 'function') window.loadWebAppEntitlementsTab();
+    } else if (tabId === 'webappFeedbackTab') {
+      if (typeof window.loadWebAppFeedbackTab === 'function') window.loadWebAppFeedbackTab();
     }
   }
 
@@ -1059,7 +1065,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('productWebAppTier').value = product.webapp_tier || product.tier || 'starter';
           }
           if (document.getElementById('productWebAppUrl')) {
-            document.getElementById('productWebAppUrl').value = product.webapp_url || product.appUrl || '/pos';
+            document.getElementById('productWebAppUrl').value = product.webapp_url || product.appUrl || '/';
           }
           document.getElementById('productFormat')?.dispatchEvent(new Event('change'));
           document.getElementById('productPrice').value = new Intl.NumberFormat('vi-VN').format(product.price || 0);
@@ -11583,8 +11589,19 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 // =============================================================================
 (function initWebAppSystemModule() {
   const appFilter = document.getElementById('webappSystemAppFilter');
-  const refreshBtn = document.getElementById('btnRefreshWebAppSystem');
+  const entAppFilter = document.getElementById('webappEntAppFilter');
+  const entSearchInput = document.getElementById('waEntSearchInput');
   const betaToggle = document.getElementById('waFreeBetaToggle');
+
+  function getSelectedAppId() {
+    return (appFilter && appFilter.value) || (entAppFilter && entAppFilter.value) || 'pos';
+  }
+
+  function syncAppFilters(sourceEl) {
+    const val = sourceEl.value || 'pos';
+    if (appFilter && appFilter !== sourceEl) appFilter.value = val;
+    if (entAppFilter && entAppFilter !== sourceEl) entAppFilter.value = val;
+  }
 
   const DEFAULT_CORE_MODULES = [
     { id: 'pos', name: 'POS Bán hàng & VietQR', version: 'v1.0.0', price: 49000, active: true },
@@ -11710,14 +11727,43 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     bodyEl.innerHTML = moduleRows + bundleRow;
   }
 
-  async function loadWebAppSystemTab() {
+  let cachedEntitlements = [];
+
+  function renderEntitlementsTable() {
+    const entBody = document.getElementById('waEntitlementsBody');
+    if (!entBody) return;
+    const appId = getSelectedAppId();
+    const keyword = (entSearchInput && entSearchInput.value || '').trim().toLowerCase();
+
+    const filtered = cachedEntitlements.filter(item => {
+      if (!keyword) return true;
+      return (item.email || '').toLowerCase().includes(keyword) || (item.uid || '').toLowerCase().includes(keyword);
+    });
+
+    const rows = filtered.map(item => {
+      const appInfo = (item.apps && item.apps[appId]) || { tier: 'free', lastOrderId: '-' };
+      const tierColor = appInfo.tier === 'pro' ? '#7c3aed' : (appInfo.tier === 'starter' ? '#059669' : '#475569');
+      return `
+        <tr>
+          <td><div style="font-weight:600; color:#0f172a;">${escapeHtml(item.email || item.uid)}</div><div style="font-size:0.74rem; color:#64748b;">${escapeHtml(item.uid)}</div></td>
+          <td><span style="font-weight:700; color:${tierColor}; text-transform:uppercase;">${escapeHtml(appInfo.tier || 'free')}</span></td>
+          <td>${escapeHtml(appInfo.lastOrderId || '-')}</td>
+          <td style="font-size:0.8rem; color:#64748b;">${item.updatedAtLabel || '-'}</td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="starter" style="padding:4px 8px; border:1px solid #10b981; background:#ecfdf5; color:#065f46; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer;">Cấp Starter</button>
+            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="pro" style="padding:4px 8px; border:1px solid #7c3aed; background:#f5f3ff; color:#5b21b6; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Cấp Pro</button>
+          </td>
+        </tr>
+      `;
+    });
+
+    entBody.innerHTML = rows.length ? rows.join('') : '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Chưa có tài khoản nào phù hợp.</td></tr>';
+  }
+
+  async function loadWebAppMatrixTab() {
     if (typeof firebase === 'undefined' || !firebase.firestore) return;
     const db = firebase.firestore();
-    const appId = (appFilter && appFilter.value) || 'pos';
-    const todayKey = new Date().toISOString().slice(0, 10);
-
     try {
-      // 0. Tải Ma trận Tính năng & Ngành (webapp_catalog)
       const [modSnap, indSnap] = await Promise.all([
         db.collection('webapp_catalog').doc('core_modules').get(),
         db.collection('webapp_catalog').doc('industries').get(),
@@ -11729,14 +11775,25 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         catalogIndustries = indSnap.data().items;
       }
       renderMatrixCatalog();
+    } catch (err) {
+      console.error('[WebApp Matrix Tab]', err);
+      if (typeof showToast === 'function') showToast('Lỗi tải Ma trận Web App: ' + (err.message || err), true);
+    }
+  }
 
-      // 1. Công tắc Free Beta
-      const cfgSnap = await db.collection('webapp_config').doc(appId).get();
+  async function loadWebAppTelemetryTab() {
+    if (typeof firebase === 'undefined' || !firebase.firestore) return;
+    const db = firebase.firestore();
+    const appId = getSelectedAppId();
+    const todayKey = new Date().toISOString().slice(0, 10);
+    try {
+      const [cfgSnap, telSnap] = await Promise.all([
+        db.collection('webapp_config').doc(appId).get(),
+        db.collection('webapp_telemetry').where('appId', '==', appId).get(),
+      ]);
       const cfg = cfgSnap.exists ? cfgSnap.data() : { freeBetaMode: true };
       if (betaToggle) betaToggle.checked = cfg.freeBetaMode !== false;
 
-      // 2. Đo lường ẩn danh (webapp_telemetry)
-      const telSnap = await db.collection('webapp_telemetry').where('appId', '==', appId).get();
       let signins = 0, activated = 0, dau = 0, quotaHits = 0;
       telSnap.forEach(doc => {
         const d = doc.data() || {};
@@ -11752,31 +11809,40 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       setEl('waMetricActivated', `${activated} (${actRate}%)`);
       setEl('waMetricDau', String(dau));
       setEl('waMetricQuotaHits', String(quotaHits));
+    } catch (err) {
+      console.error('[WebApp Telemetry Tab]', err);
+      if (typeof showToast === 'function') showToast('Lỗi tải Đo lường Web App: ' + (err.message || err), true);
+    }
+  }
 
-      // 3. Danh sách gói quyền (webapp_entitlements)
+  async function loadWebAppEntitlementsTab() {
+    if (typeof firebase === 'undefined' || !firebase.firestore) return;
+    const db = firebase.firestore();
+    const appId = getSelectedAppId();
+    try {
       const entSnap = await db.collection('webapp_entitlements').limit(100).get();
-      const entBody = document.getElementById('waEntitlementsBody');
-      if (entBody) {
-        const rows = [];
-        entSnap.forEach(doc => {
-          const d = doc.data() || {};
-          const appInfo = (d.apps && d.apps[appId]) || { tier: 'free', lastOrderId: '-' };
-          rows.push(`
-            <tr>
-              <td><div style="font-weight:600; color:#0f172a;">${escapeHtml(d.email || doc.id)}</div><div style="font-size:0.74rem; color:#64748b;">${escapeHtml(doc.id)}</div></td>
-              <td><span style="font-weight:700; color:${appInfo.tier === 'pro' ? '#7c3aed' : (appInfo.tier === 'starter' ? '#059669' : '#475569')}; text-transform:uppercase;">${escapeHtml(appInfo.tier || 'free')}</span></td>
-              <td>${escapeHtml(appInfo.lastOrderId || '-')}</td>
-              <td style="font-size:0.8rem; color:#64748b;">${appInfo.updatedAt && appInfo.updatedAt.toDate ? appInfo.updatedAt.toDate().toLocaleDateString('vi-VN') : '-'}</td>
-              <td style="text-align:right;">
-                <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(doc.id)}" data-email="${escapeHtml(d.email || '')}" data-tier="starter" style="padding:4px 8px; border:1px solid #10b981; background:#ecfdf5; color:#065f46; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer;">Cấp Starter</button>
-              </td>
-            </tr>
-          `);
+      cachedEntitlements = [];
+      entSnap.forEach(doc => {
+        const d = doc.data() || {};
+        const appInfo = (d.apps && d.apps[appId]) || {};
+        cachedEntitlements.push({
+          uid: doc.id,
+          email: d.email || '',
+          apps: d.apps || {},
+          updatedAtLabel: appInfo.updatedAt && appInfo.updatedAt.toDate ? appInfo.updatedAt.toDate().toLocaleDateString('vi-VN') : '-'
         });
-        entBody.innerHTML = rows.length ? rows.join('') : '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Chưa có tài khoản nào đăng nhập phân hệ này.</td></tr>';
-      }
+      });
+      renderEntitlementsTable();
+    } catch (err) {
+      console.error('[WebApp Entitlements Tab]', err);
+      if (typeof showToast === 'function') showToast('Lỗi tải Tài khoản Web App: ' + (err.message || err), true);
+    }
+  }
 
-      // 4. Hộp thư góp ý Beta (webapp_feedback)
+  async function loadWebAppFeedbackTab() {
+    if (typeof firebase === 'undefined' || !firebase.firestore) return;
+    const db = firebase.firestore();
+    try {
       const fbSnap = await db.collection('webapp_feedback').orderBy('createdAt', 'desc').limit(50).get().catch(() => db.collection('webapp_feedback').limit(50).get());
       const fbBody = document.getElementById('waFeedbackBody');
       const fbBadge = document.getElementById('sidebarWebAppFeedbackCount');
@@ -11801,9 +11867,18 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         fbBody.innerHTML = fbRows.length ? fbRows.join('') : '<tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">Chưa có góp ý Beta nào.</td></tr>';
       }
     } catch (err) {
-      console.error('[WebApp System Tab]', err);
-      if (typeof showToast === 'function') showToast('Lỗi tải dữ liệu Web App: ' + (err.message || err), true);
+      console.error('[WebApp Feedback Tab]', err);
+      if (typeof showToast === 'function') showToast('Lỗi tải Góp ý Beta: ' + (err.message || err), true);
     }
+  }
+
+  async function loadWebAppSystemTab() {
+    await Promise.all([
+      loadWebAppMatrixTab(),
+      loadWebAppTelemetryTab(),
+      loadWebAppEntitlementsTab(),
+      loadWebAppFeedbackTab(),
+    ]);
   }
 
   if (betaToggle) {
@@ -11844,7 +11919,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       };
       await docRef.set({ uid, email, apps, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
       if (typeof showToast === 'function') showToast(`Đã cấp gói ${tier.toUpperCase()} cho ${email || uid}`);
-      loadWebAppSystemTab();
+      loadWebAppEntitlementsTab();
     } catch (err) {
       if (typeof showToast === 'function') showToast('Lỗi cấp gói: ' + err.message, true);
     }
@@ -11914,12 +11989,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       tag: mode === 'full' ? 'TIẾT KIỆM' : 'MỚI',
       webapp_app_id: 'pos',
       webapp_tier: 'starter',
-      webapp_url: '/pos/',
+      webapp_url: '/',
       webapp_industry: indObj.id,
       webapp_modules: selectedMods,
       webapp_version: indObj.version || 'v1.0.0',
-      sheetUrl: '/pos/',
-      delivery_link: '/pos/',
+      sheetUrl: '/',
+      delivery_link: '/',
       delivery: 'Mở khóa trực tiếp trên Web App sau khi thanh toán',
       description: `✓ Dành riêng cho ngành ${indObj.name}\n✓ Mở khóa ngay sau thanh toán VietQR, dùng trọn đời cho 1 cửa hàng`,
       suitableFor: `Chủ shop, hộ kinh doanh ngành ${indObj.name}`,
@@ -11930,8 +12005,23 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     renderMatrixCatalog();
   });
 
-  if (appFilter) appFilter.addEventListener('change', loadWebAppSystemTab);
-  if (refreshBtn) refreshBtn.addEventListener('click', loadWebAppSystemTab);
+  if (appFilter) appFilter.addEventListener('change', () => { syncAppFilters(appFilter); loadWebAppTelemetryTab(); });
+  if (entAppFilter) entAppFilter.addEventListener('change', () => { syncAppFilters(entAppFilter); loadWebAppEntitlementsTab(); });
+  if (entSearchInput) entSearchInput.addEventListener('input', renderEntitlementsTable);
+
+  const btnRefreshMatrix = document.getElementById('btnRefreshWebAppMatrix');
+  const btnRefreshTelemetry = document.getElementById('btnRefreshWebAppTelemetry');
+  const btnRefreshEntitlements = document.getElementById('btnRefreshWebAppEntitlements');
+  const btnRefreshFeedback = document.getElementById('btnRefreshWebAppFeedback');
+  if (btnRefreshMatrix) btnRefreshMatrix.addEventListener('click', loadWebAppMatrixTab);
+  if (btnRefreshTelemetry) btnRefreshTelemetry.addEventListener('click', loadWebAppTelemetryTab);
+  if (btnRefreshEntitlements) btnRefreshEntitlements.addEventListener('click', loadWebAppEntitlementsTab);
+  if (btnRefreshFeedback) btnRefreshFeedback.addEventListener('click', loadWebAppFeedbackTab);
+
+  window.loadWebAppMatrixTab = loadWebAppMatrixTab;
+  window.loadWebAppTelemetryTab = loadWebAppTelemetryTab;
+  window.loadWebAppEntitlementsTab = loadWebAppEntitlementsTab;
+  window.loadWebAppFeedbackTab = loadWebAppFeedbackTab;
   window.loadWebAppSystemTab = loadWebAppSystemTab;
 })();
 
