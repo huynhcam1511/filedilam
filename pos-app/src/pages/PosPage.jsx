@@ -9,7 +9,6 @@ import {
   Banknote,
   CheckCircle2,
   SlidersHorizontal,
-  Camera,
   Search,
   X,
   PauseCircle,
@@ -44,8 +43,6 @@ export default function PosPage({
   const [toast, setToast] = useState('');
   const [lastOrder, setLastOrder] = useState(null);
   const [pendingQrOrders, setPendingQrOrders] = useState([]);
-  const [photoEditMode, setPhotoEditMode] = useState(false);
-  const [uploadingProdId, setUploadingProdId] = useState('');
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [qaName, setQaName] = useState('');
   const [qaCat, setQaCat] = useState('Đồ uống');
@@ -53,48 +50,6 @@ export default function PosPage({
   const [qaStock, setQaStock] = useState('20');
   const [qaImg, setQaImg] = useState('');
   const searchInputRef = useRef(null);
-  const photoTargetRef = useRef(null);
-  const photoInputRef = useRef(null);
-
-  const triggerPhotoUpload = (e, prod) => {
-    e.stopPropagation();
-    photoTargetRef.current = prod;
-    if (photoInputRef.current) {
-      photoInputRef.current.value = '';
-      photoInputRef.current.click();
-    }
-  };
-
-  const handlePhotoFileChange = async (e) => {
-    const file = e.target.files?.[0];
-    const target = photoTargetRef.current;
-    if (!file || !target || !wsId) return;
-    setUploadingProdId(target.id);
-    try {
-      const dataUrl = await resizeImageToDataUrl(file, 320);
-      await setDoc(
-        doc(db, 'webapp_workspaces', wsId, 'products', target.id),
-        {
-          id: target.id,
-          name: target.name || target.displayName || 'Sản phẩm',
-          category: target.category || 'Sản phẩm',
-          price: Number(target.price) || 0,
-          cost: Number(target.cost) || 0,
-          stock: Number(target.stock ?? 20),
-          imageUrl: dataUrl,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-      setToast(`Đã cập nhật ảnh cho "${target.displayName || target.name}"`);
-      setTimeout(() => setToast(''), 2500);
-    } catch (err) {
-      setToast(err?.message || 'Không thể tải ảnh lên. Vui lòng thử lại.');
-      setTimeout(() => setToast(''), 3000);
-    } finally {
-      setUploadingProdId('');
-    }
-  };
 
   const categories = useMemo(() => {
     const set = new Set(['Tất cả']);
@@ -351,31 +306,12 @@ export default function PosPage({
             </button>
             <button
               type="button"
-              onClick={() => setPhotoEditMode((m) => !m)}
-              className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-semibold transition ${
-                photoEditMode
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                  : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
-              title="Bật để chạm vào bất kỳ món nào đổi ảnh nhanh"
-            >
-              <Camera className="w-3.5 h-3.5" /> {photoEditMode ? 'Đang sửa ảnh' : 'Đổi ảnh'}
-            </button>
-            <button
-              type="button"
               onClick={onGoInventory}
               className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" /> Kho
             </button>
           </div>
-          <input
-            ref={photoInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handlePhotoFileChange}
-            className="hidden"
-          />
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5">
@@ -388,13 +324,11 @@ export default function PosPage({
               <button
                 key={p.id}
                 type="button"
-                onClick={(e) => (photoEditMode ? triggerPhotoUpload(e, p) : addToCart(p))}
+                onClick={() => addToCart(p)}
                 style={inCart ? { borderColor: theme.primary, backgroundColor: theme.light } : undefined}
                 className={`group text-left rounded-2xl border overflow-hidden transition-all relative flex flex-col ${
                   inCart
                     ? 'shadow-sm ring-1 ring-black/5'
-                    : photoEditMode
-                    ? 'border-emerald-300 bg-white hover:shadow-md'
                     : 'border-slate-200/90 bg-white hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5'
                 }`}
               >
@@ -415,19 +349,6 @@ export default function PosPage({
                       x{inCart.qty}
                     </span>
                   )}
-                  <span
-                    role="button"
-                    tabIndex={-1}
-                    title="Tải ảnh sản phẩm lên"
-                    onClick={(e) => triggerPhotoUpload(e, p)}
-                    className={`absolute bottom-1.5 right-1.5 w-7 h-7 rounded-full bg-white/90 backdrop-blur border border-slate-200/80 shadow-sm flex items-center justify-center text-slate-600 hover:text-emerald-700 hover:bg-white transition ${
-                      photoEditMode || uploadingProdId === p.id
-                        ? 'opacity-100'
-                        : 'opacity-80 sm:opacity-0 sm:group-hover:opacity-100'
-                    }`}
-                  >
-                    <Camera className="w-3.5 h-3.5" />
-                  </span>
                 </div>
                 <div className="p-3 flex-1 flex flex-col justify-between">
                   <div className="text-[13px] font-bold text-slate-900 line-clamp-2 min-h-[2.25rem] leading-snug">

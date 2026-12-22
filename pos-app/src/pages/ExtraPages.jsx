@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import * as echarts from 'echarts';
 import {
   TrendingUp,
@@ -13,7 +14,7 @@ import {
   ImagePlus,
   Trash2,
 } from 'lucide-react';
-import EChartBox from '../components/EChartBox';
+import { db } from '../firebase';
 import {
   SHOP_THEMES,
   loadShopBrand,
@@ -21,6 +22,7 @@ import {
   resizeImageToDataUrl,
   getProductVisual,
 } from '../services/shopTheme';
+import EChartBox from '../components/EChartBox';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
@@ -500,11 +502,45 @@ export function CustomersPage({ cashbook = [], onGoCashbook }) {
 /**
  * 4. TÙY BIẾN GIAO DIỆN (LOGO, MÀU CHỦ ĐẠO), NGÂN HÀNG & MÁY IN
  */
-export function SimpleSettingsPage({ workspace, onOpenGuide, onOpenFeedback }) {
+export function SimpleSettingsPage({ workspace, wsId, products = [], onOpenGuide, onOpenFeedback }) {
   const initialBrand = useMemo(() => loadShopBrand(), []);
   const [shopName, setShopName] = useState(initialBrand.shopName || workspace?.name || 'Cửa hàng của tôi');
   const [logoUrl, setLogoUrl] = useState(initialBrand.logoUrl || '');
   const [themeId, setThemeId] = useState(initialBrand.themeId || 'mint');
+  const [photoBusyId, setPhotoBusyId] = useState('');
+  const [photoMsg, setPhotoMsg] = useState('');
+
+  const handleUpdateProductImage = async (prod, file) => {
+    if (!wsId || !prod) return;
+    setPhotoBusyId(prod.id);
+    setPhotoMsg('');
+    try {
+      const nextUrl = file ? await resizeImageToDataUrl(file, 320) : '';
+      await setDoc(
+        doc(db, 'webapp_workspaces', wsId, 'products', prod.id),
+        {
+          id: prod.id,
+          name: prod.name || prod.displayName || 'Sản phẩm',
+          category: prod.category || 'Sản phẩm',
+          price: Number(prod.price) || 0,
+          cost: Number(prod.cost) || 0,
+          stock: Number(prod.stock ?? 20),
+          imageUrl: nextUrl,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      setPhotoMsg(
+        nextUrl
+          ? `Đã cập nhật ảnh cho "${prod.displayName || prod.name}".`
+          : `Đã gỡ ảnh của "${prod.displayName || prod.name}".`
+      );
+    } catch (err) {
+      setPhotoMsg(err?.message || 'Không thể cập nhật ảnh sản phẩm.');
+    } finally {
+      setPhotoBusyId('');
+    }
+  };
   const [bankBin, setBankBin] = useState(() => {
     try {
       return localStorage.getItem('fdl_pos_bank_bin') || '970422';
@@ -704,6 +740,78 @@ export function SimpleSettingsPage({ workspace, onOpenGuide, onOpenFeedback }) {
           {saved && <span className="text-sm font-semibold" style={{ color: activeTheme.primary }}>✓ Đã lưu thành công!</span>}
         </div>
       </form>
+
+      {/* Khối quản lý ảnh sản phẩm hiển thị trên Quầy POS */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <div className="text-sm font-bold text-slate-900">Ảnh sản phẩm hiển thị trên Quầy POS ({products.length})</div>
+            <div className="text-xs text-slate-500 mt-0.5">
+              Tải ảnh thật cho từng món tại đây để Quầy bán hàng luôn gọn gàng, không bấm nhầm khi bán nhanh.
+            </div>
+          </div>
+          {photoMsg && (
+            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+              {photoMsg}
+            </span>
+          )}
+        </div>
+
+        <div className="divide-y divide-slate-100 border-t border-slate-100">
+          {products.map((p) => {
+            const visual = getProductVisual(p);
+            const img = p.imageUrl || p.image || '';
+            return (
+              <div key={p.id} className="py-2.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${visual.bg} border border-slate-200 flex items-center justify-center overflow-hidden shrink-0`}>
+                    {img ? (
+                      <img src={img} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-xl">{visual.emoji}</span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">{p.displayName || p.name}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {p.category || 'Sản phẩm'} &bull; {formatVnd(p.price)}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <ImagePlus className="w-3.5 h-3.5 text-slate-500" />
+                    <span>{photoBusyId === p.id ? 'Đang lưu...' : img ? 'Đổi ảnh' : 'Tải ảnh'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleUpdateProductImage(p, f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {img && (
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateProductImage(p, null)}
+                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                      title="Gỡ ảnh, dùng biểu tượng mặc định"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          {products.length === 0 && (
+            <div className="py-6 text-center text-xs text-slate-400">Chưa có sản phẩm nào trong kho.</div>
+          )}
+        </div>
+      </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5 flex items-center justify-between flex-wrap gap-3">
         <div>

@@ -553,6 +553,8 @@ export default function App() {
           {tab === 'settings' && (
             <SimpleSettingsPage
               workspace={workspace}
+              wsId={wsId}
+              products={products}
               onOpenGuide={() => setShowGuide(true)}
               onOpenFeedback={() => setShowFeedback(true)}
             />
