@@ -57,7 +57,11 @@ service cloud.firestore {
 
     function isAdmin() {
       return isAuthenticated() &&
-             request.auth.token.email == 'huynhkiencam151102@gmail.com';
+             request.auth.token.email_verified == true &&
+             request.auth.token.email in [
+               'huynhkiencam151102@gmail.com',
+               'kiencam.work@gmail.com'
+             ];
     }
 
     function isOwner(userId) {
@@ -255,7 +259,8 @@ service cloud.firestore {
 
     // 4. Multi-tenant workspaces (Zero-snooping: NO admin access)
     match /webapp_workspaces/{workspaceId} {
-      allow read: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+      allow get: if isAuthenticated() && (resource == null || resource.data.ownerUid == request.auth.uid);
+      allow list: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
       allow create: if isAuthenticated() &&
                        isValidWorkspace(request.resource.data) &&
                        request.resource.data.ownerUid == request.auth.uid;

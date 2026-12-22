@@ -28,6 +28,7 @@ export default function InventoryPage({
   limits,
   privacyPin,
   setPrivacyPin,
+  onLocalImageUpdate,
 }) {
   const [query, setQuery] = useState('');
   const [drawerMode, setDrawerMode] = useState(null); // null | 'product' | 'settings'
@@ -52,23 +53,42 @@ export default function InventoryPage({
   const handleRowPhotoSelect = async (e) => {
     const f = e.target.files?.[0];
     const target = rowPhotoTargetRef.current;
-    if (!f || !target || !wsId) return;
+    if (!f || !target) return;
+    setMsg('');
     try {
-      const dataUrl = await resizeImageToDataUrl(f, 320);
-      await setDoc(
-        doc(db, 'webapp_workspaces', wsId, 'products', target.id),
-        {
-          id: target.id,
-          name: target.name || target.displayName || 'Sản phẩm',
-          category: target.category || 'Sản phẩm',
-          price: Number(target.price) || 0,
-          cost: Number(target.cost) || 0,
-          stock: Number(target.stock ?? 20),
-          imageUrl: dataUrl,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
+      const dataUrl = await resizeImageToDataUrl(f, 280);
+      if (typeof onLocalImageUpdate === 'function') {
+        onLocalImageUpdate(target.id, dataUrl);
+      }
+      if (user?.uid && wsId) {
+        if (!workspace) {
+          await setDoc(
+            doc(db, 'webapp_workspaces', wsId),
+            {
+              ownerUid: user.uid,
+              appId: 'pos',
+              name: 'Cửa hàng của tôi',
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          );
+        }
+        await setDoc(
+          doc(db, 'webapp_workspaces', wsId, 'products', target.id),
+          {
+            id: target.id,
+            name: target.name || target.displayName || 'Sản phẩm',
+            category: target.category || 'Sản phẩm',
+            price: Number(target.price) || 0,
+            cost: Number(target.cost) || 0,
+            stock: Number(target.stock ?? 20),
+            imageUrl: dataUrl,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
       setMsg(`Đã cập nhật ảnh cho "${target.displayName || target.name}".`);
     } catch (err) {
       setMsg(err?.message || 'Không thể cập nhật ảnh.');

@@ -84,6 +84,34 @@ export default function App() {
   });
   const profileRef = useRef(null);
   const [shopBrand, setShopBrand] = useState(() => loadShopBrand());
+  const [roleMode, setRoleMode] = useState(() => {
+    try {
+      return localStorage.getItem('fdl_pos_role_mode') === 'staff' ? 'staff' : 'owner';
+    } catch {
+      return 'owner';
+    }
+  });
+
+  const handleToggleRole = () => {
+    if (roleMode === 'owner') {
+      try { localStorage.setItem('fdl_pos_role_mode', 'staff'); } catch {}
+      setRoleMode('staff');
+      if (['dashboard', 'report', 'settings'].includes(tab)) {
+        setTab('pos');
+      }
+      return;
+    }
+    let savedPin = '1234';
+    try { savedPin = localStorage.getItem('fdl_pos_owner_pin') || '1234'; } catch {}
+    const entered = window.prompt('Nhập mã PIN Chủ tiệm để mở lại Báo cáo Lời/Lỗ & Cài đặt (mặc định 1234):');
+    if (entered === null) return;
+    if (entered.trim() !== savedPin) {
+      window.alert('Sai mã PIN Chủ tiệm!');
+      return;
+    }
+    try { localStorage.setItem('fdl_pos_role_mode', 'owner'); } catch {}
+    setRoleMode('owner');
+  };
 
   useEffect(() => {
     const onBrandUpdate = (e) => setShopBrand(e.detail || loadShopBrand());
@@ -275,18 +303,21 @@ export default function App() {
     }, 1200);
   };
 
-  const navItems = [
-    { group: 'TỔNG QUAN', id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard },
-    { group: 'TỔNG QUAN', id: 'report', label: 'Báo cáo Lời / Lỗ cuối ngày', icon: TrendingUp },
+  const allNavItems = [
+    { group: 'TỔNG QUAN', id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard, ownerOnly: true },
+    { group: 'TỔNG QUAN', id: 'report', label: 'Báo cáo Lời / Lỗ', icon: TrendingUp, ownerOnly: true },
     { group: 'QUẦY BÁN HÀNG', id: 'pos', label: 'Bán hàng & Tính tiền', icon: ShoppingCart },
     { group: 'QUẦY BÁN HÀNG', id: 'orders', label: 'Xem lại Hóa đơn cũ', icon: Receipt },
     { group: 'KHO & TÀI CHÍNH', id: 'inventory', label: 'Kho hàng & Thêm món', icon: Package },
     { group: 'KHO & TÀI CHÍNH', id: 'lowstock', label: 'Hàng sắp hết cần nhập', icon: AlertTriangle },
-    { group: 'KHO & TÀI CHÍNH', id: 'cashbook', label: 'Sổ Thu – Chi & Ghi nợ', icon: Wallet },
+    { group: 'KHO & TÀI CHÍNH', id: 'cashbook', label: 'Sổ Thu – Chi & Ghi nợ', icon: Wallet, ownerOnly: true },
     { group: 'KHO & TÀI CHÍNH', id: 'customers', label: 'Sổ Khách quen & Nợ', icon: Users },
   ];
 
-  const groups = ['TỔNG QUAN', 'QUẦY BÁN HÀNG', 'KHO & TÀI CHÍNH'];
+  const navItems = allNavItems.filter((it) => roleMode === 'owner' || !it.ownerOnly);
+  const groups = ['TỔNG QUAN', 'QUẦY BÁN HÀNG', 'KHO & TÀI CHÍNH'].filter((g) =>
+    navItems.some((it) => it.group === g)
+  );
 
   return (
     <div className="h-screen overflow-hidden bg-[#f4f6f9] flex flex-col">
@@ -328,6 +359,18 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleRole}
+            title={roleMode === 'owner' ? 'Bấm để chuyển sang giao diện Nhân viên (ẩn Lời/Lỗ)' : 'Đang ở chế độ Nhân viên — bấm để mở khóa Chủ tiệm'}
+            className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-semibold transition ${
+              roleMode === 'staff'
+                ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <span>{roleMode === 'owner' ? 'Chủ tiệm' : 'Nhân viên (Đã ẩn Lời/Lỗ)'}</span>
+          </button>
           <button
             type="button"
             onClick={handleBackToPortal}
@@ -487,7 +530,8 @@ export default function App() {
                 </div>
               ))}
             </nav>
-            {/* Ghim cố định ở đáy Sidebar (ít dùng hơn các mục bán hàng/kho) */}
+            {/* Ghim cố định ở đáy Sidebar (chỉ Chủ tiệm mới thấy Cài đặt) */}
+            {roleMode === 'owner' && (
             <div className="py-2.5 pl-1 pr-2 border-t border-slate-200/70">
               <button
                 type="button"
@@ -505,6 +549,7 @@ export default function App() {
                 <span className="truncate">Trang trí Tiệm &amp; Cài đặt</span>
               </button>
             </div>
+            )}
           </aside>
         )}
 
@@ -563,6 +608,7 @@ export default function App() {
               limits={limits}
               privacyPin={privacyPin}
               setPrivacyPin={setPrivacyPin}
+              onLocalImageUpdate={handleLocalProductImage}
             />
           )}
           {tab === 'report' && (
@@ -570,6 +616,7 @@ export default function App() {
               orders={orders}
               cashbook={cashbook}
               products={products}
+              shopBrand={shopBrand}
               onGoPos={() => setTab('pos')}
             />
           )}
