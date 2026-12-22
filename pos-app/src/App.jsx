@@ -336,7 +336,9 @@ export default function App() {
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                type="text"
+                type="search"
+                name="pos-global-search"
+                autoComplete="off"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Tìm nhanh sản phẩm, danh mục..."
@@ -391,13 +393,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-4">
-          {syncError && (
-            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <div>{syncError}</div>
-            </div>
-          )}
+        <main className="flex-1 p-4 sm:p-5 w-full space-y-4">
 
           {tab === 'dashboard' && (
             <DashboardPage

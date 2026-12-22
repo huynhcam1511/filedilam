@@ -60,9 +60,13 @@ export async function trackSignInTelemetry(user) {
     {
       uid: user.uid,
       appId: APP_ID,
-      lastActiveDate: getTodayKey(),
-      signIns: increment(1),
+      event: 'sign_in',
+      platform: 'web',
+      version: '1.0.0',
+      sessionsCount: increment(1),
+      lastSeenAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
+      meta: { lastActiveDate: getTodayKey() },
     },
     { merge: true }
   );
@@ -75,9 +79,11 @@ export async function markActivatedTelemetry(uid) {
     {
       uid,
       appId: APP_ID,
+      event: 'activated',
       activated: true,
-      lastActiveDate: getTodayKey(),
+      lastSeenAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
+      meta: { lastActiveDate: getTodayKey() },
     },
     { merge: true }
   );
@@ -90,8 +96,10 @@ export async function trackQuotaHitTelemetry(uid) {
     {
       uid,
       appId: APP_ID,
-      quotaHits: increment(1),
+      event: 'quota_hit',
+      lastSeenAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
+      meta: { lastActiveDate: getTodayKey(), quotaHit: true },
     },
     { merge: true }
   );
