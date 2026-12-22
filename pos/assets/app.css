@@ -507,17 +507,6 @@ video {
   textarea {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border-width: 0;
-}
 .pointer-events-none {
   pointer-events: none;
 }
@@ -863,6 +852,9 @@ video {
 }
 .w-9 {
   width: 2.25rem;
+}
+.w-\[70px\] {
+  width: 70px;
 }
 .w-full {
   width: 100%;

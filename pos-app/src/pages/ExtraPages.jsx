@@ -626,6 +626,7 @@ export function SimpleSettingsPage({
   const [shopName, setShopName] = useState(initialBrand.shopName || workspace?.name || 'Cửa hàng của tôi');
   const [logoUrl, setLogoUrl] = useState(initialBrand.logoUrl || '');
   const [themeId, setThemeId] = useState(initialBrand.themeId || 'mint');
+  const [hexInput, setHexInput] = useState(() => getShopTheme(initialBrand.themeId || 'mint').primary);
   const [activeColorFamily, setActiveColorFamily] = useState(() => {
     const t = getShopTheme(initialBrand.themeId || 'mint');
     return t.familyId && t.familyId !== 'custom' ? t.familyId : 'green';
@@ -737,7 +738,18 @@ export function SimpleSettingsPage({
 
   const handleSelectTheme = (nextThemeId) => {
     setThemeId(nextThemeId);
+    setHexInput(getShopTheme(nextThemeId).primary);
     saveShopBrand({ shopName: shopName.trim(), logoUrl, themeId: nextThemeId });
+  };
+
+  const handleHexChange = (val) => {
+    const clean = val.startsWith('#') ? val : `#${val}`;
+    setHexInput(clean.slice(0, 7).toUpperCase());
+    if (/^#[0-9a-f]{6}$/i.test(clean)) {
+      const nextId = `custom:${clean.toUpperCase()}`;
+      setThemeId(nextId);
+      saveShopBrand({ shopName: shopName.trim(), logoUrl, themeId: nextId });
+    }
   };
 
   const handleSave = async (e) => {
@@ -883,47 +895,47 @@ export function SimpleSettingsPage({
               </span>
             </div>
 
-            {/* Hàng 1: Vòng tròn các màu cơ bản + Nút chọn màu tùy chỉnh */}
-            <div className="flex items-center gap-2.5 flex-wrap">
-              {COLOR_FAMILIES.map((fam) => {
-                const isFamSelected = activeColorFamily === fam.id;
-                return (
-                  <button
-                    key={fam.id}
-                    type="button"
-                    title={fam.name}
-                    onClick={() => {
-                      setActiveColorFamily(fam.id);
-                      const alreadyInFam = fam.shades.some((s) => s.id === themeId);
-                      if (!alreadyInFam && fam.shades[1]) {
-                        handleSelectTheme(fam.shades[1].id);
-                      }
-                    }}
-                    className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
-                      isFamSelected ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : 'hover:scale-105 opacity-85 hover:opacity-100'
-                    }`}
-                    style={{ backgroundColor: fam.dot }}
-                  />
-                );
-              })}
+            {/* Hàng 1: Vòng tròn 8 màu cơ bản + Ô nhập mã HEX trực tiếp */}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
+                {COLOR_FAMILIES.map((fam) => {
+                  const isFamSelected = activeColorFamily === fam.id;
+                  return (
+                    <button
+                      key={fam.id}
+                      type="button"
+                      title={fam.name}
+                      onClick={() => {
+                        setActiveColorFamily(fam.id);
+                        const alreadyInFam = fam.shades.some((s) => s.id === themeId);
+                        if (!alreadyInFam && fam.shades[1]) {
+                          handleSelectTheme(fam.shades[1].id);
+                        }
+                      }}
+                      className={`w-7 h-7 rounded-full flex items-center justify-center transition ${
+                        isFamSelected ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : 'hover:scale-105 opacity-85 hover:opacity-100'
+                      }`}
+                      style={{ backgroundColor: fam.dot }}
+                    />
+                  );
+                })}
+              </div>
 
-              <label
-                title="Chọn bất kỳ màu nào"
-                className={`w-8 h-8 rounded-full border border-slate-300 cursor-pointer flex items-center justify-center transition hover:scale-105 ${
-                  String(themeId).startsWith('custom:#') ? 'ring-2 ring-offset-2 ring-slate-900' : ''
-                }`}
-                style={{
-                  background:
-                    'conic-gradient(#ef4444, #f97316, #eab308, #10b981, #0ea5e9, #6366f1, #ec4899, #ef4444)',
-                }}
-              >
-                <input
-                  type="color"
-                  value={activeTheme.primary}
-                  onChange={(e) => handleSelectTheme(`custom:${e.target.value}`)}
-                  className="sr-only"
+              <div className="inline-flex items-center gap-1.5 h-8 px-2 rounded-lg border border-slate-200 bg-white">
+                <span
+                  className="w-4 h-4 rounded-full border border-black/10 shrink-0"
+                  style={{ backgroundColor: activeTheme.primary }}
                 />
-              </label>
+                <input
+                  type="text"
+                  value={hexInput}
+                  onChange={(e) => handleHexChange(e.target.value)}
+                  maxLength={7}
+                  placeholder="#059669"
+                  aria-label="Mã màu HEX"
+                  className="w-[70px] font-mono text-xs font-semibold text-slate-800 uppercase focus:outline-none"
+                />
+              </div>
             </div>
 
             {/* Hàng 2: Palette sắc độ của nhóm màu đang chọn */}
