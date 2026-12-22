@@ -100,7 +100,10 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
                 "product_type": order_data.get("product_type") or order_data.get("type") or "",
                 "webapp_app_id": order_data.get("webapp_app_id") or "",
                 "webapp_tier": order_data.get("webapp_tier") or "",
-                "webapp_url": order_data.get("webapp_url") or order_data.get("product_file_url") or "",
+                "webapp_url": order_data.get("webapp_url") or "",
+                "webapp_industry": order_data.get("webapp_industry") or "",
+                "webapp_modules": order_data.get("webapp_modules") or [],
+                "webapp_version": order_data.get("webapp_version") or "",
             }
         ]
 
@@ -113,6 +116,9 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
         app_id = str(item.get("webapp_app_id") or item.get("appId") or "").strip().lower()
         tier = str(item.get("webapp_tier") or item.get("tier") or "").strip().lower()
         app_url = str(item.get("webapp_url") or item.get("appUrl") or "").strip()
+        industry = str(item.get("webapp_industry") or "").strip().lower()
+        modules = item.get("webapp_modules") if isinstance(item.get("webapp_modules"), list) else []
+        version = str(item.get("webapp_version") or "").strip()
         pname = str(item.get("product_name") or order_data.get("product_name") or "Web App").strip()
 
         if db and pid and (not ptype or not app_id or not tier):
@@ -128,6 +134,12 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
                         tier = str(pdata.get("webapp_tier") or pdata.get("tier") or "").strip().lower()
                     if not app_url:
                         app_url = str(pdata.get("webapp_url") or pdata.get("appUrl") or pdata.get("sheetUrl") or "").strip()
+                    if not industry:
+                        industry = str(pdata.get("webapp_industry") or "").strip().lower()
+                    if not modules and isinstance(pdata.get("webapp_modules"), list):
+                        modules = pdata.get("webapp_modules")
+                    if not version:
+                        version = str(pdata.get("webapp_version") or "").strip()
                     if not pname or pname == "Web App":
                         pname = str(pdata.get("name") or pname).strip()
             except Exception as exc:
@@ -143,6 +155,9 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
                 "appId": clean_app,
                 "tier": clean_tier,
                 "appUrl": clean_url,
+                "industry": industry or "retail_fnb",
+                "modules": [str(m).strip() for m in modules if str(m).strip()],
+                "version": version or "v1.0.0",
             })
 
     return webapp_items
@@ -177,6 +192,9 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
         app_payload = {
             "tier": new_tier,
             "limits": limits,
+            "industry": item.get("industry") or "retail_fnb",
+            "modules": item.get("modules") or [],
+            "version": item.get("version") or "v1.0.0",
             "lastOrderId": order_ref_id,
             "updatedAt": now_dt,
             "expiresAt": expires_at,

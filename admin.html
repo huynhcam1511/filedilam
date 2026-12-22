@@ -3891,12 +3891,58 @@
           </div>
           <div style="display: flex; align-items: center; gap: 10px;">
             <select id="webappSystemAppFilter" class="pill-select">
-              <option value="pos">Phân hệ: POS &amp; Kho (pos)</option>
-              <option value="nhatro">Phân hệ: Nhà trọ (nhatro)</option>
-              <option value="congno">Phân hệ: Công nợ (congno)</option>
+              <option value="pos">Lõi hệ thống: Web App POS &amp; Đa Ngành (pos)</option>
             </select>
             <button type="button" id="btnRefreshWebAppSystem" class="btn-create-pill" style="background: #0f172a;">Làm mới số liệu</button>
           </div>
+        </div>
+
+        <!-- TRUNG TÂM KIỂM SOÁT MA TRẬN (PHIÊN BẢN ĐỒNG BỘ + GIÁ BÁN + GHÉP LÊN /ECOM) -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 20px;">
+          <div class="data-table-card" style="padding: 16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <div>
+                <div style="font-weight:700; color:#0f172a; font-size:0.95rem;">1. Tính năng Lõi (Trục Dọc)</div>
+                <div style="font-size:0.78rem; color:#64748b;">Cập nhật phiên bản đồng bộ &amp; giá bán lẻ từng tính năng</div>
+              </div>
+              <button type="button" id="btnSaveCoreModules" class="btn-create-pill" style="height:32px; font-size:0.78rem;">Lưu Lõi</button>
+            </div>
+            <div id="waCoreModulesList" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+
+          <div class="data-table-card" style="padding: 16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <div>
+                <div style="font-weight:700; color:#0f172a; font-size:0.95rem;">2. Ngành Nghề (Trục Ngang)</div>
+                <div style="font-size:0.78rem; color:#64748b;">Bật/tắt ngành, phiên bản riêng &amp; giá trọn bộ nguyên ngành</div>
+              </div>
+              <button type="button" id="btnSaveIndustries" class="btn-create-pill" style="height:32px; font-size:0.78rem;">Lưu Ngành</button>
+            </div>
+            <div id="waIndustriesList" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </div>
+
+        <div class="data-table-card" style="padding: 16px; margin-bottom: 20px; border-color: #a7f3d0; background: #f0fdf4;">
+          <div style="font-weight:700; color:#065f46; font-size:0.95rem; margin-bottom:4px;">3. Ghép Cặp &amp; Đẩy Sản Phẩm Lên Kệ /ecom</div>
+          <div style="font-size:0.8rem; color:#047857; margin-bottom:12px;">Chọn 1 Ngành + tích chọn 1 tính năng lẻ (29k–49k) hoặc tất cả (Trọn bộ 99k–149k) để đăng bán ngay lên /ecom.</div>
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:10px; align-items:end;">
+            <div>
+              <label style="display:block; font-size:0.75rem; font-weight:600; color:#065f46; margin-bottom:4px;">Chọn Ngành</label>
+              <select id="waComposeIndustry" class="canvas-select" style="height:38px; background:#fff;"></select>
+            </div>
+            <div>
+              <label style="display:block; font-size:0.75rem; font-weight:600; color:#065f46; margin-bottom:4px;">Tên sản phẩm trên /ecom</label>
+              <input type="text" id="waComposeName" class="canvas-input" style="height:38px; background:#fff;" placeholder="VD: Web App Kho Vật Tư Xây Dựng" />
+            </div>
+            <div>
+              <label style="display:block; font-size:0.75rem; font-weight:600; color:#065f46; margin-bottom:4px;">Giá bán (VNĐ)</label>
+              <input type="number" id="waComposePrice" class="canvas-input" style="height:38px; background:#fff;" value="49000" />
+            </div>
+            <div>
+              <button type="button" id="btnPublishWebAppSku" class="btn-create-pill" style="width:100%; height:38px; justify-content:center;">Đẩy lên /ecom</button>
+            </div>
+          </div>
+          <div id="waComposeModulesBox" style="display:flex; flex-wrap:wrap; gap:12px; margin-top:12px; padding-top:10px; border-top:1px dashed #a7f3d0;"></div>
         </div>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px;">

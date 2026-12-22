@@ -6072,6 +6072,9 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         webapp_app_id: isWebAppItem ? (p.webapp_app_id || p.appId || "pos") : null,
         webapp_tier: isWebAppItem ? (p.webapp_tier || p.tier || "starter") : null,
         webapp_url: isWebAppItem ? (p.webapp_url || p.appUrl || "/pos") : null,
+        webapp_industry: isWebAppItem ? (p.webapp_industry || "retail_fnb") : null,
+        webapp_modules: isWebAppItem ? (Array.isArray(p.webapp_modules) ? p.webapp_modules : []) : null,
+        webapp_version: isWebAppItem ? (p.webapp_version || "v1.0.0") : null,
         quantity: e.quantity,
         price: p.price || 0
       };
