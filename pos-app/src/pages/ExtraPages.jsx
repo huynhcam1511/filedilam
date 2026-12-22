@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { db } from '../firebase';
+import BankPicker from '../components/BankPicker';
 import {
   COLOR_FAMILIES,
   SHOP_THEMES,
@@ -724,6 +725,12 @@ export function SimpleSettingsPage({
       return 'K80';
     }
   });
+  const [ownerPin, setOwnerPin] = useState(() => {
+    try { return localStorage.getItem('fdl_pos_owner_pin') || '1234'; } catch { return '1234'; }
+  });
+  const [managerPin, setManagerPin] = useState(() => {
+    try { return localStorage.getItem('fdl_pos_manager_pin') || '2222'; } catch { return '2222'; }
+  });
   const [saved, setSaved] = useState(false);
 
   const handleLogoChange = async (e) => {
@@ -766,6 +773,8 @@ export function SimpleSettingsPage({
       localStorage.setItem('fdl_pos_bank_acc', cleanAcc);
       localStorage.setItem('fdl_pos_bank_name', cleanAccName);
       localStorage.setItem('fdl_pos_paper_size', paperSize);
+      localStorage.setItem('fdl_pos_owner_pin', ownerPin.trim() || '1234');
+      localStorage.setItem('fdl_pos_manager_pin', managerPin.trim() || '2222');
     } catch {}
 
     if (typeof onWorkspaceUpdate === 'function') {
@@ -983,22 +992,7 @@ export function SimpleSettingsPage({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-800 mb-1.5">Ngân hàng nhận QR</label>
-              <select
-                value={bankBin}
-                onChange={(e) => setBankBin(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:border-emerald-600"
-              >
-                <option value="970422">MB Bank (Quân Đội)</option>
-                <option value="970436">Vietcombank</option>
-                <option value="970415">VietinBank</option>
-                <option value="970418">BIDV</option>
-                <option value="970407">Techcombank</option>
-                <option value="970416">ACB</option>
-                <option value="970405">Agribank</option>
-                <option value="970423">TPBank</option>
-                <option value="970432">VPBank</option>
-                <option value="970403">Sacombank</option>
-              </select>
+              <BankPicker value={bankBin} onChange={setBankBin} />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-800 mb-1.5">Số tài khoản nhận tiền</label>
@@ -1006,7 +1000,7 @@ export function SimpleSettingsPage({
                 type="text"
                 value={bankAcc}
                 onChange={(e) => setBankAcc(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
                 placeholder="VD: 0938134576"
               />
             </div>
@@ -1041,6 +1035,31 @@ export function SimpleSettingsPage({
                   {sz}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">PIN Chủ tiệm (OWNER)</label>
+              <input
+                type="password"
+                value={ownerPin}
+                onChange={(e) => setOwnerPin(e.target.value)}
+                maxLength={8}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
+                placeholder="1234"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">PIN Quản lý (MANAGER)</label>
+              <input
+                type="password"
+                value={managerPin}
+                onChange={(e) => setManagerPin(e.target.value)}
+                maxLength={8}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
+                placeholder="2222"
+              />
             </div>
           </div>
         </form>

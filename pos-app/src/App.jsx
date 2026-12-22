@@ -17,12 +17,14 @@ import {
   Wallet,
   X,
   TrendingUp,
-  AlertTriangle,
   Users,
   Settings,
+  Clock,
+  ArrowDownToLine,
 } from 'lucide-react';
 import { auth, db } from './firebase';
 import { APP_ID, getEffectiveLimits, getMonthKey } from './services/quota';
+import { getIndustryPreset } from './services/industryPresets';
 import { getShopTheme, loadShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
 import { DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS } from './services/demoData';
@@ -44,6 +46,7 @@ import {
   CustomersPage,
   SimpleSettingsPage,
 } from './pages/ExtraPages';
+import { ShiftsPage, StockInPage } from './pages/CoreOperationsPages';
 import ReceiptModal from './components/ReceiptModal';
 import { Agentation } from 'agentation';
 
@@ -57,6 +60,8 @@ export default function App() {
   const [products, setProducts] = useState(DEMO_PRODUCTS.map((p) => ({ ...p, displayName: p.name })));
   const [orders, setOrders] = useState(DEMO_ORDERS);
   const [cashbook, setCashbook] = useState(DEMO_CASHBOOK);
+  const [shifts, setShifts] = useState([]);
+  const [stockIns, setStockIns] = useState([]);
   const [isDemoMode, setIsDemoMode] = useState(true);
   const [tier, setTier] = useState('free');
   const [freeBetaMode, setFreeBetaMode] = useState(true);
@@ -86,26 +91,30 @@ export default function App() {
   const [shopBrand, setShopBrand] = useState(() => loadShopBrand());
   const [roleMode, setRoleMode] = useState(() => {
     try {
-      return localStorage.getItem('fdl_pos_role_mode') === 'staff' ? 'staff' : 'owner';
+      const saved = localStorage.getItem('fdl_pos_role_mode');
+      return ['owner', 'manager', 'staff'].includes(saved) ? saved : 'owner';
     } catch {
       return 'owner';
     }
   });
 
   const handleToggleRole = () => {
-    if (roleMode === 'owner') {
-      try { localStorage.setItem('fdl_pos_role_mode', 'staff'); } catch {}
-      setRoleMode('staff');
-      if (['dashboard', 'report', 'settings'].includes(tab)) {
+    const nextOrder = roleMode === 'owner' ? 'manager' : roleMode === 'manager' ? 'staff' : 'owner';
+    if (nextOrder === 'staff' || (roleMode === 'owner' && nextOrder === 'manager')) {
+      try { localStorage.setItem('fdl_pos_role_mode', nextOrder); } catch {}
+      setRoleMode(nextOrder);
+      if (nextOrder === 'staff' && ['dashboard', 'report', 'cashbook', 'stock_in', 'settings'].includes(tab)) {
+        setTab('pos');
+      } else if (nextOrder === 'manager' && ['report', 'settings'].includes(tab)) {
         setTab('pos');
       }
       return;
     }
-    let savedPin = '1234';
-    try { savedPin = localStorage.getItem('fdl_pos_owner_pin') || '1234'; } catch {}
-    const entered = window.prompt('Nhập mã PIN Chủ tiệm để mở lại Báo cáo Lời/Lỗ & Cài đặt (mặc định 1234):');
+    let ownerPin = '1234';
+    try { ownerPin = localStorage.getItem('fdl_pos_owner_pin') || '1234'; } catch {}
+    const entered = window.prompt('Nhập mã PIN Chủ tiệm để mở toàn quyền (mặc định 1234):');
     if (entered === null) return;
-    if (entered.trim() !== savedPin) {
+    if (entered.trim() !== ownerPin) {
       window.alert('Sai mã PIN Chủ tiệm!');
       return;
     }
@@ -199,6 +208,20 @@ export default function App() {
       },
       onErr
     );
+    const unsubShifts = onSnapshot(
+      collection(db, 'webapp_workspaces', wsId, 'shifts'),
+      (snap) => {
+        if (!snap.empty) setShifts(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+      },
+      onErr
+    );
+    const unsubStockIns = onSnapshot(
+      collection(db, 'webapp_workspaces', wsId, 'stock_ins'),
+      (snap) => {
+        if (!snap.empty) setStockIns(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+      },
+      onErr
+    );
     const unsubEnt = onSnapshot(doc(db, 'webapp_entitlements', user.uid), (snap) => {
       const appTier = snap.exists() ? snap.data()?.apps?.[APP_ID]?.tier : 'free';
       setTier(appTier || 'free');
@@ -218,6 +241,8 @@ export default function App() {
       unsubProds();
       unsubOrders();
       unsubCashbook();
+      unsubShifts();
+      unsubStockIns();
       unsubEnt();
       unsubCfg();
       unsubUsage();
@@ -303,19 +328,21 @@ export default function App() {
     }, 1200);
   };
 
+  const preset = getIndustryPreset(launchContext?.industry);
   const allNavItems = [
-    { group: 'TỔNG QUAN', id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard, ownerOnly: true },
-    { group: 'TỔNG QUAN', id: 'report', label: 'Báo cáo Lời / Lỗ', icon: TrendingUp, ownerOnly: true },
-    { group: 'QUẦY BÁN HÀNG', id: 'pos', label: 'Bán hàng & Tính tiền', icon: ShoppingCart },
-    { group: 'QUẦY BÁN HÀNG', id: 'orders', label: 'Xem lại Hóa đơn cũ', icon: Receipt },
-    { group: 'KHO & TÀI CHÍNH', id: 'inventory', label: 'Kho hàng & Thêm món', icon: Package },
-    { group: 'KHO & TÀI CHÍNH', id: 'lowstock', label: 'Hàng sắp hết cần nhập', icon: AlertTriangle },
-    { group: 'KHO & TÀI CHÍNH', id: 'cashbook', label: 'Sổ Thu – Chi & Ghi nợ', icon: Wallet, ownerOnly: true },
-    { group: 'KHO & TÀI CHÍNH', id: 'customers', label: 'Sổ Khách quen & Nợ', icon: Users },
+    { group: 'TỔNG QUAN', id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard, roles: ['owner', 'manager'] },
+    { group: 'TỔNG QUAN', id: 'report', label: 'Báo cáo Lời / Lỗ', icon: TrendingUp, roles: ['owner'] },
+    { group: 'BÁN HÀNG & CA', id: 'pos', label: preset.posLabel, icon: ShoppingCart, roles: ['owner', 'manager', 'staff'] },
+    { group: 'BÁN HÀNG & CA', id: 'orders', label: preset.ordersLabel, icon: Receipt, roles: ['owner', 'manager', 'staff'] },
+    { group: 'BÁN HÀNG & CA', id: 'shifts', label: preset.shiftsLabel, icon: Clock, roles: ['owner', 'manager', 'staff'] },
+    { group: 'KHO & TÀI CHÍNH', id: 'inventory', label: preset.inventoryLabel, icon: Package, roles: ['owner', 'manager'] },
+    { group: 'KHO & TÀI CHÍNH', id: 'stock_in', label: preset.stockInLabel, icon: ArrowDownToLine, roles: ['owner', 'manager'] },
+    { group: 'KHO & TÀI CHÍNH', id: 'cashbook', label: preset.cashbookLabel, icon: Wallet, roles: ['owner', 'manager'] },
+    { group: 'KHO & TÀI CHÍNH', id: 'customers', label: preset.customersLabel, icon: Users, roles: ['owner', 'manager', 'staff'] },
   ];
 
-  const navItems = allNavItems.filter((it) => roleMode === 'owner' || !it.ownerOnly);
-  const groups = ['TỔNG QUAN', 'QUẦY BÁN HÀNG', 'KHO & TÀI CHÍNH'].filter((g) =>
+  const navItems = allNavItems.filter((it) => it.roles.includes(roleMode));
+  const groups = ['TỔNG QUAN', 'BÁN HÀNG & CA', 'KHO & TÀI CHÍNH'].filter((g) =>
     navItems.some((it) => it.group === g)
   );
 
@@ -369,7 +396,9 @@ export default function App() {
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
-            <span>{roleMode === 'owner' ? 'Chủ tiệm' : 'Nhân viên (Đã ẩn Lời/Lỗ)'}</span>
+            <span>
+              {roleMode === 'owner' ? 'Chủ tiệm' : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân (STAFF)'}
+            </span>
           </button>
           <button
             type="button"
@@ -557,7 +586,7 @@ export default function App() {
           className={`flex-1 min-h-0 w-full bg-white ${
             sidebarOpen ? 'rounded-tl-[20px] border-t border-l border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)]' : 'border-t border-slate-200/80'
           } ${
-            ['dashboard', 'orders', 'cashbook', 'inventory', 'report', 'lowstock', 'customers', 'settings'].includes(tab)
+            ['dashboard', 'orders', 'cashbook', 'inventory', 'report', 'lowstock', 'customers', 'settings', 'shifts', 'stock_in'].includes(tab)
               ? 'overflow-hidden'
               : 'overflow-y-auto p-4 sm:p-5 space-y-4'
           }`}
@@ -630,6 +659,36 @@ export default function App() {
             <CustomersPage
               cashbook={cashbook}
               onGoCashbook={() => setTab('cashbook')}
+            />
+          )}
+          {tab === 'shifts' && (
+            <ShiftsPage
+              user={user}
+              wsId={wsId}
+              orders={orders}
+              cashbook={cashbook}
+              shifts={shifts}
+              onLocalShiftAdd={(rec) => setShifts((prev) => [rec, ...prev])}
+              onLocalShiftUpdate={(id, patch) =>
+                setShifts((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)))
+              }
+            />
+          )}
+          {tab === 'stock_in' && (
+            <StockInPage
+              user={user}
+              wsId={wsId}
+              products={products}
+              stockIns={stockIns}
+              preset={preset}
+              onLocalStockIn={(rec, target, addQty, costVal) => {
+                setStockIns((prev) => [rec, ...prev]);
+                setProducts((prev) =>
+                  prev.map((p) =>
+                    p.id === target.id ? { ...p, stock: Number(p.stock || 0) + addQty, cost: costVal } : p
+                  )
+                );
+              }}
             />
           )}
           {tab === 'settings' && (
