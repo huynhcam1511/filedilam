@@ -11606,51 +11606,108 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   let catalogIndustries = DEFAULT_INDUSTRIES;
 
   function renderMatrixCatalog() {
-    const modListEl = document.getElementById('waCoreModulesList');
-    const indListEl = document.getElementById('waIndustriesList');
-    const compIndSel = document.getElementById('waComposeIndustry');
-    const compModBox = document.getElementById('waComposeModulesBox');
+    const headEl = document.getElementById('waMatrixHead');
+    const bodyEl = document.getElementById('waMatrixBody');
+    if (!headEl || !bodyEl) return;
 
-    if (modListEl) {
-      modListEl.innerHTML = catalogModules.map((m, i) => `
-        <div style="display:grid; grid-template-columns:1.5fr 85px 95px; gap:8px; align-items:center; padding:6px 8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
-          <label style="display:flex; align-items:center; gap:6px; font-size:0.8rem; font-weight:600; color:#0f172a; margin:0; cursor:pointer;">
-            <input type="checkbox" class="wa-mod-active" data-idx="${i}" ${m.active ? 'checked' : ''} style="accent-color:#059669;" />
-            <span>${escapeHtml(m.name)}</span>
-          </label>
-          <input type="text" class="wa-mod-ver canvas-input" data-idx="${i}" value="${escapeHtml(m.version)}" style="height:30px; padding:0 8px; font-size:0.76rem; font-family:monospace;" />
-          <input type="number" class="wa-mod-price canvas-input" data-idx="${i}" value="${Number(m.price) || 0}" style="height:30px; padding:0 8px; font-size:0.76rem; text-align:right;" />
-        </div>
-      `).join('');
-    }
+    const webAppProds = (currentProducts || []).filter(p => p.type === 'web_app');
 
-    if (indListEl) {
-      indListEl.innerHTML = catalogIndustries.map((ind, i) => `
-        <div style="display:grid; grid-template-columns:1.5fr 85px 95px; gap:8px; align-items:center; padding:6px 8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
-          <label style="display:flex; align-items:center; gap:6px; font-size:0.8rem; font-weight:600; color:#0f172a; margin:0; cursor:pointer;">
-            <input type="checkbox" class="wa-ind-active" data-idx="${i}" ${ind.active ? 'checked' : ''} style="accent-color:#059669;" />
-            <span>${escapeHtml(ind.name)}</span>
-          </label>
-          <input type="text" class="wa-ind-ver canvas-input" data-idx="${i}" value="${escapeHtml(ind.version)}" style="height:30px; padding:0 8px; font-size:0.76rem; font-family:monospace;" />
-          <input type="number" class="wa-ind-price canvas-input" data-idx="${i}" value="${Number(ind.fullPrice) || 0}" style="height:30px; padding:0 8px; font-size:0.76rem; text-align:right;" />
-        </div>
-      `).join('');
-    }
+    // Header: Cột Tính năng Lõi + Các cột Ngành nghề (có input version & giá trọn bộ ngay tại header)
+    headEl.innerHTML = `
+      <tr>
+        <th style="min-width: 230px; vertical-align: top;">
+          <div style="font-weight:700; color:#0f172a;">Tính năng Lõi (Trục Dọc)</div>
+          <div style="font-size:0.72rem; font-weight:500; color:#64748b;">Core Version &amp; Giá lẻ mặc định</div>
+        </th>
+        ${catalogIndustries.map((ind, j) => `
+          <th style="min-width: 170px; vertical-align: top; text-align: center;">
+            <label style="display:inline-flex; align-items:center; gap:5px; font-weight:700; color:#0f172a; cursor:pointer;">
+              <input type="checkbox" class="wa-ind-active" data-idx="${j}" ${ind.active ? 'checked' : ''} style="accent-color:#059669;" />
+              <span>${escapeHtml(ind.name)}</span>
+            </label>
+            <div style="display:flex; gap:4px; justify-content:center; margin-top:6px;">
+              <input type="text" class="wa-ind-ver canvas-input" data-idx="${j}" value="${escapeHtml(ind.version)}" style="width:64px; height:26px; padding:0 6px; font-size:0.72rem; font-family:monospace; text-align:center;" title="Phiên bản ngành" />
+              <input type="number" class="wa-ind-price canvas-input" data-idx="${j}" value="${Number(ind.fullPrice) || 0}" style="width:82px; height:26px; padding:0 6px; font-size:0.72rem; text-align:right;" title="Giá trọn bộ ngành" />
+            </div>
+          </th>
+        `).join('')}
+      </tr>
+    `;
 
-    if (compIndSel) {
-      compIndSel.innerHTML = catalogIndustries.map(ind =>
-        `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)} (${escapeHtml(ind.version)})</option>`
-      ).join('');
-    }
+    // Rows: Từng Tính năng Lõi × từng Ngành nghề
+    const moduleRows = catalogModules.map((m, i) => `
+      <tr>
+        <td>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:0.82rem; color:#0f172a; margin:0; cursor:pointer;">
+              <input type="checkbox" class="wa-mod-active" data-idx="${i}" ${m.active ? 'checked' : ''} style="accent-color:#059669;" />
+              <span>${escapeHtml(m.name)}</span>
+            </label>
+          </div>
+          <div style="display:flex; gap:6px; margin-top:6px;">
+            <input type="text" class="wa-mod-ver canvas-input" data-idx="${i}" value="${escapeHtml(m.version)}" style="width:72px; height:26px; padding:0 6px; font-size:0.72rem; font-family:monospace;" title="Core Version" />
+            <input type="number" class="wa-mod-price canvas-input" data-idx="${i}" value="${Number(m.price) || 0}" style="width:90px; height:26px; padding:0 6px; font-size:0.72rem; text-align:right;" title="Giá lẻ mặc định" />
+          </div>
+        </td>
+        ${catalogIndustries.map((ind) => {
+          const existingSku = webAppProds.find(p =>
+            p.webapp_industry === ind.id &&
+            Array.isArray(p.webapp_modules) &&
+            p.webapp_modules.length === 1 &&
+            p.webapp_modules[0] === m.id
+          );
+          if (existingSku) {
+            return `
+              <td style="text-align:center;">
+                <div style="font-size:0.76rem; font-weight:700; color:#059669;">● Đang bán (${new Intl.NumberFormat('vi-VN').format(existingSku.price || 0)}đ)</div>
+                <div style="font-size:0.68rem; font-family:monospace; color:#64748b;">${escapeHtml(existingSku.id)}</div>
+              </td>
+            `;
+          }
+          return `
+            <td style="text-align:center;">
+              <button type="button" class="btn-matrix-publish" data-mode="single" data-ind="${escapeHtml(ind.id)}" data-mod="${escapeHtml(m.id)}" style="padding:5px 10px; border:1px dashed #cbd5e1; background:#f8fafc; color:#334155; border-radius:6px; font-size:0.75rem; font-weight:600; cursor:pointer;">
+                + Bán lẻ ${new Intl.NumberFormat('vi-VN').format(m.price || 0)}đ
+              </button>
+            </td>
+          `;
+        }).join('')}
+      </tr>
+    `).join('');
 
-    if (compModBox) {
-      compModBox.innerHTML = catalogModules.map(m => `
-        <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; font-weight:600; color:#065f46; cursor:pointer; background:#fff; padding:5px 10px; border:1px solid #a7f3d0; border-radius:8px;">
-          <input type="checkbox" class="wa-compose-mod" value="${escapeHtml(m.id)}" ${m.id === 'pos' ? 'checked' : ''} style="accent-color:#059669;" />
-          <span>${escapeHtml(m.name)} (${new Intl.NumberFormat('vi-VN').format(m.price || 0)}đ)</span>
-        </label>
-      `).join('');
-    }
+    // Bottom Row: Gói Trọn Bộ Nguyên Ngành (1 Ngành × Full Tính năng)
+    const bundleRow = `
+      <tr style="background:#f0fdf4;">
+        <td>
+          <div style="font-weight:800; font-size:0.84rem; color:#065f46;">TRỌN BỘ NGUYÊN NGÀNH</div>
+          <div style="font-size:0.72rem; color:#047857;">Mở toàn bộ tính năng đang bật của ngành</div>
+        </td>
+        ${catalogIndustries.map((ind) => {
+          const existingFull = webAppProds.find(p =>
+            p.webapp_industry === ind.id &&
+            Array.isArray(p.webapp_modules) &&
+            p.webapp_modules.length > 1
+          );
+          if (existingFull) {
+            return `
+              <td style="text-align:center;">
+                <div style="font-size:0.78rem; font-weight:800; color:#059669;">● Trọn bộ (${new Intl.NumberFormat('vi-VN').format(existingFull.price || 0)}đ)</div>
+                <div style="font-size:0.68rem; font-family:monospace; color:#64748b;">${escapeHtml(existingFull.id)}</div>
+              </td>
+            `;
+          }
+          return `
+            <td style="text-align:center;">
+              <button type="button" class="btn-matrix-publish" data-mode="full" data-ind="${escapeHtml(ind.id)}" style="padding:6px 12px; border:none; background:#059669; color:#ffffff; border-radius:6px; font-size:0.76rem; font-weight:700; cursor:pointer;">
+                + Bán Trọn Bộ ${new Intl.NumberFormat('vi-VN').format(ind.fullPrice || 0)}đ
+              </button>
+            </td>
+          `;
+        }).join('')}
+      </tr>
+    `;
+
+    bodyEl.innerHTML = moduleRows + bundleRow;
   }
 
   async function loadWebAppSystemTab() {
@@ -11793,86 +11850,85 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
   });
 
-  const btnSaveCoreModules = document.getElementById('btnSaveCoreModules');
-  if (btnSaveCoreModules) {
-    btnSaveCoreModules.addEventListener('click', async () => {
+  const btnSaveMatrixCatalog = document.getElementById('btnSaveMatrixCatalog');
+  if (btnSaveMatrixCatalog) {
+    btnSaveMatrixCatalog.addEventListener('click', async () => {
       if (typeof firebase === 'undefined' || !firebase.firestore) return;
-      const updated = catalogModules.map((m, i) => {
-        const act = document.querySelector(`.wa-mod-active[data-idx="${i}"]`)?.checked ?? m.active;
-        const ver = document.querySelector(`.wa-mod-ver[data-idx="${i}"]`)?.value.trim() || m.version;
-        const pr = parseInt(document.querySelector(`.wa-mod-price[data-idx="${i}"]`)?.value, 10) || 0;
-        return { ...m, active: act, version: ver, price: pr };
-      });
-      catalogModules = updated;
-      await firebase.firestore().collection('webapp_catalog').doc('core_modules').set({
-        items: updated,
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-      });
+      const db = firebase.firestore();
+      const updatedMods = catalogModules.map((m, i) => ({
+        ...m,
+        active: document.querySelector(`.wa-mod-active[data-idx="${i}"]`)?.checked ?? m.active,
+        version: document.querySelector(`.wa-mod-ver[data-idx="${i}"]`)?.value.trim() || m.version,
+        price: parseInt(document.querySelector(`.wa-mod-price[data-idx="${i}"]`)?.value, 10) || 0,
+      }));
+      const updatedInds = catalogIndustries.map((ind, i) => ({
+        ...ind,
+        active: document.querySelector(`.wa-ind-active[data-idx="${i}"]`)?.checked ?? ind.active,
+        version: document.querySelector(`.wa-ind-ver[data-idx="${i}"]`)?.value.trim() || ind.version,
+        fullPrice: parseInt(document.querySelector(`.wa-ind-price[data-idx="${i}"]`)?.value, 10) || 0,
+      }));
+      catalogModules = updatedMods;
+      catalogIndustries = updatedInds;
+      await Promise.all([
+        db.collection('webapp_catalog').doc('core_modules').set({ items: updatedMods, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
+        db.collection('webapp_catalog').doc('industries').set({ items: updatedInds, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
+      ]);
       renderMatrixCatalog();
-      if (typeof showToast === 'function') showToast('Đã lưu danh sách Tính năng Lõi & Phiên bản!');
+      if (typeof showToast === 'function') showToast('Đã lưu toàn bộ Phiên bản & Giá Ma trận!');
     });
   }
 
-  const btnSaveIndustries = document.getElementById('btnSaveIndustries');
-  if (btnSaveIndustries) {
-    btnSaveIndustries.addEventListener('click', async () => {
-      if (typeof firebase === 'undefined' || !firebase.firestore) return;
-      const updated = catalogIndustries.map((ind, i) => {
-        const act = document.querySelector(`.wa-ind-active[data-idx="${i}"]`)?.checked ?? ind.active;
-        const ver = document.querySelector(`.wa-ind-ver[data-idx="${i}"]`)?.value.trim() || ind.version;
-        const pr = parseInt(document.querySelector(`.wa-ind-price[data-idx="${i}"]`)?.value, 10) || 0;
-        return { ...ind, active: act, version: ver, fullPrice: pr };
-      });
-      catalogIndustries = updated;
-      await firebase.firestore().collection('webapp_catalog').doc('industries').set({
-        items: updated,
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-      });
-      renderMatrixCatalog();
-      if (typeof showToast === 'function') showToast('Đã lưu danh sách Ngành nghề & Giá trọn bộ!');
-    });
-  }
+  document.addEventListener('click', async (e) => {
+    const pubBtn = e.target.closest('.btn-matrix-publish');
+    if (!pubBtn || typeof firebase === 'undefined' || !firebase.firestore) return;
+    const mode = pubBtn.dataset.mode;
+    const indId = pubBtn.dataset.ind;
+    const modId = pubBtn.dataset.mod;
+    const indObj = catalogIndustries.find(x => x.id === indId);
+    if (!indObj) return;
 
-  const btnPublishWebAppSku = document.getElementById('btnPublishWebAppSku');
-  if (btnPublishWebAppSku) {
-    btnPublishWebAppSku.addEventListener('click', async () => {
-      if (typeof firebase === 'undefined' || !firebase.firestore) return;
-      const industryId = document.getElementById('waComposeIndustry')?.value || 'retail_fnb';
-      const indObj = catalogIndustries.find(x => x.id === industryId) || { name: industryId, version: 'v1.0.0' };
-      const selectedMods = Array.from(document.querySelectorAll('.wa-compose-mod:checked')).map(el => el.value);
-      if (!selectedMods.length) {
-        if (typeof showToast === 'function') showToast('Vui lòng chọn ít nhất 1 tính năng để ghép!', true);
-        return;
-      }
-      const pName = (document.getElementById('waComposeName')?.value || '').trim() ||
-        `Web App ${indObj.name} (${selectedMods.length === catalogModules.length ? 'Trọn bộ' : selectedMods.join(' + ')})`;
-      const pPrice = parseInt(document.getElementById('waComposePrice')?.value, 10) || 49000;
-      const skuId = generateUniqueProductId(currentProducts);
+    let selectedMods = [];
+    let pName = '';
+    let pPrice = 49000;
+    if (mode === 'single') {
+      const modObj = catalogModules.find(x => x.id === modId);
+      if (!modObj) return;
+      selectedMods = [modObj.id];
+      pName = `Web App ${modObj.name} — Ngành ${indObj.name}`;
+      pPrice = Number(modObj.price) || 49000;
+    } else {
+      selectedMods = catalogModules.filter(m => m.active).map(m => m.id);
+      pName = `Trọn Bộ Web App Ngành ${indObj.name}`;
+      pPrice = Number(indObj.fullPrice) || 129000;
+    }
 
-      await firebase.firestore().collection('products').doc(skuId).set({
-        id: skuId,
-        name: pName,
-        categoryId: 'kinh-doanh',
-        type: 'web_app',
-        price: pPrice,
-        tag: selectedMods.length > 1 ? 'TIẾT KIỆM' : 'MỚI',
-        webapp_app_id: 'pos',
-        webapp_tier: 'starter',
-        webapp_url: '/pos/',
-        webapp_industry: industryId,
-        webapp_modules: selectedMods,
-        webapp_version: indObj.version || 'v1.0.0',
-        sheetUrl: '/pos/',
-        delivery_link: '/pos/',
-        delivery: 'Mở khóa trực tiếp trên Web App sau khi thanh toán',
-        description: `✓ Dành riêng cho ngành ${indObj.name}\n✓ Mở khóa ngay sau thanh toán VietQR, dùng trọn đời cho 1 cửa hàng`,
-        suitableFor: `Chủ shop, hộ kinh doanh ngành ${indObj.name}`,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-      });
-      if (typeof showToast === 'function') showToast(`Đã đẩy "${pName}" (${skuId}) lên kệ /ecom!`);
-      if (typeof loadProducts === 'function') loadProducts();
+    if (!confirm(`Đẩy "${pName}" (${new Intl.NumberFormat('vi-VN').format(pPrice)}đ) lên kệ /ecom?`)) return;
+
+    const skuId = generateUniqueProductId(currentProducts);
+    await firebase.firestore().collection('products').doc(skuId).set({
+      id: skuId,
+      name: pName,
+      categoryId: 'kinh-doanh',
+      type: 'web_app',
+      price: pPrice,
+      tag: mode === 'full' ? 'TIẾT KIỆM' : 'MỚI',
+      webapp_app_id: 'pos',
+      webapp_tier: 'starter',
+      webapp_url: '/pos/',
+      webapp_industry: indObj.id,
+      webapp_modules: selectedMods,
+      webapp_version: indObj.version || 'v1.0.0',
+      sheetUrl: '/pos/',
+      delivery_link: '/pos/',
+      delivery: 'Mở khóa trực tiếp trên Web App sau khi thanh toán',
+      description: `✓ Dành riêng cho ngành ${indObj.name}\n✓ Mở khóa ngay sau thanh toán VietQR, dùng trọn đời cho 1 cửa hàng`,
+      suitableFor: `Chủ shop, hộ kinh doanh ngành ${indObj.name}`,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
     });
-  }
+    if (typeof showToast === 'function') showToast(`Đã đăng bán "${pName}" (${skuId}) lên /ecom!`);
+    if (typeof loadProducts === 'function') await loadProducts();
+    renderMatrixCatalog();
+  });
 
   if (appFilter) appFilter.addEventListener('change', loadWebAppSystemTab);
   if (refreshBtn) refreshBtn.addEventListener('click', loadWebAppSystemTab);
