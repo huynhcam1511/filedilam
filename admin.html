@@ -16,12 +16,12 @@
       --mint-primary: #059669;
       --mint-light: #ecfdf5;
       --mint-border: #a7f3d0;
-      --sidebar-bg: #f8fafc;
-      --topbar-bg: #f8fafc;
+      --sidebar-bg: #f4f6f9;
+      --topbar-bg: #f4f6f9;
       --main-bg: #ffffff;
       --slate-bg: #f8fafc;
       --slate-card: #ffffff;
-      --slate-border: #e2e8f0;
+      --slate-border: #e5e9f0;
       --slate-text: #0f172a;
       --slate-muted: #64748b;
     }
@@ -44,15 +44,15 @@
       height: 100vh;
       width: 100vw;
       overflow: hidden;
-      background: var(--main-bg);
+      background: var(--sidebar-bg);
     }
 
-    /* Left Sidebar: 100% height, full vertical column */
+    /* Left Sidebar: hòa nền xám với Topbar */
     .sidebar {
       width: 260px;
       height: 100vh;
       background: var(--sidebar-bg);
-      border-right: 1px solid var(--slate-border);
+      border-right: none;
       display: flex;
       flex-direction: column;
       flex-shrink: 0;
@@ -61,13 +61,13 @@
       white-space: nowrap;
       z-index: 50;
     }
-    .sidebar-top { width: 260px; height: 50px;
-      padding: 0 16px;
+    .sidebar-top { width: 260px; height: 56px;
+      padding: 0 18px;
       display: flex;
       align-items: center;
       gap: 12px;
       flex-shrink: 0;
-      border-bottom: 1px solid var(--slate-border);
+      border-bottom: none;
       box-sizing: border-box;
     }
     .sidebar-nav-scroll {
@@ -95,14 +95,14 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      background: var(--main-bg);
+      background: var(--topbar-bg);
     }
 
-    /* Topbar Layout */
+    /* Topbar Layout: hòa nền xám với Sidebar */
     .top-header {
-      height: 48px;
+      height: 56px;
       background: var(--topbar-bg);
-      border-bottom: 1px solid var(--slate-border);
+      border-bottom: none;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -331,14 +331,14 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 12px;
-      border-radius: 8px;
+      padding: 9px 12px;
+      border-radius: 10px;
       cursor: pointer;
-      font-size: 0.88rem;
+      font-size: 0.87rem;
       font-weight: 500;
       color: #475569;
-      transition: all 0.15s ease;
-      margin-bottom: 2px;
+      transition: all 0.16s ease;
+      margin-bottom: 3px;
       white-space: nowrap;
     }
     .sidebar-menu li .menu-left {
@@ -349,13 +349,14 @@
       text-overflow: ellipsis;
     }
     .sidebar-menu li:hover {
-      background: #e2e8f0;
+      background: #f1f5f9;
       color: #0f172a;
     }
     .sidebar-menu li.active {
       background: var(--mint-light);
       color: var(--mint-primary);
       font-weight: 600;
+      box-shadow: inset 0 0 0 1px rgba(5, 150, 105, 0.14);
     }
     .sidebar-badge {
       display: inline-flex;
@@ -380,14 +381,18 @@
       color: #065f46;
     }
 
-    /* Main Content Work Area (Full-Bleed Flat Canvas) */
+    /* Main Content Work Area: Khối trắng bo góc nổi lên với shadow chuẩn Alocal */
     .main-content {
       flex: 1;
       width: 100%;
       min-width: 0;
       padding: 0;
       overflow-y: auto;
-      background: var(--main-bg);
+      background: #ffffff;
+      border-top-left-radius: 20px;
+      border-top: 1px solid var(--slate-border);
+      border-left: 1px solid var(--slate-border);
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03);
     }
 
     .tab-pane { display: none; animation: fadeIn 0.2s ease-out; }
@@ -466,7 +471,7 @@
       height: 34px !important;
       line-height: 32px !important;
       padding: 0 30px 0 12px !important;
-      border-radius: 6px !important;
+      border-radius: 10px !important;
       border: 1px solid var(--slate-border) !important;
       background-color: #ffffff !important;
       background-image: url("data:image/svg+xml,%3Csvg width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
@@ -551,9 +556,9 @@
 
     /* Alocal Rounded Action Buttons */
     .btn-create-pill {
-      height: 38px;
+      height: 36px;
       padding: 0 16px;
-      border-radius: 8px;
+      border-radius: 10px;
       background: var(--mint-primary);
       color: #ffffff;
       font-size: 0.86rem;
@@ -589,13 +594,13 @@
       border-color: #cbd5e1;
     }
 
-    /* Alocal Full-Bleed Flat Table Container */
+    /* Alocal Rounded Elevated Card Container */
     .data-table-card {
       background: #ffffff;
-      border: none;
-      border-radius: 0;
-      overflow-x: auto;
-      box-shadow: none;
+      border: 1px solid var(--slate-border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03), 0 6px 16px rgba(15, 23, 42, 0.02);
       width: 100%;
     }
     .table-responsive {
@@ -3913,7 +3918,13 @@
             <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Ma trận Sản phẩm &amp; Phiên bản Web App</h2>
             <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Quản lý trục Tính năng Lõi × Ngành Nghề, chỉnh Core Version / Industry Version và đẩy gói lên kệ /ecom.</p>
           </div>
-          <div style="display: flex; align-items: center; gap: 10px;">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <div style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
+              <button type="button" id="btnWaMatrixViewTable" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 600; border: none; background: #0f172a; color: #fff; cursor: pointer;">Bảng 2 chiều</button>
+              <button type="button" id="btnWaMatrixViewIndustry" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 600; border: none; background: #fff; color: #475569; cursor: pointer;">Xem theo Ngành</button>
+            </div>
+            <button type="button" id="btnAddWaModule" class="btn-create-pill" style="background: #059669;">+ Tính năng Lõi</button>
+            <button type="button" id="btnAddWaIndustry" class="btn-create-pill" style="background: #2563eb;">+ Ngành mới</button>
             <button type="button" id="btnRefreshWebAppMatrix" class="btn-create-pill" style="background: #0f172a;">Làm mới ma trận</button>
           </div>
         </div>
@@ -3926,13 +3937,21 @@
             </div>
             <button type="button" id="btnSaveMatrixCatalog" class="btn-create-pill" style="height: 34px; font-size: 0.8rem;">Lưu Phiên Bản &amp; Giá Ma Trận</button>
           </div>
-          <div class="table-responsive">
+          <div id="waMatrixTableWrap" class="table-responsive">
             <table class="alocal-table" id="waMatrixTable">
               <thead id="waMatrixHead"></thead>
               <tbody id="waMatrixBody">
                 <tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Đang tải bảng ma trận...</td></tr>
               </tbody>
             </table>
+          </div>
+          <div id="waMatrixIndustryWrap" style="display: none; padding: 16px;">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;">
+              <label for="waMatrixIndustrySelect" style="font-size: 0.85rem; font-weight: 700; color: #0f172a;">Chọn Ngành nghề:</label>
+              <select id="waMatrixIndustrySelect" class="pill-select"></select>
+              <span id="waMatrixIndustryBundleAction"></span>
+            </div>
+            <div id="waMatrixIndustryCards" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;"></div>
           </div>
         </div>
       </div>
@@ -3992,6 +4011,13 @@
           </div>
           <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
             <input type="search" id="waEntSearchInput" class="canvas-input" placeholder="Tìm email hoặc UID..." style="width: 220px; height: 36px; font-size: 0.82rem;" />
+            <select id="waEntTierFilter" class="pill-select">
+              <option value="all">Tất cả gói</option>
+              <option value="free">Free</option>
+              <option value="starter">Starter</option>
+              <option value="plus">Plus</option>
+              <option value="pro">Pro</option>
+            </select>
             <select id="webappEntAppFilter" class="pill-select">
               <option value="pos">Phân hệ: POS &amp; Đa Ngành (pos)</option>
             </select>

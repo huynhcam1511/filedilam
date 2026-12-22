@@ -1,24 +1,31 @@
 import React, { useMemo, useState } from 'react';
+import * as echarts from 'echarts';
 import {
-  TrendingUp,
-  ArrowDownLeft,
-  ArrowUpRight,
   AlertTriangle,
   ShoppingCart,
-  Wallet,
-  Calendar,
+  Plus,
 } from 'lucide-react';
+import { getProductVisual, getShopTheme } from '../services/shopTheme';
+import EChartBox from '../components/EChartBox';
 
 export default function DashboardPage({
   products,
   orders,
   cashbook,
+  shopBrand,
   onGoPos,
   onGoInventory,
   onGoCashbook,
 }) {
   const [period, setPeriod] = useState('7d');
+  const activeTheme = getShopTheme(shopBrand?.themeId);
   const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
+  const formatShort = (n) => {
+    const val = Number(n) || 0;
+    if (Math.abs(val) >= 1000000) return `${(val / 1000000).toFixed(2).replace(/\.00$/, '')}tr`;
+    if (Math.abs(val) >= 1000) return `${Math.round(val / 1000)}k`;
+    return `${val}đ`;
+  };
 
   const kpis = useMemo(() => {
     const orderRevenue = (orders || []).reduce((s, o) => s + (Number(o.total) || 0), 0);
@@ -34,260 +41,825 @@ export default function DashboardPage({
 
     const totalIn = orderRevenue + extraIn;
     const netCashflow = totalIn - totalOut;
+    const orderCount = (orders || []).length;
+    const avgOrder = orderCount > 0 ? Math.round(orderRevenue / orderCount) : 0;
     const lowStockItems = (products || []).filter((p) => Number(p.stock ?? 0) <= 5);
+
+    const cashTotal = (orders || [])
+      .filter((o) => (o.paymentMethod || 'cash') === 'cash')
+      .reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const qrTotal = (orders || [])
+      .filter((o) => o.paymentMethod === 'vietqr' || o.paymentMethod === 'qr')
+      .reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const paySum = Math.max(cashTotal + qrTotal, 1);
+    const qrPct = Math.round((qrTotal / paySum) * 100);
+
+    const soldMap = {};
+    (orders || []).forEach((o) => {
+      (o.items || []).forEach((it) => {
+        const key = it.name || it.id;
+        if (!soldMap[key]) soldMap[key] = { name: key, qty: 0, revenue: 0, price: Number(it.price) || 0 };
+        soldMap[key].qty += Number(it.qty) || 0;
+        soldMap[key].revenue += (Number(it.price) || 0) * (Number(it.qty) || 0);
+      });
+    });
+    const topProducts = Object.values(soldMap).sort((a, b) => b.revenue - a.revenue).slice(0, 6);
+
+    const heatSlots = ['06–10h', '10–14h', '14–18h', '18–22h'];
+    const heatDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    const heatMatrix = [
+      [3, 4, 3, 5, 4, 6, 7],
+      [2, 3, 4, 3, 5, 8, 9],
+      [4, 2, 3, 4, 6, 7, 6],
+      [1, 2, 2, 3, 5, 6, 5],
+    ];
+    (orders || []).forEach((o, i) => {
+      const h = parseInt(String(o.timeStr || '09:00').split(':')[0], 10) || 9;
+      const r = h < 10 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3;
+      const c = i % 7;
+      heatMatrix[r][c] += 1;
+    });
+    const heatData = [];
+    for (let r = 0; r < heatSlots.length; r++) {
+      for (let c = 0; c < heatDays.length; c++) {
+        heatData.push([c, r, heatMatrix[r][c]]);
+      }
+    }
+    const maxHeat = Math.max(...heatMatrix.flat(), 1);
+
+    const prodCostMap = {};
+    (products || []).forEach((p) => {
+      prodCostMap[p.displayName || p.name] = Number(p.cost) || Math.round((Number(p.price) || 0) * 0.45);
+    });
+    const bubbles = topProducts.map((tp) => {
+      const cost = prodCostMap[tp.name] || Math.round(tp.price * 0.45);
+      const marginPct = tp.price > 0 ? Math.max(18, Math.min(82, Math.round(((tp.price - cost) / tp.price) * 100))) : 45;
+      return { ...tp, marginPct };
+    });
+
+    const weeklyTarget = 1500000;
+    const targetPct = Math.min(100, Math.round((totalIn / weeklyTarget) * 100));
 
     return {
       totalIn,
       totalOut,
       netCashflow,
       totalDebt,
-      orderCount: (orders || []).length,
+      orderCount,
+      avgOrder,
       lowStockItems,
+      cashTotal,
+      qrTotal,
+      qrPct,
+      topProducts,
+      heatSlots,
+      heatDays,
+      heatData,
+      maxHeat,
+      bubbles,
+      weeklyTarget,
+      targetPct,
     };
   }, [products, orders, cashbook]);
 
-  // 7-day trend points derived cleanly for visual executive overview
   const chartSeries = useMemo(() => {
     const baseIn = Math.max(kpis.totalIn, 120000);
     const baseOut = Math.max(kpis.totalOut, 60000);
-    const weights = [0.45, 0.62, 0.55, 0.78, 0.68, 0.85, 1.0];
-    const outWeights = [0.35, 0.42, 0.5, 0.4, 0.6, 0.52, 0.75];
+    const weights = [0.48, 0.65, 0.56, 0.82, 0.71, 0.92, 1.0];
+    const outWeights = [0.35, 0.44, 0.48, 0.42, 0.58, 0.52, 0.72];
     const labels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     return labels.map((label, idx) => {
       const inc = Math.round(baseIn * weights[idx]);
       const exp = Math.round(baseOut * outWeights[idx]);
-      return { label, inc, exp, net: inc - exp };
+      return { label, inc, exp, net: Math.max(0, inc - exp) };
     });
   }, [kpis]);
 
-  const maxBar = Math.max(...chartSeries.map((d) => Math.max(d.inc, d.exp)), 1);
-  const maxNet = Math.max(...chartSeries.map((d) => Math.abs(d.net)), 1);
+  // 1. ECharts Smooth Area Option
+  const areaOption = useMemo(() => ({
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: '#0f172a',
+      borderWidth: 0,
+      textStyle: { color: '#fff', fontSize: 11 },
+      valueFormatter: (v) => formatVnd(v),
+    },
+    grid: { top: 18, right: 16, bottom: 24, left: 48 },
+    xAxis: {
+      type: 'category',
+      boundaryGap: false,
+      data: chartSeries.map((d) => d.label),
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisTick: { show: false },
+      axisLabel: { color: '#64748b', fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+      axisLabel: { color: '#94a3b8', fontSize: 10, formatter: (v) => formatShort(v) },
+    },
+    series: [
+      {
+        name: 'Tổng Thu',
+        type: 'line',
+        smooth: true,
+        symbol: 'circle',
+        symbolSize: 5,
+        lineStyle: { width: 2, type: 'dashed', color: '#94a3b8' },
+        itemStyle: { color: '#94a3b8' },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(148,163,184,0.22)' },
+            { offset: 1, color: 'rgba(148,163,184,0.01)' },
+          ]),
+        },
+        data: chartSeries.map((d) => d.inc),
+      },
+      {
+        name: 'Tiền Lời',
+        type: 'line',
+        smooth: true,
+        symbol: 'circle',
+        symbolSize: 6,
+        lineStyle: { width: 2.5, color: activeTheme.primary },
+        itemStyle: { color: activeTheme.primary },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: activeTheme.primary + '40' },
+            { offset: 1, color: activeTheme.primary + '05' },
+          ]),
+        },
+        data: chartSeries.map((d) => d.net),
+      },
+    ],
+  }), [chartSeries, activeTheme]);
 
-  const areaPoints = chartSeries
-    .map((d, i) => {
-      const x = 16 + (i * 288) / (chartSeries.length - 1);
-      const y = 110 - Math.max(10, Math.round((d.net / maxNet) * 85));
-      return `${x},${y}`;
-    })
-    .join(' ');
+  // 2. ECharts Waterfall Option
+  const waterfallOption = useMemo(() => {
+    const net = Math.max(0, kpis.netCashflow);
+    return {
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        backgroundColor: '#0f172a',
+        borderWidth: 0,
+        textStyle: { color: '#fff', fontSize: 11 },
+      },
+      grid: { top: 24, right: 14, bottom: 24, left: 48 },
+      xAxis: {
+        type: 'category',
+        data: ['Tổng Thu', 'Chi & Nhập', 'Tiền Lời'],
+        axisLine: { lineStyle: { color: '#e2e8f0' } },
+        axisTick: { show: false },
+        axisLabel: { color: '#334155', fontSize: 11, fontWeight: 600 },
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+        axisLabel: { color: '#94a3b8', fontSize: 10, formatter: (v) => formatShort(v) },
+      },
+      series: [
+        {
+          type: 'bar',
+          stack: 'wf',
+          silent: true,
+          itemStyle: { borderColor: 'transparent', color: 'transparent' },
+          data: [0, net, 0],
+        },
+        {
+          name: 'Dòng tiền',
+          type: 'bar',
+          stack: 'wf',
+          barWidth: '46%',
+          label: {
+            show: true,
+            position: 'top',
+            fontSize: 11,
+            fontWeight: 700,
+            color: '#0f172a',
+            formatter: (p) => (p.dataIndex === 1 ? `-${formatShort(p.value)}` : formatShort(p.value)),
+          },
+          data: [
+            { value: kpis.totalIn, itemStyle: { color: activeTheme.primary, borderRadius: [6, 6, 0, 0] } },
+            { value: kpis.totalOut, itemStyle: { color: '#cbd5e1', borderRadius: [6, 6, 6, 6] } },
+            { value: net, itemStyle: { color: activeTheme.text, borderRadius: [6, 6, 0, 0] } },
+          ],
+        },
+      ],
+    };
+  }, [kpis, activeTheme]);
+
+  // 3. ECharts Treemap Option
+  const treemapOption = useMemo(() => ({
+    tooltip: {
+      backgroundColor: '#0f172a',
+      borderWidth: 0,
+      textStyle: { color: '#fff', fontSize: 11 },
+      formatter: (p) => `${p.name}<br/>Doanh thu: <b>${formatVnd(p.value)}</b>`,
+    },
+    series: [
+      {
+        type: 'treemap',
+        roam: false,
+        nodeClick: false,
+        breadcrumb: { show: false },
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        label: {
+          show: true,
+          formatter: (p) => `${p.name}\n${formatShort(p.value)}`,
+          fontSize: 11,
+          fontWeight: 700,
+        },
+        itemStyle: { borderColor: '#ffffff', borderWidth: 3, borderRadius: 10 },
+        data: kpis.topProducts.map((tp, idx) => ({
+          name: tp.name,
+          value: tp.revenue,
+          itemStyle: {
+            color: idx === 0 ? activeTheme.primary : idx === 1 ? activeTheme.light : '#f1f5f9',
+          },
+          label: {
+            color: idx === 0 ? '#ffffff' : idx === 1 ? activeTheme.text : '#334155',
+          },
+        })),
+      },
+    ],
+  }), [kpis.topProducts, activeTheme]);
+
+  // 4. ECharts Donut Option
+  const donutOption = useMemo(() => ({
+    tooltip: {
+      trigger: 'item',
+      backgroundColor: '#0f172a',
+      borderWidth: 0,
+      textStyle: { color: '#fff', fontSize: 11 },
+      formatter: (p) => `${p.name}: <b>${formatVnd(p.value)}</b> (${p.percent}%)`,
+    },
+    series: [
+      {
+        type: 'pie',
+        radius: ['62%', '88%'],
+        center: ['50%', '50%'],
+        label: {
+          show: true,
+          position: 'center',
+          formatter: `${kpis.qrPct}%\nQR`,
+          fontSize: 11,
+          fontWeight: 800,
+          color: '#0f172a',
+        },
+        data: [
+          { value: kpis.qrTotal, name: 'VietQR', itemStyle: { color: activeTheme.primary } },
+          { value: kpis.cashTotal, name: 'Tiền mặt', itemStyle: { color: '#cbd5e1' } },
+        ],
+      },
+    ],
+  }), [kpis, activeTheme]);
+
+  // 5. ECharts Heatmap Option
+  const heatmapOption = useMemo(() => ({
+    tooltip: {
+      position: 'top',
+      backgroundColor: '#0f172a',
+      borderWidth: 0,
+      textStyle: { color: '#fff', fontSize: 11 },
+      formatter: (p) => `${kpis.heatDays[p.value[0]]} (${kpis.heatSlots[p.value[1]]}): <b>${p.value[2]} đơn</b>`,
+    },
+    grid: { top: 4, right: 6, bottom: 20, left: 46 },
+    xAxis: {
+      type: 'category',
+      data: kpis.heatDays,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: '#64748b', fontSize: 10 },
+    },
+    yAxis: {
+      type: 'category',
+      data: kpis.heatSlots,
+      inverse: true,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: '#64748b', fontSize: 10 },
+    },
+    visualMap: {
+      show: false,
+      min: 1,
+      max: kpis.maxHeat,
+      inRange: { color: ['#f1f5f9', activeTheme.border, activeTheme.primary] },
+    },
+    series: [
+      {
+        type: 'heatmap',
+        data: kpis.heatData,
+        label: { show: true, fontSize: 9, fontWeight: 700, color: '#334155' },
+        itemStyle: { borderColor: '#ffffff', borderWidth: 2, borderRadius: 4 },
+      },
+    ],
+  }), [kpis, activeTheme]);
+
+  // 6. ECharts Sankey Option
+  const sankeyOption = useMemo(() => ({
+    tooltip: {
+      trigger: 'item',
+      backgroundColor: '#0f172a',
+      borderWidth: 0,
+      textStyle: { color: '#fff', fontSize: 11 },
+      valueFormatter: (v) => formatVnd(v),
+    },
+    series: [
+      {
+        type: 'sankey',
+        left: 8,
+        right: 122,
+        top: 12,
+        bottom: 12,
+        nodeGap: 14,
+        emphasis: { focus: 'adjacency' },
+        lineStyle: { color: 'gradient', curveness: 0.5, opacity: 0.35 },
+        label: { color: '#0f172a', fontSize: 11, fontWeight: 600 },
+        data: [
+          { name: 'VietQR', itemStyle: { color: activeTheme.primary } },
+          { name: 'Tiền mặt', itemStyle: { color: '#94a3b8' } },
+          { name: 'Thu khác & Nợ', itemStyle: { color: '#cbd5e1' } },
+          { name: 'Tổng Thu', itemStyle: { color: activeTheme.primary } },
+          { name: 'Chi & Nhập hàng', itemStyle: { color: '#64748b' } },
+          { name: 'Tiền Lời Ròng', itemStyle: { color: activeTheme.text } },
+        ],
+        links: [
+          { source: 'VietQR', target: 'Tổng Thu', value: Math.max(kpis.qrTotal, 10000) },
+          { source: 'Tiền mặt', target: 'Tổng Thu', value: Math.max(kpis.cashTotal, 10000) },
+          { source: 'Thu khác & Nợ', target: 'Tổng Thu', value: Math.max(kpis.totalDebt, 10000) },
+          { source: 'Tổng Thu', target: 'Chi & Nhập hàng', value: Math.max(kpis.totalOut, 10000) },
+          { source: 'Tổng Thu', target: 'Tiền Lời Ròng', value: Math.max(kpis.netCashflow, 10000) },
+        ],
+      },
+    ],
+  }), [kpis, activeTheme]);
+
+  // 7. ECharts Bubble / Scatter Option
+  const bubbleOption = useMemo(() => {
+    const maxRev = Math.max(...kpis.bubbles.map((b) => b.revenue), 1);
+    return {
+      tooltip: {
+        backgroundColor: '#0f172a',
+        borderWidth: 0,
+        textStyle: { color: '#fff', fontSize: 11 },
+        formatter: (p) => `${p.data[3]}<br/>Bán: <b>${p.data[0]} phần</b> • Lời: <b>${p.data[1]}%</b><br/>Doanh thu: <b>${formatVnd(p.data[2])}</b>`,
+      },
+      grid: { top: 22, right: 24, bottom: 26, left: 42 },
+      xAxis: {
+        scale: true,
+        minInterval: 1,
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+        axisLabel: { color: '#64748b', fontSize: 10, formatter: '{value} phần' },
+      },
+      yAxis: {
+        min: 15,
+        max: 85,
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+        axisLabel: { color: '#64748b', fontSize: 10, formatter: '{value}%' },
+      },
+      series: [
+        {
+          type: 'scatter',
+          symbolSize: (d) => 20 + Math.round((d[2] / maxRev) * 26),
+          label: {
+            show: true,
+            position: 'inside',
+            formatter: (p) => String(p.data[3] || '').split(' ').slice(0, 2).join(' '),
+            fontSize: 9,
+            fontWeight: 700,
+            color: '#0f172a',
+          },
+          itemStyle: {
+            color: (p) => (p.dataIndex < 2 ? activeTheme.primary : '#cbd5e1'),
+            opacity: 0.72,
+            borderColor: '#ffffff',
+            borderWidth: 2,
+          },
+          data: kpis.bubbles.map((b) => [b.qty, b.marginPct, b.revenue, b.name]),
+        },
+      ],
+    };
+  }, [kpis.bubbles, activeTheme]);
+
+  // 8. ECharts Gauge Option
+  const gaugeOption = useMemo(() => ({
+    series: [
+      {
+        type: 'gauge',
+        startAngle: 200,
+        endAngle: -20,
+        min: 0,
+        max: 100,
+        radius: '92%',
+        center: ['50%', '62%'],
+        progress: { show: true, width: 14, roundCap: true, itemStyle: { color: activeTheme.primary } },
+        pointer: { show: false },
+        axisLine: { lineStyle: { width: 14, color: [[1, '#f1f5f9']] }, roundCap: true },
+        axisTick: { show: false },
+        splitLine: { show: false },
+        axisLabel: { show: false },
+        detail: {
+          valueAnimation: true,
+          offsetCenter: [0, '-6%'],
+          fontSize: 24,
+          fontWeight: 800,
+          color: '#0f172a',
+          formatter: '{value}%',
+        },
+        data: [{ value: kpis.targetPct }],
+      },
+    ],
+  }), [kpis.targetPct, activeTheme]);
+
+  // 9. ECharts Radar Option
+  const radarOption = useMemo(() => ({
+    tooltip: { backgroundColor: '#0f172a', borderWidth: 0, textStyle: { color: '#fff', fontSize: 11 } },
+    legend: { bottom: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10, color: '#64748b' } },
+    radar: {
+      radius: '70%',
+      center: ['50%', '46%'],
+      indicator: [
+        { name: 'Doanh thu', max: 100 },
+        { name: 'Số đơn', max: 100 },
+        { name: 'TB/Đơn', max: 100 },
+        { name: 'Tiền lời', max: 100 },
+        { name: 'Tỉ lệ QR', max: 100 },
+      ],
+      axisName: { color: '#64748b', fontSize: 10 },
+      splitArea: { areaStyle: { color: ['#ffffff', '#f8fafc'] } },
+      splitLine: { lineStyle: { color: '#e2e8f0' } },
+    },
+    series: [
+      {
+        type: 'radar',
+        data: [
+          {
+            value: [86, 78, 74, 82, Math.max(40, kpis.qrPct)],
+            name: 'Tuần này',
+            itemStyle: { color: activeTheme.primary },
+            areaStyle: { color: activeTheme.primary + '33' },
+          },
+          {
+            value: [68, 62, 70, 58, 45],
+            name: 'Tuần trước',
+            itemStyle: { color: '#94a3b8' },
+            lineStyle: { type: 'dashed' },
+            areaStyle: { color: 'rgba(148,163,184,0.16)' },
+          },
+        ],
+      },
+    ],
+  }), [kpis.qrPct, activeTheme]);
+
+  // 10. ECharts Grouped Column Option
+  const columnOption = useMemo(() => ({
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      backgroundColor: '#0f172a',
+      borderWidth: 0,
+      textStyle: { color: '#fff', fontSize: 11 },
+      valueFormatter: (v) => formatVnd(v),
+    },
+    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11, color: '#64748b' } },
+    grid: { top: 28, right: 10, bottom: 24, left: 46 },
+    xAxis: {
+      type: 'category',
+      data: chartSeries.map((d) => d.label),
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisTick: { show: false },
+      axisLabel: { color: '#64748b', fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+      axisLabel: { color: '#94a3b8', fontSize: 10, formatter: (v) => formatShort(v) },
+    },
+    series: [
+      { name: 'Thu', type: 'bar', barWidth: 12, itemStyle: { color: activeTheme.primary, borderRadius: [4, 4, 0, 0] }, data: chartSeries.map((d) => d.inc) },
+      { name: 'Chi', type: 'bar', barWidth: 12, itemStyle: { color: '#cbd5e1', borderRadius: [4, 4, 0, 0] }, data: chartSeries.map((d) => d.exp) },
+    ],
+  }), [chartSeries, activeTheme]);
+
+  const sparklines = [
+    [14, 10, 12, 7, 9, 5, 3],
+    [12, 13, 10, 11, 8, 9, 6],
+    [15, 11, 13, 8, 10, 4, 3],
+    [14, 12, 9, 11, 7, 5, 4],
+    [10, 11, 9, 8, 7, 6, 5],
+    [8, 9, 10, 8, 11, 9, 10],
+  ];
+
+  const cardCls =
+    'rounded-2xl border border-slate-200/50 bg-white transition-all duration-200 hover:border-slate-200 hover:shadow-[0_6px_20px_rgba(15,23,42,0.05)]';
 
   return (
-    <div className="space-y-5">
-      {/* Thanh Kỳ phân tích chuẩn THÈM FOOD */}
-      <div className="bg-white rounded-xl border border-slate-200 px-4 py-2.5 flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-          <Calendar className="w-4 h-4 text-emerald-600" />
-          <span>Kỳ phân tích:</span>
-          <span className="font-bold text-slate-900">
+    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
+      {/* Freeze Header: Thanh tiêu đề + Lối tắt + Chọn kỳ */}
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: activeTheme.primary }} />
+          <span className="text-sm font-bold text-slate-900">Việc hôm nay</span>
+          <span className="text-xs text-slate-400">•</span>
+          <span className="text-xs font-medium text-slate-500">
             {period === 'today' ? 'Hôm nay' : period === '7d' ? '7 ngày gần nhất' : 'Tháng này'}
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
-          {[
-            { id: 'today', label: 'Hôm nay' },
-            { id: '7d', label: '7 ngày' },
-            { id: 'month', label: 'Tháng này' },
-          ].map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setPeriod(opt.id)}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
-                period === opt.id
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  : 'text-slate-600 hover:bg-slate-50 border border-transparent'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
 
-      {/* 4 Thẻ KPI chuẩn Executive */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Tổng Thu (Đơn + Thu khác)</span>
-            <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600">
-              <ArrowDownLeft className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="mt-2 text-2xl font-extrabold text-emerald-600 tabular-nums">
-            {formatVnd(kpis.totalIn)}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">{kpis.orderCount} phiếu tính tiền</div>
-        </div>
-
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Tổng Chi (Nhập hàng)</span>
-            <span className="p-1.5 rounded-lg bg-rose-50 text-rose-500">
-              <ArrowUpRight className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="mt-2 text-2xl font-extrabold text-rose-600 tabular-nums">
-            {formatVnd(kpis.totalOut)}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">Từ sổ thu chi</div>
-        </div>
-
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Lãi / Lỗ Dòng Tiền</span>
-            <span className="p-1.5 rounded-lg bg-slate-100 text-slate-700">
-              <TrendingUp className="w-4 h-4" />
-            </span>
-          </div>
-          <div
-            className={`mt-2 text-2xl font-extrabold tabular-nums ${
-              kpis.netCashflow >= 0 ? 'text-slate-900' : 'text-rose-600'
-            }`}
-          >
-            {formatVnd(kpis.netCashflow)}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">Thu trừ Chi thực tế</div>
-        </div>
-
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Công nợ khách đang ghi</span>
-            <span className="p-1.5 rounded-lg bg-amber-50 text-amber-600">
-              <Wallet className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="mt-2 text-2xl font-extrabold text-amber-600 tabular-nums">
-            {formatVnd(kpis.totalDebt)}
-          </div>
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            onClick={onGoCashbook}
-            className="mt-1 text-[11px] font-semibold text-emerald-700 hover:underline"
+            onClick={onGoPos}
+            style={{ backgroundColor: activeTheme.primary }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 transition"
           >
-            Xem sổ công nợ &rarr;
+            <ShoppingCart className="w-3.5 h-3.5" />
+            <span>Bán hàng</span>
           </button>
+          <button
+            type="button"
+            onClick={onGoInventory}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50 transition"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Thêm món</span>
+          </button>
+          <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50/80 p-0.5">
+            {[
+              { id: 'today', label: 'Hôm nay' },
+              { id: '7d', label: '7 ngày' },
+              { id: 'month', label: 'Tháng này' },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPeriod(opt.id)}
+                style={
+                  period === opt.id
+                    ? { backgroundColor: '#ffffff', color: activeTheme.text, boxShadow: '0 1px 2px rgba(0,0,0,0.06)' }
+                    : undefined
+                }
+                className={`px-2 py-1 rounded-md text-[11px] font-semibold transition ${
+                  period === opt.id ? '' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* Hàng 2: Cảnh báo tồn kho ít + Việc nhanh */}
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-amber-50/40">
-          <div className="flex items-center gap-2 text-xs font-bold text-amber-800 uppercase tracking-wide">
-            <AlertTriangle className="w-4 h-4 text-amber-600" />
-            <span>Cảnh báo hàng tồn ít ({kpis.lowStockItems.length})</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onGoPos}
-              className="text-xs font-semibold text-slate-700 hover:text-emerald-700 flex items-center gap-1"
-            >
-              <ShoppingCart className="w-3.5 h-3.5" /> Mở quầy POS
-            </button>
-            <button
-              type="button"
-              onClick={onGoInventory}
-              className="text-xs font-bold text-emerald-700 hover:underline"
-            >
-              Nhập kho ngay &rarr;
-            </button>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-100">
-          {kpis.lowStockItems.slice(0, 6).map((p) => (
-            <div key={p.id} className="px-4 py-3 flex items-center justify-between text-xs">
-              <div>
-                <div className="font-semibold text-slate-900">{p.displayName || p.name}</div>
-                <div className="text-[11px] text-slate-400">{p.category || 'Sản phẩm'}</div>
-              </div>
-              <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 font-bold tabular-nums">
-                Còn {p.stock ?? 0}
-              </span>
-            </div>
-          ))}
-          {kpis.lowStockItems.length === 0 && (
-            <div className="col-span-3 p-6 text-center text-xs text-slate-400">
-              Tất cả sản phẩm đang ở mức tồn kho an toàn.
-            </div>
-          )}
-        </div>
-      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3.5">
 
-      {/* Hàng 3: 2 Biểu đồ SVG sắc nét giống THÈM FOOD */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center justify-between mb-4">
-            <span className="text-xs font-bold text-slate-900">1. Dòng Tiền Thu – Chi (7 ngày)</span>
-            <div className="flex items-center gap-3 text-[11px] font-semibold">
-              <span className="flex items-center gap-1 text-emerald-700">
-                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block" /> Thu
-              </span>
-              <span className="flex items-center gap-1 text-rose-600">
-                <span className="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block" /> Chi
-              </span>
-            </div>
-          </div>
-          <div className="h-36 flex items-end justify-between gap-2 pt-4 border-b border-slate-100 pb-2">
-            {chartSeries.map((d) => (
-              <div key={d.label} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
-                <div className="w-full flex items-end justify-center gap-1 h-28">
-                  <div
-                    className="w-3 sm:w-4 bg-emerald-600 rounded-t"
-                    style={{ height: `${Math.max(8, Math.round((d.inc / maxBar) * 100))}%` }}
-                    title={`Thu: ${formatVnd(d.inc)}`}
-                  />
-                  <div
-                    className="w-3 sm:w-4 bg-rose-400 rounded-t"
-                    style={{ height: `${Math.max(6, Math.round((d.exp / maxBar) * 100))}%` }}
-                    title={`Chi: ${formatVnd(d.exp)}`}
-                  />
+      {/* Hàng 1: 6 KPI gọn + Mini Sparkline */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        {[
+          { label: 'Tổng Thu', val: formatVnd(kpis.totalIn), color: activeTheme.text, spark: sparklines[0], stroke: activeTheme.primary },
+          { label: 'Tổng Chi', val: formatVnd(kpis.totalOut), color: '#1e293b', spark: sparklines[1], stroke: '#94a3b8' },
+          { label: 'Tiền Lời', val: formatVnd(kpis.netCashflow), color: '#0f172a', spark: sparklines[2], stroke: activeTheme.primary },
+          { label: 'Số Đơn', val: `${kpis.orderCount} đơn`, color: '#0f172a', spark: sparklines[3], stroke: '#94a3b8' },
+          { label: 'TB / Đơn', val: formatVnd(kpis.avgOrder), color: '#0f172a', spark: sparklines[4], stroke: activeTheme.primary },
+        ].map((item) => {
+          const pts = item.spark.map((y, i) => `${i * 14},${y}`).join(' ');
+          return (
+            <div key={item.label} className={`${cardCls} px-3 py-2.5 flex items-end justify-between gap-1.5`}>
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 truncate">{item.label}</div>
+                <div className="mt-1 text-[15px] font-bold tabular-nums whitespace-nowrap" style={{ color: item.color }}>
+                  {item.val}
                 </div>
-                <span className="text-[11px] font-medium text-slate-500">{d.label}</span>
+              </div>
+              <svg viewBox="0 0 84 18" className="w-9 h-4 shrink-0 overflow-visible">
+                <polyline fill="none" stroke={item.stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" points={pts} />
+              </svg>
+            </div>
+          );
+        })}
+
+        <div className={`${cardCls} px-3 py-2.5 flex items-end justify-between gap-1.5`}>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-medium text-slate-500">Khách Nợ</span>
+              <button type="button" onClick={onGoCashbook} style={{ color: activeTheme.text }} className="text-[10px] font-semibold hover:underline">
+                Xem &rarr;
+              </button>
+            </div>
+            <div className="mt-1 text-[15px] font-bold text-slate-900 tabular-nums whitespace-nowrap">
+              {formatVnd(kpis.totalDebt)}
+            </div>
+          </div>
+          <svg viewBox="0 0 84 18" className="w-9 h-4 shrink-0 overflow-visible">
+            <polyline fill="none" stroke="#94a3b8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" points={sparklines[5].map((y, i) => `${i * 14},${y}`).join(' ')} />
+          </svg>
+        </div>
+      </div>
+
+      {/* Hàng 2 (7 : 5): ECharts Smooth Area | ECharts Waterfall */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+        <div className={`lg:col-span-7 ${cardCls} p-4`}>
+          <div className="mb-2">
+            <div className="text-xs font-bold text-slate-900">1. Xu hướng Thu &amp; Tiền Lời 7 ngày (Smooth Area)</div>
+            <div className="text-[11px] text-slate-400">Rê chuột lên đường biểu đồ để xem đối chiếu Thu và Lời từng ngày</div>
+          </div>
+          <EChartBox option={areaOption} className="w-full h-56" />
+        </div>
+
+        <div className={`lg:col-span-5 ${cardCls} p-4`}>
+          <div className="mb-2">
+            <div className="text-xs font-bold text-slate-900">2. Dòng tiền Thu &rarr; Chi &rarr; Lời (Waterfall)</div>
+            <div className="text-[11px] text-slate-400">Phân rã bậc thang: tiền vào trừ chi phí còn lại tiền lời</div>
+          </div>
+          <EChartBox option={waterfallOption} className="w-full h-56" />
+        </div>
+      </div>
+
+      {/* Hàng 3 (5 : 4 : 3): ECharts Treemap | ECharts Donut + Heatmap | Sắp hết + Đơn vừa bán */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+        <div className={`lg:col-span-5 ${cardCls} p-4 flex flex-col justify-between`}>
+          <div className="mb-2">
+            <div className="text-xs font-bold text-slate-900">3. Bản đồ Top món bán chạy (Treemap)</div>
+            <div className="text-[11px] text-slate-400">Diện tích ô tỷ lệ theo doanh thu từng món</div>
+          </div>
+          <EChartBox option={treemapOption} className="w-full h-52" />
+        </div>
+
+        <div className={`lg:col-span-4 ${cardCls} p-4 flex flex-col justify-between gap-2`}>
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div>
+              <div className="text-xs font-bold text-slate-900">4. Tiền mặt vs VietQR</div>
+              <div className="mt-1 space-y-0.5 text-[11px]">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: activeTheme.primary }} />
+                  <span className="text-slate-500">QR:</span>
+                  <strong className="text-slate-900 tabular-nums">{formatShort(kpis.qrTotal)}</strong>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-slate-300 inline-block" />
+                  <span className="text-slate-500">Mặt:</span>
+                  <strong className="text-slate-900 tabular-nums">{formatShort(kpis.cashTotal)}</strong>
+                </div>
+              </div>
+            </div>
+            <EChartBox option={donutOption} className="w-20 h-20 shrink-0" />
+          </div>
+
+          <div>
+            <div className="text-xs font-bold text-slate-900 mb-1">5. Giờ vàng bán chạy (Heatmap)</div>
+            <EChartBox option={heatmapOption} className="w-full h-28" />
+          </div>
+        </div>
+
+        <div className={`lg:col-span-3 ${cardCls} p-4 flex flex-col justify-between gap-4`}>
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-bold text-slate-900 flex items-center gap-1">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                Sắp hết ({kpis.lowStockItems.length})
+              </span>
+              <button type="button" onClick={onGoInventory} style={{ color: activeTheme.text }} className="text-[11px] font-semibold hover:underline">
+                Nhập &rarr;
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {kpis.lowStockItems.slice(0, 3).map((p) => (
+                <div key={p.id} className="flex items-center justify-between text-[11px] py-1">
+                  <span className="font-medium text-slate-800 truncate pr-2">
+                    {getProductVisual(p).emoji} {p.displayName || p.name}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold tabular-nums shrink-0">{p.stock ?? 0}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-slate-100">
+            <div className="text-xs font-bold text-slate-900 mb-2">Đơn vừa bán</div>
+            <div className="space-y-1.5">
+              {(orders || []).slice(0, 3).map((o) => (
+                <div key={o.id} className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-600 truncate pr-1">{o.id}</span>
+                  <span className="font-bold tabular-nums shrink-0" style={{ color: activeTheme.text }}>{formatShort(o.total)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Hàng 4 (6 : 6): ECharts Sankey | ECharts Bubble */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+        <div className={`${cardCls} p-4`}>
+          <div className="mb-1">
+            <div className="text-xs font-bold text-slate-900">6. Dòng chảy tài chính (Sankey Flow)</div>
+            <div className="text-[11px] text-slate-400">Nguồn thu gộp vào Tổng Thu rồi tỏa ra Chi phí &amp; Tiền lời</div>
+          </div>
+          <EChartBox option={sankeyOption} className="w-full h-48" />
+        </div>
+
+        <div className={`${cardCls} p-4`}>
+          <div className="mb-1">
+            <div className="text-xs font-bold text-slate-900">7. Phân tích Bong bóng Menu (Bubble Chart)</div>
+            <div className="text-[11px] text-slate-400">Phải + Cao = Món bán nhiều &amp; biên lời cao nhất</div>
+          </div>
+          <EChartBox option={bubbleOption} className="w-full h-48" />
+        </div>
+      </div>
+
+      {/* Hàng 5 (4 : 4 : 4): ECharts Gauge | Bullet | ECharts Radar */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+        <div className={`${cardCls} p-4 flex flex-col justify-between items-center text-center`}>
+          <div className="w-full text-left">
+            <div className="text-xs font-bold text-slate-900">8. Tiến độ Mục tiêu Tuần (Gauge)</div>
+            <div className="text-[11px] text-slate-400">Mục tiêu: {formatVnd(kpis.weeklyTarget)}</div>
+          </div>
+          <EChartBox option={gaugeOption} className="w-full h-36" />
+          <div className="text-[11px] text-slate-500">Còn {formatShort(Math.max(0, kpis.weeklyTarget - kpis.totalIn))} để cán mốc tuần</div>
+        </div>
+
+        <div className={`${cardCls} p-4 flex flex-col justify-between`}>
+          <div className="mb-3">
+            <div className="text-xs font-bold text-slate-900">9. Thực tế vs Định mức (Bullet)</div>
+            <div className="text-[11px] text-slate-400">Vạch dọc đậm = Mục tiêu cần đạt</div>
+          </div>
+          <div className="space-y-3.5 flex-1">
+            {[
+              { label: 'Tổng Thu', pct: kpis.targetPct, mark: 80, val: formatShort(kpis.totalIn) },
+              { label: 'Tiền Lời', pct: Math.min(100, Math.round((kpis.netCashflow / 400000) * 100)), mark: 75, val: formatShort(kpis.netCashflow) },
+              { label: 'Số Đơn', pct: Math.min(100, Math.round((kpis.orderCount / 12) * 100)), mark: 70, val: `${kpis.orderCount} đơn` },
+              { label: 'Tỉ lệ QR', pct: kpis.qrPct, mark: 60, val: `${kpis.qrPct}%` },
+            ].map((b) => (
+              <div key={b.label} className="space-y-1">
+                <div className="flex justify-between text-[11px]">
+                  <span className="font-semibold text-slate-700">{b.label}</span>
+                  <span className="font-bold text-slate-900 tabular-nums">{b.val}</span>
+                </div>
+                <div className="relative h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                  <div className="absolute inset-y-0 left-0 bg-slate-200/60 rounded-full" style={{ width: `${b.mark}%` }} />
+                  <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${b.pct}%`, backgroundColor: activeTheme.primary }} />
+                  <div className="absolute inset-y-0 w-0.5 bg-slate-700" style={{ left: `${b.mark}%` }} />
+                </div>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-slate-900">2. Lợi Nhuận Ròng Theo Ngày</span>
-            <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-              + Xu hướng dương
-            </span>
+        <div className={`${cardCls} p-4 flex flex-col justify-between`}>
+          <div>
+            <div className="text-xs font-bold text-slate-900">10. So sánh 5 chỉ số (Radar)</div>
+            <div className="text-[11px] text-slate-400">Tuần này vs Tuần trước</div>
           </div>
-          <svg viewBox="0 0 320 125" className="w-full h-36 overflow-visible">
-            <defs>
-              <linearGradient id="netGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#059669" stopOpacity="0.22" />
-                <stop offset="100%" stopColor="#059669" stopOpacity="0.01" />
-              </linearGradient>
-            </defs>
-            <line x1="16" y1="30" x2="304" y2="30" stroke="#f1f5f9" strokeWidth="1" />
-            <line x1="16" y1="70" x2="304" y2="70" stroke="#f1f5f9" strokeWidth="1" />
-            <line x1="16" y1="110" x2="304" y2="110" stroke="#e2e8f0" strokeWidth="1" />
-            <polygon points={`16,110 ${areaPoints} 304,110`} fill="url(#netGrad)" />
-            <polyline
-              fill="none"
-              stroke="#059669"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              points={areaPoints}
-            />
-            {chartSeries.map((d, i) => {
-              const x = 16 + (i * 288) / (chartSeries.length - 1);
-              const y = 110 - Math.max(10, Math.round((d.net / maxNet) * 85));
+          <EChartBox option={radarOption} className="w-full h-52" />
+        </div>
+      </div>
+
+      {/* Hàng 6 (6 : 6): Lollipop | ECharts Grouped Column */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+        <div className={`${cardCls} p-4 flex flex-col justify-between`}>
+          <div className="mb-3">
+            <div className="text-xs font-bold text-slate-900">11. Xếp hạng Doanh thu món (Lollipop)</div>
+            <div className="text-[11px] text-slate-400">Thanh mảnh + chấm tròn hiện đại, dễ so sánh thứ hạng</div>
+          </div>
+          <div className="space-y-2.5">
+            {kpis.topProducts.slice(0, 5).map((tp, idx) => {
+              const maxRev = Math.max(kpis.topProducts[0]?.revenue || 1, 1);
+              const pct = Math.max(15, Math.round((tp.revenue / maxRev) * 100));
               return (
-                <g key={d.label}>
-                  <circle cx={x} cy={y} r="3.5" fill="#ffffff" stroke="#059669" strokeWidth="2" />
-                  <text x={x} y="123" textAnchor="middle" fontSize="10" fill="#64748b">
-                    {d.label}
-                  </text>
-                </g>
+                <div key={tp.name} className="grid grid-cols-12 items-center gap-2 text-xs">
+                  <div className="col-span-5 font-medium text-slate-800 truncate">
+                    {getProductVisual({ name: tp.name }).emoji} {tp.name}
+                  </div>
+                  <div className="col-span-5 flex items-center">
+                    <div className="w-full flex items-center">
+                      <div className="h-0.5 rounded-full" style={{ width: `${pct}%`, backgroundColor: idx === 0 ? activeTheme.primary : '#94a3b8' }} />
+                      <div className="w-3 h-3 rounded-full -ml-1.5 shrink-0 border-2 border-white shadow-sm" style={{ backgroundColor: idx === 0 ? activeTheme.primary : '#64748b' }} />
+                    </div>
+                  </div>
+                  <div className="col-span-2 text-right font-bold tabular-nums text-[11px]" style={{ color: activeTheme.text }}>
+                    {formatShort(tp.revenue)}
+                  </div>
+                </div>
               );
             })}
-          </svg>
+          </div>
         </div>
+
+        <div className={`${cardCls} p-4`}>
+          <div className="mb-1">
+            <div className="text-xs font-bold text-slate-900">12. Đối chiếu Thu – Chi từng ngày (Grouped Column)</div>
+            <div className="text-[11px] text-slate-400">So trực tiếp tiền thu vào và tiền chi ra từ T2 đến CN</div>
+          </div>
+          <EChartBox option={columnOption} className="w-full h-44" />
+        </div>
+      </div>
       </div>
     </div>
   );

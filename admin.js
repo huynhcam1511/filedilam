@@ -1,4 +1,8 @@
 const ADMIN_EMAIL = 'huynhkiencam151102@gmail.com';
+const ADMIN_EMAILS = ['huynhkiencam151102@gmail.com', 'kiencam.work@gmail.com'];
+function isAdminEmail(email) {
+  return !!email && ADMIN_EMAILS.includes(String(email).trim().toLowerCase());
+}
 try { localStorage.setItem('filedilam_is_admin_device', 'true'); } catch (e) {}
 
 /**
@@ -314,7 +318,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const authStatusDesc = document.getElementById('authStatusDesc');
     const authSpinner = document.getElementById('authSpinner');
 
-    if (user && user.email === ADMIN_EMAIL) {
+    if (user && isAdminEmail(user.email)) {
       const adminDisplayName = document.getElementById('adminDisplayName');
       const adminDisplayEmail = document.getElementById('adminDisplayEmail');
       const adminAvatarImg = document.getElementById('adminAvatarImg');
@@ -338,7 +342,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (user) {
       const adminTopHeader = document.getElementById('adminTopHeader');
-      if (user.email === ADMIN_EMAIL) {
+      if (isAdminEmail(user.email)) {
         if (adminTopHeader) adminTopHeader.classList.remove('hidden');
         loginSection.classList.add('hidden');
         adminSection.classList.remove('hidden');
@@ -11591,7 +11595,13 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   const appFilter = document.getElementById('webappSystemAppFilter');
   const entAppFilter = document.getElementById('webappEntAppFilter');
   const entSearchInput = document.getElementById('waEntSearchInput');
+  const entTierFilter = document.getElementById('waEntTierFilter');
   const betaToggle = document.getElementById('waFreeBetaToggle');
+  const btnMatrixViewTable = document.getElementById('btnWaMatrixViewTable');
+  const btnMatrixViewIndustry = document.getElementById('btnWaMatrixViewIndustry');
+  const matrixTableWrap = document.getElementById('waMatrixTableWrap');
+  const matrixIndustryWrap = document.getElementById('waMatrixIndustryWrap');
+  const matrixIndustrySelect = document.getElementById('waMatrixIndustrySelect');
 
   function getSelectedAppId() {
     return (appFilter && appFilter.value) || (entAppFilter && entAppFilter.value) || 'pos';
@@ -11725,6 +11735,60 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     `;
 
     bodyEl.innerHTML = moduleRows + bundleRow;
+    renderMatrixIndustryView();
+  }
+
+  function renderMatrixIndustryView() {
+    if (!matrixIndustrySelect) return;
+    const prevVal = matrixIndustrySelect.value;
+    matrixIndustrySelect.innerHTML = catalogIndustries.map(ind =>
+      `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)} (${escapeHtml(ind.version)})</option>`
+    ).join('');
+    if (prevVal && catalogIndustries.some(i => i.id === prevVal)) {
+      matrixIndustrySelect.value = prevVal;
+    }
+
+    const indId = matrixIndustrySelect.value || (catalogIndustries[0] && catalogIndustries[0].id);
+    const indObj = catalogIndustries.find(i => i.id === indId);
+    const cardsEl = document.getElementById('waMatrixIndustryCards');
+    const bundleActionEl = document.getElementById('waMatrixIndustryBundleAction');
+    if (!indObj || !cardsEl) return;
+
+    const webAppProds = (currentProducts || []).filter(p => p.type === 'web_app');
+    const existingFull = webAppProds.find(p =>
+      p.webapp_industry === indObj.id &&
+      Array.isArray(p.webapp_modules) &&
+      p.webapp_modules.length > 1
+    );
+    if (bundleActionEl) {
+      bundleActionEl.innerHTML = existingFull
+        ? `<span style="font-size:0.8rem; font-weight:700; color:#059669;">● Đang bán Trọn bộ (${new Intl.NumberFormat('vi-VN').format(existingFull.price || 0)}đ)</span>`
+        : `<button type="button" class="btn-matrix-publish" data-mode="full" data-ind="${escapeHtml(indObj.id)}" style="padding:6px 12px; border:none; background:#059669; color:#ffffff; border-radius:6px; font-size:0.78rem; font-weight:700; cursor:pointer;">+ Bán Trọn Bộ ${new Intl.NumberFormat('vi-VN').format(indObj.fullPrice || 0)}đ</button>`;
+    }
+
+    cardsEl.innerHTML = catalogModules.map(m => {
+      const existingSku = webAppProds.find(p =>
+        p.webapp_industry === indObj.id &&
+        Array.isArray(p.webapp_modules) &&
+        p.webapp_modules.length === 1 &&
+        p.webapp_modules[0] === m.id
+      );
+      return `
+        <div style="border:1px solid #e2e8f0; border-radius:10px; padding:14px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <span style="font-weight:700; font-size:0.88rem; color:#0f172a;">${escapeHtml(m.name)}</span>
+              <span style="font-family:monospace; font-size:0.72rem; color:#64748b;">${escapeHtml(m.version)}</span>
+            </div>
+            <div style="font-size:0.76rem; color:#64748b; margin-top:4px;">Trạng thái: ${m.active ? '<strong style="color:#059669;">Đang bật</strong>' : 'Tạm ẩn'} &bull; Giá lẻ: <strong>${new Intl.NumberFormat('vi-VN').format(m.price || 0)}đ</strong></div>
+          </div>
+          ${existingSku
+            ? `<div style="font-size:0.78rem; font-weight:700; color:#059669;">● Đang bán trên /ecom (${escapeHtml(existingSku.id)})</div>`
+            : `<button type="button" class="btn-matrix-publish" data-mode="single" data-ind="${escapeHtml(indObj.id)}" data-mod="${escapeHtml(m.id)}" style="padding:7px 10px; border:1px dashed #cbd5e1; background:#f8fafc; color:#334155; border-radius:6px; font-size:0.78rem; font-weight:600; cursor:pointer;">+ Bán lẻ ${new Intl.NumberFormat('vi-VN').format(m.price || 0)}đ</button>`
+          }
+        </div>
+      `;
+    }).join('');
   }
 
   let cachedEntitlements = [];
@@ -11734,24 +11798,40 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     if (!entBody) return;
     const appId = getSelectedAppId();
     const keyword = (entSearchInput && entSearchInput.value || '').trim().toLowerCase();
+    const tierFilterVal = (entTierFilter && entTierFilter.value) || 'all';
 
     const filtered = cachedEntitlements.filter(item => {
+      const appInfo = (item.apps && item.apps[appId]) || { tier: 'free' };
+      const itemTier = (appInfo.tier || 'free').toLowerCase();
+      if (tierFilterVal !== 'all' && itemTier !== tierFilterVal) return false;
       if (!keyword) return true;
       return (item.email || '').toLowerCase().includes(keyword) || (item.uid || '').toLowerCase().includes(keyword);
     });
 
     const rows = filtered.map(item => {
       const appInfo = (item.apps && item.apps[appId]) || { tier: 'free', lastOrderId: '-' };
-      const tierColor = appInfo.tier === 'pro' ? '#7c3aed' : (appInfo.tier === 'starter' ? '#059669' : '#475569');
+      const tierColor = appInfo.tier === 'pro' ? '#7c3aed' : (appInfo.tier === 'plus' ? '#2563eb' : (appInfo.tier === 'starter' ? '#059669' : '#475569'));
+      const unlockedMods = Array.isArray(appInfo.modules) && appInfo.modules.length ? appInfo.modules.join(', ') : '';
+      const unlockedInds = Array.isArray(appInfo.industries) && appInfo.industries.length ? appInfo.industries.join(', ') : '';
+      const detailChips = [
+        unlockedInds ? `Ngành: ${unlockedInds}` : '',
+        unlockedMods ? `Module: ${unlockedMods}` : ''
+      ].filter(Boolean).join(' • ');
       return `
         <tr>
-          <td><div style="font-weight:600; color:#0f172a;">${escapeHtml(item.email || item.uid)}</div><div style="font-size:0.74rem; color:#64748b;">${escapeHtml(item.uid)}</div></td>
+          <td>
+            <div style="font-weight:600; color:#0f172a;">${escapeHtml(item.email || item.uid)}</div>
+            <div style="font-size:0.74rem; color:#64748b;">${escapeHtml(item.uid)}</div>
+            ${detailChips ? `<div style="font-size:0.72rem; color:#059669; margin-top:2px;">${escapeHtml(detailChips)}</div>` : ''}
+          </td>
           <td><span style="font-weight:700; color:${tierColor}; text-transform:uppercase;">${escapeHtml(appInfo.tier || 'free')}</span></td>
           <td>${escapeHtml(appInfo.lastOrderId || '-')}</td>
           <td style="font-size:0.8rem; color:#64748b;">${item.updatedAtLabel || '-'}</td>
           <td style="text-align:right; white-space:nowrap;">
-            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="starter" style="padding:4px 8px; border:1px solid #10b981; background:#ecfdf5; color:#065f46; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer;">Cấp Starter</button>
-            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="pro" style="padding:4px 8px; border:1px solid #7c3aed; background:#f5f3ff; color:#5b21b6; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Cấp Pro</button>
+            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="free" style="padding:4px 8px; border:1px solid #cbd5e1; background:#f8fafc; color:#475569; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer;">Về Free</button>
+            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="starter" style="padding:4px 8px; border:1px solid #10b981; background:#ecfdf5; color:#065f46; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Starter</button>
+            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="plus" style="padding:4px 8px; border:1px solid #3b82f6; background:#eff6ff; color:#1d4ed8; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Plus</button>
+            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="pro" style="padding:4px 8px; border:1px solid #7c3aed; background:#f5f3ff; color:#5b21b6; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Pro</button>
           </td>
         </tr>
       `;
@@ -12008,6 +12088,64 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   if (appFilter) appFilter.addEventListener('change', () => { syncAppFilters(appFilter); loadWebAppTelemetryTab(); });
   if (entAppFilter) entAppFilter.addEventListener('change', () => { syncAppFilters(entAppFilter); loadWebAppEntitlementsTab(); });
   if (entSearchInput) entSearchInput.addEventListener('input', renderEntitlementsTable);
+  if (entTierFilter) entTierFilter.addEventListener('change', renderEntitlementsTable);
+
+  if (btnMatrixViewTable && btnMatrixViewIndustry && matrixTableWrap && matrixIndustryWrap) {
+    btnMatrixViewTable.addEventListener('click', () => {
+      matrixTableWrap.style.display = 'block';
+      matrixIndustryWrap.style.display = 'none';
+      btnMatrixViewTable.style.background = '#0f172a';
+      btnMatrixViewTable.style.color = '#ffffff';
+      btnMatrixViewIndustry.style.background = '#ffffff';
+      btnMatrixViewIndustry.style.color = '#475569';
+    });
+    btnMatrixViewIndustry.addEventListener('click', () => {
+      matrixTableWrap.style.display = 'none';
+      matrixIndustryWrap.style.display = 'block';
+      btnMatrixViewIndustry.style.background = '#0f172a';
+      btnMatrixViewIndustry.style.color = '#ffffff';
+      btnMatrixViewTable.style.background = '#ffffff';
+      btnMatrixViewTable.style.color = '#475569';
+      renderMatrixIndustryView();
+    });
+  }
+  if (matrixIndustrySelect) matrixIndustrySelect.addEventListener('change', renderMatrixIndustryView);
+
+  const btnAddWaModule = document.getElementById('btnAddWaModule');
+  if (btnAddWaModule) {
+    btnAddWaModule.addEventListener('click', () => {
+      const id = (prompt('Nhập mã Tính năng Lõi (chữ thường không dấu, VD: warranty):') || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+      if (!id) return;
+      if (catalogModules.some(m => m.id === id)) {
+        if (typeof showToast === 'function') showToast('Mã tính năng này đã tồn tại!', true);
+        return;
+      }
+      const name = (prompt('Nhập tên hiển thị (VD: Quản lý Bảo hành):') || '').trim();
+      if (!name) return;
+      const price = parseInt(prompt('Giá bán lẻ mặc định (VNĐ):', '49000') || '49000', 10) || 49000;
+      catalogModules.push({ id, name, version: 'v1.0.0', price, active: true });
+      renderMatrixCatalog();
+      if (typeof showToast === 'function') showToast('Đã thêm tính năng mới vào bảng. Bấm "Lưu Phiên Bản & Giá Ma Trận" để lưu!');
+    });
+  }
+
+  const btnAddWaIndustry = document.getElementById('btnAddWaIndustry');
+  if (btnAddWaIndustry) {
+    btnAddWaIndustry.addEventListener('click', () => {
+      const id = (prompt('Nhập mã Ngành nghề (chữ thường không dấu, VD: spa_salon):') || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+      if (!id) return;
+      if (catalogIndustries.some(i => i.id === id)) {
+        if (typeof showToast === 'function') showToast('Mã ngành này đã tồn tại!', true);
+        return;
+      }
+      const name = (prompt('Nhập tên Ngành nghề (VD: Spa & Salon Tóc):') || '').trim();
+      if (!name) return;
+      const fullPrice = parseInt(prompt('Giá gói Trọn bộ Ngành (VNĐ):', '129000') || '129000', 10) || 129000;
+      catalogIndustries.push({ id, name, version: 'v1.0.0', fullPrice, active: true });
+      renderMatrixCatalog();
+      if (typeof showToast === 'function') showToast('Đã thêm ngành mới vào bảng. Bấm "Lưu Phiên Bản & Giá Ma Trận" để lưu!');
+    });
+  }
 
   const btnRefreshMatrix = document.getElementById('btnRefreshWebAppMatrix');
   const btnRefreshTelemetry = document.getElementById('btnRefreshWebAppTelemetry');

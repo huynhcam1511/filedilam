@@ -1829,7 +1829,8 @@ async function identifyTikTokCustomer(email, phone, externalId) {
           if (registerButton) registerButton.style.display = "none";
           if (loginButton) loginButton.style.display = "none";
           // Chỉ hiển thị menu tài khoản trên Topbar nếu là tài khoản ADMIN
-          var isAdminUser = (user.email === 'huynhkiencam151102@gmail.com');
+          var ADMIN_EMAILS = ['huynhkiencam151102@gmail.com', 'kiencam.work@gmail.com'];
+          var isAdminUser = !!(user.email && ADMIN_EMAILS.indexOf(String(user.email).trim().toLowerCase()) !== -1);
           if (isAdminUser) {
             try { localStorage.setItem('filedilam_is_admin_device', 'true'); } catch (e) {}
           }
@@ -1842,7 +1843,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
           
           var adminBtn = document.getElementById("adminDashboardBtn");
           if (adminBtn) {
-            if (user.email === 'huynhkiencam151102@gmail.com') {
+            if (isAdminUser) {
               document.body.classList.add("is-admin");
               adminBtn.style.display = "flex";
             } else {
@@ -2016,7 +2017,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         .then(function(result) {
           showToast("Đăng nhập thành công!");
           closeAuthModal();
-          if (result.user.email === 'huynhkiencam151102@gmail.com') {
+          if (isAdminEmail(result.user && result.user.email)) {
             window.location.href = './admin.html';
           }
         })
@@ -2046,7 +2047,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       firebase.auth().signInWithPopup(provider).then(function(result) {
         state.user = result.user;
         closeAuthModal();
-        if (result.user.email === 'huynhkiencam151102@gmail.com') {
+        if (isAdminEmail(result.user && result.user.email)) {
           window.location.href = './admin.html';
           return;
         }
@@ -2134,6 +2135,11 @@ async function identifyTikTokCustomer(email, phone, externalId) {
   var telemetryLastActiveTime = Date.now();
   var telemetryDwellTimer = null;
 
+  var ADMIN_EMAILS_LIST = ["huynhkiencam151102@gmail.com", "kiencam.work@gmail.com"];
+  function isAdminEmail(email) {
+    return !!(email && ADMIN_EMAILS_LIST.indexOf(String(email).trim().toLowerCase()) !== -1);
+  }
+
   function isAdminVisitor() {
     try {
       // 1. Explicit admin device flag
@@ -2147,14 +2153,14 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       }
 
       // 3. User email in in-memory state
-      if (state.user && state.user.email === "huynhkiencam151102@gmail.com") return true;
+      if (state.user && isAdminEmail(state.user.email)) return true;
 
       // 4. Synchronously inspect localStorage for cached Firebase Auth credentials
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
         if (k && (k.indexOf("firebase:authUser") !== -1 || k.indexOf("authUser") !== -1)) {
           var val = localStorage.getItem(k);
-          if (val && val.indexOf("huynhkiencam151102@gmail.com") !== -1) {
+          if (val && ADMIN_EMAILS_LIST.some(function(em) { return val.indexOf(em) !== -1; })) {
             try { localStorage.setItem("filedilam_is_admin_device", "true"); } catch (e) {}
             return true;
           }
@@ -2261,7 +2267,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       if (typeof firebase !== 'undefined' && firebase.auth) {
         var unsub = firebase.auth().onAuthStateChanged(function(u) {
           if (unsub) { unsub(); unsub = null; }
-          if (u && u.email === "huynhkiencam151102@gmail.com") {
+          if (u && isAdminEmail(u.email)) {
             try { localStorage.setItem("filedilam_is_admin_device", "true"); } catch(e){}
             return; // TUYET DOI KHONG TRACK ADMIN!
           }

@@ -11,22 +11,30 @@ WEBAPP_PLAN_CONFIG = {
     "default": {
         "free": {
             "label": "Miễn phí",
-            "maxProducts": 100,
-            "monthlyOrders": 300,
+            "maxProducts": 50,
+            "monthlyOrders": 150,
             "maxStaff": 0,
             "maxBranches": 1,
             "monthlyProActions": 5,
         },
         "starter": {
-            "label": "Khởi đầu (Trọn đời 1 chủ)",
+            "label": "Starter (Trọn đời 1 chủ)",
             "maxProducts": -1,
             "monthlyOrders": -1,
             "maxStaff": 0,
             "maxBranches": 1,
             "monthlyProActions": 20,
         },
+        "plus": {
+            "label": "Plus (Thêm nhân viên)",
+            "maxProducts": -1,
+            "monthlyOrders": -1,
+            "maxStaff": 3,
+            "maxBranches": 1,
+            "monthlyProActions": 50,
+        },
         "pro": {
-            "label": "Mở rộng (Pro)",
+            "label": "Pro (Nhiều chi nhánh)",
             "maxProducts": -1,
             "monthlyOrders": -1,
             "maxStaff": 10,
@@ -37,22 +45,30 @@ WEBAPP_PLAN_CONFIG = {
     "pos": {
         "free": {
             "label": "Miễn phí",
-            "maxProducts": 100,
-            "monthlyOrders": 300,
+            "maxProducts": 50,
+            "monthlyOrders": 150,
             "maxStaff": 0,
             "maxBranches": 1,
             "monthlyProActions": 5,
         },
         "starter": {
-            "label": "Khởi đầu (Trọn đời 1 chủ)",
+            "label": "Starter (Trọn đời 1 chủ)",
             "maxProducts": -1,
             "monthlyOrders": -1,
             "maxStaff": 0,
             "maxBranches": 1,
             "monthlyProActions": 20,
         },
+        "plus": {
+            "label": "Plus (Thêm nhân viên)",
+            "maxProducts": -1,
+            "monthlyOrders": -1,
+            "maxStaff": 3,
+            "maxBranches": 1,
+            "monthlyProActions": 50,
+        },
         "pro": {
-            "label": "Mở rộng (Pro)",
+            "label": "Pro (Nhiều chi nhánh)",
             "maxProducts": -1,
             "monthlyOrders": -1,
             "maxStaff": 10,
@@ -62,7 +78,7 @@ WEBAPP_PLAN_CONFIG = {
     },
 }
 
-TIER_RANK = {"free": 0, "starter": 1, "pro": 2}
+TIER_RANK = {"free": 0, "starter": 1, "plus": 2, "pro": 3}
 
 
 def get_plan_limits(app_id: str, tier: str) -> dict:
@@ -147,7 +163,7 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
 
         if ptype == "web_app":
             clean_app = app_id or "pos"
-            clean_tier = tier if tier in ("free", "starter", "pro") else "starter"
+            clean_tier = tier if tier in ("free", "starter", "plus", "pro") else "starter"
             clean_url = app_url or f"/{clean_app}"
             webapp_items.append({
                 "product_id": pid,
@@ -163,12 +179,46 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
     return webapp_items
 
 
+def _merge_app_entitlement(prev_data: dict, new_payload: dict, now_dt) -> dict:
+    """Cộng dồn industries & modules đã mua, giữ tier cao nhất và gia hạn Pro nếu cần."""
+    prev = prev_data if isinstance(prev_data, dict) else {}
+    prev_tier = str(prev.get("tier") or "free").lower()
+    new_tier = str(new_payload.get("tier") or "starter").lower()
+
+    prev_inds = list(prev.get("industries") or [])
+    if prev.get("industry") and prev["industry"] not in prev_inds:
+        prev_inds.append(prev["industry"])
+    new_ind = new_payload.get("industry")
+    if new_ind and new_ind not in prev_inds:
+        prev_inds.append(new_ind)
+
+    prev_mods = [str(m).strip() for m in (prev.get("modules") or []) if str(m).strip()]
+    for m in (new_payload.get("modules") or []):
+        ms = str(m).strip()
+        if ms and ms not in prev_mods:
+            prev_mods.append(ms)
+
+    merged = dict(prev)
+    merged.update(new_payload)
+    merged["industries"] = prev_inds
+    merged["modules"] = prev_mods
+
+    if not should_upgrade_tier(prev_tier, new_tier):
+        merged["tier"] = prev_tier
+        merged["limits"] = prev.get("limits") or new_payload.get("limits")
+        merged["expiresAt"] = prev.get("expiresAt")
+    elif new_tier in ("plus", "pro") and prev_tier == new_tier:
+        prev_exp = prev.get("expiresAt")
+        base_dt = prev_exp if isinstance(prev_exp, datetime) and prev_exp > now_dt else now_dt
+        merged["expiresAt"] = base_dt + timedelta(days=30)
+
+    return merged
+
+
 def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=None) -> list:
     """
     Mở khóa gói Web App tự động sau khi đơn hàng thanh toán thành công (PAID).
-    - Nếu có user_id: ghi trực tiếp vào webapp_entitlements/{uid}.
-    - Nếu khách mua chưa đăng nhập (chỉ có email): ghi vào webapp_pending_entitlements/{email}
-      để tự động kích hoạt khi khách đăng nhập Google bằng email đó.
+    - Cộng dồn industries & modules vào webapp_entitlements/{uid} (hoặc webapp_pending_entitlements/{email}).
     """
     if db is None or not isinstance(order_data, dict):
         return []
@@ -187,7 +237,7 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
         app_id = item["appId"]
         new_tier = item["tier"]
         limits = get_plan_limits(app_id, new_tier)
-        expires_at = (now_dt + timedelta(days=30)) if new_tier == "pro" else None
+        expires_at = (now_dt + timedelta(days=30)) if new_tier in ("plus", "pro") else None
 
         app_payload = {
             "tier": new_tier,
@@ -205,16 +255,7 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
             ent_doc = ent_ref.get()
             existing = ent_doc.to_dict() if ent_doc.exists else {}
             apps_map = dict(existing.get("apps") or {})
-            current_tier = (apps_map.get(app_id) or {}).get("tier", "free")
-
-            if should_upgrade_tier(current_tier, new_tier):
-                apps_map[app_id] = app_payload
-            elif new_tier == "pro" and current_tier == "pro":
-                # Gia hạn thêm 30 ngày nếu đang ở gói Pro
-                prev_exp = (apps_map.get(app_id) or {}).get("expiresAt")
-                base_dt = prev_exp if isinstance(prev_exp, datetime) and prev_exp > now_dt else now_dt
-                app_payload["expiresAt"] = base_dt + timedelta(days=30)
-                apps_map[app_id] = app_payload
+            apps_map[app_id] = _merge_app_entitlement(apps_map.get(app_id), app_payload, now_dt)
 
             ent_ref.set({
                 "uid": uid,
@@ -227,7 +268,8 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
             pend_doc = pend_ref.get()
             existing = pend_doc.to_dict() if pend_doc.exists else {}
             apps_map = dict(existing.get("apps") or {})
-            apps_map[app_id] = app_payload
+            apps_map[app_id] = _merge_app_entitlement(apps_map.get(app_id), app_payload, now_dt)
+
             pend_ref.set({
                 "email": email,
                 "apps": apps_map,
