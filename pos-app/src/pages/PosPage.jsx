@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   ShoppingBag,
   Plus,
@@ -8,9 +9,12 @@ import {
   Banknote,
   CheckCircle2,
   SlidersHorizontal,
+  Camera,
 } from 'lucide-react';
+import { db } from '../firebase';
 import { buildVietQrUrl, calculateCartTotals, canCreateOrder } from '../services/quota';
 import { checkoutOrderTransaction, trackQuotaHitTelemetry } from '../services/posStore';
+import { getProductVisual, getShopTheme, resizeImageToDataUrl } from '../services/shopTheme';
 import ReceiptModal from '../components/ReceiptModal';
 
 export default function PosPage({
@@ -21,6 +25,7 @@ export default function PosPage({
   searchQuery,
   usage,
   limits,
+  shopBrand,
   onGoInventory,
 }) {
   const [selectedCat, setSelectedCat] = useState('Tất cả');
@@ -32,6 +37,50 @@ export default function PosPage({
   const [toast, setToast] = useState('');
   const [lastOrder, setLastOrder] = useState(null);
   const [pendingQrOrders, setPendingQrOrders] = useState([]);
+  const [photoEditMode, setPhotoEditMode] = useState(false);
+  const [uploadingProdId, setUploadingProdId] = useState('');
+  const photoTargetRef = useRef(null);
+  const photoInputRef = useRef(null);
+
+  const triggerPhotoUpload = (e, prod) => {
+    e.stopPropagation();
+    photoTargetRef.current = prod;
+    if (photoInputRef.current) {
+      photoInputRef.current.value = '';
+      photoInputRef.current.click();
+    }
+  };
+
+  const handlePhotoFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    const target = photoTargetRef.current;
+    if (!file || !target || !wsId) return;
+    setUploadingProdId(target.id);
+    try {
+      const dataUrl = await resizeImageToDataUrl(file, 320);
+      await setDoc(
+        doc(db, 'webapp_workspaces', wsId, 'products', target.id),
+        {
+          id: target.id,
+          name: target.name || target.displayName || 'Sản phẩm',
+          category: target.category || 'Sản phẩm',
+          price: Number(target.price) || 0,
+          cost: Number(target.cost) || 0,
+          stock: Number(target.stock ?? 20),
+          imageUrl: dataUrl,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      setToast(`Đã cập nhật ảnh cho "${target.displayName || target.name}"`);
+      setTimeout(() => setToast(''), 2500);
+    } catch (err) {
+      setToast(err?.message || 'Không thể tải ảnh lên. Vui lòng thử lại.');
+      setTimeout(() => setToast(''), 3000);
+    } finally {
+      setUploadingProdId('');
+    }
+  };
 
   const categories = useMemo(() => {
     const set = new Set(['Tất cả']);
@@ -184,51 +233,103 @@ export default function PosPage({
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={onGoInventory}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" /> Quản lý kho
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPhotoEditMode((m) => !m)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition ${
+                photoEditMode
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                  : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+              title="Bật để chạm vào bất kỳ món nào đổi ảnh nhanh"
+            >
+              <Camera className="w-3.5 h-3.5" /> {photoEditMode ? 'Đang sửa ảnh' : 'Đổi ảnh món'}
+            </button>
+            <button
+              type="button"
+              onClick={onGoInventory}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" /> Quản lý kho
+            </button>
+          </div>
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handlePhotoFileChange}
+            className="hidden"
+          />
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5">
           {filtered.map((p) => {
             const inCart = cart.find((it) => it.id === p.id);
+            const visual = getProductVisual(p);
+            const theme = getShopTheme(shopBrand?.themeId);
+            const prodImg = p.imageUrl || p.image || '';
             return (
               <button
                 key={p.id}
                 type="button"
-                onClick={() => addToCart(p)}
-                className={`text-left p-3.5 rounded-lg border transition relative ${
+                onClick={(e) => (photoEditMode ? triggerPhotoUpload(e, p) : addToCart(p))}
+                style={inCart ? { borderColor: theme.primary, backgroundColor: theme.light } : undefined}
+                className={`group text-left rounded-2xl border overflow-hidden transition-all relative flex flex-col ${
                   inCart
-                    ? 'border-emerald-600 bg-emerald-50/30'
-                    : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/40'
+                    ? 'shadow-sm ring-1 ring-black/5'
+                    : photoEditMode
+                    ? 'border-emerald-300 bg-white hover:shadow-md'
+                    : 'border-slate-200/90 bg-white hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5'
                 }`}
               >
-                {inCart && (
-                  <span className="absolute top-2.5 right-2.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold tabular-nums">
-                    x{inCart.qty}
+                <div className={`relative w-full h-24 bg-gradient-to-br ${visual.bg} flex items-center justify-center overflow-hidden`}>
+                  {prodImg ? (
+                    <img src={prodImg} alt={p.displayName || p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                  ) : (
+                    <span className="text-4xl drop-shadow-sm select-none group-hover:scale-110 transition-transform duration-200">{visual.emoji}</span>
+                  )}
+                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-white/90 backdrop-blur text-[10px] font-semibold text-slate-600 shadow-sm">
+                    {p.category || 'Sản phẩm'}
                   </span>
-                )}
-                <div className="text-[11px] font-medium text-slate-400 mb-1">
-                  {p.category || 'Sản phẩm'}
-                </div>
-                <div className="text-[13px] font-semibold text-slate-900 line-clamp-2 min-h-[2.25rem] leading-snug pr-6">
-                  {p.displayName || p.name}
-                </div>
-                <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-[13px] font-bold text-emerald-700 tabular-nums">
-                    {formatVnd(p.price)}
-                  </span>
+                  {inCart && (
+                    <span
+                      style={{ backgroundColor: theme.primary }}
+                      className="absolute top-2 right-2 px-2 py-0.5 rounded-full text-white text-[11px] font-extrabold tabular-nums shadow-sm"
+                    >
+                      x{inCart.qty}
+                    </span>
+                  )}
                   <span
-                    className={`text-[11px] font-medium tabular-nums ${
-                      Number(p.stock) <= 5 ? 'text-amber-600' : 'text-slate-400'
+                    role="button"
+                    tabIndex={-1}
+                    title="Tải ảnh sản phẩm lên"
+                    onClick={(e) => triggerPhotoUpload(e, p)}
+                    className={`absolute bottom-1.5 right-1.5 w-7 h-7 rounded-full bg-white/90 backdrop-blur border border-slate-200/80 shadow-sm flex items-center justify-center text-slate-600 hover:text-emerald-700 hover:bg-white transition ${
+                      photoEditMode || uploadingProdId === p.id
+                        ? 'opacity-100'
+                        : 'opacity-80 sm:opacity-0 sm:group-hover:opacity-100'
                     }`}
                   >
-                    Tồn {p.stock ?? 0}
+                    <Camera className="w-3.5 h-3.5" />
                   </span>
+                </div>
+                <div className="p-3 flex-1 flex flex-col justify-between">
+                  <div className="text-[13px] font-bold text-slate-900 line-clamp-2 min-h-[2.25rem] leading-snug">
+                    {p.displayName || p.name}
+                  </div>
+                  <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
+                    <span style={{ color: theme.text }} className="text-[14px] font-extrabold tabular-nums">
+                      {formatVnd(p.price)}
+                    </span>
+                    <span
+                      className={`text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded-md ${
+                        Number(p.stock) <= 5 ? 'bg-amber-50 text-amber-700' : 'text-slate-400'
+                      }`}
+                    >
+                      Còn {p.stock ?? 0}
+                    </span>
+                  </div>
                 </div>
               </button>
             );
