@@ -229,7 +229,7 @@ export default function App() {
               <div>
                 <div className="font-extrabold text-slate-900 text-sm leading-none flex items-center gap-1.5">
                   <span>File Đi Làm</span>
-                  <span className="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1 rounded">
+                  <span className="text-[11px] font-mono font-semibold text-slate-500">
                     {APP_VERSION}
                   </span>
                 </div>
@@ -344,22 +344,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setTab('pos')}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
-            >
-              <ShoppingCart className="w-3.5 h-3.5 text-emerald-600" /> Bán nhanh
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('cashbook')}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
-            >
-              <Plus className="w-3.5 h-3.5" /> Ghi Thu / Chi
-            </button>
-
-            <div className="hidden md:flex items-center gap-2.5 pl-3 border-l border-slate-200 whitespace-nowrap">
+            <div className="hidden md:flex items-center gap-2.5 whitespace-nowrap">
               {user.photoURL ? (
                 <img
                   src={user.photoURL}
@@ -449,41 +434,52 @@ export default function App() {
       )}
 
       {showFeedback && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
           <form
             onSubmit={handleSendFeedback}
-            className="bg-white rounded-xl border border-slate-200 w-full max-w-md p-5 space-y-3 shadow-xl"
+            className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col justify-between shadow-2xl"
           >
-            <h3 className="font-bold text-slate-900 text-base">Góp ý phát triển (Beta)</h3>
-            <p className="text-xs text-slate-500">
-              Bạn cần thêm tính năng gì hoặc thấy chỗ nào chưa tiện, nhắn trực tiếp tại đây nhé!
-            </p>
-            {fbSent ? (
-              <div className="p-3 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold">
-                Cảm ơn bạn! Góp ý đã được gửi tới đội ngũ FILE ĐI LÀM.
+            <div className="p-5 space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                <h3 className="font-bold text-slate-900 text-base">Góp ý phát triển (Beta)</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowFeedback(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-            ) : (
-              <textarea
-                rows={4}
-                required
-                value={fbText}
-                onChange={(e) => setFbText(e.target.value)}
-                placeholder="VD: Thêm chức năng quét mã vạch bằng camera điện thoại..."
-                className="w-full p-3 rounded-lg border border-slate-200 text-sm"
-              />
-            )}
-            <div className="flex justify-end gap-2">
+              <p className="text-xs text-slate-500">
+                Bạn cần thêm tính năng gì hoặc thấy chỗ nào chưa tiện, nhắn trực tiếp tại đây nhé!
+              </p>
+              {fbSent ? (
+                <div className="p-3 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold">
+                  Cảm ơn bạn! Góp ý đã được gửi tới đội ngũ File Đi Làm.
+                </div>
+              ) : (
+                <textarea
+                  rows={5}
+                  required
+                  value={fbText}
+                  onChange={(e) => setFbText(e.target.value)}
+                  placeholder="VD: Thêm chức năng quét mã vạch bằng camera điện thoại..."
+                  className="w-full p-3 rounded-lg border border-slate-200 text-sm"
+                />
+              )}
+            </div>
+            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
               <button
                 type="button"
                 onClick={() => setShowFeedback(false)}
-                className="px-4 h-9 rounded-lg border border-slate-200 text-xs font-bold text-slate-600"
+                className="px-4 h-9 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
               >
                 Đóng
               </button>
               {!fbSent && (
                 <button
                   type="submit"
-                  className="px-4 h-9 rounded-lg bg-emerald-600 text-white text-xs font-bold"
+                  className="px-5 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
                 >
                   Gửi góp ý
                 </button>
