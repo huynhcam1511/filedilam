@@ -37,7 +37,8 @@ await esbuild.build({
   },
 });
 
-// 3. Emit production index.html pointing to /pos/assets/app.css and /pos/assets/app.js
+// 3. Emit production index.html with cache-busting timestamp
+const ver = Date.now();
 const html = `<!doctype html>
 <html lang="vi">
   <head>
@@ -46,11 +47,11 @@ const html = `<!doctype html>
     <meta name="theme-color" content="#059669" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>FILE ĐI LÀM POS — Bán Hàng &amp; Kho Tối Giản</title>
-    <link rel="stylesheet" href="/pos/assets/app.css" />
+    <link rel="stylesheet" href="/pos/assets/app.css?v=${ver}" />
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased">
     <div id="root"></div>
-    <script type="module" src="/pos/assets/app.js"></script>
+    <script type="module" src="/pos/assets/app.js?v=${ver}"></script>
   </body>
 </html>
 `;

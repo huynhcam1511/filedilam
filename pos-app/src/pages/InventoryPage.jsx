@@ -1,7 +1,17 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import * as XLSX from 'xlsx';
-import { Plus, Trash2, FileSpreadsheet, Shield, AlertTriangle, Save } from 'lucide-react';
+import {
+  AlertTriangle,
+  FileSpreadsheet,
+  MoreVertical,
+  Plus,
+  Search,
+  Settings,
+  Shield,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { db } from '../firebase';
 import { canCreateProduct } from '../services/quota';
 import { encryptText } from '../services/crypto';
@@ -17,16 +27,33 @@ export default function InventoryPage({
   privacyPin,
   setPrivacyPin,
 }) {
+  const [query, setQuery] = useState('');
+  const [drawerMode, setDrawerMode] = useState(null); // null | 'product' | 'settings'
+  const [openMenuId, setOpenMenuId] = useState(null);
+
   const [name, setName] = useState('');
+  const [category, setCategory] = useState('Đồ uống');
   const [price, setPrice] = useState('');
   const [cost, setCost] = useState('');
   const [stock, setStock] = useState('20');
+
   const [shopName, setShopName] = useState(workspace?.shopName || '');
   const [bankBin, setBankBin] = useState(workspace?.bankBin || '970422');
   const [accountNo, setAccountNo] = useState(workspace?.accountNo || '');
   const [accountName, setAccountName] = useState(workspace?.accountName || '');
   const [pinInput, setPinInput] = useState(privacyPin || '');
   const [msg, setMsg] = useState('');
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter(
+      (p) =>
+        (p.displayName || p.name || '').toLowerCase().includes(q) ||
+        (p.id || '').toLowerCase().includes(q) ||
+        (p.category || '').toLowerCase().includes(q)
+    );
+  }, [products, query]);
 
   const handleAddProduct = async (e) => {
     e.preventDefault();
@@ -37,11 +64,12 @@ export default function InventoryPage({
       return;
     }
 
-    const id = `sp-${Date.now().toString().slice(-6)}`;
+    const id = `PRD-${Date.now().toString().slice(-6)}`;
     const storedName = privacyPin ? await encryptText(name.trim(), privacyPin) : name.trim();
     await setDoc(doc(db, 'webapp_workspaces', wsId, 'products', id), {
       id,
       name: storedName,
+      category: category.trim() || 'Sản phẩm',
       price: Number(price) || 0,
       cost: Number(cost) || 0,
       stock: Number(stock) || 0,
@@ -52,10 +80,12 @@ export default function InventoryPage({
     setPrice('');
     setCost('');
     setStock('20');
+    setDrawerMode(null);
     setMsg('Đã thêm sản phẩm mới.');
   };
 
   const handleDeleteProduct = async (id) => {
+    setOpenMenuId(null);
     await deleteDoc(doc(db, 'webapp_workspaces', wsId, 'products', id));
   };
 
@@ -72,7 +102,9 @@ export default function InventoryPage({
       },
       { merge: true }
     );
-    setMsg('Đã lưu thông tin cửa hàng & VietQR.');
+    setPrivacyPin(pinInput);
+    setDrawerMode(null);
+    setMsg('Đã lưu thông tin cửa hàng, VietQR & Mã hóa.');
   };
 
   const handleExportExcel = () => {
@@ -80,6 +112,7 @@ export default function InventoryPage({
     const prodRows = products.map((p) => ({
       Ma: p.id,
       TenSanPham: p.displayName || p.name,
+      DanhMuc: p.category || '',
       GiaBan: p.price || 0,
       GiaVon: p.cost || 0,
       TonKho: p.stock || 0,
@@ -103,191 +136,331 @@ export default function InventoryPage({
     window.location.reload();
   };
 
+  const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
+
   return (
-    <div className="space-y-6">
-      {msg && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
-          {msg}
+    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
+      {/* Toolbar 1 hàng chuẩn ALOCAL */}
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              name="inventory-search"
+              autoComplete="off"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm mã, tên sản phẩm..."
+              className="h-9 w-64 pl-8 pr-7 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
         </div>
-      )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <form
-          onSubmit={handleAddProduct}
-          className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-4 space-y-3 h-fit"
-        >
-          <h3 className="font-bold text-slate-900 text-sm">
-            Thêm sản phẩm ({products.length}
-            {limits.maxProducts === -1 ? '' : `/${limits.maxProducts}`})
-          </h3>
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Tên sản phẩm..."
-            className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
-          />
-          <div className="grid grid-cols-3 gap-2">
-            <input
-              type="number"
-              required
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              placeholder="Giá bán"
-              className="h-10 px-2.5 rounded-lg border border-slate-200 text-xs"
-            />
-            <input
-              type="number"
-              value={cost}
-              onChange={(e) => setCost(e.target.value)}
-              placeholder="Giá vốn"
-              className="h-10 px-2.5 rounded-lg border border-slate-200 text-xs"
-            />
-            <input
-              type="number"
-              value={stock}
-              onChange={(e) => setStock(e.target.value)}
-              placeholder="Tồn kho"
-              className="h-10 px-2.5 rounded-lg border border-slate-200 text-xs"
-            />
-          </div>
+        <div className="flex items-center gap-2">
           <button
-            type="submit"
-            className="w-full h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5"
+            type="button"
+            onClick={handleExportExcel}
+            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
           >
-            <Plus className="w-4 h-4" /> Lưu Sản Phẩm
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Xuất Excel
           </button>
-        </form>
+          <button
+            type="button"
+            onClick={() => setDrawerMode('settings')}
+            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <Settings className="w-3.5 h-3.5 text-slate-500" /> VietQR &amp; Bảo mật
+          </button>
+          <button
+            type="button"
+            onClick={() => setDrawerMode('product')}
+            className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <Plus className="w-3.5 h-3.5" /> Thêm sản phẩm
+          </button>
+        </div>
+      </header>
 
-        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="font-bold text-slate-900 text-sm">Danh sách Kho hàng</h3>
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1.5"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5" /> Xuất Excel
-            </button>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500">
-                <tr>
-                  <th className="px-4 py-2.5">Sản phẩm</th>
-                  <th className="px-4 py-2.5">Giá bán</th>
-                  <th className="px-4 py-2.5">Tồn kho</th>
-                  <th className="px-4 py-2.5 text-right">Xóa</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {products.map((p) => (
-                  <tr key={p.id}>
-                    <td className="px-4 py-2.5 font-semibold text-slate-900">
-                      {p.displayName || p.name}
-                    </td>
-                    <td className="px-4 py-2.5 text-emerald-600 font-bold">
-                      {new Intl.NumberFormat('vi-VN').format(p.price || 0)}đ
-                    </td>
-                    <td className="px-4 py-2.5">{p.stock ?? 0}</td>
-                    <td className="px-4 py-2.5 text-right">
+      {/* Full-Bleed Table */}
+      <div className="flex-1 min-h-0 overflow-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã SP</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Tên sản phẩm</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Danh mục</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Giá bán</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Tồn kho</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-12"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((p) => (
+              <tr
+                key={p.id}
+                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+              >
+                <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                  {p.id}
+                </td>
+                <td className="px-4 py-3.5 text-xs font-semibold text-slate-900">
+                  {p.displayName || p.name}
+                </td>
+                <td className="px-4 py-3.5 text-xs font-medium text-slate-500">
+                  {p.category || 'Sản phẩm'}
+                </td>
+                <td className="px-4 py-3.5 text-right text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                  {formatVnd(p.price)}
+                </td>
+                <td className="px-4 py-3.5 text-right text-xs font-medium tabular-nums whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        Number(p.stock ?? 0) <= 5 ? 'bg-rose-500' : 'bg-emerald-500'
+                      }`}
+                    />
+                    <span className={Number(p.stock ?? 0) <= 5 ? 'text-rose-600 font-bold' : 'text-slate-700'}>
+                      {p.stock ?? 0}
+                    </span>
+                  </span>
+                </td>
+                <td className="px-4 py-3.5 text-right relative">
+                  <button
+                    type="button"
+                    onClick={() => setOpenMenuId(openMenuId === p.id ? null : p.id)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                  >
+                    <MoreVertical className="w-4 h-4" />
+                  </button>
+                  {openMenuId === p.id && (
+                    <div className="absolute right-4 top-10 z-40 w-36 rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left">
                       <button
                         type="button"
                         onClick={() => handleDeleteProduct(p.id)}
-                        className="text-slate-400 hover:text-red-600"
+                        className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
                       >
-                        <Trash2 className="w-4 h-4 inline" />
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Xóa sản phẩm</span>
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-12 text-center text-xs text-slate-400">
+                  Không tìm thấy sản phẩm phù hợp.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <form onSubmit={handleSaveSettings} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-          <h3 className="font-bold text-slate-900 text-sm">Cửa hàng &amp; Tài khoản VietQR</h3>
-          <input
-            type="text"
-            value={shopName}
-            onChange={(e) => setShopName(e.target.value)}
-            placeholder="Tên cửa hàng in trên phiếu..."
-            className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs"
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="text"
-              value={bankBin}
-              onChange={(e) => setBankBin(e.target.value)}
-              placeholder="Mã BIN (VD: 970422 - MB)"
-              className="h-10 px-3 rounded-lg border border-slate-200 text-xs"
-            />
-            <input
-              type="text"
-              value={accountNo}
-              onChange={(e) => setAccountNo(e.target.value)}
-              placeholder="Số tài khoản"
-              className="h-10 px-3 rounded-lg border border-slate-200 text-xs"
-            />
-          </div>
-          <input
-            type="text"
-            value={accountName}
-            onChange={(e) => setAccountName(e.target.value)}
-            placeholder="Tên chủ tài khoản (không dấu)"
-            className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs"
-          />
-          <button
-            type="submit"
-            className="px-4 h-9 rounded-lg bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5"
+      {/* Side Drawer Thêm sản phẩm */}
+      {drawerMode === 'product' && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
+          <form
+            onSubmit={handleAddProduct}
+            className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col justify-between shadow-2xl"
           >
-            <Save className="w-3.5 h-3.5" /> Lưu Cài Đặt
-          </button>
-        </form>
-
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-          <div className="flex items-center gap-2 font-bold text-slate-900 text-sm">
-            <Shield className="w-4 h-4 text-emerald-600" />
-            <span>Mã hóa Riêng tư (Zero-Knowledge) &amp; Tự chủ dữ liệu</span>
-          </div>
-          <p className="text-xs text-slate-600">
-            Nhập mã PIN bí mật dưới đây nếu bạn muốn mã hóa tên sản phẩm ngay trên trình duyệt trước khi gửi lên Cloud (ngay cả Admin cũng không đọc được).
-          </p>
-          <div className="flex gap-2">
-            <input
-              type="password"
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              placeholder="Nhập PIN mã hóa (tùy chọn)"
-              className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setPrivacyPin(pinInput);
-                setMsg(pinInput ? 'Đã kích hoạt khóa giải mã trên phiên làm việc này.' : 'Đã tắt PIN phiên.');
-              }}
-              className="px-3 h-9 rounded-lg bg-emerald-600 text-white text-xs font-bold"
-            >
-              Áp dụng PIN
-            </button>
-          </div>
-          <div className="pt-2 border-t border-slate-100 flex justify-between items-center">
-            <span className="text-xs text-slate-500">Nghỉ sử dụng?</span>
-            <button
-              type="button"
-              onClick={handleDeleteAll}
-              className="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 text-xs font-bold flex items-center gap-1"
-            >
-              <AlertTriangle className="w-3.5 h-3.5" /> Xóa vĩnh viễn dữ liệu shop
-            </button>
-          </div>
+            <div className="p-5 space-y-4 overflow-y-auto">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                <h3 className="text-base font-bold text-slate-900">
+                  Thêm sản phẩm ({products.length}
+                  {limits.maxProducts === -1 ? '' : `/${limits.maxProducts}`})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setDrawerMode(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Tên sản phẩm</label>
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="VD: Trà Sữa Oolong"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Danh mục</label>
+                <input
+                  type="text"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Giá bán</label>
+                  <input
+                    type="number"
+                    required
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    className="w-full h-10 px-2.5 rounded-lg border border-slate-200 text-sm tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Giá vốn</label>
+                  <input
+                    type="number"
+                    value={cost}
+                    onChange={(e) => setCost(e.target.value)}
+                    className="w-full h-10 px-2.5 rounded-lg border border-slate-200 text-sm tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tồn kho</label>
+                  <input
+                    type="number"
+                    value={stock}
+                    onChange={(e) => setStock(e.target.value)}
+                    className="w-full h-10 px-2.5 rounded-lg border border-slate-200 text-sm tabular-nums"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setDrawerMode(null)}
+                className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              >
+                Lưu Sản Phẩm
+              </button>
+            </div>
+          </form>
         </div>
-      </div>
+      )}
+
+      {/* Side Drawer Cài đặt VietQR & Bảo mật */}
+      {drawerMode === 'settings' && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
+          <form
+            onSubmit={handleSaveSettings}
+            className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col justify-between shadow-2xl"
+          >
+            <div className="p-5 space-y-4 overflow-y-auto">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                <h3 className="text-base font-bold text-slate-900">Cài đặt VietQR &amp; Bảo mật</h3>
+                <button
+                  type="button"
+                  onClick={() => setDrawerMode(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Tên cửa hàng in phiếu</label>
+                <input
+                  type="text"
+                  value={shopName}
+                  onChange={(e) => setShopName(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Mã BIN ngân hàng</label>
+                  <input
+                    type="text"
+                    value={bankBin}
+                    onChange={(e) => setBankBin(e.target.value)}
+                    placeholder="970422"
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Số tài khoản</label>
+                  <input
+                    type="text"
+                    value={accountNo}
+                    onChange={(e) => setAccountNo(e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Chủ tài khoản (không dấu)</label>
+                <input
+                  type="text"
+                  value={accountName}
+                  onChange={(e) => setAccountName(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <Shield className="w-4 h-4 text-emerald-600" />
+                  <span>Mã hóa Riêng tư (Zero-Knowledge AES-GCM)</span>
+                </div>
+                <input
+                  type="password"
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value)}
+                  placeholder="Nhập mã PIN bí mật (tùy chọn)"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
+                <span className="text-xs text-slate-500">Nghỉ sử dụng?</span>
+                <button
+                  type="button"
+                  onClick={handleDeleteAll}
+                  className="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5" /> Xóa vĩnh viễn dữ liệu
+                </button>
+              </div>
+            </div>
+            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setDrawerMode(null)}
+                className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+              >
+                Đóng
+              </button>
+              <button
+                type="submit"
+                className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              >
+                Lưu Cài Đặt
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
-import { Plus, Trash2 } from 'lucide-react';
+import { MoreVertical, Plus, Search, Trash2, X } from 'lucide-react';
 import { db } from '../firebase';
 
 export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, onLocalDelete }) {
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('ALL');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState(null);
+
   const [type, setType] = useState('in');
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
@@ -11,17 +16,29 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
 
   const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (cashbook || []).filter((c) => {
+      const matchType = typeFilter === 'ALL' || c.type === typeFilter;
+      const matchQ =
+        !q ||
+        (c.title || '').toLowerCase().includes(q) ||
+        (c.partner || '').toLowerCase().includes(q);
+      return matchType && matchQ;
+    });
+  }, [cashbook, query, typeFilter]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!title.trim() || !amount) return;
-    const id = `cb-${Date.now().toString().slice(-6)}`;
+    const id = `TXN-${Date.now().toString().slice(-6)}`;
     const entry = {
       id,
       type,
       title: title.trim(),
       amount: Number(amount) || 0,
       partner: partner.trim() || 'Khách lẻ',
-      date: new Date().toISOString().slice(0, 10),
+      date: new Date().toISOString().slice(0, 10).split('-').reverse().join('/'),
     };
     if (isDemoMode) {
       onLocalAdd(entry);
@@ -34,9 +51,11 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
     setTitle('');
     setAmount('');
     setPartner('');
+    setDrawerOpen(false);
   };
 
   const handleDelete = async (id) => {
+    setOpenMenuId(null);
     if (isDemoMode) {
       onLocalDelete(id);
     } else {
@@ -45,136 +64,243 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      <form
-        onSubmit={handleSubmit}
-        className="lg:col-span-4 bg-white rounded-lg border border-slate-200 p-4 space-y-3"
-      >
-        <div className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-          Ghi Phiếu Thu / Chi / Công Nợ
-        </div>
-        <div className="grid grid-cols-3 gap-1.5">
-          {[
-            { id: 'in', label: 'Thu tiền' },
-            { id: 'out', label: 'Chi tiền' },
-            { id: 'debt', label: 'Ghi nợ' },
-          ].map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setType(opt.id)}
-              className={`h-8 rounded-lg text-xs font-semibold border ${
-                type === opt.id
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-        <input
-          type="text"
-          required
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Nội dung (VD: Nhập đá viên, Trả tiền điện...)"
-          className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
-        />
-        <input
-          type="number"
-          required
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          placeholder="Số tiền (VNĐ)"
-          className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums"
-        />
-        <input
-          type="text"
-          value={partner}
-          onChange={(e) => setPartner(e.target.value)}
-          placeholder="Đối tác / Khách hàng (tùy chọn)"
-          className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
-        />
-        <button
-          type="submit"
-          className="w-full h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-        >
-          <Plus className="w-3.5 h-3.5" /> Lưu Giao Dịch
-        </button>
-      </form>
+    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
+      {/* Toolbar 1 hàng chuẩn ALOCAL */}
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              name="cashbook-search"
+              autoComplete="off"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm nội dung, đối tác..."
+              className="h-9 w-64 pl-8 pr-7 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
 
-      <div className="lg:col-span-8 bg-white rounded-lg border border-slate-200 overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-            Sổ Thu – Chi &amp; Công nợ ({(cashbook || []).length})
-          </span>
+          <div className="flex items-center gap-1.5">
+            {[
+              { id: 'ALL', label: 'Tất cả' },
+              { id: 'in', label: 'Thu' },
+              { id: 'out', label: 'Chi' },
+              { id: 'debt', label: 'Công nợ' },
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setTypeFilter(f.id)}
+                className={`h-8 px-3 rounded-lg text-xs font-medium border transition ${
+                  typeFilter === f.id
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 text-[11px] uppercase">
-              <tr>
-                <th className="px-4 py-2.5">Ngày</th>
-                <th className="px-4 py-2.5">Loại</th>
-                <th className="px-4 py-2.5">Nội dung &amp; Đối tác</th>
-                <th className="px-4 py-2.5 text-right">Số tiền</th>
-                <th className="px-4 py-2.5 text-right">Xóa</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {(cashbook || []).map((c) => (
-                <tr key={c.id} className="hover:bg-slate-50/60">
-                  <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{c.date || '-'}</td>
-                  <td className="px-4 py-2.5">
+
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+        >
+          <Plus className="w-3.5 h-3.5" /> Ghi Thu / Chi
+        </button>
+      </header>
+
+      {/* Full-Bleed Table */}
+      <div className="flex-1 min-h-0 overflow-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Phân loại</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nội dung</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Đối tác</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số tiền</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-12"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((c) => (
+              <tr
+                key={c.id}
+                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+              >
+                <td className="px-4 py-3.5 font-mono text-xs text-slate-500 whitespace-nowrap">
+                  {c.date || '-'}
+                </td>
+                <td className="px-4 py-3.5 text-xs font-medium text-slate-700 whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1.5">
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      className={`w-1.5 h-1.5 rounded-full ${
                         c.type === 'in'
-                          ? 'bg-emerald-50 text-emerald-700'
+                          ? 'bg-emerald-500'
                           : c.type === 'out'
-                          ? 'bg-rose-50 text-rose-700'
-                          : 'bg-amber-50 text-amber-700'
+                          ? 'bg-rose-500'
+                          : 'bg-amber-500'
                       }`}
-                    >
-                      {c.type === 'in' ? 'Thu' : c.type === 'out' ? 'Chi' : 'Nợ'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <div className="font-semibold text-slate-900">{c.title}</div>
-                    <div className="text-[11px] text-slate-400">{c.partner}</div>
-                  </td>
-                  <td
-                    className={`px-4 py-2.5 text-right font-bold tabular-nums whitespace-nowrap ${
-                      c.type === 'in'
-                        ? 'text-emerald-600'
-                        : c.type === 'out'
-                        ? 'text-rose-600'
-                        : 'text-amber-600'
-                    }`}
+                    />
+                    {c.type === 'in' ? 'Thu tiền' : c.type === 'out' ? 'Chi tiền' : 'Công nợ'}
+                  </span>
+                </td>
+                <td className="px-4 py-3.5 text-xs font-semibold text-slate-900">{c.title}</td>
+                <td className="px-4 py-3.5 text-xs text-slate-600">{c.partner || 'Khách lẻ'}</td>
+                <td
+                  className={`px-4 py-3.5 text-right text-xs font-bold tabular-nums whitespace-nowrap ${
+                    c.type === 'in'
+                      ? 'text-emerald-600'
+                      : c.type === 'out'
+                      ? 'text-rose-600'
+                      : 'text-amber-600'
+                  }`}
+                >
+                  {formatVnd(c.amount)}
+                </td>
+                <td className="px-4 py-3.5 text-right relative">
+                  <button
+                    type="button"
+                    onClick={() => setOpenMenuId(openMenuId === c.id ? null : c.id)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                   >
-                    {formatVnd(c.amount)}
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(c.id)}
-                      className="text-slate-400 hover:text-rose-600"
-                    >
-                      <Trash2 className="w-3.5 h-3.5 inline" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {(!cashbook || cashbook.length === 0) && (
-                <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
-                    Chưa có giao dịch thu chi nào.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                    <MoreVertical className="w-4 h-4" />
+                  </button>
+                  {openMenuId === c.id && (
+                    <div className="absolute right-4 top-10 z-40 w-36 rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left">
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(c.id)}
+                        className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Xóa giao dịch</span>
+                      </button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-12 text-center text-xs text-slate-400">
+                  Chưa có giao dịch thu chi nào.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
+
+      {/* Side Drawer trượt phải chuẩn ALOCAL */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
+          <div className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col justify-between shadow-2xl">
+            <form onSubmit={handleSubmit} className="flex flex-col h-full justify-between">
+              <div className="p-5 space-y-4 overflow-y-auto">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                  <h3 className="text-base font-bold text-slate-900">Ghi Phiếu Thu / Chi / Công Nợ</h3>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(false)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Loại giao dịch</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { id: 'in', label: 'Thu tiền' },
+                      { id: 'out', label: 'Chi tiền' },
+                      { id: 'debt', label: 'Ghi nợ' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setType(opt.id)}
+                        className={`h-9 rounded-lg text-xs font-semibold border ${
+                          type === opt.id
+                            ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
+                            : 'bg-white border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Nội dung</label>
+                  <input
+                    type="text"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="VD: Nhập đá viên, Trả tiền điện..."
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Số tiền (VNĐ)</label>
+                  <input
+                    type="number"
+                    required
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    placeholder="0"
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm tabular-nums"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Đối tác / Khách hàng</label>
+                  <input
+                    type="text"
+                    value={partner}
+                    onChange={(e) => setPartner(e.target.value)}
+                    placeholder="VD: NCC Minh Phát (tùy chọn)"
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                >
+                  Lưu Giao Dịch
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

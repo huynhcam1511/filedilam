@@ -389,7 +389,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className={`flex-1 min-h-0 w-full ${tab === 'orders' ? 'overflow-hidden' : 'overflow-y-auto bg-slate-50 p-4 sm:p-5 space-y-4'}`}>
+        <main className={`flex-1 min-h-0 w-full ${['orders', 'cashbook', 'inventory'].includes(tab) ? 'overflow-hidden' : 'overflow-y-auto bg-slate-50 p-4 sm:p-5 space-y-4'}`}>
 
           {tab === 'dashboard' && (
             <DashboardPage
