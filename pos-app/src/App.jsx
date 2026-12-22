@@ -221,12 +221,14 @@ export default function App() {
         <div>
           <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white font-extrabold flex items-center justify-center text-sm">
-                F
-              </div>
+              <img
+                src="/assets/logo.jpg"
+                alt="File Đi Làm"
+                className="w-8 h-8 rounded-lg object-cover border border-slate-200"
+              />
               <div>
                 <div className="font-extrabold text-slate-900 text-sm leading-none flex items-center gap-1.5">
-                  <span>FILE ĐI LÀM</span>
+                  <span>File Đi Làm</span>
                   <span className="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1 rounded">
                     {APP_VERSION}
                   </span>

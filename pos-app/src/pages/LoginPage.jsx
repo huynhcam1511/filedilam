@@ -22,11 +22,13 @@ export default function LoginPage() {
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-slate-50 flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 p-6 sm:p-8">
         <div className="flex items-center gap-3 mb-5">
-          <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-extrabold text-lg shadow-sm">
-            F
-          </div>
+          <img
+            src="/assets/logo.jpg"
+            alt="File Đi Làm"
+            className="w-11 h-11 rounded-xl object-cover border border-slate-200 shadow-sm"
+          />
           <div>
-            <h1 className="text-xl font-extrabold text-slate-900">FILE ĐI LÀM POS</h1>
+            <h1 className="text-xl font-extrabold text-slate-900">File Đi Làm POS</h1>
             <p className="text-xs text-slate-500">Bán hàng 0 giây &amp; Quản lý Kho tối giản</p>
           </div>
         </div>
