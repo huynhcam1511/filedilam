@@ -639,6 +639,7 @@ export default function App() {
               wsId={wsId}
               products={products}
               onLocalImageUpdate={handleLocalProductImage}
+              onWorkspaceUpdate={(patch) => setWorkspace((prev) => ({ ...(prev || {}), ...patch }))}
               onOpenGuide={() => setShowGuide(true)}
               onOpenFeedback={() => setShowFeedback(true)}
             />

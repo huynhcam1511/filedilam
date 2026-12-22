@@ -618,6 +618,7 @@ export function SimpleSettingsPage({
   wsId,
   products = [],
   onLocalImageUpdate,
+  onWorkspaceUpdate,
   onOpenGuide,
   onOpenFeedback,
 }) {
@@ -692,6 +693,7 @@ export function SimpleSettingsPage({
     }
   };
   const [bankBin, setBankBin] = useState(() => {
+    if (workspace?.bankBin) return workspace.bankBin;
     try {
       return localStorage.getItem('fdl_pos_bank_bin') || '970422';
     } catch {
@@ -699,8 +701,17 @@ export function SimpleSettingsPage({
     }
   });
   const [bankAcc, setBankAcc] = useState(() => {
+    if (workspace?.accountNo) return workspace.accountNo;
     try {
       return localStorage.getItem('fdl_pos_bank_acc') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [accountName, setAccountName] = useState(() => {
+    if (workspace?.accountName) return workspace.accountName;
+    try {
+      return localStorage.getItem('fdl_pos_bank_name') || '';
     } catch {
       return '';
     }
@@ -729,17 +740,51 @@ export function SimpleSettingsPage({
     saveShopBrand({ shopName: shopName.trim(), logoUrl, themeId: nextThemeId });
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    saveShopBrand({ shopName: shopName.trim(), logoUrl, themeId });
+    const cleanShop = shopName.trim() || 'Cửa hàng của tôi';
+    const cleanBin = bankBin.trim();
+    const cleanAcc = bankAcc.trim();
+    const cleanAccName = accountName.trim().toUpperCase();
+
+    saveShopBrand({ shopName: cleanShop, logoUrl, themeId });
     try {
-      localStorage.setItem('fdl_pos_shop_name', shopName.trim());
-      localStorage.setItem('fdl_pos_bank_bin', bankBin.trim());
-      localStorage.setItem('fdl_pos_bank_acc', bankAcc.trim());
+      localStorage.setItem('fdl_pos_shop_name', cleanShop);
+      localStorage.setItem('fdl_pos_bank_bin', cleanBin);
+      localStorage.setItem('fdl_pos_bank_acc', cleanAcc);
+      localStorage.setItem('fdl_pos_bank_name', cleanAccName);
       localStorage.setItem('fdl_pos_paper_size', paperSize);
     } catch {}
+
+    if (typeof onWorkspaceUpdate === 'function') {
+      onWorkspaceUpdate({
+        shopName: cleanShop,
+        name: cleanShop,
+        bankBin: cleanBin,
+        accountNo: cleanAcc,
+        accountName: cleanAccName,
+      });
+    }
+
+    if (user?.uid && wsId) {
+      setDoc(
+        doc(db, 'webapp_workspaces', wsId),
+        {
+          ownerUid: user.uid,
+          appId: 'pos',
+          name: cleanShop,
+          shopName: cleanShop,
+          bankBin: cleanBin,
+          accountNo: cleanAcc,
+          accountName: cleanAccName,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      ).catch(() => {});
+    }
+
     setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    setTimeout(() => setSaved(false), 2500);
   };
 
   const activeTheme = getShopTheme(themeId);
@@ -938,6 +983,9 @@ export function SimpleSettingsPage({
                 <option value="970407">Techcombank</option>
                 <option value="970416">ACB</option>
                 <option value="970405">Agribank</option>
+                <option value="970423">TPBank</option>
+                <option value="970432">VPBank</option>
+                <option value="970403">Sacombank</option>
               </select>
             </div>
             <div>
@@ -946,10 +994,21 @@ export function SimpleSettingsPage({
                 type="text"
                 value={bankAcc}
                 onChange={(e) => setBankAcc(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
-                placeholder="Nhập số tài khoản..."
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                placeholder="VD: 0938134576"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-800 mb-1.5">Tên chủ tài khoản (hiển thị trên mã VietQR)</label>
+            <input
+              type="text"
+              value={accountName}
+              onChange={(e) => setAccountName(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs uppercase focus:outline-none focus:border-emerald-600"
+              placeholder="VD: NGUYEN VAN A"
+            />
           </div>
 
           <div>
