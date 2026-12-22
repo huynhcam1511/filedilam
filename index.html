@@ -26,6 +26,13 @@
       })();
     </script>
     <style>
+      body {
+        padding-top: 0 !important;
+        margin: 0;
+      }
+      #portalShell {
+        padding-top: 56px;
+      }
       .portal-hero-wrap {
         padding: 36px 0 28px;
       }
@@ -435,8 +442,8 @@
       </div>
 
       <div class="sec-head" style="margin-top:8px;">
-        <h2>Phần mềm của bạn</h2>
-        <p>Các phân hệ đã kích hoạt hoặc đang dùng thử miễn phí gắn với tài khoản Gmail này.</p>
+        <h2>Phân hệ làm việc của bạn (Trục Dọc)</h2>
+        <p>Chọn phân hệ để vào làm việc ngay trên 1 tài khoản Gmail duy nhất. Cần mở khóa thêm gói hoặc mua file Google Sheets, ghé <a href="/ecom" style="color:#059669; font-weight:700; text-decoration:none;">Cửa hàng /ecom &rarr;</a></p>
       </div>
       <div id="launcherUnlockedGrid" class="portal-grid-3">
         <div class="portal-card">
@@ -452,19 +459,7 @@
         </div>
       </div>
 
-      <div class="sec-head" style="margin-top:34px;">
-        <h2>Khám phá phần mềm theo Ngành nghề</h2>
-        <p>Đồng bộ trực tiếp từ Ma trận sản phẩm File Đi Làm — dùng chung 1 tài khoản Gmail, mua thêm phân hệ nào mở khóa ngay phân hệ đó.</p>
-      </div>
-      <div id="launcherMatrixGrid" class="portal-grid-3">
-        <div class="portal-card">
-          <div>
-            <span class="fdl-badge fdl-badge-slate">ĐANG TẢI DANH MỤC</span>
-            <h3>Đang đồng bộ danh mục ngành...</h3>
-            <p>Vui lòng đợi trong giây lát.</p>
-          </div>
-        </div>
-      </div>
+      <div id="launcherMatrixGrid" class="portal-grid-3" style="margin-top:16px;"></div>
     </main>
 
     <!-- FOOTER ĐỒNG BỘ 100% VỚI /ECOM -->
@@ -574,7 +569,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1797950305760';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1797969265748';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -679,59 +674,42 @@
           });
         }
 
-        function renderLauncherCatalog(entitlementData, matrixData) {
+        function renderLauncherCatalog(entitlementData, coreModulesList) {
           if (!launcherMatrixGrid) return;
-          var mods = (matrixData && Array.isArray(matrixData.coreModules) && matrixData.coreModules.length)
-            ? matrixData.coreModules : DEFAULT_MATRIX.coreModules;
-          var inds = (matrixData && Array.isArray(matrixData.industries) && matrixData.industries.length)
-            ? matrixData.industries : DEFAULT_MATRIX.industries;
-          var activeInds = inds.filter(function (i) { return i && i.enabled !== false; });
-          var unlockedInds = (entitlementData && entitlementData.apps && entitlementData.apps.pos && Array.isArray(entitlementData.apps.pos.industries))
-            ? entitlementData.apps.pos.industries : [];
+          var mods = (Array.isArray(coreModulesList) && coreModulesList.length)
+            ? coreModulesList : DEFAULT_MATRIX.coreModules;
+          var activeMods = mods.filter(function (m) { return m && m.active !== false && m.enabled !== false; });
+          var unlockedMods = (entitlementData && entitlementData.apps && entitlementData.apps.pos && Array.isArray(entitlementData.apps.pos.modules))
+            ? entitlementData.apps.pos.modules : [];
           var posTier = (entitlementData && entitlementData.apps && entitlementData.apps.pos && entitlementData.apps.pos.tier) || 'free';
 
-          launcherMatrixGrid.innerHTML = activeInds.map(function (ind) {
-            var isUnlocked = posTier === 'pro' || unlockedInds.indexOf(ind.id) !== -1;
-            var modPreview = mods.slice(0, 3).map(function (m) {
-              return '<li><strong>' + escHtml(m.name) + '</strong></li>';
-            }).join('');
+          launcherMatrixGrid.innerHTML = activeMods.map(function (m) {
+            var isUnlocked = posTier === 'pro' || posTier === 'starter' || unlockedMods.indexOf(m.id) !== -1;
             return (
               '<div class="portal-card">' +
                 '<div>' +
                   '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">' +
                     (isUnlocked
-                      ? '<span class="fdl-badge fdl-badge-mint">ĐÃ MỞ KHÓA</span>'
-                      : '<span class="fdl-badge fdl-badge-blue">TRỌN BỘ ' + escHtml(formatVnd(ind.fullPrice || 99000)) + '</span>') +
-                    '<span style="font-family:monospace; font-size:11px; color:#64748b;">' + escHtml(ind.version || 'v1.0.0') + '</span>' +
+                      ? '<span class="fdl-badge fdl-badge-mint">ĐÃ KÍCH HOẠT</span>'
+                      : '<span class="fdl-badge fdl-badge-slate">FREE BETA</span>') +
+                    '<span style="font-family:monospace; font-size:11px; color:#64748b;">' + escHtml(m.version || 'v1.0.0') + '</span>' +
                   '</div>' +
-                  '<h3>' + escHtml(ind.name) + '</h3>' +
-                  '<p>Phiên bản tối ưu quy trình &amp; từ ngữ cho ngành ' + escHtml(ind.name) + '.</p>' +
-                  '<ul>' + modPreview + '</ul>' +
+                  '<h3>' + escHtml(m.name) + '</h3>' +
+                  '<p>Phân hệ làm việc trên lõi Web App dùng chung 1 tài khoản Gmail.</p>' +
                 '</div>' +
-                '<div style="display:flex; gap:8px;">' +
-                  '<button type="button" class="fdl-btn ' + (isUnlocked ? 'fdl-btn-primary' : 'fdl-btn-outline') + ' js-launch-ind" data-ind-id="' + escHtml(ind.id) + '" data-ind-name="' + escHtml(ind.name) + '" style="flex:1;">' +
-                    (isUnlocked ? 'Mở làm việc &rarr;' : 'Dùng thử miễn phí') +
-                  '</button>' +
-                  (!isUnlocked ? '<a href="/ecom" class="fdl-btn fdl-btn-primary">Mua gói</a>' : '') +
-                '</div>' +
+                '<button type="button" class="fdl-btn ' + (isUnlocked ? 'fdl-btn-primary' : 'fdl-btn-outline') + ' js-launch-mod" data-mod-id="' + escHtml(m.id) + '" data-mod-name="' + escHtml(m.name) + '" style="width:100%;">' +
+                  'Mở làm việc &rarr;' +
+                '</button>' +
               '</div>'
             );
-          }).join('') +
-          '<div class="portal-card">' +
-            '<div>' +
-              '<span class="fdl-badge fdl-badge-slate">KHO FILE GOOGLE SHEETS</span>' +
-              '<h3>40+ Mẫu Google Sheets &amp; App Script</h3>' +
-              '<p>Cửa hàng file quản lý bán hàng, kế toán, công việc, nhà trọ mua 1 lần dùng vĩnh viễn.</p>' +
-            '</div>' +
-            '<a href="/ecom" class="fdl-btn fdl-btn-outline" style="width:100%;">Mở Cửa hàng (/ecom) &rarr;</a>' +
-          '</div>';
+          }).join('');
 
-          launcherMatrixGrid.querySelectorAll('.js-launch-ind').forEach(function (btn) {
+          launcherMatrixGrid.querySelectorAll('.js-launch-mod').forEach(function (btn) {
             btn.addEventListener('click', function () {
               mountWebApp({
                 appId: 'pos',
-                industry: btn.getAttribute('data-ind-id') || 'retail_fnb',
-                title: btn.getAttribute('data-ind-name') || 'POS Bán hàng, Kho & Thu Chi'
+                module: btn.getAttribute('data-mod-id') || 'pos',
+                title: btn.getAttribute('data-mod-name') || 'POS Bán hàng, Kho & Thu Chi'
               });
             });
           });
@@ -750,15 +728,21 @@
 
           var params = new URLSearchParams(window.location.search || '');
           var wantPortal = params.get('view') === 'portal';
-          var autoLaunch = false;
           var savedCtx = null;
           try {
-            autoLaunch = localStorage.getItem('fdl_auto_launch') === '1';
             var rawCtx = localStorage.getItem('fdl_launch_ctx');
             if (rawCtx) savedCtx = JSON.parse(rawCtx);
           } catch (e) {}
 
-          if (autoLaunch && !wantPortal) {
+          user.getIdToken().then(function (token) {
+            return fetch('/api/webapp/claim-entitlement', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }
+            });
+          }).catch(function () {});
+
+          // Mặc định đăng nhập Google xong vào thẳng Web App luôn (1 chạm), chỉ hiện Portal khi bấm "Đổi phần mềm" (?view=portal)
+          if (!wantPortal) {
             mountWebApp(savedCtx);
             return;
           }
@@ -774,32 +758,26 @@
           portalGreeting.textContent = 'Xin chào, ' + (user.displayName || user.email || 'Bạn') + '!';
           if (portalEmailSub) portalEmailSub.textContent = 'Gmail đang đăng nhập: ' + (user.email || '') + ' • Chọn phần mềm để làm việc';
 
-          user.getIdToken().then(function (token) {
-            return fetch('/api/webapp/claim-entitlement', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }
-            });
-          }).catch(function () {});
-
           Promise.all([
             db.collection('webapp_entitlements').doc(user.uid).get().catch(function () { return null; }),
-            db.collection('webapp_catalog').doc('matrix').get().catch(function () { return null; })
+            db.collection('webapp_catalog').doc('core_modules').get().catch(function () { return null; })
           ]).then(function (results) {
             var entSnap = results[0];
-            var matSnap = results[1];
+            var modSnap = results[1];
             var data = entSnap && entSnap.exists ? entSnap.data() : {};
-            var matData = matSnap && matSnap.exists ? matSnap.data() : null;
+            var modItems = (modSnap && modSnap.exists && Array.isArray(modSnap.data().items)) ? modSnap.data().items : null;
             var posTier = (data && data.apps && data.apps.pos && data.apps.pos.tier) || 'free';
             var labels = {
               free: 'Gói Free Beta (Dùng thử rộng rãi)',
-              starter: 'Đã mở khóa: Gói Khởi đầu (Trọn đời)',
-              pro: 'Đã mở khóa: Gói Pro (Mở rộng)'
+              starter: 'Đã mở khóa: Gói Starter (Trọn đời 1 chủ)',
+              plus: 'Đã mở khóa: Gói Plus (Thêm nhân viên)',
+              pro: 'Đã mở khóa: Gói Pro (Nhiều chi nhánh)'
             };
             posPlanBadge.textContent = labels[posTier] || labels.free;
             if (posTier !== 'free' && document.getElementById('buyPosBtn')) {
               document.getElementById('buyPosBtn').style.display = 'none';
             }
-            renderLauncherCatalog(data, matData);
+            renderLauncherCatalog(data, modItems);
           }).catch(function () {
             posPlanBadge.textContent = 'Gói Free Beta (Dùng thử)';
             renderLauncherCatalog({}, null);

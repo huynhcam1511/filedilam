@@ -16,9 +16,14 @@ import {
   Store,
   Wallet,
   X,
+  TrendingUp,
+  AlertTriangle,
+  Users,
+  Settings,
 } from 'lucide-react';
 import { auth, db } from './firebase';
 import { APP_ID, getEffectiveLimits, getMonthKey } from './services/quota';
+import { getShopTheme, loadShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
 import { DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS } from './services/demoData';
 import {
@@ -33,7 +38,14 @@ import PosPage from './pages/PosPage';
 import OrdersPage from './pages/OrdersPage';
 import CashbookPage from './pages/CashbookPage';
 import InventoryPage from './pages/InventoryPage';
+import {
+  DailyReportPage,
+  LowStockPage,
+  CustomersPage,
+  SimpleSettingsPage,
+} from './pages/ExtraPages';
 import ReceiptModal from './components/ReceiptModal';
+import { Agentation } from 'agentation';
 
 const APP_VERSION = 'v1.0.0';
 
@@ -71,6 +83,15 @@ export default function App() {
     }
   });
   const profileRef = useRef(null);
+  const [shopBrand, setShopBrand] = useState(() => loadShopBrand());
+
+  useEffect(() => {
+    const onBrandUpdate = (e) => setShopBrand(e.detail || loadShopBrand());
+    window.addEventListener('fdl-brand-updated', onBrandUpdate);
+    return () => window.removeEventListener('fdl-brand-updated', onBrandUpdate);
+  }, []);
+
+  const activeTheme = useMemo(() => getShopTheme(shopBrand.themeId), [shopBrand.themeId]);
 
   useEffect(() => {
     window.__FDL_SET_CONTEXT__ = (ctx) => setLaunchContext(ctx || null);
@@ -221,19 +242,22 @@ export default function App() {
   };
 
   const navItems = [
-    { group: 'TỔNG QUAN', id: 'dashboard', label: 'Tổng quan & Việc hôm nay', icon: LayoutDashboard },
-    { group: 'QUẦY BÁN HÀNG', id: 'pos', label: 'Bán hàng tại quầy (POS)', icon: ShoppingCart },
-    { group: 'QUẦY BÁN HÀNG', id: 'orders', label: 'Lịch sử Phiếu tính tiền', icon: Receipt },
-    { group: 'VẬN HÀNH & KHO', id: 'cashbook', label: 'Sổ Thu – Chi & Công nợ', icon: Wallet },
-    { group: 'VẬN HÀNH & KHO', id: 'inventory', label: 'Kho hàng & Bảo mật', icon: Package },
+    { group: 'TỔNG QUAN', id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard },
+    { group: 'TỔNG QUAN', id: 'report', label: 'Báo cáo Lời / Lỗ cuối ngày', icon: TrendingUp },
+    { group: 'QUẦY BÁN HÀNG', id: 'pos', label: 'Bán hàng & Tính tiền', icon: ShoppingCart },
+    { group: 'QUẦY BÁN HÀNG', id: 'orders', label: 'Xem lại Hóa đơn cũ', icon: Receipt },
+    { group: 'KHO & TÀI CHÍNH', id: 'inventory', label: 'Kho hàng & Thêm món', icon: Package },
+    { group: 'KHO & TÀI CHÍNH', id: 'lowstock', label: 'Hàng sắp hết cần nhập', icon: AlertTriangle },
+    { group: 'KHO & TÀI CHÍNH', id: 'cashbook', label: 'Sổ Thu – Chi & Ghi nợ', icon: Wallet },
+    { group: 'KHO & TÀI CHÍNH', id: 'customers', label: 'Sổ Khách quen & Nợ', icon: Users },
   ];
 
-  const groups = ['TỔNG QUAN', 'QUẦY BÁN HÀNG', 'VẬN HÀNH & KHO'];
+  const groups = ['TỔNG QUAN', 'QUẦY BÁN HÀNG', 'KHO & TÀI CHÍNH'];
 
   return (
-    <div className="h-screen overflow-hidden bg-white flex flex-col">
-      {/* Topbar toàn cục chuẩn ALOCAL (56px, Burger ở 40px + Logo trái, Profile Popover phải) */}
-      <header className="h-14 bg-white border-b border-slate-200 px-3 flex items-center justify-between gap-3 flex-shrink-0 z-40">
+    <div className="h-screen overflow-hidden bg-[#f4f6f9] flex flex-col">
+      {/* Topbar toàn cục chuẩn ALOCAL (56px, hòa nền xám với Sidebar) */}
+      <header className="h-14 bg-[#f4f6f9] px-3 flex items-center justify-between gap-3 flex-shrink-0 z-40">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -250,11 +274,14 @@ export default function App() {
             title="Quay về Cổng chọn phần mềm"
           >
             <img
-              src="/assets/logo.jpg"
-              alt="File Đi Làm"
-              className="w-8 h-8 rounded-full object-cover border border-emerald-600"
+              src={shopBrand.logoUrl || '/assets/logo.jpg'}
+              alt={shopBrand.shopName || 'File Đi Làm'}
+              style={{ borderColor: activeTheme.primary }}
+              className="w-8 h-8 rounded-full object-cover border-2"
             />
-            <span className="font-bold text-base tracking-tight text-emerald-700">File Đi Làm</span>
+            <span style={{ color: activeTheme.text }} className="font-bold text-base tracking-tight whitespace-nowrap">
+              {shopBrand.shopName || 'File Đi Làm'}
+            </span>
           </button>
           <span className="hidden sm:inline font-mono text-xs font-medium text-slate-400">
             {APP_VERSION}
@@ -388,11 +415,11 @@ export default function App() {
       {/* Body: Sidebar trái + Workspace */}
       <div className="flex-1 min-h-0 flex relative">
         {sidebarOpen && (
-          <aside className="w-60 bg-slate-50/70 border-r border-slate-200 flex-shrink-0 flex flex-col">
-            <nav className="p-3 space-y-5 flex-1 overflow-y-auto no-scrollbar">
+          <aside className="w-52 bg-[#f4f6f9] flex-shrink-0 flex flex-col">
+            <nav className="py-2.5 pl-1 pr-2 space-y-4 flex-1 overflow-y-auto no-scrollbar">
               {groups.map((grp) => (
                 <div key={grp}>
-                  <div className="px-3 mb-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                  <div className="px-1.5 mb-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
                     {grp}
                   </div>
                   <div className="space-y-0.5">
@@ -406,15 +433,16 @@ export default function App() {
                             key={item.id}
                             type="button"
                             onClick={() => setTab(item.id)}
-                            className={`w-full px-3 py-2 rounded-lg text-xs flex items-center gap-2.5 transition ${
+                            className={`w-full px-1.5 py-2 rounded-xl text-xs flex items-center gap-2 transition ${
                               active
-                                ? 'bg-white border border-slate-200 text-slate-900 font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.04)]'
-                                : 'text-slate-600 hover:bg-slate-100/70 font-medium border border-transparent'
+                                ? 'bg-white border border-slate-200/80 text-slate-900 font-semibold shadow-[0_1px_3px_rgba(15,23,42,0.05)]'
+                                : 'text-slate-600 hover:bg-slate-200/60 font-medium border border-transparent'
                             }`}
                           >
                             <Icon
+                              style={active ? { color: activeTheme.primary } : undefined}
                               className={`w-4 h-4 shrink-0 ${
-                                active ? 'text-emerald-600' : 'text-slate-400'
+                                active ? '' : 'text-slate-400'
                               }`}
                             />
                             <span className="truncate">{item.label}</span>
@@ -425,14 +453,34 @@ export default function App() {
                 </div>
               ))}
             </nav>
+            {/* Ghim cố định ở đáy Sidebar (ít dùng hơn các mục bán hàng/kho) */}
+            <div className="py-2.5 pl-1 pr-2 border-t border-slate-200/70">
+              <button
+                type="button"
+                onClick={() => setTab('settings')}
+                className={`w-full px-1.5 py-2 rounded-xl text-xs flex items-center gap-2 transition ${
+                  tab === 'settings'
+                    ? 'bg-white border border-slate-200/80 text-slate-900 font-semibold shadow-[0_1px_3px_rgba(15,23,42,0.05)]'
+                    : 'text-slate-600 hover:bg-slate-200/60 font-medium border border-transparent'
+                }`}
+              >
+                <Settings
+                  style={tab === 'settings' ? { color: activeTheme.primary } : undefined}
+                  className={`w-4 h-4 shrink-0 ${tab === 'settings' ? '' : 'text-slate-400'}`}
+                />
+                <span className="truncate">Trang trí Tiệm &amp; Cài đặt</span>
+              </button>
+            </div>
           </aside>
         )}
 
         <main
-          className={`flex-1 min-h-0 w-full ${
-            ['orders', 'cashbook', 'inventory'].includes(tab)
+          className={`flex-1 min-h-0 w-full bg-white ${
+            sidebarOpen ? 'rounded-tl-[20px] border-t border-l border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)]' : 'border-t border-slate-200/80'
+          } ${
+            ['orders', 'cashbook', 'inventory', 'report'].includes(tab)
               ? 'overflow-hidden'
-              : 'overflow-y-auto bg-slate-50 p-4 sm:p-5 space-y-4'
+              : 'overflow-y-auto p-4 sm:p-5 space-y-4'
           }`}
         >
           {tab === 'dashboard' && (
@@ -440,6 +488,7 @@ export default function App() {
               products={products}
               orders={orders}
               cashbook={cashbook}
+              shopBrand={shopBrand}
               onGoPos={() => setTab('pos')}
               onGoInventory={() => setTab('inventory')}
               onGoCashbook={() => setTab('cashbook')}
@@ -454,6 +503,7 @@ export default function App() {
               searchQuery=""
               usage={usage}
               limits={limits}
+              shopBrand={shopBrand}
               onGoInventory={() => setTab('inventory')}
             />
           )}
@@ -479,6 +529,32 @@ export default function App() {
               limits={limits}
               privacyPin={privacyPin}
               setPrivacyPin={setPrivacyPin}
+            />
+          )}
+          {tab === 'report' && (
+            <DailyReportPage
+              orders={orders}
+              cashbook={cashbook}
+              onGoPos={() => setTab('pos')}
+            />
+          )}
+          {tab === 'lowstock' && (
+            <LowStockPage
+              products={products}
+              onGoInventory={() => setTab('inventory')}
+            />
+          )}
+          {tab === 'customers' && (
+            <CustomersPage
+              cashbook={cashbook}
+              onGoCashbook={() => setTab('cashbook')}
+            />
+          )}
+          {tab === 'settings' && (
+            <SimpleSettingsPage
+              workspace={workspace}
+              onOpenGuide={() => setShowGuide(true)}
+              onOpenFeedback={() => setShowFeedback(true)}
             />
           )}
         </main>
@@ -588,6 +664,9 @@ export default function App() {
             </div>
           </form>
         </div>
+      )}
+      {typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
+        <Agentation />
       )}
     </div>
   );
