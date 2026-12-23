@@ -26,6 +26,36 @@ export const DEMO_STOCK_INS = [
   { id: 'STK-400102', productId: 'PRD-100006', productName: 'Nước Suối Aquafina 500ml', qty: 48, unitCost: 4200, totalAmount: 201600, supplier: 'Đại lý Nước Giải Khát An Tâm', payMode: 'cash', date: '21/12/2026' },
 ];
 
+export const DEMO_STAFF = [
+  { id: 'EMP-500101', name: 'Nguyễn Minh Anh', phone: '0901234567', role: 'Quản lý', payPerShift: 220000 },
+  { id: 'EMP-500102', name: 'Trần Bảo Ngọc', phone: '0912345678', role: 'Thu ngân', payPerShift: 180000 },
+  { id: 'EMP-500103', name: 'Lê Hoàng Nam', phone: '0987654321', role: 'Pha chế / Phục vụ', payPerShift: 170000 },
+];
+
+export const DEMO_ROSTER = {
+  'Sáng_T2': 'Nguyễn Minh Anh',
+  'Sáng_T3': 'Trần Bảo Ngọc',
+  'Sáng_T4': 'Nguyễn Minh Anh',
+  'Sáng_T5': 'Trần Bảo Ngọc',
+  'Sáng_T6': 'Nguyễn Minh Anh',
+  'Sáng_T7': 'Lê Hoàng Nam',
+  'Sáng_CN': 'Nguyễn Minh Anh',
+  'Chiều_T2': 'Trần Bảo Ngọc',
+  'Chiều_T3': 'Lê Hoàng Nam',
+  'Chiều_T4': 'Trần Bảo Ngọc',
+  'Chiều_T5': 'Lê Hoàng Nam',
+  'Chiều_T6': 'Trần Bảo Ngọc',
+  'Chiều_T7': 'Nguyễn Minh Anh',
+  'Chiều_CN': 'Trần Bảo Ngọc',
+  'Tối_T2': 'Lê Hoàng Nam',
+  'Tối_T3': 'Nguyễn Minh Anh',
+  'Tối_T4': 'Lê Hoàng Nam',
+  'Tối_T5': 'Nguyễn Minh Anh',
+  'Tối_T6': 'Lê Hoàng Nam',
+  'Tối_T7': 'Trần Bảo Ngọc',
+  'Tối_CN': 'Lê Hoàng Nam',
+};
+
 export const DEMO_ORDERS = [
   { id: 'POS-810751', items: [{ id: 'PRD-100001', name: 'Cà phê Sữa Đá (Ly L)', price: 29000, qty: 2 }, { id: 'PRD-100004', name: 'Bánh Mì Thịt Nguội Đặc Biệt', price: 25000, qty: 1 }], subtotal: 83000, discount: 0, total: 83000, paymentMethod: 'vietqr', dateStr: '22/12/2026', timeStr: '08:15' },
   { id: 'POS-810752', items: [{ id: 'PRD-100002', name: 'Trà Đào Cam Sả', price: 35000, qty: 3 }], subtotal: 105000, discount: 5000, total: 100000, paymentMethod: 'cash', dateStr: '22/12/2026', timeStr: '09:40' },

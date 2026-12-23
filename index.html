@@ -33,6 +33,131 @@
       #portalShell {
         padding-top: 56px;
       }
+
+      /* ĐỒNG BỘ TOPBAR 100% VỚI /ECOM */
+      .top-nav {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        height: 56px !important;
+        background: rgba(255, 255, 255, 0.96) !important;
+        backdrop-filter: blur(16px) !important;
+        -webkit-backdrop-filter: blur(16px) !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04) !important;
+        z-index: 9999 !important;
+        display: flex !important;
+        align-items: center !important;
+      }
+      .top-nav .nav-container {
+        position: relative !important;
+        width: 100% !important;
+        max-width: 1180px !important;
+        margin: 0 auto !important;
+        padding: 0 16px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+      }
+      .top-nav .nav-links {
+        position: absolute !important;
+        left: 50% !important;
+        transform: translateX(-50%) !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 26px !important;
+        list-style: none !important;
+      }
+      .top-nav .nav-links a {
+        font-size: 0.92rem !important;
+        font-weight: 500 !important;
+        color: #64748b !important;
+        text-decoration: none !important;
+        white-space: nowrap !important;
+        transition: color 0.15s ease !important;
+      }
+      .top-nav .nav-links a:hover {
+        color: #059669 !important;
+      }
+      .top-nav .nav-link-custom {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+      }
+      .top-nav .nav-sparkle-icon {
+        flex-shrink: 0;
+        color: #059669;
+        transition: transform 0.2s ease;
+      }
+      .top-nav .nav-link-custom:hover .nav-sparkle-icon {
+        transform: scale(1.15) rotate(5deg);
+      }
+      .top-nav .nav-actions {
+        display: flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+        flex-shrink: 0 !important;
+      }
+      .top-pill-login-btn {
+        height: 38px !important;
+        padding: 0 16px !important;
+        border-radius: 9999px !important;
+        background: #059669 !important;
+        color: #ffffff !important;
+        border: 1px solid #059669 !important;
+        font-size: 0.85rem !important;
+        font-weight: 600 !important;
+        box-shadow: 0 1px 3px rgba(5, 150, 105, 0.2) !important;
+        white-space: nowrap !important;
+      }
+      .top-pill-login-btn:hover {
+        background: #047857 !important;
+        border-color: #047857 !important;
+        transform: translateY(-1px);
+      }
+      .top-pill-logout-btn {
+        height: 32px !important;
+        padding: 0 12px !important;
+        border-radius: 9999px !important;
+        background: #f8fafc !important;
+        border: 1px solid #e2e8f0 !important;
+        color: #0f172a !important;
+        font-size: 0.78rem !important;
+        font-weight: 600 !important;
+      }
+      .top-pill-logout-btn:hover {
+        background: #f1f5f9 !important;
+      }
+      @media (max-width: 960px) {
+        .top-nav .nav-links {
+          display: none !important;
+        }
+      }
+      @media (max-width: 768px) {
+        #portalShell {
+          padding-top: 54px;
+        }
+        .top-nav {
+          height: 54px !important;
+          padding: 0 !important;
+        }
+        .top-nav .nav-container {
+          padding: 0 14px !important;
+        }
+        #navBrand {
+          font-size: 1.18rem !important;
+          font-weight: 700 !important;
+          color: #059669 !important;
+          letter-spacing: -0.4px !important;
+        }
+        .top-pill-login-btn {
+          height: 34px !important;
+          padding: 0 12px !important;
+          font-size: 0.8rem !important;
+        }
+      }
       .portal-hero-wrap {
         padding: 36px 0 28px;
       }
@@ -237,7 +362,7 @@
               alt="File Đi Làm"
               style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 1.5px solid #059669; box-shadow: 0 1px 3px rgba(0,0,0,0.08);"
             />
-            <strong style="font-family: 'Manrope', sans-serif; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.5px; color: #059669; line-height: 1;">File Đi Làm</strong>
+            <strong id="navBrand" style="font-family: 'Manrope', sans-serif; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.5px; color: #059669; line-height: 1;">File Đi Làm</strong>
           </a>
         </div>
         <nav class="nav-links">
@@ -253,13 +378,13 @@
           </a>
         </nav>
         <div class="nav-actions" style="display: flex; align-items: center; gap: 10px;">
-          <button id="topLoginBtn" type="button" class="fdl-btn fdl-btn-primary" style="height: 36px; padding: 0 14px; font-size: 13px;">
+          <button id="topLoginBtn" type="button" class="fdl-btn fdl-btn-primary top-pill-login-btn">
             Đăng nhập Google
           </button>
           <div id="topUserBox" style="display:none; align-items:center; gap:8px;">
             <img id="topUserAvatar" src="./assets/logo.jpg" alt="" style="width:30px; height:30px; border-radius:50%; object-fit:cover; border:1.5px solid #059669;" />
             <span id="topUserName" style="font-size:13px; font-weight:700; color:#0f172a;"></span>
-            <button id="topLogoutBtn" type="button" class="fdl-btn fdl-btn-outline" style="height:32px; padding:0 10px; font-size:12px;">
+            <button id="topLogoutBtn" type="button" class="fdl-btn fdl-btn-outline top-pill-logout-btn">
               Đăng xuất
             </button>
           </div>
@@ -573,7 +698,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798018645883';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798029679270';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {

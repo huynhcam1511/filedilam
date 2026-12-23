@@ -28,7 +28,7 @@ import { APP_ID, getEffectiveLimits, getMonthKey } from './services/quota';
 import { getIndustryPreset } from './services/industryPresets';
 import { getShopTheme, loadShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
-import { DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_SHIFTS, DEMO_STOCK_INS } from './services/demoData';
+import { DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_ROSTER, DEMO_SHIFTS, DEMO_STAFF, DEMO_STOCK_INS } from './services/demoData';
 import {
   claimPendingEntitlement,
   ensureWorkspaceAndSeed,
@@ -76,6 +76,8 @@ export default function App() {
   const [cashbook, setCashbook] = useState(DEMO_CASHBOOK);
   const [shifts, setShifts] = useState(DEMO_SHIFTS);
   const [stockIns, setStockIns] = useState(DEMO_STOCK_INS);
+  const [staffList, setStaffList] = useState(DEMO_STAFF);
+  const [roster, setRoster] = useState(DEMO_ROSTER);
   const [isDemoMode, setIsDemoMode] = useState(true);
   const [tier, setTier] = useState('free');
   const [freeBetaMode, setFreeBetaMode] = useState(true);
@@ -626,6 +628,7 @@ export default function App() {
               onGoPos={() => setTab('pos')}
               onGoInventory={() => setTab('inventory')}
               onGoCashbook={() => setTab('cashbook')}
+              onGoExpenses={() => setTab('expenses')}
             />
           )}
           {tab === 'pos' && (
@@ -718,10 +721,15 @@ export default function App() {
               orders={orders}
               cashbook={cashbook}
               shifts={shifts}
+              staffList={staffList}
+              roster={roster}
               onLocalShiftAdd={(rec) => setShifts((prev) => [rec, ...prev])}
               onLocalShiftUpdate={(id, patch) =>
                 setShifts((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)))
               }
+              onLocalStaffAdd={(emp) => setStaffList((prev) => [emp, ...prev])}
+              onLocalStaffDelete={(id) => setStaffList((prev) => prev.filter((e) => e.id !== id))}
+              onLocalRosterChange={(k, v) => setRoster((prev) => ({ ...prev, [k]: v }))}
             />
           )}
           {tab === 'stock_in' && (

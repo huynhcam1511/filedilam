@@ -50,6 +50,7 @@ export default function PosPage({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [editingItemId, setEditingItemId] = useState('');
+  const [variantModalProd, setVariantModalProd] = useState(null);
   const [heldOrders, setHeldOrders] = useState([]);
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [inspectorTab, setInspectorTab] = useState('bill');
@@ -110,27 +111,46 @@ export default function PosPage({
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  const addToCart = (prod) => {
+  const addToCart = (prod, chosenVariant = null) => {
+    if (prod.isOutOfStock) return;
+    if (!chosenVariant && Array.isArray(prod.variants) && prod.variants.length > 0) {
+      setVariantModalProd(prod);
+      return;
+    }
     const label = prod.displayName || prod.name;
+    const extra = Number(chosenVariant?.extraPrice) || 0;
+    const unitPrice = (Number(prod.price) || 0) + extra;
+    const variantNote = chosenVariant ? chosenVariant.name : '';
+    const cartKey = chosenVariant ? `${prod.id}__${chosenVariant.name}` : prod.id;
     setCart((prev) => {
-      const existing = prev.find((it) => it.id === prod.id);
+      const existing = prev.find((it) => (it.cartKey || it.id) === cartKey);
       if (existing) {
-        return prev.map((it) => (it.id === prod.id ? { ...it, qty: it.qty + 1 } : it));
+        return prev.map((it) => ((it.cartKey || it.id) === cartKey ? { ...it, qty: it.qty + 1 } : it));
       }
-      return [...prev, { id: prod.id, name: label, price: Number(prod.price) || 0, qty: 1 }];
+      return [
+        ...prev,
+        {
+          id: prod.id,
+          cartKey,
+          name: variantNote ? `${label} (${variantNote})` : label,
+          price: unitPrice,
+          qty: 1,
+          note: '',
+        },
+      ];
     });
   };
 
-  const updateQty = (id, delta) => {
+  const updateQty = (key, delta) => {
     setCart((prev) =>
       prev
-        .map((it) => (it.id === id ? { ...it, qty: it.qty + delta } : it))
+        .map((it) => ((it.cartKey || it.id) === key ? { ...it, qty: it.qty + delta } : it))
         .filter((it) => it.qty > 0)
     );
   };
 
-  const updateItemField = (id, patch) => {
-    setCart((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+  const updateItemField = (key, patch) => {
+    setCart((prev) => prev.map((it) => ((it.cartKey || it.id) === key ? { ...it, ...patch } : it)));
   };
 
   const activeQrAmount = paymentMethod === 'split' ? splitQrAmount : totals.total;
@@ -409,10 +429,15 @@ export default function PosPage({
                 <button
                   key={p.id}
                   type="button"
+                  disabled={!!p.isOutOfStock}
                   onClick={() => addToCart(p)}
                   style={inCart ? { borderColor: theme.primary } : undefined}
-                  className={`w-full text-left rounded-xl border bg-white hover:border-slate-300 px-3 py-2 flex items-center justify-between gap-3 transition ${
-                    inCart ? 'ring-1 ring-inset' : 'border-slate-200'
+                  className={`w-full text-left rounded-xl border bg-white px-3 py-2 flex items-center justify-between gap-3 transition ${
+                    p.isOutOfStock
+                      ? 'border-slate-200 opacity-50 cursor-not-allowed'
+                      : inCart
+                      ? 'ring-1 ring-inset hover:border-slate-300'
+                      : 'border-slate-200 hover:border-slate-300'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -445,10 +470,13 @@ export default function PosPage({
               <button
                 key={p.id}
                 type="button"
+                disabled={!!p.isOutOfStock}
                 onClick={() => addToCart(p)}
                 style={inCart ? { borderColor: theme.primary, boxShadow: `0 0 0 1px ${theme.primary}` } : undefined}
                 className={`group text-left rounded-xl border overflow-hidden transition-all relative flex flex-col bg-white ${
-                  inCart
+                  p.isOutOfStock
+                    ? 'border-slate-200 opacity-55 cursor-not-allowed'
+                    : inCart
                     ? 'shadow-sm'
                     : 'border-slate-200/90 hover:border-slate-300 hover:shadow-sm'
                 }`}
@@ -461,6 +489,11 @@ export default function PosPage({
                       <span className="text-lg font-bold tracking-tight text-slate-400">{monogram}</span>
                       <span className="text-[10px] font-medium text-slate-400">{p.category || 'Sản phẩm'}</span>
                     </div>
+                  )}
+                  {p.isOutOfStock && (
+                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-bold">
+                      Tạm hết
+                    </span>
                   )}
                   {inCart && (
                     <span
@@ -669,10 +702,11 @@ export default function PosPage({
 
               <div className="divide-y divide-slate-100 max-h-[300px] overflow-y-auto">
                 {cart.map((it) => {
-                  const isEditing = editingItemId === it.id;
+                  const rowKey = it.cartKey || it.id;
+                  const isEditing = editingItemId === rowKey;
                   const lineTotal = Math.max(0, it.price * it.qty - (Number(it.itemDiscount) || 0));
                   return (
-                    <div key={it.id} className="py-2.5 space-y-1.5">
+                    <div key={rowKey} className="py-2.5 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex-1 min-w-0">
                           <div className="text-[13px] font-semibold text-slate-900 truncate">{it.name}</div>
@@ -685,7 +719,7 @@ export default function PosPage({
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
-                            onClick={() => setEditingItemId(isEditing ? '' : it.id)}
+                            onClick={() => setEditingItemId(isEditing ? '' : rowKey)}
                             title="Ghi chú / Giảm giá riêng món"
                             className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
                               isEditing || it.note || it.itemDiscount > 0
@@ -698,7 +732,7 @@ export default function PosPage({
                           <div className="inline-flex items-center bg-slate-100 rounded-lg p-0.5">
                             <button
                               type="button"
-                              onClick={() => updateQty(it.id, -1)}
+                              onClick={() => updateQty(rowKey, -1)}
                               className="w-6 h-6 rounded-md hover:bg-white flex items-center justify-center text-slate-600 transition"
                             >
                               <Minus className="w-3 h-3" />
@@ -706,7 +740,7 @@ export default function PosPage({
                             <span className="w-6 text-center text-xs font-bold text-slate-900 tabular-nums">{it.qty}</span>
                             <button
                               type="button"
-                              onClick={() => updateQty(it.id, 1)}
+                              onClick={() => updateQty(rowKey, 1)}
                               className="w-6 h-6 rounded-md bg-white shadow-2xs flex items-center justify-center text-slate-900 hover:text-emerald-700 transition"
                             >
                               <Plus className="w-3 h-3" />
@@ -721,7 +755,7 @@ export default function PosPage({
                               <button
                                 key={tg}
                                 type="button"
-                                onClick={() => updateItemField(it.id, { note: it.note ? `${it.note}, ${tg}` : tg })}
+                                onClick={() => updateItemField(rowKey, { note: it.note ? `${it.note}, ${tg}` : tg })}
                                 className="px-2 py-0.5 rounded-full bg-slate-100 hover:bg-emerald-50 text-[10px] font-semibold text-slate-600 hover:text-emerald-700 transition"
                               >
                                 + {tg}
@@ -732,7 +766,7 @@ export default function PosPage({
                             <input
                               type="text"
                               value={it.note || ''}
-                              onChange={(e) => updateItemField(it.id, { note: e.target.value })}
+                              onChange={(e) => updateItemField(rowKey, { note: e.target.value })}
                               placeholder="Ghi chú món..."
                               className="h-7 px-2 rounded-lg bg-slate-100/80 text-[11px] focus:outline-none focus:bg-white focus:ring-1 focus:ring-slate-300"
                             />
@@ -740,7 +774,7 @@ export default function PosPage({
                               type="number"
                               min="0"
                               value={it.itemDiscount || ''}
-                              onChange={(e) => updateItemField(it.id, { itemDiscount: Number(e.target.value) || 0 })}
+                              onChange={(e) => updateItemField(rowKey, { itemDiscount: Number(e.target.value) || 0 })}
                               placeholder="Giảm món (đ)"
                               className="h-7 px-2 rounded-lg bg-slate-100/80 text-[11px] text-right tabular-nums focus:outline-none focus:bg-white focus:ring-1 focus:ring-slate-300 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                             />
@@ -1107,6 +1141,53 @@ export default function PosPage({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {variantModalProd && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <div className="text-sm font-bold text-slate-900">{variantModalProd.displayName || variantModalProd.name}</div>
+                <div className="text-xs text-slate-500">Chọn Size / Topping</div>
+              </div>
+              <button type="button" onClick={() => setVariantModalProd(null)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const prod = variantModalProd;
+                  setVariantModalProd(null);
+                  addToCart(prod, { name: 'Mặc định', extraPrice: 0 });
+                }}
+                className="w-full p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 flex items-center justify-between text-xs font-semibold text-slate-800"
+              >
+                <span>Mặc định (Tiêu chuẩn)</span>
+                <span className="font-bold tabular-nums">{formatVnd(variantModalProd.price)}</span>
+              </button>
+              {(variantModalProd.variants || []).map((v, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => {
+                    const prod = variantModalProd;
+                    setVariantModalProd(null);
+                    addToCart(prod, v);
+                  }}
+                  className="w-full p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 flex items-center justify-between text-xs font-semibold text-slate-800"
+                >
+                  <span>{v.name}</span>
+                  <span className="font-bold text-emerald-700 tabular-nums">
+                    {formatVnd((Number(variantModalProd.price) || 0) + (Number(v.extraPrice) || 0))}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
