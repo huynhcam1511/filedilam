@@ -69,22 +69,28 @@ Mọi sản phẩm mới trong `PROJECTS_WEBAPPS/[TenSanPham]/` bắt buộc thu
 
 ---
 
-## 5. KIẾN TRÚC WEB APP SAAS (`FILE ĐI LÀM`) — 3 URL CỐ ĐỊNH & MA TRẬN NGÀNH × TÍNH NĂNG
+## 5. KIẾN TRÚC WEB APP SAAS (`FILE ĐI LÀM`) — 3 URL CỐ ĐỊNH, FULL 8 CORE & PRICING THEO NGÀNH × QUOTA
 
 1. **Hệ thống 3 URL cố định mãi mãi (Không đẻ thêm link rời rạc):**
-   - **`/` (`index.html` + `/pos/`):** Cổng làm việc duy nhất cho khách hàng (đăng nhập Gmail 1 chạm $\rightarrow$ tự mở các mảnh ghép đã kích hoạt).
-   - **`/ecom` (`ecom.html`):** Cửa hàng TMĐT gắn link TikTok, bán Google Sheets, App Script và quyền mở khóa từng mảnh ghép Web App.
-   - **`/admin` (`admin.html`):** Trang quản trị duy nhất (Đơn hàng, Sản phẩm, Ma trận Tính năng × Ngành, Đo lường giữ chân & Góp ý Beta).
+   - **`/` (`index.html` + React Web App):** Cổng đăng nhập Gmail 1 chạm, App Launcher & Không gian làm việc hợp nhất ngay tại `/` (đường dẫn `/pos` cũ chỉ dùng redirect 301 về `/`).
+   - **`/ecom` (`ecom.html`):** Cửa hàng TMĐT gắn link TikTok, bán Google Sheets, App Script và gói mở khóa Web App theo Ngành.
+   - **`/admin` (`admin.html`):** Trang quản trị duy nhất (Đơn hàng, Sản phẩm, Ma trận Ngành × Phiên bản, Đo lường giữ chân & Góp ý Beta).
 
-2. **Ma trận 2 Trục (1 Lõi Dùng Chung × Nhiều Ngành Nghề):**
-   - **Trục Dọc (Tính năng Lõi dùng chung):** `POS Bán hàng`, `Kho hàng`, `Sổ Thu – Chi & Công nợ`, `Danh bạ Đối tác`, `Giá vốn F&B`... Nâng cấp Lõi là toàn bộ ngành được hưởng.
-   - **Trục Ngang (Ngành nghề / Presets):** `Bán lẻ & F&B`, `Thời trang`, `Vận tải`, `Xây dựng`, `Marketing`... Mỗi ngành chỉ là bộ cấu hình từ ngữ, cột đặc thù và dữ liệu mẫu gắn vào Lõi.
-   - **Phiên bản kép:** Quản lý tập trung trên `/admin` (`webapp_catalog`): `Core Version` (cập nhật đồng loạt) và `Industry Version` (cập nhật riêng từng ngành).
+2. **Ma trận 2 Trục (Full 8 Core Dùng Chung × Nhiều Ngành Nghề):**
+   - **Trục Dọc (8 Core luôn mở FULL trọn bộ — Không tách lẻ):**
+     1. *Trang chủ & Việc hôm nay* (lọc `Hôm nay / 7 ngày / Tháng / Tất cả`)
+     2. *Báo cáo Lời / Lỗ* (đối soát két, VietQR, lãi ròng dòng tiền)
+     3. *Quầy Thu tiền (POS)* (chạm 0s, tìm viết tắt, giữ đơn, in tạm tính có QR, kết hợp/ghi nợ)
+     4. *Xem lại Hóa đơn cũ* (in K58/K80/A5/A4, ESC/POS, RawBT)
+     5. *Mở / Chốt Ca & Bàn giao két* (`SHF-XXXXXX`)
+     6. *Kho hàng & Định lượng (BOM)* (`PRD-XXXXXX`, `MAT-XXXXXX` — động cơ Core trừ nguyên liệu tự động, bật/tắt theo Industry Preset)
+     7. *Nhập hàng & Nhà cung cấp* (`STK-XXXXXX`)
+     8. *Sổ Thu – Chi & Khách quen / Công nợ* (`TXN-XXXXXX`, `DEB-XXXXXX`)
+   - **Trục Ngang (Ngành nghề / `industryPresets.js`):** Mỗi ngành chỉ là bộ cấu hình từ ngữ, bật/tắt BOM, dữ liệu mẫu riêng và mức giá riêng gắn vào cùng 1 bộ 8 Core (`retail_fnb`, `fashion`, `construction`, `transport`, `rental`, mở rộng `grocery`, `spa_salon`, `garage`).
+   - **Mã định danh bắt buộc (`XXX-XXXXXX`):** Mọi bản ghi sinh mới trong Web App phải dùng tiền tố 3 chữ in hoa + 6 chữ số (`PRD-`, `MAT-`, `POS-`, `SHF-`, `STK-`, `TXN-`, `DEB-`).
 
-3. **Quy chuẩn Pricing & Quota (3 Mức rõ ràng):**
-   - **Dùng thử (`Free Beta` — 0đ):** 1 Chủ – 1 Chi nhánh, giới hạn rộng số đơn/sản phẩm & 5 lượt/tháng tính năng nâng cao mới.
-   - **1 Mình làm 1 Tiệm (Mua 1 lần dùng trọn đời):**
-     - **Ghép lẻ (`1 Ngành × 1 Tính năng`):** `29k – 49k` (mở không giới hạn đơn/dữ liệu trong tính năng đó, 1 Chủ – 1 Chi nhánh, 20 lượt/tháng tính năng nâng cao mới).
-     - **Trọn bộ (`1 Ngành × Full Tính năng`):** `99k – 149k` (mở toàn bộ tính năng liên thông của ngành đó, 1 Chủ – 1 Chi nhánh, 20 lượt/tháng tính năng nâng cao mới).
-   - **Mở rộng Quy mô (`Pro / Scale` — Thu tháng/năm):** Mở từ **2 Chi nhánh** trở lên, **2+ Nhân viên** phân quyền dùng chung, và **Không giới hạn** tính năng nâng cao.
+3. **Quy chuẩn Pricing & Quota (Core bán FULL — Pricing chỉ theo Ngành & Quota):**
+   - **Dùng thử (`Free Beta` — 0đ):** Mở **Full 8 Core**, 1 Chủ – 1 Chi nhánh, giới hạn rộng số đơn/sản phẩm & 5 lượt/tháng tính năng nâng cao mới.
+   - **1 Mình làm 1 Tiệm (Mua 1 lần dùng trọn đời theo Ngành):** `99k – 149k / Ngành` (mở **Full 8 Core** không giới hạn đơn/sản phẩm của ngành đó, 1 Chủ – 1 Chi nhánh, 20 lượt/tháng tính năng nâng cao mới).
+   - **Mở rộng Quy mô (`Pro / Scale` — Thu tháng/năm):** Mở từ **2 Chi nhánh** trở lên, **2+ Nhân viên** phân quyền 3 cấp (`OWNER / MANAGER / STAFF`) dùng chung, và **Không giới hạn** tính năng nâng cao.
 
