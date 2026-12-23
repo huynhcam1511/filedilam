@@ -36,6 +36,7 @@ import {
   trackSignInTelemetry,
   upgradeLegacySeedProducts,
   upgradeLegacySeedCashbook,
+  upgradeLegacySeedCollection,
 } from './services/posStore';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
@@ -316,7 +317,15 @@ export default function App() {
     const unsubOrders = onSnapshot(
       collection(db, 'webapp_workspaces', wsId, 'orders'),
       (snap) => {
-        if (!snap.empty) setOrders(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+        if (!snap.empty) {
+          const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          if (docsList.length <= 20 && docsList.every((d) => /^POS-8107/i.test(String(d.id || '')))) {
+            setOrders(DEMO_ORDERS);
+            upgradeLegacySeedCollection(wsId, 'orders', DEMO_ORDERS).catch(() => {});
+            return;
+          }
+          setOrders(docsList);
+        }
       },
       onErr
     );
@@ -343,14 +352,30 @@ export default function App() {
     const unsubShifts = onSnapshot(
       collection(db, 'webapp_workspaces', wsId, 'shifts'),
       (snap) => {
-        if (!snap.empty) setShifts(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+        if (!snap.empty) {
+          const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          if (docsList.length <= 6 && docsList.every((d) => /^SHF-3001/i.test(String(d.id || '')))) {
+            setShifts(DEMO_SHIFTS);
+            upgradeLegacySeedCollection(wsId, 'shifts', DEMO_SHIFTS).catch(() => {});
+            return;
+          }
+          setShifts(docsList);
+        }
       },
       onErr
     );
     const unsubStockIns = onSnapshot(
       collection(db, 'webapp_workspaces', wsId, 'stock_ins'),
       (snap) => {
-        if (!snap.empty) setStockIns(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+        if (!snap.empty) {
+          const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          if (docsList.length <= 8 && docsList.every((d) => /^STK-4001/i.test(String(d.id || '')))) {
+            setStockIns(DEMO_STOCK_INS);
+            upgradeLegacySeedCollection(wsId, 'stock_ins', DEMO_STOCK_INS).catch(() => {});
+            return;
+          }
+          setStockIns(docsList);
+        }
       },
       onErr
     );

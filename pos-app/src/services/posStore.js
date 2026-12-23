@@ -84,6 +84,19 @@ export async function upgradeLegacySeedCashbook(wsId, legacyDocs = []) {
   await batch.commit();
 }
 
+export async function upgradeLegacySeedCollection(wsId, subcol, items = []) {
+  if (!wsId || !subcol || !Array.isArray(items) || items.length === 0) return;
+  const batch = writeBatch(db);
+  for (const item of items) {
+    batch.set(doc(db, 'webapp_workspaces', wsId, subcol, item.id), {
+      ...item,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+  await batch.commit();
+}
+
 export async function trackSignInTelemetry(user) {
   const telRef = doc(db, 'webapp_telemetry', `${user.uid}_${APP_ID}`);
   await setDoc(

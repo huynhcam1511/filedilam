@@ -183,14 +183,17 @@ function buildThreeMonthSimulation() {
     // Chi phí định kỳ & nhập hàng từng tháng (Mặt bằng, Điện nước, Nhân viên, Nhập hàng)
     const d1 = debtCustomers[(mIdx * 2) % debtCustomers.length];
     const d2 = debtCustomers[(mIdx * 2 + 1) % debtCustomers.length];
+    const d3 = debtCustomers[(mIdx * 2 + 2) % debtCustomers.length];
     cashbook.push(
       { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Mặt bằng', title: `Tiền thuê mặt bằng (Tháng ${mm}/${m.year})`, amount: m.rent, partner: 'Chủ mặt bằng', date: `05/${mm}/${m.year}`, time: '09:00' },
       { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Điện nước', title: `Tiền điện, nước & Internet (Tháng ${mm}/${m.year})`, amount: m.util, partner: 'EVN & VNPT', date: `12/${mm}/${m.year}`, time: '10:30' },
       { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Nhân viên', title: `Lương nhân viên & phụ cấp (Tháng ${mm}/${m.year})`, amount: m.payroll, partner: 'Nhân sự quán', date: `28/${mm}/${m.year}`, time: '17:00' },
       { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Nhập hàng', title: `Nhập cà phê hạt, sữa & ly (Tháng ${mm}/${m.year})`, amount: m.stockCost, partner: 'NCC Minh Phát', date: `10/${mm}/${m.year}`, time: '08:00' },
       { id: `TXN-${txnSeq++}`, type: 'in', title: `Thu đối tác đặt tiệc / ship tháng ${mm}/${m.year}`, amount: 650000 + mIdx * 150000, partner: 'Khách doanh nghiệp', date: `18/${mm}/${m.year}`, time: '14:20' },
+      { id: `TXN-${txnSeq++}`, type: 'in', title: `Hoàn tiền khuyến mãi NCC tháng ${mm}/${m.year}`, amount: 220000 + mIdx * 50000, partner: 'NCC Cà Phê Tây Nguyên', date: `24/${mm}/${m.year}`, time: '16:00' },
       { id: `DEB-${debSeq++}`, type: 'debt', title: d1.note, amount: 165000 + mIdx * 45000, partner: d1.name, phone: d1.phone, date: `19/${mm}/${m.year}`, time: '11:20' },
       { id: `DEB-${debSeq++}`, type: 'debt', title: d2.note, amount: 240000 + mIdx * 30000, partner: d2.name, phone: d2.phone, date: `22/${mm}/${m.year}`, time: '18:10' },
+      { id: `DEB-${debSeq++}`, type: 'debt', title: d3.note, amount: 195000 + mIdx * 25000, partner: d3.name, phone: d3.phone, date: `25/${mm}/${m.year}`, time: '13:45' },
       { id: `TXN-${txnSeq++}`, type: 'in', title: `${d1.name} thanh toán nợ cũ tháng ${mm}/${m.year}`, amount: 140000 + mIdx * 20000, partner: d1.name, phone: d1.phone, date: `26/${mm}/${m.year}`, time: '15:40' }
     );
 
@@ -198,8 +201,11 @@ function buildThreeMonthSimulation() {
       { id: `STK-${stkSeq++}`, productId: 'MAT-100001', productName: 'Cà phê Hạt Rang Xay (kg)', qty: 12, unitCost: 220000, totalAmount: 2640000, supplier: 'NCC Cà Phê Tây Nguyên', payMode: 'cash', date: `04/${mm}/${m.year}` },
       { id: `STK-${stkSeq++}`, productId: 'MAT-100002', productName: 'Sữa Đặc Ông Thọ (Hộp 1.28kg)', qty: 24, unitCost: 58000, totalAmount: 1392000, supplier: 'Đại lý Sữa & Trà Minh Phát', payMode: 'cash', date: `09/${mm}/${m.year}` },
       { id: `STK-${stkSeq++}`, productId: 'MAT-100003', productName: 'Trà Đen / Trà Lài Thượng Hạng (kg)', qty: 6, unitCost: 195000, totalAmount: 1170000, supplier: 'Đại lý Sữa & Trà Minh Phát', payMode: 'cash', date: `13/${mm}/${m.year}` },
+      { id: `STK-${stkSeq++}`, productId: 'MAT-100004', productName: 'Sữa Tươi Thanh Trùng Dalatmilk (Hộp 1L)', qty: 20, unitCost: 34000, totalAmount: 680000, supplier: 'Dalatmilk Chính Hãng', payMode: 'cash', date: `15/${mm}/${m.year}` },
       { id: `STK-${stkSeq++}`, productId: 'PRD-100006', productName: 'Nước Suối Aquafina 500ml', qty: 48, unitCost: 4200, totalAmount: 201600, supplier: 'Đại lý Nước An Tâm', payMode: 'cash', date: `16/${mm}/${m.year}` },
-      { id: `STK-${stkSeq++}`, productId: 'PRD-100005', productName: 'Bánh Croissant Bơ Pháp', qty: 30, unitCost: 13000, totalAmount: 390000, supplier: 'Lò Bánh Thủ Công Sài Gòn', payMode: 'debt', date: `21/${mm}/${m.year}` }
+      { id: `STK-${stkSeq++}`, productId: 'PRD-100034', productName: 'Coca Cola Sleek (Lon 320ml)', qty: 48, unitCost: 8200, totalAmount: 393600, supplier: 'Đại lý Nước An Tâm', payMode: 'cash', date: `18/${mm}/${m.year}` },
+      { id: `STK-${stkSeq++}`, productId: 'PRD-100005', productName: 'Bánh Croissant Bơ Pháp', qty: 30, unitCost: 13000, totalAmount: 390000, supplier: 'Lò Bánh Thủ Công Sài Gòn', payMode: 'debt', date: `21/${mm}/${m.year}` },
+      { id: `STK-${stkSeq++}`, productId: 'MAT-100005', productName: 'Ly Nhựa + Nắp Cầu + Ống Hút (Lốc 50)', qty: 15, unitCost: 48000, totalAmount: 720000, supplier: 'NCC Bao Bì Xanh', payMode: 'cash', date: `25/${mm}/${m.year}` }
     );
   });
 
