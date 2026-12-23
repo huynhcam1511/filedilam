@@ -11808,11 +11808,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const industryOrgHtml = `
       <div class="wa-org-wrap">
         <div class="wa-org-root-wrap">
-          <div class="wa-org-card is-root" style="width: 1700px; max-width: 98vw; display: grid; grid-template-columns: 24% 1fr; gap: 18px; align-items: stretch; padding: 14px 18px;">
-            <div style="border-right: 1px solid #f1f5f9; padding-right: 16px; display: flex; flex-direction: column; justify-content: space-between;">
+          <div class="wa-org-card is-root" style="width: 100%; max-width: 1460px; display: grid; grid-template-columns: 26% 1fr; gap: 14px; align-items: stretch; padding: 14px 16px;">
+            <div style="border-right: 1px solid #f1f5f9; padding-right: 14px; display: flex; flex-direction: column; justify-content: space-between;">
               <div>
-                <div class="wa-org-code"><span>FILE ĐI LÀM • CORE</span><span style="color:#059669; font-weight:700;">${CORE_MASTER_VERSION} &bull; ${readyIndCount} Ngành sẵn sàng</span></div>
-                <div class="wa-org-title" style="font-size: 16px; margin-top: 5px;">TRỤC LÕI CHUNG &bull; ${groupEntries.length} PHÂN HỆ &bull; ${totalMods} MODULE</div>
+                <div class="wa-org-code">
+                  <span>FILE ĐI LÀM • CORE &bull; ${CORE_MASTER_VERSION}</span>
+                  <a href="/#phan-he" target="_blank" rel="noopener" style="color:#059669; font-weight:700; text-decoration:none;">Mở Core ↗</a>
+                </div>
+                <div class="wa-org-title" style="font-size: 15px; margin-top: 5px;">TRỤC LÕI CHUNG &bull; ${groupEntries.length} PHÂN HỆ &bull; ${totalMods} MODULE</div>
               </div>
               <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); margin-top: 12px;">
                 <div><div class="wa-org-stat-lbl">Phân hệ Core</div><div class="wa-org-stat-val">${groupEntries.length} phân hệ</div></div>
@@ -11820,14 +11823,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                 <div><div class="wa-org-stat-lbl">Ngành áp dụng</div><div class="wa-org-stat-val">${catalogIndustries.length} ngành</div></div>
               </div>
             </div>
-            <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns: repeat(${groupEntries.length}, minmax(200px, 1fr)); gap:0; align-items:start;">
+            <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns: repeat(${groupEntries.length}, minmax(150px, 1fr)); gap:0; align-items:start;">
               ${groupEntries.map(([gName, mods], idx) => `
-                <div style="padding: 2px 12px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right: 1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
-                  <div style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">
+                <div style="padding: 2px 10px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right: 1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
+                  <div style="font-size:12px; font-weight:700; color:#0f172a; margin-bottom:6px;">
                     ${escapeHtml(gName.replace(/^Core \d+ • /, ''))}
                   </div>
                   ${mods.map(m => `
-                    <div style="font-size:12.5px; font-weight:500; color:${m.active !== false ? '#334155' : '#94a3b8'}; display:flex; align-items:flex-start; gap:5px; line-height:1.45; margin-bottom:3px;">
+                    <div style="font-size:12px; font-weight:500; color:${m.active !== false ? '#334155' : '#94a3b8'}; display:flex; align-items:flex-start; gap:5px; line-height:1.45; margin-bottom:3px;">
                       <span style="flex-shrink:0;">${m.active !== false ? '●' : '○'}</span>
                       <span>${escapeHtml(m.name)}</span>
                     </div>
@@ -11857,6 +11860,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                 <div class="wa-org-card" style="border-bottom: 3px solid ${isReady ? '#059669' : '#f59e0b'};">
                   <div class="wa-org-code">
                     <span>IND-${escapeHtml(ind.id.toUpperCase().slice(0, 6))} &bull; ${escapeHtml(ind.version || 'v1.0.0')}</span>
+                    <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#64748b'}; font-weight:700; text-decoration:none;">Mở xem ↗</a>
                   </div>
                   <div class="wa-org-title">${escapeHtml(ind.name)}</div>
                   <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; padding-top: 10px;">
@@ -11968,31 +11972,18 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             p.webapp_modules.length > 1
           );
           return `
-          <th style="min-width: 185px; vertical-align: top; text-align: center;">
-            <div style="display:flex; align-items:center; justify-content:center; gap:6px;">
-              <label style="display:inline-flex; align-items:center; gap:5px; font-weight:700; color:#0f172a; cursor:pointer; margin:0;">
-                <input type="checkbox" class="wa-ind-active" data-idx="${j}" ${ind.active !== false ? 'checked' : ''} style="accent-color:#059669;" />
-                <span>${escapeHtml(ind.name)}</span>
-              </label>
-            </div>
-            <div style="font-size:0.68rem; margin-top:3px; color:${isReady ? '#059669' : '#d97706'}; font-weight:700;">
-              ${escapeHtml(stage)} &bull; ${activeCount}/${catalogModules.length} Core
-            </div>
-            <div style="display:grid; grid-template-columns: 64px 1fr; gap:4px; margin-top:6px;">
-              <input type="text" class="wa-ind-ver canvas-input" data-idx="${j}" value="${escapeHtml(ind.version || 'v1.0.0')}" style="height:24px; padding:0 4px; font-size:11px; text-align:center;" title="Phiên bản ngành" />
-              <input type="number" class="wa-ind-price canvas-input" data-idx="${j}" value="${Number(ind.fullPrice) || 0}" style="height:24px; padding:0 6px; font-size:11px; text-align:right; font-weight:700;" title="Giá Lifetime (VNĐ)" />
-            </div>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:4px; margin-top:4px;">
-              <input type="number" class="wa-ind-plus-price canvas-input" data-idx="${j}" value="${Number(ind.plusPrice) || 29000}" style="height:23px; padding:0 5px; font-size:11px; text-align:right;" title="Plus / tháng (VNĐ)" />
-              <input type="number" class="wa-ind-pro-price canvas-input" data-idx="${j}" value="${Number(ind.proPrice) || 59000}" style="height:23px; padding:0 5px; font-size:11px; text-align:right;" title="Pro / tháng (VNĐ)" />
-            </div>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:4px; font-size:10px; color:#64748b; margin-top:2px;">
-              <span>Plus/tháng</span><span>Pro/tháng</span>
+          <th style="min-width: 145px; vertical-align: top; text-align: center; padding: 10px 8px;">
+            <label style="display:inline-flex; align-items:center; gap:5px; font-weight:700; font-size:12.5px; color:#0f172a; cursor:pointer; margin:0;">
+              <input type="checkbox" class="wa-ind-active" data-idx="${j}" ${ind.active !== false ? 'checked' : ''} style="accent-color:#059669;" />
+              <span>${escapeHtml(ind.name)}</span>
+            </label>
+            <div style="font-size:11px; margin-top:3px; color:#64748b; font-weight:500;">
+              ${escapeHtml(ind.version || 'v1.0.0')} &bull; ${Math.round((Number(ind.fullPrice) || 0) / 1000)}k
             </div>
             <div style="margin-top:6px;">
               ${existingFull
-                ? `<span style="font-size:0.68rem; font-weight:700; color:#059669;">● Đang bán trên /ecom (${escapeHtml(existingFull.id)})</span>`
-                : `<button type="button" class="btn-matrix-publish" data-mode="full" data-ind="${escapeHtml(ind.id)}" style="width:100%; padding:4px 8px; border:none; background:#059669; color:#ffffff; border-radius:6px; font-size:0.72rem; font-weight:700; cursor:pointer;">+ Đẩy gói lên /ecom</button>`
+                ? `<span style="font-size:11px; font-weight:600; color:#059669;">● Đã lên /ecom</span>`
+                : `<button type="button" class="btn-matrix-publish" data-mode="full" data-ind="${escapeHtml(ind.id)}" style="padding:3px 9px; border:1px solid #a7f3d0; background:#ecfdf5; color:#047857; border-radius:6px; font-size:11px; font-weight:600; cursor:pointer;">+ Đẩy lên /ecom</button>`
               }
             </div>
           </th>
@@ -12022,16 +12013,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         </td>
         ${catalogIndustries.map((ind, j) => {
           const meta = getIndustryModuleMeta(ind, m);
+          const hasCustomName = meta.label !== m.name;
           return `
-            <td style="text-align:left; vertical-align:top;">
-              <button type="button" class="btn-matrix-toggle-cell" data-ind-idx="${j}" data-mod-id="${escapeHtml(m.id)}" style="width:100%; text-align:left; padding:6px 8px; border:1px solid ${meta.enabled ? '#e2e8f0' : '#f1f5f9'}; background:${meta.enabled ? '#ffffff' : '#f8fafc'}; border-radius:8px; cursor:pointer;">
-                <div style="font-size:0.72rem; font-weight:700; color:${meta.enabled ? '#059669' : '#94a3b8'};">
-                  ${meta.enabled ? '● Bật' : '○ Tắt'}
-                </div>
-                <div style="font-size:0.74rem; font-weight:600; color:${meta.enabled ? '#0f172a' : '#94a3b8'}; margin-top:2px; line-height:1.3;">
-                  ${escapeHtml(meta.label)}
-                </div>
-                ${meta.subNote ? `<div style="font-size:0.68rem; color:#64748b; margin-top:2px;">${escapeHtml(meta.subNote)}</div>` : ''}
+            <td style="text-align:center; vertical-align:middle; padding:8px 6px;">
+              <button type="button" class="btn-matrix-toggle-cell" data-ind-idx="${j}" data-mod-id="${escapeHtml(m.id)}" title="${escapeHtml(meta.label)}" style="background:transparent; border:none; cursor:pointer; padding:4px 6px; border-radius:6px; display:inline-flex; flex-direction:column; align-items:center; gap:2px;">
+                <span style="font-size:14px; font-weight:700; color:${meta.enabled ? '#059669' : '#cbd5e1'};">
+                  ${meta.enabled ? '✓' : '—'}
+                </span>
+                ${meta.enabled && hasCustomName ? `<span style="font-size:11px; font-weight:500; color:#475569; max-width:125px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(meta.label)}</span>` : ''}
               </button>
             </td>
           `;
