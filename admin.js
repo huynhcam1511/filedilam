@@ -11827,7 +11827,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               ${groupEntries.map(([gName, mods], idx) => `
                 <div style="padding: 2px 10px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right: 1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
                   <div style="font-size:12px; font-weight:700; color:#0f172a; margin-bottom:6px;">
-                    ${escapeHtml(gName.replace(/^Core \d+ • /, ''))}
+                    ${escapeHtml(gName.replace(/^(Core \d+\s*[•·-]\s*|C\d+\.\s*)/i, ''))}
                   </div>
                   ${mods.map(m => `
                     <div style="font-size:12px; font-weight:500; color:${m.active !== false ? '#334155' : '#94a3b8'}; display:flex; align-items:flex-start; gap:5px; line-height:1.45; margin-bottom:3px;">
@@ -11928,21 +11928,21 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       </div>
     `;
 
-    matrixPlanWrap.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-        <div style="display:inline-flex; border:1px solid #cbd5e1; border-radius:8px; overflow:hidden; background:#fff;">
-          <button type="button" id="btnOrgModeUnified" style="padding:6px 12px; font-size:0.78rem; font-weight:700; border:none; cursor:pointer; background:${orgChartMode === 'unified' ? '#0f172a' : '#fff'}; color:${orgChartMode === 'unified' ? '#fff' : '#475569'};">1 Core → ${catalogIndustries.length} Ngành</button>
-          <button type="button" id="btnOrgModeCore" style="padding:6px 12px; font-size:0.78rem; font-weight:700; border:none; cursor:pointer; background:${orgChartMode === 'core' ? '#0f172a' : '#fff'}; color:${orgChartMode === 'core' ? '#fff' : '#475569'};">Chi tiết 5 Khối Core (${totalMods} phân hệ)</button>
-        </div>
-        <div style="font-size:0.76rem; color:#64748b;">Kéo ngang để xem toàn bộ nhánh cây • Phiên bản &amp; giá đồng bộ trực tiếp từ bảng Ma trận</div>
-      </div>
-      ${orgChartMode === 'core' ? coreOrgHtml : industryOrgHtml}
-    `;
-
-    const btnCore = document.getElementById('btnOrgModeCore');
-    const btnUnified = document.getElementById('btnOrgModeUnified');
-    if (btnCore) btnCore.onclick = () => { orgChartMode = 'core'; renderMatrixPlanView(); };
-    if (btnUnified) btnUnified.onclick = () => { orgChartMode = 'unified'; renderMatrixPlanView(); };
+    const btnModeUnified = document.getElementById('btnOrgModeUnified');
+    const btnModeCore = document.getElementById('btnOrgModeCore');
+    if (btnModeUnified) {
+      btnModeUnified.textContent = `1 Core → ${catalogIndustries.length} Ngành`;
+      btnModeUnified.style.background = orgChartMode === 'unified' ? '#059669' : '#fff';
+      btnModeUnified.style.color = orgChartMode === 'unified' ? '#fff' : '#475569';
+      btnModeUnified.onclick = () => { orgChartMode = 'unified'; renderMatrixPlanView(); };
+    }
+    if (btnModeCore) {
+      btnModeCore.textContent = `Chi tiết 5 Khối Core (${totalMods} phân hệ)`;
+      btnModeCore.style.background = orgChartMode === 'core' ? '#059669' : '#fff';
+      btnModeCore.style.color = orgChartMode === 'core' ? '#fff' : '#475569';
+      btnModeCore.onclick = () => { orgChartMode = 'core'; renderMatrixPlanView(); };
+    }
+    matrixPlanWrap.innerHTML = orgChartMode === 'core' ? coreOrgHtml : industryOrgHtml;
   }
 
   let catalogModules = DEFAULT_CORE_MODULES;
@@ -12460,6 +12460,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   if (entTierFilter) entTierFilter.addEventListener('change', renderEntitlementsTable);
 
   function switchMatrixView(mode) {
+    const cardWrap = document.getElementById('waMatrixCardWrap');
+    const subModeWrap = document.getElementById('waOrgSubModeWrap');
+    if (cardWrap) cardWrap.style.display = mode === 'plan' ? 'none' : 'flex';
+    if (subModeWrap) subModeWrap.style.display = mode === 'plan' ? 'inline-flex' : 'none';
     if (matrixTableWrap) matrixTableWrap.style.display = mode === 'table' ? 'block' : 'none';
     if (matrixIndustryWrap) matrixIndustryWrap.style.display = mode === 'industry' ? 'block' : 'none';
     if (matrixPlanWrap) matrixPlanWrap.style.display = mode === 'plan' ? 'flex' : 'none';

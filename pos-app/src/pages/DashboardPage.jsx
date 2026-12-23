@@ -619,7 +619,7 @@ export default function DashboardPage({
   );
 
   const cardCls =
-    'rounded-2xl border border-slate-200/50 bg-white transition-all duration-200 hover:border-slate-200 hover:shadow-[0_6px_20px_rgba(15,23,42,0.05)]';
+    'rounded-2xl border border-slate-200/70 bg-white transition-all duration-200 hover:-translate-y-1 hover:border-slate-300/80 hover:shadow-[0_14px_28px_-8px_rgba(15,23,42,0.14),0_4px_10px_-2px_rgba(15,23,42,0.06)]';
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">

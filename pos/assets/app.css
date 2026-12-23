@@ -1251,9 +1251,6 @@ video {
   --tw-border-opacity: 1;
   border-color: rgb(226 232 240 / var(--tw-border-opacity, 1));
 }
-.border-slate-200\/50 {
-  border-color: rgb(226 232 240 / 0.5);
-}
 .border-slate-200\/70 {
   border-color: rgb(226 232 240 / 0.7);
 }
@@ -2088,6 +2085,11 @@ video {
   color: rgb(148 163 184 / var(--tw-text-opacity, 1));
 }
 
+.hover\:-translate-y-1:hover {
+  --tw-translate-y: -0.25rem;
+  transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
+}
+
 .hover\:scale-105:hover {
   --tw-scale-x: 1.05;
   --tw-scale-y: 1.05;
@@ -2099,14 +2101,13 @@ video {
   border-color: rgb(52 211 153 / var(--tw-border-opacity, 1));
 }
 
-.hover\:border-slate-200:hover {
-  --tw-border-opacity: 1;
-  border-color: rgb(226 232 240 / var(--tw-border-opacity, 1));
-}
-
 .hover\:border-slate-300:hover {
   --tw-border-opacity: 1;
   border-color: rgb(203 213 225 / var(--tw-border-opacity, 1));
+}
+
+.hover\:border-slate-300\/80:hover {
+  border-color: rgb(203 213 225 / 0.8);
 }
 
 .hover\:bg-amber-100:hover {
@@ -2221,9 +2222,9 @@ video {
   opacity: 0.9;
 }
 
-.hover\:shadow-\[0_6px_20px_rgba\(15\2c 23\2c 42\2c 0\.05\)\]:hover {
-  --tw-shadow: 0 6px 20px rgba(15,23,42,0.05);
-  --tw-shadow-colored: 0 6px 20px var(--tw-shadow-color);
+.hover\:shadow-\[0_14px_28px_-8px_rgba\(15\2c 23\2c 42\2c 0\.14\)\2c 0_4px_10px_-2px_rgba\(15\2c 23\2c 42\2c 0\.06\)\]:hover {
+  --tw-shadow: 0 14px 28px -8px rgba(15,23,42,0.14),0 4px 10px -2px rgba(15,23,42,0.06);
+  --tw-shadow-colored: 0 14px 28px -8px var(--tw-shadow-color), 0 4px 10px -2px var(--tw-shadow-color);
   box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
 }
 
