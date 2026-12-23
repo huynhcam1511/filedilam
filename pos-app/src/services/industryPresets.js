@@ -11,6 +11,8 @@ export const INDUSTRY_PRESETS = {
     cashbookLabel: 'Sổ Thu – Chi & Ghi nợ',
     customersLabel: 'Sổ Khách quen & Nợ',
     itemNoun: 'món / sản phẩm',
+    enableRecipe: true,
+    recipeLabel: 'Định lượng & Giá vốn',
   },
   fashion: {
     id: 'fashion',
@@ -24,6 +26,8 @@ export const INDUSTRY_PRESETS = {
     cashbookLabel: 'Sổ Thu – Chi & Công nợ',
     customersLabel: 'Khách hàng thân thiết',
     itemNoun: 'mẫu sản phẩm',
+    enableRecipe: true,
+    recipeLabel: 'Thành phần Combo / Set',
   },
   construction: {
     id: 'construction',
@@ -37,6 +41,8 @@ export const INDUSTRY_PRESETS = {
     cashbookLabel: 'Sổ Thu – Chi & Công nợ',
     customersLabel: 'Chủ thầu & Công trình',
     itemNoun: 'vật tư',
+    enableRecipe: true,
+    recipeLabel: 'Định mức Vật tư (BOM)',
   },
   transport: {
     id: 'transport',
@@ -50,6 +56,8 @@ export const INDUSTRY_PRESETS = {
     cashbookLabel: 'Sổ Thu – Chi & Công nợ',
     customersLabel: 'Khách gửi hàng & Nợ',
     itemNoun: 'tuyến / gói cước',
+    enableRecipe: false,
+    recipeLabel: '',
   },
   rental: {
     id: 'rental',
@@ -63,6 +71,8 @@ export const INDUSTRY_PRESETS = {
     cashbookLabel: 'Sổ Thu – Chi & Tiền cọc',
     customersLabel: 'Khách thuê & Hợp đồng',
     itemNoun: 'phòng / dịch vụ',
+    enableRecipe: false,
+    recipeLabel: '',
   },
 };
 

@@ -10,7 +10,7 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { APP_ID, getMonthKey, getTodayKey, canCreateOrder } from './quota';
+import { APP_ID, getMonthKey, getTodayKey, canCreateOrder, computeStockDeductions } from './quota';
 
 export function getWorkspaceId(uid) {
   return `${uid}_${APP_ID}`;
@@ -161,19 +161,44 @@ export async function checkoutOrderTransaction({
       throw new Error('QUOTA_EXCEEDED_ORDERS');
     }
 
-    // Đọc trước toàn bộ sản phẩm trong giỏ để trừ kho nguyên tử
-    const prodSnaps = [];
+    // Đọc trước toàn bộ sản phẩm trong giỏ + các nguyên vật liệu trong công thức (BOM)
+    const snapMap = new Map();
+    const productDocsMap = {};
     for (const item of cartItems) {
-      const pRef = doc(db, 'webapp_workspaces', wsId, 'products', item.id);
-      const pSnap = await tx.get(pRef);
-      prodSnaps.push({ pRef, pSnap, item });
+      if (!snapMap.has(item.id)) {
+        const pRef = doc(db, 'webapp_workspaces', wsId, 'products', item.id);
+        const pSnap = await tx.get(pRef);
+        snapMap.set(item.id, { pRef, pSnap });
+        if (pSnap.exists()) productDocsMap[item.id] = pSnap.data();
+      }
     }
 
-    for (const { pRef, pSnap, item } of prodSnaps) {
-      if (pSnap.exists()) {
-        const curStock = Number(pSnap.data().stock || 0);
-        tx.update(pRef, {
-          stock: Math.max(0, curStock - item.qty),
+    const materialIdsToFetch = new Set();
+    Object.values(productDocsMap).forEach((pData) => {
+      if (Array.isArray(pData?.recipe)) {
+        pData.recipe.forEach((r) => {
+          if (r.materialId && !snapMap.has(r.materialId)) {
+            materialIdsToFetch.add(r.materialId);
+          }
+        });
+      }
+    });
+
+    for (const matId of materialIdsToFetch) {
+      const mRef = doc(db, 'webapp_workspaces', wsId, 'products', matId);
+      const mSnap = await tx.get(mRef);
+      snapMap.set(matId, { pRef: mRef, pSnap: mSnap });
+      if (mSnap.exists()) productDocsMap[matId] = mSnap.data();
+    }
+
+    const deductions = computeStockDeductions(cartItems, productDocsMap);
+    for (const [targetId, deductQty] of Object.entries(deductions)) {
+      const entry = snapMap.get(targetId);
+      if (entry?.pSnap?.exists()) {
+        const curStock = Number(entry.pSnap.data().stock || 0);
+        const nextStock = Math.max(0, Math.round((curStock - deductQty) * 10000) / 10000);
+        tx.update(entry.pRef, {
+          stock: nextStock,
           updatedAt: serverTimestamp(),
         });
       }

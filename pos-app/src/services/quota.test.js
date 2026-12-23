@@ -8,6 +8,8 @@ import {
   calculateCartTotals,
   buildVietQrUrl,
   matchesInitials,
+  computeRecipeCost,
+  computeStockDeductions,
 } from './quota.js';
 
 describe('quota & POS calculation helpers', () => {
@@ -73,5 +75,29 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(matchesInitials('Cà phê Sữa Đá (Ly L)', 'cfsd'), true);
     assert.equal(matchesInitials('Trà Đào Cam Sả', 'tdcs'), true);
     assert.equal(matchesInitials('Trà Đào Cam Sả', 'xyz'), false);
+  });
+
+  it('computes recipe cost and material stock deductions across multiple cart items', () => {
+    const products = [
+      { id: 'mat-cafe', cost: 200000, stock: 10 },
+      { id: 'mat-sua', cost: 30000, stock: 20 },
+      { id: 'sp-cf', cost: 0, stock: 50, recipe: [{ materialId: 'mat-cafe', qty: 0.02 }, { materialId: 'mat-sua', qty: 0.1 }] },
+      { id: 'sp-chai', cost: 5000, stock: 30 },
+    ];
+    assert.equal(computeRecipeCost(products[2].recipe, products), 7000);
+
+    const byId = Object.fromEntries(products.map((p) => [p.id, p]));
+    const ded = computeStockDeductions(
+      [
+        { id: 'sp-cf', qty: 3 },
+        { id: 'sp-chai', qty: 2 },
+      ],
+      byId
+    );
+    assert.deepEqual(ded, {
+      'mat-cafe': 0.06,
+      'mat-sua': 0.30000000000000004,
+      'sp-chai': 2,
+    });
   });
 });

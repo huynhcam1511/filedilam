@@ -662,7 +662,12 @@ export default function App() {
               limits={limits}
               privacyPin={privacyPin}
               setPrivacyPin={setPrivacyPin}
+              preset={preset}
               onLocalImageUpdate={handleLocalProductImage}
+              onLocalProductPatch={(prodId, patch) => {
+                setRawProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
+                setProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
+              }}
             />
           )}
           {tab === 'report' && (

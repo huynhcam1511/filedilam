@@ -115,6 +115,38 @@ export function matchesInitials(text, query) {
   return initials.includes(q) || phInitials.includes(q);
 }
 
+export function computeRecipeCost(recipe = [], products = []) {
+  const byId = new Map((products || []).map((p) => [p.id, p]));
+  return (recipe || []).reduce((sum, r) => {
+    const mat = byId.get(r.materialId);
+    const unitCost = Number(mat?.cost || 0);
+    const qty = Math.max(0, Number(r.qty) || 0);
+    return sum + Math.round(unitCost * qty);
+  }, 0);
+}
+
+export function computeStockDeductions(cartItems = [], productDocsMap = {}) {
+  const deductions = {};
+  for (const item of cartItems || []) {
+    const soldQty = Math.max(0, Number(item.qty) || 0);
+    if (soldQty <= 0) continue;
+    const pData = productDocsMap[item.id];
+    const recipe = Array.isArray(pData?.recipe) ? pData.recipe : [];
+    if (recipe.length > 0) {
+      for (const r of recipe) {
+        if (!r.materialId) continue;
+        const matQty = Math.max(0, Number(r.qty) || 0) * soldQty;
+        if (matQty > 0) {
+          deductions[r.materialId] = (deductions[r.materialId] || 0) + matQty;
+        }
+      }
+    } else {
+      deductions[item.id] = (deductions[item.id] || 0) + soldQty;
+    }
+  }
+  return deductions;
+}
+
 export function buildVietQrUrl({ bankBin, accountNo, accountName, amount, addInfo }) {
   if (!bankBin || !accountNo) return '';
   const cleanAmt = Math.max(0, Math.round(Number(amount) || 0));

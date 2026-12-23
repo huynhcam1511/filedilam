@@ -76,6 +76,7 @@ export default function PosPage({
   const filtered = useMemo(() => {
     const q = (localQuery || searchQuery || '').trim();
     return products.filter((p) => {
+      if (p.isMaterial) return false;
       const matchCat = selectedCat === 'Tất cả' || p.category === selectedCat;
       const matchText =
         !q ||
