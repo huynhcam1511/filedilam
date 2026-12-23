@@ -312,11 +312,11 @@ export function summarizePeriodFinancials({ orders = [], cashbook = [], products
 }
 
 function toSparklinePoints(values = []) {
-  if (!values.length) return [9, 9, 9, 9, 9, 9, 9];
+  if (!values.length) return [12, 12, 12, 12, 12, 12, 12];
   const min = Math.min(...values);
   const max = Math.max(...values);
-  if (max === min) return values.map(() => 9);
-  return values.map((v) => Math.round(16 - ((v - min) / (max - min)) * 13));
+  if (max === min) return values.map(() => 12);
+  return values.map((v) => Math.round(22 - ((v - min) / (max - min)) * 20));
 }
 
 export function buildKpiSparklines({ filteredOrders = [], filteredCashbook = [] }) {

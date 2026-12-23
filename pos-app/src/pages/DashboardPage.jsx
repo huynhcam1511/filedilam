@@ -679,7 +679,8 @@ export default function DashboardPage({
           { label: 'Số Đơn', val: `${kpis.orderCount} đơn`, color: '#0f172a', spark: sparklines[3], stroke: '#94a3b8' },
           { label: 'TB / Đơn', val: formatVnd(kpis.avgOrder), color: '#0f172a', spark: sparklines[4], stroke: activeTheme.primary },
         ].map((item) => {
-          const pts = item.spark.map((y, i) => `${i * 14},${y}`).join(' ');
+          const step = item.spark.length > 1 ? 84 / (item.spark.length - 1) : 14;
+          const pts = item.spark.map((y, i) => `${Math.round(i * step)},${y}`).join(' ');
           return (
             <div key={item.label} className={`${cardCls} px-3 py-2.5 flex items-end justify-between gap-1.5`}>
               <div className="min-w-0">
@@ -688,8 +689,8 @@ export default function DashboardPage({
                   {item.val}
                 </div>
               </div>
-              <svg viewBox="0 0 84 18" className="w-9 h-4 shrink-0 overflow-visible">
-                <polyline fill="none" stroke={item.stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" points={pts} />
+              <svg viewBox="0 0 84 24" className="w-14 h-6 shrink-0 overflow-visible">
+                <polyline fill="none" stroke={item.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={pts} />
               </svg>
             </div>
           );
@@ -707,8 +708,17 @@ export default function DashboardPage({
               {formatVnd(kpis.totalDebt)}
             </div>
           </div>
-          <svg viewBox="0 0 84 18" className="w-9 h-4 shrink-0 overflow-visible">
-            <polyline fill="none" stroke="#94a3b8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" points={sparklines[5].map((y, i) => `${i * 14},${y}`).join(' ')} />
+          <svg viewBox="0 0 84 24" className="w-14 h-6 shrink-0 overflow-visible">
+            <polyline
+              fill="none"
+              stroke="#94a3b8"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={sparklines[5]
+                .map((y, i, arr) => `${Math.round(i * (arr.length > 1 ? 84 / (arr.length - 1) : 14))},${y}`)
+                .join(' ')}
+            />
           </svg>
         </div>
       </div>
