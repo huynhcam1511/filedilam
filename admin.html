@@ -2398,7 +2398,6 @@
     html.admin-dark .profile-dropdown,
     html.admin-dark .filter-popover-menu,
     html.admin-dark .data-table-card,
-    html.admin-dark .wa-org-card,
     html.admin-dark .kpi-card,
     html.admin-dark .stat-card,
     html.admin-dark .saas-kpi-bar,
@@ -2412,6 +2411,16 @@
       background: #202024 !important;
       border-color: #2e2e34 !important;
       color: #f4f4f5 !important;
+    }
+    html.admin-dark .wa-org-card {
+      background: #202024 !important;
+      border-top-color: #2e2e34 !important;
+      border-left-color: #2e2e34 !important;
+      border-right-color: #2e2e34 !important;
+      color: #f4f4f5 !important;
+    }
+    html.admin-dark .wa-org-card.is-root {
+      border-bottom-color: #2e2e34 !important;
     }
     html.admin-dark .pill-btn-group,
     html.admin-dark .saas-chart-tab-bar {
@@ -4277,6 +4286,10 @@
             <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Quản lý trục Core (hàng) × Industry (cột), phiên bản từng Core/Ngành, giá theo Ngành và sơ đồ cây hệ sinh thái.</p>
           </div>
           <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <div id="waOrgSubModeWrap" style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
+              <button type="button" id="btnOrgModeUnified" style="padding: 6px 12px; font-size: 0.78rem; font-weight: 700; border: none; background: #059669; color: #fff; cursor: pointer;">1 Core &rarr; 10 Ngành</button>
+              <button type="button" id="btnOrgModeCore" style="padding: 6px 12px; font-size: 0.78rem; font-weight: 700; border: none; background: #fff; color: #475569; cursor: pointer;">Chi tiết 5 Khối Core</button>
+            </div>
             <div style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
               <button type="button" id="btnWaMatrixViewPlan" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 600; border: none; background: #0f172a; color: #fff; cursor: pointer;">Sơ đồ Org Chart</button>
               <button type="button" id="btnWaMatrixViewTable" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 600; border: none; background: #fff; color: #475569; cursor: pointer;">Bảng 2 chiều</button>
@@ -4316,7 +4329,7 @@
           .wa-org-subitem { font-size: 0.74rem; color: #334155; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
         </style>
 
-        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent;">
+        <div id="waMatrixCardWrap" class="data-table-card" style="display: none; border: none; box-shadow: none; background: transparent;">
           <div id="waMatrixTableWrap" class="table-responsive" style="display: none; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;">
             <table class="alocal-table" id="waMatrixTable">
               <thead id="waMatrixHead"></thead>
@@ -4334,8 +4347,8 @@
             </div>
             <div id="waMatrixIndustryCards" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;"></div>
           </div>
-          <div id="waMatrixPlanWrap" style="display: flex; padding: 0;"></div>
         </div>
+        <div id="waMatrixPlanWrap" style="display: flex; padding: 0;"></div>
       </div>
 
       <!-- MODULE 2: ĐO LƯỜNG GIỮ CHÂN & FREE BETA -->
@@ -4474,7 +4487,7 @@
   
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="./storefront-products.generated.js?v=20261209_02"></script>
-  <script src="./admin.js?v=20261223_06"></script>
+  <script src="./admin.js?v=20261224_01"></script>
   <!-- Agentation: Visual Feedback & Annotation for AI agents -->
   <script src="./agentation-vanilla.js"></script>
 
