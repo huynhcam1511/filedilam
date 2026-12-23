@@ -4285,20 +4285,18 @@
             <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Ma trận Sản phẩm &amp; Phiên bản Web App</h2>
             <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Quản lý trục Core (hàng) × Industry (cột), phiên bản từng Core/Ngành, giá theo Ngành và sơ đồ cây hệ sinh thái.</p>
           </div>
-          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-            <div id="waOrgSubModeWrap" style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
-              <button type="button" id="btnOrgModeUnified" style="padding: 6px 12px; font-size: 0.78rem; font-weight: 700; border: none; background: #059669; color: #fff; cursor: pointer;">1 Core &rarr; 10 Ngành</button>
-              <button type="button" id="btnOrgModeCore" style="padding: 6px 12px; font-size: 0.78rem; font-weight: 700; border: none; background: #fff; color: #475569; cursor: pointer;">Chi tiết 5 Khối Core</button>
-            </div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <div style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
-              <button type="button" id="btnWaMatrixViewPlan" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 600; border: none; background: #0f172a; color: #fff; cursor: pointer;">Sơ đồ Org Chart</button>
-              <button type="button" id="btnWaMatrixViewTable" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 600; border: none; background: #fff; color: #475569; cursor: pointer;">Bảng 2 chiều</button>
-              <button type="button" id="btnWaMatrixViewIndustry" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 600; border: none; background: #fff; color: #475569; cursor: pointer;">Xem theo Ngành</button>
+              <button type="button" id="btnWaMatrixViewPlan" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 600; border: none; background: #0f172a; color: #fff; cursor: pointer;">Sơ đồ Org Chart</button>
+              <button type="button" id="btnWaMatrixViewTable" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 600; border: none; background: #fff; color: #475569; cursor: pointer;">Bảng 2 chiều</button>
+              <button type="button" id="btnWaMatrixViewIndustry" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 600; border: none; background: #fff; color: #475569; cursor: pointer;">Xem theo Ngành</button>
             </div>
-            <button type="button" id="btnAddWaModule" class="btn-create-pill" style="background: #059669;">+ Module Core</button>
-            <button type="button" id="btnAddWaIndustry" class="btn-create-pill" style="background: #2563eb;">+ Ngành mới</button>
-            <button type="button" id="btnSaveMatrixCatalog" class="btn-create-pill" style="background: #059669;">Lưu Phiên Bản &amp; Giá</button>
-            <button type="button" id="btnRefreshWebAppMatrix" class="btn-create-pill" style="background: #0f172a;">Làm mới</button>
+            <button type="button" id="btnAddWaModule" class="btn-create-pill" style="background: #fff; color: #334155; border: 1px solid #cbd5e1; padding: 6px 11px; font-size: 0.78rem;">+ Module</button>
+            <button type="button" id="btnAddWaIndustry" class="btn-create-pill" style="background: #fff; color: #334155; border: 1px solid #cbd5e1; padding: 6px 11px; font-size: 0.78rem;">+ Ngành</button>
+            <button type="button" id="btnSaveMatrixCatalog" class="btn-create-pill" style="background: #059669; padding: 6px 13px; font-size: 0.78rem;">Lưu Phiên Bản &amp; Giá</button>
+            <button type="button" id="btnRefreshWebAppMatrix" class="btn-icon-pill" title="Làm mới Ma trận">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            </button>
           </div>
         </div>
 
@@ -4347,6 +4345,10 @@
             </div>
             <div id="waMatrixIndustryCards" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;"></div>
           </div>
+        </div>
+        <div id="waOrgSubModeWrap" style="display: inline-flex; align-self: flex-start; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff; margin-bottom: 10px;">
+          <button type="button" id="btnOrgModeUnified" style="padding: 5px 11px; font-size: 0.75rem; font-weight: 700; border: none; background: #059669; color: #fff; cursor: pointer;">1 Core &rarr; 10 Ngành</button>
+          <button type="button" id="btnOrgModeCore" style="padding: 5px 11px; font-size: 0.75rem; font-weight: 700; border: none; background: #fff; color: #475569; cursor: pointer;">Chi tiết 5 Khối Core</button>
         </div>
         <div id="waMatrixPlanWrap" style="display: flex; padding: 0;"></div>
       </div>
