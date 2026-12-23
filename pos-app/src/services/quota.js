@@ -147,6 +147,41 @@ export function computeStockDeductions(cartItems = [], productDocsMap = {}) {
   return deductions;
 }
 
+export function parseItemDate(item) {
+  if (!item) return null;
+  if (item.createdAt && typeof item.createdAt.toDate === 'function') {
+    return item.createdAt.toDate();
+  }
+  if (item.createdAt && typeof item.createdAt.seconds === 'number') {
+    return new Date(item.createdAt.seconds * 1000);
+  }
+  const raw = String(item.dateStr || item.date || '').trim();
+  if (!raw) return null;
+  const vn = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (vn) return new Date(Number(vn[3]), Number(vn[2]) - 1, Number(vn[1]));
+  const iso = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function filterByPeriod(items = [], period = 'all', now = new Date()) {
+  if (!period || period === 'all') return items || [];
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return (items || []).filter((item) => {
+    const d = parseItemDate(item);
+    if (!d) return false;
+    const itemDay = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const diffDays = Math.round((startOfToday - itemDay) / (1000 * 60 * 60 * 24));
+    if (period === 'today') return diffDays === 0;
+    if (period === '7d') return diffDays >= 0 && diffDays < 7;
+    if (period === 'month') {
+      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    }
+    return true;
+  });
+}
+
 export function buildVietQrUrl({ bankBin, accountNo, accountName, amount, addInfo }) {
   if (!bankBin || !accountNo) return '';
   const cleanAmt = Math.max(0, Math.round(Number(amount) || 0));

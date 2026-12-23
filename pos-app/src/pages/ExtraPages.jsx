@@ -25,6 +25,7 @@ import {
   getProductVisual,
   getShopTheme,
 } from '../services/shopTheme';
+import { filterByPeriod } from '../services/quota';
 import EChartBox from '../components/EChartBox';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
@@ -38,28 +39,13 @@ export function DailyReportPage({ orders = [], cashbook = [], products = [], sho
   const [actualCash, setActualCash] = useState('');
   const activeTheme = useMemo(() => getShopTheme(shopBrand?.themeId), [shopBrand?.themeId]);
 
-  const { filteredOrders, filteredCashbook } = useMemo(() => {
-    if (periodMode === 'all') return { filteredOrders: orders, filteredCashbook: cashbook };
-    const now = new Date();
-    const parseVnDate = (str) => {
-      const m = String(str || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-      if (!m) return null;
-      return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
-    };
-    const inPeriod = (item) => {
-      const d = parseVnDate(item.dateStr || item.date);
-      if (!d) return true;
-      const diffDays = Math.floor((now - d) / (1000 * 60 * 60 * 24));
-      if (periodMode === 'today') return d.toDateString() === now.toDateString();
-      if (periodMode === '7d') return diffDays <= 7;
-      if (periodMode === 'month') return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-      return true;
-    };
-    return {
-      filteredOrders: orders.filter(inPeriod),
-      filteredCashbook: cashbook.filter(inPeriod),
-    };
-  }, [orders, cashbook, periodMode]);
+  const { filteredOrders, filteredCashbook } = useMemo(
+    () => ({
+      filteredOrders: filterByPeriod(orders, periodMode),
+      filteredCashbook: filterByPeriod(cashbook, periodMode),
+    }),
+    [orders, cashbook, periodMode]
+  );
 
   const summary = useMemo(() => {
     const costMap = {};

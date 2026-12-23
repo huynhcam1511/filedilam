@@ -10,6 +10,7 @@ import {
   matchesInitials,
   computeRecipeCost,
   computeStockDeductions,
+  filterByPeriod,
 } from './quota.js';
 
 describe('quota & POS calculation helpers', () => {
@@ -99,5 +100,19 @@ describe('quota & POS calculation helpers', () => {
       'mat-sua': 0.30000000000000004,
       'sp-chai': 2,
     });
+  });
+
+  it('filters orders and cashbook accurately across today, 7d, and month', () => {
+    const now = new Date(2026, 11, 23, 16, 30); // 23/12/2026
+    const rows = [
+      { id: '1', dateStr: '23/12/2026' },
+      { id: '2', date: '2026-12-20' },
+      { id: '3', dateStr: '10/12/2026' },
+      { id: '4', createdAt: { seconds: Math.floor(new Date(2026, 10, 15).getTime() / 1000) } },
+    ];
+    assert.deepEqual(filterByPeriod(rows, 'today', now).map((r) => r.id), ['1']);
+    assert.deepEqual(filterByPeriod(rows, '7d', now).map((r) => r.id), ['1', '2']);
+    assert.deepEqual(filterByPeriod(rows, 'month', now).map((r) => r.id), ['1', '2', '3']);
+    assert.deepEqual(filterByPeriod(rows, 'all', now).map((r) => r.id), ['1', '2', '3', '4']);
   });
 });
