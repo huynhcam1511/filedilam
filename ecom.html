@@ -2342,6 +2342,202 @@
       }
     }
 
+    /* Topbar Master Search */
+    .topbar-search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 240px;
+      transition: width 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      margin-right: 4px;
+    }
+    .topbar-search-wrap:focus-within {
+      width: 290px;
+    }
+    .topbar-search-back {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border: none;
+      background: transparent;
+      color: #334155;
+      border-radius: 9999px;
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 0;
+    }
+    .topbar-search-back:hover {
+      background: #f1f5f9;
+    }
+    .topbar-search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 100%;
+    }
+    .topbar-search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #64748b;
+      pointer-events: none;
+      flex-shrink: 0;
+    }
+    .topbar-search-input {
+      width: 100%;
+      height: 38px;
+      padding: 0 32px 0 36px;
+      border-radius: 9999px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      color: #0f172a;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 500;
+      outline: none;
+      transition: all 0.18s ease;
+    }
+    .topbar-search-input::placeholder {
+      color: #94a3b8;
+      font-weight: 400;
+    }
+    .topbar-search-input:focus {
+      background: #ffffff;
+      border-color: #059669;
+      box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
+    }
+    .topbar-search-input::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .topbar-search-clear {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      border: none;
+      background: #e2e8f0;
+      color: #475569;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      font-size: 13px;
+      line-height: 1;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .topbar-search-clear.is-visible {
+      display: inline-flex;
+    }
+    .topbar-search-clear:hover {
+      background: #cbd5e1;
+      color: #0f172a;
+    }
+    .topbar-search-toggle {
+      display: none;
+      position: relative;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 9999px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      color: #0f172a;
+      cursor: pointer;
+      padding: 0;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+    .topbar-search-toggle:hover {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+    .topbar-search-toggle.has-query::after {
+      content: "";
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #059669;
+      border: 1.5px solid #ffffff;
+    }
+    body.is-master-searching .horizontal-filter-row {
+      display: none;
+    }
+    .master-search-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 4px 0 10px;
+      padding: 0 2px;
+      color: #475569;
+      font-size: 0.82rem;
+      line-height: 1.4;
+    }
+    .master-search-status strong {
+      color: #065f46;
+      font-weight: 700;
+    }
+    .master-search-status-text {
+      min-width: 0;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    @media (max-width: 1024px) and (min-width: 769px) {
+      .topbar-search-wrap {
+        width: 190px;
+      }
+      .topbar-search-wrap:focus-within {
+        width: 230px;
+      }
+    }
+    @media (max-width: 768px) {
+      .topbar-search-toggle {
+        display: inline-flex;
+      }
+      .topbar-search-wrap {
+        display: none;
+        margin-right: 0;
+      }
+      .top-nav.is-search-open .nav-logo,
+      .top-nav.is-search-open .topbar-search-toggle,
+      .top-nav.is-search-open .shopping-bag-btn,
+      .top-nav.is-search-open .menu-burger-btn {
+        display: none !important;
+      }
+      .top-nav.is-search-open .nav-actions {
+        width: 100% !important;
+        flex: 1 !important;
+      }
+      .top-nav.is-search-open .topbar-search-wrap {
+        display: flex;
+        width: 100%;
+        gap: 6px;
+      }
+      .top-nav.is-search-open .topbar-search-wrap:focus-within {
+        width: 100%;
+      }
+      .top-nav.is-search-open .topbar-search-back {
+        display: inline-flex;
+      }
+      .top-nav.is-search-open .topbar-search-input {
+        height: 38px;
+        font-size: 0.9rem;
+      }
+    }
+
     /* Product Image Hover Zoom (Desktop) & Lightbox (Mobile/Click) */
     .detail-col-media {
       position: relative;
@@ -2596,7 +2792,8 @@
       pointer-events: auto;
     }
     body.drawer-open .floating-cart-bar,
-    body.checkout-page-open .floating-cart-bar {
+    body.checkout-page-open .floating-cart-bar,
+    body.mobile-keyboard-open .floating-cart-bar {
       opacity: 0 !important;
       pointer-events: none !important;
       transform: translate(-50%, 140%) !important;
@@ -2628,7 +2825,8 @@
         transform: translateY(0);
       }
       body.drawer-open .floating-cart-bar,
-      body.checkout-page-open .floating-cart-bar {
+      body.checkout-page-open .floating-cart-bar,
+      body.mobile-keyboard-open .floating-cart-bar {
         transform: translateY(115%) !important;
       }
       @keyframes floatingCartPulse {
@@ -2976,8 +3174,45 @@
           </a>
         </nav>
         <div class="nav-actions" style="display: flex; align-items: center;">
-          
-              
+          <div class="topbar-search-wrap" id="topbarSearchWrap">
+            <button type="button" class="topbar-search-back" id="topbarSearchBack" aria-label="Đóng tìm kiếm">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="19" y1="12" x2="5" y2="12"></line>
+                <polyline points="12 19 5 12 12 5"></polyline>
+              </svg>
+            </button>
+            <form class="topbar-search-box" role="search" action="." autocomplete="off" onsubmit="return false;">
+              <svg class="topbar-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                type="search"
+                id="searchInput"
+                name="q"
+                class="topbar-search-input"
+                placeholder="Tìm nhanh file, mẫu..."
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                inputmode="search"
+                enterkeyhint="search"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-form-type="search"
+                aria-label="Tìm kiếm sản phẩm"
+              />
+              <button type="button" class="topbar-search-clear" id="searchClearBtn" aria-label="Xóa từ khóa">✕</button>
+            </form>
+          </div>
+
+          <button type="button" class="topbar-search-toggle" id="topbarSearchToggle" aria-label="Tìm kiếm">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </button>
 
           <button class="cart-button shopping-bag-btn" id="openCartNav" type="button" aria-label="Giỏ hàng">
             <svg class="cart-bag-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -3018,6 +3253,7 @@
         </div>
 
         <!-- Main Product Grid rendered dynamically by storefront.js -->
+          <div id="masterSearchStatus"></div>
           <div class="product-grid" id="productGrid">
           <!-- Products rendered dynamically -->
         </div>
@@ -4214,7 +4450,7 @@
     <script src="./storefront-data.js?v=22"></script>
     <script src="./storefront-products.generated.js?v=20261217_01"></script>
     <script src="assets/qrcode-generator-1.4.4.js" defer></script>
-    <script src="storefront.js?v=202612190146"></script>
+    <script src="storefront.js?v=202612231935"></script>
     <!-- Agentation: Visual Feedback & Annotation for AI agents -->
     <script src="./agentation-vanilla.js" defer></script>
   <script defer src="./themes/noel.js?v=5"></script>

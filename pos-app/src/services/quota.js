@@ -2,31 +2,39 @@ export const APP_ID = 'pos';
 
 export const PLAN_LIMITS = {
   free: {
-    label: 'Miễn phí',
+    label: 'Free (Dùng thử)',
     maxProducts: 50,
     monthlyOrders: 150,
     maxStaff: 0,
     maxBranches: 1,
     monthlyProActions: 5,
   },
-  starter: {
-    label: 'Starter (Trọn đời 1 chủ)',
+  plus: {
+    label: 'Plus (29k–39k/tháng • 1 Tiệm)',
     maxProducts: -1,
     monthlyOrders: -1,
     maxStaff: 0,
     maxBranches: 1,
     monthlyProActions: 20,
   },
-  plus: {
-    label: 'Plus (Thêm nhân viên)',
+  lifetime: {
+    label: 'Lifetime (249k–349k • Trọn đời 1 Tiệm)',
     maxProducts: -1,
     monthlyOrders: -1,
-    maxStaff: 3,
+    maxStaff: 0,
     maxBranches: 1,
-    monthlyProActions: 50,
+    monthlyProActions: 20,
+  },
+  starter: {
+    label: 'Lifetime (Trọn đời 1 Tiệm)',
+    maxProducts: -1,
+    monthlyOrders: -1,
+    maxStaff: 0,
+    maxBranches: 1,
+    monthlyProActions: 20,
   },
   pro: {
-    label: 'Pro (Nhiều chi nhánh)',
+    label: 'Pro (49k–69k/tháng • Toàn diện & Mở rộng)',
     maxProducts: -1,
     monthlyOrders: -1,
     maxStaff: 10,
@@ -167,6 +175,16 @@ export function parseItemDate(item) {
 
 export function filterByPeriod(items = [], period = 'all', now = new Date()) {
   if (!period || period === 'all') return items || [];
+  const monthMatch = String(period).match(/^(\d{4})-(\d{2})$/);
+  if (monthMatch) {
+    const targetYear = Number(monthMatch[1]);
+    const targetMonth = Number(monthMatch[2]) - 1;
+    return (items || []).filter((item) => {
+      const d = parseItemDate(item);
+      if (!d) return false;
+      return d.getFullYear() === targetYear && d.getMonth() === targetMonth;
+    });
+  }
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return (items || []).filter((item) => {
     const d = parseItemDate(item);
@@ -180,6 +198,105 @@ export function filterByPeriod(items = [], period = 'all', now = new Date()) {
     }
     return true;
   });
+}
+
+function resolveAnchorDate(orders = [], cashbook = []) {
+  const now = new Date();
+  const hasToday = filterByPeriod(orders, 'today', now).length > 0 || filterByPeriod(cashbook, 'today', now).length > 0;
+  if (hasToday) return now;
+  let latest = null;
+  [...(orders || []), ...(cashbook || [])].forEach((it) => {
+    const d = parseItemDate(it);
+    if (d && (!latest || d > latest)) latest = d;
+  });
+  return latest || now;
+}
+
+export function summarizePeriodFinancials({ orders = [], cashbook = [], products = [], period = '7d' }) {
+  const anchor = resolveAnchorDate(orders, cashbook);
+  const filteredOrders = filterByPeriod(orders, period, anchor);
+  const filteredCashbook = filterByPeriod(cashbook, period, anchor);
+
+  const costMap = {};
+  (products || []).forEach((p) => {
+    const c = Number(p.cost) || 0;
+    if (p.id) costMap[p.id] = c;
+    if (p.name) costMap[p.name] = c;
+    if (p.displayName) costMap[p.displayName] = c;
+  });
+
+  let orderTotal = 0;
+  let cashOrders = 0;
+  let qrOrders = 0;
+  let debtOrders = 0;
+  let totalCogs = 0;
+
+  filteredOrders.forEach((o) => {
+    const amt = Number(o.total) || 0;
+    orderTotal += amt;
+    const pm = o.paymentMethod || 'cash';
+    if (pm === 'vietqr' || pm === 'qr') {
+      qrOrders += amt;
+    } else if (pm === 'split') {
+      cashOrders += Number(o.splitCashAmount) || 0;
+      qrOrders += Number(o.splitQrAmount) || 0;
+    } else if (pm === 'debt') {
+      debtOrders += amt;
+    } else {
+      cashOrders += amt;
+    }
+
+    const itemCost = (o.items || []).reduce((acc, it) => {
+      const unitCost = costMap[it.id] ?? costMap[it.name] ?? Math.round((Number(it.price) || 0) * 0.45);
+      return acc + unitCost * (Number(it.qty) || 0);
+    }, 0);
+    totalCogs += itemCost;
+  });
+
+  const extraInItems = filteredCashbook.filter((c) => c.type === 'in');
+  const outItems = filteredCashbook.filter((c) => c.type === 'out');
+  const debtItems = filteredCashbook.filter((c) => c.type === 'debt');
+
+  const extraIn = extraInItems.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  const totalOut = outItems.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  const cashbookDebt = debtItems.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  const totalDebt = cashbookDebt;
+
+  const totalIn = orderTotal + extraIn;
+  const netCashflow = totalIn - totalOut;
+  const grossProfit = orderTotal - totalCogs;
+  const paidOrderTotal = cashOrders + qrOrders;
+  const qrPct = paidOrderTotal > 0 ? Math.round((qrOrders / paidOrderTotal) * 100) : 0;
+  const marginPct = totalIn > 0 ? Math.round((netCashflow / totalIn) * 100) : 0;
+  const cashInDrawer = cashOrders + extraIn - totalOut;
+  const orderCount = filteredOrders.length;
+  const avgOrder = orderCount > 0 ? Math.round(orderTotal / orderCount) : 0;
+
+  return {
+    filteredOrders,
+    filteredCashbook,
+    orderCount,
+    orderTotal,
+    avgOrder,
+    totalCogs,
+    grossProfit,
+    cashOrders,
+    qrOrders,
+    debtOrders,
+    qrPct,
+    extraIn,
+    extraInCount: extraInItems.length,
+    totalIn,
+    totalOut,
+    outCount: outItems.length,
+    totalDebt,
+    debtCount: debtItems.length,
+    netCashflow,
+    netProfit: netCashflow,
+    profit: netCashflow,
+    marginPct,
+    cashInDrawer,
+  };
 }
 
 export function buildVietQrUrl({ bankBin, accountNo, accountName, amount, addInfo }) {

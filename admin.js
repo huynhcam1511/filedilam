@@ -156,6 +156,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // --- TAB LOGIC ---
+  document.querySelectorAll('.sidebar-group-toggle').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const grp = btn.closest('.sidebar-group');
+      if (grp) grp.classList.toggle('is-collapsed');
+    });
+  });
+
   const tabItems = document.querySelectorAll('.sidebar-menu li');
   const tabPanes = document.querySelectorAll('.tab-pane');
 
@@ -618,6 +625,10 @@ document.addEventListener('DOMContentLoaded', () => {
         currentProducts.push({ ...doc.data(), id: doc.id });
       });
 
+      if (currentProducts.length === 0 && Array.isArray(window.GeneratedStorefrontProducts) && window.GeneratedStorefrontProducts.length > 0) {
+        currentProducts = window.GeneratedStorefrontProducts.map(p => ({ ...p, _localCatalogFallback: true }));
+      }
+
       // Update counters in Toolbar & Sidebar
       const totalNum = currentProducts.length;
       const countEl = document.getElementById('productTotalNum');
@@ -625,11 +636,32 @@ document.addEventListener('DOMContentLoaded', () => {
       if (countEl) countEl.textContent = totalNum;
       if (sidebarBadge) sidebarBadge.textContent = totalNum;
 
-      // Nút chuẩn hóa toàn bộ mã PRD nếu còn mã chưa chuẩn
+      // Nút chuẩn hóa toàn bộ mã PRD hoặc đồng bộ Catalog khi Firestore trống
       const btnNormalizeAll = document.getElementById('btnNormalizeAllSkus');
       if (btnNormalizeAll) {
+        const hasFallbackOnly = currentProducts.length > 0 && currentProducts.every(p => p._localCatalogFallback);
         const nonStandardList = (currentProducts || []).filter(p => !isValidProductSku(p.id));
-        if (nonStandardList.length > 0) {
+        if (hasFallbackOnly) {
+          btnNormalizeAll.style.display = 'inline-flex';
+          btnNormalizeAll.querySelector('span').textContent = 'Đồng bộ ' + currentProducts.length + ' SP lên Firestore';
+          btnNormalizeAll.onclick = async () => {
+            btnNormalizeAll.disabled = true;
+            try {
+              const batch = db.batch();
+              currentProducts.forEach(p => {
+                const { _localCatalogFallback, ...clean } = p;
+                batch.set(db.collection('products').doc(p.id), { ...clean, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+              });
+              await batch.commit();
+              showToast('Đã đồng bộ ' + currentProducts.length + ' sản phẩm lên Firestore!');
+              await loadProducts();
+            } catch (err) {
+              showToast('Lỗi đồng bộ: ' + (err?.message || err), true);
+            } finally {
+              btnNormalizeAll.disabled = false;
+            }
+          };
+        } else if (nonStandardList.length > 0) {
           btnNormalizeAll.style.display = 'inline-flex';
           btnNormalizeAll.querySelector('span').textContent = 'Chuẩn hóa ' + nonStandardList.length + ' mã PRD';
         } else {
@@ -638,6 +670,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       renderFilteredProducts();
+      window.__fdlGetProducts = () => currentProducts;
+      window.__fdlEscapeHtml = escapeHtml;
+      window.__fdlShowToast = showToast;
+      window.__fdlLoadProducts = loadProducts;
+      window.__fdlGenProdId = generateUniqueProductId;
       try { populatePostProductDropdowns(); } catch (e) {}
       try { populateAdsProductDropdowns(); } catch (e) {}
       try { populateComboItemsSelector(); } catch (e) {}
@@ -727,6 +764,11 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.addEventListener('click', () => {
         currentProductLineFilter = btn.getAttribute('data-line-filter') || 'main';
         renderFilteredProducts();
+      window.__fdlGetProducts = () => currentProducts;
+      window.__fdlEscapeHtml = escapeHtml;
+      window.__fdlShowToast = showToast;
+      window.__fdlLoadProducts = loadProducts;
+      window.__fdlGenProdId = generateUniqueProductId;
       });
     });
 
@@ -737,6 +779,11 @@ document.addEventListener('DOMContentLoaded', () => {
           catSelect.value = (catSelect.value === targetCat) ? 'ALL' : targetCat;
         }
         renderFilteredProducts();
+      window.__fdlGetProducts = () => currentProducts;
+      window.__fdlEscapeHtml = escapeHtml;
+      window.__fdlShowToast = showToast;
+      window.__fdlLoadProducts = loadProducts;
+      window.__fdlGenProdId = generateUniqueProductId;
       });
     });
   }
@@ -952,6 +999,11 @@ document.addEventListener('DOMContentLoaded', () => {
             prod.is_pinned = newPinnedState;
           }
           renderFilteredProducts();
+      window.__fdlGetProducts = () => currentProducts;
+      window.__fdlEscapeHtml = escapeHtml;
+      window.__fdlShowToast = showToast;
+      window.__fdlLoadProducts = loadProducts;
+      window.__fdlGenProdId = generateUniqueProductId;
           showToast(newPinnedState ? 'Đã ghim sản phẩm lên đầu trang chủ!' : 'Đã bỏ ghim sản phẩm thành công.');
         } catch (err) {
           console.error('Lỗi khi cập nhật trạng thái ghim:', err);
@@ -971,7 +1023,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const btnNormalizeAll = document.getElementById('btnNormalizeAllSkus');
-    if (btnNormalizeAll) {
+    if (btnNormalizeAll && !(currentProducts.length > 0 && currentProducts.every(p => p._localCatalogFallback))) {
       btnNormalizeAll.onclick = async () => {
         await normalizeAllNonStandardSkus();
       };
@@ -7616,6 +7668,11 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const pInput = document.getElementById('productSearchInput');
       if (pInput) pInput.value = val;
       renderFilteredProducts();
+      window.__fdlGetProducts = () => currentProducts;
+      window.__fdlEscapeHtml = escapeHtml;
+      window.__fdlShowToast = showToast;
+      window.__fdlLoadProducts = loadProducts;
+      window.__fdlGenProdId = generateUniqueProductId;
       try { populatePostProductDropdowns(); } catch (e) {}
       try { populateAdsProductDropdowns(); } catch (e) {}
     } else if (activeTab === 'ordersTab') {
@@ -11592,6 +11649,24 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 // HỆ THỐNG WEB APP & ĐO LƯỜNG GIỮ CHÂN (KHÔNG ĐỌC DỮ LIỆU SHOP)
 // =============================================================================
 (function initWebAppSystemModule() {
+  const escapeHtml = (s) =>
+    typeof window.__fdlEscapeHtml === 'function'
+      ? window.__fdlEscapeHtml(s)
+      : String(s ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+  const getCurrentProducts = () =>
+    typeof window.__fdlGetProducts === 'function' ? window.__fdlGetProducts() : [];
+  const showToast = (m, err) =>
+    typeof window.__fdlShowToast === 'function' && window.__fdlShowToast(m, err);
+  const loadProducts = () =>
+    typeof window.__fdlLoadProducts === 'function' && window.__fdlLoadProducts();
+  const generateUniqueProductId = (list) =>
+    typeof window.__fdlGenProdId === 'function'
+      ? window.__fdlGenProdId(list)
+      : 'PRD-' + String(Math.floor(100000 + Math.random() * 900000));
   const appFilter = document.getElementById('webappSystemAppFilter');
   const entAppFilter = document.getElementById('webappEntAppFilter');
   const entSearchInput = document.getElementById('waEntSearchInput');
@@ -11599,9 +11674,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   const betaToggle = document.getElementById('waFreeBetaToggle');
   const btnMatrixViewTable = document.getElementById('btnWaMatrixViewTable');
   const btnMatrixViewIndustry = document.getElementById('btnWaMatrixViewIndustry');
+  const btnMatrixViewPlan = document.getElementById('btnWaMatrixViewPlan');
   const matrixTableWrap = document.getElementById('waMatrixTableWrap');
   const matrixIndustryWrap = document.getElementById('waMatrixIndustryWrap');
+  const matrixPlanWrap = document.getElementById('waMatrixPlanWrap');
   const matrixIndustrySelect = document.getElementById('waMatrixIndustrySelect');
+  const btnOpenIndustryPreview = document.getElementById('btnWaOpenIndustryPreview');
 
   function getSelectedAppId() {
     return (appFilter && appFilter.value) || (entAppFilter && entAppFilter.value) || 'pos';
@@ -11613,21 +11691,255 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     if (entAppFilter && entAppFilter !== sourceEl) entAppFilter.value = val;
   }
 
+  const CORE_MASTER_VERSION = 'v1.0.0';
+
   const DEFAULT_CORE_MODULES = [
-    { id: 'pos', name: 'POS Bán hàng & VietQR', version: 'v1.0.0', price: 49000, active: true },
-    { id: 'inventory', name: 'Kho Nhập – Xuất – Tồn', version: 'v1.0.0', price: 49000, active: true },
-    { id: 'cashbook', name: 'Sổ Thu – Chi & Công nợ', version: 'v1.0.0', price: 49000, active: true },
-    { id: 'partners', name: 'Danh bạ Đối tác (CRM)', version: 'v1.0.0', price: 29000, active: true },
-    { id: 'costing', name: 'Tính Giá Vốn & Định Lượng F&B', version: 'v1.0.0', price: 29000, active: false },
+    { id: 'dashboard', group: 'Core 1 • Tổng quan & Báo cáo', name: 'Trang chủ & Việc hôm nay', subfeatures: ['10 biểu đồ ECharts', 'Lọc 4 kỳ', 'Mục tiêu tuần'], active: true },
+    { id: 'report', group: 'Core 1 • Tổng quan & Báo cáo', name: 'Báo cáo Lời / Lỗ (P&L)', subfeatures: ['Waterfall Thu-Chi', 'Cơ cấu Lời/Vốn', 'Sổ chi tiết'], active: true },
+    { id: 'pos', group: 'Core 2 • Bán hàng & Ca', name: 'Quầy Thu tiền (POS) & VietQR', subfeatures: ['Chạm 0s', 'Tìm viết tắt', 'Giữ đơn', 'Tạm thu QR'], active: true },
+    { id: 'orders', group: 'Core 2 • Bán hàng & Ca', name: 'Hóa đơn cũ & In K58/K80/A4', subfeatures: ['In K58/K80/A5/A4', 'ESC/POS', 'RawBT'], active: true },
+    { id: 'shifts', group: 'Core 2 • Bán hàng & Ca', name: 'Mở / Chốt Ca & Két + Nhân sự', subfeatures: ['Kiểm két SHF-', 'Lịch phân ca', 'OT & Chấm công', 'Bảng lương'], active: true },
+    { id: 'inventory', group: 'Core 3 • Kho & Định lượng', name: 'Kho hàng & Định lượng (BOM)', subfeatures: ['Tồn kho', 'Biến thể', 'Trừ nguyên liệu BOM'], active: true },
+    { id: 'stock_in', group: 'Core 3 • Kho & Định lượng', name: 'Nhập hàng & Nhà cung cấp', subfeatures: ['Phiếu nhập STK-', 'Giá vốn bình quân', 'Công nợ NCC'], active: true },
+    { id: 'cashbook', group: 'Core 4 • Tài chính & Khách hàng', name: 'Sổ Thu – Chi & Công nợ', subfeatures: ['Thu/Chi TXN-', 'Phân nhóm chi phí'], active: true },
+    { id: 'expenses', group: 'Core 4 • Tài chính & Khách hàng', name: 'Chi phí định kỳ & Lương', subfeatures: ['Mặt bằng/Điện nước', 'Chốt lương tháng'], active: true },
+    { id: 'customers', group: 'Core 4 • Tài chính & Khách hàng', name: 'Sổ Khách quen & Ghi nợ', subfeatures: ['Theo dõi DEB-', 'Nhắc nợ & Thu nợ'], active: true },
+    { id: 'settings', group: 'Core 5 • Hệ thống & Phân quyền', name: 'Trang trí Tiệm, VietQR & 3 Cấp PIN', subfeatures: ['Logo & Theme', 'PIN Chủ/QL/NV', 'Khổ giấy in'], active: true },
   ];
 
   const DEFAULT_INDUSTRIES = [
-    { id: 'retail_fnb', name: 'Bán lẻ & F&B', version: 'v1.0.0', fullPrice: 129000, active: true },
-    { id: 'fashion', name: 'Thời trang (Size / Màu)', version: 'v1.0.0', fullPrice: 129000, active: true },
-    { id: 'logistics', name: 'Vận tải & Chuyến xe', version: 'v1.0.0', fullPrice: 149000, active: true },
-    { id: 'construction', name: 'Xây dựng & Công trình', version: 'v1.0.0', fullPrice: 149000, active: true },
-    { id: 'marketing', name: 'Marketing & Agency', version: 'v1.0.0', fullPrice: 129000, active: false },
+    { id: 'retail_fnb', name: 'Bán lẻ & F&B', version: 'v1.2.0', plusPrice: 29000, proPrice: 59000, fullPrice: 299000, stage: 'Sẵn sàng', active: true, disabledModules: [], extensions: ['Sơ đồ Bàn / Mang về', 'Topping & Ghi chú nhanh', 'In tem dán ly / Bếp'] },
+    { id: 'fashion', name: 'Thời trang & Mỹ phẩm', version: 'v1.1.0', plusPrice: 35000, proPrice: 59000, fullPrice: 299000, stage: 'Sẵn sàng', active: true, disabledModules: ['expenses'], extensions: ['Biến thể Size / Màu sắc', 'In tem mã vạch quần áo', 'Đổi trả & Tích điểm'] },
+    { id: 'grocery', name: 'Tạp hóa & Siêu thị mini', version: 'v1.1.0', plusPrice: 29000, proPrice: 49000, fullPrice: 249000, stage: 'Sẵn sàng', active: true, disabledModules: ['shifts', 'expenses'], extensions: ['Quét mã vạch (Barcode)', 'Cảnh báo Hạn sử dụng', 'Giá sỉ / Giá lẻ theo SL'] },
+    { id: 'construction', name: 'Xây dựng & Vật tư', version: 'v1.0.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Sẵn sàng', active: true, disabledModules: ['shifts'], extensions: ['Theo dõi Công trình', 'Công nợ Chủ thầu theo đợt', 'Xuất giao hàng nhiều chuyến'] },
+    { id: 'transport', name: 'Vận tải & Chành xe', version: 'v1.0.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Sẵn sàng', active: true, disabledModules: ['inventory', 'stock_in'], extensions: ['Phiếu Vận đơn & Tuyến', 'Sổ Dầu & Phí cầu đường', 'Thu hộ COD & Giao nhận'] },
+    { id: 'rental', name: 'Nhà trọ & Phòng cho thuê', version: 'v1.0.0', plusPrice: 35000, proPrice: 59000, fullPrice: 299000, stage: 'Sẵn sàng', active: true, disabledModules: ['pos', 'shifts', 'stock_in', 'inventory'], extensions: ['Chốt số Điện / Nước', 'Hợp đồng & Tiền cọc', 'Nhắc tiền phòng Zalo', 'Sổ sửa chữa & Tài sản phòng'] },
+    { id: 'spa_salon', name: 'Spa / Tiệm tóc / Nail', version: 'v0.9.0', plusPrice: 35000, proPrice: 59000, fullPrice: 299000, stage: 'Kế hoạch', active: true, disabledModules: ['stock_in'], extensions: ['Lịch hẹn & Giường/Ghế', 'Hoa hồng Kỹ thuật viên', 'Thẻ liệu trình trả trước'] },
+    { id: 'garage', name: 'Gara & Sửa xe', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Phiếu Biển số xe', 'Nhắc lịch bảo dưỡng', 'Kho phụ tùng & Công thợ'] },
+    { id: 'wedding', name: 'Cưới hỏi & Studio', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'stock_in'], extensions: ['Lịch chụp & Trả váy cưới', 'Thu cọc theo giai đoạn', 'Checklist Ekip & Trang điểm'] },
+    { id: 'interior', name: 'Nội thất & Thi công', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Báo giá & Nghiệm thu', 'Tiến độ & Bảo hành', 'Định mức Gỗ / Phụ kiện'] },
   ];
+
+  const INDUSTRY_PLAN_BLUEPRINT = [
+    { id: 'retail_fnb', stage: 'Sẵn sàng', price: '119.000đ', unit: 'Ly / Phần', pos: 'Bán hàng & Tính tiền', orders: 'Hóa đơn & Bàn đang ngồi', inv: 'Kho hàng & Thêm món', stockIn: 'Nhập nguyên liệu & NCC', cust: 'Sổ Khách quen & Nợ', bom: 'Bật (Định lượng & Giá vốn)' },
+    { id: 'fashion', stage: 'Sẵn sàng', price: '129.000đ', unit: 'Cái / Bộ', pos: 'Quầy thu ngân (POS)', orders: 'Hóa đơn & Phiếu đổi size', inv: 'Kho hàng (Size / Màu)', stockIn: 'Nhập hàng & Xưởng may', cust: 'Khách hàng thân thiết', bom: 'Bật (Combo / Set)' },
+    { id: 'grocery', stage: 'Sẵn sàng', price: '99.000đ', unit: 'Cái / Thùng / Gói', pos: 'Quét mã & Tính tiền', orders: 'Lịch sử Hóa đơn bán lẻ', inv: 'Kho hàng & Hạn dùng', stockIn: 'Nhập hàng sỉ & NCC', cust: 'Khách quen & Nợ', bom: 'Tắt' },
+    { id: 'construction', stage: 'Sẵn sàng', price: '149.000đ', unit: 'Bao / Cây / m³', pos: 'Xuất bán vật tư', orders: 'Phiếu xuất công trình', inv: 'Kho Vật tư & Giá bán', stockIn: 'Nhập vật tư & Đại lý', cust: 'Chủ thầu & Công trình', bom: 'Bật (Định mức Vật tư)' },
+    { id: 'transport', stage: 'Sẵn sàng', price: '149.000đ', unit: 'Chuyến / Kiện', pos: 'Lập phiếu vận đơn', orders: 'Danh sách Vận đơn', inv: 'Bảng giá Tuyến & Xe', stockIn: 'Chi phí Xe & Nhiên liệu', cust: 'Khách gửi hàng & Nợ', bom: 'Tắt' },
+    { id: 'rental', stage: 'Sẵn sàng', price: '129.000đ', unit: 'Phòng / Tháng', pos: 'Thu tiền phòng & Điện nước', orders: 'Biên lai thu tiền hàng tháng', inv: 'Danh sách Phòng & Giá', stockIn: 'Chi phí sửa chữa & Bảo trì', cust: 'Khách thuê & Hợp đồng', bom: 'Tắt' },
+    { id: 'spa_salon', stage: 'Kế hoạch', price: '129.000đ', unit: 'Lượt / Gói / Liệu trình', pos: 'Tính tiền Dịch vụ & Mỹ phẩm', orders: 'Phiếu dịch vụ & Lịch sử làm', inv: 'Bảng giá Dịch vụ & Mỹ phẩm', stockIn: 'Nhập mỹ phẩm & Vật tư', cust: 'Khách hàng & Liệu trình', bom: 'Bật (Vật tư tiêu hao)' },
+    { id: 'garage', stage: 'Kế hoạch', price: '149.000đ', unit: 'Lần / Cái / Bộ', pos: 'Lập phiếu sửa chữa & Thay thế', orders: 'Lịch sử sửa chữa theo xe', inv: 'Kho Phụ tùng & Công thợ', stockIn: 'Nhập phụ tùng & Hãng', cust: 'Chủ xe & Biển số', bom: 'Bật (Combo Bảo dưỡng)' },
+    { id: 'wedding', stage: 'Kế hoạch', price: '149.000đ', unit: 'Gói / Bộ / Hợp đồng', pos: 'Lập hợp đồng & Thu cọc', orders: 'Hợp đồng & Tiến độ thanh toán', inv: 'Gói chụp, Váy cưới & Trang trí', stockIn: 'Chi phí Ekip & Thuê đồ', cust: 'Cô dâu Chú rể & Lịch hẹn', bom: 'Bật (Thành phần Gói cưới)' },
+    { id: 'interior', stage: 'Kế hoạch', price: '149.000đ', unit: 'Bộ / m² / Hạng mục', pos: 'Báo giá & Thu tiền công trình', orders: 'Hợp đồng & Đợt thanh toán', inv: 'Danh mục Sản phẩm & Vật liệu', stockIn: 'Nhập gỗ, phụ kiện & Thợ', cust: 'Khách hàng & Công trình', bom: 'Bật (Định mức Thi công)' },
+  ];
+
+  let orgChartMode = 'unified'; // 'unified' (1 Core -> Industries) | 'core' (5 khối Core chi tiết)
+
+  function getIndustryModuleMeta(ind, mod) {
+    const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
+    const defaultInd = DEFAULT_INDUSTRIES.find(d => d.id === ind.id);
+    const disabledList = Array.isArray(ind.disabledModules)
+      ? ind.disabledModules
+      : (defaultInd && Array.isArray(defaultInd.disabledModules) ? defaultInd.disabledModules : []);
+    const enabled = mod.active !== false && !disabledList.includes(mod.id);
+    const overrides = ind.overrides || {};
+    let label = overrides[mod.id] || mod.name;
+    if (!overrides[mod.id]) {
+      if (mod.id === 'pos' && bp.pos) label = bp.pos;
+      else if (mod.id === 'orders' && bp.orders) label = bp.orders;
+      else if (mod.id === 'inventory' && bp.inv) label = bp.inv;
+      else if (mod.id === 'stock_in' && bp.stockIn) label = bp.stockIn;
+      else if (mod.id === 'customers' && bp.cust) label = bp.cust;
+    }
+    const subNote = mod.id === 'inventory' && bp.bom ? `BOM: ${bp.bom}` : '';
+    return { enabled, label, subNote, bp };
+  }
+
+  function renderMatrixPlanView() {
+    if (!matrixPlanWrap) return;
+    const totalMods = catalogModules.length;
+    const activeModsCount = catalogModules.filter(m => m.active !== false).length;
+    const readyIndCount = catalogIndustries.filter(i => (i.stage || (INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === i.id)?.stage)) === 'Sẵn sàng').length;
+
+    const groupsMap = {};
+    catalogModules.forEach(m => {
+      const g = m.group || 'Core Mở rộng';
+      if (!groupsMap[g]) groupsMap[g] = [];
+      groupsMap[g].push(m);
+    });
+    const groupEntries = Object.entries(groupsMap);
+
+    const coreOrgHtml = `
+      <div class="wa-org-wrap">
+        <div class="wa-org-root-wrap">
+          <div class="wa-org-card is-root">
+            <div class="wa-org-code"><span>CORE-ENGINE</span><span style="color:#059669; font-weight:700;">v1.2.0 • Full Core</span></div>
+            <div class="wa-org-title">FILE ĐI LÀM CORE PLATFORM</div>
+            <div class="wa-org-stats">
+              <div><div class="wa-org-stat-lbl">Nhóm Core</div><div class="wa-org-stat-val">${groupEntries.length} khối</div></div>
+              <div><div class="wa-org-stat-lbl">Phân hệ bật</div><div class="wa-org-stat-val">${activeModsCount} / ${totalMods}</div></div>
+            </div>
+            <div class="wa-org-bar" style="background:#059669;"></div>
+          </div>
+          <div class="wa-org-stem-down"></div>
+        </div>
+        <div class="wa-org-branches">
+          ${groupEntries.map(([gName, mods], idx) => `
+            <div class="wa-org-branch">
+              <div class="wa-org-card">
+                <div class="wa-org-code"><span>CORE-0${idx + 1}</span><span>${mods.filter(m => m.active !== false).length} / ${mods.length} bật</span></div>
+                <div class="wa-org-title">${escapeHtml(gName.replace(/^Core \d+ • /, ''))}</div>
+                <div class="wa-org-sublist">
+                  ${mods.map(m => `
+                    <div class="wa-org-subitem">
+                      <span style="font-weight:600; color:${m.active !== false ? '#0f172a' : '#94a3b8'};">${m.active !== false ? '●' : '○'} ${escapeHtml(m.name)}</span>
+                    </div>
+                    ${Array.isArray(m.subfeatures) && m.subfeatures.length ? `<div style="font-size:0.68rem; color:#64748b; padding-left:10px; line-height:1.35;">${escapeHtml(m.subfeatures.join(' • '))}</div>` : ''}
+                  `).join('')}
+                </div>
+                <div class="wa-org-bar" style="background:#0f172a;"></div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+
+    const industryOrgHtml = `
+      <div class="wa-org-wrap">
+        <div class="wa-org-root-wrap">
+          <div class="wa-org-card is-root" style="width: 1580px; max-width: 98vw; display: grid; grid-template-columns: 24% 1fr; gap: 16px; align-items: stretch; padding: 12px 16px;">
+            <div style="border-right: 1px solid #f1f5f9; padding-right: 16px; display: flex; flex-direction: column; justify-content: space-between;">
+              <div>
+                <div class="wa-org-code"><span>FILE ĐI LÀM • CORE</span><span style="color:#059669; font-weight:700;">${CORE_MASTER_VERSION} &bull; ${readyIndCount} Ngành sẵn sàng</span></div>
+                <div class="wa-org-title" style="font-size: 0.9rem; margin-top: 4px;">TRỤC LÕI CHUNG &bull; ${groupEntries.length} KHỐI &bull; ${totalMods} MODULE</div>
+              </div>
+              <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); margin-top: 10px;">
+                <div><div class="wa-org-stat-lbl">Khối Core</div><div class="wa-org-stat-val">${groupEntries.length} khối</div></div>
+                <div><div class="wa-org-stat-lbl">Module chung</div><div class="wa-org-stat-val">${activeModsCount} phân hệ</div></div>
+                <div><div class="wa-org-stat-lbl">Ngành áp dụng</div><div class="wa-org-stat-val">${catalogIndustries.length} ngành</div></div>
+              </div>
+            </div>
+            <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns: repeat(${groupEntries.length}, minmax(185px, 1fr)); gap:0; align-items:start;">
+              ${groupEntries.map(([gName, mods], idx) => `
+                <div style="padding: 2px 12px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right: 1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
+                  <div style="font-size:0.71rem; font-weight:800; color:#0f172a; margin-bottom:5px;">
+                    C${idx + 1}. ${escapeHtml(gName.replace(/^Core \d+ • /, ''))}
+                  </div>
+                  ${mods.map(m => `
+                    <div style="font-size:0.69rem; color:${m.active !== false ? '#334155' : '#94a3b8'}; display:flex; align-items:flex-start; gap:5px; line-height:1.45; margin-bottom:2px;">
+                      <span style="flex-shrink:0;">${m.active !== false ? '●' : '○'}</span>
+                      <span>${escapeHtml(m.name)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+          <div class="wa-org-stem-down"></div>
+        </div>
+        <div class="wa-org-branches">
+          ${catalogIndustries.map((ind) => {
+            const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
+            const stage = ind.stage || bp.stage || 'Sẵn sàng';
+            const isReady = stage === 'Sẵn sàng';
+            const activeForInd = catalogModules.filter(m => getIndustryModuleMeta(ind, m).enabled);
+            const disabledMods = catalogModules.filter(m => !getIndustryModuleMeta(ind, m).enabled);
+            const defaultInd = DEFAULT_INDUSTRIES.find(d => d.id === ind.id);
+            const extList = Array.isArray(ind.extensions) && ind.extensions.length
+              ? ind.extensions
+              : (defaultInd && Array.isArray(defaultInd.extensions) ? defaultInd.extensions : []);
+            const customModules = catalogModules
+              .map(m => ({ mod: m, meta: getIndustryModuleMeta(ind, m) }))
+              .filter(({ mod, meta }) => meta.enabled && meta.label !== mod.name);
+            return `
+              <div class="wa-org-branch">
+                <div class="wa-org-card" style="border-bottom: 3px solid ${isReady ? '#059669' : '#f59e0b'};">
+                  <div class="wa-org-code">
+                    <span>IND-${escapeHtml(ind.id.toUpperCase().slice(0, 6))} &bull; ${escapeHtml(ind.version || 'v1.0.0')}</span>
+                  </div>
+                  <div class="wa-org-title">${escapeHtml(ind.name)}</div>
+                  <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); gap: 6px;">
+                    <div>
+                      <div class="wa-org-stat-lbl">Plus</div>
+                      <div class="wa-org-stat-val">${Math.round((Number(ind.plusPrice) || 29000) / 1000)}k/mo</div>
+                    </div>
+                    <div>
+                      <div class="wa-org-stat-lbl">Pro</div>
+                      <div class="wa-org-stat-val">${Math.round((Number(ind.proPrice) || 59000) / 1000)}k/mo</div>
+                    </div>
+                    <div>
+                      <div class="wa-org-stat-lbl">Lifetime</div>
+                      <div class="wa-org-stat-val">${Math.round((Number(ind.fullPrice) || 119000) / 1000)}k</div>
+                    </div>
+                  </div>
+                  <div class="wa-org-sublist" style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 5px;">
+                    <div style="font-size: 0.74rem; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
+                      <span style="color:#64748b;">Phạm vi:</span>
+                      <span style="font-weight:600; color:#0f172a;">${activeForInd.length} Core chung &bull; ${extList.length} riêng</span>
+                    </div>
+                    <div style="font-size: 0.74rem; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
+                      <span style="color:#64748b;">Đơn vị:</span>
+                      <span style="font-weight:500; color:#0f172a;">${escapeHtml(bp.unit || 'Cái / Lần')}</span>
+                    </div>
+                    <div style="font-size: 0.74rem; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
+                      <span style="color:#64748b;">BOM:</span>
+                      <span style="font-weight:${String(bp.bom || '').startsWith('Bật') ? '600' : '500'}; color:${String(bp.bom || '').startsWith('Bật') ? '#059669' : '#64748b'}; text-align:right;">${escapeHtml(bp.bom || 'Tắt')}</span>
+                    </div>
+                    ${extList.length > 0 ? `
+                      <div style="padding-top: 5px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 3px;">
+                        <div style="font-size: 0.65rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em;">Phân hệ riêng (${extList.length})</div>
+                        ${extList.map(ext => `<div style="font-size: 0.74rem; font-weight: 600; color: #059669; line-height: 1.35;">+ ${escapeHtml(ext)}</div>`).join('')}
+                      </div>
+                    ` : ''}
+                    ${customModules.length > 0 ? `
+                      <div style="padding-top: 5px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 3.5px;">
+                        ${customModules.map(({ mod, meta }) => {
+                          const shortKey =
+                            mod.id === 'pos' ? 'POS' :
+                            mod.id === 'orders' ? 'HĐ' :
+                            mod.id === 'inventory' ? 'Kho' :
+                            mod.id === 'stock_in' ? 'Nhập' :
+                            mod.id === 'customers' ? 'Khách' : mod.name;
+                          return `
+                            <div style="font-size: 0.73rem; display: flex; justify-content: space-between; gap: 6px; line-height: 1.35;">
+                              <span style="color: #64748b; flex-shrink: 0;">${escapeHtml(shortKey)}:</span>
+                              <span style="font-weight: 500; color: #0f172a; text-align: right;">${escapeHtml(meta.label)}</span>
+                            </div>
+                          `;
+                        }).join('')}
+                      </div>
+                    ` : ''}
+                    ${disabledMods.length > 0 ? `
+                      <div style="padding-top: 5px; border-top: 1px dashed #e2e8f0; font-size: 0.7rem; color: #94a3b8; font-weight: 500; line-height: 1.35;">
+                        Tắt Core: ${escapeHtml(disabledMods.map(d => d.name).join(', '))}
+                      </div>
+                    ` : ''}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+
+    matrixPlanWrap.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <div style="display:inline-flex; border:1px solid #cbd5e1; border-radius:8px; overflow:hidden; background:#fff;">
+          <button type="button" id="btnOrgModeUnified" style="padding:6px 12px; font-size:0.78rem; font-weight:700; border:none; cursor:pointer; background:${orgChartMode === 'unified' ? '#0f172a' : '#fff'}; color:${orgChartMode === 'unified' ? '#fff' : '#475569'};">1 Core → ${catalogIndustries.length} Ngành</button>
+          <button type="button" id="btnOrgModeCore" style="padding:6px 12px; font-size:0.78rem; font-weight:700; border:none; cursor:pointer; background:${orgChartMode === 'core' ? '#0f172a' : '#fff'}; color:${orgChartMode === 'core' ? '#fff' : '#475569'};">Chi tiết 5 Khối Core (${totalMods} phân hệ)</button>
+        </div>
+        <div style="font-size:0.76rem; color:#64748b;">Kéo ngang để xem toàn bộ nhánh cây • Phiên bản &amp; giá đồng bộ trực tiếp từ bảng Ma trận</div>
+      </div>
+      ${orgChartMode === 'core' ? coreOrgHtml : industryOrgHtml}
+    `;
+
+    const btnCore = document.getElementById('btnOrgModeCore');
+    const btnUnified = document.getElementById('btnOrgModeUnified');
+    if (btnCore) btnCore.onclick = () => { orgChartMode = 'core'; renderMatrixPlanView(); };
+    if (btnUnified) btnUnified.onclick = () => { orgChartMode = 'unified'; renderMatrixPlanView(); };
+  }
 
   let catalogModules = DEFAULT_CORE_MODULES;
   let catalogIndustries = DEFAULT_INDUSTRIES;
@@ -11637,104 +11949,113 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const bodyEl = document.getElementById('waMatrixBody');
     if (!headEl || !bodyEl) return;
 
-    const webAppProds = (currentProducts || []).filter(p => p.type === 'web_app');
+    const webAppProds = getCurrentProducts().filter(p => p.type === 'web_app');
 
-    // Header: Cột Tính năng Lõi + Các cột Ngành nghề (có input version & giá trọn bộ ngay tại header)
     headEl.innerHTML = `
       <tr>
-        <th style="min-width: 230px; vertical-align: top;">
-          <div style="font-weight:700; color:#0f172a;">Tính năng Lõi (Trục Dọc)</div>
-          <div style="font-size:0.72rem; font-weight:500; color:#64748b;">Core Version &amp; Giá lẻ mặc định</div>
+        <th style="min-width: 260px; vertical-align: top; position: sticky; left: 0; z-index: 20; background: #fff;">
+          <div style="font-weight:700; color:#0f172a;">Trục Core &amp; Phân hệ con (Rows)</div>
+          <div style="font-size:0.72rem; font-weight:500; color:#64748b;">Core Version &amp; danh sách tính năng bên trong</div>
         </th>
-        ${catalogIndustries.map((ind, j) => `
-          <th style="min-width: 170px; vertical-align: top; text-align: center;">
-            <label style="display:inline-flex; align-items:center; gap:5px; font-weight:700; color:#0f172a; cursor:pointer;">
-              <input type="checkbox" class="wa-ind-active" data-idx="${j}" ${ind.active ? 'checked' : ''} style="accent-color:#059669;" />
-              <span>${escapeHtml(ind.name)}</span>
-            </label>
-            <div style="display:flex; gap:4px; justify-content:center; margin-top:6px;">
-              <input type="text" class="wa-ind-ver canvas-input" data-idx="${j}" value="${escapeHtml(ind.version)}" style="width:64px; height:26px; padding:0 6px; font-size:0.72rem; font-family:monospace; text-align:center;" title="Phiên bản ngành" />
-              <input type="number" class="wa-ind-price canvas-input" data-idx="${j}" value="${Number(ind.fullPrice) || 0}" style="width:82px; height:26px; padding:0 6px; font-size:0.72rem; text-align:right;" title="Giá trọn bộ ngành" />
-            </div>
-          </th>
-        `).join('')}
-      </tr>
-    `;
-
-    // Rows: Từng Tính năng Lõi × từng Ngành nghề
-    const moduleRows = catalogModules.map((m, i) => `
-      <tr>
-        <td>
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-            <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:0.82rem; color:#0f172a; margin:0; cursor:pointer;">
-              <input type="checkbox" class="wa-mod-active" data-idx="${i}" ${m.active ? 'checked' : ''} style="accent-color:#059669;" />
-              <span>${escapeHtml(m.name)}</span>
-            </label>
-          </div>
-          <div style="display:flex; gap:6px; margin-top:6px;">
-            <input type="text" class="wa-mod-ver canvas-input" data-idx="${i}" value="${escapeHtml(m.version)}" style="width:72px; height:26px; padding:0 6px; font-size:0.72rem; font-family:monospace;" title="Core Version" />
-            <input type="number" class="wa-mod-price canvas-input" data-idx="${i}" value="${Number(m.price) || 0}" style="width:90px; height:26px; padding:0 6px; font-size:0.72rem; text-align:right;" title="Giá lẻ mặc định" />
-          </div>
-        </td>
-        ${catalogIndustries.map((ind) => {
-          const existingSku = webAppProds.find(p =>
-            p.webapp_industry === ind.id &&
-            Array.isArray(p.webapp_modules) &&
-            p.webapp_modules.length === 1 &&
-            p.webapp_modules[0] === m.id
-          );
-          if (existingSku) {
-            return `
-              <td style="text-align:center;">
-                <div style="font-size:0.76rem; font-weight:700; color:#059669;">● Đang bán (${new Intl.NumberFormat('vi-VN').format(existingSku.price || 0)}đ)</div>
-                <div style="font-size:0.68rem; font-family:monospace; color:#64748b;">${escapeHtml(existingSku.id)}</div>
-              </td>
-            `;
-          }
-          return `
-            <td style="text-align:center;">
-              <button type="button" class="btn-matrix-publish" data-mode="single" data-ind="${escapeHtml(ind.id)}" data-mod="${escapeHtml(m.id)}" style="padding:5px 10px; border:1px dashed #cbd5e1; background:#f8fafc; color:#334155; border-radius:6px; font-size:0.75rem; font-weight:600; cursor:pointer;">
-                + Bán lẻ ${new Intl.NumberFormat('vi-VN').format(m.price || 0)}đ
-              </button>
-            </td>
-          `;
-        }).join('')}
-      </tr>
-    `).join('');
-
-    // Bottom Row: Gói Trọn Bộ Nguyên Ngành (1 Ngành × Full Tính năng)
-    const bundleRow = `
-      <tr style="background:#f0fdf4;">
-        <td>
-          <div style="font-weight:800; font-size:0.84rem; color:#065f46;">TRỌN BỘ NGUYÊN NGÀNH</div>
-          <div style="font-size:0.72rem; color:#047857;">Mở toàn bộ tính năng đang bật của ngành</div>
-        </td>
-        ${catalogIndustries.map((ind) => {
+        ${catalogIndustries.map((ind, j) => {
+          const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
+          const stage = ind.stage || bp.stage || 'Sẵn sàng';
+          const isReady = stage === 'Sẵn sàng';
+          const activeCount = catalogModules.filter(m => getIndustryModuleMeta(ind, m).enabled).length;
           const existingFull = webAppProds.find(p =>
             p.webapp_industry === ind.id &&
             Array.isArray(p.webapp_modules) &&
             p.webapp_modules.length > 1
           );
-          if (existingFull) {
-            return `
-              <td style="text-align:center;">
-                <div style="font-size:0.78rem; font-weight:800; color:#059669;">● Trọn bộ (${new Intl.NumberFormat('vi-VN').format(existingFull.price || 0)}đ)</div>
-                <div style="font-size:0.68rem; font-family:monospace; color:#64748b;">${escapeHtml(existingFull.id)}</div>
-              </td>
-            `;
-          }
           return `
-            <td style="text-align:center;">
-              <button type="button" class="btn-matrix-publish" data-mode="full" data-ind="${escapeHtml(ind.id)}" style="padding:6px 12px; border:none; background:#059669; color:#ffffff; border-radius:6px; font-size:0.76rem; font-weight:700; cursor:pointer;">
-                + Bán Trọn Bộ ${new Intl.NumberFormat('vi-VN').format(ind.fullPrice || 0)}đ
+          <th style="min-width: 185px; vertical-align: top; text-align: center;">
+            <div style="display:flex; align-items:center; justify-content:center; gap:6px;">
+              <label style="display:inline-flex; align-items:center; gap:5px; font-weight:700; color:#0f172a; cursor:pointer; margin:0;">
+                <input type="checkbox" class="wa-ind-active" data-idx="${j}" ${ind.active !== false ? 'checked' : ''} style="accent-color:#059669;" />
+                <span>${escapeHtml(ind.name)}</span>
+              </label>
+            </div>
+            <div style="font-size:0.68rem; margin-top:3px; color:${isReady ? '#059669' : '#d97706'}; font-weight:700;">
+              ${escapeHtml(stage)} &bull; ${activeCount}/${catalogModules.length} Core
+            </div>
+            <div style="display:grid; grid-template-columns: 62px 1fr; gap:4px; margin-top:6px;">
+              <input type="text" class="wa-ind-ver canvas-input" data-idx="${j}" value="${escapeHtml(ind.version || 'v1.0.0')}" style="height:25px; padding:0 4px; font-size:0.7rem; font-family:monospace; text-align:center;" title="Phiên bản ngành" />
+              <input type="number" class="wa-ind-price canvas-input" data-idx="${j}" value="${Number(ind.fullPrice) || 0}" style="height:25px; padding:0 6px; font-size:0.72rem; text-align:right; font-weight:700;" title="Giá Trọn đời 1 tiệm (VNĐ)" />
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; margin-top:4px;">
+              <span style="font-size:0.66rem; color:#64748b;">Pro/tháng:</span>
+              <input type="number" class="wa-ind-pro-price canvas-input" data-idx="${j}" value="${Number(ind.proPrice) || 59000}" style="width:92px; height:24px; padding:0 6px; font-size:0.7rem; text-align:right;" title="Giá gói Pro/Scale theo tháng" />
+            </div>
+            <div style="margin-top:6px;">
+              ${existingFull
+                ? `<span style="font-size:0.68rem; font-weight:700; color:#059669;">● Đang bán trên /ecom (${escapeHtml(existingFull.id)})</span>`
+                : `<button type="button" class="btn-matrix-publish" data-mode="full" data-ind="${escapeHtml(ind.id)}" style="width:100%; padding:4px 8px; border:none; background:#059669; color:#ffffff; border-radius:6px; font-size:0.72rem; font-weight:700; cursor:pointer;">+ Đẩy gói lên /ecom</button>`
+              }
+            </div>
+          </th>
+          `;
+        }).join('')}
+      </tr>
+    `;
+
+    let lastGroup = '';
+    const moduleRows = catalogModules.map((m, i) => {
+      const grp = m.group || 'Core Mở rộng';
+      const groupRow = grp !== lastGroup
+        ? `<tr style="background:#f8fafc;"><td colspan="${catalogIndustries.length + 1}" style="padding:7px 12px; font-size:0.72rem; font-weight:800; color:#475569; text-transform:uppercase; letter-spacing:0.04em;">${escapeHtml(grp)}</td></tr>`
+        : '';
+      lastGroup = grp;
+      const subs = Array.isArray(m.subfeatures) && m.subfeatures.length ? m.subfeatures.join(' • ') : '';
+      return groupRow + `
+      <tr>
+        <td style="position: sticky; left: 0; z-index: 10; background: #fff;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:0.82rem; color:#0f172a; margin:0; cursor:pointer;">
+              <input type="checkbox" class="wa-mod-active" data-idx="${i}" ${m.active !== false ? 'checked' : ''} style="accent-color:#059669;" />
+              <span>${escapeHtml(m.name)}</span>
+            </label>
+            <input type="text" class="wa-mod-ver canvas-input" data-idx="${i}" value="${escapeHtml(m.version || 'v1.0.0')}" style="width:66px; height:24px; padding:0 5px; font-size:0.7rem; font-family:monospace; text-align:center;" title="Core Version" />
+          </div>
+          ${subs ? `<div style="font-size:0.7rem; color:#64748b; margin-top:4px; line-height:1.35;">${escapeHtml(subs)}</div>` : ''}
+        </td>
+        ${catalogIndustries.map((ind, j) => {
+          const meta = getIndustryModuleMeta(ind, m);
+          return `
+            <td style="text-align:left; vertical-align:top;">
+              <button type="button" class="btn-matrix-toggle-cell" data-ind-idx="${j}" data-mod-id="${escapeHtml(m.id)}" style="width:100%; text-align:left; padding:6px 8px; border:1px solid ${meta.enabled ? '#e2e8f0' : '#f1f5f9'}; background:${meta.enabled ? '#ffffff' : '#f8fafc'}; border-radius:8px; cursor:pointer;">
+                <div style="font-size:0.72rem; font-weight:700; color:${meta.enabled ? '#059669' : '#94a3b8'};">
+                  ${meta.enabled ? '● Bật' : '○ Tắt'}
+                </div>
+                <div style="font-size:0.74rem; font-weight:600; color:${meta.enabled ? '#0f172a' : '#94a3b8'}; margin-top:2px; line-height:1.3;">
+                  ${escapeHtml(meta.label)}
+                </div>
+                ${meta.subNote ? `<div style="font-size:0.68rem; color:#64748b; margin-top:2px;">${escapeHtml(meta.subNote)}</div>` : ''}
               </button>
             </td>
           `;
         }).join('')}
       </tr>
     `;
+    }).join('');
 
-    bodyEl.innerHTML = moduleRows + bundleRow;
+    bodyEl.innerHTML = moduleRows;
+
+    bodyEl.querySelectorAll('.btn-matrix-toggle-cell').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const indIdx = Number(btn.getAttribute('data-ind-idx'));
+        const modId = btn.getAttribute('data-mod-id');
+        const targetInd = catalogIndustries[indIdx];
+        if (!targetInd || !modId) return;
+        const disabled = Array.isArray(targetInd.disabledModules) ? [...targetInd.disabledModules] : [];
+        const pos = disabled.indexOf(modId);
+        if (pos >= 0) disabled.splice(pos, 1);
+        else disabled.push(modId);
+        targetInd.disabledModules = disabled;
+        renderMatrixCatalog();
+        if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
+      });
+    });
+
     renderMatrixIndustryView();
   }
 
@@ -11749,12 +12070,15 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
 
     const indId = matrixIndustrySelect.value || (catalogIndustries[0] && catalogIndustries[0].id);
+    if (btnOpenIndustryPreview && indId) {
+      btnOpenIndustryPreview.href = `/?industry=${encodeURIComponent(indId)}`;
+    }
     const indObj = catalogIndustries.find(i => i.id === indId);
     const cardsEl = document.getElementById('waMatrixIndustryCards');
     const bundleActionEl = document.getElementById('waMatrixIndustryBundleAction');
     if (!indObj || !cardsEl) return;
 
-    const webAppProds = (currentProducts || []).filter(p => p.type === 'web_app');
+    const webAppProds = getCurrentProducts().filter(p => p.type === 'web_app');
     const existingFull = webAppProds.find(p =>
       p.webapp_industry === indObj.id &&
       Array.isArray(p.webapp_modules) &&
@@ -11767,25 +12091,22 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
 
     cardsEl.innerHTML = catalogModules.map(m => {
-      const existingSku = webAppProds.find(p =>
-        p.webapp_industry === indObj.id &&
-        Array.isArray(p.webapp_modules) &&
-        p.webapp_modules.length === 1 &&
-        p.webapp_modules[0] === m.id
-      );
+      const meta = getIndustryModuleMeta(indObj, m);
+      const subs = Array.isArray(m.subfeatures) && m.subfeatures.length ? m.subfeatures.join(' • ') : '';
       return `
-        <div style="border:1px solid #e2e8f0; border-radius:10px; padding:14px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+        <div style="border:1px solid #e2e8f0; border-radius:10px; padding:14px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:8px;">
           <div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <span style="font-weight:700; font-size:0.88rem; color:#0f172a;">${escapeHtml(m.name)}</span>
-              <span style="font-family:monospace; font-size:0.72rem; color:#64748b;">${escapeHtml(m.version)}</span>
+            <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">${escapeHtml(m.group || 'Core')}</div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:2px;">
+              <span style="font-weight:700; font-size:0.88rem; color:#0f172a;">${escapeHtml(meta.label)}</span>
+              <span style="font-family:monospace; font-size:0.72rem; color:#64748b;">${escapeHtml(m.version || 'v1.0.0')}</span>
             </div>
-            <div style="font-size:0.76rem; color:#64748b; margin-top:4px;">Trạng thái: ${m.active ? '<strong style="color:#059669;">Đang bật</strong>' : 'Tạm ẩn'} &bull; Giá lẻ: <strong>${new Intl.NumberFormat('vi-VN').format(m.price || 0)}đ</strong></div>
+            ${subs ? `<div style="font-size:0.74rem; color:#475569; margin-top:4px; line-height:1.4;">${escapeHtml(subs)}</div>` : ''}
           </div>
-          ${existingSku
-            ? `<div style="font-size:0.78rem; font-weight:700; color:#059669;">● Đang bán trên /ecom (${escapeHtml(existingSku.id)})</div>`
-            : `<button type="button" class="btn-matrix-publish" data-mode="single" data-ind="${escapeHtml(indObj.id)}" data-mod="${escapeHtml(m.id)}" style="padding:7px 10px; border:1px dashed #cbd5e1; background:#f8fafc; color:#334155; border-radius:6px; font-size:0.78rem; font-weight:600; cursor:pointer;">+ Bán lẻ ${new Intl.NumberFormat('vi-VN').format(m.price || 0)}đ</button>`
-          }
+          <div style="font-size:0.76rem; font-weight:700; color:${meta.enabled ? '#059669' : '#94a3b8'};">
+            ${meta.enabled ? '● Đang bật trong gói ngành' : '○ Đang tắt ở ngành này'}
+            ${meta.subNote ? `<span style="color:#64748b; font-weight:500;"> • ${escapeHtml(meta.subNote)}</span>` : ''}
+          </div>
         </div>
       `;
     }).join('');
@@ -11829,9 +12150,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           <td style="font-size:0.8rem; color:#64748b;">${item.updatedAtLabel || '-'}</td>
           <td style="text-align:right; white-space:nowrap;">
             <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="free" style="padding:4px 8px; border:1px solid #cbd5e1; background:#f8fafc; color:#475569; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer;">Về Free</button>
-            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="starter" style="padding:4px 8px; border:1px solid #10b981; background:#ecfdf5; color:#065f46; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Starter</button>
             <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="plus" style="padding:4px 8px; border:1px solid #3b82f6; background:#eff6ff; color:#1d4ed8; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Plus</button>
             <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="pro" style="padding:4px 8px; border:1px solid #7c3aed; background:#f5f3ff; color:#5b21b6; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Pro</button>
+            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="lifetime" style="padding:4px 8px; border:1px solid #10b981; background:#ecfdf5; color:#065f46; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Lifetime</button>
           </td>
         </tr>
       `;
@@ -11841,12 +12162,25 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   }
 
   async function loadWebAppMatrixTab() {
+    // 1. Render ngay lập tức từ cache hoặc danh sách mặc định (0ms, không chờ mạng)
+    try {
+      const cached = JSON.parse(localStorage.getItem('fdl_admin_wa_catalog_v2') || 'null');
+      if (cached && Array.isArray(cached.modules) && cached.modules.length) catalogModules = cached.modules;
+      if (cached && Array.isArray(cached.industries) && cached.industries.length) catalogIndustries = cached.industries;
+    } catch {}
+    renderMatrixCatalog();
+    if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
+
     if (typeof firebase === 'undefined' || !firebase.firestore) return;
     const db = firebase.firestore();
     try {
-      const [modSnap, indSnap] = await Promise.all([
-        db.collection('webapp_catalog').doc('core_modules').get(),
-        db.collection('webapp_catalog').doc('industries').get(),
+      const timeoutPromise = new Promise((_, rej) => setTimeout(() => rej(new Error('Firestore timeout')), 4000));
+      const [modSnap, indSnap] = await Promise.race([
+        Promise.all([
+          db.collection('webapp_catalog').doc('core_modules').get(),
+          db.collection('webapp_catalog').doc('industries').get(),
+        ]),
+        timeoutPromise,
       ]);
       if (modSnap.exists && Array.isArray(modSnap.data().items)) {
         catalogModules = modSnap.data().items;
@@ -11854,10 +12188,13 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       if (indSnap.exists && Array.isArray(indSnap.data().items)) {
         catalogIndustries = indSnap.data().items;
       }
+      try {
+        localStorage.setItem('fdl_admin_wa_catalog_v2', JSON.stringify({ modules: catalogModules, industries: catalogIndustries }));
+      } catch {}
       renderMatrixCatalog();
+      if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
     } catch (err) {
-      console.error('[WebApp Matrix Tab]', err);
-      if (typeof showToast === 'function') showToast('Lỗi tải Ma trận Web App: ' + (err.message || err), true);
+      console.warn('[WebApp Matrix Tab] Dùng dữ liệu mặc định/cache do mạng chậm:', err?.message || err);
     }
   }
 
@@ -12014,13 +12351,13 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         ...m,
         active: document.querySelector(`.wa-mod-active[data-idx="${i}"]`)?.checked ?? m.active,
         version: document.querySelector(`.wa-mod-ver[data-idx="${i}"]`)?.value.trim() || m.version,
-        price: parseInt(document.querySelector(`.wa-mod-price[data-idx="${i}"]`)?.value, 10) || 0,
       }));
       const updatedInds = catalogIndustries.map((ind, i) => ({
         ...ind,
         active: document.querySelector(`.wa-ind-active[data-idx="${i}"]`)?.checked ?? ind.active,
         version: document.querySelector(`.wa-ind-ver[data-idx="${i}"]`)?.value.trim() || ind.version,
         fullPrice: parseInt(document.querySelector(`.wa-ind-price[data-idx="${i}"]`)?.value, 10) || 0,
+        proPrice: parseInt(document.querySelector(`.wa-ind-pro-price[data-idx="${i}"]`)?.value, 10) || 59000,
       }));
       catalogModules = updatedMods;
       catalogIndustries = updatedInds;
@@ -12059,7 +12396,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
     if (!confirm(`Đẩy "${pName}" (${new Intl.NumberFormat('vi-VN').format(pPrice)}đ) lên kệ /ecom?`)) return;
 
-    const skuId = generateUniqueProductId(currentProducts);
+    const skuId = generateUniqueProductId(getCurrentProducts());
     await firebase.firestore().collection('products').doc(skuId).set({
       id: skuId,
       name: pName,
@@ -12090,25 +12427,27 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   if (entSearchInput) entSearchInput.addEventListener('input', renderEntitlementsTable);
   if (entTierFilter) entTierFilter.addEventListener('change', renderEntitlementsTable);
 
-  if (btnMatrixViewTable && btnMatrixViewIndustry && matrixTableWrap && matrixIndustryWrap) {
-    btnMatrixViewTable.addEventListener('click', () => {
-      matrixTableWrap.style.display = 'block';
-      matrixIndustryWrap.style.display = 'none';
-      btnMatrixViewTable.style.background = '#0f172a';
-      btnMatrixViewTable.style.color = '#ffffff';
-      btnMatrixViewIndustry.style.background = '#ffffff';
-      btnMatrixViewIndustry.style.color = '#475569';
+  function switchMatrixView(mode) {
+    if (matrixTableWrap) matrixTableWrap.style.display = mode === 'table' ? 'block' : 'none';
+    if (matrixIndustryWrap) matrixIndustryWrap.style.display = mode === 'industry' ? 'block' : 'none';
+    if (matrixPlanWrap) matrixPlanWrap.style.display = mode === 'plan' ? 'flex' : 'none';
+    const pairs = [
+      [btnMatrixViewTable, mode === 'table'],
+      [btnMatrixViewIndustry, mode === 'industry'],
+      [btnMatrixViewPlan, mode === 'plan'],
+    ];
+    pairs.forEach(([btn, active]) => {
+      if (!btn) return;
+      btn.style.background = active ? '#0f172a' : '#ffffff';
+      btn.style.color = active ? '#ffffff' : '#475569';
     });
-    btnMatrixViewIndustry.addEventListener('click', () => {
-      matrixTableWrap.style.display = 'none';
-      matrixIndustryWrap.style.display = 'block';
-      btnMatrixViewIndustry.style.background = '#0f172a';
-      btnMatrixViewIndustry.style.color = '#ffffff';
-      btnMatrixViewTable.style.background = '#ffffff';
-      btnMatrixViewTable.style.color = '#475569';
-      renderMatrixIndustryView();
-    });
+    if (mode === 'industry') renderMatrixIndustryView();
+    if (mode === 'plan') renderMatrixPlanView();
   }
+
+  if (btnMatrixViewTable) btnMatrixViewTable.addEventListener('click', () => switchMatrixView('table'));
+  if (btnMatrixViewIndustry) btnMatrixViewIndustry.addEventListener('click', () => switchMatrixView('industry'));
+  if (btnMatrixViewPlan) btnMatrixViewPlan.addEventListener('click', () => switchMatrixView('plan'));
   if (matrixIndustrySelect) matrixIndustrySelect.addEventListener('change', renderMatrixIndustryView);
 
   const btnAddWaModule = document.getElementById('btnAddWaModule');
@@ -12161,6 +12500,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   window.loadWebAppEntitlementsTab = loadWebAppEntitlementsTab;
   window.loadWebAppFeedbackTab = loadWebAppFeedbackTab;
   window.loadWebAppSystemTab = loadWebAppSystemTab;
+
+  // Render sẵn Sơ đồ Org Chart mặc định ngay khi khởi tạo
+  renderMatrixCatalog();
+  switchMatrixView('plan');
 })();
 
 

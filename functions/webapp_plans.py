@@ -10,31 +10,39 @@ from datetime import datetime, timezone, timedelta
 WEBAPP_PLAN_CONFIG = {
     "default": {
         "free": {
-            "label": "Miễn phí",
+            "label": "Free (Dùng thử)",
             "maxProducts": 50,
             "monthlyOrders": 150,
             "maxStaff": 0,
             "maxBranches": 1,
             "monthlyProActions": 5,
         },
-        "starter": {
-            "label": "Starter (Trọn đời 1 chủ)",
+        "plus": {
+            "label": "Plus (29k–39k/tháng • 1 Tiệm)",
             "maxProducts": -1,
             "monthlyOrders": -1,
             "maxStaff": 0,
             "maxBranches": 1,
             "monthlyProActions": 20,
         },
-        "plus": {
-            "label": "Plus (Thêm nhân viên)",
+        "lifetime": {
+            "label": "Lifetime (249k–349k • Trọn đời 1 Tiệm)",
             "maxProducts": -1,
             "monthlyOrders": -1,
-            "maxStaff": 3,
+            "maxStaff": 0,
             "maxBranches": 1,
-            "monthlyProActions": 50,
+            "monthlyProActions": 20,
+        },
+        "starter": {
+            "label": "Lifetime (Trọn đời 1 Tiệm)",
+            "maxProducts": -1,
+            "monthlyOrders": -1,
+            "maxStaff": 0,
+            "maxBranches": 1,
+            "monthlyProActions": 20,
         },
         "pro": {
-            "label": "Pro (Nhiều chi nhánh)",
+            "label": "Pro (49k–69k/tháng • Nhiều NV & CN)",
             "maxProducts": -1,
             "monthlyOrders": -1,
             "maxStaff": 10,
@@ -44,31 +52,39 @@ WEBAPP_PLAN_CONFIG = {
     },
     "pos": {
         "free": {
-            "label": "Miễn phí",
+            "label": "Free (Dùng thử)",
             "maxProducts": 50,
             "monthlyOrders": 150,
             "maxStaff": 0,
             "maxBranches": 1,
             "monthlyProActions": 5,
         },
-        "starter": {
-            "label": "Starter (Trọn đời 1 chủ)",
+        "plus": {
+            "label": "Plus (29k–39k/tháng • 1 Tiệm)",
             "maxProducts": -1,
             "monthlyOrders": -1,
             "maxStaff": 0,
             "maxBranches": 1,
             "monthlyProActions": 20,
         },
-        "plus": {
-            "label": "Plus (Thêm nhân viên)",
+        "lifetime": {
+            "label": "Lifetime (249k–349k • Trọn đời 1 Tiệm)",
             "maxProducts": -1,
             "monthlyOrders": -1,
-            "maxStaff": 3,
+            "maxStaff": 0,
             "maxBranches": 1,
-            "monthlyProActions": 50,
+            "monthlyProActions": 20,
+        },
+        "starter": {
+            "label": "Lifetime (Trọn đời 1 Tiệm)",
+            "maxProducts": -1,
+            "monthlyOrders": -1,
+            "maxStaff": 0,
+            "maxBranches": 1,
+            "monthlyProActions": 20,
         },
         "pro": {
-            "label": "Pro (Nhiều chi nhánh)",
+            "label": "Pro (49k–69k/tháng • Nhiều NV & CN)",
             "maxProducts": -1,
             "monthlyOrders": -1,
             "maxStaff": 10,
@@ -78,7 +94,7 @@ WEBAPP_PLAN_CONFIG = {
     },
 }
 
-TIER_RANK = {"free": 0, "starter": 1, "plus": 2, "pro": 3}
+TIER_RANK = {"free": 0, "plus": 1, "starter": 2, "lifetime": 2, "pro": 3}
 
 
 def get_plan_limits(app_id: str, tier: str) -> dict:

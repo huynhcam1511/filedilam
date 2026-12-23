@@ -85,19 +85,43 @@
       position: fixed;
       bottom: 20px;
       right: 20px;
-      display: flex;
+      display: none;
       align-items: center;
       gap: 6px;
       background: #1a1a1a;
       border: 1px solid #333;
-      border-radius: 10px;
-      padding: 6px;
+      border-radius: 999px;
+      padding: 5px 8px;
       pointer-events: auto;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       font-size: 14px;
       box-shadow: 0 4px 24px rgba(0,0,0,0.4);
       user-select: none;
     }
+
+    .av-toolbar.is-open { display: flex; }
+
+    .av-fab {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      background: #1a1a1a;
+      border: 1px solid #333;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      pointer-events: auto;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.35);
+      transition: transform 0.15s, background 0.15s;
+    }
+    .av-fab:hover { transform: scale(1.06); background: #262626; }
+    .av-fab.is-hidden { display: none; }
+    .av-fab svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
     .av-btn {
       display: flex;
@@ -368,7 +392,13 @@
   const markersContainer = document.createElement('div');
   container.appendChild(markersContainer);
 
-  // ── Toolbar ────────────────────────────────────────────────────────
+  // ── Toolbar + Collapsed Round FAB ─────────────────────────────────
+  const fabBtn = document.createElement('button');
+  fabBtn.className = 'av-fab';
+  fabBtn.title = 'Mở Agentation (Visual Feedback)';
+  fabBtn.innerHTML = `<svg viewBox="0 0 24 24"><line x1="4" y1="7" x2="14" y2="7"></line><line x1="4" y1="12" x2="14" y2="12"></line><line x1="4" y1="17" x2="10" y2="17"></line><path d="M18 13l1.5 3.5L23 18l-3.5 1.5L18 23l-1.5-3.5L13 18l3.5-1.5z" fill="currentColor" stroke="none"></path></svg>`;
+  container.appendChild(fabBtn);
+
   const toolbar = document.createElement('div');
   toolbar.className = 'av-toolbar';
   toolbar.innerHTML = `
@@ -385,8 +415,17 @@
     <button class="av-btn" data-action="clear" title="Clear all annotations">
       <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
     </button>
+    <div class="av-divider"></div>
+    <button class="av-btn" data-action="collapse" title="Thu gọn">
+      <svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+    </button>
   `;
   container.appendChild(toolbar);
+
+  fabBtn.addEventListener('click', () => {
+    fabBtn.classList.add('is-hidden');
+    toolbar.classList.add('is-open');
+  });
 
   // ── Refs ───────────────────────────────────────────────────────────
   const inspectBtn = toolbar.querySelector('[data-action="inspect"]');
@@ -924,7 +963,12 @@
     if (!btn) return;
 
     const action = btn.dataset.action;
-    if (action === 'inspect') {
+    if (action === 'collapse') {
+      closePopover();
+      setMode('off');
+      toolbar.classList.remove('is-open');
+      fabBtn.classList.remove('is-hidden');
+    } else if (action === 'inspect') {
       closePopover();
       setMode('inspect');
     } else if (action === 'annotate') {

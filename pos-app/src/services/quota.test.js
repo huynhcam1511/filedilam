@@ -24,16 +24,17 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(strictFree.monthlyOrders, 150);
   });
 
-  it('unlocks unlimited products and orders on starter, plus & pro', () => {
-    const starter = getEffectiveLimits('starter', false);
-    assert.equal(canCreateProduct(9999, starter), true);
-    assert.equal(canCreateOrder(9999, starter), true);
-    assert.equal(canUseProAction(19, starter), true);
-    assert.equal(canUseProAction(20, starter), false);
-
+  it('unlocks unlimited products and orders on plus, lifetime & pro', () => {
     const plus = getEffectiveLimits('plus', false);
-    assert.equal(plus.maxStaff, 3);
-    assert.equal(canUseProAction(49, plus), true);
+    assert.equal(canCreateProduct(9999, plus), true);
+    assert.equal(canCreateOrder(9999, plus), true);
+    assert.equal(plus.maxStaff, 0);
+    assert.equal(canUseProAction(19, plus), true);
+    assert.equal(canUseProAction(20, plus), false);
+
+    const lifetime = getEffectiveLimits('lifetime', false);
+    assert.equal(canCreateProduct(9999, lifetime), true);
+    assert.equal(lifetime.maxBranches, 1);
 
     const pro = getEffectiveLimits('pro', false);
     assert.equal(pro.maxBranches, 5);
@@ -114,5 +115,16 @@ describe('quota & POS calculation helpers', () => {
     assert.deepEqual(filterByPeriod(rows, '7d', now).map((r) => r.id), ['1', '2']);
     assert.deepEqual(filterByPeriod(rows, 'month', now).map((r) => r.id), ['1', '2', '3']);
     assert.deepEqual(filterByPeriod(rows, 'all', now).map((r) => r.id), ['1', '2', '3', '4']);
+  });
+
+  it('filters cross-year business months (12/2025 -> 01/2026 -> 02/2026) accurately', () => {
+    const rows = [
+      { id: 'd1', dateStr: '31/12/2025' },
+      { id: 'j1', dateStr: '01/01/2026' },
+      { id: 'f1', dateStr: '28/02/2026' },
+    ];
+    assert.deepEqual(filterByPeriod(rows, '2025-12').map((r) => r.id), ['d1']);
+    assert.deepEqual(filterByPeriod(rows, '2026-01').map((r) => r.id), ['j1']);
+    assert.deepEqual(filterByPeriod(rows, '2026-02').map((r) => r.id), ['f1']);
   });
 });

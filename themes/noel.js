@@ -35,8 +35,9 @@
         '#catalog .product-info,#detailModal .product-info,#checkoutModal .product-info{padding:8px 10px 10px!important;}',
 
         // Headers, footers, checkout cards, detail cards & subpage text cards: 100% solid white (#ffffff) above snow
-        'header,.header,.top-nav,footer,footer.footer,#checkoutModal .checkout-form-card,#checkoutModal .checkout-qr-card,#checkoutModal .checkout-summary-card,#checkoutModal .checkout-related-section,#detailModal .detail-related-section,#detailModal .checkout-delivery,.faq-container,.faq-page-wrap,.custom-page-main,.custom-hero-banner,.problem-card,.process-item-card,.custom-bottom-banner,.policy-content-wrap,.policy-sidebar,main#app>section,main#app>div{position:relative;z-index:2;}',
-        '.top-nav,footer.footer,#checkoutModal .checkout-form-card,#checkoutModal .checkout-qr-card,#checkoutModal .checkout-related-section,.faq-container,.custom-page-main,.policy-content-wrap,.policy-sidebar{background:#ffffff!important;}',
+        '.top-nav{position:fixed!important;top:0!important;left:0!important;right:0!important;z-index:60!important;background:#ffffff!important;}',
+        'footer,footer.footer,#checkoutModal .checkout-form-card,#checkoutModal .checkout-qr-card,#checkoutModal .checkout-summary-card,#checkoutModal .checkout-related-section,#detailModal .detail-related-section,#detailModal .checkout-delivery,.faq-container,.faq-page-wrap,.custom-page-main,.custom-hero-banner,.problem-card,.process-item-card,.custom-bottom-banner,.policy-content-wrap,.policy-sidebar,main#app>section,main#app>div{position:relative;z-index:2;}',
+        'footer.footer,#checkoutModal .checkout-form-card,#checkoutModal .checkout-qr-card,#checkoutModal .checkout-related-section,.faq-container,.custom-page-main,.policy-content-wrap,.policy-sidebar{background:#ffffff!important;}',
         '.custom-container .section-title-wrap{position:relative;z-index:2;}',
         '#detailModal .checkout-delivery{background:#ffffff!important;border-radius:20px!important;}',
         '.policy-content-wrap,.policy-sidebar{border-radius:16px;padding:24px;border:none!important;}',

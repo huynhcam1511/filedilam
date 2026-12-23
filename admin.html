@@ -6,7 +6,7 @@
   <title>Admin Dashboard | File Đi Làm</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./storefront.css" />
   <style>
     /* ========================================================
@@ -49,7 +49,7 @@
 
     /* Left Sidebar: hòa nền xám với Topbar */
     .sidebar {
-      width: 260px;
+      width: 216px;
       height: 100vh;
       background: var(--sidebar-bg);
       border-right: none;
@@ -61,23 +61,40 @@
       white-space: nowrap;
       z-index: 50;
     }
-    .sidebar-top { width: 260px; height: 56px;
-      padding: 0 18px;
+    .sidebar-top { width: 216px; height: 56px;
+      padding: 0 16px;
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       flex-shrink: 0;
       border-bottom: none;
       box-sizing: border-box;
     }
     .sidebar-nav-scroll {
-      width: 260px;
+      width: 216px;
       flex: 1;
-      padding: 16px 12px 24px;
+      padding: 12px 10px 24px;
       overflow-y: auto;
       overflow-x: hidden;
       box-sizing: border-box;
+      scrollbar-width: none;
     }
+    .sidebar-nav-scroll::-webkit-scrollbar { display: none; }
+    .burger-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      border: none;
+      background: #ecfdf5;
+      color: #059669;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s ease;
+    }
+    .burger-btn:hover { background: #d1fae5; }
 
     /* Sidebar Collapsed State */
     .app-shell.sidebar-collapsed .sidebar {
@@ -309,36 +326,79 @@
     .dropdown-item.danger { color: #dc2626; }
     .dropdown-item.danger:hover { background: #fef2f2; }
 
-    /* Alocal Grouped Sidebar Navigation Items */
+    /* Alocal Accordion Sidebar Navigation Items */
     .sidebar-group {
-      margin-bottom: 22px;
+      margin-bottom: 6px;
     }
-    .sidebar-group-title {
+    .sidebar-group-toggle {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.15s ease;
+    }
+    .sidebar-group-toggle:hover {
+      background: rgba(15, 23, 42, 0.04);
+    }
+    .sidebar-group-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .sidebar-group-icon {
+      width: 16px;
+      height: 16px;
+      color: #94a3b8;
+      flex-shrink: 0;
+    }
+    .sidebar-group-label {
       font-size: 0.72rem;
       font-weight: 700;
-      letter-spacing: 0.08em;
-      color: #94a3b8;
+      letter-spacing: 0.04em;
+      color: #334155;
       text-transform: uppercase;
-      padding: 0 12px;
-      margin-bottom: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sidebar-group-chevron {
+      width: 14px;
+      height: 14px;
+      color: #94a3b8;
+      flex-shrink: 0;
+      transition: transform 0.18s ease;
+    }
+    .sidebar-group.is-collapsed .sidebar-group-chevron {
+      transform: rotate(-90deg);
+    }
+    .sidebar-group.is-collapsed .sidebar-menu {
+      display: none;
     }
     .sidebar-menu {
       list-style: none;
-      padding: 0;
+      padding: 2px 0 6px;
       margin: 0;
     }
     .sidebar-menu li {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 9px 12px;
-      border-radius: 10px;
+      padding: 7px 10px 7px 35px;
+      border-radius: 9px;
       cursor: pointer;
-      font-size: 0.87rem;
+      font-size: 0.83rem;
       font-weight: 500;
       color: #475569;
-      transition: all 0.16s ease;
-      margin-bottom: 3px;
+      transition: all 0.15s ease;
+      margin-bottom: 2px;
       white-space: nowrap;
     }
     .sidebar-menu li .menu-left {
@@ -349,14 +409,13 @@
       text-overflow: ellipsis;
     }
     .sidebar-menu li:hover {
-      background: #f1f5f9;
+      background: rgba(15, 23, 42, 0.04);
       color: #0f172a;
     }
     .sidebar-menu li.active {
       background: var(--mint-light);
       color: var(--mint-primary);
       font-weight: 600;
-      box-shadow: inset 0 0 0 1px rgba(5, 150, 105, 0.14);
     }
     .sidebar-badge {
       display: inline-flex;
@@ -2357,7 +2416,13 @@
       <div class="sidebar-nav-scroll">
         <!-- Group 1: TỔNG QUAN -->
         <div class="sidebar-group">
-          <div class="sidebar-group-title">Tổng quan</div>
+          <button type="button" class="sidebar-group-toggle">
+            <span class="sidebar-group-left">
+              <svg class="sidebar-group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+              <span class="sidebar-group-label">Tổng quan</span>
+            </span>
+            <svg class="sidebar-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
           <ul class="sidebar-menu">
             <li class="active" data-tab="statsTab">
               <div class="menu-left">
@@ -2369,7 +2434,13 @@
 
         <!-- Group 2: SẢN PHẨM & KHO -->
         <div class="sidebar-group">
-          <div class="sidebar-group-title">Sản phẩm & Kho</div>
+          <button type="button" class="sidebar-group-toggle">
+            <span class="sidebar-group-left">
+              <svg class="sidebar-group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+              <span class="sidebar-group-label">Sản phẩm &amp; Kho</span>
+            </span>
+            <svg class="sidebar-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
           <ul class="sidebar-menu">
             <li data-tab="productsTab">
               <div class="menu-left">
@@ -2393,7 +2464,13 @@
 
         <!-- Group 3: TÀI CHÍNH, ĐƠN HÀNG & MARKETING -->
         <div class="sidebar-group">
-          <div class="sidebar-group-title">Tài chính & Marketing</div>
+          <button type="button" class="sidebar-group-toggle">
+            <span class="sidebar-group-left">
+              <svg class="sidebar-group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"></path><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"></path><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"></path></svg>
+              <span class="sidebar-group-label">Tài chính &amp; Marketing</span>
+            </span>
+            <svg class="sidebar-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
           <ul class="sidebar-menu">
             <li data-tab="ordersTab">
               <div class="menu-left">
@@ -2430,7 +2507,13 @@
 
         <!-- Group 4: QUẢN LÝ WEB APP -->
         <div class="sidebar-group">
-          <div class="sidebar-group-title">Quản lý Web App</div>
+          <button type="button" class="sidebar-group-toggle">
+            <span class="sidebar-group-left">
+              <svg class="sidebar-group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+              <span class="sidebar-group-label">Quản lý Web App</span>
+            </span>
+            <svg class="sidebar-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
           <ul class="sidebar-menu">
             <li data-tab="webappMatrixTab">
               <div class="menu-left">
@@ -2598,7 +2681,7 @@
         </div>
 
         <!-- Alocal Style Data Table -->
-        <div class="data-table-card">
+        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent;">
           <div class="table-responsive">
             <table class="alocal-table">
               <thead>
@@ -3644,7 +3727,7 @@
         </div>
 
         <!-- Coupons Table -->
-        <div class="data-table-card">
+        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent;">
           <div class="table-responsive">
             <table class="alocal-table">
               <thead>
@@ -3817,7 +3900,7 @@
         </div>
 
         <!-- Posts Table -->
-        <div class="data-table-card">
+        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent;">
           <div class="table-responsive">
             <table class="alocal-table">
               <thead>
@@ -3885,7 +3968,7 @@
         </div>
 
         <!-- Ads Table -->
-        <div class="data-table-card">
+        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent;">
           <div class="table-responsive">
             <table class="alocal-table">
               <thead>
@@ -3916,28 +3999,50 @@
         <div class="tab-header-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
           <div>
             <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Ma trận Sản phẩm &amp; Phiên bản Web App</h2>
-            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Quản lý trục Tính năng Lõi × Ngành Nghề, chỉnh Core Version / Industry Version và đẩy gói lên kệ /ecom.</p>
+            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Quản lý trục Core (hàng) × Industry (cột), phiên bản từng Core/Ngành, giá theo Ngành và sơ đồ cây hệ sinh thái.</p>
           </div>
           <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
             <div style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
-              <button type="button" id="btnWaMatrixViewTable" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 600; border: none; background: #0f172a; color: #fff; cursor: pointer;">Bảng 2 chiều</button>
+              <button type="button" id="btnWaMatrixViewPlan" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 600; border: none; background: #0f172a; color: #fff; cursor: pointer;">Sơ đồ Org Chart</button>
+              <button type="button" id="btnWaMatrixViewTable" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 600; border: none; background: #fff; color: #475569; cursor: pointer;">Bảng 2 chiều</button>
               <button type="button" id="btnWaMatrixViewIndustry" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 600; border: none; background: #fff; color: #475569; cursor: pointer;">Xem theo Ngành</button>
             </div>
-            <button type="button" id="btnAddWaModule" class="btn-create-pill" style="background: #059669;">+ Tính năng Lõi</button>
+            <button type="button" id="btnAddWaModule" class="btn-create-pill" style="background: #059669;">+ Module Core</button>
             <button type="button" id="btnAddWaIndustry" class="btn-create-pill" style="background: #2563eb;">+ Ngành mới</button>
-            <button type="button" id="btnRefreshWebAppMatrix" class="btn-create-pill" style="background: #0f172a;">Làm mới ma trận</button>
+            <button type="button" id="btnSaveMatrixCatalog" class="btn-create-pill" style="background: #059669;">Lưu Phiên Bản &amp; Giá</button>
+            <button type="button" id="btnRefreshWebAppMatrix" class="btn-create-pill" style="background: #0f172a;">Làm mới</button>
           </div>
         </div>
 
-        <div class="data-table-card">
-          <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-            <div>
-              <div style="font-weight: 700; color: #0f172a; font-size: 0.95rem;">Ma Trận Sản Phẩm (Tính năng Lõi × Ngành Nghề)</div>
-              <div style="font-size: 0.78rem; color: #64748b;">Chỉnh phiên bản đồng bộ &amp; giá ngay trên bảng, bấm trực tiếp vào từng ô giao nhau để đăng bán lẻ hoặc trọn bộ lên /ecom.</div>
-            </div>
-            <button type="button" id="btnSaveMatrixCatalog" class="btn-create-pill" style="height: 34px; font-size: 0.8rem;">Lưu Phiên Bản &amp; Giá Ma Trận</button>
-          </div>
-          <div id="waMatrixTableWrap" class="table-responsive">
+        <style>
+          #webappMatrixTab.active { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; padding-bottom: 6px !important; }
+          #webappMatrixTab .data-table-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+          #waMatrixPlanWrap { flex: 1; min-height: 0; flex-direction: column; }
+          .wa-org-wrap { flex: 1; min-height: 0; overflow: auto; padding: 12px 4px 12px; background: transparent; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+          .wa-org-wrap::-webkit-scrollbar { height: 5px; width: 5px; }
+          .wa-org-wrap::-webkit-scrollbar-track { background: transparent; }
+          .wa-org-wrap::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+          .wa-org-wrap::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+          .wa-org-root-wrap { display: flex; flex-direction: column; align-items: center; }
+          .wa-org-stem-down { width: 1.5px; height: 22px; background: #cbd5e1; }
+          .wa-org-branches { display: flex; justify-content: center; align-items: flex-start; gap: 14px; position: relative; padding-top: 20px; width: max-content; margin: 0 auto; }
+          .wa-org-branches::before { content: ""; position: absolute; top: 0; left: 122px; right: 122px; height: 1.5px; background: #cbd5e1; }
+          .wa-org-branch { position: relative; display: flex; flex-direction: column; align-items: center; width: 244px; flex-shrink: 0; }
+          .wa-org-branch::before { content: ""; position: absolute; top: -20px; left: 50%; transform: translateX(-50%); width: 1.5px; height: 20px; background: #cbd5e1; }
+          .wa-org-card { width: 100%; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03); text-align: left; overflow: hidden; }
+          .wa-org-card.is-root { width: 280px; border-color: #cbd5e1; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05); }
+          .wa-org-code { font-family: 'Inter', sans-serif; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.02em; color: #64748b; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-variant-numeric: tabular-nums; }
+          .wa-org-title { font-family: 'Montserrat', 'Inter', sans-serif; font-weight: 700; font-size: 0.86rem; color: #0f172a; margin-top: 3px; letter-spacing: -0.01em; }
+          .wa-org-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #f1f5f9; }
+          .wa-org-stat-lbl { font-size: 0.65rem; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.03em; }
+          .wa-org-stat-val { font-size: 0.82rem; font-weight: 700; color: #0f172a; margin-top: 1px; font-variant-numeric: tabular-nums; }
+          .wa-org-bar { height: 3px; border-radius: 99px; margin-top: 10px; }
+          .wa-org-sublist { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 5px; }
+          .wa-org-subitem { font-size: 0.74rem; color: #334155; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+        </style>
+
+        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent;">
+          <div id="waMatrixTableWrap" class="table-responsive" style="display: none; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;">
             <table class="alocal-table" id="waMatrixTable">
               <thead id="waMatrixHead"></thead>
               <tbody id="waMatrixBody">
@@ -3949,10 +4054,12 @@
             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;">
               <label for="waMatrixIndustrySelect" style="font-size: 0.85rem; font-weight: 700; color: #0f172a;">Chọn Ngành nghề:</label>
               <select id="waMatrixIndustrySelect" class="pill-select"></select>
+              <a id="btnWaOpenIndustryPreview" href="/?industry=retail_fnb" target="_blank" rel="noopener" class="btn-create-pill" style="background: #0f172a; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">Mở xem Web App ↗</a>
               <span id="waMatrixIndustryBundleAction"></span>
             </div>
             <div id="waMatrixIndustryCards" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;"></div>
           </div>
+          <div id="waMatrixPlanWrap" style="display: flex; padding: 0;"></div>
         </div>
       </div>
 
@@ -4013,10 +4120,10 @@
             <input type="search" id="waEntSearchInput" class="canvas-input" placeholder="Tìm email hoặc UID..." style="width: 220px; height: 36px; font-size: 0.82rem;" />
             <select id="waEntTierFilter" class="pill-select">
               <option value="all">Tất cả gói</option>
-              <option value="free">Free</option>
-              <option value="starter">Starter</option>
-              <option value="plus">Plus</option>
-              <option value="pro">Pro</option>
+              <option value="free">Free (0đ)</option>
+              <option value="plus">Plus (29k–39k/th)</option>
+              <option value="pro">Pro (49k–69k/th)</option>
+              <option value="lifetime">Lifetime (249k–349k)</option>
             </select>
             <select id="webappEntAppFilter" class="pill-select">
               <option value="pos">Phân hệ: POS &amp; Đa Ngành (pos)</option>
@@ -4025,7 +4132,7 @@
           </div>
         </div>
 
-        <div class="data-table-card">
+        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent;">
           <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0f172a;">Danh sách Tài khoản &amp; Gói Web App</div>
           <div class="table-responsive">
             <table class="alocal-table">
@@ -4058,7 +4165,7 @@
           </div>
         </div>
 
-        <div class="data-table-card">
+        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent;">
           <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0f172a;">Danh sách Góp ý Beta</div>
           <div class="table-responsive">
             <table class="alocal-table">
@@ -4092,7 +4199,7 @@
   
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="./storefront-products.generated.js?v=20261209_02"></script>
-  <script src="./admin.js?v=20261222_01"></script>
+  <script src="./admin.js?v=20261223_06"></script>
   <!-- Agentation: Visual Feedback & Annotation for AI agents -->
   <script src="./agentation-vanilla.js"></script>
 

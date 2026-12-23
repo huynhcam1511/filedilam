@@ -24,19 +24,34 @@ export function ShiftsPage({
   wsId,
   orders = [],
   cashbook = [],
+  products = [],
   shifts = [],
   staffList = [],
   roster = {},
   attendance = [],
   onLocalShiftAdd,
   onLocalShiftUpdate,
+  onLocalCashbookAdd,
+  onLocalProductPatch,
   onLocalStaffAdd,
   onLocalStaffDelete,
   onLocalRosterChange,
   onLocalAttendanceAdd,
   onLocalAttendanceUpdate,
 }) {
-  const [subTab, setSubTab] = useState('cashier'); // 'cashier' | 'roster' | 'attendance' | 'staff'
+  const [subTab, setSubTab] = useState('cashier'); // 'cashier' | 'eod' | 'roster' | 'attendance' | 'staff'
+  const [eodCashCounted, setEodCashCounted] = useState('');
+  const [eodAutoBalanceCash, setEodAutoBalanceCash] = useState(true);
+  const [eodStockCounts, setEodStockCounts] = useState({});
+  const [eodNote, setEodNote] = useState('');
+  const [eodHistory, setEodHistory] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(`fdl_eod_history_${wsId || 'demo'}`) || 'null');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [staffDrawerOpen, setStaffDrawerOpen] = useState(false);
   const [attDrawerOpen, setAttDrawerOpen] = useState(false);
@@ -62,18 +77,41 @@ export function ShiftsPage({
   );
 
   const shiftStats = useMemo(() => {
-    const cashSales = (orders || [])
-      .filter((o) => (o.paymentMethod || 'cash') === 'cash')
-      .reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const qrSales = (orders || [])
-      .filter((o) => o.paymentMethod === 'vietqr' || o.paymentMethod === 'qr')
-      .reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const cashOut = (cashbook || [])
+    const shiftDate = activeShift?.date || getTodayKey();
+    const isInShiftDay = (item) => {
+      if (item?.date) return item.date === shiftDate;
+      const str = String(item?.dateStr || item?.createdAtStr || '');
+      if (!str) return true;
+      return str.includes(shiftDate.split('-').reverse().join('/')) || str.includes(shiftDate);
+    };
+
+    const dayOrders = (orders || []).filter(isInShiftDay);
+    const dayCashbook = (cashbook || []).filter(isInShiftDay);
+
+    let cashSales = 0;
+    let qrSales = 0;
+    dayOrders.forEach((o) => {
+      const amt = Number(o.total) || 0;
+      const pm = o.paymentMethod || 'cash';
+      if (pm === 'vietqr' || pm === 'qr') {
+        qrSales += amt;
+      } else if (pm === 'split') {
+        cashSales += Number(o.splitCashAmount) || 0;
+        qrSales += Number(o.splitQrAmount) || 0;
+      } else if (pm !== 'debt') {
+        cashSales += amt;
+      }
+    });
+
+    const extraCashIn = dayCashbook
+      .filter((c) => c.type === 'in')
+      .reduce((s, c) => s + (Number(c.amount) || 0), 0);
+    const cashOut = dayCashbook
       .filter((c) => c.type === 'out')
       .reduce((s, c) => s + (Number(c.amount) || 0), 0);
     const openAmt = Number(activeShift?.openingCash) || 0;
-    const expectedCash = openAmt + cashSales - cashOut;
-    return { cashSales, qrSales, cashOut, openAmt, expectedCash };
+    const expectedCash = openAmt + cashSales + extraCashIn - cashOut;
+    return { cashSales, extraCashIn, qrSales, cashOut, openAmt, expectedCash };
   }, [orders, cashbook, activeShift]);
 
   const handleOpenShift = async (e) => {
@@ -226,12 +264,111 @@ export function ShiftsPage({
   const weekDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
   const shiftSlots = ['Sáng', 'Chiều', 'Tối', 'Tăng ca OT'];
 
+  const eodCashNum = eodCashCounted === '' ? shiftStats.expectedCash : Number(eodCashCounted) || 0;
+  const eodCashDiff = eodCashNum - shiftStats.expectedCash;
+  const eodProducts = useMemo(() => {
+    const sorted = [...(products || [])].sort((a, b) => (b.isMaterial ? 1 : 0) - (a.isMaterial ? 1 : 0));
+    return sorted.slice(0, 12);
+  }, [products]);
+
+  const eodStockDiffCount = useMemo(() => {
+    return eodProducts.filter((p) => {
+      const raw = eodStockCounts[p.id];
+      if (raw === undefined || raw === '') return false;
+      return Number(raw) !== Number(p.stock ?? 0);
+    }).length;
+  }, [eodProducts, eodStockCounts]);
+
+  const handleCloseEndOfDay = async (e) => {
+    e.preventDefault();
+    const todayIso = activeShift?.date || getTodayKey();
+    const todayVn = todayIso.split('-').reverse().join('/');
+    const eodId = `EOD-${todayIso.replace(/-/g, '').slice(2)}`;
+
+    // 1. Tự động lập phiếu cân bằng két nếu lệch tiền mặt
+    if (eodAutoBalanceCash && eodCashDiff !== 0) {
+      const adjId = `TXN-${Date.now().toString().slice(-6)}`;
+      const adjEntry = {
+        id: adjId,
+        type: eodCashDiff > 0 ? 'in' : 'out',
+        ...(eodCashDiff < 0 ? { expenseGroup: 'Chi khác' } : {}),
+        title: `Cân bằng lệch két cuối ngày ${todayVn} (${eodCashDiff > 0 ? 'Thừa két' : 'Thiếu két'})`,
+        amount: Math.abs(eodCashDiff),
+        partner: activeShift?.staffName || 'Kiểm két cuối ngày',
+        date: todayVn,
+      };
+      onLocalCashbookAdd?.(adjEntry);
+      if (user?.uid && wsId) {
+        setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', adjId), {
+          ...adjEntry,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+    }
+
+    // 2. Cập nhật tồn kho theo số đếm thực tế cuối ngày (không để lệch kho qua ngày hôm sau)
+    const stockAdjustments = [];
+    for (const p of eodProducts) {
+      const raw = eodStockCounts[p.id];
+      if (raw === undefined || raw === '') continue;
+      const actualStock = Math.max(0, Number(raw) || 0);
+      const bookStock = Number(p.stock ?? 0);
+      if (actualStock !== bookStock) {
+        stockAdjustments.push({ id: p.id, name: p.displayName || p.name, book: bookStock, actual: actualStock, diff: actualStock - bookStock });
+        onLocalProductPatch?.(p.id, { stock: actualStock });
+        if (user?.uid && wsId) {
+          setDoc(doc(db, 'webapp_workspaces', wsId, 'products', p.id), { stock: actualStock, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+        }
+      }
+    }
+
+    // 3. Tự động chốt ca đang mở nếu có (không delay qua ngày sau)
+    if (activeShift) {
+      const shiftPatch = {
+        status: 'closed',
+        cashSales: shiftStats.cashSales,
+        qrSales: shiftStats.qrSales,
+        cashOut: shiftStats.cashOut,
+        expectedCash: shiftStats.expectedCash,
+        closingCash: eodCashNum,
+        diff: eodCashDiff,
+        note: eodNote.trim() || `Chốt kết thúc ngày ${todayVn}`,
+        closedAtStr: new Date().toLocaleString('vi-VN'),
+      };
+      onLocalShiftUpdate?.(activeShift.id, shiftPatch);
+      if (user?.uid && wsId) {
+        setDoc(doc(db, 'webapp_workspaces', wsId, 'shifts', activeShift.id), { ...shiftPatch, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+      }
+    }
+
+    const record = {
+      id: eodId,
+      date: todayVn,
+      expectedCash: shiftStats.expectedCash,
+      countedCash: eodCashNum,
+      cashDiff: eodCashDiff,
+      cashBalanced: eodAutoBalanceCash || eodCashDiff === 0,
+      stockAdjustedCount: stockAdjustments.length,
+      note: eodNote.trim() || 'Đã khóa sổ két & kho cuối ngày',
+      closedAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+    };
+    const nextHist = [record, ...eodHistory.filter((h) => h.id !== eodId)].slice(0, 30);
+    setEodHistory(nextHist);
+    try { localStorage.setItem(`fdl_eod_history_${wsId || 'demo'}`, JSON.stringify(nextHist)); } catch {}
+    setEodCashCounted('');
+    setEodStockCounts({});
+    setEodNote('');
+    setMsg(`Đã chốt kết thúc ngày ${todayVn} (${eodId}): Két ${eodCashDiff === 0 ? 'khớp 100%' : 'đã cân bằng'}, cập nhật ${stockAdjustments.length} mã kho.`);
+    setTimeout(() => setMsg(''), 4000);
+  };
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           {[
             { id: 'cashier', label: 'Bàn giao Két Ca' },
+            { id: 'eod', label: 'Chốt ngày & Kiểm đếm' },
             { id: 'roster', label: 'Lịch Ca & OT Tuần' },
             { id: 'attendance', label: `Chấm công (${attendance.length})` },
             { id: 'staff', label: `Lương & Phụ cấp (${staffList.length})` },
@@ -361,6 +498,184 @@ export function ShiftsPage({
           </tbody>
         </table>
       </div>
+      )}
+
+      {subTab === 'eod' && (
+        <form onSubmit={handleCloseEndOfDay} className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
+          <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 flex items-center justify-between gap-3 flex-wrap">
+            <div className="text-xs text-amber-900">
+              <strong className="font-bold">Nguyên tắc F&amp;B: Chốt gọn trong ngày, không dồn qua hôm sau.</strong>
+              <span className="ml-1.5 text-amber-800">
+                {activeShift
+                  ? `Đang có ca ${activeShift.id} (${activeShift.date}) chưa chốt — bấm "Chốt Kết Thúc Ngày" sẽ khóa ca, cân bằng két và khớp tồn kho ngay.`
+                  : 'Tất cả ca hôm nay đã đóng. Bạn vẫn có thể kiểm đếm & khóa sổ kho cuối ngày.'}
+              </span>
+            </div>
+            <button
+              type="submit"
+              className="h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              Chốt Kết Thúc Ngày
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Cột 1: Kiểm đếm Két tiền mặt thực tế */}
+            <div className="lg:col-span-5 rounded-xl border border-slate-200 p-4 space-y-3 bg-white">
+              <div className="text-xs font-bold text-slate-900 uppercase tracking-wide">1. Kiểm đếm Két tiền thực tế</div>
+              <div className="divide-y divide-slate-100 text-xs">
+                <div className="py-2 flex justify-between">
+                  <span className="text-slate-500">Tiền lẻ đầu ca</span>
+                  <span className="font-semibold tabular-nums">{formatVnd(shiftStats.openAmt)}</span>
+                </div>
+                <div className="py-2 flex justify-between">
+                  <span className="text-slate-500">+ Bán tiền mặt trong ngày</span>
+                  <span className="font-semibold text-emerald-700 tabular-nums">+{formatVnd(shiftStats.cashSales)}</span>
+                </div>
+                <div className="py-2 flex justify-between">
+                  <span className="text-slate-500">+ Thu ngoài / - Chi tiền mặt</span>
+                  <span className="font-semibold tabular-nums">{formatVnd(shiftStats.extraCashIn - shiftStats.cashOut)}</span>
+                </div>
+                <div className="py-2.5 flex justify-between font-bold text-slate-900">
+                  <span>Tiền mặt phải có trong két</span>
+                  <span className="text-sm text-emerald-700 tabular-nums">{formatVnd(shiftStats.expectedCash)}</span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5 pt-1">
+                <label className="block text-xs font-bold text-slate-800">Tiền mặt thực đếm được (VNĐ)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={eodCashCounted}
+                  onChange={(e) => setEodCashCounted(e.target.value)}
+                  placeholder={String(shiftStats.expectedCash)}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold text-right tabular-nums focus:outline-none focus:border-emerald-600"
+                />
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <span className="text-slate-500">Chênh lệch két:</span>
+                  <span className={`font-extrabold tabular-nums ${eodCashDiff === 0 ? 'text-emerald-700' : eodCashDiff > 0 ? 'text-blue-600' : 'text-rose-600'}`}>
+                    {eodCashDiff === 0 ? '✓ Khớp két 100%' : eodCashDiff > 0 ? `+Dư ${formatVnd(eodCashDiff)}` : `-Thiếu ${formatVnd(Math.abs(eodCashDiff))}`}
+                  </span>
+                </div>
+                {eodCashDiff !== 0 && (
+                  <label className="flex items-center gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={eodAutoBalanceCash}
+                      onChange={(e) => setEodAutoBalanceCash(e.target.checked)}
+                      className="accent-emerald-600"
+                    />
+                    <span>Tự động lập phiếu cân bằng két vào Sổ Thu–Chi để khóa sổ</span>
+                  </label>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Ghi chú chốt ngày</label>
+                <input
+                  type="text"
+                  value={eodNote}
+                  onChange={(e) => setEodNote(e.target.value)}
+                  placeholder="VD: Đã đếm tiền + kiểm tra nguyên liệu tủ mát..."
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Cột 2: Kiểm đếm Kho & Nguyên liệu F&B cuối ngày */}
+            <div className="lg:col-span-7 rounded-xl border border-slate-200 overflow-hidden bg-white flex flex-col">
+              <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/70">
+                <div className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                  2. Kiểm đếm Kho &amp; Nguyên liệu cuối ngày ({eodProducts.length} mã)
+                </div>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  {eodStockDiffCount > 0 ? `${eodStockDiffCount} mã có chênh lệch sẽ tự khớp` : 'Nhập số thực đếm nếu có hao hụt'}
+                </span>
+              </div>
+              <div className="overflow-x-auto max-h-[340px]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-white border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
+                      <th className="py-2 px-3">Nguyên liệu / Món</th>
+                      <th className="py-2 px-3 text-right">Tồn sổ sách</th>
+                      <th className="py-2 px-3 text-right w-32">Thực đếm</th>
+                      <th className="py-2 px-3 text-right">Lệch</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {eodProducts.map((p) => {
+                      const book = Number(p.stock ?? 0);
+                      const raw = eodStockCounts[p.id];
+                      const hasVal = raw !== undefined && raw !== '';
+                      const diff = hasVal ? (Number(raw) || 0) - book : 0;
+                      return (
+                        <tr key={p.id} className="hover:bg-slate-50">
+                          <td className="py-2 px-3">
+                            <div className="font-semibold text-slate-900">{p.displayName || p.name}</div>
+                            <div className="text-[10px] text-slate-400">{p.isMaterial ? 'Nguyên liệu định lượng' : p.category || 'Thành phẩm'}</div>
+                          </td>
+                          <td className="py-2 px-3 text-right font-semibold text-slate-600 tabular-nums">{book}</td>
+                          <td className="py-2 px-3 text-right">
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={hasVal ? raw : ''}
+                              onChange={(e) => setEodStockCounts((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                              placeholder={String(book)}
+                              className="w-24 h-7 px-2 text-right rounded border border-slate-200 font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                            />
+                          </td>
+                          <td className={`py-2 px-3 text-right font-bold tabular-nums ${!hasVal || diff === 0 ? 'text-slate-400' : diff > 0 ? 'text-blue-600' : 'text-rose-600'}`}>
+                            {!hasVal || diff === 0 ? 'Khớp' : diff > 0 ? `+${diff}` : `${diff}`}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          {eodHistory.length > 0 && (
+            <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
+              <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-800">
+                Lịch sử Khóa sổ Kết thúc ngày ({eodHistory.length})
+              </div>
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 text-[11px] font-semibold text-slate-500 uppercase">
+                    <th className="py-2 px-4">Mã chốt ngày</th>
+                    <th className="py-2 px-4">Ngày</th>
+                    <th className="py-2 px-4 text-right">Két sổ sách</th>
+                    <th className="py-2 px-4 text-right">Thực đếm</th>
+                    <th className="py-2 px-4 text-right">Lệch két</th>
+                    <th className="py-2 px-4 text-right">Điều chỉnh kho</th>
+                    <th className="py-2 px-4">Ghi chú</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {eodHistory.map((h) => (
+                    <tr key={h.id}>
+                      <td className="py-2 px-4 font-mono font-bold text-slate-800">{h.id}</td>
+                      <td className="py-2 px-4">{h.date} ({h.closedAt})</td>
+                      <td className="py-2 px-4 text-right tabular-nums">{formatVnd(h.expectedCash)}</td>
+                      <td className="py-2 px-4 text-right font-bold tabular-nums">{formatVnd(h.countedCash)}</td>
+                      <td className={`py-2 px-4 text-right font-bold tabular-nums ${h.cashDiff === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        {h.cashDiff === 0 ? 'Khớp' : formatVnd(h.cashDiff)}
+                      </td>
+                      <td className="py-2 px-4 text-right">{h.stockAdjustedCount} mã</td>
+                      <td className="py-2 px-4 text-slate-500">{h.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </form>
       )}
 
       {subTab === 'roster' && (
@@ -677,8 +992,17 @@ export function ShiftsPage({
                       min="0"
                       value={closingCash}
                       onChange={(e) => setClosingCash(e.target.value)}
+                      placeholder={String(shiftStats.expectedCash)}
                       className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums"
                     />
+                    {closingCash !== '' && (() => {
+                      const diff = (Number(closingCash) || 0) - shiftStats.expectedCash;
+                      return (
+                        <div className={`mt-1.5 text-xs font-bold ${diff === 0 ? 'text-emerald-700' : diff > 0 ? 'text-blue-600' : 'text-rose-600'}`}>
+                          {diff === 0 ? '✓ Khớp hoàn toàn với tiền trong két' : diff > 0 ? `+ Dư két ${formatVnd(diff)}` : `- Thiếu két ${formatVnd(Math.abs(diff))}`}
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">Ghi chú bàn giao</label>
@@ -882,99 +1206,6 @@ export function StockInPage({
           </tbody>
         </table>
       </div>
-
-      {staffDrawerOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/30 flex justify-end">
-          <form
-            onSubmit={handleAddStaff}
-            className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col justify-between"
-          >
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-              <span className="text-sm font-bold text-slate-900">Thêm nhân viên mới</span>
-              <button type="button" onClick={() => setStaffDrawerOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4 flex-1 overflow-y-auto text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Họ tên nhân viên *</label>
-                <input type="text" required value={newEmpName} onChange={(e) => setNewEmpName(e.target.value)} placeholder="VD: Nguyễn Văn B" className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm" />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Số điện thoại</label>
-                <input type="text" value={newEmpPhone} onChange={(e) => setNewEmpPhone(e.target.value)} placeholder="090..." className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm" />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Vai trò trong quán</label>
-                <select value={newEmpRole} onChange={(e) => setNewEmpRole(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white">
-                  <option value="Quản lý">Quản lý</option>
-                  <option value="Thu ngân">Thu ngân</option>
-                  <option value="Pha chế / Phục vụ">Pha chế / Phục vụ</option>
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Mức lương / Ca (VNĐ)</label>
-                  <input type="number" min="0" value={newEmpPay} onChange={(e) => setNewEmpPay(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Đơn giá OT / Giờ</label>
-                  <input type="number" min="0" value={newEmpOtRate} onChange={(e) => setNewEmpOtRate(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Phụ cấp / Trợ cấp tháng</label>
-                  <input type="number" min="0" value={newEmpAllowance} onChange={(e) => setNewEmpAllowance(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Thưởng / Trợ cấp thêm</label>
-                  <input type="number" min="0" value={newEmpBonus} onChange={(e) => setNewEmpBonus(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
-                </div>
-              </div>
-            </div>
-            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
-              <button type="button" onClick={() => setStaffDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
-              <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Lưu nhân viên</button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {attDrawerOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/30 flex justify-end">
-          <form onSubmit={handleCheckIn} className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col justify-between">
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-              <span className="text-sm font-bold text-slate-900">Chấm công Vào Ca &amp; Tăng ca OT</span>
-              <button type="button" onClick={() => setAttDrawerOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4 flex-1 overflow-y-auto text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Chọn nhân viên *</label>
-                <select value={attStaffName} onChange={(e) => setAttStaffName(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white">
-                  {staffList.map((s) => (
-                    <option key={s.id} value={s.name}>{s.name} ({s.role})</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Số giờ OT đăng ký thêm (nếu có)</label>
-                <input type="number" step="0.5" min="0" value={attOtHours} onChange={(e) => setAttOtHours(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Ghi chú ca làm</label>
-                <input type="text" value={attNote} onChange={(e) => setAttNote(e.target.value)} placeholder="VD: Trực thay ca tối..." className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm" />
-              </div>
-            </div>
-            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
-              <button type="button" onClick={() => setAttDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
-              <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Xác nhận Vào Ca</button>
-            </div>
-          </form>
-        </div>
-      )}
 
       {drawerOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/30 flex justify-end">

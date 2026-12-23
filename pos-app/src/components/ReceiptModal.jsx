@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Bluetooth, Copy, ExternalLink, Printer, X } from 'lucide-react';
 import { buildVietQrUrl } from '../services/quota';
+import { loadShopBrand } from '../services/shopTheme';
 
 const PAPER_WIDTHS = {
   K58: 'max-w-[230px]',
@@ -9,6 +10,25 @@ const PAPER_WIDTHS = {
   A4: 'max-w-[700px]',
 };
 
+function formatOrderTimestamp(createdAt) {
+  let d = null;
+  if (createdAt && typeof createdAt.toDate === 'function') {
+    d = createdAt.toDate();
+  } else if (createdAt && typeof createdAt.seconds === 'number') {
+    d = new Date(createdAt.seconds * 1000);
+  } else if (createdAt) {
+    const parsed = new Date(createdAt);
+    if (!Number.isNaN(parsed.getTime())) d = parsed;
+  }
+  if (!d) d = new Date();
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+}
+
 function formatPayLabel(order) {
   if (order.paymentMethod === 'vietqr' || order.paymentMethod === 'qr') return 'Chuyển khoản VietQR';
   if (order.paymentMethod === 'split') return 'Kết hợp (Tiền mặt + VietQR)';
@@ -16,14 +36,17 @@ function formatPayLabel(order) {
   return 'Tiền mặt';
 }
 
-function buildEscPosText(order, workspace, widthChars = 32) {
+function buildEscPosText(order, workspace, shopName, widthChars = 32) {
   const line = '-'.repeat(widthChars);
   const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + 'd';
+  const timeStr = formatOrderTimestamp(order.createdAt);
   const rows = [
-    (workspace?.shopName || 'FILE DI LAM POS').toUpperCase(),
+    (shopName || 'FILE DI LAM POS').toUpperCase(),
+    ...(workspace?.phone ? [`DT: ${workspace.phone}`] : []),
     order.isProvisional ? 'PHIEU TAM TINH (CHUA THU TIEN)' : 'PHIEU TINH TIEN',
-    `Ma: ${order.id}`,
+    `Ma: ${order.id} | ${timeStr}`,
     ...(order.customerName ? [`Khach: ${order.customerName}${order.customerPhone ? ` (${order.customerPhone})` : ''}`] : []),
+    ...(order.note ? [`Ghi chu: ${order.note}`] : []),
     line,
     ...order.items.map((it) => {
       const lineTotal = Math.max(0, it.qty * it.price - (Number(it.itemDiscount) || 0));
@@ -35,18 +58,45 @@ function buildEscPosText(order, workspace, widthChars = 32) {
     ...(order.surcharge > 0 ? [`Phu thu/Ship: +${formatVnd(order.surcharge)}`] : []),
     `TONG CONG: ${formatVnd(order.total)}`,
     `Thanh toan: ${formatPayLabel(order)}`,
+    ...(Number(order.cashGiven) > 0
+      ? [
+          `Khach dua: ${formatVnd(order.cashGiven)}`,
+          `Tien thua: ${formatVnd(order.cashChange || Math.max(0, Number(order.cashGiven) - Number(order.total || 0)))}`,
+        ]
+      : []),
     line,
     'Phieu tinh tien noi bo.',
   ];
   return rows.join('\n');
 }
 
-export default function ReceiptModal({ order, workspace, onClose }) {
-  const [paperSize, setPaperSize] = useState('K80');
+export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
+  const [paperSize, setPaperSize] = useState(() => {
+    try {
+      const saved = localStorage.getItem('fdl_pos_paper_size');
+      return saved && PAPER_WIDTHS[saved] ? saved : 'K80';
+    } catch {
+      return 'K80';
+    }
+  });
   const [thermalBold, setThermalBold] = useState(true);
   const [copied, setCopied] = useState(false);
 
+  const brand = useMemo(() => shopBrand || loadShopBrand(), [shopBrand]);
+  const shopName = brand?.shopName || workspace?.shopName || 'CỬA HÀNG';
+  const shopLogo = brand?.logoUrl || workspace?.logoUrl || '';
+  const isLargePaper = paperSize === 'A4' || paperSize === 'A5';
+
   if (!order) return null;
+
+  const handleSelectPaper = (sz) => {
+    setPaperSize(sz);
+    try {
+      localStorage.setItem('fdl_pos_paper_size', sz);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const qrAmount =
     order.paymentMethod === 'split'
@@ -69,10 +119,18 @@ export default function ReceiptModal({ order, workspace, onClose }) {
     : '';
 
   const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + 'đ';
+  const formattedTime = formatOrderTimestamp(order.createdAt);
+  const cashGiven = Number(order.cashGiven) || 0;
+  const cashChange =
+    order.cashChange !== undefined
+      ? Number(order.cashChange) || 0
+      : cashGiven > 0
+      ? Math.max(0, cashGiven - (Number(order.total) || 0))
+      : 0;
 
   const handleCopyEscPos = () => {
     const chars = paperSize === 'K58' ? 32 : 42;
-    const txt = buildEscPosText(order, workspace, chars);
+    const txt = buildEscPosText(order, workspace, shopName, chars);
     navigator.clipboard.writeText(txt).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
@@ -81,7 +139,7 @@ export default function ReceiptModal({ order, workspace, onClose }) {
 
   const handleRawBt = () => {
     const chars = paperSize === 'K58' ? 32 : 42;
-    const txt = buildEscPosText(order, workspace, chars) + '\n\n\n';
+    const txt = buildEscPosText(order, workspace, shopName, chars) + '\n\n\n';
     const b64 = btoa(unescape(encodeURIComponent(txt)));
     window.location.href = `rawbt:base64,${b64}`;
   };
@@ -89,30 +147,34 @@ export default function ReceiptModal({ order, workspace, onClose }) {
   const handlePrintNewWindow = () => {
     const area = document.getElementById('receipt-print-area');
     if (!area) return window.print();
-    const w = window.open('', '_blank', 'width=420,height=640');
+    const popupWidth = isLargePaper ? 820 : 420;
+    const w = window.open('', '_blank', `width=${popupWidth},height=680`);
     if (!w) return window.print();
+    const stylesHtml = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+      .map((el) => el.outerHTML)
+      .join('\n');
     w.document.write(
-      `<!doctype html><html><head><title>${order.id}</title><style>body{font-family:Arial,sans-serif;padding:12px;margin:0;color:#0f172a;}img{max-width:160px;display:block;margin:8px auto;}</style></head><body>${area.innerHTML}</body></html>`
+      `<!doctype html><html><head><meta charset="utf-8" /><title>${order.id}</title>${stylesHtml}<style>@page{margin:8mm;}body{background:#fff !important;margin:0;padding:12px;display:flex;justify-content:center;-webkit-print-color-adjust:exact;print-color-adjust:exact;}#receipt-print-area{box-shadow:none !important;border-radius:0 !important;}</style></head><body>${area.outerHTML}</body></html>`
     );
     w.document.close();
     w.focus();
-    setTimeout(() => w.print(), 250);
+    setTimeout(() => w.print(), 350);
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3">
-      <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+      <div className="bg-white rounded-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
         <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 flex-wrap">
             {Object.keys(PAPER_WIDTHS).map((sz) => (
               <button
                 key={sz}
                 type="button"
-                onClick={() => setPaperSize(sz)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                onClick={() => handleSelectPaper(sz)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
                   paperSize === sz
                     ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-white text-slate-700 border-slate-300'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                 }`}
               >
                 {sz}
@@ -171,65 +233,161 @@ export default function ReceiptModal({ order, workspace, onClose }) {
         <div className="flex-1 overflow-y-auto bg-slate-100 p-4 flex justify-center">
           <div
             id="receipt-print-area"
-            className={`w-full ${PAPER_WIDTHS[paperSize]} bg-white p-4 rounded-lg shadow-sm text-slate-900 ${
+            className={`w-full ${PAPER_WIDTHS[paperSize]} bg-white ${
+              isLargePaper ? 'p-6 sm:p-8' : 'p-4'
+            } rounded-lg shadow-sm text-slate-900 ${
               thermalBold ? 'font-semibold contrast-125' : ''
             }`}
           >
-            <div className="text-center border-b border-dashed border-slate-400 pb-2 mb-2">
-              <div className="text-sm font-extrabold uppercase">
-                {workspace?.shopName || 'CỬA HÀNG'}
+            {isLargePaper ? (
+              <div className="flex items-start justify-between gap-4 border-b-2 border-slate-800 pb-4 mb-4">
+                <div className="flex items-center gap-3">
+                  {shopLogo && (
+                    <img
+                      src={shopLogo}
+                      alt={shopName}
+                      className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0"
+                    />
+                  )}
+                  <div>
+                    <div className="text-base font-extrabold uppercase tracking-tight">{shopName}</div>
+                    {workspace?.phone && (
+                      <div className="text-xs text-slate-600 mt-0.5">ĐT: {workspace.phone}</div>
+                    )}
+                    {workspace?.address && (
+                      <div className="text-xs text-slate-600">{workspace.address}</div>
+                    )}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="text-lg font-black tracking-wide uppercase">
+                    {order.isProvisional ? 'PHIẾU TẠM TÍNH' : 'PHIẾU TÍNH TIỀN'}
+                  </div>
+                  {order.isProvisional && (
+                    <div className="text-[11px] font-bold text-amber-700 uppercase">Chưa thu tiền</div>
+                  )}
+                  <div className="text-xs text-slate-600 font-mono mt-0.5">Mã: {order.id}</div>
+                  <div className="text-xs text-slate-600">{formattedTime}</div>
+                </div>
               </div>
-              <div className="text-base font-black tracking-wide mt-1">
-                {order.isProvisional ? 'PHIẾU TẠM TÍNH' : 'PHIẾU TÍNH TIỀN'}
+            ) : (
+              <div className="text-center border-b border-dashed border-slate-400 pb-2.5 mb-2.5">
+                {shopLogo && (
+                  <img
+                    src={shopLogo}
+                    alt={shopName}
+                    className="w-10 h-10 rounded-lg object-cover border border-slate-200 mx-auto mb-1.5"
+                  />
+                )}
+                <div className="text-sm font-extrabold uppercase">{shopName}</div>
+                {(workspace?.phone || workspace?.address) && (
+                  <div className="text-[10px] text-slate-600 mt-0.5 space-y-0.5">
+                    {workspace?.phone && <div>ĐT: {workspace.phone}</div>}
+                    {workspace?.address && <div>{workspace.address}</div>}
+                  </div>
+                )}
+                <div className="text-base font-black tracking-wide mt-1.5">
+                  {order.isProvisional ? 'PHIẾU TẠM TÍNH' : 'PHIẾU TÍNH TIỀN'}
+                </div>
+                {order.isProvisional && (
+                  <div className="text-[10px] font-bold text-amber-700 uppercase">Chưa thu tiền — Đưa khách kiểm tra</div>
+                )}
+                <div className="text-[11px] text-slate-600 mt-0.5">
+                  Mã: {order.id} &bull; {formattedTime}
+                </div>
               </div>
-              {order.isProvisional && (
-                <div className="text-[10px] font-bold text-amber-700 uppercase">Chưa thu tiền — Đưa khách kiểm tra</div>
-              )}
-              <div className="text-[11px] text-slate-600">
-                Mã: {order.id} &bull; {new Date().toLocaleString('vi-VN')}
+            )}
+
+            {(order.customerName || order.customerPhone || order.note) && (
+              <div className={`${isLargePaper ? 'text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 mb-4' : 'text-[11px] text-slate-700 pb-2 mb-2 border-b border-dashed border-slate-300'}`}>
+                {(order.customerName || order.customerPhone) && (
+                  <div>
+                    <span className="font-bold">Khách hàng:</span>{' '}
+                    {order.customerName || 'Khách lẻ'}
+                    {order.customerPhone ? ` (${order.customerPhone})` : ''}
+                  </div>
+                )}
+                {order.note && (
+                  <div>
+                    <span className="font-bold">Ghi chú:</span> {order.note}
+                  </div>
+                )}
               </div>
-              {(order.customerName || order.note) && (
-                <div className="text-[11px] text-slate-700 mt-0.5">
-                  {order.customerName ? `Khách: ${order.customerName}` : ''}
-                  {order.customerName && order.note ? ' • ' : ''}
-                  {order.note ? `Ghi chú: ${order.note}` : ''}
+            )}
+
+            {isLargePaper ? (
+              <table className="w-full text-xs border-collapse mb-4">
+                <thead>
+                  <tr className="border-y border-slate-300 bg-slate-50 text-slate-700">
+                    <th className="py-2 px-2 text-left font-bold w-10">STT</th>
+                    <th className="py-2 px-2 text-left font-bold">Tên hàng / Dịch vụ</th>
+                    <th className="py-2 px-2 text-right font-bold w-14">SL</th>
+                    <th className="py-2 px-2 text-right font-bold w-24">Đơn giá</th>
+                    <th className="py-2 px-2 text-right font-bold w-28">Thành tiền</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {order.items.map((it, idx) => {
+                    const lineTotal = Math.max(0, it.qty * it.price - (Number(it.itemDiscount) || 0));
+                    return (
+                      <tr key={it.id || idx}>
+                        <td className="py-2 px-2 text-slate-500 tabular-nums">{idx + 1}</td>
+                        <td className="py-2 px-2">
+                          <div className="font-semibold text-slate-900">{it.name}</div>
+                          {it.note && <div className="text-[11px] text-slate-500 italic">* {it.note}</div>}
+                          {Number(it.itemDiscount) > 0 && (
+                            <div className="text-[11px] text-rose-600">Giảm món: -{formatVnd(it.itemDiscount)}</div>
+                          )}
+                        </td>
+                        <td className="py-2 px-2 text-right tabular-nums">{it.qty}</td>
+                        <td className="py-2 px-2 text-right tabular-nums">{formatVnd(it.price)}</td>
+                        <td className="py-2 px-2 text-right font-bold tabular-nums">{formatVnd(lineTotal)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : (
+              <div className="space-y-1.5 border-b border-dashed border-slate-400 pb-2 mb-2 text-xs">
+                {order.items.map((it, idx) => {
+                  const lineTotal = Math.max(0, it.qty * it.price - (Number(it.itemDiscount) || 0));
+                  return (
+                    <div key={it.id || idx} className="flex justify-between gap-2">
+                      <div className="flex-1">
+                        <div>{it.name}</div>
+                        {it.note && <div className="text-[10px] text-slate-500 italic">* {it.note}</div>}
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          {it.qty} x {formatVnd(it.price)}
+                          {Number(it.itemDiscount) > 0 ? ` (-${formatVnd(it.itemDiscount)})` : ''}
+                        </div>
+                      </div>
+                      <div className="font-bold whitespace-nowrap tabular-nums">{formatVnd(lineTotal)}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className={`space-y-1 text-xs mb-3 ${isLargePaper ? 'ml-auto max-w-xs border-t border-slate-300 pt-2' : ''}`}>
+              {(order.discount > 0 || order.surcharge > 0) && order.subtotal !== undefined && (
+                <div className="flex justify-between text-slate-600 tabular-nums">
+                  <span>Tạm tính:</span>
+                  <span>{formatVnd(order.subtotal)}</span>
                 </div>
               )}
-            </div>
-
-            <div className="space-y-1.5 border-b border-dashed border-slate-400 pb-2 mb-2 text-xs">
-              {order.items.map((it) => {
-                const lineTotal = Math.max(0, it.qty * it.price - (Number(it.itemDiscount) || 0));
-                return (
-                  <div key={it.id} className="flex justify-between gap-2">
-                    <div className="flex-1">
-                      <div>{it.name}</div>
-                      {it.note && <div className="text-[10px] text-slate-500 italic">* {it.note}</div>}
-                      <div className="text-[11px] text-slate-500">
-                        {it.qty} x {formatVnd(it.price)}
-                        {it.itemDiscount > 0 ? ` (-${formatVnd(it.itemDiscount)})` : ''}
-                      </div>
-                    </div>
-                    <div className="font-bold whitespace-nowrap">{formatVnd(lineTotal)}</div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="space-y-1 text-xs mb-3">
               {order.discount > 0 && (
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-slate-600 tabular-nums">
                   <span>Giảm giá:</span>
                   <span>-{formatVnd(order.discount)}</span>
                 </div>
               )}
               {order.surcharge > 0 && (
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-slate-600 tabular-nums">
                   <span>Phụ thu / Ship:</span>
                   <span>+{formatVnd(order.surcharge)}</span>
                 </div>
               )}
-              <div className="flex justify-between text-sm font-black">
+              <div className="flex justify-between text-sm font-black pt-0.5 tabular-nums">
                 <span>TỔNG CỘNG:</span>
                 <span>{formatVnd(order.total)}</span>
               </div>
@@ -239,6 +397,18 @@ export default function ReceiptModal({ order, workspace, onClose }) {
                   ? ` (TM: ${formatVnd(order.splitCashAmount)} • QR: ${formatVnd(order.splitQrAmount)})`
                   : ''}
               </div>
+              {cashGiven > 0 && (
+                <>
+                  <div className="flex justify-between text-[11px] text-slate-600 tabular-nums">
+                    <span>Khách đưa:</span>
+                    <span>{formatVnd(cashGiven)}</span>
+                  </div>
+                  <div className="flex justify-between text-[11px] font-bold text-slate-800 tabular-nums">
+                    <span>Tiền thừa trả khách:</span>
+                    <span>{formatVnd(cashChange)}</span>
+                  </div>
+                </>
+              )}
             </div>
 
             {qrUrl && (

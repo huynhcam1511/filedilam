@@ -53,6 +53,42 @@ import { Agentation } from 'agentation';
 
 const APP_VERSION = 'v1.0.0';
 
+class TabErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMsg: '' };
+  }
+  static getDerivedStateFromError(err) {
+    return { hasError: true, errorMsg: err?.message || 'Lỗi hiển thị' };
+  }
+  componentDidUpdate(prevProps) {
+    if (prevProps.tabKey !== this.props.tabKey && this.state.hasError) {
+      this.setState({ hasError: false, errorMsg: '' });
+    }
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="p-8 text-center space-y-3">
+          <div className="text-sm font-bold text-slate-900">Có lỗi nhỏ khi tải mục này</div>
+          <div className="text-xs text-slate-500 font-mono">{this.state.errorMsg}</div>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ hasError: false, errorMsg: '' });
+              this.props.onReset?.();
+            }}
+            className="h-9 px-4 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+          >
+            Quay về Trang chủ
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function readLocalWorkspaceFallback() {
   try {
     return {
@@ -117,6 +153,7 @@ export default function App() {
   });
   const profileRef = useRef(null);
   const [shopBrand, setShopBrand] = useState(() => loadShopBrand());
+  const [reportPeriod, setReportPeriod] = useState('7d');
   const [roleMode, setRoleMode] = useState(() => {
     try {
       const def = localStorage.getItem('fdl_pos_default_role');
@@ -660,17 +697,20 @@ export default function App() {
           className={`flex-1 min-h-0 w-full bg-white ${
             sidebarOpen ? 'rounded-tl-[20px] border-t border-l border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)]' : 'border-t border-slate-200/80'
           } ${
-            ['dashboard', 'orders', 'cashbook', 'inventory', 'report', 'lowstock', 'customers', 'settings', 'shifts', 'stock_in'].includes(tab)
+            ['dashboard', 'orders', 'cashbook', 'inventory', 'report', 'lowstock', 'customers', 'settings', 'shifts', 'stock_in', 'expenses'].includes(tab)
               ? 'overflow-hidden'
               : 'overflow-y-auto p-4 sm:p-5 space-y-4'
           }`}
         >
+          <TabErrorBoundary tabKey={tab} onReset={() => setTab('dashboard')}>
           {tab === 'dashboard' && (
             <DashboardPage
               products={products}
               orders={orders}
               cashbook={cashbook}
               shopBrand={shopBrand}
+              period={reportPeriod}
+              onChangePeriod={setReportPeriod}
               onGoPos={() => setTab('pos')}
               onGoInventory={() => setTab('inventory')}
               onGoCashbook={() => setTab('cashbook')}
@@ -727,7 +767,10 @@ export default function App() {
               cashbook={cashbook}
               products={products}
               shopBrand={shopBrand}
+              period={reportPeriod}
+              onChangePeriod={setReportPeriod}
               onGoPos={() => setTab('pos')}
+              onGoShifts={() => setTab('shifts')}
             />
           )}
           {tab === 'lowstock' && (
@@ -766,10 +809,16 @@ export default function App() {
               wsId={wsId}
               orders={orders}
               cashbook={cashbook}
+              products={products}
               shifts={shifts}
               staffList={staffList}
               roster={roster}
               attendance={attendance}
+              onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
+              onLocalProductPatch={(prodId, patch) => {
+                setRawProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
+                setProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
+              }}
               onLocalShiftAdd={(rec) => setShifts((prev) => [rec, ...prev])}
               onLocalShiftUpdate={(id, patch) =>
                 setShifts((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)))
@@ -821,6 +870,7 @@ export default function App() {
               onOpenFeedback={() => setShowFeedback(true)}
             />
           )}
+          </TabErrorBoundary>
         </main>
       </div>
 
@@ -828,6 +878,7 @@ export default function App() {
         <ReceiptModal
           order={reprintOrder}
           workspace={workspace}
+          shopBrand={shopBrand}
           onClose={() => setReprintOrder(null)}
         />
       )}

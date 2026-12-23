@@ -28,7 +28,7 @@ import {
   getProductVisual,
   getShopTheme,
 } from '../services/shopTheme';
-import { filterByPeriod } from '../services/quota';
+import { filterByPeriod, summarizePeriodFinancials } from '../services/quota';
 import EChartBox from '../components/EChartBox';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
@@ -36,92 +36,49 @@ const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) +
 /**
  * 1. BÁO CÁO LỜI / LỖ CUỐI NGÀY (Thân thiện người lớn tuổi)
  */
-export function DailyReportPage({ orders = [], cashbook = [], products = [], shopBrand, onGoPos }) {
+export function DailyReportPage({
+  orders = [],
+  cashbook = [],
+  products = [],
+  shopBrand,
+  period: controlledPeriod,
+  onChangePeriod,
+  onGoPos,
+  onGoShifts,
+}) {
   const [filterMode, setFilterMode] = useState('all');
-  const [periodMode, setPeriodMode] = useState('month');
-  const [actualCash, setActualCash] = useState('');
+  const [localPeriodMode, setLocalPeriodMode] = useState('7d');
+  const periodMode = controlledPeriod || localPeriodMode;
+  const setPeriodMode = onChangePeriod || setLocalPeriodMode;
   const activeTheme = useMemo(() => getShopTheme(shopBrand?.themeId), [shopBrand?.themeId]);
 
-  const { filteredOrders, filteredCashbook } = useMemo(
-    () => ({
-      filteredOrders: filterByPeriod(orders, periodMode),
-      filteredCashbook: filterByPeriod(cashbook, periodMode),
-    }),
-    [orders, cashbook, periodMode]
+  const periodSummary = useMemo(
+    () => summarizePeriodFinancials({ orders, cashbook, products, period: periodMode }),
+    [orders, cashbook, products, periodMode]
   );
-
-  const summary = useMemo(() => {
-    const costMap = {};
-    (products || []).forEach((p) => {
-      const c = Number(p.cost) || 0;
-      if (p.id) costMap[p.id] = c;
-      if (p.name) costMap[p.name] = c;
-      if (p.displayName) costMap[p.displayName] = c;
-    });
-
-    const orderTotal = filteredOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const totalCogs = filteredOrders.reduce((s, o) => {
-      const itemCost = (o.items || []).reduce((acc, it) => {
-        const unitCost = costMap[it.id] ?? costMap[it.name] ?? Math.round((Number(it.price) || 0) * 0.45);
-        return acc + unitCost * (Number(it.qty) || 0);
-      }, 0);
-      return s + itemCost;
-    }, 0);
-    const cashOrders = filteredOrders
-      .filter((o) => (o.paymentMethod || 'cash') === 'cash')
-      .reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const qrOrders = filteredOrders
-      .filter((o) => o.paymentMethod === 'vietqr' || o.paymentMethod === 'qr')
-      .reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const extraInItems = filteredCashbook.filter((c) => c.type === 'in');
-    const outItems = filteredCashbook.filter((c) => c.type === 'out');
-    const debtItems = filteredCashbook.filter((c) => c.type === 'debt');
-
-    const extraIn = extraInItems.reduce((s, c) => s + (Number(c.amount) || 0), 0);
-    const totalOut = outItems.reduce((s, c) => s + (Number(c.amount) || 0), 0);
-    const totalDebt = debtItems.reduce((s, c) => s + (Number(c.amount) || 0), 0);
-    const totalIn = orderTotal + extraIn;
-    const grossProfit = orderTotal - totalCogs;
-    const profit = totalIn - totalOut;
-    const netProfit = profit;
-    const marginPct = totalIn > 0 ? Math.round((profit / totalIn) * 100) : 0;
-    const qrPct = orderTotal > 0 ? Math.round((qrOrders / orderTotal) * 100) : 0;
-    const cashInDrawer = cashOrders + extraIn - totalOut;
-    const actualNum = actualCash === '' ? null : Number(actualCash) || 0;
-    const cashDiff = actualNum === null ? null : actualNum - cashInDrawer;
-
-    return {
-      orderCount: filteredOrders.length,
-      orderTotal,
-      totalCogs,
-      grossProfit,
-      netProfit,
-      cashOrders,
-      qrOrders,
-      qrPct,
-      extraIn,
-      extraInCount: extraInItems.length,
-      totalIn,
-      totalOut,
-      outCount: outItems.length,
-      totalDebt,
-      debtCount: debtItems.length,
-      profit,
-      marginPct,
-      cashInDrawer,
-      cashDiff,
-    };
-  }, [filteredOrders, filteredCashbook, products, actualCash]);
+  const { filteredOrders, filteredCashbook } = periodSummary;
+  const summary = periodSummary;
 
   const ledgerRows = useMemo(() => {
-    const orderRows = (filteredOrders || []).map((o, idx) => ({
-      id: o.code || o.id || `HD-${idx + 1}`,
-      time: o.timeStr || o.createdAtStr || 'Hôm nay',
-      kind: o.paymentMethod === 'vietqr' || o.paymentMethod === 'qr' ? 'Bán hàng (VietQR)' : 'Bán hàng (Tiền mặt)',
-      note: (o.items || []).map((i) => `${i.qty || 1}x ${i.name || i.displayName || 'Món'}`).join(', ') || 'Đơn bán tại quầy',
-      amount: Number(o.total) || 0,
-      direction: 'in',
-    }));
+    const orderRows = (filteredOrders || []).map((o, idx) => {
+      const pm = o.paymentMethod || 'cash';
+      const kind =
+        pm === 'vietqr' || pm === 'qr'
+          ? 'Bán hàng (VietQR)'
+          : pm === 'split'
+          ? 'Bán hàng (Tiền mặt + VietQR)'
+          : pm === 'debt'
+          ? 'Bán hàng (Ghi nợ)'
+          : 'Bán hàng (Tiền mặt)';
+      return {
+        id: o.code || o.id || `HD-${idx + 1}`,
+        time: o.timeStr || o.createdAtStr || 'Hôm nay',
+        kind,
+        note: (o.items || []).map((i) => `${i.qty || 1}x ${i.name || i.displayName || 'Món'}`).join(', ') || 'Đơn bán tại quầy',
+        amount: Number(o.total) || 0,
+        direction: pm === 'debt' ? 'debt' : 'in',
+      };
+    });
     const cbRows = (filteredCashbook || []).map((c, idx) => ({
       id: c.code || c.id || `TC-${idx + 1}`,
       time: c.timeStr || c.dateStr || 'Hôm nay',
@@ -295,30 +252,90 @@ export function DailyReportPage({ orders = [], cashbook = [], products = [], sho
     };
   }, [summary, activeTheme]);
 
+  const profitMixOption = useMemo(() => {
+    const cogs = Math.max(0, summary.totalCogs || 0);
+    const operatingOut = Math.max(0, summary.totalOut || 0);
+    const net = Math.max(0, summary.profit || 0);
+    const hasAny = cogs + operatingOut + net > 0;
+    const data = hasAny
+      ? [
+          { name: 'Tiền lời ròng', value: net, itemStyle: { color: activeTheme.primary } },
+          { name: 'Giá vốn bán hàng', value: cogs, itemStyle: { color: '#64748b' } },
+          { name: 'Chi phí & Nhập hàng', value: operatingOut, itemStyle: { color: '#cbd5e1' } },
+        ]
+      : [{ name: 'Chưa có phát sinh', value: 1, itemStyle: { color: '#e2e8f0' } }];
+
+    return {
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: '#0f172a',
+        borderWidth: 0,
+        textStyle: { color: '#fff', fontSize: 11 },
+        formatter: (p) => `${p.name}: <b>${formatVnd(p.value)}</b> (${p.percent}%)`,
+      },
+      legend: {
+        bottom: 0,
+        left: 'center',
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { fontSize: 11, color: '#64748b' },
+      },
+      series: [
+        {
+          type: 'pie',
+          radius: ['52%', '74%'],
+          center: ['50%', '44%'],
+          avoidLabelOverlap: true,
+          itemStyle: { borderColor: '#ffffff', borderWidth: 2 },
+          label: { show: false },
+          data,
+        },
+      ],
+    };
+  }, [summary.totalCogs, summary.totalOut, summary.profit, activeTheme]);
+
+  const cardCls =
+    'rounded-2xl border border-slate-200/50 bg-white transition-all duration-200 hover:border-slate-200 hover:shadow-[0_6px_20px_rgba(15,23,42,0.05)]';
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* Toolbar 1 hàng cố định chuẩn ALOCAL */}
+      {/* Toolbar 1 hàng cố định đồng bộ với Trang chủ */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2 flex-wrap">
-          {[
-            { id: 'all', label: `Tất cả (${orders.length + cashbook.length})` },
-            { id: 'in', label: 'Khoản Thu' },
-            { id: 'out', label: 'Khoản Chi' },
-            { id: 'debt', label: 'Ghi Nợ' },
-          ].map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setFilterMode(f.id)}
-              className={`h-8 px-3 rounded-lg text-xs font-semibold transition ${
-                filterMode === f.id
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: activeTheme.primary }} />
+            <span className="text-sm font-bold text-slate-900">Báo cáo Lời / Lỗ</span>
+            <span className="text-xs text-slate-400">•</span>
+            <span className="text-xs font-medium text-slate-500">
+              {periodMode === 'today' ? 'Hôm nay' : periodMode === '7d' ? '7 ngày gần nhất' : periodMode === 'month' ? 'Tháng này' : 'Tất cả'}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              { id: 'all', label: `Tất cả (${filteredOrders.length + filteredCashbook.length})` },
+              { id: 'in', label: 'Khoản Thu' },
+              { id: 'out', label: 'Khoản Chi' },
+              { id: 'debt', label: 'Ghi Nợ' },
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFilterMode(f.id)}
+                style={
+                  filterMode === f.id
+                    ? { backgroundColor: activeTheme.light, color: activeTheme.text, borderColor: activeTheme.border }
+                    : undefined
+                }
+                className={`h-8 px-3 rounded-lg text-xs font-semibold transition border ${
+                  filterMode === f.id
+                    ? ''
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -326,8 +343,10 @@ export function DailyReportPage({ orders = [], cashbook = [], products = [], sho
             {[
               { id: 'today', label: 'Hôm nay' },
               { id: '7d', label: '7 ngày' },
-              { id: 'month', label: 'Tháng này' },
-              { id: 'all', label: 'Tất cả' },
+              { id: '2025-12', label: 'T12/25' },
+              { id: '2026-01', label: 'T01/26' },
+              { id: '2026-02', label: 'T02/26' },
+              { id: 'all', label: '3 tháng' },
             ].map((p) => (
               <button
                 key={p.id}
@@ -360,52 +379,75 @@ export function DailyReportPage({ orders = [], cashbook = [], products = [], sho
         </div>
       </header>
 
-      {/* Nội dung Full-Bleed cuộn mượt */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
-        {/* Hàng 1: 4 thẻ KPI cân đối, bỏ dấu ngoặc đơn thừa */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-4">
-            <div className="text-xs font-semibold text-slate-500">Tổng tiền thu</div>
-            <div className="text-2xl font-extrabold text-emerald-700 mt-1.5 tabular-nums">{formatVnd(summary.totalIn)}</div>
-            <div className="text-xs text-slate-500 mt-1">{summary.orderCount} đơn &bull; Tiền mặt {formatVnd(summary.cashOrders)}</div>
+      {/* Nội dung Full-Bleed cuộn mượt đồng bộ với Trang chủ */}
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+        {/* Hàng 1: 4 thẻ KPI trắng sạch đồng bộ theme */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <div className={`${cardCls} px-4 py-3.5`}>
+            <div className="text-[11px] font-medium text-slate-500">Tổng tiền thu</div>
+            <div className="text-xl font-bold mt-1 tabular-nums" style={{ color: activeTheme.text }}>
+              {formatVnd(summary.totalIn)}
+            </div>
+            <div className="text-[11px] text-slate-400 mt-1">{summary.orderCount} đơn &bull; Tiền mặt {formatVnd(summary.cashOrders)}</div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-4">
-            <div className="text-xs font-semibold text-slate-500">Khách chuyển khoản</div>
-            <div className="text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums">{formatVnd(summary.qrOrders)}</div>
-            <div className="text-xs text-slate-500 mt-1">VietQR chiếm {summary.qrPct}% doanh thu</div>
+          <div className={`${cardCls} px-4 py-3.5`}>
+            <div className="text-[11px] font-medium text-slate-500">Khách chuyển khoản</div>
+            <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">{formatVnd(summary.qrOrders)}</div>
+            <div className="text-[11px] text-slate-400 mt-1">VietQR chiếm {summary.qrPct}% tiền thu đơn</div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-4">
-            <div className="text-xs font-semibold text-slate-500">Tiền đã chi ra</div>
-            <div className="text-2xl font-extrabold text-slate-800 mt-1.5 tabular-nums">{formatVnd(summary.totalOut)}</div>
-            <div className="text-xs text-slate-500 mt-1">{summary.outCount} phiếu nhập hàng &amp; chi phí</div>
+          <div className={`${cardCls} px-4 py-3.5`}>
+            <div className="text-[11px] font-medium text-slate-500">Tiền đã chi ra</div>
+            <div className="text-xl font-bold text-slate-800 mt-1 tabular-nums">{formatVnd(summary.totalOut)}</div>
+            <div className="text-[11px] text-slate-400 mt-1">{summary.outCount} phiếu nhập hàng &amp; chi phí</div>
           </div>
 
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
-            <div className="text-xs font-bold text-emerald-800">Lãi ròng dòng tiền</div>
-            <div className={`text-2xl font-extrabold mt-1.5 tabular-nums ${summary.profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+          <div className={`${cardCls} px-4 py-3.5`}>
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-slate-500">Lãi ròng dòng tiền</span>
+              <span
+                className="text-[10px] font-bold px-1.5 py-0.5 rounded"
+                style={{ backgroundColor: activeTheme.light, color: activeTheme.text }}
+              >
+                Biên {summary.marginPct}%
+              </span>
+            </div>
+            <div
+              className={`text-xl font-bold mt-1 tabular-nums ${summary.profit < 0 ? 'text-rose-600' : ''}`}
+              style={summary.profit >= 0 ? { color: activeTheme.text } : undefined}
+            >
               {formatVnd(summary.profit)}
             </div>
-            <div className="text-xs text-slate-600 mt-1">
-              Biên {summary.marginPct}% &bull; Lãi gộp đơn {formatVnd(summary.grossProfit)}
-            </div>
+            <div className="text-[11px] text-slate-400 mt-1">Lãi gộp đơn {formatVnd(summary.grossProfit)}</div>
           </div>
         </div>
 
-        {/* Hàng 2: Biểu đồ cơ cấu dòng tiền + Bảng kê đối soát két tiền */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-7 rounded-2xl border border-slate-200/80 bg-white p-4 flex flex-col">
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-sm font-bold text-slate-900">Biểu đồ Thác nước Thu – Chi &amp; Lợi nhuận (Waterfall)</div>
-              <span className="text-xs font-medium text-slate-400">Đơn vị: VNĐ</span>
+        {/* Hàng 2: 2 Biểu đồ đồng bộ phong cách Dashboard + Bảng kê đối soát két */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+          <div className={`lg:col-span-5 ${cardCls} p-4 flex flex-col`}>
+            <div className="flex items-start justify-between mb-2">
+              <div>
+                <div className="text-[13px] font-bold text-slate-900">1. Dòng tiền Thu – Chi &amp; Tiền lời</div>
+                <div className="text-[11px] text-slate-400">Cộng dồn tiền thu và trừ chi phí thành lãi ròng</div>
+              </div>
+              <span className="text-[11px] font-medium text-slate-400">VNĐ</span>
             </div>
-            <EChartBox option={cashflowChartOption} className="w-full flex-1 min-h-[310px]" />
+            <EChartBox option={cashflowChartOption} className="w-full flex-1 min-h-[280px]" />
           </div>
 
-          <div className="lg:col-span-5 rounded-2xl border border-slate-200/80 bg-white p-4 flex flex-col justify-between">
+          <div className={`lg:col-span-3 ${cardCls} p-4 flex flex-col`}>
+            <div className="mb-2">
+              <div className="text-[13px] font-bold text-slate-900">2. Cơ cấu Lời &amp; Chi phí</div>
+              <div className="text-[11px] text-slate-400">Tỉ trọng tiền lời, giá vốn và khoản chi</div>
+            </div>
+            <EChartBox option={profitMixOption} className="w-full flex-1 min-h-[280px]" />
+          </div>
+
+          <div className={`lg:col-span-4 ${cardCls} p-4 flex flex-col justify-between`}>
             <div>
-              <div className="text-sm font-bold text-slate-900 mb-3">Bảng kê đối soát két cuối ngày</div>
+              <div className="text-[13px] font-bold text-slate-900">3. Đối soát két cuối ngày</div>
+              <div className="text-[11px] text-slate-400 mb-3">Tự động cộng trừ theo kỳ đang chọn</div>
               <div className="divide-y divide-slate-100 text-xs">
                 <div className="py-2 flex items-center justify-between">
                   <span className="text-slate-600">Tiền mặt bán tại quầy</span>
@@ -421,7 +463,7 @@ export function DailyReportPage({ orders = [], cashbook = [], products = [], sho
                 </div>
                 <div className="py-2 flex items-center justify-between">
                   <span className="text-slate-600">Tiền về tài khoản VietQR</span>
-                  <span className="font-semibold text-emerald-700 tabular-nums">{formatVnd(summary.qrOrders)}</span>
+                  <span className="font-semibold tabular-nums" style={{ color: activeTheme.text }}>{formatVnd(summary.qrOrders)}</span>
                 </div>
                 <div className="py-2 flex items-center justify-between">
                   <span className="text-slate-600">Giá vốn hàng bán</span>
@@ -429,7 +471,7 @@ export function DailyReportPage({ orders = [], cashbook = [], products = [], sho
                 </div>
                 <div className="py-2 flex items-center justify-between">
                   <span className="text-slate-600">Lãi gộp sau giá vốn</span>
-                  <span className="font-semibold text-emerald-700 tabular-nums">{formatVnd(summary.grossProfit)}</span>
+                  <span className="font-semibold tabular-nums" style={{ color: activeTheme.text }}>{formatVnd(summary.grossProfit)}</span>
                 </div>
                 <div className="py-2 flex items-center justify-between">
                   <span className="text-slate-600">Khách đang ghi nợ &bull; {summary.debtCount} khách</span>
@@ -438,29 +480,26 @@ export function DailyReportPage({ orders = [], cashbook = [], products = [], sho
               </div>
             </div>
 
-            <div className="mt-3 pt-3 border-t border-slate-200 space-y-2">
+            <div className="mt-3 pt-3 border-t border-slate-200 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">Tiền mặt phải có trong két</span>
-                <span className="text-base font-extrabold text-emerald-700 tabular-nums">{formatVnd(summary.cashInDrawer)}</span>
+                <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">Dòng tiền mặt ròng (Thu - Chi)</span>
+                <span
+                  className={`text-base font-extrabold tabular-nums ${summary.cashInDrawer < 0 ? 'text-rose-600' : ''}`}
+                  style={summary.cashInDrawer >= 0 ? { color: activeTheme.text } : undefined}
+                >
+                  {formatVnd(summary.cashInDrawer)}
+                </span>
               </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  value={actualCash}
-                  onChange={(e) => setActualCash(e.target.value)}
-                  placeholder="Nhập tiền mặt thực đếm được..."
-                  className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums"
-                />
-                {summary.cashDiff !== null && (
-                  <span
-                    className={`text-[11px] font-bold whitespace-nowrap ${
-                      summary.cashDiff === 0 ? 'text-emerald-700' : summary.cashDiff > 0 ? 'text-blue-600' : 'text-rose-600'
-                    }`}
-                  >
-                    {summary.cashDiff === 0 ? '✓ Khớp két' : summary.cashDiff > 0 ? `+Dư ${formatVnd(summary.cashDiff)}` : `-Thiếu ${formatVnd(Math.abs(summary.cashDiff))}`}
-                  </span>
-                )}
-              </div>
+              {typeof onGoShifts === 'function' && (
+                <button
+                  type="button"
+                  onClick={onGoShifts}
+                  className="w-full h-8 px-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-between transition"
+                >
+                  <span>Đếm tiền thực tế &amp; Chốt ca tại Két</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+                </button>
+              )}
             </div>
           </div>
         </div>

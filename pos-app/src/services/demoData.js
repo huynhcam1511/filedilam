@@ -16,68 +16,150 @@ export const DEMO_PRODUCTS = [
   { id: 'MAT-100003', name: 'Ly Nhựa Nắp Cầu 500ml (cái)', price: 0, cost: 1200, stock: 320, category: 'Nguyên liệu', isMaterial: true },
 ];
 
-export const DEMO_SHIFTS = [
-  { id: 'SHF-300101', status: 'closed', staffName: 'Thu ngân Ca Sáng', openingCash: 500000, cashSales: 392000, qrSales: 404000, cashOut: 185000, expectedCash: 707000, closingCash: 707000, diff: 0, note: 'Đủ tiền lẻ bàn giao ca chiều', openedAtStr: '22/12/2026 07:00', date: '22/12/2026' },
-  { id: 'SHF-300102', status: 'open', staffName: 'Thu ngân Ca Chiều', openingCash: 707000, cashSales: 0, qrSales: 0, cashOut: 0, openedAtStr: '22/12/2026 14:00', date: '22/12/2026' },
-];
-
-export const DEMO_STOCK_INS = [
-  { id: 'STK-400101', productId: 'MAT-100001', productName: 'Cà phê Hạt Rang Xay (kg)', qty: 5, unitCost: 220000, totalAmount: 1100000, supplier: 'NCC Cà Phê Tây Nguyên', payMode: 'cash', date: '22/12/2026' },
-  { id: 'STK-400102', productId: 'PRD-100006', productName: 'Nước Suối Aquafina 500ml', qty: 48, unitCost: 4200, totalAmount: 201600, supplier: 'Đại lý Nước Giải Khát An Tâm', payMode: 'cash', date: '21/12/2026' },
-];
-
 export const DEMO_STAFF = [
-  { id: 'EMP-500101', name: 'Nguyễn Minh Anh', phone: '0901234567', role: 'Quản lý', payPerShift: 220000, otRate: 40000, allowance: 600000, bonus: 300000, deduction: 0 },
-  { id: 'EMP-500102', name: 'Trần Bảo Ngọc', phone: '0912345678', role: 'Thu ngân', payPerShift: 180000, otRate: 35000, allowance: 400000, bonus: 150000, deduction: 0 },
-  { id: 'EMP-500103', name: 'Lê Hoàng Nam', phone: '0987654321', role: 'Pha chế / Phục vụ', payPerShift: 170000, otRate: 32000, allowance: 400000, bonus: 0, deduction: 50000 },
-];
-
-export const DEMO_ATTENDANCE = [
-  { id: 'ATT-600101', staffId: 'EMP-500101', staffName: 'Nguyễn Minh Anh', date: '22/12/2026', checkIn: '06:58', checkOut: '14:30', hours: 7.5, otHours: 1.5, note: 'Kiểm kho cuối ca sáng' },
-  { id: 'ATT-600102', staffId: 'EMP-500102', staffName: 'Trần Bảo Ngọc', date: '22/12/2026', checkIn: '13:55', checkOut: '22:00', hours: 8, otHours: 0.5, note: 'Đông khách tối' },
-  { id: 'ATT-600103', staffId: 'EMP-500103', staffName: 'Lê Hoàng Nam', date: '22/12/2026', checkIn: '14:00', checkOut: '', hours: 0, otHours: 0, note: 'Đang trong ca' },
+  { id: 'EMP-100001', name: 'Nguyễn Minh Anh', phone: '0909111222', role: 'Thu ngân', payPerShift: 180000, otRate: 35000, allowance: 400000, bonus: 200000, shiftsWorked: 24, otHours: 4, status: 'active' },
+  { id: 'EMP-100002', name: 'Trần Quốc Bảo', phone: '0918333444', role: 'Pha chế', payPerShift: 210000, otRate: 40000, allowance: 500000, bonus: 350000, shiftsWorked: 26, otHours: 6, status: 'active' },
+  { id: 'EMP-100003', name: 'Lê Thảo Vy', phone: '0938555666', role: 'Phục vụ', payPerShift: 160000, otRate: 30000, allowance: 300000, bonus: 150000, shiftsWorked: 22, otHours: 2, status: 'active' },
 ];
 
 export const DEMO_ROSTER = {
-  'Sáng_T2': 'Nguyễn Minh Anh',
-  'Sáng_T3': 'Trần Bảo Ngọc',
-  'Sáng_T4': 'Nguyễn Minh Anh',
-  'Sáng_T5': 'Trần Bảo Ngọc',
-  'Sáng_T6': 'Nguyễn Minh Anh',
-  'Sáng_T7': 'Lê Hoàng Nam',
-  'Sáng_CN': 'Nguyễn Minh Anh',
-  'Chiều_T2': 'Trần Bảo Ngọc',
-  'Chiều_T3': 'Lê Hoàng Nam',
-  'Chiều_T4': 'Trần Bảo Ngọc',
-  'Chiều_T5': 'Lê Hoàng Nam',
-  'Chiều_T6': 'Trần Bảo Ngọc',
-  'Chiều_T7': 'Nguyễn Minh Anh',
-  'Chiều_CN': 'Trần Bảo Ngọc',
-  'Tối_T2': 'Lê Hoàng Nam',
-  'Tối_T3': 'Nguyễn Minh Anh',
-  'Tối_T4': 'Lê Hoàng Nam',
-  'Tối_T5': 'Nguyễn Minh Anh',
-  'Tối_T6': 'Lê Hoàng Nam',
-  'Tối_T7': 'Trần Bảo Ngọc',
-  'Tối_CN': 'Lê Hoàng Nam',
+  'Sáng_T2': 'Nguyễn Minh Anh', 'Chiều_T2': 'Trần Quốc Bảo', 'Tối_T2': 'Lê Thảo Vy',
+  'Sáng_T3': 'Nguyễn Minh Anh', 'Chiều_T3': 'Trần Quốc Bảo', 'Tối_T3': 'Lê Thảo Vy',
+  'Sáng_T4': 'Trần Quốc Bảo', 'Chiều_T4': 'Nguyễn Minh Anh', 'Tối_T4': 'Lê Thảo Vy',
+  'Sáng_T5': 'Nguyễn Minh Anh', 'Chiều_T5': 'Lê Thảo Vy', 'Tối_T5': 'Trần Quốc Bảo',
+  'Sáng_T6': 'Nguyễn Minh Anh', 'Chiều_T6': 'Trần Quốc Bảo', 'Tối_T6': 'Lê Thảo Vy',
+  'Sáng_T7': 'Trần Quốc Bảo', 'Chiều_T7': 'Nguyễn Minh Anh', 'Tối_T7': 'Lê Thảo Vy',
+  'Sáng_CN': 'Lê Thảo Vy', 'Chiều_CN': 'Trần Quốc Bảo', 'Tối_CN': 'Nguyễn Minh Anh',
 };
 
-export const DEMO_ORDERS = [
-  { id: 'POS-810751', items: [{ id: 'PRD-100001', name: 'Cà phê Sữa Đá (Ly L)', price: 29000, qty: 2 }, { id: 'PRD-100004', name: 'Bánh Mì Thịt Nguội Đặc Biệt', price: 25000, qty: 1 }], subtotal: 83000, discount: 0, total: 83000, paymentMethod: 'vietqr', dateStr: '22/12/2026', timeStr: '08:15' },
-  { id: 'POS-810752', items: [{ id: 'PRD-100002', name: 'Trà Đào Cam Sả', price: 35000, qty: 3 }], subtotal: 105000, discount: 5000, total: 100000, paymentMethod: 'cash', dateStr: '22/12/2026', timeStr: '09:40' },
-  { id: 'POS-810753', items: [{ id: 'PRD-100008', name: 'Matcha Latte Kem Cheese', price: 42000, qty: 2 }], subtotal: 84000, discount: 0, total: 84000, paymentMethod: 'vietqr', dateStr: '22/12/2026', timeStr: '10:25' },
-  { id: 'POS-810754', items: [{ id: 'PRD-100012', name: 'Combo Sáng (Cà phê + Bánh mì)', price: 49000, qty: 2 }], subtotal: 98000, discount: 0, total: 98000, paymentMethod: 'cash', dateStr: '21/12/2026', timeStr: '07:50' },
-  { id: 'POS-810755', items: [{ id: 'PRD-100009', name: 'Bạc Xỉu Đá Say', price: 32000, qty: 4 }], subtotal: 128000, discount: 8000, total: 120000, paymentMethod: 'vietqr', dateStr: '21/12/2026', timeStr: '14:10' },
-  { id: 'POS-810756', items: [{ id: 'PRD-100006', name: 'Nước Suối Aquafina 500ml', price: 10000, qty: 5 }, { id: 'PRD-100011', name: 'Sting Dâu (Chai 330ml)', price: 12000, qty: 3 }], subtotal: 86000, discount: 0, total: 86000, paymentMethod: 'cash', dateStr: '20/12/2026', timeStr: '16:05' },
-  { id: 'POS-810757', items: [{ id: 'PRD-100003', name: 'Trà Sữa Trân Châu Đường Đen', price: 39000, qty: 3 }], subtotal: 117000, discount: 0, total: 117000, paymentMethod: 'vietqr', dateStr: '20/12/2026', timeStr: '19:30' },
-  { id: 'POS-810758', items: [{ id: 'PRD-100010', name: 'Xôi Mặn Thập Cẩm', price: 27000, qty: 4 }], subtotal: 108000, discount: 0, total: 108000, paymentMethod: 'cash', dateStr: '19/12/2026', timeStr: '07:20' },
-];
+/**
+ * Mô phỏng chu kỳ kinh doanh F&B liên tục 3 tháng: 12/2025 -> 01/2026 -> 02/2026
+ * Bao gồm bước chuyển giao năm 2025 sang 2026 để kiểm tra báo cáo theo tháng & chốt két/kho cuối ngày.
+ */
+function buildThreeMonthSimulation() {
+  const orders = [];
+  const cashbook = [];
+  const shifts = [];
+  const stockIns = [];
 
-export const DEMO_CASHBOOK = [
-  { id: 'TXN-200101', type: 'in', title: 'Doanh thu bán hàng ca sáng', amount: 267000, partner: 'Khách lẻ', date: '22/12/2026', time: '11:30' },
-  { id: 'TXN-200102', type: 'out', title: 'Nhập sữa đặc & cà phê hạt', amount: 420000, partner: 'NCC Minh Phát', date: '22/12/2026', time: '07:45' },
-  { id: 'TXN-200103', type: 'debt', title: 'Khách quen A.Tuấn ghi nợ', amount: 145000, partner: 'Anh Tuấn (0909123456)', date: '21/12/2026', time: '17:20' },
-  { id: 'TXN-200104', type: 'out', title: 'Tiền đá viên & ly nhựa', amount: 185000, partner: 'Đại lý Bao Bì An Tâm', date: '21/12/2026', time: '08:10' },
-  { id: 'TXN-200105', type: 'in', title: 'A.Hùng thanh toán nợ tuần trước', amount: 210000, partner: 'Anh Hùng (0918223344)', date: '20/12/2026', time: '15:00' },
-  { id: 'TXN-200106', type: 'out', title: 'Thanh toán tiền điện tháng 12', amount: 350000, partner: 'EVN TP.HCM', date: '19/12/2026', time: '10:00' },
-];
+  const menuCombos = [
+    [{ id: 'PRD-100001', name: 'Cà phê Sữa Đá (Ly L)', price: 29000, qty: 2 }, { id: 'PRD-100004', name: 'Bánh Mì Thịt Nguội Đặc Biệt', price: 25000, qty: 1 }],
+    [{ id: 'PRD-100002', name: 'Trà Đào Cam Sả', price: 35000, qty: 3 }],
+    [{ id: 'PRD-100008', name: 'Matcha Latte Kem Cheese', price: 42000, qty: 2 }],
+    [{ id: 'PRD-100012', name: 'Combo Sáng (Cà phê + Bánh mì)', price: 49000, qty: 2 }],
+    [{ id: 'PRD-100009', name: 'Bạc Xỉu Đá Say', price: 32000, qty: 3 }],
+    [{ id: 'PRD-100003', name: 'Trà Sữa Trân Châu Đường Đen', price: 39000, qty: 2 }, { id: 'PRD-100005', name: 'Bánh Croissant Bơ Pháp', price: 28000, qty: 1 }],
+    [{ id: 'PRD-100010', name: 'Xôi Mặn Thập Cẩm', price: 27000, qty: 3 }],
+    [{ id: 'PRD-100006', name: 'Nước Suối Aquafina 500ml', price: 10000, qty: 4 }, { id: 'PRD-100011', name: 'Sting Dâu (Chai 330ml)', price: 12000, qty: 2 }],
+  ];
+
+  const months = [
+    { year: 2025, month: 12, days: [2, 5, 8, 11, 14, 17, 20, 23, 25, 28, 30, 31], mult: 1.15, rent: 8000000, util: 1750000, payroll: 7200000, stockCost: 4200000 },
+    { year: 2026, month: 1, days: [1, 3, 6, 9, 12, 15, 18, 21, 24, 27, 29, 31], mult: 1.0, rent: 8000000, util: 1620000, payroll: 7500000, stockCost: 3850000 },
+    { year: 2026, month: 2, days: [2, 5, 8, 11, 14, 17, 20, 22, 24, 26, 27, 28], mult: 1.25, rent: 8000000, util: 1890000, payroll: 7800000, stockCost: 4650000 },
+  ];
+
+  let ordSeq = 810701;
+  let txnSeq = 200101;
+  let shfSeq = 300101;
+  let stkSeq = 400101;
+
+  months.forEach((m, mIdx) => {
+    const mm = String(m.month).padStart(2, '0');
+    m.days.forEach((d, dIdx) => {
+      const dd = String(d).padStart(2, '0');
+      const dateStr = `${dd}/${mm}/${m.year}`;
+      const isoDate = `${m.year}-${mm}-${dd}`;
+
+      // 3 đơn tiêu biểu mỗi ngày chọn (sáng / trưa / chiều) -> tổng 36 ngày * 2-3 đơn = 96 đơn qua 3 tháng
+      const times = ['08:15', '11:30', '16:20'];
+      times.forEach((timeStr, tIdx) => {
+        const items = menuCombos[(mIdx * 5 + dIdx + tIdx) % menuCombos.length].map((it) => ({
+          ...it,
+          qty: Math.max(1, Math.round(it.qty * m.mult)),
+        }));
+        const subtotal = items.reduce((s, it) => s + it.price * it.qty, 0);
+        const discount = tIdx === 1 && dIdx % 3 === 0 ? 5000 : 0;
+        const total = Math.max(0, subtotal - discount);
+        const pm = (dIdx + tIdx) % 3 === 0 ? 'vietqr' : (dIdx + tIdx) % 5 === 0 ? 'split' : 'cash';
+        const splitCashAmount = pm === 'split' ? Math.round(total * 0.4) : 0;
+        const splitQrAmount = pm === 'split' ? total - splitCashAmount : 0;
+
+        orders.push({
+          id: `POS-${ordSeq++}`,
+          items,
+          subtotal,
+          discount,
+          total,
+          paymentMethod: pm,
+          splitCashAmount,
+          splitQrAmount,
+          dateStr,
+          timeStr,
+        });
+      });
+
+      // Lưu lịch sử ca đã chốt (trừ ngày cuối 28/02/2026 để mở sẵn ca cho người dùng test Chốt ngày)
+      const isLastDay = m.year === 2026 && m.month === 2 && d === 28;
+      if (!isLastDay && dIdx % 3 === 0) {
+        shifts.push({
+          id: `SHF-${shfSeq++}`,
+          status: 'closed',
+          staffName: DEMO_STAFF[dIdx % DEMO_STAFF.length].name,
+          openingCash: 500000,
+          cashSales: 380000 + dIdx * 12000,
+          qrSales: 410000 + dIdx * 15000,
+          cashOut: 150000,
+          expectedCash: 730000 + dIdx * 12000,
+          closingCash: 730000 + dIdx * 12000,
+          diff: 0,
+          note: `Khóa sổ cuối ngày ${dateStr}`,
+          openedAtStr: `${dateStr} 07:00`,
+          closedAtStr: `${dateStr} 22:05`,
+          date: isoDate,
+        });
+      }
+    });
+
+    // Chi phí định kỳ & nhập hàng từng tháng (Mặt bằng, Điện nước, Nhân viên, Nhập hàng)
+    cashbook.push(
+      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Mặt bằng', title: `Tiền thuê mặt bằng (Tháng ${mm}/${m.year})`, amount: m.rent, partner: 'Chủ mặt bằng', date: `05/${mm}/${m.year}`, time: '09:00' },
+      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Điện nước', title: `Tiền điện, nước & Internet (Tháng ${mm}/${m.year})`, amount: m.util, partner: 'EVN & VNPT', date: `12/${mm}/${m.year}`, time: '10:30' },
+      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Nhân viên', title: `Lương nhân viên & phụ cấp (Tháng ${mm}/${m.year})`, amount: m.payroll, partner: 'Nhân sự quán', date: `28/${mm}/${m.year}`, time: '17:00' },
+      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Nhập hàng', title: `Nhập cà phê hạt, sữa & ly (Tháng ${mm}/${m.year})`, amount: m.stockCost, partner: 'NCC Minh Phát', date: `10/${mm}/${m.year}`, time: '08:00' },
+      { id: `TXN-${txnSeq++}`, type: 'in', title: `Thu đối tác đặt tiệc / ship tháng ${mm}/${m.year}`, amount: 650000 + mIdx * 150000, partner: 'Khách doanh nghiệp', date: `18/${mm}/${m.year}`, time: '14:20' },
+      { id: `TXN-${txnSeq++}`, type: 'debt', title: `Khách quen ghi nợ tháng ${mm}/${m.year}`, amount: 145000 + mIdx * 35000, partner: 'Anh Tuấn (0909123456)', date: `22/${mm}/${m.year}`, time: '18:10' }
+    );
+
+    stockIns.push(
+      { id: `STK-${stkSeq++}`, productId: 'MAT-100001', productName: 'Cà phê Hạt Rang Xay (kg)', qty: 10, unitCost: 220000, totalAmount: 2200000, supplier: 'NCC Cà Phê Tây Nguyên', payMode: 'cash', date: `06/${mm}/${m.year}` },
+      { id: `STK-${stkSeq++}`, productId: 'PRD-100006', productName: 'Nước Suối Aquafina 500ml', qty: 48, unitCost: 4200, totalAmount: 201600, supplier: 'Đại lý Nước An Tâm', payMode: 'cash', date: `16/${mm}/${m.year}` }
+    );
+  });
+
+  // Mở sẵn ca ngày cuối 28/02/2026 để chốt kết thúc ngày ngay
+  shifts.push({
+    id: `SHF-${shfSeq++}`,
+    status: 'open',
+    staffName: 'Nguyễn Minh Anh',
+    openingCash: 500000,
+    openedAtStr: '28/02/2026 07:00',
+    date: '2026-02-28',
+  });
+
+  // Sắp xếp mới nhất lên đầu
+  return {
+    orders: orders.reverse(),
+    cashbook: cashbook.reverse(),
+    shifts: shifts.reverse(),
+    stockIns: stockIns.reverse(),
+  };
+}
+
+const SIM_DATA = buildThreeMonthSimulation();
+
+export const DEMO_ORDERS = SIM_DATA.orders;
+export const DEMO_CASHBOOK = SIM_DATA.cashbook;
+export const DEMO_SHIFTS = SIM_DATA.shifts;
+export const DEMO_STOCK_INS = SIM_DATA.stockIns;
+export const DEMO_ATTENDANCE = [];
