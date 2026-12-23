@@ -13,6 +13,9 @@ import {
   Palette,
   ImagePlus,
   Trash2,
+  Search,
+  X,
+  MoreVertical,
 } from 'lucide-react';
 import { db } from '../firebase';
 import BankPicker from '../components/BankPicker';
@@ -629,76 +632,217 @@ export function LowStockPage({ products = [], onGoInventory }) {
 /**
  * 3. SỔ KHÁCH QUEN & GHI NỢ (Dễ nhìn, không thuật ngữ CRM)
  */
-export function CustomersPage({ cashbook = [], onGoCashbook }) {
-  const debts = useMemo(
-    () => cashbook.filter((c) => c.type === 'debt'),
+export function CustomersPage({ user, wsId, cashbook = [], orders = [], onCollectDebt, onGoCashbook }) {
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'debt' | 'paid'
+  const [openMenuId, setOpenMenuId] = useState(null);
+  const [msg, setMsg] = useState('');
+
+  const rows = useMemo(() => {
+    const debtRows = (cashbook || [])
+      .filter((c) => c.type === 'debt' || (c.type === 'in' && String(c.title || '').toLowerCase().includes('nợ')))
+      .map((c) => ({
+        id: c.id || 'TXN-000000',
+        partner: c.partner || 'Khách lẻ',
+        phone: c.phone || '',
+        title: c.title || 'Ghi nợ tại quầy',
+        date: c.date || '-',
+        amount: Number(c.amount) || 0,
+        status: c.type === 'debt' ? 'debt' : 'paid',
+        raw: c,
+      }));
+
+    const orderCustRows = (orders || [])
+      .filter((o) => o.customerName || o.customerPhone)
+      .map((o) => ({
+        id: o.id || 'POS-000000',
+        partner: o.customerName || o.customerPhone || 'Khách quen',
+        phone: o.customerPhone || '',
+        title: `Mua ${(o.items || []).length} món tại quầy`,
+        date: o.dateStr || '-',
+        amount: Number(o.total) || 0,
+        status: o.paymentMethod === 'debt' ? 'debt' : 'loyal',
+        raw: o,
+      }));
+
+    const combined = [...debtRows, ...orderCustRows];
+    const q = query.trim().toLowerCase();
+    return combined.filter((r) => {
+      const matchStatus =
+        statusFilter === 'all' ||
+        (statusFilter === 'debt' && r.status === 'debt') ||
+        (statusFilter === 'paid' && r.status !== 'debt');
+      const matchQ =
+        !q ||
+        r.id.toLowerCase().includes(q) ||
+        r.partner.toLowerCase().includes(q) ||
+        r.phone.toLowerCase().includes(q) ||
+        r.title.toLowerCase().includes(q);
+      return matchStatus && matchQ;
+    });
+  }, [cashbook, orders, query, statusFilter]);
+
+  const totalDebt = useMemo(
+    () => (cashbook || []).filter((c) => c.type === 'debt').reduce((s, d) => s + (Number(d.amount) || 0), 0),
     [cashbook]
   );
-  const totalDebt = useMemo(
-    () => debts.reduce((s, d) => s + (Number(d.amount) || 0), 0),
-    [debts]
-  );
+
+  const handleCollect = async (row) => {
+    setOpenMenuId(null);
+    if (typeof onCollectDebt === 'function') {
+      await onCollectDebt(row);
+      setMsg(`Đã ghi nhận thu nợ ${formatVnd(row.amount)} từ ${row.partner}.`);
+      setTimeout(() => setMsg(''), 3000);
+    }
+  };
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Users className="w-4 h-4 text-emerald-600" />
-            <span>Sổ Khách quen &amp; Ghi nợ ({debts.length})</span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Theo dõi danh sách khách đang mua thiếu để nhắc thu tiền đúng hẹn, không bị quên sót.
-          </p>
+      {/* Toolbar 1 hàng cố định chuẩn ALOCAL */}
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
+          <div className="relative w-60">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm tên khách, SĐT, mã..."
+              className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {[
+              { id: 'all', label: 'Tất cả' },
+              { id: 'debt', label: 'Đang nợ' },
+              { id: 'paid', label: 'Đã trả / Khách quen' },
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setStatusFilter(f.id)}
+                className={`h-8 px-3 rounded-lg text-xs font-medium border transition ${
+                  statusFilter === f.id
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
         </div>
-        <button
-          type="button"
-          onClick={onGoCashbook}
-          className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
-        >
-          <span>Ghi thêm / Thu nợ</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-semibold text-slate-600 tabular-nums">
+            Tổng khách nợ: <strong className="text-rose-600">{formatVnd(totalDebt)}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={onGoCashbook}
+            className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
+          >
+            <span>Ghi thêm / Sổ quỹ</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
-
-      <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex items-center justify-between">
-        <span className="text-sm font-bold text-amber-900">Tổng tiền khách đang nợ tiệm:</span>
-        <span className="text-xl font-extrabold text-amber-700 tabular-nums">{formatVnd(totalDebt)}</span>
-      </div>
-
-      {debts.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
-          Hiện chưa có khách hàng nào đang ghi nợ.
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {debts.map((d) => (
-            <div
-              key={d.id}
-              className="rounded-2xl border border-slate-200 bg-white p-4 flex items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-full bg-rose-50 text-rose-600 font-bold text-sm flex items-center justify-center shrink-0">
-                  {(d.partner || d.title || 'K')[0].toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm font-bold text-slate-900 truncate">
-                    {d.partner || d.title || d.note || 'Khách ghi nợ'}
-                  </div>
-                  <div className="text-xs text-slate-500 mt-0.5">
-                    {d.title && d.partner ? `${d.title} • ` : ''}Ngày ghi: {d.date || 'Hôm nay'}
-                  </div>
-                </div>
-              </div>
-              <div className="text-base font-extrabold text-rose-600 tabular-nums shrink-0">
-                {formatVnd(d.amount)}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      {/* Full-Bleed Table chuẩn ALOCAL */}
+      <div className="flex-1 min-h-0 overflow-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã phiếu</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Khách hàng</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày ghi</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nội dung</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Trạng thái</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số tiền</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-12"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, idx) => (
+              <tr
+                key={`${r.id}-${idx}`}
+                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+              >
+                <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                  {r.id}
+                </td>
+                <td className="px-4 py-3.5 text-xs font-semibold text-slate-900">
+                  <div>{r.partner}</div>
+                  {r.phone && <div className="text-[11px] font-normal text-slate-400">{r.phone}</div>}
+                </td>
+                <td className="px-4 py-3.5 font-mono text-xs text-slate-500 whitespace-nowrap">{r.date}</td>
+                <td className="px-4 py-3.5 text-xs text-slate-600">{r.title}</td>
+                <td className="px-4 py-3.5 text-xs font-medium whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        r.status === 'debt' ? 'bg-rose-500' : 'bg-emerald-500'
+                      }`}
+                    />
+                    <span className={r.status === 'debt' ? 'text-rose-700' : 'text-slate-700'}>
+                      {r.status === 'debt' ? 'Đang nợ' : r.status === 'paid' ? 'Đã thu nợ' : 'Khách quen'}
+                    </span>
+                  </span>
+                </td>
+                <td
+                  className={`px-4 py-3.5 text-right text-xs font-bold tabular-nums whitespace-nowrap ${
+                    r.status === 'debt' ? 'text-rose-600' : 'text-emerald-700'
+                  }`}
+                >
+                  {formatVnd(r.amount)}
+                </td>
+                <td className="px-4 py-3.5 text-right relative">
+                  {r.status === 'debt' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setOpenMenuId(openMenuId === r.id ? null : r.id)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                      >
+                        <MoreVertical className="w-4 h-4" />
+                      </button>
+                      {openMenuId === r.id && (
+                        <div className="absolute right-4 top-10 z-40 w-40 rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left">
+                          <button
+                            type="button"
+                            onClick={() => handleCollect(r)}
+                            className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Thu đủ nợ này</span>
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-4 py-12 text-center text-xs text-slate-400">
+                  Không có dữ liệu khách quen hoặc công nợ phù hợp.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );

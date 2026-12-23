@@ -689,7 +689,25 @@ export default function App() {
           )}
           {tab === 'customers' && (
             <CustomersPage
+              user={user}
+              wsId={wsId}
               cashbook={cashbook}
+              orders={orders}
+              onCollectDebt={async (row) => {
+                const paidId = `TXN-${Date.now().toString().slice(-6)}`;
+                const paidEntry = {
+                  id: paidId,
+                  type: 'in',
+                  title: `${row.partner} thanh toán nợ (${row.id})`,
+                  partner: row.partner,
+                  amount: row.amount,
+                  date: new Date().toLocaleDateString('vi-VN'),
+                };
+                setCashbook((prev) => [
+                  paidEntry,
+                  ...prev.filter((c) => c.id !== row.id),
+                ]);
+              }}
               onGoCashbook={() => setTab('cashbook')}
             />
           )}
