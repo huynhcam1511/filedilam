@@ -11812,11 +11812,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             <div style="border-right: 1px solid #f1f5f9; padding-right: 16px; display: flex; flex-direction: column; justify-content: space-between;">
               <div>
                 <div class="wa-org-code"><span>FILE ĐI LÀM • CORE</span><span style="color:#059669; font-weight:700;">${CORE_MASTER_VERSION} &bull; ${readyIndCount} Ngành sẵn sàng</span></div>
-                <div class="wa-org-title" style="font-size: 16px; margin-top: 5px;">TRỤC LÕI CHUNG &bull; ${groupEntries.length} KHỐI &bull; ${totalMods} MODULE</div>
+                <div class="wa-org-title" style="font-size: 16px; margin-top: 5px;">TRỤC LÕI CHUNG &bull; ${groupEntries.length} PHÂN HỆ &bull; ${totalMods} MODULE</div>
               </div>
               <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); margin-top: 12px;">
-                <div><div class="wa-org-stat-lbl">Khối Core</div><div class="wa-org-stat-val">${groupEntries.length} khối</div></div>
-                <div><div class="wa-org-stat-lbl">Module chung</div><div class="wa-org-stat-val">${activeModsCount} phân hệ</div></div>
+                <div><div class="wa-org-stat-lbl">Phân hệ Core</div><div class="wa-org-stat-val">${groupEntries.length} phân hệ</div></div>
+                <div><div class="wa-org-stat-lbl">Module Core</div><div class="wa-org-stat-val">${activeModsCount} module</div></div>
                 <div><div class="wa-org-stat-lbl">Ngành áp dụng</div><div class="wa-org-stat-val">${catalogIndustries.length} ngành</div></div>
               </div>
             </div>
@@ -11824,7 +11824,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               ${groupEntries.map(([gName, mods], idx) => `
                 <div style="padding: 2px 12px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right: 1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
                   <div style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">
-                    C${idx + 1}. ${escapeHtml(gName.replace(/^Core \d+ • /, ''))}
+                    ${escapeHtml(gName.replace(/^Core \d+ • /, ''))}
                   </div>
                   ${mods.map(m => `
                     <div style="font-size:12.5px; font-weight:500; color:${m.active !== false ? '#334155' : '#94a3b8'}; display:flex; align-items:flex-start; gap:5px; line-height:1.45; margin-bottom:3px;">
@@ -11859,12 +11859,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     <span>IND-${escapeHtml(ind.id.toUpperCase().slice(0, 6))} &bull; ${escapeHtml(ind.version || 'v1.0.0')}</span>
                   </div>
                   <div class="wa-org-title">${escapeHtml(ind.name)}</div>
-                  <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); gap: 6px;">
-                    <div>
+                  <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; padding-top: 10px;">
+                    <div style="border-right: 1px solid #f1f5f9; padding-right: 8px;">
                       <div class="wa-org-stat-lbl">Plus</div>
                       <div class="wa-org-stat-val">${Math.round((Number(ind.plusPrice) || 29000) / 1000)}k/mo</div>
                     </div>
-                    <div>
+                    <div style="border-right: 1px solid #f1f5f9; padding-right: 8px;">
                       <div class="wa-org-stat-lbl">Pro</div>
                       <div class="wa-org-stat-val">${Math.round((Number(ind.proPrice) || 59000) / 1000)}k/mo</div>
                     </div>
@@ -11876,7 +11876,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                   <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 6px;">
                     <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
                       <span style="color:#64748b;">Phạm vi:</span>
-                      <span style="font-weight:600; color:#0f172a;">${activeForInd.length} Core chung &bull; ${extList.length} riêng</span>
+                      <span style="font-weight:600; color:#0f172a;">${activeForInd.length} Core &bull; ${extList.length} riêng</span>
                     </div>
                     <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
                       <span style="color:#64748b;">Đơn vị:</span>
@@ -11978,13 +11978,16 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             <div style="font-size:0.68rem; margin-top:3px; color:${isReady ? '#059669' : '#d97706'}; font-weight:700;">
               ${escapeHtml(stage)} &bull; ${activeCount}/${catalogModules.length} Core
             </div>
-            <div style="display:grid; grid-template-columns: 62px 1fr; gap:4px; margin-top:6px;">
-              <input type="text" class="wa-ind-ver canvas-input" data-idx="${j}" value="${escapeHtml(ind.version || 'v1.0.0')}" style="height:25px; padding:0 4px; font-size:0.7rem; font-family:monospace; text-align:center;" title="Phiên bản ngành" />
-              <input type="number" class="wa-ind-price canvas-input" data-idx="${j}" value="${Number(ind.fullPrice) || 0}" style="height:25px; padding:0 6px; font-size:0.72rem; text-align:right; font-weight:700;" title="Giá Trọn đời 1 tiệm (VNĐ)" />
+            <div style="display:grid; grid-template-columns: 64px 1fr; gap:4px; margin-top:6px;">
+              <input type="text" class="wa-ind-ver canvas-input" data-idx="${j}" value="${escapeHtml(ind.version || 'v1.0.0')}" style="height:24px; padding:0 4px; font-size:11px; text-align:center;" title="Phiên bản ngành" />
+              <input type="number" class="wa-ind-price canvas-input" data-idx="${j}" value="${Number(ind.fullPrice) || 0}" style="height:24px; padding:0 6px; font-size:11px; text-align:right; font-weight:700;" title="Giá Lifetime (VNĐ)" />
             </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; margin-top:4px;">
-              <span style="font-size:0.66rem; color:#64748b;">Pro/tháng:</span>
-              <input type="number" class="wa-ind-pro-price canvas-input" data-idx="${j}" value="${Number(ind.proPrice) || 59000}" style="width:92px; height:24px; padding:0 6px; font-size:0.7rem; text-align:right;" title="Giá gói Pro/Scale theo tháng" />
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:4px; margin-top:4px;">
+              <input type="number" class="wa-ind-plus-price canvas-input" data-idx="${j}" value="${Number(ind.plusPrice) || 29000}" style="height:23px; padding:0 5px; font-size:11px; text-align:right;" title="Plus / tháng (VNĐ)" />
+              <input type="number" class="wa-ind-pro-price canvas-input" data-idx="${j}" value="${Number(ind.proPrice) || 59000}" style="height:23px; padding:0 5px; font-size:11px; text-align:right;" title="Pro / tháng (VNĐ)" />
+            </div>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:4px; font-size:10px; color:#64748b; margin-top:2px;">
+              <span>Plus/tháng</span><span>Pro/tháng</span>
             </div>
             <div style="margin-top:6px;">
               ${existingFull
@@ -12014,7 +12017,6 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               <input type="checkbox" class="wa-mod-active" data-idx="${i}" ${m.active !== false ? 'checked' : ''} style="accent-color:#059669;" />
               <span>${escapeHtml(m.name)}</span>
             </label>
-            <input type="text" class="wa-mod-ver canvas-input" data-idx="${i}" value="${escapeHtml(m.version || 'v1.0.0')}" style="width:66px; height:24px; padding:0 5px; font-size:0.7rem; font-family:monospace; text-align:center;" title="Core Version" />
           </div>
           ${subs ? `<div style="font-size:0.7rem; color:#64748b; margin-top:4px; line-height:1.35;">${escapeHtml(subs)}</div>` : ''}
         </td>
@@ -12038,7 +12040,27 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     `;
     }).join('');
 
-    bodyEl.innerHTML = moduleRows;
+    const extensionsRow = `
+      <tr style="background:#f8fafc;">
+        <td style="position: sticky; left: 0; z-index: 10; background: #f8fafc;">
+          <div style="font-weight:700; font-size:0.82rem; color:#059669;">Phân hệ riêng theo Ngành</div>
+          <div style="font-size:0.7rem; color:#64748b; margin-top:2px;">Tính năng mở rộng đặc thù chỉ có ở từng ngành</div>
+        </td>
+        ${catalogIndustries.map((ind) => {
+          const defInd = DEFAULT_INDUSTRIES.find(d => d.id === ind.id);
+          const exts = Array.isArray(ind.extensions) && ind.extensions.length
+            ? ind.extensions
+            : (defInd && Array.isArray(defInd.extensions) ? defInd.extensions : []);
+          return `
+            <td style="vertical-align:top; text-align:left;">
+              ${exts.length ? exts.map(x => `<div style="font-size:0.72rem; font-weight:600; color:#059669; line-height:1.45;">+ ${escapeHtml(x)}</div>`).join('') : '<span style="font-size:0.72rem; color:#94a3b8;">—</span>'}
+            </td>
+          `;
+        }).join('')}
+      </tr>
+    `;
+
+    bodyEl.innerHTML = moduleRows + extensionsRow;
 
     bodyEl.querySelectorAll('.btn-matrix-toggle-cell').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -12090,17 +12112,38 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         : `<button type="button" class="btn-matrix-publish" data-mode="full" data-ind="${escapeHtml(indObj.id)}" style="padding:6px 12px; border:none; background:#059669; color:#ffffff; border-radius:6px; font-size:0.78rem; font-weight:700; cursor:pointer;">+ Bán Trọn Bộ ${new Intl.NumberFormat('vi-VN').format(indObj.fullPrice || 0)}đ</button>`;
     }
 
-    cardsEl.innerHTML = catalogModules.map(m => {
+    const defInd = DEFAULT_INDUSTRIES.find(d => d.id === indObj.id);
+    const extList = Array.isArray(indObj.extensions) && indObj.extensions.length
+      ? indObj.extensions
+      : (defInd && Array.isArray(defInd.extensions) ? defInd.extensions : []);
+    const bpInd = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === indObj.id) || {};
+    const fmt = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + 'đ';
+
+    const summaryBanner = `
+      <div style="grid-column: 1 / -1; border:1px solid #e2e8f0; border-radius:12px; padding:14px 16px; background:#f8fafc; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px;">
+        <div>
+          <div style="font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase;">${escapeHtml(indObj.version || 'v1.0.0')} &bull; Đơn vị: ${escapeHtml(bpInd.unit || 'Cái / Lần')} &bull; BOM: ${escapeHtml(bpInd.bom || 'Tắt')}</div>
+          <div style="font-size:15px; font-weight:700; color:#0f172a; margin-top:2px;">${escapeHtml(indObj.name)} — ${extList.length} Phân hệ riêng</div>
+          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+            ${extList.map(x => `<span style="font-size:12px; font-weight:600; color:#059669;">+ ${escapeHtml(x)}</span>`).join('')}
+          </div>
+        </div>
+        <div style="display:flex; gap:16px; flex-wrap:wrap;">
+          <div><div style="font-size:11px; color:#64748b; font-weight:600;">PLUS / THÁNG</div><div style="font-size:15px; font-weight:700; color:#0f172a;">${fmt(indObj.plusPrice || 29000)}</div></div>
+          <div><div style="font-size:11px; color:#64748b; font-weight:600;">PRO / THÁNG</div><div style="font-size:15px; font-weight:700; color:#0f172a;">${fmt(indObj.proPrice || 59000)}</div></div>
+          <div><div style="font-size:11px; color:#64748b; font-weight:600;">LIFETIME</div><div style="font-size:15px; font-weight:700; color:#059669;">${fmt(indObj.fullPrice || 119000)}</div></div>
+        </div>
+      </div>
+    `;
+
+    cardsEl.innerHTML = summaryBanner + catalogModules.map(m => {
       const meta = getIndustryModuleMeta(indObj, m);
       const subs = Array.isArray(m.subfeatures) && m.subfeatures.length ? m.subfeatures.join(' • ') : '';
       return `
         <div style="border:1px solid #e2e8f0; border-radius:10px; padding:14px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:8px;">
           <div>
             <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">${escapeHtml(m.group || 'Core')}</div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:2px;">
-              <span style="font-weight:700; font-size:0.88rem; color:#0f172a;">${escapeHtml(meta.label)}</span>
-              <span style="font-family:monospace; font-size:0.72rem; color:#64748b;">${escapeHtml(m.version || 'v1.0.0')}</span>
-            </div>
+            <div style="font-weight:700; font-size:0.88rem; color:#0f172a; margin-top:2px;">${escapeHtml(meta.label)}</div>
             ${subs ? `<div style="font-size:0.74rem; color:#475569; margin-top:4px; line-height:1.4;">${escapeHtml(subs)}</div>` : ''}
           </div>
           <div style="font-size:0.76rem; font-weight:700; color:${meta.enabled ? '#059669' : '#94a3b8'};">
@@ -12350,13 +12393,13 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const updatedMods = catalogModules.map((m, i) => ({
         ...m,
         active: document.querySelector(`.wa-mod-active[data-idx="${i}"]`)?.checked ?? m.active,
-        version: document.querySelector(`.wa-mod-ver[data-idx="${i}"]`)?.value.trim() || m.version,
       }));
       const updatedInds = catalogIndustries.map((ind, i) => ({
         ...ind,
         active: document.querySelector(`.wa-ind-active[data-idx="${i}"]`)?.checked ?? ind.active,
         version: document.querySelector(`.wa-ind-ver[data-idx="${i}"]`)?.value.trim() || ind.version,
         fullPrice: parseInt(document.querySelector(`.wa-ind-price[data-idx="${i}"]`)?.value, 10) || 0,
+        plusPrice: parseInt(document.querySelector(`.wa-ind-plus-price[data-idx="${i}"]`)?.value, 10) || 29000,
         proPrice: parseInt(document.querySelector(`.wa-ind-pro-price[data-idx="${i}"]`)?.value, 10) || 59000,
       }));
       catalogModules = updatedMods;
