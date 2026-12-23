@@ -107,35 +107,69 @@ export default function App() {
   const [shopBrand, setShopBrand] = useState(() => loadShopBrand());
   const [roleMode, setRoleMode] = useState(() => {
     try {
+      const def = localStorage.getItem('fdl_pos_default_role');
       const saved = localStorage.getItem('fdl_pos_role_mode');
-      return ['owner', 'manager', 'staff'].includes(saved) ? saved : 'owner';
+      const candidate = def || saved;
+      return ['owner', 'manager', 'staff'].includes(candidate) ? candidate : 'owner';
     } catch {
       return 'owner';
     }
   });
+  const [isLocked, setIsLocked] = useState(() => {
+    try {
+      return localStorage.getItem('fdl_pos_require_pin_on_open') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [roleModalOpen, setRoleModalOpen] = useState(false);
+  const [targetRole, setTargetRole] = useState('owner');
+  const [rolePinInput, setRolePinInput] = useState('');
+  const [rolePinError, setRolePinError] = useState('');
+
+  const getRolePin = (r) => {
+    try {
+      if (r === 'owner') return localStorage.getItem('fdl_pos_owner_pin') || '1234';
+      if (r === 'manager') return localStorage.getItem('fdl_pos_manager_pin') || '2222';
+      return localStorage.getItem('fdl_pos_staff_pin') || '0000';
+    } catch {
+      return r === 'owner' ? '1234' : r === 'manager' ? '2222' : '0000';
+    }
+  };
+
+  const applyRoleSwitch = (nextRole) => {
+    try { localStorage.setItem('fdl_pos_role_mode', nextRole); } catch {}
+    setRoleMode(nextRole);
+    setIsLocked(false);
+    setRoleModalOpen(false);
+    setRolePinInput('');
+    setRolePinError('');
+    if (nextRole === 'staff' && ['dashboard', 'report', 'cashbook', 'stock_in', 'expenses', 'settings'].includes(tab)) {
+      setTab('pos');
+    } else if (nextRole === 'manager' && ['report', 'expenses', 'settings'].includes(tab)) {
+      setTab('pos');
+    }
+  };
 
   const handleToggleRole = () => {
-    const nextOrder = roleMode === 'owner' ? 'manager' : roleMode === 'manager' ? 'staff' : 'owner';
-    if (nextOrder === 'staff' || (roleMode === 'owner' && nextOrder === 'manager')) {
-      try { localStorage.setItem('fdl_pos_role_mode', nextOrder); } catch {}
-      setRoleMode(nextOrder);
-      if (nextOrder === 'staff' && ['dashboard', 'report', 'cashbook', 'stock_in', 'expenses', 'settings'].includes(tab)) {
-        setTab('pos');
-      } else if (nextOrder === 'manager' && ['report', 'expenses', 'settings'].includes(tab)) {
-        setTab('pos');
+    setTargetRole(roleMode === 'owner' ? 'staff' : 'owner');
+    setRolePinInput('');
+    setRolePinError('');
+    setRoleModalOpen(true);
+  };
+
+  const handleConfirmRoleSwitch = (e) => {
+    e.preventDefault();
+    const rank = { staff: 1, manager: 2, owner: 3 };
+    const needPin = isLocked || rank[targetRole] > rank[roleMode];
+    if (needPin) {
+      const expected = getRolePin(targetRole);
+      if (rolePinInput.trim() !== expected) {
+        setRolePinError('Mã PIN chưa đúng. Vui lòng thử lại.');
+        return;
       }
-      return;
     }
-    let ownerPin = '1234';
-    try { ownerPin = localStorage.getItem('fdl_pos_owner_pin') || '1234'; } catch {}
-    const entered = window.prompt('Nhập mã PIN Chủ tiệm để mở toàn quyền (mặc định 1234):');
-    if (entered === null) return;
-    if (entered.trim() !== ownerPin) {
-      window.alert('Sai mã PIN Chủ tiệm!');
-      return;
-    }
-    try { localStorage.setItem('fdl_pos_role_mode', 'owner'); } catch {}
-    setRoleMode('owner');
+    applyRoleSwitch(targetRole);
   };
 
   useEffect(() => {
@@ -878,6 +912,102 @@ export default function App() {
           </form>
         </div>
       )}
+      {(isLocked || roleModalOpen) && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmRoleSwitch}
+            className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {isLocked ? 'Mở khóa phiên làm việc' : 'Chuyển vai trò & Phân quyền'}
+                </h3>
+                <div className="text-xs text-slate-500 mt-0.5">
+                  {shopBrand.shopName || 'File Đi Làm POS'}
+                </div>
+              </div>
+              {!isLocked && (
+                <button
+                  type="button"
+                  onClick={() => setRoleModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: 'owner', label: 'Chủ tiệm', sub: 'Toàn quyền' },
+                  { id: 'manager', label: 'Quản lý', sub: 'Ẩn Lời/Lỗ' },
+                  { id: 'staff', label: 'Thu ngân', sub: 'Chỉ bán POS' },
+                ].map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      setTargetRole(r.id);
+                      setRolePinError('');
+                    }}
+                    className={`p-2.5 rounded-xl border text-left transition ${
+                      targetRole === r.id
+                        ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">{r.label}</div>
+                    <div className="text-[10px] opacity-80">{r.sub}</div>
+                  </button>
+                ))}
+              </div>
+
+              {(isLocked ||
+                ({ staff: 1, manager: 2, owner: 3 }[targetRole] >
+                  { staff: 1, manager: 2, owner: 3 }[roleMode])) && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nhập mã PIN {targetRole === 'owner' ? 'Chủ tiệm' : targetRole === 'manager' ? 'Quản lý' : 'Thu ngân'}
+                  </label>
+                  <input
+                    type="password"
+                    autoFocus
+                    value={rolePinInput}
+                    onChange={(e) => {
+                      setRolePinInput(e.target.value);
+                      setRolePinError('');
+                    }}
+                    placeholder={targetRole === 'owner' ? 'Mặc định: 1234' : targetRole === 'manager' ? 'Mặc định: 2222' : 'Mặc định: 0000'}
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-mono focus:outline-none focus:border-emerald-600"
+                  />
+                  {rolePinError && (
+                    <div className="text-xs font-semibold text-rose-600 mt-1">{rolePinError}</div>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+              {!isLocked && (
+                <button
+                  type="button"
+                  onClick={() => setRoleModalOpen(false)}
+                  className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+                >
+                  Hủy
+                </button>
+              )}
+              <button
+                type="submit"
+                className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              >
+                {isLocked ? 'Mở khóa' : 'Xác nhận chuyển'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
         <Agentation />
       )}

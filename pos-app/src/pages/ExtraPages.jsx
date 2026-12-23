@@ -969,6 +969,15 @@ export function SimpleSettingsPage({
   const [managerPin, setManagerPin] = useState(() => {
     try { return localStorage.getItem('fdl_pos_manager_pin') || '2222'; } catch { return '2222'; }
   });
+  const [staffPin, setStaffPin] = useState(() => {
+    try { return localStorage.getItem('fdl_pos_staff_pin') || '0000'; } catch { return '0000'; }
+  });
+  const [defaultRole, setDefaultRole] = useState(() => {
+    try { return localStorage.getItem('fdl_pos_default_role') || 'owner'; } catch { return 'owner'; }
+  });
+  const [requirePinOnOpen, setRequirePinOnOpen] = useState(() => {
+    try { return localStorage.getItem('fdl_pos_require_pin_on_open') === '1'; } catch { return false; }
+  });
   const [saved, setSaved] = useState(false);
 
   const handleLogoChange = async (e) => {
@@ -1013,6 +1022,9 @@ export function SimpleSettingsPage({
       localStorage.setItem('fdl_pos_paper_size', paperSize);
       localStorage.setItem('fdl_pos_owner_pin', ownerPin.trim() || '1234');
       localStorage.setItem('fdl_pos_manager_pin', managerPin.trim() || '2222');
+      localStorage.setItem('fdl_pos_staff_pin', staffPin.trim() || '0000');
+      localStorage.setItem('fdl_pos_default_role', defaultRole);
+      localStorage.setItem('fdl_pos_require_pin_on_open', requirePinOnOpen ? '1' : '0');
     } catch {}
 
     if (typeof onWorkspaceUpdate === 'function') {
@@ -1299,28 +1311,66 @@ export function SimpleSettingsPage({
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">PIN Chủ tiệm (OWNER)</label>
-              <input
-                type="password"
-                value={ownerPin}
-                onChange={(e) => setOwnerPin(e.target.value)}
-                maxLength={8}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
-                placeholder="1234"
-              />
+          <div className="pt-3 border-t border-slate-100 space-y-3">
+            <div className="text-xs font-bold text-slate-800">Phân quyền &amp; Mật khẩu PIN 3 cấp</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Chủ tiệm</label>
+                <input
+                  type="password"
+                  value={ownerPin}
+                  onChange={(e) => setOwnerPin(e.target.value)}
+                  maxLength={8}
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
+                  placeholder="1234"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Quản lý</label>
+                <input
+                  type="password"
+                  value={managerPin}
+                  onChange={(e) => setManagerPin(e.target.value)}
+                  maxLength={8}
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
+                  placeholder="2222"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Thu ngân</label>
+                <input
+                  type="password"
+                  value={staffPin}
+                  onChange={(e) => setStaffPin(e.target.value)}
+                  maxLength={8}
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
+                  placeholder="0000"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">PIN Quản lý (MANAGER)</label>
-              <input
-                type="password"
-                value={managerPin}
-                onChange={(e) => setManagerPin(e.target.value)}
-                maxLength={8}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
-                placeholder="2222"
-              />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vai trò mặc định khi mở máy</label>
+                <select
+                  value={defaultRole}
+                  onChange={(e) => setDefaultRole(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
+                >
+                  <option value="owner">Chủ tiệm (Toàn quyền)</option>
+                  <option value="manager">Quản lý (Ẩn Lời/Lỗ)</option>
+                  <option value="staff">Thu ngân (Chỉ quầy POS)</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-2 pt-4 cursor-pointer text-xs font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={requirePinOnOpen}
+                  onChange={(e) => setRequirePinOnOpen(e.target.checked)}
+                  className="accent-emerald-600 w-4 h-4 shrink-0"
+                />
+                <span>Khóa &amp; hỏi PIN khi mới mở app</span>
+              </label>
             </div>
           </div>
         </form>

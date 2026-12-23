@@ -1359,6 +1359,9 @@ video {
 .bg-slate-900\/40 {
   background-color: rgb(15 23 42 / 0.4);
 }
+.bg-slate-900\/50 {
+  background-color: rgb(15 23 42 / 0.5);
+}
 .bg-slate-900\/60 {
   background-color: rgb(15 23 42 / 0.6);
 }
@@ -1562,6 +1565,10 @@ video {
   padding-top: 0.875rem;
   padding-bottom: 0.875rem;
 }
+.py-4 {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
 .py-6 {
   padding-top: 1.5rem;
   padding-bottom: 1.5rem;
@@ -1620,6 +1627,9 @@ video {
 }
 .pt-3\.5 {
   padding-top: 0.875rem;
+}
+.pt-4 {
+  padding-top: 1rem;
 }
 .text-left {
   text-align: left;
@@ -1833,6 +1843,9 @@ video {
 }
 .opacity-60 {
   opacity: 0.6;
+}
+.opacity-80 {
+  opacity: 0.8;
 }
 .opacity-85 {
   opacity: 0.85;
