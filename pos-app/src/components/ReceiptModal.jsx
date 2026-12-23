@@ -92,6 +92,9 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
   const brand = useMemo(() => shopBrand || loadShopBrand(), [shopBrand]);
   const shopName = brand?.shopName || workspace?.shopName || 'CỬA HÀNG';
   const shopLogo = brand?.logoUrl || workspace?.logoUrl || '';
+  const shopPhone = brand?.phone || workspace?.phone || '';
+  const shopAddress = brand?.address || workspace?.address || '';
+  const receiptFooter = brand?.receiptFooter || workspace?.receiptFooter || 'Cảm ơn quý khách & Hẹn gặp lại!';
   const isLargePaper = paperSize === 'A4' || paperSize === 'A5';
 
   if (!order) return null;
@@ -232,11 +235,11 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
                   )}
                   <div>
                     <div className="text-base font-extrabold uppercase tracking-tight">{shopName}</div>
-                    {workspace?.phone && (
-                      <div className="text-xs text-slate-600 mt-0.5">ĐT: {workspace.phone}</div>
+                    {shopPhone && (
+                      <div className="text-xs text-slate-600 mt-0.5">ĐT: {shopPhone}</div>
                     )}
-                    {workspace?.address && (
-                      <div className="text-xs text-slate-600">{workspace.address}</div>
+                    {shopAddress && (
+                      <div className="text-xs text-slate-600">{shopAddress}</div>
                     )}
                   </div>
                 </div>
@@ -261,10 +264,10 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
                   />
                 )}
                 <div className="text-sm font-extrabold uppercase tracking-tight">{shopName}</div>
-                {(workspace?.phone || workspace?.address) && (
+                {(shopPhone || shopAddress) && (
                   <div className="text-[10px] text-slate-600 mt-0.5 space-y-0.5">
-                    {workspace?.address && <div>{workspace.address}</div>}
-                    {workspace?.phone && <div>Hotline: {workspace.phone}</div>}
+                    {shopAddress && <div>{shopAddress}</div>}
+                    {shopPhone && <div>Hotline: {shopPhone}</div>}
                   </div>
                 )}
                 <div className="text-base font-black tracking-wide mt-2">
@@ -335,7 +338,7 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
                         </td>
                         <td className="py-2 px-2 text-right tabular-nums">{it.qty}</td>
                         <td className="py-2 px-2 text-right tabular-nums">{formatVnd(it.price)}</td>
-                        <td className="py-2 px-2 text-right font-bold tabular-nums">{formatVnd(lineTotal)}</td>
+                        <td className="py-2 px-2 text-right font-bold tabular-nums">{lineTotal === 0 ? 'Tặng / 0đ' : formatVnd(lineTotal)}</td>
                       </tr>
                     );
                   })}
@@ -446,7 +449,7 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
             )}
 
             <div className="text-center text-[10px] text-slate-500 border-t border-dashed border-slate-300 pt-2 mt-2 space-y-0.5">
-              <div className="font-bold text-slate-700 text-[11px]">Cảm ơn quý khách &amp; Hẹn gặp lại!</div>
+              <div className="font-bold text-slate-700 text-[11px]">{receiptFooter}</div>
               <div>Phiếu tính tiền nội bộ — Không có giá trị thay thế Hóa đơn điện tử.</div>
               <div>Tạo miễn phí tại filedilam.web.app</div>
             </div>

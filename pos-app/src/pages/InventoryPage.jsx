@@ -42,6 +42,10 @@ export default function InventoryPage({
   const [recipeTarget, setRecipeTarget] = useState(null);
   const [recipeIsMaterial, setRecipeIsMaterial] = useState(false);
   const [recipeRows, setRecipeRows] = useState([]);
+  const [wasteProductId, setWasteProductId] = useState('');
+  const [wasteQty, setWasteQty] = useState('1');
+  const [wasteReason, setWasteReason] = useState('Hết hạn cuối ngày');
+  const [wasteNote, setWasteNote] = useState('');
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState('Đồ uống');
@@ -103,6 +107,50 @@ export default function InventoryPage({
     setDrawerMode(null);
     setEditTarget(null);
     setMsg(`Đã cập nhật thông tin "${patch.name}".`);
+  };
+
+  const openWasteDrawer = (prod = null) => {
+    setOpenMenuId(null);
+    setWasteProductId(prod?.id || products[0]?.id || '');
+    setWasteQty('1');
+    setWasteReason('Hết hạn cuối ngày');
+    setWasteNote('');
+    setDrawerMode('waste');
+  };
+
+  const handleSaveWaste = async (e) => {
+    e.preventDefault();
+    const prod = products.find((p) => p.id === wasteProductId);
+    const qty = Number(wasteQty) || 0;
+    if (!prod || qty <= 0) return;
+    const nextStock = Math.max(0, (Number(prod.stock) || 0) - qty);
+    if (typeof onLocalProductPatch === 'function') {
+      onLocalProductPatch(prod.id, { stock: nextStock });
+    }
+    if (user?.uid && wsId) {
+      setDoc(
+        doc(db, 'webapp_workspaces', wsId, 'products', prod.id),
+        { id: prod.id, stock: nextStock, updatedAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+      const lossAmount = Math.round((Number(prod.cost) || 0) * qty);
+      if (lossAmount > 0) {
+        const txnId = `TXN-${Date.now().toString().slice(-6)}`;
+        setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', txnId), {
+          id: txnId,
+          type: 'expense',
+          category: 'Xuất hủy / Hao hụt',
+          amount: lossAmount,
+          partner: prod.displayName || prod.name,
+          note: `Xuất hủy ${qty} ${prod.displayName || prod.name} (${wasteReason}${wasteNote ? ` • ${wasteNote}` : ''})`,
+          createdAt: serverTimestamp(),
+          createdBy: user.uid,
+        }).catch(() => {});
+      }
+    }
+    setDrawerMode(null);
+    setMsg(`Đã xuất hủy ${qty} "${prod.displayName || prod.name}" (tồn còn ${nextStock}).`);
+    setTimeout(() => setMsg(''), 3500);
   };
 
   const handleToggleOutOfStock = (prod) => {
@@ -338,6 +386,13 @@ export default function InventoryPage({
         <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={() => openWasteDrawer(null)}
+            className="h-9 px-3 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <AlertTriangle className="w-3.5 h-3.5" /> Xuất hủy
+          </button>
+          <button
+            type="button"
             onClick={handleExportExcel}
             className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
           >
@@ -440,6 +495,14 @@ export default function InventoryPage({
                       >
                         <Settings className="w-3.5 h-3.5 text-slate-400" />
                         <span>Sửa món &amp; Size/Topping</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openWasteDrawer(p)}
+                        className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        <span>Xuất hủy / Hao hụt</span>
                       </button>
                       <button
                         type="button"
@@ -920,6 +983,100 @@ export default function InventoryPage({
                 className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
               >
                 Lưu Định Lượng
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Side Drawer Xuất hủy / Hao hụt cuối ngày */}
+      {drawerMode === 'waste' && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
+          <form
+            onSubmit={handleSaveWaste}
+            className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col justify-between shadow-2xl"
+          >
+            <div className="p-5 space-y-4 overflow-y-auto">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                <h3 className="text-base font-bold text-slate-900">Phiếu Xuất hủy / Hao hụt</h3>
+                <button
+                  type="button"
+                  onClick={() => setDrawerMode(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Sản phẩm / Nguyên liệu</label>
+                  <select
+                    value={wasteProductId}
+                    onChange={(e) => setWasteProductId(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white font-medium"
+                  >
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.displayName || p.name} (Tồn: {p.stock ?? 0})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Số lượng hủy</label>
+                    <input
+                      type="number"
+                      min="0.1"
+                      step="any"
+                      required
+                      value={wasteQty}
+                      onChange={(e) => setWasteQty(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-right font-bold tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Lý do xuất hủy</label>
+                    <select
+                      value={wasteReason}
+                      onChange={(e) => setWasteReason(e.target.value)}
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white"
+                    >
+                      <option value="Hết hạn cuối ngày">Hết hạn cuối ngày</option>
+                      <option value="Đổ vỡ / Pha hỏng">Đổ vỡ / Pha hỏng</option>
+                      <option value="Hư hỏng bảo quản">Hư hỏng bảo quản</option>
+                      <option value="Hao hụt khác">Hao hụt khác</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Ghi chú thêm (tùy chọn)</label>
+                  <input
+                    type="text"
+                    value={wasteNote}
+                    onChange={(e) => setWasteNote(e.target.value)}
+                    placeholder="VD: Bánh mì tồn cuối ca tối..."
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200"
+                  />
+                </div>
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                  Hệ thống sẽ trừ tồn kho ngay lập tức và tự động ghi nhận giá trị hao hụt (theo giá vốn) vào Sổ Thu–Chi để báo cáo Lời/Lỗ chính xác.
+                </div>
+              </div>
+            </div>
+            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setDrawerMode(null)}
+                className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="h-9 px-5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+              >
+                Xác nhận Xuất hủy
               </button>
             </div>
           </form>

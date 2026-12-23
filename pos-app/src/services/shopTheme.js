@@ -129,11 +129,14 @@ export function loadShopBrand() {
       return {
         shopName: parsed.shopName || '',
         logoUrl: parsed.logoUrl || '',
+        phone: parsed.phone || '',
+        address: parsed.address || '',
+        receiptFooter: parsed.receiptFooter || '',
         themeId: isValid ? tid : 'mint',
       };
     }
   } catch {}
-  return { shopName: '', logoUrl: '', themeId: 'mint' };
+  return { shopName: '', logoUrl: '', phone: '', address: '', receiptFooter: '', themeId: 'mint' };
 }
 
 export function saveShopBrand(brand) {

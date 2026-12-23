@@ -1034,6 +1034,9 @@ export function SimpleSettingsPage({
 }) {
   const initialBrand = useMemo(() => loadShopBrand(), []);
   const [shopName, setShopName] = useState(initialBrand.shopName || workspace?.name || 'Cửa hàng của tôi');
+  const [shopPhone, setShopPhone] = useState(initialBrand.phone || workspace?.phone || '');
+  const [shopAddress, setShopAddress] = useState(initialBrand.address || workspace?.address || '');
+  const [receiptFooter, setReceiptFooter] = useState(initialBrand.receiptFooter || workspace?.receiptFooter || 'Cảm ơn quý khách & Hẹn gặp lại!');
   const [logoUrl, setLogoUrl] = useState(initialBrand.logoUrl || '');
   const [themeId, setThemeId] = useState(initialBrand.themeId || 'mint');
   const [hexInput, setHexInput] = useState(() => getShopTheme(initialBrand.themeId || 'mint').primary);
@@ -1192,7 +1195,14 @@ export function SimpleSettingsPage({
     const cleanAcc = bankAcc.trim();
     const cleanAccName = accountName.trim().toUpperCase();
 
-    saveShopBrand({ shopName: cleanShop, logoUrl, themeId });
+    saveShopBrand({
+      shopName: cleanShop,
+      logoUrl,
+      phone: shopPhone.trim(),
+      address: shopAddress.trim(),
+      receiptFooter: receiptFooter.trim(),
+      themeId,
+    });
     try {
       localStorage.setItem('fdl_pos_shop_name', cleanShop);
       localStorage.setItem('fdl_pos_bank_bin', cleanBin);
@@ -1210,6 +1220,9 @@ export function SimpleSettingsPage({
       onWorkspaceUpdate({
         shopName: cleanShop,
         name: cleanShop,
+        phone: shopPhone.trim(),
+        address: shopAddress.trim(),
+        receiptFooter: receiptFooter.trim(),
         bankBin: cleanBin,
         accountNo: cleanAcc,
         accountName: cleanAccName,
@@ -1224,6 +1237,9 @@ export function SimpleSettingsPage({
           appId: 'pos',
           name: cleanShop,
           shopName: cleanShop,
+          phone: shopPhone.trim(),
+          address: shopAddress.trim(),
+          receiptFooter: receiptFooter.trim(),
           bankBin: cleanBin,
           accountNo: cleanAcc,
           accountName: cleanAccName,
@@ -1420,6 +1436,40 @@ export function SimpleSettingsPage({
               }}
               className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
               placeholder="Ví dụ: Tiệm Trà Sữa Cô Ba"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1.5">Hotline in trên bill</label>
+              <input
+                type="text"
+                value={shopPhone}
+                onChange={(e) => setShopPhone(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                placeholder="VD: 0938.134.576"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1.5">Địa chỉ cửa hàng</label>
+              <input
+                type="text"
+                value={shopAddress}
+                onChange={(e) => setShopAddress(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                placeholder="VD: 123 Nguyễn Trãi, Q.1"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-800 mb-1.5">Lời cảm ơn cuối hóa đơn</label>
+            <input
+              type="text"
+              value={receiptFooter}
+              onChange={(e) => setReceiptFooter(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+              placeholder="VD: Cảm ơn quý khách & Hẹn gặp lại!"
             />
           </div>
 
