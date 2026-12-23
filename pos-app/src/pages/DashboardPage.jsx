@@ -6,7 +6,8 @@ import {
   Plus,
 } from 'lucide-react';
 import { getProductVisual, getShopTheme } from '../services/shopTheme';
-import { summarizePeriodFinancials } from '../services/quota';
+import { buildKpiSparklines, summarizePeriodFinancials } from '../services/quota';
+import PeriodFilterBar, { formatPeriodLabel } from '../components/PeriodFilterBar';
 import { EXPENSE_GROUPS, classifyExpenseGroup } from './CoreOperationsPages';
 import EChartBox from '../components/EChartBox';
 
@@ -154,6 +155,8 @@ export default function DashboardPage({
   const periodMeta = useMemo(() => {
     const mm = String(period || '').match(/^(\d{4})-(\d{2})$/);
     if (mm) return { title: `tháng ${mm[2]}/${mm[1]}`, short: `T${mm[2]}/${mm[1]}`, labels: ['Tuần 1', 'Tuần 2', 'Tuần 3', 'Tuần 4'] };
+    const cm = String(period || '').match(/^custom:(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/);
+    if (cm) return { title: formatPeriodLabel(period), short: 'Kỳ chọn', labels: ['Đầu kỳ', 'Giữa 1', 'Giữa 2', 'Cuối kỳ'] };
     if (period === 'today') return { title: 'hôm nay', short: 'Hôm nay', labels: ['08h', '10h', '12h', '14h', '16h', '18h', '20h'] };
     if (period === 'month') return { title: 'tháng này', short: 'Tháng', labels: ['Tuần 1', 'Tuần 2', 'Tuần 3', 'Tuần 4'] };
     if (period === 'all') return { title: '3 tháng', short: 'Kỳ', labels: ['T12/25', 'T01/26', 'T02/26'] };
@@ -610,14 +613,10 @@ export default function DashboardPage({
     };
   }, [chartSeries, kpis.expenseBreakdown, kpis.totalOut, activeTheme]);
 
-  const sparklines = [
-    [14, 10, 12, 7, 9, 5, 3],
-    [12, 13, 10, 11, 8, 9, 6],
-    [15, 11, 13, 8, 10, 4, 3],
-    [14, 12, 9, 11, 7, 5, 4],
-    [10, 11, 9, 8, 7, 6, 5],
-    [8, 9, 10, 8, 11, 9, 10],
-  ];
+  const sparklines = useMemo(
+    () => buildKpiSparklines({ filteredOrders, filteredCashbook }),
+    [filteredOrders, filteredCashbook]
+  );
 
   const cardCls =
     'rounded-2xl border border-slate-200/50 bg-white transition-all duration-200 hover:border-slate-200 hover:shadow-[0_6px_20px_rgba(15,23,42,0.05)]';
@@ -631,7 +630,7 @@ export default function DashboardPage({
           <span className="text-sm font-bold text-slate-900">Việc hôm nay</span>
           <span className="text-xs text-slate-400">•</span>
           <span className="text-xs font-medium text-slate-500">
-            {period === 'today' ? 'Hôm nay' : period === '7d' ? '7 ngày gần nhất' : period === 'month' ? 'Tháng này' : period === 'all' ? 'Tất cả (3 tháng)' : `Tháng ${period.slice(5)}/${period.slice(0, 4)}`}
+            {formatPeriodLabel(period)}
           </span>
         </div>
 
@@ -653,32 +652,13 @@ export default function DashboardPage({
             <Plus className="w-3.5 h-3.5" />
             <span>Thêm món</span>
           </button>
-          <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50/80 p-0.5">
-            {[
-              { id: 'today', label: 'Hôm nay' },
-              { id: '7d', label: '7 ngày' },
-              { id: '2025-12', label: 'T12/25' },
-              { id: '2026-01', label: 'T01/26' },
-              { id: '2026-02', label: 'T02/26' },
-              { id: 'all', label: '3 tháng' },
-            ].map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setPeriod(opt.id)}
-                style={
-                  period === opt.id
-                    ? { backgroundColor: '#ffffff', color: activeTheme.text, boxShadow: '0 1px 2px rgba(0,0,0,0.06)' }
-                    : undefined
-                }
-                className={`px-2 py-1 rounded-md text-[11px] font-semibold transition ${
-                  period === opt.id ? '' : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <PeriodFilterBar
+            period={period}
+            onChange={setPeriod}
+            orders={orders}
+            cashbook={cashbook}
+            activeTheme={activeTheme}
+          />
         </div>
       </header>
 
@@ -689,7 +669,13 @@ export default function DashboardPage({
         {[
           { label: 'Tổng Thu', val: formatVnd(kpis.totalIn), color: activeTheme.text, spark: sparklines[0], stroke: activeTheme.primary },
           { label: 'Tổng Chi', val: formatVnd(kpis.totalOut), color: '#1e293b', spark: sparklines[1], stroke: '#94a3b8' },
-          { label: 'Tiền Lời', val: formatVnd(kpis.netCashflow), color: '#0f172a', spark: sparklines[2], stroke: activeTheme.primary },
+          {
+            label: 'Tiền Lời',
+            val: formatVnd(kpis.netCashflow),
+            color: kpis.netCashflow < 0 ? '#e11d48' : '#0f172a',
+            spark: sparklines[2],
+            stroke: kpis.netCashflow < 0 ? '#e11d48' : activeTheme.primary,
+          },
           { label: 'Số Đơn', val: `${kpis.orderCount} đơn`, color: '#0f172a', spark: sparklines[3], stroke: '#94a3b8' },
           { label: 'TB / Đơn', val: formatVnd(kpis.avgOrder), color: '#0f172a', spark: sparklines[4], stroke: activeTheme.primary },
         ].map((item) => {

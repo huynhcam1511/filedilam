@@ -175,6 +175,18 @@ export function parseItemDate(item) {
 
 export function filterByPeriod(items = [], period = 'all', now = new Date()) {
   if (!period || period === 'all') return items || [];
+  const customMatch = String(period).match(/^custom:(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/);
+  if (customMatch) {
+    const [sy, sm, sd] = customMatch[1].split('-').map(Number);
+    const [ey, em, ed] = customMatch[2].split('-').map(Number);
+    const start = new Date(sy, sm - 1, sd);
+    const end = new Date(ey, em - 1, ed, 23, 59, 59, 999);
+    return (items || []).filter((item) => {
+      const d = parseItemDate(item);
+      if (!d) return false;
+      return d >= start && d <= end;
+    });
+  }
   const monthMatch = String(period).match(/^(\d{4})-(\d{2})$/);
   if (monthMatch) {
     const targetYear = Number(monthMatch[1]);
@@ -297,6 +309,87 @@ export function summarizePeriodFinancials({ orders = [], cashbook = [], products
     marginPct,
     cashInDrawer,
   };
+}
+
+function toSparklinePoints(values = []) {
+  if (!values.length) return [9, 9, 9, 9, 9, 9, 9];
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  if (max === min) return values.map(() => 9);
+  return values.map((v) => Math.round(16 - ((v - min) / (max - min)) * 13));
+}
+
+export function buildKpiSparklines({ filteredOrders = [], filteredCashbook = [] }) {
+  const dayMap = new Map();
+  const ensureDay = (key, ts) => {
+    if (!dayMap.has(key)) {
+      dayMap.set(key, { ts, inAmt: 0, outAmt: 0, count: 0, debtAmt: 0 });
+    }
+    return dayMap.get(key);
+  };
+
+  (filteredOrders || []).forEach((o) => {
+    const d = parseItemDate(o);
+    if (!d) return;
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const b = ensureDay(key, d.getTime());
+    b.inAmt += Number(o.total) || 0;
+    b.count += 1;
+    if (o.paymentMethod === 'debt') b.debtAmt += Number(o.total) || 0;
+  });
+
+  (filteredCashbook || []).forEach((c) => {
+    const d = parseItemDate(c);
+    if (!d) return;
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const b = ensureDay(key, d.getTime());
+    const amt = Number(c.amount) || 0;
+    if (c.type === 'in') b.inAmt += amt;
+    else if (c.type === 'out') b.outAmt += amt;
+    else if (c.type === 'debt') b.debtAmt += amt;
+  });
+
+  const sorted = Array.from(dayMap.values()).sort((a, b) => a.ts - b.ts);
+  if (sorted.length <= 1) {
+    const single = sorted[0] || { inAmt: 0, outAmt: 0, count: 0, debtAmt: 0 };
+    const net = single.inAmt - single.outAmt;
+    const flat = [9, 9, 9, 9, 9, 9, 9];
+    return [
+      single.inAmt > 0 ? [14, 12, 11, 9, 7, 5, 4] : flat,
+      single.outAmt > 0 ? [13, 12, 10, 9, 8, 7, 6] : flat,
+      net < 0 ? [4, 6, 8, 10, 12, 14, 15] : net > 0 ? [14, 12, 10, 8, 6, 4, 3] : flat,
+      single.count > 0 ? [14, 12, 10, 8, 7, 5, 4] : flat,
+      single.count > 0 ? [12, 11, 10, 9, 8, 7, 6] : flat,
+      single.debtAmt > 0 ? [12, 11, 10, 9, 8, 7, 6] : flat,
+    ];
+  }
+
+  const bucketSize = Math.max(1, Math.ceil(sorted.length / 7));
+  const buckets = [];
+  for (let i = 0; i < sorted.length; i += bucketSize) {
+    const slice = sorted.slice(i, i + bucketSize);
+    const inAmt = slice.reduce((s, x) => s + x.inAmt, 0);
+    const outAmt = slice.reduce((s, x) => s + x.outAmt, 0);
+    const count = slice.reduce((s, x) => s + x.count, 0);
+    const debtAmt = slice.reduce((s, x) => s + x.debtAmt, 0);
+    buckets.push({
+      inAmt,
+      outAmt,
+      netAmt: inAmt - outAmt,
+      count,
+      avgOrder: count > 0 ? inAmt / count : 0,
+      debtAmt,
+    });
+  }
+
+  return [
+    toSparklinePoints(buckets.map((b) => b.inAmt)),
+    toSparklinePoints(buckets.map((b) => b.outAmt)),
+    toSparklinePoints(buckets.map((b) => b.netAmt)),
+    toSparklinePoints(buckets.map((b) => b.count)),
+    toSparklinePoints(buckets.map((b) => b.avgOrder)),
+    toSparklinePoints(buckets.map((b) => b.debtAmt)),
+  ];
 }
 
 export function buildVietQrUrl({ bankBin, accountNo, accountName, amount, addInfo }) {

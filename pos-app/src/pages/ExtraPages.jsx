@@ -31,6 +31,7 @@ import {
 } from '../services/shopTheme';
 import { filterByPeriod, summarizePeriodFinancials } from '../services/quota';
 import EChartBox from '../components/EChartBox';
+import PeriodFilterBar from '../components/PeriodFilterBar';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
@@ -340,27 +341,13 @@ export function DailyReportPage({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50/80 p-0.5">
-            {[
-              { id: 'today', label: 'Hôm nay' },
-              { id: '7d', label: '7 ngày' },
-              { id: '2025-12', label: 'T12/25' },
-              { id: '2026-01', label: 'T01/26' },
-              { id: '2026-02', label: 'T02/26' },
-              { id: 'all', label: '3 tháng' },
-            ].map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setPeriodMode(p.id)}
-                className={`h-7 px-2.5 rounded-md text-[11px] font-semibold transition ${
-                  periodMode === p.id ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
+          <PeriodFilterBar
+            period={periodMode}
+            onChange={setPeriodMode}
+            orders={orders}
+            cashbook={cashbook}
+            activeTheme={activeTheme}
+          />
           <button
             type="button"
             onClick={onGoPos}
