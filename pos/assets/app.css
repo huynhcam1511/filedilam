@@ -637,9 +637,6 @@ video {
 .mb-6 {
   margin-bottom: 1.5rem;
 }
-.ml-0\.5 {
-  margin-left: 0.125rem;
-}
 .ml-1 {
   margin-left: 0.25rem;
 }
@@ -762,6 +759,9 @@ video {
 }
 .h-9 {
   height: 2.25rem;
+}
+.h-\[15px\] {
+  height: 15px;
 }
 .h-full {
   height: 100%;
@@ -890,8 +890,8 @@ video {
 .min-w-0 {
   min-width: 0px;
 }
-.min-w-\[16px\] {
-  min-width: 16px;
+.min-w-\[15px\] {
+  min-width: 15px;
 }
 .min-w-\[200px\] {
   min-width: 200px;

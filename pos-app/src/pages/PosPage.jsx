@@ -310,7 +310,7 @@ export default function PosPage({
 
   const handleCreatePendingQr = () => {
     if (!cart.length) return;
-    const tempId = `QR-${Date.now().toString().slice(-5)}`;
+    const tempId = `QRC-${Date.now().toString().slice(-6)}`;
     setPendingQrOrders((prev) => [
       { id: tempId, items: cart, subtotal: totals.subtotal, discount: totals.discount, total: totals.total },
       ...prev,
@@ -590,14 +590,14 @@ export default function PosPage({
             </div>
           </div>
 
-          {/* 3 thao tác phụ tinh gọn, đồng bộ viền mảnh trắng */}
+          {/* 3 thao tác phụ 1 dòng gọn, không bao giờ xuống hàng */}
           <div className="px-4 py-2 border-b border-slate-100 grid grid-cols-3 gap-1.5 bg-slate-50/40">
             <button
               type="button"
               disabled={!cart.length || saving}
               onClick={handlePrintProvisional}
               title="In phiếu tạm tính kèm mã VietQR cho khách kiểm tra trước"
-              className="h-8 px-2 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 disabled:opacity-45 text-slate-700 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition"
+              className="h-8 px-2 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 disabled:opacity-45 text-slate-700 text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition"
             >
               <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span>Tạm tính</span>
@@ -607,13 +607,13 @@ export default function PosPage({
               disabled={!cart.length || saving}
               onClick={handleCreatePendingQr}
               title="Tạo phiếu tạm thu QR chờ khách chuyển khoản"
-              className="h-8 px-2 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 disabled:opacity-45 text-slate-700 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition relative"
+              className="h-8 px-2 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 disabled:opacity-45 text-slate-700 text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition"
             >
               <QrCode className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span>Tạm thu QR</span>
+              <span>Chờ QR</span>
               {pendingQrOrders.length > 0 && (
                 <span
-                  className="ml-0.5 min-w-[16px] h-4 px-1 rounded-full text-white text-[9px] font-bold inline-flex items-center justify-center"
+                  className="min-w-[15px] h-[15px] px-1 rounded-full text-white text-[9px] font-bold inline-flex items-center justify-center shrink-0"
                   style={{ backgroundColor: activeTheme.primary }}
                 >
                   {pendingQrOrders.length}
@@ -625,7 +625,7 @@ export default function PosPage({
               disabled={!cart.length}
               onClick={handleHoldCurrentOrder}
               title="Giữ đơn này lại để bán cho khách khác trước"
-              className="h-8 px-2 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 disabled:opacity-45 text-slate-700 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition"
+              className="h-8 px-2 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 disabled:opacity-45 text-slate-700 text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition"
             >
               <PauseCircle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span>Giữ đơn</span>
