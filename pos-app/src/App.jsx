@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { collection, doc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   Bell,
   ChevronDown,
@@ -35,6 +35,7 @@ import {
   submitBetaFeedback,
   trackSignInTelemetry,
   upgradeLegacySeedProducts,
+  upgradeLegacySeedCashbook,
 } from './services/posStore';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
@@ -322,7 +323,20 @@ export default function App() {
     const unsubCashbook = onSnapshot(
       collection(db, 'webapp_workspaces', wsId, 'cashbook'),
       (snap) => {
-        if (!snap.empty) setCashbook(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+        if (!snap.empty) {
+          const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const debts = docsList.filter((d) => d.type === 'debt');
+          const hasLegacyDebtSeed =
+            debts.length > 0 &&
+            debts.length <= 4 &&
+            debts.every((d) => /^TXN-/i.test(String(d.id || '')) && String(d.partner || '').includes('Anh Tuấn'));
+          if (hasLegacyDebtSeed) {
+            setCashbook(DEMO_CASHBOOK);
+            upgradeLegacySeedCashbook(wsId, docsList).catch(() => {});
+            return;
+          }
+          setCashbook(docsList);
+        }
       },
       onErr
     );
@@ -791,8 +805,10 @@ export default function App() {
             <CustomersPage
               user={user}
               wsId={wsId}
+              isDemoMode={isDemoMode}
               cashbook={cashbook}
               orders={orders}
+              onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
               onCollectDebt={async (row) => {
                 const paidId = `TXN-${Date.now().toString().slice(-6)}`;
                 const paidEntry = {
@@ -800,13 +816,27 @@ export default function App() {
                   type: 'in',
                   title: `${row.partner} thanh toán nợ (${row.id})`,
                   partner: row.partner,
+                  phone: row.phone || '',
                   amount: row.amount,
-                  date: new Date().toLocaleDateString('vi-VN'),
+                  date: new Date().toISOString().slice(0, 10).split('-').reverse().join('/'),
                 };
                 setCashbook((prev) => [
                   paidEntry,
                   ...prev.filter((c) => c.id !== row.id),
                 ]);
+                if (!isDemoMode && wsId && user?.uid) {
+                  setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', paidId), {
+                    ...paidEntry,
+                    createdAt: serverTimestamp(),
+                  }).catch(() => {});
+                  if (row.id) {
+                    setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', row.id), {
+                      type: 'in',
+                      settledBy: paidId,
+                      updatedAt: serverTimestamp(),
+                    }, { merge: true }).catch(() => {});
+                  }
+                }
               }}
               onGoCashbook={() => setTab('cashbook')}
             />

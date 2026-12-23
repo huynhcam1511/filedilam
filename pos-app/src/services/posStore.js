@@ -12,7 +12,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { APP_ID, getMonthKey, getTodayKey, canCreateOrder, computeStockDeductions } from './quota';
-import { DEMO_PRODUCTS } from './demoData';
+import { DEMO_PRODUCTS, DEMO_CASHBOOK } from './demoData';
 
 export function getWorkspaceId(uid) {
   return `${uid}_${APP_ID}`;
@@ -58,6 +58,24 @@ export async function upgradeLegacySeedProducts(wsId, legacyDocs = []) {
   });
   for (const item of DEMO_PRODUCTS) {
     batch.set(doc(db, 'webapp_workspaces', wsId, 'products', item.id), {
+      ...item,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+  await batch.commit();
+}
+
+export async function upgradeLegacySeedCashbook(wsId, legacyDocs = []) {
+  if (!wsId || !Array.isArray(legacyDocs) || legacyDocs.length === 0) return;
+  const batch = writeBatch(db);
+  legacyDocs.forEach((d) => {
+    if (d.type === 'debt' && /^TXN-/i.test(String(d.id || ''))) {
+      batch.delete(doc(db, 'webapp_workspaces', wsId, 'cashbook', d.id));
+    }
+  });
+  for (const item of DEMO_CASHBOOK) {
+    batch.set(doc(db, 'webapp_workspaces', wsId, 'cashbook', item.id), {
       ...item,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),

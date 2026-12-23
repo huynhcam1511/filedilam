@@ -33,7 +33,8 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!title.trim() || !amount) return;
-    const id = `TXN-${Date.now().toString().slice(-6)}`;
+    const prefix = type === 'debt' ? 'DEB' : 'TXN';
+    const id = `${prefix}-${Date.now().toString().slice(-6)}`;
     const entry = {
       id,
       type,
@@ -124,6 +125,32 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
           <Plus className="w-3.5 h-3.5" /> Ghi Thu / Chi
         </button>
       </header>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/60 flex-shrink-0">
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Tổng Thu khác</p>
+          <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">
+            {formatVnd(filtered.filter((c) => c.type === 'in').reduce((s, c) => s + (Number(c.amount) || 0), 0))}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Tổng Chi vận hành</p>
+          <p className="text-base font-bold text-rose-600 tabular-nums mt-0.5">
+            {formatVnd(filtered.filter((c) => c.type === 'out').reduce((s, c) => s + (Number(c.amount) || 0), 0))}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Công nợ đang treo (DEB-)</p>
+          <p className="text-base font-bold text-amber-600 tabular-nums mt-0.5">
+            {formatVnd(filtered.filter((c) => c.type === 'debt').reduce((s, c) => s + (Number(c.amount) || 0), 0))}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Số bút toán hiển thị</p>
+          <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{filtered.length} phiếu</p>
+        </div>
+      </div>
 
       {/* Full-Bleed Table */}
       <div className="flex-1 min-h-0 overflow-auto">

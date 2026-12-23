@@ -130,6 +130,7 @@ export default function DashboardPage({
 
     return {
       totalIn,
+      extraIn,
       totalOut,
       expenseBreakdown,
       netCashflow,
@@ -397,7 +398,7 @@ export default function DashboardPage({
     ],
   }), [kpis, activeTheme]);
 
-  // 6. ECharts Sankey Option
+  // 6. ECharts Sankey Option (Cân bằng tuyệt đối Tổng Vào = Tổng Giữa = Tổng Ra)
   const sankeyOption = useMemo(() => {
     const expColors = {
       'Nhập hàng': '#64748b',
@@ -406,10 +407,35 @@ export default function DashboardPage({
       'Nhân viên': '#334155',
       'Chi khác': '#cbd5e1',
     };
+    const rawExpenses = (kpis.expenseBreakdown || []).filter((e) => e.value > 0);
     const expenseNodes =
-      kpis.expenseBreakdown && kpis.expenseBreakdown.length > 0
-        ? kpis.expenseBreakdown
-        : [{ name: 'Chi & Nhập hàng', value: Math.max(kpis.totalOut, 10000) }];
+      rawExpenses.length > 0
+        ? rawExpenses
+        : kpis.totalOut > 0
+        ? [{ name: 'Chi & Nhập hàng', value: kpis.totalOut }]
+        : [];
+
+    const totalExp = expenseNodes.reduce((s, e) => s + e.value, 0);
+    const revenueSum = (kpis.qrTotal || 0) + (kpis.cashTotal || 0) + (kpis.extraIn || 0);
+    const deficit = Math.max(0, totalExp - revenueSum);
+    const profit = Math.max(0, revenueSum - totalExp);
+
+    const inflowNodes = [
+      { name: 'VietQR', value: kpis.qrTotal || 0, color: activeTheme.primary },
+      { name: 'Tiền mặt', value: kpis.cashTotal || 0, color: '#94a3b8' },
+      { name: 'Thu ngoài', value: kpis.extraIn || 0, color: '#cbd5e1' },
+      ...(deficit > 0 ? [{ name: 'Vốn bù chi', value: deficit, color: '#fca5a5' }] : []),
+    ].filter((n) => n.value > 0);
+
+    const outflowNodes = [
+      ...expenseNodes.map((e) => ({ name: e.name, value: e.value, color: expColors[e.name] || '#64748b' })),
+      ...(profit > 0 ? [{ name: 'Tiền Lời Ròng', value: profit, color: activeTheme.text }] : []),
+    ].filter((n) => n.value > 0);
+
+    const safeIn = inflowNodes.length ? inflowNodes : [{ name: 'Nguồn thu', value: 1, color: activeTheme.primary }];
+    const safeOut = outflowNodes.length ? outflowNodes : [{ name: 'Tiền Lời Ròng', value: 1, color: activeTheme.text }];
+    const midName = deficit > 0 ? 'Tổng Nguồn Chi' : 'Tổng Thu';
+
     return {
       tooltip: {
         trigger: 'item',
@@ -430,26 +456,13 @@ export default function DashboardPage({
           lineStyle: { color: 'gradient', curveness: 0.5, opacity: 0.35 },
           label: { color: '#0f172a', fontSize: 11, fontWeight: 600 },
           data: [
-            { name: 'VietQR', itemStyle: { color: activeTheme.primary } },
-            { name: 'Tiền mặt', itemStyle: { color: '#94a3b8' } },
-            { name: 'Thu khác & Nợ', itemStyle: { color: '#cbd5e1' } },
-            { name: 'Tổng Thu', itemStyle: { color: activeTheme.primary } },
-            ...expenseNodes.map((e) => ({
-              name: e.name,
-              itemStyle: { color: expColors[e.name] || '#64748b' },
-            })),
-            { name: 'Tiền Lời Ròng', itemStyle: { color: activeTheme.text } },
+            ...safeIn.map((n) => ({ name: n.name, itemStyle: { color: n.color } })),
+            { name: midName, itemStyle: { color: activeTheme.primary } },
+            ...safeOut.map((n) => ({ name: n.name, itemStyle: { color: n.color } })),
           ],
           links: [
-            { source: 'VietQR', target: 'Tổng Thu', value: Math.max(kpis.qrTotal, 10000) },
-            { source: 'Tiền mặt', target: 'Tổng Thu', value: Math.max(kpis.cashTotal, 10000) },
-            { source: 'Thu khác & Nợ', target: 'Tổng Thu', value: Math.max(kpis.totalDebt, 10000) },
-            ...expenseNodes.map((e) => ({
-              source: 'Tổng Thu',
-              target: e.name,
-              value: Math.max(e.value, 10000),
-            })),
-            { source: 'Tổng Thu', target: 'Tiền Lời Ròng', value: Math.max(kpis.netCashflow, 10000) },
+            ...safeIn.map((n) => ({ source: n.name, target: midName, value: n.value })),
+            ...safeOut.map((n) => ({ source: midName, target: n.name, value: n.value })),
           ],
         },
       ],
