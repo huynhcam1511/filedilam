@@ -2327,14 +2327,14 @@
        ADMIN NIGHT MODE (DARK APPEARANCE)
        ======================================================== */
     html.admin-dark {
-      --sidebar-bg: #0b1120;
-      --topbar-bg: #0b1120;
-      --main-bg: #0f172a;
-      --slate-bg: #0f172a;
-      --slate-card: #111827;
-      --slate-border: #334155;
-      --slate-text: #f1f5f9;
-      --slate-muted: #94a3b8;
+      --sidebar-bg: #141416;
+      --topbar-bg: #141416;
+      --main-bg: #18181b;
+      --slate-bg: #18181b;
+      --slate-card: #202024;
+      --slate-border: #2e2e34;
+      --slate-text: #f4f4f5;
+      --slate-muted: #a1a1aa;
       --mint-light: rgba(16, 185, 129, 0.14);
       --mint-border: rgba(16, 185, 129, 0.35);
       color-scheme: dark;
@@ -2343,33 +2343,45 @@
     html.admin-dark .app-shell,
     html.admin-dark .sidebar,
     html.admin-dark .top-header {
-      background: #0b1120 !important;
-      color: #f1f5f9 !important;
+      background: #141416 !important;
+      color: #f4f4f5 !important;
+      border-color: #2e2e34 !important;
     }
     html.admin-dark .main-content,
     html.admin-dark .tab-pane,
-    html.admin-dark .auth-splash-screen {
-      background: #0f172a !important;
-      color: #f1f5f9 !important;
-      border-color: #1e293b !important;
+    html.admin-dark .auth-splash-screen,
+    html.admin-dark .saas-dashboard-grid {
+      background: #18181b !important;
+      color: #f4f4f5 !important;
+      border-color: #2e2e34 !important;
+    }
+    html.admin-dark .action-toolbar,
+    html.admin-dark .admin-filter-pills-bar {
+      background: #1c1c20 !important;
+      border-color: #2e2e34 !important;
+      color: #f4f4f5 !important;
     }
     html.admin-dark .admin-brand,
     html.admin-dark .profile-name,
     html.admin-dark .wa-org-title,
     html.admin-dark .wa-org-stat-val,
+    html.admin-dark .saas-kpi-value,
+    html.admin-dark .saas-card-title,
     html.admin-dark h1, html.admin-dark h2, html.admin-dark h3, html.admin-dark h4 {
-      color: #f8fafc !important;
+      color: #f4f4f5 !important;
     }
+    html.admin-dark .saas-kpi-header,
+    html.admin-dark .saas-kpi-sub,
     html.admin-dark .sidebar-group-label {
-      color: #cbd5e1 !important;
+      color: #a1a1aa !important;
     }
     html.admin-dark .sidebar-group-toggle:hover,
     html.admin-dark .sidebar-menu li:hover {
       background: rgba(255, 255, 255, 0.06) !important;
-      color: #f8fafc !important;
+      color: #f4f4f5 !important;
     }
     html.admin-dark .sidebar-menu li {
-      color: #94a3b8 !important;
+      color: #a1a1aa !important;
     }
     html.admin-dark .sidebar-menu li.active {
       background: rgba(16, 185, 129, 0.16) !important;
@@ -2384,53 +2396,79 @@
     html.admin-dark .icon-action-btn,
     html.admin-dark .profile-chip,
     html.admin-dark .profile-dropdown,
+    html.admin-dark .filter-popover-menu,
     html.admin-dark .data-table-card,
     html.admin-dark .wa-org-card,
     html.admin-dark .kpi-card,
     html.admin-dark .stat-card,
+    html.admin-dark .saas-kpi-bar,
+    html.admin-dark .saas-kpi-item,
+    html.admin-dark .saas-web-behavior-bar,
+    html.admin-dark .saas-card,
+    html.admin-dark .saas-card-header,
     html.admin-dark .modal-content,
     html.admin-dark .drawer-panel,
     html.admin-dark .auth-fallback-btn {
-      background: #111827 !important;
-      border-color: #334155 !important;
-      color: #f1f5f9 !important;
+      background: #202024 !important;
+      border-color: #2e2e34 !important;
+      color: #f4f4f5 !important;
+    }
+    html.admin-dark .pill-btn-group,
+    html.admin-dark .saas-chart-tab-bar {
+      background: #18181b !important;
+      border-color: #2e2e34 !important;
+    }
+    html.admin-dark .pill-btn,
+    html.admin-dark .btn-icon-pill,
+    html.admin-dark .admin-filter-pill,
+    html.admin-dark .saas-chart-tab {
+      background: #27272a !important;
+      color: #d4d4d8 !important;
+      border-color: #3f3f46 !important;
+    }
+    html.admin-dark .pill-btn.active,
+    html.admin-dark .admin-filter-pill.active,
+    html.admin-dark .saas-chart-tab.active {
+      background: #059669 !important;
+      color: #ffffff !important;
+      border-color: #059669 !important;
     }
     html.admin-dark .dropdown-item {
-      color: #e2e8f0 !important;
+      color: #e4e4e7 !important;
     }
     html.admin-dark .dropdown-item:hover {
-      background: #1e293b !important;
+      background: #27272a !important;
     }
     html.admin-dark input:not([type="checkbox"]):not([type="radio"]),
     html.admin-dark select,
     html.admin-dark textarea,
     html.admin-dark .canvas-input,
     html.admin-dark .pill-select {
-      background: #0f172a !important;
-      color: #f1f5f9 !important;
-      border-color: #334155 !important;
+      background: #27272a !important;
+      color: #f4f4f5 !important;
+      border-color: #3f3f46 !important;
     }
     html.admin-dark .alocal-table th {
-      background: #1e293b !important;
-      color: #cbd5e1 !important;
-      border-color: #334155 !important;
+      background: #27272a !important;
+      color: #d4d4d8 !important;
+      border-color: #3f3f46 !important;
     }
     html.admin-dark .alocal-table td {
-      background: #111827 !important;
-      color: #e2e8f0 !important;
-      border-color: #1e293b !important;
+      background: #202024 !important;
+      color: #e4e4e7 !important;
+      border-color: #2e2e34 !important;
     }
     html.admin-dark .alocal-table tbody tr:hover td {
-      background: #1e293b !important;
+      background: #27272a !important;
     }
     html.admin-dark .wa-org-stem-down,
     html.admin-dark .wa-org-branches::before,
     html.admin-dark .wa-org-branch::before {
-      background: #475569 !important;
+      background: #52525b !important;
     }
     html.admin-dark .wa-org-stats,
     html.admin-dark .wa-org-sublist {
-      border-color: #1e293b !important;
+      border-color: #2e2e34 !important;
     }
     html.admin-dark #btnExportAllExcel {
       background: rgba(16, 185, 129, 0.14) !important;
@@ -2443,8 +2481,8 @@
     html.admin-dark [style*="background: #ffffff"],
     html.admin-dark [style*="background:#f8fafc"],
     html.admin-dark [style*="background: #f8fafc"] {
-      background: #111827 !important;
-      border-color: #334155 !important;
+      background: #202024 !important;
+      border-color: #2e2e34 !important;
     }
     html.admin-dark [style*="color:#0f172a"],
     html.admin-dark [style*="color: #0f172a"],
@@ -2452,7 +2490,7 @@
     html.admin-dark [style*="color: #334155"],
     html.admin-dark [style*="color:#475569"],
     html.admin-dark [style*="color: #475569"] {
-      color: #e2e8f0 !important;
+      color: #e4e4e7 !important;
     }
     html.admin-dark [style*="color:#059669"],
     html.admin-dark [style*="color: #059669"] {
@@ -2460,8 +2498,9 @@
     }
     html.admin-dark [style*="border-right: 1px solid #f1f5f9"],
     html.admin-dark [style*="border-top: 1px solid #f1f5f9"],
-    html.admin-dark [style*="border-bottom: 1px solid #f1f5f9"] {
-      border-color: #1e293b !important;
+    html.admin-dark [style*="border-bottom: 1px solid #f1f5f9"],
+    html.admin-dark [style*="border-bottom: 1px solid #e2e8f0"] {
+      border-color: #2e2e34 !important;
     }
     html.admin-dark #btnWaMatrixViewPlan[style*="background: #0f172a"],
     html.admin-dark #btnWaMatrixViewTable[style*="background: #0f172a"],
