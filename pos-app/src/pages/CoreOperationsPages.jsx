@@ -27,15 +27,19 @@ export function ShiftsPage({
   shifts = [],
   staffList = [],
   roster = {},
+  attendance = [],
   onLocalShiftAdd,
   onLocalShiftUpdate,
   onLocalStaffAdd,
   onLocalStaffDelete,
   onLocalRosterChange,
+  onLocalAttendanceAdd,
+  onLocalAttendanceUpdate,
 }) {
-  const [subTab, setSubTab] = useState('cashier'); // 'cashier' | 'roster' | 'staff'
+  const [subTab, setSubTab] = useState('cashier'); // 'cashier' | 'roster' | 'attendance' | 'staff'
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [staffDrawerOpen, setStaffDrawerOpen] = useState(false);
+  const [attDrawerOpen, setAttDrawerOpen] = useState(false);
   const [openingCash, setOpeningCash] = useState('500000');
   const [staffName, setStaffName] = useState(() => staffList[0]?.name || user?.displayName || 'Thu ngân ca');
   const [closingCash, setClosingCash] = useState('');
@@ -44,6 +48,12 @@ export function ShiftsPage({
   const [newEmpPhone, setNewEmpPhone] = useState('');
   const [newEmpRole, setNewEmpRole] = useState('Thu ngân');
   const [newEmpPay, setNewEmpPay] = useState('180000');
+  const [newEmpOtRate, setNewEmpOtRate] = useState('35000');
+  const [newEmpAllowance, setNewEmpAllowance] = useState('400000');
+  const [newEmpBonus, setNewEmpBonus] = useState('0');
+  const [attStaffName, setAttStaffName] = useState(() => staffList[0]?.name || '');
+  const [attOtHours, setAttOtHours] = useState('0');
+  const [attNote, setAttNote] = useState('');
   const [msg, setMsg] = useState('');
 
   const activeShift = useMemo(
@@ -133,6 +143,10 @@ export function ShiftsPage({
       phone: newEmpPhone.trim(),
       role: newEmpRole,
       payPerShift: Math.max(0, Number(newEmpPay) || 0),
+      otRate: Math.max(0, Number(newEmpOtRate) || 0),
+      allowance: Math.max(0, Number(newEmpAllowance) || 0),
+      bonus: Math.max(0, Number(newEmpBonus) || 0),
+      deduction: 0,
     };
     if (typeof onLocalStaffAdd === 'function') onLocalStaffAdd(emp);
     if (user?.uid && wsId) {
@@ -143,9 +157,57 @@ export function ShiftsPage({
     }
     setNewEmpName('');
     setNewEmpPhone('');
+    setNewEmpBonus('0');
     setStaffDrawerOpen(false);
     setMsg(`Đã thêm nhân viên ${emp.name} (${id}).`);
     setTimeout(() => setMsg(''), 2500);
+  };
+
+  const handleCheckIn = async (e) => {
+    e.preventDefault();
+    const targetEmp = staffList.find((s) => s.name === attStaffName) || staffList[0];
+    if (!targetEmp) return;
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const id = `ATT-${Date.now().toString().slice(-6)}`;
+    const rec = {
+      id,
+      staffId: targetEmp.id,
+      staffName: targetEmp.name,
+      date: now.toLocaleDateString('vi-VN'),
+      checkIn: hhmm,
+      checkOut: '',
+      hours: 0,
+      otHours: Math.max(0, Number(attOtHours) || 0),
+      note: attNote.trim() || 'Chấm công trên app',
+    };
+    if (typeof onLocalAttendanceAdd === 'function') onLocalAttendanceAdd(rec);
+    if (user?.uid && wsId) {
+      setDoc(doc(db, 'webapp_workspaces', wsId, 'attendance', id), {
+        ...rec,
+        createdAt: serverTimestamp(),
+      }).catch(() => {});
+    }
+    setAttOtHours('0');
+    setAttNote('');
+    setAttDrawerOpen(false);
+    setMsg(`Đã chấm công vào ca cho ${targetEmp.name} lúc ${hhmm}.`);
+    setTimeout(() => setMsg(''), 2500);
+  };
+
+  const handleCheckOut = (att) => {
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const [inH, inM] = String(att.checkIn || '08:00').split(':').map((x) => Number(x) || 0);
+    const diffHours = Math.max(1, Math.round(((now.getHours() * 60 + now.getMinutes() - (inH * 60 + inM)) / 60) * 10) / 10);
+    const autoOt = diffHours > 8 ? Math.round((diffHours - 8) * 10) / 10 : Number(att.otHours) || 0;
+    const patch = { checkOut: hhmm, hours: diffHours, otHours: autoOt };
+    if (typeof onLocalAttendanceUpdate === 'function') onLocalAttendanceUpdate(att.id, patch);
+    if (user?.uid && wsId) {
+      setDoc(doc(db, 'webapp_workspaces', wsId, 'attendance', att.id), { ...patch, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+    }
+    setMsg(`Đã chấm công ra ca cho ${att.staffName} (${diffHours}h${autoOt > 0 ? `, OT ${autoOt}h` : ''}).`);
+    setTimeout(() => setMsg(''), 3000);
   };
 
   const handleAssignRoster = (slotKey, empName) => {
@@ -162,7 +224,7 @@ export function ShiftsPage({
   };
 
   const weekDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-  const shiftSlots = ['Sáng', 'Chiều', 'Tối'];
+  const shiftSlots = ['Sáng', 'Chiều', 'Tối', 'Tăng ca OT'];
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
@@ -170,8 +232,9 @@ export function ShiftsPage({
         <div className="flex items-center gap-2 flex-wrap">
           {[
             { id: 'cashier', label: 'Bàn giao Két Ca' },
-            { id: 'roster', label: 'Lịch Phân Ca Tuần' },
-            { id: 'staff', label: `Nhân viên & Lương (${staffList.length})` },
+            { id: 'roster', label: 'Lịch Ca & OT Tuần' },
+            { id: 'attendance', label: `Chấm công (${attendance.length})` },
+            { id: 'staff', label: `Lương & Phụ cấp (${staffList.length})` },
           ].map((t) => (
             <button
               key={t.id}
@@ -196,6 +259,17 @@ export function ShiftsPage({
               className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" /> Thêm nhân viên
+            </button>
+          ) : subTab === 'attendance' ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (!attStaffName && staffList[0]) setAttStaffName(staffList[0].name);
+                setAttDrawerOpen(true);
+              }}
+              className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Clock className="w-3.5 h-3.5" /> Chấm công Vào Ca
             </button>
           ) : activeShift ? (
             <button
@@ -338,34 +412,93 @@ export function ShiftsPage({
       </div>
       )}
 
+      {subTab === 'attendance' && (
+      <div className="flex-1 min-h-0 overflow-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã CC</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nhân viên</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Giờ vào / ra</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Tổng giờ</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Giờ OT</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ghi chú</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right w-28"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {attendance.map((att) => (
+              <tr key={att.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
+                <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">{att.id}</td>
+                <td className="px-4 py-3 text-xs font-semibold text-slate-900">{att.staffName}</td>
+                <td className="px-4 py-3 font-mono text-xs text-slate-500">{att.date}</td>
+                <td className="px-4 py-3 font-mono text-xs text-slate-700">
+                  {att.checkIn} &rarr; {att.checkOut || <span className="text-emerald-700 font-bold">Đang làm</span>}
+                </td>
+                <td className="px-4 py-3 text-xs font-semibold text-right tabular-nums">{att.hours || 0}h</td>
+                <td className="px-4 py-3 text-xs font-bold text-amber-600 text-right tabular-nums">+{att.otHours || 0}h</td>
+                <td className="px-4 py-3 text-xs text-slate-500">{att.note || '-'}</td>
+                <td className="px-4 py-3 text-right">
+                  {!att.checkOut && (
+                    <button
+                      type="button"
+                      onClick={() => handleCheckOut(att)}
+                      className="h-7 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold"
+                    >
+                      Ra Ca
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      )}
+
       {subTab === 'staff' && (
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã NV</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Họ tên &amp; SĐT</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Vai trò</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Lương / Ca</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số ca tuần</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Tạm tính công</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Họ tên &amp; Vai trò</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Lương Ca</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số ca</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Tiền OT</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Phụ cấp &amp; Thưởng</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Thực lĩnh tạm tính</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-12"></th>
             </tr>
           </thead>
           <tbody>
             {staffList.map((emp) => {
               const assignedCount = Object.values(roster || {}).filter((n) => n === emp.name).length;
-              const estPay = assignedCount * (Number(emp.payPerShift) || 0);
+              const otHours = (attendance || [])
+                .filter((a) => a.staffName === emp.name)
+                .reduce((s, a) => s + (Number(a.otHours) || 0), 0);
+              const otPay = Math.round(otHours * (Number(emp.otRate) || 35000));
+              const allowance = Number(emp.allowance) || 0;
+              const bonusNet = (Number(emp.bonus) || 0) - (Number(emp.deduction) || 0);
+              const estPay = assignedCount * (Number(emp.payPerShift) || 0) + otPay + allowance + bonusNet;
               return (
                 <tr key={emp.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
                   <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">{emp.id}</td>
                   <td className="px-4 py-3 text-xs font-semibold text-slate-900">
                     <div>{emp.name}</div>
-                    {emp.phone && <div className="text-[11px] font-normal text-slate-400">{emp.phone}</div>}
+                    <div className="text-[11px] font-normal text-slate-400">{emp.role}{emp.phone ? ` • ${emp.phone}` : ''}</div>
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">{emp.role}</td>
                   <td className="px-4 py-3 text-xs text-right tabular-nums">{formatVnd(emp.payPerShift)}</td>
                   <td className="px-4 py-3 text-xs font-bold text-slate-800 text-right tabular-nums">{assignedCount} ca</td>
+                  <td className="px-4 py-3 text-xs text-right tabular-nums">
+                    <div className="font-semibold text-amber-600">{formatVnd(otPay)}</div>
+                    <div className="text-[10px] text-slate-400">{otHours}h OT</div>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-right tabular-nums">
+                    <div>{formatVnd(allowance + bonusNet)}</div>
+                    {Number(emp.deduction) > 0 && <div className="text-[10px] text-rose-500">Trừ {formatVnd(emp.deduction)}</div>}
+                  </td>
                   <td className="px-4 py-3 text-xs font-extrabold text-emerald-700 text-right tabular-nums">{formatVnd(estPay)}</td>
                   <td className="px-4 py-3 text-right">
                     <button
@@ -414,14 +547,65 @@ export function ShiftsPage({
                   <option value="Pha chế / Phục vụ">Pha chế / Phục vụ</option>
                 </select>
               </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Mức lương / Ca (VNĐ)</label>
-                <input type="number" min="0" value={newEmpPay} onChange={(e) => setNewEmpPay(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Mức lương / Ca (VNĐ)</label>
+                  <input type="number" min="0" value={newEmpPay} onChange={(e) => setNewEmpPay(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Đơn giá OT / Giờ</label>
+                  <input type="number" min="0" value={newEmpOtRate} onChange={(e) => setNewEmpOtRate(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Phụ cấp / Trợ cấp tháng</label>
+                  <input type="number" min="0" value={newEmpAllowance} onChange={(e) => setNewEmpAllowance(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Thưởng / Trợ cấp thêm</label>
+                  <input type="number" min="0" value={newEmpBonus} onChange={(e) => setNewEmpBonus(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
+                </div>
               </div>
             </div>
             <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
               <button type="button" onClick={() => setStaffDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
               <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Lưu nhân viên</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {attDrawerOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/30 flex justify-end">
+          <form onSubmit={handleCheckIn} className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col justify-between">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+              <span className="text-sm font-bold text-slate-900">Chấm công Vào Ca &amp; Tăng ca OT</span>
+              <button type="button" onClick={() => setAttDrawerOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 flex-1 overflow-y-auto text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Chọn nhân viên *</label>
+                <select value={attStaffName} onChange={(e) => setAttStaffName(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white">
+                  {staffList.map((s) => (
+                    <option key={s.id} value={s.name}>{s.name} ({s.role})</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Số giờ OT đăng ký thêm (nếu có)</label>
+                <input type="number" step="0.5" min="0" value={attOtHours} onChange={(e) => setAttOtHours(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Ghi chú ca làm</label>
+                <input type="text" value={attNote} onChange={(e) => setAttNote(e.target.value)} placeholder="VD: Trực thay ca tối..." className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm" />
+              </div>
+            </div>
+            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+              <button type="button" onClick={() => setAttDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
+              <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Xác nhận Vào Ca</button>
             </div>
           </form>
         </div>
@@ -728,14 +912,65 @@ export function StockInPage({
                   <option value="Pha chế / Phục vụ">Pha chế / Phục vụ</option>
                 </select>
               </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Mức lương / Ca (VNĐ)</label>
-                <input type="number" min="0" value={newEmpPay} onChange={(e) => setNewEmpPay(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Mức lương / Ca (VNĐ)</label>
+                  <input type="number" min="0" value={newEmpPay} onChange={(e) => setNewEmpPay(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Đơn giá OT / Giờ</label>
+                  <input type="number" min="0" value={newEmpOtRate} onChange={(e) => setNewEmpOtRate(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Phụ cấp / Trợ cấp tháng</label>
+                  <input type="number" min="0" value={newEmpAllowance} onChange={(e) => setNewEmpAllowance(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Thưởng / Trợ cấp thêm</label>
+                  <input type="number" min="0" value={newEmpBonus} onChange={(e) => setNewEmpBonus(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
+                </div>
               </div>
             </div>
             <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
               <button type="button" onClick={() => setStaffDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
               <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Lưu nhân viên</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {attDrawerOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/30 flex justify-end">
+          <form onSubmit={handleCheckIn} className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col justify-between">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+              <span className="text-sm font-bold text-slate-900">Chấm công Vào Ca &amp; Tăng ca OT</span>
+              <button type="button" onClick={() => setAttDrawerOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 flex-1 overflow-y-auto text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Chọn nhân viên *</label>
+                <select value={attStaffName} onChange={(e) => setAttStaffName(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white">
+                  {staffList.map((s) => (
+                    <option key={s.id} value={s.name}>{s.name} ({s.role})</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Số giờ OT đăng ký thêm (nếu có)</label>
+                <input type="number" step="0.5" min="0" value={attOtHours} onChange={(e) => setAttOtHours(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Ghi chú ca làm</label>
+                <input type="text" value={attNote} onChange={(e) => setAttNote(e.target.value)} placeholder="VD: Trực thay ca tối..." className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm" />
+              </div>
+            </div>
+            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+              <button type="button" onClick={() => setAttDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
+              <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Xác nhận Vào Ca</button>
             </div>
           </form>
         </div>

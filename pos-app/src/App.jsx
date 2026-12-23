@@ -28,7 +28,7 @@ import { APP_ID, getEffectiveLimits, getMonthKey } from './services/quota';
 import { getIndustryPreset } from './services/industryPresets';
 import { getShopTheme, loadShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
-import { DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_ROSTER, DEMO_SHIFTS, DEMO_STAFF, DEMO_STOCK_INS } from './services/demoData';
+import { DEMO_ATTENDANCE, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_ROSTER, DEMO_SHIFTS, DEMO_STAFF, DEMO_STOCK_INS } from './services/demoData';
 import {
   claimPendingEntitlement,
   ensureWorkspaceAndSeed,
@@ -78,6 +78,7 @@ export default function App() {
   const [stockIns, setStockIns] = useState(DEMO_STOCK_INS);
   const [staffList, setStaffList] = useState(DEMO_STAFF);
   const [roster, setRoster] = useState(DEMO_ROSTER);
+  const [attendance, setAttendance] = useState(DEMO_ATTENDANCE);
   const [isDemoMode, setIsDemoMode] = useState(true);
   const [tier, setTier] = useState('free');
   const [freeBetaMode, setFreeBetaMode] = useState(true);
@@ -93,8 +94,19 @@ export default function App() {
   const [fbSent, setFbSent] = useState(false);
   const [reprintOrder, setReprintOrder] = useState(null);
   const [launchContext, setLaunchContext] = useState(() => {
-    if (typeof window !== 'undefined' && window.__FDL_LAUNCH_CONTEXT__) {
-      return window.__FDL_LAUNCH_CONTEXT__;
+    if (typeof window !== 'undefined') {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const indParam = params.get('industry');
+        if (indParam) {
+          const ctx = { appId: 'pos', industry: indParam };
+          localStorage.setItem('fdl_launch_ctx', JSON.stringify(ctx));
+          return ctx;
+        }
+      } catch {}
+      if (window.__FDL_LAUNCH_CONTEXT__) {
+        return window.__FDL_LAUNCH_CONTEXT__;
+      }
     }
     try {
       const raw = localStorage.getItem('fdl_launch_ctx');
@@ -757,6 +769,7 @@ export default function App() {
               shifts={shifts}
               staffList={staffList}
               roster={roster}
+              attendance={attendance}
               onLocalShiftAdd={(rec) => setShifts((prev) => [rec, ...prev])}
               onLocalShiftUpdate={(id, patch) =>
                 setShifts((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)))
@@ -764,6 +777,10 @@ export default function App() {
               onLocalStaffAdd={(emp) => setStaffList((prev) => [emp, ...prev])}
               onLocalStaffDelete={(id) => setStaffList((prev) => prev.filter((e) => e.id !== id))}
               onLocalRosterChange={(k, v) => setRoster((prev) => ({ ...prev, [k]: v }))}
+              onLocalAttendanceAdd={(rec) => setAttendance((prev) => [rec, ...prev])}
+              onLocalAttendanceUpdate={(id, patch) =>
+                setAttendance((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)))
+              }
             />
           )}
           {tab === 'stock_in' && (

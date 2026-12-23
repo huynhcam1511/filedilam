@@ -27,9 +27,15 @@ export const DEMO_STOCK_INS = [
 ];
 
 export const DEMO_STAFF = [
-  { id: 'EMP-500101', name: 'Nguyễn Minh Anh', phone: '0901234567', role: 'Quản lý', payPerShift: 220000 },
-  { id: 'EMP-500102', name: 'Trần Bảo Ngọc', phone: '0912345678', role: 'Thu ngân', payPerShift: 180000 },
-  { id: 'EMP-500103', name: 'Lê Hoàng Nam', phone: '0987654321', role: 'Pha chế / Phục vụ', payPerShift: 170000 },
+  { id: 'EMP-500101', name: 'Nguyễn Minh Anh', phone: '0901234567', role: 'Quản lý', payPerShift: 220000, otRate: 40000, allowance: 600000, bonus: 300000, deduction: 0 },
+  { id: 'EMP-500102', name: 'Trần Bảo Ngọc', phone: '0912345678', role: 'Thu ngân', payPerShift: 180000, otRate: 35000, allowance: 400000, bonus: 150000, deduction: 0 },
+  { id: 'EMP-500103', name: 'Lê Hoàng Nam', phone: '0987654321', role: 'Pha chế / Phục vụ', payPerShift: 170000, otRate: 32000, allowance: 400000, bonus: 0, deduction: 50000 },
+];
+
+export const DEMO_ATTENDANCE = [
+  { id: 'ATT-600101', staffId: 'EMP-500101', staffName: 'Nguyễn Minh Anh', date: '22/12/2026', checkIn: '06:58', checkOut: '14:30', hours: 7.5, otHours: 1.5, note: 'Kiểm kho cuối ca sáng' },
+  { id: 'ATT-600102', staffId: 'EMP-500102', staffName: 'Trần Bảo Ngọc', date: '22/12/2026', checkIn: '13:55', checkOut: '22:00', hours: 8, otHours: 0.5, note: 'Đông khách tối' },
+  { id: 'ATT-600103', staffId: 'EMP-500103', staffName: 'Lê Hoàng Nam', date: '22/12/2026', checkIn: '14:00', checkOut: '', hours: 0, otHours: 0, note: 'Đang trong ca' },
 ];
 
 export const DEMO_ROSTER = {
