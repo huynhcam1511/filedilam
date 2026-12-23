@@ -8,6 +8,7 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { APP_ID, getMonthKey, getTodayKey, canCreateOrder, computeStockDeductions } from './quota';
@@ -45,6 +46,24 @@ export async function ensureWorkspaceAndSeed(user) {
   }
 
   return wsId;
+}
+
+export async function upgradeLegacySeedProducts(wsId, legacyDocs = []) {
+  if (!wsId || !Array.isArray(legacyDocs) || legacyDocs.length === 0) return;
+  const batch = writeBatch(db);
+  legacyDocs.forEach((d) => {
+    if (/^sp-\d+$/i.test(d.id)) {
+      batch.delete(doc(db, 'webapp_workspaces', wsId, 'products', d.id));
+    }
+  });
+  for (const item of DEMO_PRODUCTS) {
+    batch.set(doc(db, 'webapp_workspaces', wsId, 'products', item.id), {
+      ...item,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+  await batch.commit();
 }
 
 export async function trackSignInTelemetry(user) {

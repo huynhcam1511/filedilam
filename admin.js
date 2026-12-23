@@ -11708,12 +11708,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   ];
 
   const DEFAULT_INDUSTRIES = [
-    { id: 'retail_fnb', name: 'Bán lẻ & F&B', version: 'v1.2.0', plusPrice: 29000, proPrice: 59000, fullPrice: 299000, stage: 'Sẵn sàng', active: true, disabledModules: [], extensions: ['Sơ đồ Bàn / Mang về', 'Topping & Ghi chú nhanh', 'In tem dán ly / Bếp'] },
-    { id: 'fashion', name: 'Thời trang & Mỹ phẩm', version: 'v1.1.0', plusPrice: 35000, proPrice: 59000, fullPrice: 299000, stage: 'Sẵn sàng', active: true, disabledModules: ['expenses'], extensions: ['Biến thể Size / Màu sắc', 'In tem mã vạch quần áo', 'Đổi trả & Tích điểm'] },
-    { id: 'grocery', name: 'Tạp hóa & Siêu thị mini', version: 'v1.1.0', plusPrice: 29000, proPrice: 49000, fullPrice: 249000, stage: 'Sẵn sàng', active: true, disabledModules: ['shifts', 'expenses'], extensions: ['Quét mã vạch (Barcode)', 'Cảnh báo Hạn sử dụng', 'Giá sỉ / Giá lẻ theo SL'] },
-    { id: 'construction', name: 'Xây dựng & Vật tư', version: 'v1.0.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Sẵn sàng', active: true, disabledModules: ['shifts'], extensions: ['Theo dõi Công trình', 'Công nợ Chủ thầu theo đợt', 'Xuất giao hàng nhiều chuyến'] },
-    { id: 'transport', name: 'Vận tải & Chành xe', version: 'v1.0.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Sẵn sàng', active: true, disabledModules: ['inventory', 'stock_in'], extensions: ['Phiếu Vận đơn & Tuyến', 'Sổ Dầu & Phí cầu đường', 'Thu hộ COD & Giao nhận'] },
-    { id: 'rental', name: 'Nhà trọ & Phòng cho thuê', version: 'v1.0.0', plusPrice: 35000, proPrice: 59000, fullPrice: 299000, stage: 'Sẵn sàng', active: true, disabledModules: ['pos', 'shifts', 'stock_in', 'inventory'], extensions: ['Chốt số Điện / Nước', 'Hợp đồng & Tiền cọc', 'Nhắc tiền phòng Zalo', 'Sổ sửa chữa & Tài sản phòng'] },
+    { id: 'retail_fnb', name: 'Bán lẻ & F&B', version: 'v1.2.0', plusPrice: 29000, proPrice: 59000, fullPrice: 299000, stage: 'Kế hoạch', active: true, disabledModules: [], extensions: ['Sơ đồ Bàn / Mang về', 'Topping & Ghi chú nhanh', 'In tem dán ly / Bếp'] },
+    { id: 'fashion', name: 'Thời trang & Mỹ phẩm', version: 'v1.1.0', plusPrice: 35000, proPrice: 59000, fullPrice: 299000, stage: 'Kế hoạch', active: true, disabledModules: ['expenses'], extensions: ['Biến thể Size / Màu sắc', 'In tem mã vạch quần áo', 'Đổi trả & Tích điểm'] },
+    { id: 'grocery', name: 'Tạp hóa & Siêu thị mini', version: 'v1.1.0', plusPrice: 29000, proPrice: 49000, fullPrice: 249000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'expenses'], extensions: ['Quét mã vạch (Barcode)', 'Cảnh báo Hạn sử dụng', 'Giá sỉ / Giá lẻ theo SL'] },
+    { id: 'construction', name: 'Xây dựng & Vật tư', version: 'v1.0.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Theo dõi Công trình', 'Công nợ Chủ thầu theo đợt', 'Xuất giao hàng nhiều chuyến'] },
+    { id: 'transport', name: 'Vận tải & Chành xe', version: 'v1.0.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['inventory', 'stock_in'], extensions: ['Phiếu Vận đơn & Tuyến', 'Sổ Dầu & Phí cầu đường', 'Thu hộ COD & Giao nhận'] },
+    { id: 'rental', name: 'Nhà trọ & Phòng cho thuê', version: 'v1.0.0', plusPrice: 35000, proPrice: 59000, fullPrice: 299000, stage: 'Kế hoạch', active: true, disabledModules: ['pos', 'shifts', 'stock_in', 'inventory'], extensions: ['Chốt số Điện / Nước', 'Hợp đồng & Tiền cọc', 'Nhắc tiền phòng Zalo', 'Sổ sửa chữa & Tài sản phòng'] },
     { id: 'spa_salon', name: 'Spa / Tiệm tóc / Nail', version: 'v0.9.0', plusPrice: 35000, proPrice: 59000, fullPrice: 299000, stage: 'Kế hoạch', active: true, disabledModules: ['stock_in'], extensions: ['Lịch hẹn & Giường/Ghế', 'Hoa hồng Kỹ thuật viên', 'Thẻ liệu trình trả trước'] },
     { id: 'garage', name: 'Gara & Sửa xe', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Phiếu Biển số xe', 'Nhắc lịch bảo dưỡng', 'Kho phụ tùng & Công thợ'] },
     { id: 'wedding', name: 'Cưới hỏi & Studio', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'stock_in'], extensions: ['Lịch chụp & Trả váy cưới', 'Thu cọc theo giai đoạn', 'Checklist Ekip & Trang điểm'] },
@@ -11721,12 +11721,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   ];
 
   const INDUSTRY_PLAN_BLUEPRINT = [
-    { id: 'retail_fnb', stage: 'Sẵn sàng', price: '119.000đ', unit: 'Ly / Phần', pos: 'Bán hàng & Tính tiền', orders: 'Hóa đơn & Bàn đang ngồi', inv: 'Kho hàng & Thêm món', stockIn: 'Nhập nguyên liệu & NCC', cust: 'Sổ Khách quen & Nợ', bom: 'Bật (Định lượng & Giá vốn)' },
-    { id: 'fashion', stage: 'Sẵn sàng', price: '129.000đ', unit: 'Cái / Bộ', pos: 'Quầy thu ngân (POS)', orders: 'Hóa đơn & Phiếu đổi size', inv: 'Kho hàng (Size / Màu)', stockIn: 'Nhập hàng & Xưởng may', cust: 'Khách hàng thân thiết', bom: 'Bật (Combo / Set)' },
-    { id: 'grocery', stage: 'Sẵn sàng', price: '99.000đ', unit: 'Cái / Thùng / Gói', pos: 'Quét mã & Tính tiền', orders: 'Lịch sử Hóa đơn bán lẻ', inv: 'Kho hàng & Hạn dùng', stockIn: 'Nhập hàng sỉ & NCC', cust: 'Khách quen & Nợ', bom: 'Tắt' },
-    { id: 'construction', stage: 'Sẵn sàng', price: '149.000đ', unit: 'Bao / Cây / m³', pos: 'Xuất bán vật tư', orders: 'Phiếu xuất công trình', inv: 'Kho Vật tư & Giá bán', stockIn: 'Nhập vật tư & Đại lý', cust: 'Chủ thầu & Công trình', bom: 'Bật (Định mức Vật tư)' },
-    { id: 'transport', stage: 'Sẵn sàng', price: '149.000đ', unit: 'Chuyến / Kiện', pos: 'Lập phiếu vận đơn', orders: 'Danh sách Vận đơn', inv: 'Bảng giá Tuyến & Xe', stockIn: 'Chi phí Xe & Nhiên liệu', cust: 'Khách gửi hàng & Nợ', bom: 'Tắt' },
-    { id: 'rental', stage: 'Sẵn sàng', price: '129.000đ', unit: 'Phòng / Tháng', pos: 'Thu tiền phòng & Điện nước', orders: 'Biên lai thu tiền hàng tháng', inv: 'Danh sách Phòng & Giá', stockIn: 'Chi phí sửa chữa & Bảo trì', cust: 'Khách thuê & Hợp đồng', bom: 'Tắt' },
+    { id: 'retail_fnb', stage: 'Kế hoạch', price: '119.000đ', unit: 'Ly / Phần', pos: 'Bán hàng & Tính tiền', orders: 'Hóa đơn & Bàn đang ngồi', inv: 'Kho hàng & Thêm món', stockIn: 'Nhập nguyên liệu & NCC', cust: 'Sổ Khách quen & Nợ', bom: 'Bật (Định lượng & Giá vốn)' },
+    { id: 'fashion', stage: 'Kế hoạch', price: '129.000đ', unit: 'Cái / Bộ', pos: 'Quầy thu ngân (POS)', orders: 'Hóa đơn & Phiếu đổi size', inv: 'Kho hàng (Size / Màu)', stockIn: 'Nhập hàng & Xưởng may', cust: 'Khách hàng thân thiết', bom: 'Bật (Combo / Set)' },
+    { id: 'grocery', stage: 'Kế hoạch', price: '99.000đ', unit: 'Cái / Thùng / Gói', pos: 'Quét mã & Tính tiền', orders: 'Lịch sử Hóa đơn bán lẻ', inv: 'Kho hàng & Hạn dùng', stockIn: 'Nhập hàng sỉ & NCC', cust: 'Khách quen & Nợ', bom: 'Tắt' },
+    { id: 'construction', stage: 'Kế hoạch', price: '149.000đ', unit: 'Bao / Cây / m³', pos: 'Xuất bán vật tư', orders: 'Phiếu xuất công trình', inv: 'Kho Vật tư & Giá bán', stockIn: 'Nhập vật tư & Đại lý', cust: 'Chủ thầu & Công trình', bom: 'Bật (Định mức Vật tư)' },
+    { id: 'transport', stage: 'Kế hoạch', price: '149.000đ', unit: 'Chuyến / Kiện', pos: 'Lập phiếu vận đơn', orders: 'Danh sách Vận đơn', inv: 'Bảng giá Tuyến & Xe', stockIn: 'Chi phí Xe & Nhiên liệu', cust: 'Khách gửi hàng & Nợ', bom: 'Tắt' },
+    { id: 'rental', stage: 'Kế hoạch', price: '129.000đ', unit: 'Phòng / Tháng', pos: 'Thu tiền phòng & Điện nước', orders: 'Biên lai thu tiền hàng tháng', inv: 'Danh sách Phòng & Giá', stockIn: 'Chi phí sửa chữa & Bảo trì', cust: 'Khách thuê & Hợp đồng', bom: 'Tắt' },
     { id: 'spa_salon', stage: 'Kế hoạch', price: '129.000đ', unit: 'Lượt / Gói / Liệu trình', pos: 'Tính tiền Dịch vụ & Mỹ phẩm', orders: 'Phiếu dịch vụ & Lịch sử làm', inv: 'Bảng giá Dịch vụ & Mỹ phẩm', stockIn: 'Nhập mỹ phẩm & Vật tư', cust: 'Khách hàng & Liệu trình', bom: 'Bật (Vật tư tiêu hao)' },
     { id: 'garage', stage: 'Kế hoạch', price: '149.000đ', unit: 'Lần / Cái / Bộ', pos: 'Lập phiếu sửa chữa & Thay thế', orders: 'Lịch sử sửa chữa theo xe', inv: 'Kho Phụ tùng & Công thợ', stockIn: 'Nhập phụ tùng & Hãng', cust: 'Chủ xe & Biển số', bom: 'Bật (Combo Bảo dưỡng)' },
     { id: 'wedding', stage: 'Kế hoạch', price: '149.000đ', unit: 'Gói / Bộ / Hợp đồng', pos: 'Lập hợp đồng & Thu cọc', orders: 'Hợp đồng & Tiến độ thanh toán', inv: 'Gói chụp, Váy cưới & Trang trí', stockIn: 'Chi phí Ekip & Thuê đồ', cust: 'Cô dâu Chú rể & Lịch hẹn', bom: 'Bật (Thành phần Gói cưới)' },
@@ -11892,7 +11892,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     </div>
                     ${extList.length > 0 ? `
                       <div style="padding-top: 6px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 4px;">
-                        <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em;">Phân hệ riêng (${extList.length})</div>
+                        <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em;">Phân hệ riêng (${extList.length} • Kế hoạch)</div>
                         ${extList.map(ext => `<div style="font-size: 12.5px; font-weight: 600; color: #059669; line-height: 1.35;">+ ${escapeHtml(ext)}</div>`).join('')}
                       </div>
                     ` : ''}
@@ -12196,7 +12196,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   async function loadWebAppMatrixTab() {
     // 1. Render ngay lập tức từ cache hoặc danh sách mặc định (0ms, không chờ mạng)
     try {
-      const cached = JSON.parse(localStorage.getItem('fdl_admin_wa_catalog_v2') || 'null');
+      const cached = JSON.parse(localStorage.getItem('fdl_admin_wa_catalog_v3') || 'null');
       if (cached && Array.isArray(cached.modules) && cached.modules.length) catalogModules = cached.modules;
       if (cached && Array.isArray(cached.industries) && cached.industries.length) catalogIndustries = cached.industries;
     } catch {}
@@ -12221,7 +12221,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         catalogIndustries = indSnap.data().items;
       }
       try {
-        localStorage.setItem('fdl_admin_wa_catalog_v2', JSON.stringify({ modules: catalogModules, industries: catalogIndustries }));
+        localStorage.setItem('fdl_admin_wa_catalog_v3', JSON.stringify({ modules: catalogModules, industries: catalogIndustries }));
       } catch {}
       renderMatrixCatalog();
       if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();

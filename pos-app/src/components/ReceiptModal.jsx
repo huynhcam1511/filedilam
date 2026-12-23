@@ -71,7 +71,7 @@ function buildEscPosText(order, workspace, shopName, widthChars = 32) {
 }
 
 export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
-  const [paperSize, setPaperSize] = useState(() => {
+  const [paperSize] = useState(() => {
     try {
       const saved = localStorage.getItem('fdl_pos_paper_size');
       return saved && PAPER_WIDTHS[saved] ? saved : 'K80';
@@ -79,7 +79,14 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
       return 'K80';
     }
   });
-  const [thermalBold, setThermalBold] = useState(true);
+  const [thermalBold] = useState(() => {
+    try {
+      const v = localStorage.getItem('fdl_pos_thermal_bw');
+      return v === null ? true : v === '1';
+    } catch {
+      return true;
+    }
+  });
   const [copied, setCopied] = useState(false);
 
   const brand = useMemo(() => shopBrand || loadShopBrand(), [shopBrand]);
@@ -88,15 +95,6 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
   const isLargePaper = paperSize === 'A4' || paperSize === 'A5';
 
   if (!order) return null;
-
-  const handleSelectPaper = (sz) => {
-    setPaperSize(sz);
-    try {
-      localStorage.setItem('fdl_pos_paper_size', sz);
-    } catch {
-      // ignore storage errors
-    }
-  };
 
   const qrAmount =
     order.paymentMethod === 'split'
@@ -165,30 +163,13 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
     <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3">
       <div className="bg-white rounded-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
         <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {Object.keys(PAPER_WIDTHS).map((sz) => (
-              <button
-                key={sz}
-                type="button"
-                onClick={() => handleSelectPaper(sz)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
-                  paperSize === sz
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                {sz}
-              </button>
-            ))}
-            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 ml-1 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={thermalBold}
-                onChange={(e) => setThermalBold(e.target.checked)}
-                className="accent-emerald-600"
-              />
-              Nét Đậm
-            </label>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-900">
+              {order.isProvisional ? 'Phiếu tạm tính' : 'Hóa đơn bán hàng'}
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-semibold text-slate-600">
+              Khổ {paperSize}{thermalBold ? ' • Nét đậm' : ''}
+            </span>
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
             <button

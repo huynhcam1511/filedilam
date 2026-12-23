@@ -1002,6 +1002,14 @@ export function SimpleSettingsPage({
       return 'K80';
     }
   });
+  const [thermalBold, setThermalBold] = useState(() => {
+    try {
+      const v = localStorage.getItem('fdl_pos_thermal_bw');
+      return v === null ? true : v === '1';
+    } catch {
+      return true;
+    }
+  });
   const [ownerPin, setOwnerPin] = useState(() => {
     try { return localStorage.getItem('fdl_pos_owner_pin') || '1234'; } catch { return '1234'; }
   });
@@ -1330,13 +1338,31 @@ export function SimpleSettingsPage({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1.5">Khổ giấy máy in hóa đơn</label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-bold text-slate-800">Khổ giấy máy in hóa đơn</label>
+              <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={thermalBold}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setThermalBold(checked);
+                    try { localStorage.setItem('fdl_pos_thermal_bw', checked ? '1' : '0'); } catch {}
+                  }}
+                  className="accent-emerald-600"
+                />
+                <span>In Nét Đậm Nhiệt</span>
+              </label>
+            </div>
             <div className="grid grid-cols-4 gap-2">
               {['K58', 'K80', 'A5', 'A4'].map((sz) => (
                 <button
                   key={sz}
                   type="button"
-                  onClick={() => setPaperSize(sz)}
+                  onClick={() => {
+                    setPaperSize(sz);
+                    try { localStorage.setItem('fdl_pos_paper_size', sz); } catch {}
+                  }}
                   style={paperSize === sz ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
                   className={`h-9 rounded-lg text-xs font-bold border transition ${
                     paperSize === sz

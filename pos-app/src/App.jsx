@@ -34,6 +34,7 @@ import {
   ensureWorkspaceAndSeed,
   submitBetaFeedback,
   trackSignInTelemetry,
+  upgradeLegacySeedProducts,
 } from './services/posStore';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
@@ -298,8 +299,15 @@ export default function App() {
       collection(db, 'webapp_workspaces', wsId, 'products'),
       (snap) => {
         if (!snap.empty) {
+          const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const onlyLegacySeed = docsList.length <= 6 && docsList.every((d) => /^sp-\d+$/i.test(d.id));
+          if (onlyLegacySeed) {
+            setRawProducts(DEMO_PRODUCTS);
+            upgradeLegacySeedProducts(wsId, docsList).catch(() => {});
+            return;
+          }
           setIsDemoMode(false);
-          setRawProducts(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+          setRawProducts(docsList);
         }
       },
       onErr
