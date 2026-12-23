@@ -93,9 +93,9 @@ export function DailyReportPage({ orders = [], cashbook = [], products = [], sho
     const totalDebt = debtItems.reduce((s, c) => s + (Number(c.amount) || 0), 0);
     const totalIn = orderTotal + extraIn;
     const grossProfit = orderTotal - totalCogs;
-    const netProfit = grossProfit + extraIn - totalOut;
     const profit = totalIn - totalOut;
-    const marginPct = totalIn > 0 ? Math.round((netProfit / totalIn) * 100) : 0;
+    const netProfit = profit;
+    const marginPct = totalIn > 0 ? Math.round((profit / totalIn) * 100) : 0;
     const qrPct = orderTotal > 0 ? Math.round((qrOrders / orderTotal) * 100) : 0;
     const cashInDrawer = cashOrders + extraIn - totalOut;
     const actualNum = actualCash === '' ? null : Number(actualCash) || 0;
@@ -394,12 +394,12 @@ export function DailyReportPage({ orders = [], cashbook = [], products = [], sho
           </div>
 
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
-            <div className="text-xs font-bold text-emerald-800">Lợi nhuận ròng</div>
-            <div className={`text-2xl font-extrabold mt-1.5 tabular-nums ${summary.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-              {formatVnd(summary.netProfit)}
+            <div className="text-xs font-bold text-emerald-800">Lãi ròng dòng tiền</div>
+            <div className={`text-2xl font-extrabold mt-1.5 tabular-nums ${summary.profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+              {formatVnd(summary.profit)}
             </div>
             <div className="text-xs text-slate-600 mt-1">
-              Biên lãi {summary.marginPct}% &bull; Giá vốn {formatVnd(summary.totalCogs)}
+              Biên {summary.marginPct}% &bull; Lãi gộp đơn {formatVnd(summary.grossProfit)}
             </div>
           </div>
         </div>

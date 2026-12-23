@@ -8,7 +8,7 @@ export const COLOR_FAMILIES = [
       { id: 'mint', name: 'Xanh Mint', primary: '#059669', light: '#ecfdf5', border: '#a7f3d0', text: '#047857' },
       { id: 'emerald_deep', name: 'Lá Đậm', primary: '#047857', light: '#d1fae5', border: '#6ee7b7', text: '#065f46' },
       { id: 'teal', name: 'Xanh Cổ Vịt', primary: '#0d9488', light: '#f0fdfa', border: '#99f6e4', text: '#0f766e' },
-      { id: 'lime_pro', name: 'Xanh Matcha', primary: '#16a34a', light: '#f0fdf4', border: '#bbf7d0', text: '#15803d' },
+      { id: 'lime_pro', name: 'Matcha', primary: '#16a34a', light: '#f0fdf4', border: '#bbf7d0', text: '#15803d' },
     ],
   },
   {

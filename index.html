@@ -573,7 +573,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798017857706';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798018334131';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -632,11 +632,47 @@
           document.body.appendChild(js);
         }
 
-        window.__FDL_BACK_TO_PORTAL__ = function () {
-          if (rootEl) rootEl.style.display = 'none';
+        function loadPortalData(user) {
+          if (!user) return;
           if (portalShell) portalShell.style.display = 'block';
+          if (rootEl) rootEl.style.display = 'none';
           guestSec.style.display = 'none';
           portalSec.style.display = 'block';
+          topLoginBtn.style.display = 'none';
+          topUserBox.style.display = 'inline-flex';
+          if (topUserAvatar && user.photoURL) topUserAvatar.src = user.photoURL;
+          if (topUserName) topUserName.textContent = user.displayName || user.email || 'Chủ shop';
+          portalGreeting.textContent = 'Xin chào, ' + (user.displayName || user.email || 'Bạn') + '!';
+          if (portalEmailSub) portalEmailSub.textContent = 'Gmail đang đăng nhập: ' + (user.email || '') + ' • Chọn phần mềm để làm việc';
+
+          Promise.all([
+            db.collection('webapp_entitlements').doc(user.uid).get().catch(function () { return null; }),
+            db.collection('webapp_catalog').doc('core_modules').get().catch(function () { return null; })
+          ]).then(function (results) {
+            var entSnap = results[0];
+            var modSnap = results[1];
+            var data = entSnap && entSnap.exists ? entSnap.data() : {};
+            var modItems = (modSnap && modSnap.exists && Array.isArray(modSnap.data().items)) ? modSnap.data().items : null;
+            var posTier = (data && data.apps && data.apps.pos && data.apps.pos.tier) || 'free';
+            var labels = {
+              free: 'Gói Free Beta (Dùng thử rộng rãi)',
+              starter: 'Đã mở khóa: Gói Starter (Trọn đời 1 chủ)',
+              plus: 'Đã mở khóa: Gói Plus (Thêm nhân viên)',
+              pro: 'Đã mở khóa: Gói Pro (Nhiều chi nhánh)'
+            };
+            posPlanBadge.textContent = labels[posTier] || labels.free;
+            if (posTier !== 'free' && document.getElementById('buyPosBtn')) {
+              document.getElementById('buyPosBtn').style.display = 'none';
+            }
+            renderLauncherCatalog(data, modItems);
+          }).catch(function () {
+            posPlanBadge.textContent = 'Gói Free Beta (Dùng thử)';
+            renderLauncherCatalog({}, null);
+          });
+        }
+
+        window.__FDL_BACK_TO_PORTAL__ = function () {
+          loadPortalData(auth.currentUser);
           try {
             if (window.location.search) {
               window.history.replaceState({}, '', '/');
@@ -756,41 +792,7 @@
             return;
           }
 
-          if (portalShell) portalShell.style.display = 'block';
-          if (rootEl) rootEl.style.display = 'none';
-          guestSec.style.display = 'none';
-          portalSec.style.display = 'block';
-          topLoginBtn.style.display = 'none';
-          topUserBox.style.display = 'inline-flex';
-          if (topUserAvatar && user.photoURL) topUserAvatar.src = user.photoURL;
-          if (topUserName) topUserName.textContent = user.displayName || user.email || 'Chủ shop';
-          portalGreeting.textContent = 'Xin chào, ' + (user.displayName || user.email || 'Bạn') + '!';
-          if (portalEmailSub) portalEmailSub.textContent = 'Gmail đang đăng nhập: ' + (user.email || '') + ' • Chọn phần mềm để làm việc';
-
-          Promise.all([
-            db.collection('webapp_entitlements').doc(user.uid).get().catch(function () { return null; }),
-            db.collection('webapp_catalog').doc('core_modules').get().catch(function () { return null; })
-          ]).then(function (results) {
-            var entSnap = results[0];
-            var modSnap = results[1];
-            var data = entSnap && entSnap.exists ? entSnap.data() : {};
-            var modItems = (modSnap && modSnap.exists && Array.isArray(modSnap.data().items)) ? modSnap.data().items : null;
-            var posTier = (data && data.apps && data.apps.pos && data.apps.pos.tier) || 'free';
-            var labels = {
-              free: 'Gói Free Beta (Dùng thử rộng rãi)',
-              starter: 'Đã mở khóa: Gói Starter (Trọn đời 1 chủ)',
-              plus: 'Đã mở khóa: Gói Plus (Thêm nhân viên)',
-              pro: 'Đã mở khóa: Gói Pro (Nhiều chi nhánh)'
-            };
-            posPlanBadge.textContent = labels[posTier] || labels.free;
-            if (posTier !== 'free' && document.getElementById('buyPosBtn')) {
-              document.getElementById('buyPosBtn').style.display = 'none';
-            }
-            renderLauncherCatalog(data, modItems);
-          }).catch(function () {
-            posPlanBadge.textContent = 'Gói Free Beta (Dùng thử)';
-            renderLauncherCatalog({}, null);
-          });
+          loadPortalData(user);
         });
       })();
     </script>

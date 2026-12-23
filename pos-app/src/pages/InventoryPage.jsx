@@ -325,7 +325,11 @@ export default function InventoryPage({
                         alt=""
                         className="w-7 h-7 rounded-lg object-cover border border-slate-200 shrink-0"
                       />
-                    ) : null}
+                    ) : (
+                      <div className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200/70 flex items-center justify-center text-[10px] font-bold text-slate-400 shrink-0">
+                        {(p.displayName || p.name || 'S')[0].toUpperCase()}
+                      </div>
+                    )}
                     <div>
                       <span>{p.displayName || p.name}</span>
                       {preset?.enableRecipe && (p.isMaterial || (Array.isArray(p.recipe) && p.recipe.length > 0)) && (

@@ -1,5 +1,5 @@
 export const DEMO_PRODUCTS = [
-  { id: 'PRD-100001', name: 'Cà phê Sữa Đá (Ly L)', price: 29000, cost: 9500, stock: 48, category: 'Đồ uống' },
+  { id: 'PRD-100001', name: 'Cà phê Sữa Đá (Ly L)', price: 29000, cost: 9500, stock: 48, category: 'Đồ uống', recipe: [{ materialId: 'MAT-100001', qty: 0.025 }, { materialId: 'MAT-100002', qty: 0.04 }, { materialId: 'MAT-100003', qty: 1 }] },
   { id: 'PRD-100002', name: 'Trà Đào Cam Sả', price: 35000, cost: 12000, stock: 32, category: 'Đồ uống' },
   { id: 'PRD-100003', name: 'Trà Sữa Trân Châu Đường Đen', price: 39000, cost: 14000, stock: 4, category: 'Đồ uống' },
   { id: 'PRD-100004', name: 'Bánh Mì Thịt Nguội Đặc Biệt', price: 25000, cost: 12500, stock: 18, category: 'Đồ ăn' },
@@ -11,6 +11,19 @@ export const DEMO_PRODUCTS = [
   { id: 'PRD-100010', name: 'Xôi Mặn Thập Cẩm', price: 27000, cost: 14000, stock: 15, category: 'Đồ ăn' },
   { id: 'PRD-100011', name: 'Sting Dâu (Chai 330ml)', price: 12000, cost: 7200, stock: 60, category: 'Đóng chai' },
   { id: 'PRD-100012', name: 'Combo Sáng (Cà phê + Bánh mì)', price: 49000, cost: 21000, stock: 25, category: 'Combo' },
+  { id: 'MAT-100001', name: 'Cà phê Hạt Rang Xay (kg)', price: 0, cost: 220000, stock: 12, category: 'Nguyên liệu', isMaterial: true },
+  { id: 'MAT-100002', name: 'Sữa Đặc Có Đường (lon)', price: 0, cost: 28000, stock: 24, category: 'Nguyên liệu', isMaterial: true },
+  { id: 'MAT-100003', name: 'Ly Nhựa Nắp Cầu 500ml (cái)', price: 0, cost: 1200, stock: 320, category: 'Nguyên liệu', isMaterial: true },
+];
+
+export const DEMO_SHIFTS = [
+  { id: 'SHF-300101', status: 'closed', staffName: 'Thu ngân Ca Sáng', openingCash: 500000, cashSales: 392000, qrSales: 404000, cashOut: 185000, expectedCash: 707000, closingCash: 707000, diff: 0, note: 'Đủ tiền lẻ bàn giao ca chiều', openedAtStr: '22/12/2026 07:00', date: '22/12/2026' },
+  { id: 'SHF-300102', status: 'open', staffName: 'Thu ngân Ca Chiều', openingCash: 707000, cashSales: 0, qrSales: 0, cashOut: 0, openedAtStr: '22/12/2026 14:00', date: '22/12/2026' },
+];
+
+export const DEMO_STOCK_INS = [
+  { id: 'STK-400101', productId: 'MAT-100001', productName: 'Cà phê Hạt Rang Xay (kg)', qty: 5, unitCost: 220000, totalAmount: 1100000, supplier: 'NCC Cà Phê Tây Nguyên', payMode: 'cash', date: '22/12/2026' },
+  { id: 'STK-400102', productId: 'PRD-100006', productName: 'Nước Suối Aquafina 500ml', qty: 48, unitCost: 4200, totalAmount: 201600, supplier: 'Đại lý Nước Giải Khát An Tâm', payMode: 'cash', date: '21/12/2026' },
 ];
 
 export const DEMO_ORDERS = [

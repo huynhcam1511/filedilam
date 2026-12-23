@@ -11,17 +11,11 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { APP_ID, getMonthKey, getTodayKey, canCreateOrder, computeStockDeductions } from './quota';
+import { DEMO_PRODUCTS } from './demoData';
 
 export function getWorkspaceId(uid) {
   return `${uid}_${APP_ID}`;
 }
-
-const SAMPLE_PRODUCTS = [
-  { id: 'sp-1', name: 'Cà phê Sữa Đá', price: 25000, cost: 9000, stock: 50, category: 'Đồ uống' },
-  { id: 'sp-2', name: 'Trà Đào Cam Sả', price: 32000, cost: 12000, stock: 40, category: 'Đồ uống' },
-  { id: 'sp-3', name: 'Bánh Mì Thịt Nguội', price: 22000, cost: 11000, stock: 30, category: 'Đồ ăn' },
-  { id: 'sp-4', name: 'Nước Suối Chai 500ml', price: 10000, cost: 4000, stock: 100, category: 'Khác' },
-];
 
 export async function ensureWorkspaceAndSeed(user) {
   const wsId = getWorkspaceId(user.uid);
@@ -41,7 +35,7 @@ export async function ensureWorkspaceAndSeed(user) {
       updatedAt: serverTimestamp(),
     });
 
-    for (const item of SAMPLE_PRODUCTS) {
+    for (const item of DEMO_PRODUCTS) {
       await setDoc(doc(db, 'webapp_workspaces', wsId, 'products', item.id), {
         ...item,
         createdAt: serverTimestamp(),
@@ -228,7 +222,7 @@ export async function checkoutOrderTransaction({
     });
 
     if (paymentMethod === 'debt' && totals.total > 0) {
-      const debtId = `DEBT-${Date.now().toString().slice(-6)}`;
+      const debtId = `DEB-${Date.now().toString().slice(-6)}`;
       const debtRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', debtId);
       tx.set(debtRef, {
         id: debtId,

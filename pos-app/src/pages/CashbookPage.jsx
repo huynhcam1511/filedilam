@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { MoreVertical, Plus, Search, Trash2, X } from 'lucide-react';
 import { db } from '../firebase';
+import { EXPENSE_GROUPS, classifyExpenseGroup } from './CoreOperationsPages';
 
 export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, onLocalDelete }) {
   const [query, setQuery] = useState('');
@@ -10,6 +11,7 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
   const [openMenuId, setOpenMenuId] = useState(null);
 
   const [type, setType] = useState('in');
+  const [expenseGroup, setExpenseGroup] = useState('Nhập hàng');
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [partner, setPartner] = useState('');
@@ -35,6 +37,7 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
     const entry = {
       id,
       type,
+      ...(type === 'out' ? { expenseGroup } : {}),
       title: title.trim(),
       amount: Number(amount) || 0,
       partner: partner.trim() || 'Khách lẻ',
@@ -127,6 +130,7 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã phiếu</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Phân loại</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nội dung</th>
@@ -141,6 +145,9 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
                 key={c.id}
                 className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
               >
+                <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                  {c.id || '-'}
+                </td>
                 <td className="px-4 py-3.5 font-mono text-xs text-slate-500 whitespace-nowrap">
                   {c.date || '-'}
                 </td>
@@ -246,8 +253,30 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Nội dung</label>
+                  {type === 'out' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nhóm chi phí</label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {EXPENSE_GROUPS.map((grp) => (
+                          <button
+                            key={grp}
+                            type="button"
+                            onClick={() => setExpenseGroup(grp)}
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+                              expenseGroup === grp
+                                ? 'bg-rose-50 border-rose-500 text-rose-700'
+                                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            {grp}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Nội dung</label>
                   <input
                     type="text"
                     required

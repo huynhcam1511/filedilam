@@ -8,6 +8,8 @@ import {
   Truck,
   X,
   ArrowDownToLine,
+  Trash2,
+  CalendarClock,
 } from 'lucide-react';
 import { db } from '../firebase';
 import { getTodayKey } from '../services/quota';
@@ -55,7 +57,7 @@ export function ShiftsPage({
 
   const handleOpenShift = async (e) => {
     e.preventDefault();
-    const id = `CA-${Date.now().toString().slice(-6)}`;
+    const id = `SHF-${Date.now().toString().slice(-6)}`;
     const record = {
       id,
       status: 'open',
@@ -346,7 +348,7 @@ export function StockInPage({
     const addQty = Math.max(1, Number(qty) || 1);
     const costVal = Math.max(0, Number(unitCost || target.cost || 0));
     const totalAmount = addQty * costVal;
-    const id = `NK-${Date.now().toString().slice(-6)}`;
+    const id = `STK-${Date.now().toString().slice(-6)}`;
     const record = {
       id,
       productId: target.id,
@@ -385,7 +387,7 @@ export function StockInPage({
       ).catch(() => {});
 
       if (totalAmount > 0) {
-        const cbId = `CB-${Date.now().toString().slice(-6)}`;
+        const cbId = `TXN-${Date.now().toString().slice(-6)}`;
         setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', cbId), {
           id: cbId,
           type: payMode === 'debt' ? 'debt' : 'out',
@@ -416,7 +418,7 @@ export function StockInPage({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm mã phiếu, sản phẩm, NCC..."
+              placeholder="Tìm phiếu, món, NCC..."
               className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
             />
             {query && (
@@ -581,6 +583,280 @@ export function StockInPage({
           </form>
         </div>
       )}
+    </div>
+  );
+}
+
+export const EXPENSE_GROUPS = ['Nhập hàng', 'Mặt bằng', 'Điện nước', 'Nhân viên', 'Chi khác'];
+
+export function classifyExpenseGroup(entry) {
+  if (entry?.expenseGroup && EXPENSE_GROUPS.includes(entry.expenseGroup)) {
+    return entry.expenseGroup;
+  }
+  const txt = `${entry?.title || ''} ${entry?.note || ''} ${entry?.partner || ''}`.toLowerCase();
+  if (/mặt bằng|thuê nhà|thuê quán|kiốt|bãi xe/.test(txt)) return 'Mặt bằng';
+  if (/điện|nước|internet|wifi|mạng|rác|vệ sinh/.test(txt)) return 'Điện nước';
+  if (/lương|nhân viên|thưởng|phụ cấp|tăng ca|bảo hiểm/.test(txt)) return 'Nhân viên';
+  if (/nhập|nguyên liệu|hàng hóa|sữa|cà phê|trà|đá viên|bao bì|ly/.test(txt)) return 'Nhập hàng';
+  return 'Chi khác';
+}
+
+const DEFAULT_RECURRING_TEMPLATES = [
+  { id: 'rec-rent', title: 'Tiền thuê mặt bằng tháng', group: 'Mặt bằng', amount: 8000000, active: true },
+  { id: 'rec-util', title: 'Tiền điện, nước & Internet', group: 'Điện nước', amount: 1800000, active: true },
+  { id: 'rec-staff', title: 'Lương nhân viên & phụ cấp', group: 'Nhân viên', amount: 7500000, active: true },
+  { id: 'rec-other', title: 'Chi phí khác (Vật tư / Phần mềm)', group: 'Chi khác', amount: 500000, active: true },
+];
+
+/**
+ * CORE 7: CHI PHÍ ĐỊNH KỲ & LƯƠNG THÁNG
+ */
+export function RecurringExpensesPage({
+  wsId,
+  cashbook = [],
+  isDemoMode,
+  onLocalCashbookAdd,
+  onGoCashbook,
+}) {
+  const storageKey = `fdl_recurring_expenses_${wsId || 'demo'}`;
+  const [items, setItems] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+      if (Array.isArray(saved) && saved.length > 0) return saved;
+    } catch {}
+    return DEFAULT_RECURRING_TEMPLATES;
+  });
+
+  const [newTitle, setNewTitle] = useState('');
+  const [newGroup, setNewGroup] = useState('Mặt bằng');
+  const [newAmount, setNewAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  const persist = (next) => {
+    setItems(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {}
+  };
+
+  const monthLabel = useMemo(() => {
+    const d = new Date();
+    return `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  }, []);
+
+  const alreadyPostedThisMonth = useMemo(() => {
+    const tag = `(Tháng ${monthLabel})`;
+    return (cashbook || []).some((c) => c.type === 'out' && String(c.title || '').includes(tag));
+  }, [cashbook, monthLabel]);
+
+  const totalMonthly = useMemo(
+    () => items.filter((i) => i.active).reduce((s, i) => s + (Number(i.amount) || 0), 0),
+    [items]
+  );
+
+  const handleUpdateAmount = (id, val) => {
+    const num = Math.max(0, Number(val) || 0);
+    persist(items.map((it) => (it.id === id ? { ...it, amount: num } : it)));
+  };
+
+  const handleToggleActive = (id) => {
+    persist(items.map((it) => (it.id === id ? { ...it, active: !it.active } : it)));
+  };
+
+  const handleDelete = (id) => {
+    persist(items.filter((it) => it.id !== id));
+  };
+
+  const handleAdd = (e) => {
+    e.preventDefault();
+    if (!newTitle.trim() || !newAmount) return;
+    const next = [
+      ...items,
+      {
+        id: `rec-${Date.now().toString().slice(-6)}`,
+        title: newTitle.trim(),
+        group: newGroup,
+        amount: Math.max(0, Number(newAmount) || 0),
+        active: true,
+      },
+    ];
+    persist(next);
+    setNewTitle('');
+    setNewAmount('');
+  };
+
+  const handlePostMonth = async () => {
+    const activeItems = items.filter((i) => i.active && Number(i.amount) > 0);
+    if (!activeItems.length) return;
+    setBusy(true);
+    try {
+      const today = new Date().toISOString().slice(0, 10).split('-').reverse().join('/');
+      for (const it of activeItems) {
+        const id = `EXP-${Date.now().toString().slice(-5)}-${Math.random().toString(36).slice(2, 5)}`;
+        const entry = {
+          id,
+          type: 'out',
+          expenseGroup: it.group,
+          title: `${it.title} (Tháng ${monthLabel})`,
+          amount: Number(it.amount) || 0,
+          partner: it.group,
+          date: today,
+        };
+        if (isDemoMode || !wsId) {
+          onLocalCashbookAdd?.(entry);
+        } else {
+          await setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id), {
+            ...entry,
+            createdAt: serverTimestamp(),
+          });
+        }
+      }
+      setMsg(`Đã ghi nhận ${activeItems.length} khoản chi tháng ${monthLabel} vào Sổ Thu–Chi & biểu đồ Sankey.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-bold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
+            <CalendarClock className="w-4 h-4 text-emerald-600" />
+            Chi phí định kỳ &amp; Lương (Tháng {monthLabel})
+          </span>
+          <span className="text-xs font-bold text-rose-600 tabular-nums">
+            Tổng dự kiến: {formatVnd(totalMonthly)}/tháng
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {onGoCashbook && (
+            <button
+              type="button"
+              onClick={onGoCashbook}
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+            >
+              Xem Sổ Thu–Chi
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={busy || totalMonthly <= 0}
+            onClick={handlePostMonth}
+            className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            {alreadyPostedThisMonth ? `Ghi thêm lần nữa (${monthLabel})` : `Ghi nhận chi tháng ${monthLabel}`}
+          </button>
+        </div>
+      </header>
+
+      <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5 max-w-4xl">
+        {msg && (
+          <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-xs font-medium text-emerald-800 flex items-center justify-between gap-2">
+            <span>{msg}</span>
+            <button type="button" onClick={() => setMsg('')} className="text-emerald-700 font-bold">Đóng</button>
+          </div>
+        )}
+
+        <div className="rounded-xl border border-slate-200 overflow-hidden">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                <th className="py-2.5 px-4 w-12">Bật</th>
+                <th className="py-2.5 px-4">Khoản chi định kỳ</th>
+                <th className="py-2.5 px-4 w-36">Nhóm chi</th>
+                <th className="py-2.5 px-4 w-44 text-right">Số tiền / tháng (đ)</th>
+                <th className="py-2.5 px-3 w-12"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs">
+              {items.map((it) => (
+                <tr key={it.id} className={it.active ? 'bg-white' : 'bg-slate-50/70 opacity-60'}>
+                  <td className="py-2.5 px-4">
+                    <input
+                      type="checkbox"
+                      checked={!!it.active}
+                      onChange={() => handleToggleActive(it.id)}
+                      className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+                    />
+                  </td>
+                  <td className="py-2.5 px-4 font-semibold text-slate-900">{it.title}</td>
+                  <td className="py-2.5 px-4">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                      {it.group}
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-4 text-right">
+                    <input
+                      type="number"
+                      min="0"
+                      step="10000"
+                      value={it.amount}
+                      onChange={(e) => handleUpdateAmount(it.id, e.target.value)}
+                      className="w-36 h-8 px-2.5 text-right rounded-lg border border-slate-200 font-bold text-slate-900 tabular-nums focus:outline-none focus:border-emerald-600"
+                    />
+                  </td>
+                  <td className="py-2.5 px-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(it.id)}
+                      title="Xóa khoản chi này"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <form onSubmit={handleAdd} className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-wrap items-end gap-3">
+          <div className="flex-1 min-w-[200px]">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Thêm khoản chi cố định mới</label>
+            <input
+              type="text"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              placeholder="VD: Lương nhân viên ca tối, Thuê kho..."
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+            />
+          </div>
+          <div className="w-36">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Nhóm chi</label>
+            <select
+              value={newGroup}
+              onChange={(e) => setNewGroup(e.target.value)}
+              className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold"
+            >
+              {EXPENSE_GROUPS.map((g) => (
+                <option key={g} value={g}>{g}</option>
+              ))}
+            </select>
+          </div>
+          <div className="w-36">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Số tiền (đ)</label>
+            <input
+              type="number"
+              min="0"
+              value={newAmount}
+              onChange={(e) => setNewAmount(e.target.value)}
+              placeholder="0"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-right tabular-nums"
+            />
+          </div>
+          <button
+            type="submit"
+            className="h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <Plus className="w-3.5 h-3.5" /> Thêm dòng
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

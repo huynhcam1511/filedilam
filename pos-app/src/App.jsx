@@ -21,13 +21,14 @@ import {
   Settings,
   Clock,
   ArrowDownToLine,
+  CalendarClock,
 } from 'lucide-react';
 import { auth, db } from './firebase';
 import { APP_ID, getEffectiveLimits, getMonthKey } from './services/quota';
 import { getIndustryPreset } from './services/industryPresets';
 import { getShopTheme, loadShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
-import { DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS } from './services/demoData';
+import { DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_SHIFTS, DEMO_STOCK_INS } from './services/demoData';
 import {
   claimPendingEntitlement,
   ensureWorkspaceAndSeed,
@@ -46,7 +47,7 @@ import {
   CustomersPage,
   SimpleSettingsPage,
 } from './pages/ExtraPages';
-import { ShiftsPage, StockInPage } from './pages/CoreOperationsPages';
+import { ShiftsPage, StockInPage, RecurringExpensesPage } from './pages/CoreOperationsPages';
 import ReceiptModal from './components/ReceiptModal';
 import { Agentation } from 'agentation';
 
@@ -73,8 +74,8 @@ export default function App() {
   const [products, setProducts] = useState(DEMO_PRODUCTS.map((p) => ({ ...p, displayName: p.name })));
   const [orders, setOrders] = useState(DEMO_ORDERS);
   const [cashbook, setCashbook] = useState(DEMO_CASHBOOK);
-  const [shifts, setShifts] = useState([]);
-  const [stockIns, setStockIns] = useState([]);
+  const [shifts, setShifts] = useState(DEMO_SHIFTS);
+  const [stockIns, setStockIns] = useState(DEMO_STOCK_INS);
   const [isDemoMode, setIsDemoMode] = useState(true);
   const [tier, setTier] = useState('free');
   const [freeBetaMode, setFreeBetaMode] = useState(true);
@@ -116,9 +117,9 @@ export default function App() {
     if (nextOrder === 'staff' || (roleMode === 'owner' && nextOrder === 'manager')) {
       try { localStorage.setItem('fdl_pos_role_mode', nextOrder); } catch {}
       setRoleMode(nextOrder);
-      if (nextOrder === 'staff' && ['dashboard', 'report', 'cashbook', 'stock_in', 'settings'].includes(tab)) {
+      if (nextOrder === 'staff' && ['dashboard', 'report', 'cashbook', 'stock_in', 'expenses', 'settings'].includes(tab)) {
         setTab('pos');
-      } else if (nextOrder === 'manager' && ['report', 'settings'].includes(tab)) {
+      } else if (nextOrder === 'manager' && ['report', 'expenses', 'settings'].includes(tab)) {
         setTab('pos');
       }
       return;
@@ -362,6 +363,7 @@ export default function App() {
     { group: 'KHO & TÀI CHÍNH', id: 'inventory', label: preset.inventoryLabel, icon: Package, roles: ['owner', 'manager'] },
     { group: 'KHO & TÀI CHÍNH', id: 'stock_in', label: preset.stockInLabel, icon: ArrowDownToLine, roles: ['owner', 'manager'] },
     { group: 'KHO & TÀI CHÍNH', id: 'cashbook', label: preset.cashbookLabel, icon: Wallet, roles: ['owner', 'manager'] },
+    { group: 'KHO & TÀI CHÍNH', id: 'expenses', label: 'Chi phí định kỳ & Lương', icon: CalendarClock, roles: ['owner'] },
     { group: 'KHO & TÀI CHÍNH', id: 'customers', label: preset.customersLabel, icon: Users, roles: ['owner', 'manager', 'staff'] },
   ];
 
@@ -719,6 +721,15 @@ export default function App() {
                   )
                 );
               }}
+            />
+          )}
+          {tab === 'expenses' && (
+            <RecurringExpensesPage
+              wsId={wsId}
+              cashbook={cashbook}
+              isDemoMode={isDemoMode}
+              onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
+              onGoCashbook={() => setTab('cashbook')}
             />
           )}
           {tab === 'settings' && (

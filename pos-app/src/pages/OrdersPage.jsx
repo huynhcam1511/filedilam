@@ -99,7 +99,7 @@ export default function OrdersPage({ orders, isLoading, onPrintOrder }) {
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">
-                <button type="button" onClick={() => toggleSort('id')} className="inline-flex items-center gap-1">
+                <button type="button" onClick={() => toggleSort('id')} className="inline-flex items-center gap-1 uppercase">
                   <span>Mã phiếu</span>
                   {renderSortIcon('id')}
                 </button>
@@ -108,7 +108,7 @@ export default function OrdersPage({ orders, isLoading, onPrintOrder }) {
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mặt hàng</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Phương thức</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">
-                <button type="button" onClick={() => toggleSort('total')} className="inline-flex items-center gap-1">
+                <button type="button" onClick={() => toggleSort('total')} className="inline-flex items-center gap-1 uppercase">
                   <span>Tổng tiền</span>
                   {renderSortIcon('total')}
                 </button>
