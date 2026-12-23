@@ -11808,26 +11808,26 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const industryOrgHtml = `
       <div class="wa-org-wrap">
         <div class="wa-org-root-wrap">
-          <div class="wa-org-card is-root" style="width: 1580px; max-width: 98vw; display: grid; grid-template-columns: 24% 1fr; gap: 16px; align-items: stretch; padding: 12px 16px;">
+          <div class="wa-org-card is-root" style="width: 1700px; max-width: 98vw; display: grid; grid-template-columns: 24% 1fr; gap: 18px; align-items: stretch; padding: 14px 18px;">
             <div style="border-right: 1px solid #f1f5f9; padding-right: 16px; display: flex; flex-direction: column; justify-content: space-between;">
               <div>
                 <div class="wa-org-code"><span>FILE ĐI LÀM • CORE</span><span style="color:#059669; font-weight:700;">${CORE_MASTER_VERSION} &bull; ${readyIndCount} Ngành sẵn sàng</span></div>
-                <div class="wa-org-title" style="font-size: 0.9rem; margin-top: 4px;">TRỤC LÕI CHUNG &bull; ${groupEntries.length} KHỐI &bull; ${totalMods} MODULE</div>
+                <div class="wa-org-title" style="font-size: 16px; margin-top: 5px;">TRỤC LÕI CHUNG &bull; ${groupEntries.length} KHỐI &bull; ${totalMods} MODULE</div>
               </div>
-              <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); margin-top: 10px;">
+              <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); margin-top: 12px;">
                 <div><div class="wa-org-stat-lbl">Khối Core</div><div class="wa-org-stat-val">${groupEntries.length} khối</div></div>
                 <div><div class="wa-org-stat-lbl">Module chung</div><div class="wa-org-stat-val">${activeModsCount} phân hệ</div></div>
                 <div><div class="wa-org-stat-lbl">Ngành áp dụng</div><div class="wa-org-stat-val">${catalogIndustries.length} ngành</div></div>
               </div>
             </div>
-            <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns: repeat(${groupEntries.length}, minmax(185px, 1fr)); gap:0; align-items:start;">
+            <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns: repeat(${groupEntries.length}, minmax(200px, 1fr)); gap:0; align-items:start;">
               ${groupEntries.map(([gName, mods], idx) => `
                 <div style="padding: 2px 12px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right: 1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
-                  <div style="font-size:0.71rem; font-weight:800; color:#0f172a; margin-bottom:5px;">
+                  <div style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">
                     C${idx + 1}. ${escapeHtml(gName.replace(/^Core \d+ • /, ''))}
                   </div>
                   ${mods.map(m => `
-                    <div style="font-size:0.69rem; color:${m.active !== false ? '#334155' : '#94a3b8'}; display:flex; align-items:flex-start; gap:5px; line-height:1.45; margin-bottom:2px;">
+                    <div style="font-size:12.5px; font-weight:500; color:${m.active !== false ? '#334155' : '#94a3b8'}; display:flex; align-items:flex-start; gap:5px; line-height:1.45; margin-bottom:3px;">
                       <span style="flex-shrink:0;">${m.active !== false ? '●' : '○'}</span>
                       <span>${escapeHtml(m.name)}</span>
                     </div>
@@ -11873,27 +11873,27 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                       <div class="wa-org-stat-val">${Math.round((Number(ind.fullPrice) || 119000) / 1000)}k</div>
                     </div>
                   </div>
-                  <div class="wa-org-sublist" style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 5px;">
-                    <div style="font-size: 0.74rem; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
+                  <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 6px;">
+                    <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
                       <span style="color:#64748b;">Phạm vi:</span>
                       <span style="font-weight:600; color:#0f172a;">${activeForInd.length} Core chung &bull; ${extList.length} riêng</span>
                     </div>
-                    <div style="font-size: 0.74rem; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
+                    <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
                       <span style="color:#64748b;">Đơn vị:</span>
                       <span style="font-weight:500; color:#0f172a;">${escapeHtml(bp.unit || 'Cái / Lần')}</span>
                     </div>
-                    <div style="font-size: 0.74rem; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
+                    <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
                       <span style="color:#64748b;">BOM:</span>
                       <span style="font-weight:${String(bp.bom || '').startsWith('Bật') ? '600' : '500'}; color:${String(bp.bom || '').startsWith('Bật') ? '#059669' : '#64748b'}; text-align:right;">${escapeHtml(bp.bom || 'Tắt')}</span>
                     </div>
                     ${extList.length > 0 ? `
-                      <div style="padding-top: 5px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 3px;">
-                        <div style="font-size: 0.65rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em;">Phân hệ riêng (${extList.length})</div>
-                        ${extList.map(ext => `<div style="font-size: 0.74rem; font-weight: 600; color: #059669; line-height: 1.35;">+ ${escapeHtml(ext)}</div>`).join('')}
+                      <div style="padding-top: 6px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 4px;">
+                        <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em;">Phân hệ riêng (${extList.length})</div>
+                        ${extList.map(ext => `<div style="font-size: 12.5px; font-weight: 600; color: #059669; line-height: 1.35;">+ ${escapeHtml(ext)}</div>`).join('')}
                       </div>
                     ` : ''}
                     ${customModules.length > 0 ? `
-                      <div style="padding-top: 5px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 3.5px;">
+                      <div style="padding-top: 6px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 4px;">
                         ${customModules.map(({ mod, meta }) => {
                           const shortKey =
                             mod.id === 'pos' ? 'POS' :
@@ -11902,7 +11902,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                             mod.id === 'stock_in' ? 'Nhập' :
                             mod.id === 'customers' ? 'Khách' : mod.name;
                           return `
-                            <div style="font-size: 0.73rem; display: flex; justify-content: space-between; gap: 6px; line-height: 1.35;">
+                            <div style="font-size: 12.5px; display: flex; justify-content: space-between; gap: 6px; line-height: 1.35;">
                               <span style="color: #64748b; flex-shrink: 0;">${escapeHtml(shortKey)}:</span>
                               <span style="font-weight: 500; color: #0f172a; text-align: right;">${escapeHtml(meta.label)}</span>
                             </div>
@@ -11911,7 +11911,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                       </div>
                     ` : ''}
                     ${disabledMods.length > 0 ? `
-                      <div style="padding-top: 5px; border-top: 1px dashed #e2e8f0; font-size: 0.7rem; color: #94a3b8; font-weight: 500; line-height: 1.35;">
+                      <div style="padding-top: 6px; border-top: 1px dashed #e2e8f0; font-size: 11px; color: #94a3b8; font-weight: 500; line-height: 1.4;">
                         Tắt Core: ${escapeHtml(disabledMods.map(d => d.name).join(', '))}
                       </div>
                     ` : ''}
