@@ -204,12 +204,12 @@ export default function DashboardPage({
         smooth: true,
         symbol: 'circle',
         symbolSize: 5,
-        lineStyle: { width: 2, type: 'dashed', color: '#94a3b8' },
-        itemStyle: { color: '#94a3b8' },
+        lineStyle: { width: 2, type: 'dashed', color: activeTheme.primary + '80' },
+        itemStyle: { color: activeTheme.primary + '80' },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(148,163,184,0.22)' },
-            { offset: 1, color: 'rgba(148,163,184,0.01)' },
+            { offset: 0, color: activeTheme.primary + '28' },
+            { offset: 1, color: activeTheme.primary + '03' },
           ]),
         },
         data: chartSeries.map((d) => d.inc),
@@ -280,7 +280,7 @@ export default function DashboardPage({
           },
           data: [
             { value: kpis.totalIn, itemStyle: { color: activeTheme.primary, borderRadius: [6, 6, 0, 0] } },
-            { value: kpis.totalOut, itemStyle: { color: '#cbd5e1', borderRadius: [6, 6, 6, 6] } },
+            { value: kpis.totalOut, itemStyle: { color: activeTheme.border, borderRadius: [6, 6, 6, 6] } },
             { value: net, itemStyle: { color: activeTheme.text, borderRadius: [6, 6, 0, 0] } },
           ],
         },
@@ -313,16 +313,22 @@ export default function DashboardPage({
           fontWeight: 700,
         },
         itemStyle: { borderColor: '#ffffff', borderWidth: 3, borderRadius: 10 },
-        data: kpis.topProducts.map((tp, idx) => ({
-          name: tp.name,
-          value: tp.revenue,
-          itemStyle: {
-            color: idx === 0 ? activeTheme.primary : idx === 1 ? activeTheme.light : '#f1f5f9',
-          },
-          label: {
-            color: idx === 0 ? '#ffffff' : idx === 1 ? activeTheme.text : '#334155',
-          },
-        })),
+        data: kpis.topProducts.map((tp, idx) => {
+          const shades = [
+            activeTheme.primary,
+            activeTheme.primary + 'cc',
+            activeTheme.primary + '88',
+            activeTheme.border,
+            activeTheme.light,
+            activeTheme.light,
+          ];
+          return {
+            name: tp.name,
+            value: tp.revenue,
+            itemStyle: { color: shades[idx] || activeTheme.light },
+            label: { color: idx < 2 ? '#ffffff' : activeTheme.text },
+          };
+        }),
       },
     ],
   }), [kpis.topProducts, activeTheme]);
@@ -351,7 +357,7 @@ export default function DashboardPage({
         },
         data: [
           { value: kpis.qrTotal, name: 'VietQR', itemStyle: { color: activeTheme.primary } },
-          { value: kpis.cashTotal, name: 'Tiền mặt', itemStyle: { color: '#cbd5e1' } },
+          { value: kpis.cashTotal, name: 'Tiền mặt', itemStyle: { color: activeTheme.border } },
         ],
       },
     ],
@@ -398,14 +404,14 @@ export default function DashboardPage({
     ],
   }), [kpis, activeTheme]);
 
-  // 6. ECharts Sankey Option (Cân bằng tuyệt đối Tổng Vào = Tổng Giữa = Tổng Ra)
+  // 6. ECharts Sankey Option (Cân bằng tuyệt đối + Single Color Palette theo màu chủ đạo)
   const sankeyOption = useMemo(() => {
     const expColors = {
-      'Nhập hàng': '#64748b',
-      'Mặt bằng': '#475569',
-      'Điện nước': '#94a3b8',
-      'Nhân viên': '#334155',
-      'Chi khác': '#cbd5e1',
+      'Mặt bằng': activeTheme.text,
+      'Nhân viên': activeTheme.primary + 'cc',
+      'Nhập hàng': activeTheme.primary + '88',
+      'Điện nước': activeTheme.border,
+      'Chi khác': activeTheme.light,
     };
     const rawExpenses = (kpis.expenseBreakdown || []).filter((e) => e.value > 0);
     const expenseNodes =
@@ -422,14 +428,14 @@ export default function DashboardPage({
 
     const inflowNodes = [
       { name: 'VietQR', value: kpis.qrTotal || 0, color: activeTheme.primary },
-      { name: 'Tiền mặt', value: kpis.cashTotal || 0, color: '#94a3b8' },
-      { name: 'Thu ngoài', value: kpis.extraIn || 0, color: '#cbd5e1' },
-      ...(deficit > 0 ? [{ name: 'Vốn bù chi', value: deficit, color: '#fca5a5' }] : []),
+      { name: 'Tiền mặt', value: kpis.cashTotal || 0, color: activeTheme.primary + '99' },
+      { name: 'Thu ngoài', value: kpis.extraIn || 0, color: activeTheme.border },
+      ...(deficit > 0 ? [{ name: 'Vốn bù chi', value: deficit, color: activeTheme.light }] : []),
     ].filter((n) => n.value > 0);
 
     const outflowNodes = [
-      ...expenseNodes.map((e) => ({ name: e.name, value: e.value, color: expColors[e.name] || '#64748b' })),
-      ...(profit > 0 ? [{ name: 'Tiền Lời Ròng', value: profit, color: activeTheme.text }] : []),
+      ...expenseNodes.map((e) => ({ name: e.name, value: e.value, color: expColors[e.name] || activeTheme.border })),
+      ...(profit > 0 ? [{ name: 'Tiền Lời Ròng', value: profit, color: activeTheme.primary }] : []),
     ].filter((n) => n.value > 0);
 
     const safeIn = inflowNodes.length ? inflowNodes : [{ name: 'Nguồn thu', value: 1, color: activeTheme.primary }];
@@ -530,9 +536,9 @@ export default function DashboardPage({
           {
             value: [68, 62, 70, 58, 45],
             name: 'Tuần trước',
-            itemStyle: { color: '#94a3b8' },
+            itemStyle: { color: activeTheme.border },
             lineStyle: { type: 'dashed' },
-            areaStyle: { color: 'rgba(148,163,184,0.16)' },
+            areaStyle: { color: activeTheme.primary + '1a' },
           },
         ],
       },
@@ -542,11 +548,11 @@ export default function DashboardPage({
   // 10. ECharts Grouped + Stacked Expense Column Option
   const columnOption = useMemo(() => {
     const expColors = {
-      'Nhập hàng': '#64748b',
-      'Mặt bằng': '#475569',
-      'Điện nước': '#94a3b8',
-      'Nhân viên': '#334155',
-      'Chi khác': '#cbd5e1',
+      'Mặt bằng': activeTheme.text,
+      'Nhân viên': activeTheme.primary + 'cc',
+      'Nhập hàng': activeTheme.primary + '88',
+      'Điện nước': activeTheme.border,
+      'Chi khác': activeTheme.light,
     };
     const totalExpSum = Math.max(kpis.totalOut, 1);
     const activeExpGroups =

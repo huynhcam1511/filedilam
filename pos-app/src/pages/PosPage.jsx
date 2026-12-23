@@ -168,7 +168,7 @@ export default function PosPage({
   const handlePrintProvisional = () => {
     if (!cart.length) return;
     setLastOrder({
-      id: `TAM-${Date.now().toString().slice(-5)}`,
+      id: `TAM-${Date.now().toString().slice(-6)}`,
       isProvisional: true,
       items: cart,
       subtotal: totals.subtotal,
