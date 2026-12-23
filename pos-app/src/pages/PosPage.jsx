@@ -345,9 +345,9 @@ export default function PosPage({
   const activeTheme = getShopTheme(shopBrand?.themeId);
 
   return (
-    <div className="flex flex-col lg:flex-row -m-4 sm:-m-6 min-h-[calc(100vh-3.5rem)] bg-white">
-      {/* Khu vực giữa: Thanh lọc + Bảng/Lưới sản phẩm phẳng */}
-      <div className="flex-1 p-4 sm:p-5 space-y-4 overflow-y-auto">
+    <div className="flex flex-col lg:flex-row h-full min-h-0 overflow-hidden bg-white">
+      {/* Khu vực giữa: Thanh lọc + Bảng/Lưới sản phẩm cuộn độc lập */}
+      <div className="flex-1 min-h-0 p-4 sm:p-5 space-y-4 overflow-y-auto">
         <div className="flex items-center justify-between gap-2 flex-wrap pb-3 border-b border-slate-200">
           <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
             <div className="relative w-44 sm:w-52">

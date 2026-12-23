@@ -262,10 +262,10 @@ export function DailyReportPage({
     const data = hasAny
       ? [
           { name: 'Tiền lời ròng', value: net, itemStyle: { color: activeTheme.primary } },
-          { name: 'Giá vốn bán hàng', value: cogs, itemStyle: { color: '#64748b' } },
-          { name: 'Chi phí & Nhập hàng', value: operatingOut, itemStyle: { color: '#cbd5e1' } },
+          { name: 'Giá vốn bán hàng', value: cogs, itemStyle: { color: activeTheme.primary + '88' } },
+          { name: 'Chi phí & Nhập hàng', value: operatingOut, itemStyle: { color: activeTheme.border } },
         ]
-      : [{ name: 'Chưa có phát sinh', value: 1, itemStyle: { color: '#e2e8f0' } }];
+      : [{ name: 'Chưa có phát sinh', value: 1, itemStyle: { color: activeTheme.light } }];
 
     return {
       tooltip: {

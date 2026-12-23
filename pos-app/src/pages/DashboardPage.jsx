@@ -127,7 +127,8 @@ export default function DashboardPage({
     });
 
     const activeTarget = Math.max(10000, Number(targets[period]) || 1500000);
-    const targetPct = Math.min(100, Math.round((totalIn / activeTarget) * 100));
+    const rawTargetPct = Math.round((totalIn / activeTarget) * 100);
+    const targetPct = Math.min(100, rawTargetPct);
 
     return {
       totalIn,
@@ -149,6 +150,7 @@ export default function DashboardPage({
       maxHeat,
       weeklyTarget: activeTarget,
       targetPct,
+      rawTargetPct,
     };
   }, [products, filteredOrders, filteredCashbook, targets, period]);
 
@@ -748,37 +750,54 @@ export default function DashboardPage({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                const val = Math.max(10000, Number(targetInput) || kpis.weeklyTarget);
+                const digits = String(targetInput || '').replace(/[^\d]/g, '');
+                const val = Math.max(10000, Number(digits) || kpis.weeklyTarget);
                 const next = { ...targets, [period]: val };
                 setTargets(next);
                 try { localStorage.setItem('fdl_pos_targets_v1', JSON.stringify(next)); } catch {}
                 setEditingTarget(false);
               }}
-              className="mt-2 flex items-center gap-1.5"
+              className="mt-2.5 space-y-1.5"
             >
-              <input
-                type="number"
-                min="10000"
-                step="50000"
-                value={targetInput}
-                onChange={(e) => setTargetInput(e.target.value)}
-                className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-600"
-                placeholder="VD: 2000000"
-              />
-              <button
-                type="submit"
-                style={{ backgroundColor: activeTheme.primary }}
-                className="h-8 px-3 rounded-lg text-white text-xs font-semibold shrink-0"
-              >
-                Lưu
-              </button>
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1 min-w-0">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={targetInput ? new Intl.NumberFormat('vi-VN').format(Number(String(targetInput).replace(/[^\d]/g, '')) || 0) : ''}
+                    onChange={(e) => setTargetInput(e.target.value.replace(/[^\d]/g, ''))}
+                    className="w-full h-8 pl-2.5 pr-6 rounded-lg border border-slate-200 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                    placeholder="2.000.000"
+                  />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400 pointer-events-none">đ</span>
+                </div>
+                <button
+                  type="submit"
+                  style={{ backgroundColor: activeTheme.primary }}
+                  className="h-8 px-3 rounded-lg text-white text-xs font-semibold shrink-0"
+                >
+                  Lưu
+                </button>
+              </div>
+              <div className="flex items-center gap-1 flex-wrap">
+                {[500000, 1500000, 3000000, 10000000, 20000000].map((presetAmt) => (
+                  <button
+                    key={presetAmt}
+                    type="button"
+                    onClick={() => setTargetInput(String(presetAmt))}
+                    className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200/70 text-[10px] font-semibold text-slate-600 tabular-nums transition"
+                  >
+                    {formatShort(presetAmt)}
+                  </button>
+                ))}
+              </div>
             </form>
           )}
 
           <EChartBox option={gaugeOption} className="w-full h-36" />
-          <div className="text-[11px] text-slate-500 text-center">
+          <div className="text-[11px] text-slate-500 text-center tabular-nums">
             {kpis.totalIn >= kpis.weeklyTarget
-              ? 'Đã vượt mốc mục tiêu!'
+              ? `Đạt ${kpis.rawTargetPct}% • Vượt +${formatShort(kpis.totalIn - kpis.weeklyTarget)}`
               : `Còn ${formatShort(Math.max(0, kpis.weeklyTarget - kpis.totalIn))} để cán mốc ${periodMeta.short.toLowerCase()}`}
           </div>
         </div>

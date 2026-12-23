@@ -140,7 +140,11 @@ export default function App() {
         if (indParam) {
           const ctx = { appId: 'pos', industry: indParam };
           localStorage.setItem('fdl_launch_ctx', JSON.stringify(ctx));
+          window.history.replaceState({}, '', '/');
           return ctx;
+        }
+        if (window.location.hash === '#phan-he') {
+          window.history.replaceState({}, '', '/');
         }
       } catch {}
       if (window.__FDL_LAUNCH_CONTEXT__) {
@@ -744,7 +748,7 @@ export default function App() {
           className={`flex-1 min-h-0 w-full bg-white ${
             sidebarOpen ? 'rounded-tl-[20px] border-t border-l border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)]' : 'border-t border-slate-200/80'
           } ${
-            ['dashboard', 'orders', 'cashbook', 'inventory', 'report', 'lowstock', 'customers', 'settings', 'shifts', 'stock_in', 'expenses'].includes(tab)
+            ['dashboard', 'pos', 'orders', 'cashbook', 'inventory', 'report', 'lowstock', 'customers', 'settings', 'shifts', 'stock_in', 'expenses'].includes(tab)
               ? 'overflow-hidden'
               : 'overflow-y-auto p-4 sm:p-5 space-y-4'
           }`}

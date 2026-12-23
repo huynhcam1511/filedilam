@@ -184,11 +184,18 @@ function buildThreeMonthSimulation() {
     const d1 = debtCustomers[(mIdx * 2) % debtCustomers.length];
     const d2 = debtCustomers[(mIdx * 2 + 1) % debtCustomers.length];
     const d3 = debtCustomers[(mIdx * 2 + 2) % debtCustomers.length];
+    const stockBatch1 = Math.round(m.stockCost * 0.65);
+    const stockBatch2 = m.stockCost - stockBatch1;
+    const utilBatch1 = Math.round(m.util * 0.7);
+    const utilBatch2 = m.util - utilBatch1;
     cashbook.push(
       { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Mặt bằng', title: `Tiền thuê mặt bằng (Tháng ${mm}/${m.year})`, amount: m.rent, partner: 'Chủ mặt bằng', date: `05/${mm}/${m.year}`, time: '09:00' },
-      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Điện nước', title: `Tiền điện, nước & Internet (Tháng ${mm}/${m.year})`, amount: m.util, partner: 'EVN & VNPT', date: `12/${mm}/${m.year}`, time: '10:30' },
+      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Điện nước', title: `Tiền điện, nước & Internet (Tháng ${mm}/${m.year})`, amount: utilBatch1, partner: 'EVN & VNPT', date: `12/${mm}/${m.year}`, time: '10:30' },
+      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Nhập hàng', title: `Nhập cà phê hạt, sữa & ly đợt 1 (Tháng ${mm}/${m.year})`, amount: stockBatch1, partner: 'NCC Minh Phát', date: `10/${mm}/${m.year}`, time: '08:00' },
+      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Nhập hàng', title: `Nhập sữa tươi, đá viên & bao bì bổ sung (Tháng ${mm}/${m.year})`, amount: stockBatch2, partner: 'Dalatmilk & Bao Bì Xanh', date: `24/${mm}/${m.year}`, time: '08:30' },
+      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Điện nước', title: `Phí vệ sinh, gas & internet bổ sung (Tháng ${mm}/${m.year})`, amount: utilBatch2, partner: 'Dịch vụ Hạ tầng', date: `25/${mm}/${m.year}`, time: '11:15' },
+      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Mặt bằng', title: `Phí giữ xe & bảo trì quầy kệ tuần cuối (${mm}/${m.year})`, amount: 350000, partner: 'BQL Tòa nhà', date: `26/${mm}/${m.year}`, time: '15:00' },
       { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Nhân viên', title: `Lương nhân viên & phụ cấp (Tháng ${mm}/${m.year})`, amount: m.payroll, partner: 'Nhân sự quán', date: `28/${mm}/${m.year}`, time: '17:00' },
-      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Nhập hàng', title: `Nhập cà phê hạt, sữa & ly (Tháng ${mm}/${m.year})`, amount: m.stockCost, partner: 'NCC Minh Phát', date: `10/${mm}/${m.year}`, time: '08:00' },
       { id: `TXN-${txnSeq++}`, type: 'in', title: `Thu đối tác đặt tiệc / ship tháng ${mm}/${m.year}`, amount: 650000 + mIdx * 150000, partner: 'Khách doanh nghiệp', date: `18/${mm}/${m.year}`, time: '14:20' },
       { id: `TXN-${txnSeq++}`, type: 'in', title: `Hoàn tiền khuyến mãi NCC tháng ${mm}/${m.year}`, amount: 220000 + mIdx * 50000, partner: 'NCC Cà Phê Tây Nguyên', date: `24/${mm}/${m.year}`, time: '16:00' },
       { id: `DEB-${debSeq++}`, type: 'debt', title: d1.note, amount: 165000 + mIdx * 45000, partner: d1.name, phone: d1.phone, date: `19/${mm}/${m.year}`, time: '11:20' },
