@@ -4279,13 +4279,13 @@
       <!-- NHÓM QUẢN LÝ WEB APP: 4 MODULE TÁCH BIỆT -->
 
       <!-- MODULE 1: MA TRẬN SẢN PHẨM & PHIÊN BẢN -->
-      <div id="webappMatrixTab" class="tab-pane" style="padding: 20px 24px;">
-        <div class="tab-header-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
-          <div>
-            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Ma trận Sản phẩm &amp; Phiên bản Web App</h2>
-            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Quản lý trục Core (hàng) × Industry (cột), phiên bản từng Core/Ngành, giá theo Ngành và sơ đồ cây hệ sinh thái.</p>
+      <div id="webappMatrixTab" class="tab-pane" style="padding: 14px 24px 10px;">
+        <div class="tab-header-bar" style="position: sticky; top: 0; z-index: 25; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0;">
+          <div id="waOrgSubModeWrap" style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
+            <button type="button" id="btnOrgModeUnified" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #059669; color: #fff; cursor: pointer;">1 Core &rarr; 10 Ngành</button>
+            <button type="button" id="btnOrgModeCore" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #fff; color: #475569; cursor: pointer;">Chi tiết 5 Khối Core</button>
           </div>
-          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto;">
             <div style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
               <button type="button" id="btnWaMatrixViewPlan" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 600; border: none; background: #0f172a; color: #fff; cursor: pointer;">Sơ đồ Org Chart</button>
               <button type="button" id="btnWaMatrixViewTable" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 600; border: none; background: #fff; color: #475569; cursor: pointer;">Bảng 2 chiều</button>
@@ -4348,10 +4348,6 @@
             </div>
             <div id="waMatrixIndustryCards" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;"></div>
           </div>
-        </div>
-        <div id="waOrgSubModeWrap" style="display: inline-flex; align-self: flex-start; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff; margin-bottom: 10px;">
-          <button type="button" id="btnOrgModeUnified" style="padding: 5px 11px; font-size: 0.75rem; font-weight: 700; border: none; background: #059669; color: #fff; cursor: pointer;">1 Core &rarr; 10 Ngành</button>
-          <button type="button" id="btnOrgModeCore" style="padding: 5px 11px; font-size: 0.75rem; font-weight: 700; border: none; background: #fff; color: #475569; cursor: pointer;">Chi tiết 5 Khối Core</button>
         </div>
         <div id="waMatrixPlanWrap" style="display: flex; padding: 0;"></div>
       </div>
