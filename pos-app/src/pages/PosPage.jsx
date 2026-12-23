@@ -550,8 +550,8 @@ export default function PosPage({
       </div>
 
       {/* Inspector gắn liền bên phải chuẩn Alocal (border-l border-slate-200) */}
-      <aside className="w-full lg:w-[370px] xl:w-[400px] border-t lg:border-t-0 lg:border-l border-slate-200 bg-white flex flex-col justify-between shrink-0">
-        <div>
+      <aside className="w-full lg:w-[360px] xl:w-[388px] max-w-full border-t lg:border-t-0 lg:border-l border-slate-200 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           {/* Header gọn chuẩn SaaS: tiêu đề + số món + nút thao tác nhanh */}
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -676,7 +676,7 @@ export default function PosPage({
           </div>
 
           {inspectorTab === 'bill' ? (
-            <div className="px-4 py-3 space-y-2">
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-2.5">
               <div className="grid grid-cols-2 gap-1.5">
                 <div className="relative">
                   <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -697,7 +697,7 @@ export default function PosPage({
                 />
               </div>
 
-              <div className="divide-y divide-slate-100 max-h-[300px] overflow-y-auto">
+              <div className="divide-y divide-slate-100">
                 {cart.map((it) => {
                   const rowKey = it.cartKey || it.id;
                   const isEditing = editingItemId === rowKey;
@@ -790,30 +790,38 @@ export default function PosPage({
               </div>
             </div>
           ) : (
-            <div className="p-4 space-y-3">
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                2. MÃ VIETQR THU TIỀN
-              </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
               {totals.total <= 0 ? (
-                <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg">
+                <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
                   Thêm sản phẩm vào đơn để tự động tạo mã VietQR
                 </div>
               ) : qrUrl ? (
-                <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/50 text-center">
-                  <img
-                    src={qrUrl}
-                    alt="VietQR"
-                    className="w-48 h-48 mx-auto object-contain bg-white p-1.5 rounded border border-slate-200"
-                  />
-                  <div className="mt-2 text-xs font-bold text-slate-800 tabular-nums">
-                    {formatVnd(totals.total)}
+                <div className="p-4 rounded-2xl border border-slate-200/90 bg-slate-50/70 text-center space-y-2.5">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                    <QrCode className="w-3 h-3 text-emerald-600" />
+                    Quét mã VietQR để thanh toán
                   </div>
-                  <div className="text-[11px] text-slate-500">
-                    {workspace?.accountName || ''} &bull; {workspace?.accountNo || ''}
+                  <div className="mx-auto w-fit p-2 rounded-xl bg-white border border-slate-200 shadow-xs">
+                    <img
+                      src={qrUrl.replace('-compact2.png', '-qr_only.png')}
+                      alt="VietQR"
+                      className="w-40 h-40 object-contain"
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="text-base font-extrabold text-slate-900 tabular-nums">
+                      {formatVnd(paymentMethod === 'split' ? splitQrAmount : totals.total)}
+                    </div>
+                    <div className="text-[11px] font-medium text-slate-600">
+                      {workspace?.accountName || 'Chủ tài khoản'}
+                      {workspace?.accountNo ? (
+                        <span className="font-mono font-bold text-slate-800"> • {workspace.accountNo}</span>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               ) : (
-                <div className="p-4 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-800 text-center">
+                <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 text-xs text-amber-800 text-center">
                   Chưa cài số tài khoản ngân hàng.{' '}
                   <button
                     type="button"
@@ -833,7 +841,7 @@ export default function PosPage({
                   {pendingQrOrders.map((pq) => (
                     <div
                       key={pq.id}
-                      className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs"
+                      className="p-2.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-2 text-xs"
                     >
                       <div>
                         <div className="font-mono font-bold text-slate-800">{pq.id}</div>
@@ -845,7 +853,7 @@ export default function PosPage({
                         type="button"
                         disabled={saving}
                         onClick={() => handleConfirmPendingQr(pq)}
-                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold"
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition"
                       >
                         Đã nhận tiền
                       </button>
@@ -857,67 +865,69 @@ export default function PosPage({
           )}
         </div>
 
-        <div className="p-4 border-t border-slate-200/80 bg-white space-y-2.5">
+        <div className="shrink-0 p-3.5 border-t border-slate-200 bg-slate-50/60 space-y-2.5">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                value={orderNote}
-                onChange={(e) => setOrderNote(e.target.value)}
-                placeholder="Ghi chú / Bàn..."
-                className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-slate-200/90 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-slate-400"
-              />
-              <div className="flex items-center rounded-lg border border-slate-200/90 bg-white overflow-hidden shrink-0">
+            <input
+              type="text"
+              value={orderNote}
+              onChange={(e) => setOrderNote(e.target.value)}
+              placeholder="Ghi chú đơn / Số bàn..."
+              className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-slate-400"
+            />
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setDiscountType((t) => (t === 'amount' ? 'percent' : 'amount'))}
-                  className="h-8 px-2 bg-slate-50 border-r border-slate-200/80 text-[11px] font-bold text-slate-600 hover:bg-slate-100"
+                  className="h-8 px-2 bg-slate-50 border-r border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-100 shrink-0"
                   title="Đổi giảm giá theo đ hoặc %"
                 >
-                  {discountType === 'percent' ? '%' : 'đ'}
+                  Giảm ({discountType === 'percent' ? '%' : 'đ'})
                 </button>
                 <input
                   type="number"
                   min="0"
                   value={discount || ''}
                   onChange={(e) => setDiscount(Number(e.target.value) || 0)}
-                  placeholder={discountType === 'percent' ? 'Giảm %' : 'Giảm...'}
-                  className="w-24 h-8 px-2 text-right bg-white text-xs font-semibold tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  placeholder="0"
+                  className="w-full min-w-0 h-8 px-2 text-right bg-white text-xs font-semibold tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+              </div>
+
+              <div className="flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden">
+                <span className="h-8 px-2 bg-slate-50 border-r border-slate-200 text-[11px] font-semibold text-slate-500 inline-flex items-center shrink-0">
+                  Phụ thu
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  value={surcharge || ''}
+                  onChange={(e) => setSurcharge(Number(e.target.value) || 0)}
+                  placeholder="0"
+                  className="w-full min-w-0 h-8 px-2 text-right bg-white text-xs font-semibold tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
             </div>
-
-            <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>Phụ thu / Phí ship</span>
-              <input
-                type="number"
-                min="0"
-                value={surcharge || ''}
-                onChange={(e) => setSurcharge(Number(e.target.value) || 0)}
-                placeholder="0 đ"
-                className="w-24 h-7 px-2 text-right rounded-lg border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 tabular-nums focus:outline-none focus:border-slate-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-              />
-            </div>
           </div>
 
-          <div className="flex items-baseline justify-between pt-2.5 border-t border-slate-200/80">
-            <span className="text-xs font-semibold text-slate-500">Tổng thanh toán</span>
+          <div className="flex items-baseline justify-between pt-2 border-t border-slate-200/80">
+            <span className="text-xs font-semibold text-slate-600">Tổng thanh toán</span>
             <span className="text-xl font-extrabold text-slate-900 tracking-tight tabular-nums">
               {formatVnd(totals.total)}
             </span>
           </div>
 
           {paymentMethod === 'cash' && totals.total > 0 && (
-            <div className="space-y-1.5">
+            <div className="p-2.5 rounded-xl bg-white border border-slate-200/90 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-slate-500 font-medium">Khách đưa</span>
+                <span className="text-slate-600 font-medium">Khách đưa</span>
                 <input
                   type="number"
                   min="0"
                   value={cashGiven}
                   onChange={(e) => setCashGiven(e.target.value)}
                   placeholder={String(totals.total)}
-                  className="w-32 h-8 px-2.5 text-right rounded-lg border border-slate-200/90 bg-white text-xs font-bold tabular-nums focus:outline-none focus:border-slate-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="w-32 h-7 px-2 text-right rounded-lg border border-slate-200 bg-slate-50/50 text-xs font-bold tabular-nums focus:outline-none focus:border-slate-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
               <div className="grid grid-cols-5 gap-1">
@@ -926,7 +936,7 @@ export default function PosPage({
                     key={idx}
                     type="button"
                     onClick={() => setCashGiven(String(amt))}
-                    className="h-7 rounded-lg bg-slate-200/60 hover:bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums transition"
+                    className="h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-700 tabular-nums transition"
                   >
                     {idx === 0 ? 'Đủ' : `${amt / 1000}k`}
                   </button>
@@ -935,14 +945,14 @@ export default function PosPage({
               {cashGivenNum > 0 && (
                 <div className="flex items-center justify-between text-xs pt-0.5">
                   <span className="text-slate-500">Tiền thừa trả khách</span>
-                  <span className="font-bold text-blue-700 tabular-nums">{formatVnd(cashChange)}</span>
+                  <span className="font-bold text-emerald-700 tabular-nums">{formatVnd(cashChange)}</span>
                 </div>
               )}
             </div>
           )}
 
           {paymentMethod === 'split' && totals.total > 0 && (
-            <div className="p-2.5 rounded-xl bg-white border border-slate-200/80 space-y-1.5 text-xs">
+            <div className="p-2.5 rounded-xl bg-white border border-slate-200/90 space-y-1.5 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-600">Trả Tiền mặt</span>
                 <input
@@ -957,12 +967,12 @@ export default function PosPage({
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-600">Còn lại (VietQR)</span>
-                <span className="font-extrabold text-blue-700 tabular-nums">{formatVnd(splitQrAmount)}</span>
+                <span className="font-extrabold text-emerald-700 tabular-nums">{formatVnd(splitQrAmount)}</span>
               </div>
             </div>
           )}
 
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-4 gap-1.5 w-full">
             <button
               type="button"
               onClick={() => setPaymentMethod('cash')}
@@ -971,14 +981,14 @@ export default function PosPage({
                   ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text }
                   : undefined
               }
-              className={`h-12 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 transition ${
+              className={`min-w-0 h-11 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 transition ${
                 paymentMethod === 'cash'
-                  ? 'shadow-xs'
-                  : 'bg-white border-slate-200/90 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                  ? 'shadow-2xs'
+                  : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
               }`}
             >
-              <Banknote className="w-4 h-4 shrink-0" />
-              <span>Tiền mặt</span>
+              <Banknote className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate max-w-full">Tiền mặt</span>
             </button>
             <button
               type="button"
@@ -991,14 +1001,14 @@ export default function PosPage({
                   ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text }
                   : undefined
               }
-              className={`h-12 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 transition ${
+              className={`min-w-0 h-11 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 transition ${
                 paymentMethod === 'vietqr'
-                  ? 'shadow-xs'
-                  : 'bg-white border-slate-200/90 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                  ? 'shadow-2xs'
+                  : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
               }`}
             >
-              <QrCode className="w-4 h-4 shrink-0" />
-              <span>VietQR</span>
+              <QrCode className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate max-w-full">VietQR</span>
             </button>
             <button
               type="button"
@@ -1011,28 +1021,47 @@ export default function PosPage({
                   ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text }
                   : undefined
               }
-              className={`h-12 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 transition ${
+              className={`min-w-0 h-11 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 transition ${
                 paymentMethod === 'split'
-                  ? 'shadow-xs'
-                  : 'bg-white border-slate-200/90 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                  ? 'shadow-2xs'
+                  : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
               }`}
             >
-              <Wallet className="w-4 h-4 shrink-0" />
-              <span>Kết hợp</span>
+              <Wallet className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate max-w-full">Kết hợp</span>
             </button>
             <button
               type="button"
               onClick={() => setPaymentMethod('debt')}
-              className={`h-12 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 transition ${
+              className={`min-w-0 h-11 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 transition ${
                 paymentMethod === 'debt'
-                  ? 'bg-amber-50 border-amber-500 text-amber-800 shadow-xs'
-                  : 'bg-white border-slate-200/90 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                  ? 'bg-amber-50 border-amber-500 text-amber-800 shadow-2xs'
+                  : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
               }`}
             >
-              <User className="w-4 h-4 shrink-0" />
-              <span>Ghi nợ</span>
+              <User className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate max-w-full">Ghi nợ</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            disabled={!cart.length || saving}
+            onClick={handleCheckout}
+            style={cart.length > 0 ? { backgroundColor: activeTheme.primary } : undefined}
+            className={`w-full h-10 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 transition ${
+              cart.length > 0
+                ? 'text-white hover:brightness-105 shadow-sm'
+                : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>
+              {cart.length > 0
+                ? `Hoàn tất & Thu tiền • ${formatVnd(totals.total)} (F9)`
+                : 'Chọn món để tính tiền'}
+            </span>
+          </button>
 
           {toast && (
             <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
