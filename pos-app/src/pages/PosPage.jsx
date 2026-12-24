@@ -24,7 +24,7 @@ import {
 import { db } from '../firebase';
 import { buildVietQrUrl, calculateCartTotals, canCreateOrder, loadPromotions, matchesInitials } from '../services/quota';
 import { checkoutOrderTransaction, trackQuotaHitTelemetry } from '../services/posStore';
-import { ECOM_CHANNELS, SHIPPING_CARRIERS } from '../services/industryPresets';
+import { ECOM_CHANNELS, SHIPPING_CARRIERS, getChannelDefaults } from '../services/industryPresets';
 import { getProductVisual, getShopTheme, resizeImageToDataUrl } from '../services/shopTheme';
 import ReceiptModal from '../components/ReceiptModal';
 
@@ -82,11 +82,18 @@ export default function PosPage({
   const parseDigits = (s) => String(s || '').replace(/[^\d]/g, '');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [shippingAddress, setShippingAddress] = useState('');
   const [channel, setChannel] = useState(() => (preset?.enableChannel ? 'Shopee' : ''));
-  const [carrier, setCarrier] = useState('');
+  const [carrier, setCarrier] = useState(() => (preset?.enableShipping ? getChannelDefaults('Shopee').carrier : ''));
   const [trackingCode, setTrackingCode] = useState('');
-  const [expectedCodDate, setExpectedCodDate] = useState('');
+  const [platformOrderId, setPlatformOrderId] = useState('');
+  const [shippingStatusInit, setShippingStatusInit] = useState(() => (preset?.enableShipping ? 'new' : 'completed'));
+  const [expectedCodDate, setExpectedCodDate] = useState(() => {
+    const d = new Date(Date.now() + 3 * 86400000);
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  });
   const [platformFee, setPlatformFee] = useState('');
+  const [feeManual, setFeeManual] = useState(false);
   const [editingItemId, setEditingItemId] = useState('');
   const [variantModalProd, setVariantModalProd] = useState(null);
   const [heldOrders, setHeldOrders] = useState([]);
@@ -287,6 +294,18 @@ export default function PosPage({
     });
   };
 
+  const handleSelectChannel = (nextChannel) => {
+    setChannel(nextChannel);
+    const def = getChannelDefaults(nextChannel);
+    if (preset?.enableShipping && def.carrier) {
+      setCarrier(def.carrier);
+    }
+    if (!feeManual && preset?.enableShipping) {
+      const suggested = def.feeRate > 0 ? Math.round((totals.total * def.feeRate) / 500) * 500 : 0;
+      setPlatformFee(suggested > 0 ? String(suggested) : '');
+    }
+  };
+
   const handleCheckout = async () => {
     if (!cart.length || saving) return;
     if (paymentMethod === 'debt' && !customerName.trim() && !customerPhone.trim()) {
@@ -312,6 +331,17 @@ export default function PosPage({
     setSaving(true);
     setToast('');
     try {
+      const codIso = (() => {
+        const s = String(expectedCodDate || '').trim();
+        const vn = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (vn) return `${vn[3]}-${vn[2].padStart(2, '0')}-${vn[1].padStart(2, '0')}`;
+        return s;
+      })();
+      const computedFee = preset?.enableShipping
+        ? (feeManual
+            ? Number(parseDigits(platformFee)) || 0
+            : Number(parseDigits(platformFee)) || Math.round((totals.total * (getChannelDefaults(channel).feeRate || 0)) / 500) * 500)
+        : 0;
       const orderId = await checkoutOrderTransaction({
         user,
         wsId,
@@ -327,9 +357,11 @@ export default function PosPage({
         channel: preset?.enableChannel ? channel : '',
         carrier: preset?.enableShipping ? carrier : '',
         trackingCode: preset?.enableShipping ? trackingCode.trim() : '',
-        shippingStatus: preset?.enableShipping ? 'new' : 'completed',
-        expectedCodDate: paymentMethod === 'cod' ? expectedCodDate : '',
-        platformFee: preset?.enableShipping ? Number(parseDigits(platformFee)) || 0 : 0,
+        platformOrderId: preset?.enableChannel ? platformOrderId.trim() : '',
+        shippingAddress: preset?.enableShipping ? shippingAddress.trim() : '',
+        shippingStatus: preset?.enableShipping ? shippingStatusInit : 'completed',
+        expectedCodDate: paymentMethod === 'cod' ? codIso : '',
+        platformFee: computedFee,
       });
       setLastOrder({
         id: orderId,
@@ -337,14 +369,16 @@ export default function PosPage({
         subtotal: totals.subtotal,
         discount: totals.discount,
         surcharge: totals.surcharge,
-        platformFee: preset?.enableShipping ? Number(parseDigits(platformFee)) || 0 : 0,
+        platformFee: computedFee,
         total: totals.total,
         paymentMethod,
         channel: preset?.enableChannel ? channel : '',
         carrier: preset?.enableShipping ? carrier : '',
         trackingCode: preset?.enableShipping ? trackingCode.trim() : '',
-        shippingStatus: preset?.enableShipping ? 'new' : 'completed',
-        expectedCodDate: paymentMethod === 'cod' ? expectedCodDate : '',
+        platformOrderId: preset?.enableChannel ? platformOrderId.trim() : '',
+        shippingAddress: preset?.enableShipping ? shippingAddress.trim() : '',
+        shippingStatus: preset?.enableShipping ? shippingStatusInit : 'completed',
+        expectedCodDate: paymentMethod === 'cod' ? codIso : '',
         splitCashAmount: paymentMethod === 'split' ? splitCashNum : 0,
         splitQrAmount: paymentMethod === 'split' ? splitQrAmount : 0,
         cashGiven: paymentMethod === 'cash' ? cashGivenNum : 0,
@@ -365,10 +399,11 @@ export default function PosPage({
       setDiscountReason('');
       setCustomerName('');
       setCustomerPhone('');
-      setCarrier('');
+      setShippingAddress('');
       setTrackingCode('');
-      setExpectedCodDate('');
+      setPlatformOrderId('');
       setPlatformFee('');
+      setFeeManual(false);
       setEditingItemId('');
       setInspectorTab('bill');
     } catch (err) {
@@ -538,10 +573,10 @@ export default function PosPage({
   const activeTheme = getShopTheme(shopBrand?.themeId);
 
   return (
-    <div className="flex flex-col lg:flex-row h-full min-h-0 overflow-hidden bg-[#f4f6f9]">
+    <div className="flex flex-col lg:flex-row h-full min-h-0 overflow-hidden bg-white">
       {/* Khu vực giữa: Thanh lọc + Bảng/Lưới sản phẩm cuộn độc lập */}
-      <div className="flex-1 min-h-0 p-4 sm:p-5 space-y-4 overflow-y-auto">
-        <div className="flex items-center justify-between gap-2 flex-wrap p-2.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
+      <div className="flex-1 min-h-0 p-4 sm:p-5 space-y-3.5 overflow-y-auto">
+        <div className="flex items-center justify-between gap-2 flex-wrap pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
             <div className="relative w-44 sm:w-52">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -597,16 +632,28 @@ export default function PosPage({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <select
-              value={priceTier}
-              onChange={(e) => handleSelectPriceTier(e.target.value)}
-              className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
-              title="Chọn bảng giá áp dụng"
-            >
-              <option value="retail">Bảng giá lẻ</option>
-              <option value="wholesale">Giá sỉ (-10%)</option>
-              <option value="app">{isEcom ? 'Giá Sàn TMĐT (+15%)' : 'Giá App (+15%)'}</option>
-            </select>
+            <div className="inline-flex rounded-md bg-slate-100 p-0.5 text-[11px] font-semibold">
+              {[
+                { id: 'retail', label: 'Giá lẻ' },
+                { id: 'wholesale', label: 'Sỉ -10%' },
+                { id: 'app', label: isEcom ? 'Sàn +15%' : 'App +15%' },
+              ].map((tier) => {
+                const active = priceTier === tier.id;
+                return (
+                  <button
+                    key={tier.id}
+                    type="button"
+                    onClick={() => handleSelectPriceTier(tier.id)}
+                    style={active ? { color: activeTheme.text } : undefined}
+                    className={`h-7 px-2.5 rounded-sm transition whitespace-nowrap ${
+                      active ? 'bg-white shadow-2xs text-slate-900' : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    {tier.label}
+                  </button>
+                );
+              })}
+            </div>
             <div className="inline-flex h-9 rounded-xl bg-slate-100 p-0.5 items-center">
               <button
                 type="button"
@@ -931,13 +978,13 @@ export default function PosPage({
               <div className="space-y-1.5 pb-2.5 border-b border-slate-100">
                 <div className="grid grid-cols-2 gap-1.5">
                   <div className="relative">
-                    <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <User className="w-3 h-3 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
                       placeholder="Tên khách..."
-                      className="w-full h-8 pl-7 pr-2 rounded-md border border-transparent bg-slate-50 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300 transition"
+                      className="w-full h-7 pl-6 pr-2 rounded-md border border-transparent bg-slate-50 text-[11px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300 transition"
                     />
                   </div>
                   <input
@@ -945,42 +992,63 @@ export default function PosPage({
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
                     placeholder="SĐT khách..."
-                    className="w-full h-8 px-2.5 rounded-md border border-transparent bg-slate-50 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300 transition"
+                    className="w-full h-7 px-2 rounded-md border border-transparent bg-slate-50 text-[11px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300 transition"
                   />
                 </div>
 
                 {(preset?.enableChannel || preset?.enableShipping) && (
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {preset?.enableChannel && (
-                      <select
-                        value={channel}
-                        onChange={(e) => setChannel(e.target.value)}
-                        aria-label="Kênh bán"
-                        className="w-full h-8 px-2 rounded-md border border-transparent bg-slate-50 text-xs font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-slate-300 transition"
-                      >
-                        {ECOM_CHANNELS.map((ch) => (
-                          <option key={ch} value={ch}>
-                            {ch}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {preset?.enableShipping && (
-                      <select
-                        value={carrier}
-                        onChange={(e) => setCarrier(e.target.value)}
-                        aria-label="Đơn vị vận chuyển"
-                        className="w-full h-8 px-2 rounded-md border border-transparent bg-slate-50 text-xs font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-slate-300 transition"
-                      >
-                        <option value="">ĐVVC...</option>
-                        {SHIPPING_CARRIERS.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {preset?.enableShipping && (
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {preset?.enableChannel && (
+                        <select
+                          value={channel}
+                          onChange={(e) => handleSelectChannel(e.target.value)}
+                          aria-label="Kênh bán"
+                          className="w-full h-8 px-2 rounded-md border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-slate-300 transition"
+                        >
+                          {ECOM_CHANNELS.map((ch) => (
+                            <option key={ch} value={ch}>
+                              {ch}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {preset?.enableShipping && (
+                        <select
+                          value={carrier}
+                          onChange={(e) => setCarrier(e.target.value)}
+                          aria-label="Đơn vị vận chuyển"
+                          className="w-full h-8 px-2 rounded-md border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-slate-300 transition"
+                        >
+                          <option value="">ĐVVC...</option>
+                          {SHIPPING_CARRIERS.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {preset?.enableShipping && (
+                        <select
+                          value={shippingStatusInit}
+                          onChange={(e) => setShippingStatusInit(e.target.value)}
+                          aria-label="Trạng thái đơn"
+                          className="w-full h-8 px-2 rounded-md border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-slate-300 transition"
+                        >
+                          <option value="new">Mới</option>
+                          <option value="shipping">Đang giao</option>
+                          <option value="completed">Hoàn thành</option>
+                        </select>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="text"
+                        value={platformOrderId}
+                        onChange={(e) => setPlatformOrderId(e.target.value)}
+                        placeholder="Mã đơn sàn..."
+                        className="w-full h-8 px-2.5 rounded-md border border-transparent bg-slate-50 text-xs font-mono text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300 transition"
+                      />
                       <input
                         type="text"
                         value={trackingCode}
@@ -988,7 +1056,14 @@ export default function PosPage({
                         placeholder="Mã vận đơn..."
                         className="w-full h-8 px-2.5 rounded-md border border-transparent bg-slate-50 text-xs font-mono text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300 transition"
                       />
-                    )}
+                    </div>
+                    <input
+                      type="text"
+                      value={shippingAddress}
+                      onChange={(e) => setShippingAddress(e.target.value)}
+                      placeholder="Địa chỉ giao hàng..."
+                      className="w-full h-8 px-2.5 rounded-md border border-transparent bg-slate-50 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300 transition"
+                    />
                   </div>
                 )}
               </div>
@@ -1044,7 +1119,10 @@ export default function PosPage({
                       {isEditing && (
                         <div className="pl-2.5 border-l-2 border-slate-200 space-y-1.5 pt-1">
                           <div className="flex flex-wrap gap-1">
-                            {['Ít đá', 'Ít đường', 'Không hành', 'Mang về'].map((tg) => (
+                            {(isEcom
+                              ? ['Gói quà', 'Bọc chống sốc', 'Kèm thiệp', 'Hàng dễ vỡ']
+                              : ['Ít đá', 'Ít đường', 'Không hành', 'Mang về']
+                            ).map((tg) => (
                               <button
                                 key={tg}
                                 type="button"
@@ -1179,33 +1257,58 @@ export default function PosPage({
                 </button>
               </div>
 
+              {preset?.enableChannel && (
+                <div className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 min-w-0 truncate">
+                    <span className="font-semibold text-slate-800">{channel || 'Tại quầy'}</span>
+                    {carrier && <span className="text-slate-400">&bull; {carrier}</span>}
+                    {trackingCode && <span className="font-mono text-[11px] text-slate-500">&bull; {trackingCode}</span>}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInspectorTab('bill')}
+                    className="text-[11px] font-semibold text-emerald-700 hover:underline shrink-0"
+                  >
+                    Sửa vận đơn
+                  </button>
+                </div>
+              )}
+
               {paymentMethod === 'cod' && preset?.enableShipping && (
                 <div className="p-3 rounded-md bg-sky-50/70 border border-sky-200 space-y-2 text-xs">
-                  <div className="font-semibold text-sky-900">Thu hộ COD & Đối soát tiền về</div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-sky-900">Thu hộ COD &amp; Phí sàn</span>
+                    {getChannelDefaults(channel).feeRate > 0 && (
+                      <span className="text-[10px] font-medium text-sky-700">
+                        Gợi ý {channel}: {Math.round(getChannelDefaults(channel).feeRate * 1000) / 10}%
+                      </span>
+                    )}
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     <label className="block">
                       <span className="text-[11px] text-slate-600">Ngày tiền về dự kiến</span>
-                      <div className="relative mt-0.5 w-full h-8 px-2.5 rounded-md border border-sky-200 bg-white flex items-center justify-between text-xs tabular-nums">
-                        <span className={expectedCodDate ? 'text-slate-800 font-medium' : 'text-slate-400'}>
-                          {expectedCodDate ? expectedCodDate.split('-').reverse().join('/') : 'dd/mm/yyyy'}
-                        </span>
-                        <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <input
-                          type="date"
-                          value={expectedCodDate}
-                          onChange={(e) => setExpectedCodDate(e.target.value)}
-                          onClick={(e) => e.currentTarget.showPicker?.()}
-                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                        />
-                      </div>
+                      <input
+                        type="text"
+                        value={expectedCodDate}
+                        onChange={(e) => setExpectedCodDate(e.target.value)}
+                        placeholder="dd/mm/yyyy"
+                        className="mt-0.5 w-full h-8 px-2.5 rounded-md border border-sky-200 bg-white text-xs font-mono text-slate-800 focus:outline-none"
+                      />
                     </label>
                     <label className="block">
                       <span className="text-[11px] text-slate-600">Phí sàn / Ship chịu</span>
                       <input
                         type="text"
                         inputMode="numeric"
-                        value={formatDigits(platformFee)}
-                        onChange={(e) => setPlatformFee(parseDigits(e.target.value))}
+                        value={formatDigits(
+                          feeManual
+                            ? platformFee
+                            : platformFee || (getChannelDefaults(channel).feeRate > 0 ? String(Math.round((totals.total * getChannelDefaults(channel).feeRate) / 500) * 500) : '')
+                        )}
+                        onChange={(e) => {
+                          setFeeManual(true);
+                          setPlatformFee(parseDigits(e.target.value));
+                        }}
                         placeholder="0"
                         className="mt-0.5 w-full h-8 px-2.5 rounded-md border border-sky-200 bg-white text-xs text-slate-800 text-right tabular-nums focus:outline-none"
                       />
@@ -1364,12 +1467,12 @@ export default function PosPage({
         </div>
 
         {/* Tùy chọn đơn: Khuyến mãi, Giảm giá, Lý do, Phụ thu & Ghi chú */}
-        <div className="shrink-0 px-3.5 py-2.5 border-t border-slate-100 bg-white space-y-2">
+        <div className="shrink-0 px-3.5 py-2 border-t border-slate-100 bg-white space-y-1.5">
           <div className="grid grid-cols-2 gap-1.5">
             <select
               value={promoId}
               onChange={(e) => handleSelectPromo(e.target.value)}
-              className="h-9 px-2.5 rounded-xl border border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-700 focus:outline-none focus:border-emerald-500"
+              className="h-7 px-2 rounded-md border border-transparent bg-slate-50 text-[11px] font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-slate-300"
               title="Chọn chương trình khuyến mãi nhanh"
             >
               {PROMO_PRESETS.map((pr) => (
@@ -1380,20 +1483,20 @@ export default function PosPage({
               type="text"
               value={discountReason}
               onChange={(e) => setDiscountReason(e.target.value)}
-              placeholder="Lý do giảm / ưu đãi..."
-              className="h-9 px-2.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+              placeholder="Lý do giảm..."
+              className="h-7 px-2 rounded-md border border-transparent bg-slate-50 text-[11px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">
-            <div className="flex items-center rounded-xl border border-slate-200 bg-white overflow-hidden">
+            <div className="flex items-center rounded-md bg-slate-50 border border-transparent focus-within:bg-white focus-within:border-slate-300 overflow-hidden">
               <button
                 type="button"
                 onClick={() => {
                   setPromoId('');
                   setDiscountType((t) => (t === 'amount' ? 'percent' : 'amount'));
                 }}
-                className="h-9 px-2.5 bg-slate-50 border-r border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 shrink-0"
+                className="h-7 px-2 border-r border-slate-200/70 text-[11px] font-medium text-slate-500 hover:text-slate-800 shrink-0"
                 title="Đổi giảm giá theo đ hoặc %"
               >
                 Giảm ({discountType === 'percent' ? '%' : 'đ'})
@@ -1408,12 +1511,12 @@ export default function PosPage({
                   setDiscount(discountType === 'percent' ? Math.min(100, num) : num);
                 }}
                 placeholder="0"
-                className="w-full min-w-0 h-9 px-2.5 text-right bg-white text-xs font-semibold tabular-nums focus:outline-none"
+                className="w-full min-w-0 h-7 px-2 text-right bg-transparent text-[11px] font-semibold tabular-nums focus:outline-none"
               />
             </div>
 
-            <div className="flex items-center rounded-xl border border-slate-200 bg-white overflow-hidden">
-              <span className="h-9 px-2.5 bg-slate-50 border-r border-slate-200 text-xs font-medium text-slate-500 inline-flex items-center shrink-0">
+            <div className="flex items-center rounded-md bg-slate-50 border border-transparent focus-within:bg-white focus-within:border-slate-300 overflow-hidden">
+              <span className="h-7 px-2 border-r border-slate-200/70 text-[11px] font-medium text-slate-500 inline-flex items-center shrink-0">
                 Phụ thu
               </span>
               <input
@@ -1422,7 +1525,7 @@ export default function PosPage({
                 value={formatDigits(surcharge)}
                 onChange={(e) => setSurcharge(Number(parseDigits(e.target.value)) || 0)}
                 placeholder="0"
-                className="w-full min-w-0 h-9 px-2.5 text-right bg-white text-xs font-semibold tabular-nums focus:outline-none"
+                className="w-full min-w-0 h-7 px-2 text-right bg-transparent text-[11px] font-semibold tabular-nums focus:outline-none"
               />
             </div>
           </div>
@@ -1431,8 +1534,8 @@ export default function PosPage({
             type="text"
             value={orderNote}
             onChange={(e) => setOrderNote(e.target.value)}
-            placeholder={isEcom ? 'Ghi chú đơn / Ghi chú đóng gói...' : 'Ghi chú đơn / Số bàn...'}
-            className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+            placeholder={isEcom ? 'Ghi chú đơn / đóng gói...' : 'Ghi chú đơn / Số bàn...'}
+            className="w-full h-7 px-2 rounded-md border border-transparent bg-slate-50 text-[11px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300"
           />
         </div>
 

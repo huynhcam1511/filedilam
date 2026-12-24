@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { auth, db } from './firebase';
 import { APP_ID, DEFAULT_NAV_ORDER, getEffectiveLimits, getMonthKey, loadNavPrefs, resolveEffectiveTier, saveNavPrefs } from './services/quota';
-import { getIndustryPreset } from './services/industryPresets';
+import { getIndustryPreset, INDUSTRY_PRESETS } from './services/industryPresets';
 import { loadWorkspaceCatalogs, saveWorkspaceCatalogs } from './services/masterCatalogs';
 import {
   calculateDistanceMeters,
@@ -61,6 +61,7 @@ import {
 } from './pages/ExtraPages';
 import { ShiftsPage, StockInPage, RecurringExpensesPage } from './pages/CoreOperationsPages';
 import ReceiptModal from './components/ReceiptModal';
+import SaaSSelect from './components/SaaSSelect';
 import PricingSection from './components/PricingSection';
 import { Agentation } from 'agentation';
 
@@ -733,7 +734,11 @@ export default function App() {
   );
 
   const handleUpdateNavPrefs = (nextPrefs) => {
-    const payload = { ...nextPrefs, customized: true };
+    const payload = {
+      order: nextPrefs?.order || DEFAULT_NAV_ORDER,
+      hidden: Array.isArray(nextPrefs?.hidden) ? nextPrefs.hidden : [],
+      customized: !nextPrefs?.resetDefault,
+    };
     saveNavPrefs(wsId, payload);
     setWorkspace((prev) => ({ ...(prev || {}), navPrefs: payload }));
     if (payload?.hidden?.includes(tab)) {
@@ -797,37 +802,6 @@ export default function App() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={handleToggleRole}
-            title={roleMode === 'owner' ? 'Bấm để chuyển sang giao diện Nhân viên (ẩn Lời/Lỗ)' : 'Đang ở chế độ Nhân viên — bấm để mở khóa Chủ tiệm'}
-            className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-semibold transition ${
-              roleMode === 'staff'
-                ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <span>
-              {roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân (STAFF)'}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowPricing(true)}
-            className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-emerald-200 bg-emerald-50/80 text-xs font-bold text-emerald-700 hover:bg-emerald-100/80 transition"
-            title="Xem bảng giá & nâng cấp gói"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Gói {tier === 'lifetime' ? 'Lifetime' : tier === 'pro' ? 'Pro' : tier === 'plus' ? 'Plus' : 'Free'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleBackToPortal}
-            className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-          >
-            <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-            <span>Đổi phần mềm</span>
-          </button>
-          <button
-            type="button"
             onClick={() => setShowFeedback(true)}
             title="Góp ý Beta"
             className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-emerald-700 transition"
@@ -839,7 +813,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => setProfileOpen((o) => !o)}
-              className="flex items-center gap-2.5 px-2 py-1 rounded-lg hover:bg-slate-50 transition whitespace-nowrap"
+              className={`flex items-center gap-2.5 px-2.5 py-1 rounded-xl border transition whitespace-nowrap ${
+                profileOpen
+                  ? 'bg-white border-slate-200/90 shadow-[0_2px_8px_rgba(15,23,42,0.08)]'
+                  : 'border-transparent hover:bg-white hover:border-slate-200/80 hover:shadow-[0_2px_8px_rgba(15,23,42,0.08)]'
+              }`}
             >
               {user.photoURL && !avatarError ? (
                 <img
@@ -866,7 +844,12 @@ export default function App() {
             {profileOpen && (
               <div className="absolute right-0 top-12 z-50 w-64 rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5">
                 <div className="px-3 py-2 border-b border-slate-100 mb-1">
-                  <div className="text-xs font-bold text-slate-900">{limits.label}</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900">{limits.label}</span>
+                    <span className="text-[11px] font-medium text-slate-500">
+                      {roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'}
+                    </span>
+                  </div>
                   <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
                     Đơn tháng: {usage.ordersCount || 0}
                     {limits.monthlyOrders === -1 ? '' : ` / ${limits.monthlyOrders}`}
@@ -874,11 +857,45 @@ export default function App() {
                 </div>
                 <button
                   type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    handleToggleRole();
+                  }}
+                  className="w-full flex items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Users className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Đổi vai trò ({roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'})</span>
+                  </span>
+                </button>
+                <div className="px-2.5 py-1.5">
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
+                    Chuyển nhanh ngành
+                  </label>
+                  <SaaSSelect
+                    value={industryId}
+                    align="right"
+                    ariaLabel="Chuyển nhanh ngành"
+                    onChange={(nextInd) => {
+                      const nextPreset = getIndustryPreset(nextInd);
+                      const nextCtx = { appId: 'pos', industry: nextInd, title: nextPreset.name };
+                      try { localStorage.setItem('fdl_launch_ctx', JSON.stringify(nextCtx)); } catch {}
+                      setLaunchContext(nextCtx);
+                      setProfileOpen(false);
+                    }}
+                    options={Object.values(INDUSTRY_PRESETS).map((ind) => ({
+                      value: ind.id,
+                      label: ind.name,
+                    }))}
+                  />
+                </div>
+                <button
+                  type="button"
                   onClick={handleBackToPortal}
                   className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
                 >
                   <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Đổi phần mềm (Portal)</span>
+                  <span>Về Cổng chọn phần mềm</span>
                 </button>
                 <a
                   href="/ecom"
@@ -1057,11 +1074,13 @@ export default function App() {
             <OrdersPage
               orders={orders}
               products={products}
+              catalogs={masterCatalogs}
               wsId={wsId}
               isDemoMode={isDemoMode}
               preset={preset}
               isLoading={false}
               onPrintOrder={(o) => setReprintOrder(o)}
+              onLocalOrderAdd={(newOrder) => setOrders((prev) => [newOrder, ...prev])}
               onLocalOrderPatch={(orderId, patch) =>
                 setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...patch } : o)))
               }
@@ -1209,11 +1228,17 @@ export default function App() {
               catalogs={masterCatalogs}
               preset={preset}
               onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
-              onLocalStockIn={(rec, target, addQty, costVal) => {
+              onLocalStockIn={(rec, target, deltaQty, costVal) => {
                 setStockIns((prev) => [rec, ...prev]);
                 setProducts((prev) =>
                   prev.map((p) =>
-                    p.id === target.id ? { ...p, stock: Number(p.stock || 0) + addQty, cost: costVal } : p
+                    p.id === target.id
+                      ? {
+                          ...p,
+                          stock: Math.max(0, Number(p.stock || 0) + Number(deltaQty || 0)),
+                          ...(costVal !== undefined && costVal !== null ? { cost: costVal } : {}),
+                        }
+                      : p
                   )
                 );
               }}
@@ -1260,6 +1285,7 @@ export default function App() {
               }}
               navCatalog={orderedNavCatalog}
               navPrefs={navPrefs}
+              hiddenNavSet={hiddenNavSet}
               onUpdateNavPrefs={handleUpdateNavPrefs}
               onLocalImageUpdate={handleLocalProductImage}
               onWorkspaceUpdate={(patch) => setWorkspace((prev) => ({ ...(prev || {}), ...patch }))}

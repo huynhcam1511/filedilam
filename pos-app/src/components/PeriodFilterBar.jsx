@@ -124,7 +124,7 @@ export default function PeriodFilterBar({
         </button>
 
         {monthOpen && (
-          <div className="absolute right-0 top-9 z-50 w-60 rounded-xl border border-slate-200 bg-white shadow-xl p-3 space-y-2.5">
+          <div className="absolute right-0 top-9 z-50 w-72 rounded-xl border border-slate-200 bg-white shadow-xl p-3 space-y-2.5">
             <div className="flex items-center justify-between">
               <button
                 type="button"
@@ -180,13 +180,13 @@ export default function PeriodFilterBar({
                 );
               })}
             </div>
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500">
-              <span className="inline-flex items-center gap-1">
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
                 <span
-                  className="w-1.5 h-1.5 rounded-full inline-block"
+                  className="w-1.5 h-1.5 rounded-full inline-block shrink-0"
                   style={{ backgroundColor: activeTheme?.primary || '#059669' }}
                 />
-                Có dữ liệu
+                <span>Có dữ liệu</span>
               </span>
               {latestMonthWithData && (
                 <button
@@ -197,7 +197,7 @@ export default function PeriodFilterBar({
                     setMonthOpen(false);
                   }}
                   style={{ color: activeTheme?.text || '#047857' }}
-                  className="font-semibold hover:underline"
+                  className="font-semibold hover:underline whitespace-nowrap shrink-0"
                 >
                   Tháng mới nhất ({latestMonthWithData.slice(5, 7)}/{latestMonthWithData.slice(0, 4)})
                 </button>

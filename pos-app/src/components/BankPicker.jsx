@@ -46,6 +46,21 @@ export const VIETQR_BANKS = [
   { bin: '970458', code: 'UOB', shortName: 'UOB', name: 'Ngân hàng TNHH MTV United Overseas Bank', color: '#003876' },
   { bin: '422589', code: 'CIMB', shortName: 'CIMB', name: 'Ngân hàng TNHH MTV CIMB Việt Nam', color: '#790008' },
   { bin: '970446', code: 'COOPBANK', shortName: 'Co-opBank', name: 'Ngân hàng Hợp tác xã Việt Nam', color: '#007A3D' },
+  { bin: '970438', code: 'BVB', shortName: 'BaoViet Bank', name: 'Ngân hàng TMCP Bảo Việt', color: '#0056A3' },
+  { bin: '970429', code: 'SCB', shortName: 'SCB', name: 'Ngân hàng TMCP Sài Gòn', color: '#0054A6' },
+  { bin: '970430', code: 'PGB', shortName: 'PGBank', name: 'Ngân hàng TMCP Thịnh vượng và Phát triển', color: '#E30613' },
+  { bin: '970406', code: 'DOB', shortName: 'DongA Bank', name: 'Ngân hàng TMCP Đông Á', color: '#005596' },
+  { bin: '970408', code: 'GPB', shortName: 'GPBank', name: 'Ngân hàng TMCP Dầu Khí Toàn Cầu', color: '#005B9A' },
+  { bin: '970444', code: 'CBB', shortName: 'CBBank', name: 'Ngân hàng TM TNHH MTV Xây Dựng VN', color: '#006B3F' },
+  { bin: '970414', code: 'OCEANBANK', shortName: 'OceanBank', name: 'Ngân hàng TM TNHH MTV Đại Dương', color: '#0072BC' },
+  { bin: '970439', code: 'PBVN', shortName: 'Public Bank', name: 'Ngân hàng TNHH MTV Public Việt Nam', color: '#D71920' },
+  { bin: '970442', code: 'HLBVN', shortName: 'Hong Leong', name: 'Ngân hàng TNHH MTV Hong Leong VN', color: '#002D62' },
+  { bin: '970456', code: 'IBK', shortName: 'IBK - HCM', name: 'Industrial Bank of Korea - Chi nhánh HCM', color: '#0056A3' },
+  { bin: '970455', code: 'IBKHN', shortName: 'IBK - HN', name: 'Industrial Bank of Korea - Chi nhánh HN', color: '#0056A3' },
+  { bin: '668888', code: 'KBANK', shortName: 'KBank', name: 'Ngân hàng Đại chúng TNHH Kasikornbank', color: '#138F2D' },
+  { bin: '801011', code: 'NHB', shortName: 'NongHyup', name: 'Ngân hàng NongHyup - Chi nhánh HN', color: '#008B45' },
+  { bin: '533948', code: 'CITIBANK', shortName: 'Citibank', name: 'Ngân hàng Citibank Việt Nam', color: '#003B70' },
+  { bin: '796500', code: 'DBS', shortName: 'DBS Bank', name: 'DBS Bank Ltd - Chi nhánh HCM', color: '#E31837' },
 ];
 
 export function findBankByBin(bin) {
@@ -156,7 +171,7 @@ export default function BankPicker({ value, onChange, className = '' }) {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Tìm ngân hàng (VD: MB, VCB, Cake, Timo...)"
+                placeholder={`Tìm trong ${VIETQR_BANKS.length} ngân hàng (VD: MB, VCB, Cake, Timo...)`}
                 className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
               />
               {query && (

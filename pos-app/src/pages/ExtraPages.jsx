@@ -34,6 +34,7 @@ import {
 import { buildVietQrUrl, DEFAULT_NAV_ORDER, filterByPeriod, loadPromotions, savePromotions, summarizePeriodFinancials } from '../services/quota';
 import EChartBox from '../components/EChartBox';
 import PeriodFilterBar, { formatPeriodLabel } from '../components/PeriodFilterBar';
+import { EXPENSE_GROUP_COLORS, classifyExpenseGroup } from './CoreOperationsPages';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
@@ -70,6 +71,27 @@ export function DailyReportPage({
     () => (filteredOrders || []).reduce((s, o) => s + (Number(o.platformFee) || 0), 0),
     [filteredOrders]
   );
+  const expenseGroupBreakdown = useMemo(() => {
+    const map = {};
+    let total = 0;
+    (filteredCashbook || [])
+      .filter((c) => c.type === 'out')
+      .forEach((c) => {
+        const g = c.expenseGroup || classifyExpenseGroup(c);
+        const amt = Number(c.amount) || 0;
+        if (amt > 0) {
+          map[g] = (map[g] || 0) + amt;
+          total += amt;
+        }
+      });
+    return Object.entries(map)
+      .map(([group, amount]) => ({
+        group,
+        amount,
+        pct: total > 0 ? Math.round((amount / total) * 100) : 0,
+      }))
+      .sort((a, b) => b.amount - a.amount);
+  }, [filteredCashbook]);
 
   const ledgerRows = useMemo(() => {
     const orderRows = (filteredOrders || []).map((o, idx) => {
@@ -549,6 +571,40 @@ export function DailyReportPage({
             </div>
           </div>
         </div>
+
+        {/* Hàng 2.5: Cơ cấu Chi phí thực tế theo Nhóm (gom từ Định kỳ & Sổ Quỹ) */}
+        {expenseGroupBreakdown.length > 0 && (
+          <div className={`${cardCls} p-4`}>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <div className="text-xs font-bold text-slate-900">4. Cơ cấu Chi phí theo Nhóm (Định kỳ &amp; Phát sinh)</div>
+                <div className="text-[11px] text-slate-400">Tổng hợp từ Sổ Thu–Chi và các khoản định kỳ trong kỳ đang chọn</div>
+              </div>
+              <span className="text-xs font-bold text-slate-700 tabular-nums">100% = {formatVnd(summary.totalOut)}</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {expenseGroupBreakdown.map((g) => (
+                <div key={g.group} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                      <span className={`w-2 h-2 rounded-full ${EXPENSE_GROUP_COLORS[g.group] || 'bg-slate-400'}`} />
+                      {g.group}
+                    </span>
+                    <span className="tabular-nums font-bold text-slate-900">
+                      {formatVnd(g.amount)} <span className="text-slate-400 font-normal">({g.pct}%)</span>
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${EXPENSE_GROUP_COLORS[g.group] || 'bg-slate-500'}`}
+                      style={{ width: `${Math.max(4, g.pct)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Hàng 3: Bảng chi tiết giao dịch chuẩn Full-Bleed ALOCAL */}
         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
@@ -1166,6 +1222,7 @@ export function SimpleSettingsPage({
   onLogAudit,
   navCatalog = [],
   navPrefs = { order: DEFAULT_NAV_ORDER, hidden: [] },
+  hiddenNavSet,
   onUpdateNavPrefs,
   onLocalImageUpdate,
   onWorkspaceUpdate,
@@ -1175,9 +1232,21 @@ export function SimpleSettingsPage({
 }) {
   const initialBrand = useMemo(() => loadShopBrand(), []);
   const [shopName, setShopName] = useState(initialBrand.shopName || workspace?.name || 'Cửa hàng của tôi');
+  const [shopTagline, setShopTagline] = useState(initialBrand.tagline || workspace?.tagline || '');
+  const [ownerName, setOwnerName] = useState(initialBrand.ownerName || workspace?.ownerName || '');
+  const [taxCode, setTaxCode] = useState(initialBrand.taxCode || workspace?.taxCode || '');
+  const [fiscalYear, setFiscalYear] = useState(initialBrand.fiscalYear || workspace?.fiscalYear || String(new Date().getFullYear()));
   const [shopPhone, setShopPhone] = useState(initialBrand.phone || workspace?.phone || '');
   const [shopAddress, setShopAddress] = useState(initialBrand.address || workspace?.address || '');
   const [receiptFooter, setReceiptFooter] = useState(initialBrand.receiptFooter || workspace?.receiptFooter || 'Cảm ơn quý khách & Hẹn gặp lại!');
+  const [momoPhone, setMomoPhone] = useState(() => {
+    if (workspace?.momoPhone) return workspace.momoPhone;
+    try { return localStorage.getItem('fdl_pos_momo_phone') || ''; } catch { return ''; }
+  });
+  const [openingCashBalance, setOpeningCashBalance] = useState(() => {
+    if (workspace?.openingCashBalance !== undefined) return String(workspace.openingCashBalance);
+    try { return localStorage.getItem('fdl_pos_opening_cash_bal') || '0'; } catch { return '0'; }
+  });
   const [logoUrl, setLogoUrl] = useState(initialBrand.logoUrl || '');
   const [themeId, setThemeId] = useState(initialBrand.themeId || 'mint');
   const [secondaryThemeId, setSecondaryThemeId] = useState(initialBrand.secondaryThemeId || 'amber');
@@ -1208,6 +1277,15 @@ export function SimpleSettingsPage({
   const [newAccLabel, setNewAccLabel] = useState('');
   const [newAccType, setNewAccType] = useState('bank');
   const [newAccNo, setNewAccNo] = useState('');
+  const [catalogSubTab, setCatalogSubTab] = useState('finance'); // 'finance' | 'products' | 'channels' | 'warehouses'
+  const [newPayMethod, setNewPayMethod] = useState('');
+  const [newChannel, setNewChannel] = useState('');
+  const [newWhName, setNewWhName] = useState('');
+  const [newWhAddr, setNewWhAddr] = useState('');
+  const [newWhMgr, setNewWhMgr] = useState('');
+  const [newZaloName, setNewZaloName] = useState('');
+  const [newZaloBody, setNewZaloBody] = useState('');
+  const [guideSection, setGuideSection] = useState('quickstart'); // 'quickstart' | 'buttons' | 'roles' | 'modules' | 'faq'
 
   // State cho tab Bảo mật Gmail, GPS Cửa hàng & Nhật ký Hệ thống
   const safeSec = useMemo(
@@ -1467,6 +1545,10 @@ export function SimpleSettingsPage({
 
     saveShopBrand({
       shopName: cleanShop,
+      tagline: shopTagline.trim(),
+      ownerName: ownerName.trim(),
+      taxCode: taxCode.trim(),
+      fiscalYear: fiscalYear.trim() || String(new Date().getFullYear()),
       logoUrl,
       phone: shopPhone.trim(),
       address: shopAddress.trim(),
@@ -1480,6 +1562,8 @@ export function SimpleSettingsPage({
       localStorage.setItem('fdl_pos_bank_bin', cleanBin);
       localStorage.setItem('fdl_pos_bank_acc', cleanAcc);
       localStorage.setItem('fdl_pos_bank_name', cleanAccName);
+      localStorage.setItem('fdl_pos_momo_phone', momoPhone.trim());
+      localStorage.setItem('fdl_pos_opening_cash_bal', String(Number(openingCashBalance) || 0));
       localStorage.setItem('fdl_pos_paper_size', paperSize);
       localStorage.setItem('fdl_pos_owner_pin', ownerPin.trim() || '1234');
       localStorage.setItem('fdl_pos_manager_pin', managerPin.trim() || '2222');
@@ -1492,12 +1576,18 @@ export function SimpleSettingsPage({
       onWorkspaceUpdate({
         shopName: cleanShop,
         name: cleanShop,
+        tagline: shopTagline.trim(),
+        ownerName: ownerName.trim(),
+        taxCode: taxCode.trim(),
+        fiscalYear: fiscalYear.trim() || String(new Date().getFullYear()),
         phone: shopPhone.trim(),
         address: shopAddress.trim(),
         receiptFooter: receiptFooter.trim(),
         bankBin: cleanBin,
         accountNo: cleanAcc,
         accountName: cleanAccName,
+        momoPhone: momoPhone.trim(),
+        openingCashBalance: Number(openingCashBalance) || 0,
       });
     }
 
@@ -1509,12 +1599,18 @@ export function SimpleSettingsPage({
           appId: 'pos',
           name: cleanShop,
           shopName: cleanShop,
+          tagline: shopTagline.trim(),
+          ownerName: ownerName.trim(),
+          taxCode: taxCode.trim(),
+          fiscalYear: fiscalYear.trim() || String(new Date().getFullYear()),
           phone: shopPhone.trim(),
           address: shopAddress.trim(),
           receiptFooter: receiptFooter.trim(),
           bankBin: cleanBin,
           accountNo: cleanAcc,
           accountName: cleanAccName,
+          momoPhone: momoPhone.trim(),
+          openingCashBalance: Number(openingCashBalance) || 0,
           updatedAt: serverTimestamp(),
         },
         { merge: true }
@@ -1534,6 +1630,10 @@ export function SimpleSettingsPage({
     return () => clearTimeout(t);
   }, [
     shopName,
+    shopTagline,
+    ownerName,
+    taxCode,
+    fiscalYear,
     shopPhone,
     shopAddress,
     receiptFooter,
@@ -1544,6 +1644,8 @@ export function SimpleSettingsPage({
     bankBin,
     bankAcc,
     accountName,
+    momoPhone,
+    openingCashBalance,
     paperSize,
     ownerPin,
     managerPin,
@@ -1576,6 +1678,10 @@ export function SimpleSettingsPage({
   const [newPromoType, setNewPromoType] = useState('percent');
   const [newPromoVal, setNewPromoVal] = useState('');
   const [newPromoReason, setNewPromoReason] = useState('');
+  const [newPromoTarget, setNewPromoTarget] = useState('Toàn đơn hàng');
+  const [newPromoMinOrder, setNewPromoMinOrder] = useState('');
+  const [newPromoStart, setNewPromoStart] = useState('');
+  const [newPromoEnd, setNewPromoEnd] = useState('');
 
   const persistPromotions = (next) => {
     setPromotions(next);
@@ -1594,10 +1700,14 @@ export function SimpleSettingsPage({
     const next = [
       ...promotions,
       {
-        id: `PRM-${Date.now().toString().slice(-6)}`,
+        id: `DSC-${Date.now().toString().slice(-6)}`,
         label: labelText,
         type: newPromoType,
         val: valNum,
+        target: newPromoTarget,
+        minOrder: Number(String(newPromoMinOrder || '').replace(/[^\d]/g, '')) || 0,
+        startDate: newPromoStart,
+        endDate: newPromoEnd,
         reason: newPromoReason.trim() || newPromoLabel.trim(),
         active: true,
       },
@@ -1606,6 +1716,9 @@ export function SimpleSettingsPage({
     setNewPromoLabel('');
     setNewPromoVal('');
     setNewPromoReason('');
+    setNewPromoMinOrder('');
+    setNewPromoStart('');
+    setNewPromoEnd('');
   };
 
   const sellableProducts = useMemo(() => {
@@ -1647,10 +1760,11 @@ export function SimpleSettingsPage({
             { id: 'brand', label: 'Thông tin & Thương hiệu' },
             { id: 'payment', label: 'Thanh toán & Máy in' },
             { id: 'photos', label: `Ảnh món (${sellableProducts.length})` },
-            { id: 'promos', label: `Khuyến mãi (${promotions.filter((p) => p.active !== false).length})` },
-            { id: 'catalogs', label: 'Danh mục Hệ thống' },
+            { id: 'promos', label: `Chính sách Chiết khấu (${promotions.filter((p) => p.active !== false).length})` },
+            { id: 'catalogs', label: 'Danh mục chuẩn hóa' },
             { id: 'menu', label: 'Menu & Sidebar' },
-            { id: 'security', label: 'Bảo mật & Dữ liệu' },
+            { id: 'security', label: 'Nhân viên & Bảo mật' },
+            { id: 'guide', label: 'Hướng dẫn sử dụng' },
           ].map((t) => (
             <button
               key={t.id}
@@ -1691,7 +1805,11 @@ export function SimpleSettingsPage({
       <form id="fdl-settings-form" onSubmit={handleSave} className="flex-1 min-h-0 overflow-y-auto p-5">
         <div className="w-full space-y-5">
           {settingsTab === 'brand' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div className="space-y-4">
+              <div className="pb-2.5 border-b border-slate-200 text-xs text-slate-600">
+                <span className="font-semibold text-slate-900">Tác dụng:</span> Thiết lập tên quán, thông tin pháp lý (MST, chủ sở hữu), logo và màu chủ đạo. Mọi thay đổi tự động đồng bộ lên đầu hóa đơn in K58/K80/A4 và giao diện thu ngân.
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
               <div className="lg:col-span-5 space-y-7 flex flex-col justify-between min-h-[600px]">
                 <div className="space-y-4 pb-6 border-b border-slate-200">
                   <div className="flex items-center gap-4 pb-4 border-b border-slate-100">
@@ -1727,20 +1845,65 @@ export function SimpleSettingsPage({
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-800 mb-1.5">Tên cửa hàng (hiện trên hóa đơn)</label>
-                    <input
-                      type="text"
-                      value={shopName}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setShopName(v);
-                        try { localStorage.setItem('fdl_pos_shop_name', v.trim()); } catch {}
-                        if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ shopName: v.trim() || 'Cửa hàng của tôi', name: v.trim() || 'Cửa hàng của tôi' });
-                      }}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                      placeholder="Ví dụ: Tiệm Trà Sữa Cô Ba"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Tên cửa hàng (hiện trên hóa đơn)</label>
+                      <input
+                        type="text"
+                        value={shopName}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setShopName(v);
+                          try { localStorage.setItem('fdl_pos_shop_name', v.trim()); } catch {}
+                          if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ shopName: v.trim() || 'Cửa hàng của tôi', name: v.trim() || 'Cửa hàng của tôi' });
+                        }}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                        placeholder="Ví dụ: Tiệm Trà Sữa Cô Ba"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Dòng mô tả phụ (Tagline)</label>
+                      <input
+                        type="text"
+                        value={shopTagline}
+                        onChange={(e) => setShopTagline(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                        placeholder="VD: Trà sữa nguyên vị • Mở cửa 7h–22h"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Chủ sở hữu / Đại diện</label>
+                      <input
+                        type="text"
+                        value={ownerName}
+                        onChange={(e) => setOwnerName(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                        placeholder="VD: Nguyễn Văn A"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Mã số thuế (MST)</label>
+                      <input
+                        type="text"
+                        value={taxCode}
+                        onChange={(e) => setTaxCode(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-emerald-600"
+                        placeholder="VD: 0312345678"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Năm tài chính</label>
+                      <input
+                        type="number"
+                        value={fiscalYear}
+                        onChange={(e) => setFiscalYear(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-emerald-600"
+                        placeholder="2026"
+                      />
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2049,10 +2212,15 @@ export function SimpleSettingsPage({
                 </div>
               </div>
             </div>
+            </div>
           )}
 
           {settingsTab === 'payment' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div className="space-y-4">
+              <div className="pb-2.5 border-b border-slate-200 text-xs text-slate-600">
+                <span className="font-semibold text-slate-900">Tác dụng:</span> Khai báo tài khoản ngân hàng VietQR (50+ ngân hàng), ví MoMo, số dư đầu két tiền mặt và khổ giấy máy in bill tại quầy.
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
               <div className="lg:col-span-5 space-y-7 flex flex-col justify-between min-h-[600px]">
                 <div className="space-y-4 pb-6 border-b border-slate-200">
                   <div className="text-xs font-bold text-slate-900">Tài khoản nhận chuyển khoản VietQR</div>
@@ -2099,6 +2267,29 @@ export function SimpleSettingsPage({
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs uppercase focus:outline-none focus:border-emerald-600"
                       placeholder="VD: NGUYEN VAN A"
                     />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">SĐT / Tài khoản Ví MoMo</label>
+                      <input
+                        type="text"
+                        value={momoPhone}
+                        onChange={(e) => setMomoPhone(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                        placeholder="VD: 0938134576"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Số dư đầu Quỹ Tiền Mặt (VNĐ)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={openingCashBalance}
+                        onChange={(e) => setOpeningCashBalance(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                        placeholder="0"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -2156,6 +2347,7 @@ export function SimpleSettingsPage({
                   </div>
                 )}
               </div>
+            </div>
             </div>
           )}
 
@@ -2260,18 +2452,20 @@ export function SimpleSettingsPage({
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
                 <div>
-                  <div className="text-xs font-bold text-slate-900">Chương trình khuyến mãi tại quầy POS</div>
-                  <div className="text-[11px] text-slate-500">Các chương trình đang bật sẽ tự động hiện trong ô chọn KM ở màn Bán hàng &amp; Tính tiền.</div>
+                  <div className="text-xs font-bold text-slate-900">Chính sách Chiết khấu &amp; Khuyến mãi tại quầy POS</div>
+                  <div className="text-[11px] text-slate-500">Tác dụng: Khai báo mã giảm giá (% hoặc VNĐ), đối tượng áp dụng, đơn tối thiểu và thời gian hiệu lực để thu ngân bấm chọn nhanh khi tính tiền.</div>
                 </div>
-                <span className="text-[11px] font-mono text-slate-400">Mã chuẩn PRM-XXXXXX</span>
+                <span className="text-[11px] font-mono text-slate-400">Mã chuẩn DSC-XXXXXX</span>
               </div>
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     <th className="py-2.5 px-3 w-12">Bật</th>
                     <th className="py-2.5 px-3">Mã / Tên chương trình</th>
+                    <th className="py-2.5 px-3">Áp dụng cho</th>
                     <th className="py-2.5 px-3">Mức giảm</th>
-                    <th className="py-2.5 px-3">Lý do in trên bill</th>
+                    <th className="py-2.5 px-3">Đơn tối thiểu</th>
+                    <th className="py-2.5 px-3">Hiệu lực / Ghi chú bill</th>
                     <th className="py-2.5 px-3 w-14"></th>
                   </tr>
                 </thead>
@@ -2294,10 +2488,21 @@ export function SimpleSettingsPage({
                         <div className="font-semibold text-slate-900">{pr.label}</div>
                         <div className="font-mono text-[10px] text-slate-400">{pr.id}</div>
                       </td>
+                      <td className="py-3 px-3 text-slate-600">{pr.target || 'Toàn đơn hàng'}</td>
                       <td className="py-3 px-3 font-bold text-emerald-700 tabular-nums">
                         {pr.type === 'percent' ? `-${pr.val}%` : `-${formatVnd(pr.val)}`}
                       </td>
-                      <td className="py-3 px-3 text-slate-600">{pr.reason || '—'}</td>
+                      <td className="py-3 px-3 text-slate-600 tabular-nums">
+                        {Number(pr.minOrder) > 0 ? formatVnd(pr.minOrder) : 'Không giới hạn'}
+                      </td>
+                      <td className="py-3 px-3 text-slate-600">
+                        <div>{pr.reason || '—'}</div>
+                        {(pr.startDate || pr.endDate) && (
+                          <div className="text-[10px] text-slate-400 font-mono">
+                            {pr.startDate || '...'} → {pr.endDate || '...'}
+                          </div>
+                        )}
+                      </td>
                       <td className="py-3 px-3 text-right">
                         <button
                           type="button"
@@ -2314,40 +2519,63 @@ export function SimpleSettingsPage({
               </table>
 
               <div className="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tên chương trình KM *</label>
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tên chính sách chiết khấu *</label>
                   <input
                     type="text"
                     value={newPromoLabel}
                     onChange={(e) => setNewPromoLabel(e.target.value)}
-                    placeholder="VD: Happy Hour, Thành viên Vàng..."
+                    placeholder="VD: Khách VIP, Giờ vàng..."
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Kiểu giảm</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Áp dụng cho</label>
                   <select
-                    value={newPromoType}
-                    onChange={(e) => setNewPromoType(e.target.value)}
-                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white font-semibold"
+                    value={newPromoTarget}
+                    onChange={(e) => setNewPromoTarget(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white font-medium"
                   >
-                    <option value="percent">% Phần trăm</option>
-                    <option value="amount">đ Số tiền</option>
+                    <option value="Toàn đơn hàng">Toàn đơn hàng</option>
+                    <option value="Khách VIP / Sỉ">Khách VIP / Sỉ</option>
+                    <option value="Theo Nhóm SP">Theo Nhóm SP</option>
+                    <option value="Theo Kênh bán">Theo Kênh bán</option>
                   </select>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Giá trị *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Kiểu &amp; Giá trị *</label>
+                  <div className="flex gap-1">
+                    <select
+                      value={newPromoType}
+                      onChange={(e) => setNewPromoType(e.target.value)}
+                      className="h-9 px-1.5 rounded-lg border border-slate-200 text-xs bg-white font-semibold"
+                    >
+                      <option value="percent">%</option>
+                      <option value="amount">đ</option>
+                    </select>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={newPromoVal}
+                      onChange={(e) => setNewPromoVal(e.target.value.replace(/[^\d]/g, ''))}
+                      placeholder={newPromoType === 'percent' ? '10' : '20000'}
+                      className="w-full h-9 px-2 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                    />
+                  </div>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Đơn tối thiểu (đ)</label>
                   <input
                     type="text"
                     inputMode="numeric"
-                    value={newPromoVal}
-                    onChange={(e) => setNewPromoVal(e.target.value.replace(/[^\d]/g, ''))}
-                    placeholder={newPromoType === 'percent' ? '10' : '20000'}
+                    value={newPromoMinOrder}
+                    onChange={(e) => setNewPromoMinOrder(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder="0 = mọi đơn"
                     className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Ghi chú bill</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Ghi chú in bill</label>
                   <input
                     type="text"
                     value={newPromoReason}
@@ -2356,14 +2584,14 @@ export function SimpleSettingsPage({
                     className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs"
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-1">
                   <button
                     type="button"
                     onClick={handleAddPromo}
                     style={{ backgroundColor: activeTheme.primary }}
-                    className="w-full h-9 px-3 rounded-lg text-white text-xs font-semibold hover:opacity-90 transition"
+                    className="w-full h-9 px-2 rounded-lg text-white text-xs font-semibold hover:opacity-90 transition"
                   >
-                    + Thêm KM
+                    + Thêm
                   </button>
                 </div>
               </div>
@@ -2373,7 +2601,12 @@ export function SimpleSettingsPage({
           {settingsTab === 'catalogs' && (
             <div className="w-full space-y-5">
               <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-200">
-                <div className="text-xs font-bold font-heading text-slate-900 uppercase tracking-wide">Danh mục Hệ thống</div>
+                <div>
+                  <div className="text-xs font-bold font-heading text-slate-900 uppercase tracking-wide">Danh mục Chuẩn hóa cho Toàn bộ Dropdown</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Tác dụng: Mọi ô chọn ở Bán hàng (POS), Kho hàng, Nhập/Xuất kho, Sổ Thu – Chi và Công nợ KH &amp; NCC đều tự động lấy danh sách từ đây.
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => onUpdateCatalogs?.(getDefaultCatalogs(industryId, workspace))}
@@ -2730,6 +2963,65 @@ export function SimpleSettingsPage({
                       </button>
                     </div>
                   </div>
+
+                  <div className="pt-5 border-t border-slate-200 space-y-3">
+                    <div className="text-xs font-bold font-heading text-slate-900">6. Hình thức Thanh toán (HTTT)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(safeCatalogs.paymentMethods || []).map((pm) => (
+                        <span key={pm} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white text-xs font-medium text-slate-700">
+                          <span>{pm}</span>
+                          {(safeCatalogs.paymentMethods || []).length > 1 && (
+                            <button type="button" onClick={() => onUpdateCatalogs?.({ ...safeCatalogs, paymentMethods: safeCatalogs.paymentMethods.filter((x) => x !== pm) })} className="text-slate-400 hover:text-rose-600"><X className="w-3 h-3" /></button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <input type="text" value={newPayMethod} onChange={(e) => setNewPayMethod(e.target.value)} placeholder="Thêm HTTT (VD: Quẹt thẻ, MoMo...)" className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 text-xs" />
+                      <button type="button" onClick={() => { const v = newPayMethod.trim(); if (!v) return; onUpdateCatalogs?.({ ...safeCatalogs, paymentMethods: [...(safeCatalogs.paymentMethods || []), v] }); setNewPayMethod(''); }} className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm</button>
+                    </div>
+                  </div>
+
+                  <div className="pt-5 border-t border-slate-200 space-y-3">
+                    <div className="text-xs font-bold font-heading text-slate-900">7. Kênh Bán hàng (POS &amp; Online)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(safeCatalogs.salesChannels || []).map((ch) => (
+                        <span key={ch} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white text-xs font-medium text-slate-700">
+                          <span>{ch}</span>
+                          {(safeCatalogs.salesChannels || []).length > 1 && (
+                            <button type="button" onClick={() => onUpdateCatalogs?.({ ...safeCatalogs, salesChannels: safeCatalogs.salesChannels.filter((x) => x !== ch) })} className="text-slate-400 hover:text-rose-600"><X className="w-3 h-3" /></button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <input type="text" value={newChannel} onChange={(e) => setNewChannel(e.target.value)} placeholder="Thêm kênh (VD: GrabFood, Website...)" className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 text-xs" />
+                      <button type="button" onClick={() => { const v = newChannel.trim(); if (!v) return; onUpdateCatalogs?.({ ...safeCatalogs, salesChannels: [...(safeCatalogs.salesChannels || []), v] }); setNewChannel(''); }} className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm</button>
+                    </div>
+                  </div>
+
+                  <div className="pt-5 border-t border-slate-200 space-y-3">
+                    <div className="text-xs font-bold font-heading text-slate-900">8. Kho hàng / Chi nhánh lưu kho</div>
+                    <div className="divide-y divide-slate-100">
+                      {(safeCatalogs.warehouses || []).map((wh) => (
+                        <div key={wh.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                          <div>
+                            <span className="font-semibold text-slate-900">{wh.name}</span>
+                            <span className="ml-2 font-mono text-[10px] text-slate-400">{wh.id}</span>
+                            {(wh.address || wh.manager) && <div className="text-[11px] text-slate-500">{[wh.address, wh.manager].filter(Boolean).join(' • ')}</div>}
+                          </div>
+                          {(safeCatalogs.warehouses || []).length > 1 && (
+                            <button type="button" onClick={() => onUpdateCatalogs?.({ ...safeCatalogs, warehouses: safeCatalogs.warehouses.filter((x) => x.id !== wh.id) })} className="p-1 text-slate-400 hover:text-rose-600"><Trash2 className="w-3.5 h-3.5" /></button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <input type="text" value={newWhName} onChange={(e) => setNewWhName(e.target.value)} placeholder="Tên kho mới..." className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs" />
+                      <input type="text" value={newWhMgr} onChange={(e) => setNewWhMgr(e.target.value)} placeholder="Người phụ trách" className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs" />
+                      <button type="button" onClick={() => { if (!newWhName.trim()) return; const wh = { id: `KHO-${Date.now().toString().slice(-6)}`, code: `KHO-${(safeCatalogs.warehouses || []).length + 1}`, name: newWhName.trim(), address: newWhAddr.trim(), manager: newWhMgr.trim() }; onUpdateCatalogs?.({ ...safeCatalogs, warehouses: [...(safeCatalogs.warehouses || []), wh] }); setNewWhName(''); setNewWhAddr(''); setNewWhMgr(''); }} className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm Kho</button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2746,7 +3038,7 @@ export function SimpleSettingsPage({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onUpdateNavPrefs?.({ order: DEFAULT_NAV_ORDER, hidden: [] })}
+                  onClick={() => onUpdateNavPrefs?.({ order: DEFAULT_NAV_ORDER, hidden: [], resetDefault: true })}
                   className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
                 >
                   Khôi phục mặc định
@@ -2766,7 +3058,8 @@ export function SimpleSettingsPage({
                   {navCatalog.map((item, idx) => {
                     const Icon = item.icon;
                     const isPinned = item.id === 'dashboard';
-                    const isHidden = !isPinned && (navPrefs?.hidden || []).includes(item.id);
+                    const effectiveHidden = hiddenNavSet || new Set(navPrefs?.hidden || []);
+                    const isHidden = !isPinned && effectiveHidden.has(item.id);
                     const orderList = navCatalog.map((x) => x.id);
                     const moveItem = (dir) => {
                       const targetIdx = idx + dir;
@@ -2774,11 +3067,11 @@ export function SimpleSettingsPage({
                       const nextOrder = [...orderList];
                       const [moved] = nextOrder.splice(idx, 1);
                       nextOrder.splice(targetIdx, 0, moved);
-                      onUpdateNavPrefs?.({ ...navPrefs, order: nextOrder });
+                      onUpdateNavPrefs?.({ ...navPrefs, order: nextOrder, hidden: Array.from(effectiveHidden) });
                     };
                     const toggleHidden = () => {
                       if (isPinned) return;
-                      const curHidden = navPrefs?.hidden || [];
+                      const curHidden = Array.from(effectiveHidden);
                       const nextHidden = curHidden.includes(item.id)
                         ? curHidden.filter((x) => x !== item.id)
                         : [...curHidden, item.id];
@@ -2858,6 +3151,9 @@ export function SimpleSettingsPage({
 
           {settingsTab === 'security' && (
             <div className="w-full space-y-6">
+              <div className="pb-2.5 border-b border-slate-200 text-xs text-slate-600">
+                <span className="font-semibold text-slate-900">Tác dụng:</span> Cấp quyền đăng nhập theo tài khoản Gmail riêng cho từng Nhân viên / Quản lý, khóa vị trí GPS tại cửa hàng để chống chỉnh sửa từ xa, và theo dõi Nhật ký Hệ thống (<span className="font-mono">LOG-XXXXXX</span>).
+              </div>
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                 {/* Cột trái: Phân quyền theo Gmail (SaaS chuẩn) */}
                 <div className="lg:col-span-7 space-y-5">
@@ -3257,6 +3553,163 @@ export function SimpleSettingsPage({
                   </table>
                 </div>
               </div>
+            </div>
+          )}
+
+          {settingsTab === 'guide' && (
+            <div className="w-full space-y-6">
+              <div className="pb-3 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <div className="text-sm font-bold text-slate-900">Trung Tâm Hướng Dẫn Sử Dụng File Đi Làm SaaS</div>
+                  <div className="text-xs text-slate-500">Chọn lộ trình phù hợp theo vai trò của bạn để vận hành chuẩn ngay trong 10 phút</div>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {[
+                    { id: 'quickstart', label: '1. Lộ trình 6 bước (A–Z)' },
+                    { id: 'buttons', label: '2. Phân biệt nút nhập liệu' },
+                    { id: 'roles', label: '3. Theo 3 Vai trò' },
+                    { id: 'modules', label: '4. Chi tiết 8 Core' },
+                    { id: 'faq', label: '5. FAQ xử lý nhanh' },
+                  ].map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setGuideSection(g.id)}
+                      style={guideSection === g.id ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
+                      className={`h-8 px-3 rounded-lg text-xs font-semibold border transition ${
+                        guideSection === g.id ? '' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {guideSection === 'quickstart' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-slate-700 leading-relaxed">
+                  <div className="space-y-4">
+                    <div className="pb-3 border-b border-slate-100">
+                      <div className="font-bold text-slate-900">Bước 1 — Xem thử dữ liệu mẫu rồi Xóa Về Trống</div>
+                      <p className="mt-1">Hệ thống nạp sẵn dữ liệu mẫu để bạn thử bấm bán hàng, xem biểu đồ Lời/Lỗ và in thử hóa đơn. Khi sẵn sàng chạy thật: vào tab <strong>Nhân viên &amp; Bảo mật</strong> → bấm <strong>Xóa hết dữ liệu mẫu</strong> (giữ nguyên thông tin shop &amp; ngân hàng của bạn).</p>
+                    </div>
+                    <div className="pb-3 border-b border-slate-100">
+                      <div className="font-bold text-slate-900">Bước 2 — Cài Tên tiệm, Logo, Màu sắc &amp; VietQR</div>
+                      <p className="mt-1">Vào tab <strong>Thông tin &amp; Thương hiệu</strong> nhập Tên cửa hàng, Hotline, Địa chỉ, MST và chọn màu. Sang tab <strong>Thanh toán &amp; Máy in</strong> chọn 1 trong 50+ Ngân hàng VietQR, nhập STK và Tên chủ TK không dấu + chọn khổ giấy (<code>K58 / K80 / A5 / A4</code>).</p>
+                    </div>
+                    <div className="pb-3 border-b border-slate-100">
+                      <div className="font-bold text-slate-900">Bước 3 — Kiểm tra Danh mục chuẩn hóa &amp; Chiết khấu</div>
+                      <p className="mt-1">Vào tab <strong>Danh mục chuẩn hóa</strong> kiểm tra sẵn Nhóm chi phí (Định phí/Biến phí), Đơn vị tính, Hình thức thanh toán, Kênh bán và Kho hàng. Nếu có giảm giá cố định, thêm tại tab <strong>Chính sách Chiết khấu</strong>.</p>
+                    </div>
+                  </div>
+                  <div className="space-y-4">
+                    <div className="pb-3 border-b border-slate-100">
+                      <div className="font-bold text-slate-900">Bước 4 — Nhập Sản phẩm, Nguyên liệu &amp; Giá vốn</div>
+                      <p className="mt-1">Vào mục <strong>Kho hàng &amp; Thêm món</strong>: tạo Mã sản phẩm (<code>PRD-</code>) và Nguyên liệu (<code>MAT-</code>), điền giá bán, giá vốn, tồn đầu. Nếu bán đồ pha chế/combo, gắn định lượng BOM để mỗi lần bán tự động trừ nguyên liệu.</p>
+                    </div>
+                    <div className="pb-3 border-b border-slate-100">
+                      <div className="font-bold text-slate-900">Bước 5 — Cấp quyền Gmail cho Nhân viên &amp; Mở Ca</div>
+                      <p className="mt-1">Vào <strong>Nhân viên &amp; Bảo mật</strong> thêm Gmail của Thu ngân / Quản lý (không dùng chung mật khẩu). Đầu ngày vào <strong>Mở / Đóng Ca &amp; Checklist</strong> nhập tiền lẻ đầu két và tích Checklist đầu ca.</p>
+                    </div>
+                    <div className="pb-3 border-b border-slate-100">
+                      <div className="font-bold text-slate-900">Bước 6 — Bán hàng POS &amp; Xem Lời/Lỗ mỗi ngày</div>
+                      <p className="mt-1">Bán tại <strong>Quầy Thu tiền (POS)</strong>, in bill có VietQR động, cuối ca kiểm đếm tiền két để <strong>Chốt Ca</strong>. Mở <strong>Trang chủ</strong> &amp; <strong>Báo cáo Lời/Lỗ</strong> để theo dõi lãi ròng thực tế theo từng ngày/tháng.</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {guideSection === 'buttons' && (
+                <div className="divide-y divide-slate-200 text-xs text-slate-700 leading-relaxed">
+                  <div className="py-3">
+                    <div className="font-bold text-emerald-700">1. Quầy Thu tiền (POS) — Lên đơn bán hàng &amp; Thu tiền</div>
+                    <p className="mt-1">Dùng khi bán hàng cho khách tại quầy hoặc lên đơn Online/Sỉ. Tự động trừ kho thành phẩm + nguyên liệu BOM, tạo mã VietQR theo đúng số tiền đơn và sinh mã hóa đơn <code>POS-XXXXXX</code>.</p>
+                  </div>
+                  <div className="py-3">
+                    <div className="font-bold text-slate-900">2. Sổ Thu – Chi — Ghi khoản thu/chi ngoài đơn hàng</div>
+                    <p className="mt-1">Dùng khi chi tiền điện nước, mua túi nilon, trả ship, chi lương hoặc thu tiền mặt ngoài hóa đơn (<code>TXN-XXXXXX</code>). Tuyệt đối không ghi trùng doanh thu đã bấm thu ở POS.</p>
+                  </div>
+                  <div className="py-3">
+                    <div className="font-bold text-slate-900">3. Phiếu Nhập / Xuất kho — Biến động tồn kho &amp; Công nợ NCC</div>
+                    <p className="mt-1">Dùng <strong>Phiếu Nhập (<code>STK-</code>)</strong> khi nhập hàng từ NCC/xưởng (tự cộng kho &amp; ghi công nợ NCC nếu chọn Ghi nợ). Dùng <strong>Phiếu Xuất (<code>EXP-</code>)</strong> khi xuất dùng nội bộ/xuất trả/xuất hủy, và <strong>Kiểm kê (<code>CHK-</code>)</strong> để điều chỉnh tồn thực tế.</p>
+                  </div>
+                  <div className="py-3">
+                    <div className="font-bold text-slate-900">4. Công nợ KH &amp; NCC — Theo dõi Phải thu / Phải trả</div>
+                    <p className="mt-1">Mọi đơn bán ghi nợ hoặc phiếu nhập nợ NCC tự động đổ về đây (<code>DEB-</code> / <code>SUP-</code>). Bấm <strong>Thu nợ / Trả nợ</strong> để tất toán và tự hạch toán vào Sổ Thu – Chi.</p>
+                  </div>
+                </div>
+              )}
+
+              {guideSection === 'roles' && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs text-slate-700 leading-relaxed">
+                  <div className="space-y-2 pb-4 border-b md:border-b-0 md:border-r border-slate-200 md:pr-4">
+                    <div className="font-bold text-slate-900">Thu ngân / Nhân viên</div>
+                    <ul className="list-disc pl-4 space-y-1.5">
+                      <li>Đăng nhập bằng Gmail riêng do Chủ tiệm cấp.</li>
+                      <li>Đầu ca: Vào <strong>Mở / Đóng Ca &amp; Checklist</strong> tích hoàn thành đầu việc đầu ca.</li>
+                      <li>Trong ca: Bán hàng ở <strong>POS</strong>, in bill K58/K80, giữ đơn tạm hoặc tách thanh toán Tiền mặt + CK.</li>
+                      <li>Cuối ca: Đối soát đơn VietQR, đếm tiền mặt thực tế trong két để bàn giao.</li>
+                    </ul>
+                  </div>
+                  <div className="space-y-2 pb-4 border-b md:border-b-0 md:border-r border-slate-200 md:pr-4">
+                    <div className="font-bold text-slate-900">Quản lý / Trưởng ca</div>
+                    <ul className="list-disc pl-4 space-y-1.5">
+                      <li>Mở ca đầu ngày &amp; thiết lập danh sách đầu việc <strong>Checklist</strong> cho nhân viên.</li>
+                      <li>Kiểm soát <strong>Kho hàng</strong>, lập <strong>Phiếu Nhập / Xuất / Kiểm kê</strong> khi hàng sắp hết.</li>
+                      <li>Kiểm tra <strong>Sổ Thu – Chi</strong>, thu chi lặt vặt trong ca và chốt ca đối soát lệch két.</li>
+                    </ul>
+                  </div>
+                  <div className="space-y-2">
+                    <div className="font-bold text-slate-900">Chủ cửa hàng</div>
+                    <ul className="list-disc pl-4 space-y-1.5">
+                      <li>Toàn quyền xem <strong>Báo cáo Lời/Lỗ</strong>, <strong>Chi phí định kỳ &amp; Lương</strong>.</li>
+                      <li>Cấu hình tài khoản nhận tiền <strong>VietQR</strong>, chính sách <strong>Chiết khấu</strong>, và cấp/thu hồi quyền <strong>Gmail nhân viên</strong>.</li>
+                      <li>Bật khóa <strong>Tọa độ GPS cửa hàng</strong> &amp; kiểm tra <strong>Nhật ký Hệ thống (<code>LOG-XXXXXX</code>)</strong> để chống thất thoát.</li>
+                    </ul>
+                  </div>
+                </div>
+              )}
+
+              {guideSection === 'modules' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700 leading-relaxed">
+                  {[
+                    ['1. Trang chủ & Việc hôm nay', 'Tổng hợp doanh thu, đơn vừa bán, cảnh báo hàng sắp hết và tiến độ mục tiêu tuần theo bộ lọc Hôm nay / 7 ngày / Tháng / Tùy chọn ngày.'],
+                    ['2. Báo cáo Lời / Lỗ', 'Tính Lãi gộp = Doanh thu − Giá vốn (tự tính theo giá vốn SP hoặc định lượng BOM), trừ Định phí + Biến phí ra Lãi ròng thực tế.'],
+                    ['3. Quầy Thu tiền (POS)', 'Tìm nhanh theo chữ cái đầu (VD: "cfs" = Cà phê sữa), giữ nhiều đơn song song, áp chính sách chiết khấu và tạo VietQR động.'],
+                    ['4. Xem lại Hóa đơn cũ', 'Tra cứu lịch sử đơn, đối soát trạng thái COD sàn TMĐT, in lại hóa đơn K58/K80/A5/A4 hoặc hủy/hoàn đơn.'],
+                    ['5. Mở / Đóng Ca & Checklist', 'Theo dõi tiền đầu két, thu tiền mặt trong ca, chi trong ca, tích Checklist đầu/trong/đóng ca và in Phiếu Kết Ca.'],
+                    ['6. Kho hàng & Định lượng (BOM)', 'Quản lý Thành phẩm (PRD-), Bán thành phẩm (SEM-) và Nguyên liệu (MAT-). Tự động trừ nguyên liệu theo công thức khi bán.'],
+                    ['7. Phiếu Nhập / Xuất & Kiểm kho', 'Lập Phiếu Nhập (STK-), Phiếu Xuất (EXP-) và Kiểm kê (CHK-). Tự động cộng/trừ tồn kho và in phiếu kho A4/A5.'],
+                    ['8. Sổ Thu – Chi & Công nợ KH/NCC', 'Tách bạch dòng tiền Tiền mặt/Ngân hàng, quản lý Chi phí định kỳ & Lương nhân viên, theo dõi Phải thu KH & Phải trả NCC.'],
+                  ].map(([title, desc]) => (
+                    <div key={title} className="pb-3 border-b border-slate-100">
+                      <div className="font-bold text-slate-900">{title}</div>
+                      <p className="mt-0.5 text-slate-600">{desc}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {guideSection === 'faq' && (
+                <div className="divide-y divide-slate-200 text-xs text-slate-700 leading-relaxed">
+                  <div className="py-3">
+                    <div className="font-bold text-slate-900">Tại sao tiền trong két cuối ca bị lệch so với phần mềm?</div>
+                    <p className="mt-1">Kiểm tra 2 chỗ: (1) Khách chuyển khoản nhưng thu ngân bấm nhầm sang Tiền mặt; (2) Có khoản chi tiền lẻ từ két (mua đá, trả ship) nhưng quên ghi vào <strong>Sổ Thu – Chi</strong>.</p>
+                  </div>
+                  <div className="py-3">
+                    <div className="font-bold text-slate-900">Tồn kho bị sai do bán nhầm hoặc đếm thiếu thì sửa ở đâu?</div>
+                    <p className="mt-1">Vào mục <strong>Phiếu Nhập / Xuất kho</strong> → chọn tạo <strong>Phiếu Kiểm kê (KIEM_KE)</strong> → nhập số tồn thực tế đếm được. Hệ thống sẽ tự tính chênh lệch và ghi nhận nhật ký điều chỉnh minh bạch.</p>
+                  </div>
+                  <div className="py-3">
+                    <div className="font-bold text-slate-900">Làm sao in bill từ điện thoại Android ra máy in nhiệt Bluetooth?</div>
+                    <p className="mt-1">Cài ứng dụng <strong>RawBT</strong> trên Android, kết nối máy in Bluetooth K58/K80, sau đó trên màn hình in hóa đơn của app bấm nút <strong>In RawBT</strong> hoặc <strong>Chép Text ESC/POS</strong>.</p>
+                  </div>
+                  <div className="py-3">
+                    <div className="font-bold text-slate-900">Cần hỗ trợ kỹ thuật trực tiếp?</div>
+                    <p className="mt-1">Liên hệ Hotline / Zalo hỗ trợ chính thức của FILE ĐI LÀM: <strong className="font-mono text-slate-900">0938.134.576</strong>.</p>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

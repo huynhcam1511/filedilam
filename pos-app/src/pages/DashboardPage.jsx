@@ -736,23 +736,6 @@ export default function DashboardPage({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={onGoPos}
-            style={{ backgroundColor: activeTheme.primary }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 transition"
-          >
-            <ShoppingCart className="w-3.5 h-3.5" />
-            <span>{isEcom ? 'Lên đơn mới' : 'Bán hàng'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onGoInventory}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50 transition"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{isEcom ? 'Thêm sản phẩm' : 'Thêm món'}</span>
-          </button>
           <PeriodFilterBar
             period={period}
             onChange={setPeriod}
@@ -804,8 +787,8 @@ export default function DashboardPage({
                 {isEcom ? 'COD chờ về' : 'Khách Nợ'}
               </span>
               {isEcom ? (
-                <span className="text-[10px] text-sky-600 font-semibold whitespace-nowrap truncate">
-                  {kpis.shippingCount} đang giao
+                <span className="text-[10px] text-sky-600 font-semibold whitespace-nowrap">
+                  {kpis.shippingCount} đơn
                 </span>
               ) : (
                 <button type="button" onClick={onGoCashbook} style={{ color: activeTheme.text }} className="text-[10px] font-semibold hover:underline whitespace-nowrap">
@@ -837,8 +820,8 @@ export default function DashboardPage({
         <div className={`lg:col-span-4 ${cardCls} p-4 flex flex-col justify-between`}>
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="text-xs font-bold text-slate-900">1. Tiến độ Mục tiêu {periodMeta.short}</div>
-              <div className="text-[11px] text-slate-400">Mục tiêu: {formatVnd(kpis.weeklyTarget)}</div>
+              <div className="text-xs font-bold text-slate-900">1. Tiến độ Mục tiêu Tháng</div>
+              <div className="text-[11px] text-slate-400">Mục tiêu tháng: {formatVnd(kpis.weeklyTarget)}</div>
             </div>
             <button
               type="button"
@@ -847,7 +830,7 @@ export default function DashboardPage({
                 setEditingTarget((v) => !v);
               }}
               style={{ color: activeTheme.text }}
-              className="text-[11px] font-semibold hover:underline shrink-0"
+              className="text-[11px] font-semibold hover:underline shrink-0 whitespace-nowrap"
             >
               {editingTarget ? 'Đóng' : 'Đặt mục tiêu'}
             </button>

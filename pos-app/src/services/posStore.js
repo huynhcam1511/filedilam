@@ -220,6 +220,8 @@ export async function checkoutOrderTransaction({
   channel = '',
   carrier = '',
   trackingCode = '',
+  platformOrderId = '',
+  shippingAddress = '',
   shippingStatus = '',
   expectedCodDate = '',
   platformFee = 0,
@@ -227,7 +229,8 @@ export async function checkoutOrderTransaction({
   const monthKey = getMonthKey();
   const usageId = `${user.uid}_${APP_ID}_${monthKey}`;
   const usageRef = doc(db, 'webapp_usage', usageId);
-  const orderId = `POS-${Date.now().toString().slice(-6)}`;
+  const prefix = channel || carrier || trackingCode ? 'DH' : 'POS';
+  const orderId = `${prefix}-${Date.now().toString().slice(-6)}`;
   const orderRef = doc(db, 'webapp_workspaces', wsId, 'orders', orderId);
 
   await runTransaction(db, async (tx) => {
@@ -311,6 +314,8 @@ export async function checkoutOrderTransaction({
       channel: channel || '',
       carrier: carrier || '',
       trackingCode: trackingCode || '',
+      platformOrderId: platformOrderId || '',
+      shippingAddress: shippingAddress || '',
       shippingStatus: normalizedShippingStatus,
       expectedCodDate: expectedCodDate || '',
       codStatus,
@@ -475,6 +480,74 @@ export async function confirmOrderCodReceived(wsId, order) {
       });
     }
   });
+}
+
+export async function updateOrderDetails(wsId, orderId, patch = {}) {
+  if (!wsId || !orderId) return;
+  const orderRef = doc(db, 'webapp_workspaces', wsId, 'orders', orderId);
+  await setDoc(
+    orderRef,
+    {
+      ...patch,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+}
+
+export async function batchConfirmOrdersCod(wsId, ordersList = [], accountLabel = '') {
+  if (!wsId || !Array.isArray(ordersList) || ordersList.length === 0) return null;
+  const batch = writeBatch(db);
+  const eligible = ordersList.filter((o) => o && o.id && o.paymentMethod === 'cod' && o.codStatus !== 'received');
+  if (eligible.length === 0) return null;
+
+  let grossTotal = 0;
+  let totalFees = 0;
+  const channels = new Set();
+  eligible.forEach((o) => {
+    grossTotal += Number(o.total || 0);
+    totalFees += Number(o.platformFee || 0);
+    if (o.channel) channels.add(o.channel);
+    const orderRef = doc(db, 'webapp_workspaces', wsId, 'orders', o.id);
+    batch.set(
+      orderRef,
+      {
+        codStatus: 'received',
+        shippingStatus:
+          o.shippingStatus === 'returned' || o.shippingStatus === 'cancelled'
+            ? o.shippingStatus
+            : 'completed',
+        codReceivedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  });
+
+  const netAmount = Math.max(0, grossTotal - totalFees);
+  const txnId = `TXN-${Date.now().toString().slice(-6)}`;
+  if (netAmount > 0) {
+    const cashRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', txnId);
+    const todayIso = getTodayKey();
+    const todayVn = todayIso.split('-').reverse().join('/');
+    batch.set(cashRef, {
+      id: txnId,
+      type: 'in',
+      category: 'T01 - Nhận COD',
+      ...(accountLabel ? { accountLabel } : {}),
+      title: `Đối soát COD ${eligible.length} đơn (${Array.from(channels).join(', ') || 'ĐVVC'})`,
+      partner: Array.from(channels).join(' / ') || 'ĐVVC / Sàn TMĐT',
+      orderIds: eligible.map((o) => o.id),
+      amount: netAmount,
+      note: `Tổng thu hộ: ${grossTotal}đ • Phí sàn: ${totalFees}đ`,
+      date: todayIso,
+      dateStr: todayVn,
+      createdAt: serverTimestamp(),
+    });
+  }
+
+  await batch.commit();
+  return { txnId, count: eligible.length, netAmount, grossTotal, totalFees };
 }
 
 export async function deleteWorkspaceCompletely(user) {

@@ -13,7 +13,8 @@ import {
   computeStockDeductions,
   filterByPeriod,
 } from './quota.js';
-import { getIndustryPreset, getCodStatusInfo } from './industryPresets.js';
+import { getIndustryPreset, getCodStatusInfo, getChannelDefaults, INDUSTRY_PRESETS } from './industryPresets.js';
+import { getDefaultCatalogs, DEFAULT_SHIFT_CHECKLISTS } from './masterCatalogs.js';
 
 describe('quota & POS calculation helpers', () => {
   it('applies Free Beta generous limits when freeBetaMode is true', () => {
@@ -168,5 +169,34 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(getCodStatusInfo({ paymentMethod: 'cod', expectedCodDate: '2026-12-20' }, '2026-12-24').code, 'overdue');
     assert.equal(getCodStatusInfo({ paymentMethod: 'cod', codStatus: 'received' }, '2026-12-24').code, 'received');
     assert.equal(getCodStatusInfo({ paymentMethod: 'cod', shippingStatus: 'returned' }, '2026-12-24').code, 'failed');
+  });
+
+  it('resolves default carrier and platform fee rate per channel', () => {
+    const shopee = getChannelDefaults('Shopee');
+    assert.equal(shopee.carrier, 'Shopee Express (SPX)');
+    assert.equal(shopee.feeRate, 0.08);
+
+    const tiktok = getChannelDefaults('TikTok Shop');
+    assert.equal(tiktok.carrier, 'J&T Express');
+    assert.equal(tiktok.feeRate, 0.07);
+
+    const walkin = getChannelDefaults('Tại quầy');
+    assert.equal(walkin.carrier, 'Nội bộ');
+    assert.equal(walkin.feeRate, 0);
+  });
+
+  it('provides standardized master catalogs, shift checklists, and Công nợ KH & NCC sidebar label', () => {
+    const cat = getDefaultCatalogs('retail_fnb', { accountNo: '0123456789', bankShort: 'VCB' });
+    assert.ok(cat.paymentMethods.length >= 5);
+    assert.ok(cat.salesChannels.length >= 6);
+    assert.ok(cat.warehouses.length >= 1);
+    assert.ok(cat.zaloTemplates.length >= 2);
+    assert.equal(DEFAULT_SHIFT_CHECKLISTS.length, 5);
+
+    Object.values(INDUSTRY_PRESETS).forEach((p) => {
+      assert.equal(p.customersLabel, 'Công nợ KH & NCC');
+    });
+    assert.equal(INDUSTRY_PRESETS.retail_fnb.stockInLabel, 'Phiếu Nhập / Xuất kho');
+    assert.equal(INDUSTRY_PRESETS.retail_fnb.shiftsLabel, 'Mở / Đóng Ca & Checklist');
   });
 });

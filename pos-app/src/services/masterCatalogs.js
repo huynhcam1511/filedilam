@@ -74,6 +74,51 @@ const INDUSTRY_CATALOG_OVERRIDES = {
   },
 };
 
+const DEFAULT_PAYMENT_METHODS = [
+  'Tiền mặt',
+  'Chuyển khoản / VietQR',
+  'Ví điện tử (MoMo / ZaloPay)',
+  'Quẹt thẻ POS',
+  'Ghi nợ / Công nợ',
+  'COD sàn TMĐT',
+];
+
+const DEFAULT_SALES_CHANNELS = [
+  'Tại quầy (POS)',
+  'Facebook / Fanpage',
+  'Zalo',
+  'TikTok Shop',
+  'Shopee',
+  'Lazada',
+  'GrabFood / ShopeeFood',
+  'Khách sỉ / Đại lý',
+];
+
+const DEFAULT_WAREHOUSES = [
+  { id: 'KHO-100001', code: 'KHO-CHINH', name: 'Kho chính cửa hàng', address: '', manager: 'Chủ tiệm' },
+];
+
+const DEFAULT_ZALO_TEMPLATES = [
+  {
+    id: 'ZAL-100001',
+    name: 'Nhắc công nợ khách hàng',
+    content: 'Dạ chào anh/chị {TenKhach}, tiệm xin gửi thông báo đơn hàng {MaDon} còn công nợ {SoTien}. Anh/chị hỗ trợ thanh toán giúp tiệm nhé. Cảm ơn anh/chị!',
+  },
+  {
+    id: 'ZAL-100002',
+    name: 'Xác nhận đơn & gửi VietQR',
+    content: 'Dạ cảm ơn {TenKhach} đã đặt đơn {MaDon} trị giá {SoTien}. Tiệm gửi mã QR thanh toán để anh/chị kiểm tra và xác nhận đơn ạ.',
+  },
+];
+
+export const DEFAULT_SHIFT_CHECKLISTS = [
+  { id: 'CHKL-100001', stage: 'Đầu ca', role: 'Thu ngân', title: 'Đếm tiền lẻ đầu két & kiểm tra kết nối máy in / mã VietQR', order: 1 },
+  { id: 'CHKL-100002', stage: 'Đầu ca', role: 'Thu ngân', title: 'Lau dọn quầy thu ngân, dụng cụ và kiểm tra hàng trưng bày', order: 2 },
+  { id: 'CHKL-100003', stage: 'Trong ca', role: 'Quản lý', title: 'Kiểm tra nguyên liệu / hàng tồn sắp hết để lập phiếu nhập kịp thời', order: 3 },
+  { id: 'CHKL-100004', stage: 'Đóng ca', role: 'Thu ngân', title: 'Đối soát đủ các đơn chuyển khoản VietQR / tạm thu đã nhận tiền trong ca', order: 4 },
+  { id: 'CHKL-100005', stage: 'Đóng ca', role: 'Quản lý', title: 'Kiểm đếm tiền mặt trong két, nhập số thực tế & chốt ca bàn giao', order: 5 },
+];
+
 export function getDefaultCatalogs(industryId = 'retail_fnb', workspace = {}) {
   const ov = INDUSTRY_CATALOG_OVERRIDES[industryId] || INDUSTRY_CATALOG_OVERRIDES.retail_fnb;
   const expenseCategories = [
@@ -110,6 +155,10 @@ export function getDefaultCatalogs(industryId = 'retail_fnb', workspace = {}) {
     expenseCategories,
     paymentAccounts,
     incomeSources: [...(ov.incomeSources || INDUSTRY_CATALOG_OVERRIDES.retail_fnb.incomeSources)],
+    paymentMethods: [...DEFAULT_PAYMENT_METHODS],
+    salesChannels: [...DEFAULT_SALES_CHANNELS],
+    warehouses: DEFAULT_WAREHOUSES.map((w) => ({ ...w })),
+    zaloTemplates: DEFAULT_ZALO_TEMPLATES.map((z) => ({ ...z })),
   };
 }
 
@@ -129,6 +178,10 @@ export function loadWorkspaceCatalogs(wsId, industryId, workspace = {}) {
       expenseCategories: Array.isArray(parsed.expenseCategories) && parsed.expenseCategories.length ? parsed.expenseCategories : defaults.expenseCategories,
       paymentAccounts: Array.isArray(parsed.paymentAccounts) && parsed.paymentAccounts.length ? parsed.paymentAccounts : defaults.paymentAccounts,
       incomeSources: Array.isArray(parsed.incomeSources) && parsed.incomeSources.length ? parsed.incomeSources : defaults.incomeSources,
+      paymentMethods: Array.isArray(parsed.paymentMethods) && parsed.paymentMethods.length ? parsed.paymentMethods : defaults.paymentMethods,
+      salesChannels: Array.isArray(parsed.salesChannels) && parsed.salesChannels.length ? parsed.salesChannels : defaults.salesChannels,
+      warehouses: Array.isArray(parsed.warehouses) && parsed.warehouses.length ? parsed.warehouses : defaults.warehouses,
+      zaloTemplates: Array.isArray(parsed.zaloTemplates) && parsed.zaloTemplates.length ? parsed.zaloTemplates : defaults.zaloTemplates,
     };
   } catch {
     return defaults;

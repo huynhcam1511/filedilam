@@ -88,6 +88,8 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
     }
   });
   const [copied, setCopied] = useState(false);
+  const hasShippingInfo = Boolean(order && (order.channel || order.carrier || order.trackingCode || order.shippingAddress));
+  const [printMode, setPrintMode] = useState(() => (hasShippingInfo ? 'shipping' : 'receipt'));
 
   const brand = useMemo(() => shopBrand || loadShopBrand(), [shopBrand]);
   const shopName = brand?.shopName || workspace?.shopName || 'CỬA HÀNG';
@@ -171,8 +173,30 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
               {order.isProvisional ? 'Phiếu tạm tính' : 'Hóa đơn bán hàng'}
             </span>
             <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-semibold text-slate-600">
-              Khổ {paperSize}{thermalBold ? ' • Nét đậm' : ''}
+              {printMode === 'shipping' ? 'Phiếu gửi hàng A6' : `Khổ ${paperSize}${thermalBold ? ' • Nét đậm' : ''}`}
             </span>
+            {hasShippingInfo && (
+              <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => setPrintMode('shipping')}
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${
+                    printMode === 'shipping' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  Phiếu gửi hàng
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrintMode('receipt')}
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${
+                    printMode === 'receipt' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  Hóa đơn
+                </button>
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
             <button
@@ -217,12 +241,83 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
         <div className="flex-1 overflow-y-auto bg-slate-100/90 p-5 flex justify-center">
           <div
             id="receipt-print-area"
-            className={`w-full ${PAPER_WIDTHS[paperSize]} bg-white border border-slate-200/90 ${
-              isLargePaper ? 'p-6 sm:p-8' : 'p-5'
+            className={`w-full ${printMode === 'shipping' ? 'max-w-[420px]' : PAPER_WIDTHS[paperSize]} bg-white border border-slate-200/90 ${
+              isLargePaper || printMode === 'shipping' ? 'p-5 sm:p-6' : 'p-5'
             } rounded-xl shadow-md text-slate-900 ${
               thermalBold ? 'font-semibold contrast-125' : ''
             }`}
           >
+            {printMode === 'shipping' ? (
+              <div className="space-y-3 text-xs">
+                <div className="flex items-start justify-between gap-2 pb-2.5 border-b-2 border-slate-900">
+                  <div>
+                    <div className="text-sm font-extrabold uppercase tracking-tight">{order.carrier || 'PHIẾU GỬI HÀNG'}</div>
+                    <div className="text-[11px] text-slate-600 mt-0.5">
+                      {order.channel || 'Bán Online'} • {formattedTime}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono text-xs font-extrabold">{order.trackingCode || order.id}</div>
+                    {order.platformOrderId && (
+                      <div className="font-mono text-[10px] text-slate-500">Sàn: {order.platformOrderId}</div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 pb-2.5 border-b border-dashed border-slate-300">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Từ (Người gửi):</div>
+                    <div className="font-bold text-slate-900">{shopName} {shopPhone ? `• ${shopPhone}` : ''}</div>
+                    {shopAddress && <div className="text-[11px] text-slate-600">{shopAddress}</div>}
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Đến (Người nhận):</div>
+                    <div className="font-bold text-slate-900 text-sm">
+                      {order.customerName || 'Khách nhận hàng'} {order.customerPhone ? `• ${order.customerPhone}` : ''}
+                    </div>
+                    <div className="text-[11px] text-slate-700 mt-0.5">
+                      {order.shippingAddress || 'Chưa cập nhật địa chỉ'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pb-2.5 border-b border-dashed border-slate-300">
+                  <div className="text-[10px] font-bold uppercase text-slate-500 mb-1">
+                    Sản phẩm cần nhặt ({(order.items || []).reduce((s, it) => s + (Number(it.qty) || 0), 0)} món):
+                  </div>
+                  <div className="space-y-1">
+                    {(order.items || []).map((it, idx) => (
+                      <div key={idx} className="flex items-start justify-between gap-2 text-[11px]">
+                        <span className="font-semibold text-slate-900">
+                          {idx + 1}. {it.name}
+                          {it.note ? ` (${it.note})` : ''}
+                        </span>
+                        <span className="font-bold shrink-0">x{it.qty}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {order.note && (
+                    <div className="mt-1.5 text-[11px] italic text-slate-700 bg-slate-50 px-2 py-1 rounded">
+                      Lưu ý đóng gói: {order.note}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between pt-1">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Tiền thu hộ (COD)</div>
+                    <div className="text-lg font-extrabold text-slate-900 tabular-nums">
+                      {order.paymentMethod === 'cod' ? formatVnd(order.total) : '0đ (Không thu hộ)'}
+                    </div>
+                  </div>
+                  <div className="text-right text-[10px] text-slate-500">
+                    <div>Mã nội bộ: <span className="font-mono font-bold text-slate-800">{order.id}</span></div>
+                    <div>Chữ ký người nhận</div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+            <>
             {isLargePaper ? (
               <div className="flex items-start justify-between gap-4 border-b-2 border-slate-800 pb-4 mb-4">
                 <div className="flex items-center gap-3">
@@ -451,6 +546,8 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
               <div className="font-bold text-slate-800 text-[11px]">{receiptFooter}</div>
               <div>Phiếu tính tiền nội bộ — Không thay thế hóa đơn điện tử</div>
             </div>
+            </>
+            )}
           </div>
         </div>
       </div>
