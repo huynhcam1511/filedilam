@@ -813,7 +813,10 @@ export default function DashboardPage({
                 </div>
                 <div className="relative h-2.5 rounded-full bg-slate-100 overflow-hidden">
                   <div className="absolute inset-y-0 left-0 bg-slate-200/60 rounded-full" style={{ width: `${b.mark}%` }} />
-                  <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${b.pct}%`, backgroundColor: activeTheme.primary }} />
+                  <div
+                    className="absolute inset-y-0 left-0 rounded-full transition-all duration-700 ease-out"
+                    style={{ width: `${Math.max(0, b.pct)}%`, backgroundColor: activeTheme.primary }}
+                  />
                   <div className="absolute inset-y-0 w-0.5 bg-slate-700" style={{ left: `${b.mark}%` }} />
                 </div>
               </div>

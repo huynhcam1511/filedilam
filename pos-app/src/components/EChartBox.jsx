@@ -28,10 +28,15 @@ export default function EChartBox({ option, className = 'w-full h-56', style }) 
     if (chartRef.current && option) {
       chartRef.current.setOption(
         {
+          animation: true,
+          animationDuration: 750,
+          animationEasing: 'cubicOut',
+          animationDurationUpdate: 650,
+          animationEasingUpdate: 'cubicOut',
           textStyle: { fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif' },
           ...option,
         },
-        { notMerge: true }
+        { notMerge: false }
       );
     }
   }, [option]);
