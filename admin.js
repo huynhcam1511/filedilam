@@ -11708,17 +11708,17 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   ];
 
   const DEFAULT_INDUSTRIES = [
-    { id: 'retail_fnb', name: 'Bán lẻ & F&B', version: 'v1.2.0', plusPrice: 29000, proPrice: 59000, fullPrice: 299000, stage: 'Kế hoạch', active: true, disabledModules: [], extensions: ['Sơ đồ Bàn / Mang về', 'Topping & Ghi chú nhanh', 'In tem dán ly / Bếp'] },
-    { id: 'fashion', name: 'Thời trang & Mỹ phẩm', version: 'v1.1.0', plusPrice: 35000, proPrice: 59000, fullPrice: 299000, stage: 'Kế hoạch', active: true, disabledModules: ['expenses'], extensions: ['Biến thể Size / Màu sắc', 'In tem mã vạch quần áo', 'Đổi trả & Tích điểm'] },
-    { id: 'grocery', name: 'Tạp hóa & Siêu thị mini', version: 'v1.1.0', plusPrice: 29000, proPrice: 49000, fullPrice: 249000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'expenses'], extensions: ['Quét mã vạch (Barcode)', 'Cảnh báo Hạn sử dụng', 'Giá sỉ / Giá lẻ theo SL'] },
-    { id: 'construction', name: 'Xây dựng & Vật tư', version: 'v1.0.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Theo dõi Công trình', 'Công nợ Chủ thầu theo đợt', 'Xuất giao hàng nhiều chuyến'] },
-    { id: 'transport', name: 'Vận tải & Chành xe', version: 'v1.0.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['inventory', 'stock_in'], extensions: ['Phiếu Vận đơn & Tuyến', 'Sổ Dầu & Phí cầu đường', 'Thu hộ COD & Giao nhận'] },
-    { id: 'rental', name: 'Nhà trọ & Phòng cho thuê', version: 'v1.0.0', plusPrice: 35000, proPrice: 59000, fullPrice: 299000, stage: 'Kế hoạch', active: true, disabledModules: ['pos', 'shifts', 'stock_in', 'inventory'], extensions: ['Chốt số Điện / Nước', 'Hợp đồng & Tiền cọc', 'Nhắc tiền phòng Zalo', 'Sổ sửa chữa & Tài sản phòng'] },
-    { id: 'spa_salon', name: 'Spa / Tiệm tóc / Nail', version: 'v0.9.0', plusPrice: 35000, proPrice: 59000, fullPrice: 299000, stage: 'Kế hoạch', active: true, disabledModules: ['stock_in'], extensions: ['Lịch hẹn & Giường/Ghế', 'Hoa hồng Kỹ thuật viên', 'Thẻ liệu trình trả trước'] },
-    { id: 'garage', name: 'Gara & Sửa xe', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Phiếu Biển số xe', 'Nhắc lịch bảo dưỡng', 'Kho phụ tùng & Công thợ'] },
-    { id: 'wedding', name: 'Cưới hỏi & Studio', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'stock_in'], extensions: ['Lịch chụp & Trả váy cưới', 'Thu cọc theo giai đoạn', 'Checklist Ekip & Trang điểm'] },
-    { id: 'interior', name: 'Nội thất & Thi công', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Báo giá & Nghiệm thu', 'Tiến độ & Bảo hành', 'Định mức Gỗ / Phụ kiện'] },
-    { id: 'ecom', name: 'Bán hàng Online & Sàn TMĐT', version: 'v1.4.0', plusPrice: 35000, proPrice: 59000, fullPrice: 299000, stage: 'Đang chạy', active: true, disabledModules: ['shifts'], extensions: ['Kênh Shopee / TikTok / Zalo', 'ĐVVC & Đối soát tiền COD', 'Hoàn kho tự động khi Hoàn/Hủy'] },
+    { id: 'retail_fnb', name: 'Bán lẻ & F&B', version: 'v1.2.0', plusPrice: 29000, proPrice: 59000, fullPrice: 119000, stage: 'Kế hoạch', active: true, disabledModules: [], extensions: ['Sơ đồ Bàn / Mang về', 'Topping & Ghi chú nhanh', 'In tem dán ly / Bếp'] },
+    { id: 'fashion', name: 'Thời trang & Mỹ phẩm', version: 'v1.1.0', plusPrice: 35000, proPrice: 59000, fullPrice: 119000, stage: 'Kế hoạch', active: true, disabledModules: ['expenses'], extensions: ['Biến thể Size / Màu sắc', 'In tem mã vạch quần áo', 'Đổi trả & Tích điểm'] },
+    { id: 'grocery', name: 'Tạp hóa & Siêu thị mini', version: 'v1.1.0', plusPrice: 29000, proPrice: 49000, fullPrice: 99000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'expenses'], extensions: ['Quét mã vạch (Barcode)', 'Cảnh báo Hạn sử dụng', 'Giá sỉ / Giá lẻ theo SL'] },
+    { id: 'construction', name: 'Xây dựng & Vật tư', version: 'v1.0.0', plusPrice: 39000, proPrice: 69000, fullPrice: 149000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Theo dõi Công trình', 'Công nợ Chủ thầu theo đợt', 'Xuất giao hàng nhiều chuyến'] },
+    { id: 'transport', name: 'Vận tải & Chành xe', version: 'v1.0.0', plusPrice: 39000, proPrice: 69000, fullPrice: 149000, stage: 'Kế hoạch', active: true, disabledModules: ['inventory', 'stock_in'], extensions: ['Phiếu Vận đơn & Tuyến', 'Sổ Dầu & Phí cầu đường', 'Thu hộ COD & Giao nhận'] },
+    { id: 'rental', name: 'Nhà trọ & Phòng cho thuê', version: 'v1.0.0', plusPrice: 35000, proPrice: 59000, fullPrice: 119000, stage: 'Kế hoạch', active: true, disabledModules: ['pos', 'shifts', 'stock_in', 'inventory'], extensions: ['Chốt số Điện / Nước', 'Hợp đồng & Tiền cọc', 'Nhắc tiền phòng Zalo', 'Sổ sửa chữa & Tài sản phòng'] },
+    { id: 'spa_salon', name: 'Spa / Tiệm tóc / Nail', version: 'v0.9.0', plusPrice: 35000, proPrice: 59000, fullPrice: 119000, stage: 'Kế hoạch', active: true, disabledModules: ['stock_in'], extensions: ['Lịch hẹn & Giường/Ghế', 'Hoa hồng Kỹ thuật viên', 'Thẻ liệu trình trả trước'] },
+    { id: 'garage', name: 'Gara & Sửa xe', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 149000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Phiếu Biển số xe', 'Nhắc lịch bảo dưỡng', 'Kho phụ tùng & Công thợ'] },
+    { id: 'wedding', name: 'Cưới hỏi & Studio', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 149000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'stock_in'], extensions: ['Lịch chụp & Trả váy cưới', 'Thu cọc theo giai đoạn', 'Checklist Ekip & Trang điểm'] },
+    { id: 'interior', name: 'Nội thất & Thi công', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 149000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Báo giá & Nghiệm thu', 'Tiến độ & Bảo hành', 'Định mức Gỗ / Phụ kiện'] },
+    { id: 'ecom', name: 'Bán hàng Online & Sàn TMĐT', version: 'v1.4.0', plusPrice: 35000, proPrice: 59000, fullPrice: 129000, stage: 'Đang chạy', active: true, disabledModules: ['shifts'], extensions: ['Kênh Shopee / TikTok / Zalo', 'ĐVVC & Đối soát tiền COD', 'Hoàn kho tự động khi Hoàn/Hủy'] },
   ];
 
   const INDUSTRY_PLAN_BLUEPRINT = [
@@ -11865,49 +11865,26 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#64748b'}; font-weight:700; text-decoration:none;">Mở xem ↗</a>
                   </div>
                   <div class="wa-org-title">${escapeHtml(ind.name)}</div>
-                  <div style="margin-top: 10px; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; font-size: 11px;">
-                    <table style="width:100%; border-collapse:collapse; text-align:left;">
-                      <thead>
-                        <tr style="background:#f8fafc; color:#64748b; border-bottom:1px solid #e2e8f0;">
-                          <th style="padding:4px 6px; font-weight:700;">Gói</th>
-                          <th style="padding:4px 6px; font-weight:700;">Giá</th>
-                          <th style="padding:4px 6px; font-weight:700;">Đơn/SP</th>
-                          <th style="padding:4px 6px; font-weight:700;">CN / NV</th>
-                          <th style="padding:4px 6px; font-weight:700; text-align:right;">Pro Act</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr style="border-bottom:1px solid #f1f5f9; color:#475569;">
-                          <td style="padding:4px 6px; font-weight:700;">Free</td>
-                          <td style="padding:4px 6px;">0đ</td>
-                          <td style="padding:4px 6px;">150đ / 50SP</td>
-                          <td style="padding:4px 6px;">1 / 0</td>
-                          <td style="padding:4px 6px; text-align:right;">5/th</td>
-                        </tr>
-                        <tr style="border-bottom:1px solid #f1f5f9; color:#1d4ed8; background:#eff6ff44;">
-                          <td style="padding:4px 6px; font-weight:700;">Plus</td>
-                          <td style="padding:4px 6px; font-weight:700;">${Math.round((Number(ind.plusPrice) || 29000) / 1000)}k/mo</td>
-                          <td style="padding:4px 6px;">Không GH</td>
-                          <td style="padding:4px 6px;">1 / 0</td>
-                          <td style="padding:4px 6px; text-align:right;">20/th</td>
-                        </tr>
-                        <tr style="border-bottom:1px solid #f1f5f9; color:#047857; background:#ecfdf566;">
-                          <td style="padding:4px 6px; font-weight:700;">Lifetime</td>
-                          <td style="padding:4px 6px; font-weight:700;">${Math.round((Number(ind.fullPrice) || 299000) / 1000)}k (1 lần)</td>
-                          <td style="padding:4px 6px;">Không GH</td>
-                          <td style="padding:4px 6px;">1 / 0</td>
-                          <td style="padding:4px 6px; text-align:right;">20/th</td>
-                        </tr>
-                        <tr style="color:#6d28d9; background:#f5f3ff44;">
-                          <td style="padding:4px 6px; font-weight:700;">Pro</td>
-                          <td style="padding:4px 6px; font-weight:700;">${Math.round((Number(ind.proPrice) || 59000) / 1000)}k/mo</td>
-                          <td style="padding:4px 6px;">Không GH</td>
-                          <td style="padding:4px 6px;">5 / 10</td>
-                          <td style="padding:4px 6px; text-align:right;">Không GH</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
+                  ${(() => {
+                    const rawFull = Number(ind.fullPrice) || 0;
+                    const lifetimePrice = (rawFull >= 99000 && rawFull <= 149000) ? rawFull : (defaultInd?.fullPrice || 119000);
+                    const proPrice = Number(ind.proPrice) || defaultInd?.proPrice || 59000;
+                    return `
+                  <div class="wa-tier-box">
+                    <div class="wa-tier-row">
+                      <div class="wa-tier-top"><span>Free Beta</span><span>0đ</span></div>
+                      <div class="wa-tier-meta">Full 8 Core &bull; Giới hạn rộng &bull; 1 CN &bull; 5/th</div>
+                    </div>
+                    <div class="wa-tier-row is-lifetime">
+                      <div class="wa-tier-top"><span>Trọn đời (1 lần)</span><span>${Math.round(lifetimePrice / 1000)}k</span></div>
+                      <div class="wa-tier-meta">Full 8 Core &bull; Không GH &bull; 1 CN &bull; 20/th</div>
+                    </div>
+                    <div class="wa-tier-row is-pro">
+                      <div class="wa-tier-top"><span>Pro / Scale</span><span>${Math.round(proPrice / 1000)}k/th</span></div>
+                      <div class="wa-tier-meta">Full 8 Core &bull; 2+ CN &amp; 2+ NV &bull; K.GH</div>
+                    </div>
+                  </div>`;
+                  })()}
                   <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 6px;">
                     <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
                       <span style="color:#64748b;">Phạm vi:</span>
@@ -12149,9 +12126,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           </div>
         </div>
         <div style="display:flex; gap:16px; flex-wrap:wrap;">
-          <div><div style="font-size:11px; color:#64748b; font-weight:600;">PLUS / THÁNG</div><div style="font-size:15px; font-weight:700; color:#0f172a;">${fmt(indObj.plusPrice || 29000)}</div></div>
-          <div><div style="font-size:11px; color:#64748b; font-weight:600;">PRO / THÁNG</div><div style="font-size:15px; font-weight:700; color:#0f172a;">${fmt(indObj.proPrice || 59000)}</div></div>
-          <div><div style="font-size:11px; color:#64748b; font-weight:600;">LIFETIME</div><div style="font-size:15px; font-weight:700; color:#059669;">${fmt(indObj.fullPrice || 119000)}</div></div>
+          <div><div style="font-size:11px; color:#64748b; font-weight:600;">FREE BETA</div><div style="font-size:15px; font-weight:700; color:#0f172a;">0đ</div></div>
+          <div><div style="font-size:11px; color:#64748b; font-weight:600;">TRỌN ĐỜI (1 LẦN)</div><div style="font-size:15px; font-weight:700; color:#059669;">${fmt((Number(indObj.fullPrice) >= 99000 && Number(indObj.fullPrice) <= 149000) ? indObj.fullPrice : (defInd?.fullPrice || 119000))}</div></div>
+          <div><div style="font-size:11px; color:#64748b; font-weight:600;">PRO / SCALE</div><div style="font-size:15px; font-weight:700; color:#6d28d9;">${fmt(indObj.proPrice || defInd?.proPrice || 59000)}/th</div></div>
         </div>
       </div>
     `;
