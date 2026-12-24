@@ -12146,45 +12146,138 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
   let cachedEntitlements = [];
 
+  function parseExpMs(exp) {
+    if (!exp) return null;
+    if (typeof exp.toMillis === 'function') return exp.toMillis();
+    if (typeof exp.seconds === 'number') return exp.seconds * 1000;
+    const ms = new Date(exp).getTime();
+    return Number.isNaN(ms) ? null : ms;
+  }
+
+  function populateGrantIndustryOptions() {
+    const filterEl = document.getElementById('waEntIndustryFilter');
+    const modalEl = document.getElementById('waGrantIndustry');
+    const indOpts = catalogIndustries.map((ind) => `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)}</option>`).join('');
+    if (filterEl) {
+      const cur = filterEl.value || 'all';
+      filterEl.innerHTML = `<option value="all">Tất cả ngành</option>${indOpts}`;
+      filterEl.value = cur;
+    }
+    if (modalEl) {
+      const curM = modalEl.value || 'all_industries';
+      modalEl.innerHTML = `<option value="all_industries">Tất cả ngành (Full)</option>${indOpts}`;
+      modalEl.value = curM;
+    }
+  }
+
+  function openWaGrantModal(item = null) {
+    populateGrantIndustryOptions();
+    const modal = document.getElementById('waGrantModal');
+    if (!modal) return;
+    const appId = getSelectedAppId();
+    const appInfo = (item && item.apps && item.apps[appId]) || {};
+    document.getElementById('waGrantModalTitle').textContent = item ? `Cấu hình: ${item.email || item.uid}` : 'Cấp quyền theo Email mới';
+    document.getElementById('waGrantUid').value = item ? item.uid : '';
+    const emailEl = document.getElementById('waGrantEmail');
+    emailEl.value = item ? (item.email || '') : '';
+    emailEl.readOnly = Boolean(item && item.email);
+    document.getElementById('waGrantTier').value = (appInfo.tier || 'plus').toLowerCase();
+    const firstInd = Array.isArray(appInfo.industries) && appInfo.industries.length ? appInfo.industries[0] : 'all_industries';
+    document.getElementById('waGrantIndustry').value = firstInd;
+    document.getElementById('waGrantAmount').value = appInfo.amountPaid ? String(appInfo.amountPaid) : '';
+    document.getElementById('waGrantPayStatus').value = appInfo.paymentStatus || (appInfo.tier === 'free' ? 'trial' : 'paid');
+    const expMs = parseExpMs(appInfo.expiresAt);
+    document.getElementById('waGrantExpiresAt').value = expMs ? new Date(expMs).toISOString().slice(0, 10) : '';
+    document.getElementById('waGrantOrderNote').value = appInfo.lastOrderId && appInfo.lastOrderId !== '-' ? appInfo.lastOrderId : '';
+    modal.style.display = 'flex';
+  }
+
+  function closeWaGrantModal() {
+    const modal = document.getElementById('waGrantModal');
+    if (modal) modal.style.display = 'none';
+  }
+
   function renderEntitlementsTable() {
+    populateGrantIndustryOptions();
     const entBody = document.getElementById('waEntitlementsBody');
     if (!entBody) return;
     const appId = getSelectedAppId();
     const keyword = (entSearchInput && entSearchInput.value || '').trim().toLowerCase();
     const tierFilterVal = (entTierFilter && entTierFilter.value) || 'all';
+    const indFilterEl = document.getElementById('waEntIndustryFilter');
+    const indFilterVal = (indFilterEl && indFilterEl.value) || 'all';
+    const nowMs = Date.now();
 
     const filtered = cachedEntitlements.filter(item => {
       const appInfo = (item.apps && item.apps[appId]) || { tier: 'free' };
       const itemTier = (appInfo.tier || 'free').toLowerCase();
-      if (tierFilterVal !== 'all' && itemTier !== tierFilterVal) return false;
+      const expMs = parseExpMs(appInfo.expiresAt);
+      const isExpired = Boolean(expMs && expMs < nowMs && itemTier !== 'free' && itemTier !== 'lifetime');
+      if (tierFilterVal === 'expired') {
+        if (!isExpired) return false;
+      } else if (tierFilterVal !== 'all' && itemTier !== tierFilterVal) {
+        return false;
+      }
+      if (indFilterVal !== 'all') {
+        const inds = Array.isArray(appInfo.industries) ? appInfo.industries : [];
+        if (!inds.includes(indFilterVal) && !inds.includes('all_industries')) return false;
+      }
       if (!keyword) return true;
       return (item.email || '').toLowerCase().includes(keyword) || (item.uid || '').toLowerCase().includes(keyword);
     });
 
+    const fmtMoney = (n) => (Number(n) > 0 ? new Intl.NumberFormat('vi-VN').format(Number(n)) + 'đ' : '0đ');
+    const payStatusLabel = { paid: 'Đã thanh toán', trial: 'Dùng thử / Tặng', pending: 'Chờ đối soát' };
+
     const rows = filtered.map(item => {
       const appInfo = (item.apps && item.apps[appId]) || { tier: 'free', lastOrderId: '-' };
-      const tierColor = appInfo.tier === 'pro' ? '#7c3aed' : (appInfo.tier === 'plus' ? '#2563eb' : (appInfo.tier === 'starter' ? '#059669' : '#475569'));
-      const unlockedMods = Array.isArray(appInfo.modules) && appInfo.modules.length ? appInfo.modules.join(', ') : '';
-      const unlockedInds = Array.isArray(appInfo.industries) && appInfo.industries.length ? appInfo.industries.join(', ') : '';
-      const detailChips = [
-        unlockedInds ? `Ngành: ${unlockedInds}` : '',
-        unlockedMods ? `Module: ${unlockedMods}` : ''
-      ].filter(Boolean).join(' • ');
+      const itemTier = (appInfo.tier || 'free').toLowerCase();
+      const tierColor = itemTier === 'pro' ? '#7c3aed' : (itemTier === 'plus' ? '#2563eb' : (itemTier === 'lifetime' ? '#059669' : '#475569'));
+      const inds = Array.isArray(appInfo.industries) && appInfo.industries.length ? appInfo.industries : [];
+      const indLabels = inds.map(id => {
+        if (id === 'all_industries') return 'Tất cả ngành';
+        const found = catalogIndustries.find(c => c.id === id);
+        return found ? found.name : id;
+      });
+      const unlockedMods = Array.isArray(appInfo.modules) && appInfo.modules.length ? appInfo.modules.join(', ') : 'Full 8 Core';
+
+      const expMs = parseExpMs(appInfo.expiresAt);
+      let expHtml = '<span style="color:#059669; font-weight:600;">Vĩnh viễn</span>';
+      if (itemTier === 'free' && !expMs) {
+        expHtml = '<span style="color:#64748b;">Không giới hạn</span>';
+      } else if (expMs) {
+        const diffDays = Math.ceil((expMs - nowMs) / 86400000);
+        const dateStr = new Date(expMs).toLocaleDateString('vi-VN');
+        if (diffDays < 0) {
+          expHtml = `<div style="font-weight:700; color:#dc2626;">Hết hạn (${dateStr})</div><div style="font-size:0.72rem; color:#ef4444;">Quá ${Math.abs(diffDays)} ngày</div>`;
+        } else {
+          expHtml = `<div style="font-weight:600; color:#0f172a;">${dateStr}</div><div style="font-size:0.72rem; color:${diffDays <= 7 ? '#d97706' : '#059669'};">Còn ${diffDays} ngày</div>`;
+        }
+      }
+
+      const pStatus = payStatusLabel[appInfo.paymentStatus] || (Number(appInfo.amountPaid) > 0 ? 'Đã thanh toán' : '-');
+
       return `
         <tr>
           <td>
             <div style="font-weight:600; color:#0f172a;">${escapeHtml(item.email || item.uid)}</div>
-            <div style="font-size:0.74rem; color:#64748b;">${escapeHtml(item.uid)}</div>
-            ${detailChips ? `<div style="font-size:0.72rem; color:#059669; margin-top:2px;">${escapeHtml(detailChips)}</div>` : ''}
+            <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(item.uid)} • ${item.updatedAtLabel || '-'}</div>
           </td>
-          <td><span style="font-weight:700; color:${tierColor}; text-transform:uppercase;">${escapeHtml(appInfo.tier || 'free')}</span></td>
-          <td>${escapeHtml(appInfo.lastOrderId || '-')}</td>
-          <td style="font-size:0.8rem; color:#64748b;">${item.updatedAtLabel || '-'}</td>
+          <td>
+            <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:2px;">
+              ${(indLabels.length ? indLabels : ['Chưa gắn ngành']).map(lbl => `<span style="padding:2px 7px; border-radius:999px; background:#f1f5f9; color:#0f172a; font-size:0.72rem; font-weight:600;">${escapeHtml(lbl)}</span>`).join('')}
+            </div>
+            <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(unlockedMods)}</div>
+          </td>
+          <td>
+            <div><span style="font-weight:700; color:${tierColor}; text-transform:uppercase;">${escapeHtml(itemTier)}</span> • <span style="font-weight:700; color:#0f172a;">${fmtMoney(appInfo.amountPaid)}</span></div>
+            <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(pStatus)}${appInfo.lastOrderId && appInfo.lastOrderId !== '-' ? ` • ${escapeHtml(appInfo.lastOrderId)}` : ''}</div>
+          </td>
+          <td style="font-size:0.8rem;">${expHtml}</td>
           <td style="text-align:right; white-space:nowrap;">
-            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="free" style="padding:4px 8px; border:1px solid #cbd5e1; background:#f8fafc; color:#475569; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer;">Về Free</button>
-            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="plus" style="padding:4px 8px; border:1px solid #3b82f6; background:#eff6ff; color:#1d4ed8; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Plus</button>
-            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="pro" style="padding:4px 8px; border:1px solid #7c3aed; background:#f5f3ff; color:#5b21b6; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Pro</button>
-            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="lifetime" style="padding:4px 8px; border:1px solid #10b981; background:#ecfdf5; color:#065f46; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Lifetime</button>
+            <button type="button" class="btn-wa-edit" data-uid="${escapeHtml(item.uid)}" style="padding:5px 10px; border:1px solid #059669; background:#ecfdf5; color:#065f46; border-radius:6px; font-size:0.76rem; font-weight:700; cursor:pointer;">Cấu hình / Gia hạn</button>
+            <button type="button" class="btn-wa-extend30" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" style="padding:5px 8px; border:1px solid #3b82f6; background:#eff6ff; color:#1d4ed8; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">+30d</button>
+            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="free" style="padding:5px 8px; border:1px solid #cbd5e1; background:#f8fafc; color:#475569; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Về Free</button>
           </td>
         </tr>
       `;
@@ -12348,13 +12441,60 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   }
 
   document.addEventListener('click', async (e) => {
+    const editBtn = e.target.closest('.btn-wa-edit');
+    if (editBtn) {
+      const item = cachedEntitlements.find(x => x.uid === editBtn.dataset.uid);
+      if (item) openWaGrantModal(item);
+      return;
+    }
+
+    const extBtn = e.target.closest('.btn-wa-extend30');
+    if (extBtn) {
+      const uid = extBtn.dataset.uid;
+      const email = extBtn.dataset.email || '';
+      const appId = (appFilter && appFilter.value) || 'pos';
+      if (!uid || !confirm(`Gia hạn thêm +30 ngày cho ${email || uid}?`)) return;
+      try {
+        const db = firebase.firestore();
+        const docRef = db.collection('webapp_entitlements').doc(uid);
+        const snap = await docRef.get();
+        const existing = snap.exists ? snap.data() : {};
+        const apps = Object.assign({}, existing.apps || {});
+        const prevApp = apps[appId] || {};
+        const baseMs = Math.max(Date.now(), parseExpMs(prevApp.expiresAt) || Date.now());
+        const nextIso = new Date(baseMs + 30 * 86400000).toISOString();
+        apps[appId] = {
+          ...prevApp,
+          tier: prevApp.tier && prevApp.tier !== 'free' ? prevApp.tier : 'plus',
+          expiresAt: nextIso,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        };
+        await docRef.set({ uid, email, apps, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        if (typeof showToast === 'function') showToast(`Đã gia hạn +30 ngày cho ${email || uid}`);
+        loadWebAppEntitlementsTab();
+      } catch (err) {
+        if (typeof showToast === 'function') showToast('Lỗi gia hạn: ' + err.message, true);
+      }
+      return;
+    }
+
+    const expPresetBtn = e.target.closest('.wa-exp-preset');
+    if (expPresetBtn) {
+      const days = Number(expPresetBtn.dataset.days) || 0;
+      const expEl = document.getElementById('waGrantExpiresAt');
+      if (expEl) {
+        expEl.value = days > 0 ? new Date(Date.now() + days * 86400000).toISOString().slice(0, 10) : '';
+      }
+      return;
+    }
+
     const btn = e.target.closest('.btn-wa-grant');
     if (!btn) return;
     const uid = btn.dataset.uid;
     const email = btn.dataset.email || '';
-    const tier = btn.dataset.tier || 'starter';
+    const tier = btn.dataset.tier || 'free';
     const appId = (appFilter && appFilter.value) || 'pos';
-    if (!uid || !confirm(`Cấp gói ${tier.toUpperCase()} cho ${email || uid} trên phân hệ ${appId}?`)) return;
+    if (!uid || !confirm(`Chuyển gói ${tier.toUpperCase()} cho ${email || uid} trên phân hệ ${appId}?`)) return;
     try {
       const db = firebase.firestore();
       const docRef = db.collection('webapp_entitlements').doc(uid);
@@ -12362,17 +12502,67 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const existing = snap.exists ? snap.data() : {};
       const apps = Object.assign({}, existing.apps || {});
       apps[appId] = {
+        ...(apps[appId] || {}),
         tier,
+        expiresAt: tier === 'free' || tier === 'lifetime' ? '' : (apps[appId]?.expiresAt || ''),
         lastOrderId: 'ADMIN_MANUAL',
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       };
       await docRef.set({ uid, email, apps, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
-      if (typeof showToast === 'function') showToast(`Đã cấp gói ${tier.toUpperCase()} cho ${email || uid}`);
+      if (typeof showToast === 'function') showToast(`Đã chuyển gói ${tier.toUpperCase()} cho ${email || uid}`);
       loadWebAppEntitlementsTab();
     } catch (err) {
       if (typeof showToast === 'function') showToast('Lỗi cấp gói: ' + err.message, true);
     }
   });
+
+  const btnOpenWaGrantModal = document.getElementById('btnOpenWaGrantModal');
+  const btnCloseWaGrantModal = document.getElementById('btnCloseWaGrantModal');
+  const btnCancelWaGrant = document.getElementById('btnCancelWaGrant');
+  const waGrantForm = document.getElementById('waGrantForm');
+  if (btnOpenWaGrantModal) btnOpenWaGrantModal.addEventListener('click', () => openWaGrantModal(null));
+  if (btnCloseWaGrantModal) btnCloseWaGrantModal.addEventListener('click', closeWaGrantModal);
+  if (btnCancelWaGrant) btnCancelWaGrant.addEventListener('click', closeWaGrantModal);
+  if (waGrantForm) {
+    waGrantForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (typeof firebase === 'undefined' || !firebase.firestore) return;
+      const db = firebase.firestore();
+      const email = (document.getElementById('waGrantEmail')?.value || '').trim().toLowerCase();
+      if (!email) return;
+      const existingUid = (document.getElementById('waGrantUid')?.value || '').trim();
+      const docId = existingUid || `email_${email.replace(/[^a-z0-9@._-]/g, '')}`;
+      const tier = document.getElementById('waGrantTier')?.value || 'plus';
+      const indId = document.getElementById('waGrantIndustry')?.value || 'all_industries';
+      const amountPaid = Number(document.getElementById('waGrantAmount')?.value) || 0;
+      const paymentStatus = document.getElementById('waGrantPayStatus')?.value || 'paid';
+      const expDate = (document.getElementById('waGrantExpiresAt')?.value || '').trim();
+      const orderNote = (document.getElementById('waGrantOrderNote')?.value || '').trim() || 'ADMIN_MANUAL';
+      const appId = getSelectedAppId();
+      try {
+        const docRef = db.collection('webapp_entitlements').doc(docId);
+        const snap = await docRef.get();
+        const existing = snap.exists ? snap.data() : {};
+        const apps = Object.assign({}, existing.apps || {});
+        apps[appId] = {
+          ...(apps[appId] || {}),
+          tier,
+          industries: [indId],
+          amountPaid,
+          paymentStatus,
+          expiresAt: expDate ? `${expDate}T23:59:59` : '',
+          lastOrderId: orderNote,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        };
+        await docRef.set({ uid: docId, email, apps, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        closeWaGrantModal();
+        if (typeof showToast === 'function') showToast(`Đã lưu quyền ${tier.toUpperCase()} cho ${email}`);
+        loadWebAppEntitlementsTab();
+      } catch (err) {
+        if (typeof showToast === 'function') showToast('Lỗi lưu quyền: ' + err.message, true);
+      }
+    });
+  }
 
   const btnSaveMatrixCatalog = document.getElementById('btnSaveMatrixCatalog');
   if (btnSaveMatrixCatalog) {
@@ -12458,6 +12648,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   if (entAppFilter) entAppFilter.addEventListener('change', () => { syncAppFilters(entAppFilter); loadWebAppEntitlementsTab(); });
   if (entSearchInput) entSearchInput.addEventListener('input', renderEntitlementsTable);
   if (entTierFilter) entTierFilter.addEventListener('change', renderEntitlementsTable);
+  const entIndustryFilter = document.getElementById('waEntIndustryFilter');
+  if (entIndustryFilter) entIndustryFilter.addEventListener('change', renderEntitlementsTable);
 
   function switchMatrixView(mode) {
     const cardWrap = document.getElementById('waMatrixCardWrap');

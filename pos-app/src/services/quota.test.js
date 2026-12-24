@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getEffectiveLimits,
+  resolveEffectiveTier,
   canCreateProduct,
   canCreateOrder,
   canUseProAction,
@@ -126,5 +127,12 @@ describe('quota & POS calculation helpers', () => {
     assert.deepEqual(filterByPeriod(rows, '2025-12').map((r) => r.id), ['d1']);
     assert.deepEqual(filterByPeriod(rows, '2026-01').map((r) => r.id), ['j1']);
     assert.deepEqual(filterByPeriod(rows, '2026-02').map((r) => r.id), ['f1']);
+  });
+
+  it('resolves effective tier with expiration check', () => {
+    const now = new Date('2026-12-24T12:00:00Z').getTime();
+    assert.equal(resolveEffectiveTier({ tier: 'plus', expiresAt: '2026-12-30T23:59:59Z' }, now), 'plus');
+    assert.equal(resolveEffectiveTier({ tier: 'pro', expiresAt: '2026-12-20T23:59:59Z' }, now), 'free');
+    assert.equal(resolveEffectiveTier({ tier: 'lifetime', expiresAt: '2020-01-01T00:00:00Z' }, now), 'lifetime');
   });
 });

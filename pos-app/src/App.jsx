@@ -24,7 +24,7 @@ import {
   CalendarClock,
 } from 'lucide-react';
 import { auth, db } from './firebase';
-import { APP_ID, getEffectiveLimits, getMonthKey } from './services/quota';
+import { APP_ID, getEffectiveLimits, getMonthKey, resolveEffectiveTier } from './services/quota';
 import { getIndustryPreset } from './services/industryPresets';
 import { getShopTheme, loadShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
@@ -384,8 +384,8 @@ export default function App() {
       onErr
     );
     const unsubEnt = onSnapshot(doc(db, 'webapp_entitlements', user.uid), (snap) => {
-      const appTier = snap.exists() ? snap.data()?.apps?.[APP_ID]?.tier : 'free';
-      setTier(appTier || 'free');
+      const appInfo = snap.exists() ? snap.data()?.apps?.[APP_ID] : null;
+      setTier(resolveEffectiveTier(appInfo));
     });
     const unsubCfg = onSnapshot(doc(db, 'webapp_config', APP_ID), (snap) => {
       if (snap.exists()) setFreeBetaMode(snap.data()?.freeBetaMode !== false);

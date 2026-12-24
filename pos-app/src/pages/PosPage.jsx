@@ -98,6 +98,13 @@ export default function PosPage({
   const categories = useMemo(() => {
     const set = new Set(['Tất cả']);
     products.forEach((p) => {
+      if (
+        p.isMaterial ||
+        String(p.id || '').startsWith('MAT-') ||
+        String(p.category || '').toLowerCase() === 'nguyên liệu'
+      ) {
+        return;
+      }
       if (p.category) set.add(p.category);
     });
     return Array.from(set);
@@ -106,7 +113,13 @@ export default function PosPage({
   const filtered = useMemo(() => {
     const q = (localQuery || searchQuery || '').trim();
     return products.filter((p) => {
-      if (p.isMaterial) return false;
+      if (
+        p.isMaterial ||
+        String(p.id || '').startsWith('MAT-') ||
+        String(p.category || '').toLowerCase() === 'nguyên liệu'
+      ) {
+        return false;
+      }
       const matchCat = selectedCat === 'Tất cả' || p.category === selectedCat;
       const matchText =
         !q ||
@@ -578,13 +591,6 @@ export default function PosPage({
                 <List className="w-3.5 h-3.5" />
               </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowQuickAdd(true)}
-              className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold whitespace-nowrap transition"
-            >
-              <Plus className="w-3.5 h-3.5" /> Thêm món
-            </button>
           </div>
         </div>
 

@@ -53,6 +53,22 @@ export function getTodayKey(date = new Date()) {
   return date.toISOString().slice(0, 10);
 }
 
+export function resolveEffectiveTier(appEntitlement, nowMs = Date.now()) {
+  const tier = String(appEntitlement?.tier || 'free').toLowerCase();
+  if (tier === 'free' || tier === 'lifetime') return tier;
+  const exp = appEntitlement?.expiresAt;
+  if (!exp) return tier;
+  let expMs = null;
+  if (typeof exp?.toMillis === 'function') expMs = exp.toMillis();
+  else if (typeof exp?.seconds === 'number') expMs = exp.seconds * 1000;
+  else {
+    const parsed = new Date(exp).getTime();
+    if (!Number.isNaN(parsed)) expMs = parsed;
+  }
+  if (expMs !== null && expMs < nowMs) return 'free';
+  return tier;
+}
+
 export function getEffectiveLimits(tier = 'free', freeBetaMode = false) {
   if (freeBetaMode && tier === 'free') {
     return {
