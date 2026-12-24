@@ -402,14 +402,15 @@ export default function DashboardPage({
     ],
   }), [kpis, activeTheme]);
 
-  // 6. ECharts Sankey Option (Cân bằng tuyệt đối + Single Color Palette theo màu chủ đạo)
+  // 6. ECharts Sankey Option (Cân bằng 4 tầng + Bảng màu SaaS dịu mắt, không khối hồng khổng lồ)
   const sankeyOption = useMemo(() => {
     const expColors = {
-      'Mặt bằng': activeTheme.text,
-      'Nhân viên': activeTheme.primary + 'cc',
-      'Nhập hàng': activeTheme.primary + '88',
-      'Điện nước': activeTheme.border,
-      'Chi khác': activeTheme.light,
+      'Mặt bằng': '#475569',
+      'Nhân viên': '#64748b',
+      'Nhập hàng': '#94a3b8',
+      'Điện nước': '#cbd5e1',
+      'Internet & POS': '#94a3b8',
+      'Chi khác': '#cbd5e1',
     };
     const rawExpenses = (kpis.expenseBreakdown || []).filter((e) => e.value > 0);
     const expenseNodes =
@@ -420,25 +421,77 @@ export default function DashboardPage({
         : [];
 
     const totalExp = expenseNodes.reduce((s, e) => s + e.value, 0);
-    const revenueSum = (kpis.qrTotal || 0) + (kpis.cashTotal || 0) + (kpis.extraIn || 0);
+    const salesSum = (kpis.qrTotal || 0) + (kpis.cashTotal || 0);
+    const extraIn = kpis.extraIn || 0;
+    const revenueSum = salesSum + extraIn;
     const deficit = Math.max(0, totalExp - revenueSum);
     const profit = Math.max(0, revenueSum - totalExp);
 
-    const inflowNodes = [
-      { name: 'VietQR', value: kpis.qrTotal || 0, color: activeTheme.primary },
-      { name: 'Tiền mặt', value: kpis.cashTotal || 0, color: activeTheme.primary + '99' },
-      { name: 'Thu ngoài', value: kpis.extraIn || 0, color: activeTheme.border },
-      ...(deficit > 0 ? [{ name: 'Vốn bù chi', value: deficit, color: activeTheme.light }] : []),
-    ].filter((n) => n.value > 0);
+    const nodesMap = new Map();
+    const links = [];
+    const addNode = (name, color, depth) => {
+      if (!nodesMap.has(name)) {
+        nodesMap.set(name, {
+          name,
+          ...(typeof depth === 'number' ? { depth } : {}),
+          itemStyle: { color: color || activeTheme.primary, borderRadius: 4 },
+        });
+      }
+    };
+    const addLink = (source, target, value) => {
+      if (value > 0) links.push({ source, target, value });
+    };
 
-    const outflowNodes = [
-      ...expenseNodes.map((e) => ({ name: e.name, value: e.value, color: expColors[e.name] || activeTheme.border })),
-      ...(profit > 0 ? [{ name: 'Tiền Lời Ròng', value: profit, color: activeTheme.primary }] : []),
-    ].filter((n) => n.value > 0);
+    // Cột 0 -> Cột 1 -> Cột 2
+    if (salesSum > 0) {
+      addNode('Doanh thu bán hàng', activeTheme.primary, 1);
+      if ((kpis.qrTotal || 0) > 0) {
+        addNode('VietQR', activeTheme.primary, 0);
+        addLink('VietQR', 'Doanh thu bán hàng', kpis.qrTotal);
+      }
+      if ((kpis.cashTotal || 0) > 0) {
+        addNode('Tiền mặt', activeTheme.primary + 'aa', 0);
+        addLink('Tiền mặt', 'Doanh thu bán hàng', kpis.cashTotal);
+      }
+      addNode('Tổng Nguồn Thu', activeTheme.text, 2);
+      addLink('Doanh thu bán hàng', 'Tổng Nguồn Thu', salesSum);
+    }
 
-    const safeIn = inflowNodes.length ? inflowNodes : [{ name: 'Nguồn thu', value: 1, color: activeTheme.primary }];
-    const safeOut = outflowNodes.length ? outflowNodes : [{ name: 'Tiền Lời Ròng', value: 1, color: activeTheme.text }];
-    const midName = deficit > 0 ? 'Tổng Nguồn Chi' : 'Tổng Thu';
+    if (extraIn > 0) {
+      addNode('Thu ngoài', activeTheme.border, 0);
+      addNode('Tổng Nguồn Thu', activeTheme.text, 2);
+      addLink('Thu ngoài', 'Tổng Nguồn Thu', extraIn);
+    }
+
+    if (revenueSum === 0 && totalExp === 0) {
+      addNode('Nguồn thu', activeTheme.primary, 0);
+      addNode('Tổng Nguồn Thu', activeTheme.text, 1);
+      addNode('Tiền Lời Ròng', activeTheme.primary, 2);
+      addLink('Nguồn thu', 'Tổng Nguồn Thu', 1);
+      addLink('Tổng Nguồn Thu', 'Tiền Lời Ròng', 1);
+    }
+
+    if (totalExp > 0) {
+      addNode('Tổng Nguồn Chi', '#64748b', 3);
+      if (revenueSum > 0) {
+        addLink('Tổng Nguồn Thu', 'Tổng Nguồn Chi', Math.min(revenueSum, totalExp));
+      }
+      if (deficit > 0) {
+        addNode('Quỹ / Vốn lưu động', '#cbd5e1', 2);
+        addLink('Quỹ / Vốn lưu động', 'Tổng Nguồn Chi', deficit);
+      }
+      expenseNodes.forEach((e) => {
+        addNode(e.name, expColors[e.name] || '#94a3b8', 4);
+        addLink('Tổng Nguồn Chi', e.name, e.value);
+      });
+    }
+
+    if (profit > 0) {
+      addNode('Tiền Lời Ròng', activeTheme.primary, 3);
+      addNode('Lợi nhuận giữ lại', '#059669', 4);
+      addLink('Tổng Nguồn Thu', 'Tiền Lời Ròng', profit);
+      addLink('Tiền Lời Ròng', 'Lợi nhuận giữ lại', profit);
+    }
 
     return {
       tooltip: {
@@ -452,22 +505,17 @@ export default function DashboardPage({
         {
           type: 'sankey',
           left: 8,
-          right: 122,
+          right: 132,
           top: 12,
           bottom: 12,
-          nodeGap: 12,
+          nodeGap: 14,
+          nodeWidth: 10,
+          draggable: false,
           emphasis: { focus: 'adjacency' },
-          lineStyle: { color: 'gradient', curveness: 0.5, opacity: 0.35 },
-          label: { color: '#0f172a', fontSize: 11, fontWeight: 600 },
-          data: [
-            ...safeIn.map((n) => ({ name: n.name, itemStyle: { color: n.color } })),
-            { name: midName, itemStyle: { color: activeTheme.primary } },
-            ...safeOut.map((n) => ({ name: n.name, itemStyle: { color: n.color } })),
-          ],
-          links: [
-            ...safeIn.map((n) => ({ source: n.name, target: midName, value: n.value })),
-            ...safeOut.map((n) => ({ source: midName, target: n.name, value: n.value })),
-          ],
+          lineStyle: { color: 'source', curveness: 0.45, opacity: 0.24 },
+          label: { color: '#334155', fontSize: 11, fontWeight: 600 },
+          data: Array.from(nodesMap.values()),
+          links,
         },
       ],
     };
@@ -628,7 +676,7 @@ export default function DashboardPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Freeze Header: Thanh tiêu đề + Lối tắt + Chọn kỳ */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between flex-wrap gap-3">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: activeTheme.primary }} />
           <span className="text-sm font-bold text-slate-900">Việc hôm nay</span>
@@ -942,9 +990,9 @@ export default function DashboardPage({
       <div className={`${cardCls} p-4`}>
         <div className="mb-1">
           <div className="text-xs font-bold text-slate-900">8. Dòng chảy tài chính</div>
-          <div className="text-[11px] text-slate-400">Nguồn thu gộp vào Tổng Thu rồi tỏa ra từng nhóm chi phí &amp; Tiền lời</div>
+          <div className="text-[11px] text-slate-400">Kênh bán &rarr; Tổng Nguồn Thu &rarr; Tổng Nguồn Chi / Tiền Lời &rarr; Chi tiết từng khoản</div>
         </div>
-        <EChartBox option={sankeyOption} className="w-full h-52" />
+        <EChartBox option={sankeyOption} className="w-full h-64" />
       </div>
 
       {/* Hàng 6 (7 : 5): Đối chiếu Thu – Chi theo chu kỳ | So sánh 5 chỉ số Radar */}
