@@ -21,6 +21,7 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (cashbook || []).filter((c) => {
+      if (c.type !== 'in' && c.type !== 'out') return false;
       const matchType = typeFilter === 'ALL' || c.type === typeFilter;
       const matchQ =
         !q ||
@@ -29,6 +30,12 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
       return matchType && matchQ;
     });
   }, [cashbook, query, typeFilter]);
+
+  const cashTotals = useMemo(() => {
+    const totalIn = filtered.filter((c) => c.type === 'in').reduce((s, c) => s + (Number(c.amount) || 0), 0);
+    const totalOut = filtered.filter((c) => c.type === 'out').reduce((s, c) => s + (Number(c.amount) || 0), 0);
+    return { totalIn, totalOut, net: totalIn - totalOut };
+  }, [filtered]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -128,25 +135,25 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/60 flex-shrink-0">
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Tổng Thu khác</p>
+          <p className="text-[11px] font-medium text-slate-500">Tổng Thu (Phiếu Thu)</p>
           <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">
-            {formatVnd(filtered.filter((c) => c.type === 'in').reduce((s, c) => s + (Number(c.amount) || 0), 0))}
+            {formatVnd(cashTotals.totalIn)}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Tổng Chi vận hành</p>
+          <p className="text-[11px] font-medium text-slate-500">Tổng Chi (Phiếu Chi)</p>
           <p className="text-base font-bold text-rose-600 tabular-nums mt-0.5">
-            {formatVnd(filtered.filter((c) => c.type === 'out').reduce((s, c) => s + (Number(c.amount) || 0), 0))}
+            {formatVnd(cashTotals.totalOut)}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Công nợ đang treo (DEB-)</p>
-          <p className="text-base font-bold text-amber-600 tabular-nums mt-0.5">
-            {formatVnd(filtered.filter((c) => c.type === 'debt').reduce((s, c) => s + (Number(c.amount) || 0), 0))}
+          <p className="text-[11px] font-medium text-slate-500">Chênh lệch Thu – Chi</p>
+          <p className={`text-base font-bold tabular-nums mt-0.5 ${cashTotals.net >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
+            {formatVnd(cashTotals.net)}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Số bút toán hiển thị</p>
+          <p className="text-[11px] font-medium text-slate-500">Số phiếu Thu / Chi</p>
           <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{filtered.length} phiếu</p>
         </div>
       </div>
@@ -245,7 +252,7 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
             <form onSubmit={handleSubmit} className="flex flex-col h-full justify-between">
               <div className="p-5 space-y-4 overflow-y-auto">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <h3 className="text-base font-bold text-slate-900">Ghi Phiếu Thu / Chi / Công Nợ</h3>
+                  <h3 className="text-base font-bold text-slate-900">Ghi Phiếu Thu / Chi</h3>
                   <button
                     type="button"
                     onClick={() => setDrawerOpen(false)}
@@ -257,11 +264,10 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">Loại giao dịch</label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2">
                     {[
                       { id: 'in', label: 'Thu tiền' },
                       { id: 'out', label: 'Chi tiền' },
-                      { id: 'debt', label: 'Ghi nợ' },
                     ].map((opt) => (
                       <button
                         key={opt.id}
