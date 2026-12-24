@@ -72,7 +72,17 @@ class TabErrorBoundary extends React.Component {
   }
   render() {
     if (this.state.hasError) {
-      return (
+      if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
+    return (
+      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
+        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
+        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
+      </div>
+    );
+  }
+
+  return (
         <div className="p-8 text-center space-y-3">
           <div className="text-sm font-bold text-slate-900">Có lỗi nhỏ khi tải mục này</div>
           <div className="text-xs text-slate-500 font-mono">{this.state.errorMsg}</div>
@@ -123,6 +133,7 @@ export default function App() {
   const [tier, setTier] = useState('free');
   const [freeBetaMode, setFreeBetaMode] = useState(true);
   const [usage, setUsage] = useState({ ordersCount: 0, proActionsCount: 0 });
+  const [entitlementReady, setEntitlementReady] = useState(false);
   const [tab, setTab] = useState('dashboard');
   const [settingsInitialTab, setSettingsInitialTab] = useState('brand');
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -233,14 +244,34 @@ export default function App() {
   useEffect(() => {
     const onBrandUpdate = (e) => setShopBrand(e.detail || loadShopBrand());
     window.addEventListener('fdl-brand-updated', onBrandUpdate);
-    return () => window.removeEventListener('fdl-brand-updated', onBrandUpdate);
+    if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
+    return (
+      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
+        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
+        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
+      </div>
+    );
+  }
+
+  return () => window.removeEventListener('fdl-brand-updated', onBrandUpdate);
   }, []);
 
   const activeTheme = useMemo(() => getShopTheme(shopBrand.themeId), [shopBrand.themeId]);
 
   useEffect(() => {
     window.__FDL_SET_CONTEXT__ = (ctx) => setLaunchContext(ctx || null);
-    return () => {
+    if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
+    return (
+      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
+        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
+        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
+      </div>
+    );
+  }
+
+  return () => {
       if (window.__FDL_SET_CONTEXT__) delete window.__FDL_SET_CONTEXT__;
     };
   }, []);
@@ -259,7 +290,17 @@ export default function App() {
       if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false);
     }
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
+    return (
+      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
+        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
+        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
+      </div>
+    );
+  }
+
+  return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
   useEffect(() => {
@@ -274,11 +315,18 @@ export default function App() {
         const id = await ensureWorkspaceAndSeed(u);
         setWsId(id);
         setIsDemoMode(false);
+        setEntitlementReady(false);
         trackSignInTelemetry(u).catch(() => {});
-        claimPendingEntitlement(u).catch(() => {});
+        Promise.race([
+          claimPendingEntitlement(u),
+          new Promise((resolve) => setTimeout(resolve, 2500)),
+        ])
+          .catch(() => {})
+          .finally(() => setEntitlementReady(true));
       } catch {
         setWsId(`${u.uid}_${APP_ID}`);
         setIsDemoMode(true);
+        setEntitlementReady(true);
       }
     });
     return unsub;
@@ -420,6 +468,17 @@ export default function App() {
     const unsubEnt = onSnapshot(doc(db, 'webapp_entitlements', user.uid), (snap) => {
       const appInfo = snap.exists() ? snap.data()?.apps?.[APP_ID] : null;
       setTier(resolveEffectiveTier(appInfo));
+      const grantedInds = Array.isArray(appInfo?.industries) ? appInfo.industries.filter(Boolean) : [];
+      if (grantedInds.length > 0 && !grantedInds.includes('all_industries')) {
+        setLaunchContext((prev) => {
+          if (prev?.industry && grantedInds.includes(prev.industry)) return prev;
+          const nextCtx = { appId: APP_ID, industry: grantedInds[0] };
+          try {
+            localStorage.setItem('fdl_launch_ctx', JSON.stringify(nextCtx));
+          } catch {}
+          return nextCtx;
+        });
+      }
     });
     const unsubCfg = onSnapshot(doc(db, 'webapp_config', APP_ID), (snap) => {
       if (snap.exists()) setFreeBetaMode(snap.data()?.freeBetaMode !== false);
@@ -431,7 +490,17 @@ export default function App() {
       }
     );
 
-    return () => {
+    if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
+    return (
+      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
+        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
+        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
+      </div>
+    );
+  }
+
+  return () => {
       unsubWs();
       unsubProds();
       unsubOrders();
@@ -463,7 +532,17 @@ export default function App() {
       );
       if (active) setProducts(resolved);
     })();
-    return () => {
+    if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
+    return (
+      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
+        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
+        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
+      </div>
+    );
+  }
+
+  return () => {
       active = false;
     };
   }, [rawProducts, privacyPin, isDemoMode, wsId]);
@@ -533,7 +612,17 @@ export default function App() {
   }, [navPrefs, preset.enableShifts]);
 
   if (user === undefined) {
+    if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
     return (
+      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
+        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
+        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
+      </div>
+    );
+  }
+
+  return (
       <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
         Đang khởi động File Đi Làm POS...
       </div>
@@ -575,6 +664,16 @@ export default function App() {
       ).catch(() => {});
     }
   };
+
+  if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
+    return (
+      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
+        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
+        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen overflow-hidden bg-[#f4f6f9] flex flex-col">
@@ -755,24 +854,21 @@ export default function App() {
                 const active = tab === item.id;
                 const prevGroup = idx > 0 ? navItems[idx - 1].group : null;
                 const showGroupHeader = item.group !== prevGroup;
-                return (
+                if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
+    return (
+      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
+        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
+        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
+      </div>
+    );
+  }
+
+  return (
                   <React.Fragment key={item.id}>
                     {showGroupHeader && (
-                      <div className={`px-1.5 pb-1 flex items-center justify-between text-[10px] font-bold tracking-wider text-slate-400 uppercase ${idx > 0 ? 'pt-3.5' : ''}`}>
-                        <span>{item.group}</span>
-                        {idx === 0 && roleMode === 'owner' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSettingsInitialTab('menu');
-                              setTab('settings');
-                            }}
-                            title="Sắp xếp & Ẩn/Hiện menu"
-                            className="text-[10px] font-semibold text-slate-400 hover:text-emerald-700 normal-case tracking-normal"
-                          >
-                            Tùy chỉnh
-                          </button>
-                        )}
+                      <div className={`px-1.5 pb-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase ${idx > 0 ? 'pt-3.5' : ''}`}>
+                        {item.group}
                       </div>
                     )}
                     <button
