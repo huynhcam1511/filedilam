@@ -341,7 +341,7 @@ export function DailyReportPage({
             {shopBrand?.shopName || 'File Đi Làm'} — BÁO CÁO TỔNG KẾT LỜI / LỖ
           </div>
           <div className="text-xs text-slate-600 mt-0.5">
-            Kỳ báo cáo: {periodLabel} • Ngày in: {new Date().toLocaleString('vi-VN')}
+            Kỳ báo cáo: {formatPeriodLabel(periodMode)} &bull; Ngày in: {new Date().toLocaleString('vi-VN')}
           </div>
         </div>
         {/* Hàng 1: 4 thẻ KPI trắng sạch đồng bộ theme */}
