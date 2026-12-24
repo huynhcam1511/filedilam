@@ -408,6 +408,33 @@ export function buildKpiSparklines({ filteredOrders = [], filteredCashbook = [] 
   ];
 }
 
+export const DEFAULT_PROMOTIONS = [
+  { id: 'PRM-100001', label: 'Giờ vàng (-10%)', type: 'percent', val: 10, reason: 'KM Giờ vàng 10%', active: true },
+  { id: 'PRM-100002', label: 'Khách VIP (-15%)', type: 'percent', val: 15, reason: 'KM Khách VIP 15%', active: true },
+  { id: 'PRM-100003', label: 'Ưu đãi (-20%)', type: 'percent', val: 20, reason: 'KM Ưu đãi 20%', active: true },
+  { id: 'PRM-100004', label: 'Combo (-15.000đ)', type: 'amount', val: 15000, reason: 'KM Combo 15k', active: true },
+];
+
+export function loadPromotions(wsId, workspace) {
+  if (Array.isArray(workspace?.promotions) && workspace.promotions.length > 0) {
+    return workspace.promotions;
+  }
+  try {
+    const raw = localStorage.getItem(`fdl_pos_promotions_${wsId || 'demo'}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return DEFAULT_PROMOTIONS;
+}
+
+export function savePromotions(wsId, list) {
+  try {
+    localStorage.setItem(`fdl_pos_promotions_${wsId || 'demo'}`, JSON.stringify(list || []));
+  } catch {}
+}
+
 export function buildVietQrUrl({ bankBin, accountNo, accountName, amount, addInfo }) {
   if (!bankBin || !accountNo) return '';
   const cleanAmt = Math.max(0, Math.round(Number(amount) || 0));

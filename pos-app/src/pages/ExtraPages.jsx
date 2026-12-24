@@ -29,7 +29,7 @@ import {
   getProductVisual,
   getShopTheme,
 } from '../services/shopTheme';
-import { buildVietQrUrl, filterByPeriod, summarizePeriodFinancials } from '../services/quota';
+import { buildVietQrUrl, filterByPeriod, loadPromotions, savePromotions, summarizePeriodFinancials } from '../services/quota';
 import EChartBox from '../components/EChartBox';
 import PeriodFilterBar from '../components/PeriodFilterBar';
 
@@ -1256,9 +1256,45 @@ export function SimpleSettingsPage({
   const activeTheme = getShopTheme(themeId);
   const currentFamilyObj = COLOR_FAMILIES.find((f) => f.id === activeColorFamily) || COLOR_FAMILIES[0];
 
-  const [settingsTab, setSettingsTab] = useState('brand'); // 'brand' | 'payment' | 'photos' | 'security'
+  const [settingsTab, setSettingsTab] = useState('brand'); // 'brand' | 'payment' | 'photos' | 'promos' | 'security'
   const [photoQuery, setPhotoQuery] = useState('');
   const [showRawMaterials, setShowRawMaterials] = useState(false);
+  const [promotions, setPromotions] = useState(() => loadPromotions(wsId, workspace));
+  const [newPromoLabel, setNewPromoLabel] = useState('');
+  const [newPromoType, setNewPromoType] = useState('percent');
+  const [newPromoVal, setNewPromoVal] = useState('');
+  const [newPromoReason, setNewPromoReason] = useState('');
+
+  const persistPromotions = (next) => {
+    setPromotions(next);
+    savePromotions(wsId, next);
+    if (typeof onWorkspaceUpdate === 'function') {
+      onWorkspaceUpdate({ promotions: next });
+    }
+  };
+
+  const handleAddPromo = (e) => {
+    e.preventDefault();
+    const valNum = Number(String(newPromoVal || '').replace(/[^\d]/g, '')) || 0;
+    if (!newPromoLabel.trim() || valNum <= 0) return;
+    const suffix = newPromoType === 'percent' ? `(-${valNum}%)` : `(-${new Intl.NumberFormat('vi-VN').format(valNum)}đ)`;
+    const labelText = newPromoLabel.trim().includes('(-') ? newPromoLabel.trim() : `${newPromoLabel.trim()} ${suffix}`;
+    const next = [
+      ...promotions,
+      {
+        id: `PRM-${Date.now().toString().slice(-6)}`,
+        label: labelText,
+        type: newPromoType,
+        val: valNum,
+        reason: newPromoReason.trim() || newPromoLabel.trim(),
+        active: true,
+      },
+    ];
+    persistPromotions(next);
+    setNewPromoLabel('');
+    setNewPromoVal('');
+    setNewPromoReason('');
+  };
 
   const sellableProducts = useMemo(() => {
     const q = photoQuery.trim().toLowerCase();
@@ -1296,6 +1332,7 @@ export function SimpleSettingsPage({
             { id: 'brand', label: 'Thông tin & Thương hiệu' },
             { id: 'payment', label: 'Thanh toán & Máy in' },
             { id: 'photos', label: `Ảnh món (${sellableProducts.length})` },
+            { id: 'promos', label: `Khuyến mãi (${promotions.filter((p) => p.active !== false).length})` },
             { id: 'security', label: 'Phân quyền & PIN' },
           ].map((t) => (
             <button
@@ -1742,6 +1779,122 @@ export function SimpleSettingsPage({
                   Không có sản phẩm nào phù hợp.
                 </div>
               )}
+            </div>
+          )}
+
+          {settingsTab === 'promos' && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">Chương trình khuyến mãi tại quầy POS</div>
+                    <div className="text-[11px] text-slate-500">Các chương trình đang bật sẽ tự động hiện trong ô chọn KM ở màn Bán hàng &amp; Tính tiền.</div>
+                  </div>
+                  <span className="text-[11px] font-mono text-slate-400">Mã chuẩn PRM-XXXXXX</span>
+                </div>
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                      <th className="py-2.5 px-4 w-12">Bật</th>
+                      <th className="py-2.5 px-4">Mã / Tên chương trình</th>
+                      <th className="py-2.5 px-4">Mức giảm</th>
+                      <th className="py-2.5 px-4">Lý do in trên bill</th>
+                      <th className="py-2.5 px-4 w-14"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {promotions.map((pr) => (
+                      <tr key={pr.id} className={pr.active !== false ? 'bg-white' : 'bg-slate-50/70 opacity-60'}>
+                        <td className="py-2.5 px-4">
+                          <input
+                            type="checkbox"
+                            checked={pr.active !== false}
+                            onChange={() =>
+                              persistPromotions(
+                                promotions.map((x) => (x.id === pr.id ? { ...x, active: x.active === false } : x))
+                              )
+                            }
+                            className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                          />
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <div className="font-semibold text-slate-900">{pr.label}</div>
+                          <div className="font-mono text-[10px] text-slate-400">{pr.id}</div>
+                        </td>
+                        <td className="py-2.5 px-4 font-bold text-emerald-700 tabular-nums">
+                          {pr.type === 'percent' ? `-${pr.val}%` : `-${formatVnd(pr.val)}`}
+                        </td>
+                        <td className="py-2.5 px-4 text-slate-600">{pr.reason || '—'}</td>
+                        <td className="py-2.5 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => persistPromotions(promotions.filter((x) => x.id !== pr.id))}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            title="Xóa chương trình"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div className="sm:col-span-4">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tên chương trình KM *</label>
+                  <input
+                    type="text"
+                    value={newPromoLabel}
+                    onChange={(e) => setNewPromoLabel(e.target.value)}
+                    placeholder="VD: Happy Hour, Thành viên Vàng..."
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Kiểu giảm</label>
+                  <select
+                    value={newPromoType}
+                    onChange={(e) => setNewPromoType(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white font-semibold"
+                  >
+                    <option value="percent">% Phần trăm</option>
+                    <option value="amount">đ Số tiền</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Giá trị *</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={newPromoVal}
+                    onChange={(e) => setNewPromoVal(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder={newPromoType === 'percent' ? '10' : '20000'}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Ghi chú bill</label>
+                  <input
+                    type="text"
+                    value={newPromoReason}
+                    onChange={(e) => setNewPromoReason(e.target.value)}
+                    placeholder="KM cuối tuần"
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <button
+                    type="button"
+                    onClick={handleAddPromo}
+                    style={{ backgroundColor: activeTheme.primary }}
+                    className="w-full h-9 px-3 rounded-lg text-white text-xs font-semibold hover:opacity-90 transition"
+                  >
+                    + Thêm KM
+                  </button>
+                </div>
+              </div>
             </div>
           )}
 

@@ -20,7 +20,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { db } from '../firebase';
-import { buildVietQrUrl, calculateCartTotals, canCreateOrder, matchesInitials } from '../services/quota';
+import { buildVietQrUrl, calculateCartTotals, canCreateOrder, loadPromotions, matchesInitials } from '../services/quota';
 import { checkoutOrderTransaction, trackQuotaHitTelemetry } from '../services/posStore';
 import { getProductVisual, getShopTheme, resizeImageToDataUrl } from '../services/shopTheme';
 import ReceiptModal from '../components/ReceiptModal';
@@ -50,13 +50,10 @@ export default function PosPage({
   const [splitCash, setSplitCash] = useState('');
   const [orderNote, setOrderNote] = useState('');
 
-  const PROMO_PRESETS = [
-    { id: '', label: 'Không KM', type: 'amount', val: 0, reason: '' },
-    { id: 'happy_hour', label: 'Giờ vàng (-10%)', type: 'percent', val: 10, reason: 'KM Giờ vàng 10%' },
-    { id: 'vip_member', label: 'Khách VIP (-15%)', type: 'percent', val: 15, reason: 'KM Khách VIP 15%' },
-    { id: 'grand_open', label: 'Ưu đãi (-20%)', type: 'percent', val: 20, reason: 'KM Ưu đãi 20%' },
-    { id: 'combo_15k', label: 'Combo (-15.000đ)', type: 'amount', val: 15000, reason: 'KM Combo 15k' },
-  ];
+  const PROMO_PRESETS = useMemo(() => {
+    const activePromos = loadPromotions(wsId, workspace).filter((p) => p.active !== false);
+    return [{ id: '', label: 'Không KM', type: 'amount', val: 0, reason: '' }, ...activePromos];
+  }, [wsId, workspace]);
 
   const handleSelectPromo = (id) => {
     setPromoId(id);
