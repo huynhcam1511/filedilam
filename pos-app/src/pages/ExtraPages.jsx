@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import * as echarts from 'echarts';
 import {
@@ -44,11 +44,14 @@ export function DailyReportPage({
   cashbook = [],
   products = [],
   shopBrand,
+  preset,
   period: controlledPeriod,
   onChangePeriod,
   onGoPos,
+  onGoOrders,
   onGoShifts,
 }) {
+  const isEcom = preset?.id === 'ecom';
   const [filterMode, setFilterMode] = useState('all');
   const [localPeriodMode, setLocalPeriodMode] = useState('7d');
   const periodMode = controlledPeriod || localPeriodMode;
@@ -61,6 +64,10 @@ export function DailyReportPage({
   );
   const { filteredOrders, filteredCashbook } = periodSummary;
   const summary = periodSummary;
+  const totalPlatformFee = useMemo(
+    () => (filteredOrders || []).reduce((s, o) => s + (Number(o.platformFee) || 0), 0),
+    [filteredOrders]
+  );
 
   const ledgerRows = useMemo(() => {
     const orderRows = (filteredOrders || []).map((o, idx) => {
@@ -68,6 +75,8 @@ export function DailyReportPage({
       const kind =
         pm === 'vietqr' || pm === 'qr'
           ? 'Bán hàng (VietQR)'
+          : pm === 'cod'
+          ? 'Bán hàng (COD)'
           : pm === 'split'
           ? 'Bán hàng (Tiền mặt + VietQR)'
           : pm === 'debt'
@@ -77,7 +86,7 @@ export function DailyReportPage({
         id: o.code || o.id || `HD-${idx + 1}`,
         time: o.timeStr || o.createdAtStr || 'Hôm nay',
         kind,
-        note: (o.items || []).map((i) => `${i.qty || 1}x ${i.name || i.displayName || 'Món'}`).join(', ') || 'Đơn bán tại quầy',
+        note: (o.items || []).map((i) => `${i.qty || 1}x ${i.name || i.displayName || (isEcom ? 'Sản phẩm' : 'Món')}`).join(', ') || (isEcom ? 'Đơn hàng online' : 'Đơn bán tại quầy'),
         amount: Number(o.total) || 0,
         direction: pm === 'debt' ? 'debt' : 'in',
       };
@@ -85,7 +94,7 @@ export function DailyReportPage({
     const cbRows = (filteredCashbook || []).map((c, idx) => ({
       id: c.code || c.id || `TC-${idx + 1}`,
       time: c.timeStr || c.dateStr || 'Hôm nay',
-      kind: c.type === 'in' ? 'Thu ngoài quầy' : c.type === 'out' ? 'Chi phí / Nhập hàng' : 'Khách ghi nợ',
+      kind: c.type === 'in' ? (isEcom ? 'Thu COD / Chuyển khoản' : 'Thu ngoài quầy') : c.type === 'out' ? 'Chi phí / Nhập hàng' : 'Khách ghi nợ',
       note: c.note || c.title || c.customerName || 'Phiếu sổ quỹ',
       amount: Number(c.amount) || 0,
       direction: c.type === 'out' ? 'out' : c.type === 'debt' ? 'debt' : 'in',
@@ -113,7 +122,9 @@ export function DailyReportPage({
       return `${sign}${abs}`;
     };
 
-    const cats = ['Tiền mặt', 'VietQR', 'Thu ngoài', 'Đã chi', 'Tiền lời'];
+    const cats = isEcom
+      ? ['COD', 'Chuyển khoản', 'Thu khác', 'Đã chi', 'Tiền lời']
+      : ['Tiền mặt', 'VietQR', 'Thu ngoài', 'Đã chi', 'Tiền lời'];
     const baseData = [0, cash, cash + qr, profit >= 0 ? profit : 0, 0];
 
     const posData = [
@@ -351,7 +362,7 @@ export function DailyReportPage({
             <div className="text-xl font-bold mt-1 tabular-nums" style={{ color: activeTheme.text }}>
               {formatVnd(summary.totalIn)}
             </div>
-            <div className="text-[11px] text-slate-400 mt-1">{summary.orderCount} đơn &bull; Tiền mặt {formatVnd(summary.cashOrders)}</div>
+            <div className="text-[11px] text-slate-400 mt-1">{summary.orderCount} đơn &bull; {isEcom ? 'COD / Tiền mặt' : 'Tiền mặt'} {formatVnd(summary.cashOrders)}</div>
           </div>
 
           <div className={`${cardCls} px-4 py-3.5`}>
@@ -409,19 +420,19 @@ export function DailyReportPage({
 
           <div className={`lg:col-span-4 ${cardCls} p-4 flex flex-col justify-between`}>
             <div>
-              <div className="text-[13px] font-bold text-slate-900">3. Đối soát két cuối ngày</div>
+              <div className="text-[13px] font-bold text-slate-900">{isEcom ? '3. Đối soát Sàn & Tiền COD' : '3. Đối soát két cuối ngày'}</div>
               <div className="text-[11px] text-slate-400 mb-3">Tự động cộng trừ theo kỳ đang chọn</div>
               <div className="divide-y divide-slate-100 text-xs">
                 <div className="py-2 flex items-center justify-between">
-                  <span className="text-slate-600">Tiền mặt bán tại quầy</span>
+                  <span className="text-slate-600">{isEcom ? 'Đơn COD & Tiền mặt' : 'Tiền mặt bán tại quầy'}</span>
                   <span className="font-semibold text-slate-900 tabular-nums">{formatVnd(summary.cashOrders)}</span>
                 </div>
                 <div className="py-2 flex items-center justify-between">
-                  <span className="text-slate-600">Thu thêm ngoài quầy &bull; {summary.extraInCount} phiếu</span>
+                  <span className="text-slate-600">{isEcom ? 'Thu COD về ví / khác' : 'Thu thêm ngoài quầy'} &bull; {summary.extraInCount} phiếu</span>
                   <span className="font-semibold text-slate-900 tabular-nums">{formatVnd(summary.extraIn)}</span>
                 </div>
                 <div className="py-2 flex items-center justify-between">
-                  <span className="text-slate-600">Trừ tiền mặt đã chi &bull; {summary.outCount} phiếu</span>
+                  <span className="text-slate-600">{isEcom ? 'Chi phí sàn, Ads & Nhập hàng' : 'Trừ tiền mặt đã chi'} &bull; {summary.outCount} phiếu</span>
                   <span className="font-semibold text-rose-600 tabular-nums">-{formatVnd(summary.totalOut)}</span>
                 </div>
                 <div className="py-2 flex items-center justify-between">
@@ -432,9 +443,17 @@ export function DailyReportPage({
                   <span className="text-slate-600">Giá vốn hàng bán</span>
                   <span className="font-semibold text-slate-700 tabular-nums">-{formatVnd(summary.totalCogs)}</span>
                 </div>
+                {isEcom && (
+                  <div className="py-2 flex items-center justify-between">
+                    <span className="text-slate-600">Phí sàn TMĐT (trên đơn)</span>
+                    <span className="font-semibold text-rose-600 tabular-nums">-{formatVnd(totalPlatformFee)}</span>
+                  </div>
+                )}
                 <div className="py-2 flex items-center justify-between">
-                  <span className="text-slate-600">Lãi gộp sau giá vốn</span>
-                  <span className="font-semibold tabular-nums" style={{ color: activeTheme.text }}>{formatVnd(summary.grossProfit)}</span>
+                  <span className="text-slate-600">{isEcom ? 'Lãi gộp sau Giá vốn & Phí sàn' : 'Lãi gộp sau giá vốn'}</span>
+                  <span className="font-semibold tabular-nums" style={{ color: activeTheme.text }}>
+                    {formatVnd(isEcom ? summary.grossProfit - totalPlatformFee : summary.grossProfit)}
+                  </span>
                 </div>
                 <div className="py-2 flex items-center justify-between">
                   <span className="text-slate-600">Khách đang ghi nợ &bull; {summary.debtCount} khách</span>
@@ -445,7 +464,7 @@ export function DailyReportPage({
 
             <div className="mt-3 pt-3 border-t border-slate-200 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">Dòng tiền mặt ròng (Thu - Chi)</span>
+                <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">{isEcom ? 'Dòng tiền ròng thực nhận' : 'Dòng tiền mặt ròng (Thu - Chi)'}</span>
                 <span
                   className={`text-base font-extrabold tabular-nums ${summary.cashInDrawer < 0 ? 'text-rose-600' : ''}`}
                   style={summary.cashInDrawer >= 0 ? { color: activeTheme.text } : undefined}
@@ -453,7 +472,16 @@ export function DailyReportPage({
                   {formatVnd(summary.cashInDrawer)}
                 </span>
               </div>
-              {typeof onGoShifts === 'function' && (
+              {isEcom && typeof onGoOrders === 'function' ? (
+                <button
+                  type="button"
+                  onClick={onGoOrders}
+                  className="w-full h-8 px-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-between transition"
+                >
+                  <span>Mở Đối soát COD &amp; Đơn hàng</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+                </button>
+              ) : typeof onGoShifts === 'function' ? (
                 <button
                   type="button"
                   onClick={onGoShifts}
@@ -462,7 +490,7 @@ export function DailyReportPage({
                   <span>Đếm tiền thực tế &amp; Chốt ca tại Két</span>
                   <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
                 </button>
-              )}
+              ) : null}
             </div>
           </div>
         </div>
@@ -795,132 +823,140 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
   };
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* Toolbar 1 hàng cố định chuẩn ALOCAL */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
-          <div className="relative w-60">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm tên khách, SĐT, mã DEB-..."
-              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+    <div className="flex h-full min-h-0 w-full flex-col bg-[#f4f6f9] overflow-hidden">
+      <div className="flex-1 min-h-0 overflow-auto p-4 sm:p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h1 className="text-sm font-bold text-slate-900">Công nợ &amp; Khách quen</h1>
+            <p className="text-xs text-slate-500">
+              Theo dõi phải thu khách hàng, phải trả nhà cung cấp và lịch sử thanh toán nợ.
+            </p>
           </div>
-
-          <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50/80 p-0.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setLedgerKind('customer')}
-              className={`h-7 px-2.5 rounded-md text-xs font-semibold transition ${
-                ledgerKind === 'customer' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
+              onClick={onGoCashbook}
+              className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shadow-2xs transition"
             >
-              Khách nợ ({stats.debtCount})
+              <span>Sổ quỹ</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
-              onClick={() => setLedgerKind('supplier')}
-              className={`h-7 px-2.5 rounded-md text-xs font-semibold transition ${
-                ledgerKind === 'supplier' ? 'bg-white text-amber-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
+              onClick={() => setDrawerOpen(true)}
+              className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 shadow-2xs transition"
             >
-              Nợ NCC ({stats.supDebtCount})
+              <Plus className="w-3.5 h-3.5" />
+              <span>Ghi nợ mới</span>
             </button>
           </div>
+        </div>
 
-          <div className="flex items-center gap-1.5">
-            {[
-              { id: 'all', label: `Tất cả (${kindRows.length})` },
-              { id: 'debt', label: 'Đang nợ' },
-              { id: 'paid', label: ledgerKind === 'supplier' ? 'Đã trả NCC' : 'Đã thu / Khách quen' },
-            ].map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setStatusFilter(f.id)}
-                className={`h-9 px-3 rounded-lg text-xs font-medium border transition ${
-                  statusFilter === f.id
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+        {/* KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs p-3.5">
+            <p className="text-[11px] font-medium text-slate-500">Phải thu Khách (DEB-)</p>
+            <p className="text-lg font-bold text-rose-600 tabular-nums mt-0.5">{formatVnd(stats.totalDebt)}</p>
+            <p className="text-[11px] text-slate-400">{stats.debtCount} phiếu khách chưa trả</p>
           </div>
-          {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
+          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs p-3.5">
+            <p className="text-[11px] font-medium text-slate-500">Phải trả NCC (SUP-)</p>
+            <p className="text-lg font-bold text-amber-600 tabular-nums mt-0.5">{formatVnd(stats.totalSupDebt)}</p>
+            <p className="text-[11px] text-slate-400">{stats.supDebtCount} phiếu nhập ghi nợ</p>
+          </div>
+          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs p-3.5">
+            <p className="text-[11px] font-medium text-slate-500">Đã đối soát trong kỳ</p>
+            <p className="text-lg font-bold text-emerald-700 tabular-nums mt-0.5">{formatVnd(stats.totalPaid)}</p>
+            <p className="text-[11px] text-slate-400">{stats.paidCount} lượt đã thanh toán</p>
+          </div>
+          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs p-3.5">
+            <p className="text-[11px] font-medium text-slate-500">Doanh số khách quen</p>
+            <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">{formatVnd(stats.totalLoyal)}</p>
+            <p className="text-[11px] text-slate-400">{stats.loyalCount} đơn ghi nhận khách</p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Ghi nợ mới</span>
-          </button>
-          <button
-            type="button"
-            onClick={onGoCashbook}
-            className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
-          >
-            <span>Sổ quỹ</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </header>
+        <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200/80 flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
+              <div className="relative w-60">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Tìm tên khách, SĐT, mã DEB-..."
+                  className="w-full h-9 pl-8 pr-7 rounded-xl border border-slate-200 bg-slate-50/60 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-emerald-500 transition"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/60 flex-shrink-0">
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Phải thu Khách (DEB-)</p>
-          <p className="text-base font-bold text-rose-600 tabular-nums mt-0.5">{formatVnd(stats.totalDebt)}</p>
-          <p className="text-[11px] text-slate-400">{stats.debtCount} phiếu khách chưa trả</p>
-        </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Phải trả NCC (SUP-)</p>
-          <p className="text-base font-bold text-amber-600 tabular-nums mt-0.5">{formatVnd(stats.totalSupDebt)}</p>
-          <p className="text-[11px] text-slate-400">{stats.supDebtCount} phiếu nhập ghi nợ</p>
-        </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Đã đối soát trong kỳ</p>
-          <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">{formatVnd(stats.totalPaid)}</p>
-          <p className="text-[11px] text-slate-400">{stats.paidCount} lượt đã thanh toán</p>
-        </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Doanh số khách quen</p>
-          <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{formatVnd(stats.totalLoyal)}</p>
-          <p className="text-[11px] text-slate-400">{stats.loyalCount} đơn ghi nhận khách</p>
-        </div>
-      </div>
+              <div className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-50/80 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setLedgerKind('customer')}
+                  className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition ${
+                    ledgerKind === 'customer' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Khách nợ ({stats.debtCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLedgerKind('supplier')}
+                  className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition ${
+                    ledgerKind === 'supplier' ? 'bg-white text-amber-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Nợ NCC ({stats.supDebtCount})
+                </button>
+              </div>
 
-      {/* Full-Bleed Table chuẩn ALOCAL */}
-      <div className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã phiếu</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Khách hàng</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Ngày ghi</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Nội dung</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Trạng thái</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Số tiền</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right w-28">Thao tác</th>
-            </tr>
-          </thead>
+              <div className="flex items-center gap-1.5">
+                {[
+                  { id: 'all', label: `Tất cả (${kindRows.length})` },
+                  { id: 'debt', label: 'Đang nợ' },
+                  { id: 'paid', label: ledgerKind === 'supplier' ? 'Đã trả NCC' : 'Đã thu / Khách quen' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setStatusFilter(f.id)}
+                    className={`h-8 px-3 rounded-xl text-xs font-medium border transition ${
+                      statusFilter === f.id
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider bg-slate-50/90">
+                  <th className="px-4 py-3 border-b border-slate-200/80">Mã phiếu</th>
+                  <th className="px-4 py-3 border-b border-slate-200/80">Khách hàng</th>
+                  <th className="px-4 py-3 border-b border-slate-200/80">Ngày ghi</th>
+                  <th className="px-4 py-3 border-b border-slate-200/80">Nội dung</th>
+                  <th className="px-4 py-3 border-b border-slate-200/80">Trạng thái</th>
+                  <th className="px-4 py-3 border-b border-slate-200/80 text-right">Số tiền</th>
+                  <th className="px-4 py-3 border-b border-slate-200/80 text-right w-28">Thao tác</th>
+                </tr>
+              </thead>
           <tbody>
             {rows.map((r, idx) => (
               <tr
@@ -984,6 +1020,8 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
             )}
           </tbody>
         </table>
+          </div>
+        </div>
       </div>
 
       {/* Slide-over Drawer: Ghi nợ mới chuẩn DEB-XXXXXX */}
@@ -1302,8 +1340,9 @@ export function SimpleSettingsPage({
     }
   };
 
-  const handleSave = async (e) => {
-    e.preventDefault();
+  const settingsMountedRef = useRef(false);
+
+  const persistAllSettings = () => {
     const cleanShop = shopName.trim() || 'Cửa hàng của tôi';
     const cleanBin = bankBin.trim();
     const cleanAcc = bankAcc.trim();
@@ -1364,7 +1403,37 @@ export function SimpleSettingsPage({
     }
 
     setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    setTimeout(() => setSaved(false), 2000);
+  };
+
+  useEffect(() => {
+    if (!settingsMountedRef.current) {
+      settingsMountedRef.current = true;
+      return;
+    }
+    const t = setTimeout(persistAllSettings, 450);
+    return () => clearTimeout(t);
+  }, [
+    shopName,
+    shopPhone,
+    shopAddress,
+    receiptFooter,
+    logoUrl,
+    themeId,
+    bankBin,
+    bankAcc,
+    accountName,
+    paperSize,
+    ownerPin,
+    managerPin,
+    staffPin,
+    defaultRole,
+    requirePinOnOpen,
+  ]);
+
+  const handleSave = (e) => {
+    e.preventDefault();
+    persistAllSettings();
   };
 
   const activeTheme = getShopTheme(themeId);
@@ -1476,22 +1545,21 @@ export function SimpleSettingsPage({
               {t.label}
             </button>
           ))}
-          {saved && (
-            <span className="ml-2 text-xs font-semibold text-emerald-700">✓ Đã lưu cài đặt</span>
-          )}
           {photoMsg && (
             <span className="ml-2 text-xs font-semibold text-emerald-700">{photoMsg}</span>
           )}
         </div>
 
-        <button
-          type="submit"
-          form="fdl-settings-form"
-          style={{ backgroundColor: activeTheme.primary }}
-          className="h-9 px-4 rounded-lg text-white text-xs font-bold hover:opacity-90 transition shrink-0"
+        <span
+          className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold shrink-0 transition ${
+            saved
+              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+              : 'bg-slate-50 text-slate-500 border border-slate-200/80'
+          }`}
         >
-          Lưu cài đặt
-        </button>
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+          <span>{saved ? 'Đã tự động lưu' : 'Tự động lưu'}</span>
+        </span>
       </header>
 
       {/* Single clean Full-Bleed scroll body */}
