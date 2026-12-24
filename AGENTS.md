@@ -1,6 +1,6 @@
 # MASTER AGENTS — HIẾN PHÁP TỔNG HỆ SINH THÁI FILE ĐI LÀM
 > **Thương hiệu:** FILE ĐI LÀM  
-> **Mục đích:** Phân tách rạch ròi quy chuẩn giữa **Web App chính `filedilam` (Storefront / Firebase)** và **Các sản phẩm con (`PROJECTS_WEBAPPS/`)**, tránh áp nhầm luật Google Apps Script sang hệ thống bán hàng chính và ngược lại.
+> **Định hướng công nghệ:** Hệ sinh thái chỉ tập trung **2 mảng duy nhất**: **(A) Web App SaaS `filedilam`** (Firebase + React) và **(B) Sản phẩm Google Sheets thuần / Tài liệu** bán trên `/ecom`. **NGỪNG hoàn toàn việc phát triển phần mềm bằng Google Apps Script (`_Code.gs` / `_Index.html`).**
 
 ---
 
@@ -8,8 +8,8 @@
 
 | Hệ thống | Phạm vi thư mục / file | Công nghệ | Bộ quy chuẩn áp dụng |
 | :--- | :--- | :--- | :--- |
-| **A. Web App chính `filedilam`** *(Storefront & Admin)* | Root (`index.html`, `admin.html`, `admin.js`, `functions/`, `firestore.rules`, `assets/`, v.v.) | HTML/JS + Firebase Hosting / Firestore / Cloud Functions | **Mục 2 & Mục 3** ngay bên dưới (KHÔNG áp dụng luật Single Visible Tab, `DB_`, `LockService` hay Mock Data GAS). |
-| **B. Nhà máy Sản phẩm con** *(Template / Phần mềm bán cho khách)* | `PROJECTS_WEBAPPS/[TenSanPham]/` | Google Sheets / Google Apps Script (`_Code.gs`, `_Index.html`) | **Mục 4** (Phân hóa 3 dòng) + [PROJECTS_WEBAPPS/AGENTS.md](PROJECTS_WEBAPPS/AGENTS.md) + các rule trong `.agents/rules/`. |
+| **A. Web App SaaS chính `filedilam`** *(Landing, POS/Core, Storefront `/ecom` & `/admin`)* | Root (`index.html`, `pos-app/`, `ecom.html`, `admin.html`, `admin.js`, `functions/`, `firestore.rules`, `assets/`) | React + Tailwind + Firebase Hosting / Firestore / Cloud Functions | **Mục 2, Mục 3 & Mục 5** ngay bên dưới + `.agents/rules/saas-webapp-ui-standards.md`. |
+| **B. Sản phẩm Google Sheets & Tài liệu** *(Template bán cho khách trên `/ecom`)* | `PROJECTS_WEBAPPS/[TenSanPham]/` | Google Sheets thuần (công thức, Data Validation, Conditional Formatting) / Google Docs / PDF | **Mục 4** + `.agents/rules/google_sheets_thuan_standards.md` (KHÔNG tạo Web App Apps Script). |
 
 ---
 
@@ -55,15 +55,14 @@ Mọi nội dung giới thiệu sản phẩm trên Storefront (Tên, Badge, Mô 
 
 ---
 
-## 4. QUY CHUẨN CHO SẢN PHẨM CON (`PROJECTS_WEBAPPS/`) — PHÂN HÓA 3 DÒNG
+## 4. QUY CHUẨN CHO SẢN PHẨM GOOGLE SHEETS (`/ecom`) — 2 DÒNG THUẦN
 
-Mọi sản phẩm mới trong `PROJECTS_WEBAPPS/[TenSanPham]/` bắt buộc thuộc đúng 1 trong 3 dòng sau:
+Mọi sản phẩm Google Sheets / Tài liệu bán kèm trên `/ecom` thuộc đúng 1 trong 2 dòng sau (**tuyệt đối không làm Web App Apps Script**):
 
-| Dòng sản phẩm | Mục đích & Nội dung | File code trong `PROJECTS_WEBAPPS/[TenSanPham]/` | Trải nghiệm Google Sheet bàn giao & Rule áp dụng |
+| Dòng sản phẩm | Mục đích & Nội dung | Cấu trúc bàn giao | Trải nghiệm khách hàng & Rule áp dụng |
 | :--- | :--- | :--- | :--- |
-| **1. Dòng BUM ORDER** *(Phễu giá rẻ 19k–49k)* | Tài liệu **đọc hiểu & áp dụng ngay**: Bộ Prompt AI, quy trình SOP, bàn giao ca, thủ tục nghị định mới, checklist cuối năm / báo cáo kế toán... Phân bổ vào đủ 6 danh mục trên Landing Page. | **Không cần `.html`**, không cần script phức tạp (có thể dùng 1 file `[TenSanPham]_Code.gs` chỉ để **khai sinh** ra file Google Sheet trình bày đẹp rồi gỡ/không chạy trigger, hoặc dùng Google Docs / PDF). | File Google Sheet/Docs **sạch 100%**, không nút menu thừa, không sheet ẩn rác, không cần ủy quyền. |
-| **2. Dòng Google Sheets Thuần** *(Workbook tương tác)* | Planner, bảng tính tự nhảy ngày/tuần, lưu lịch sử, biểu đồ tự động (VD: `WeeklyPlanner`). | **Chỉ 1 file `[TenSanPham]_Code.gs`** (không có `_Index.html`). | Chỉ bàn giao Google Sheet sạch; **ẩn menu thừa bên phải Trợ giúp** sau khi dựng xong; chạy bằng Simple Trigger (`onEdit` / `onSelectionChange`) để khách `/copy` không cần ủy quyền. Tuân thủ `.agents/rules/google_sheets_thuan_standards.md`. |
-| **3. Dòng Web App** *(Phần mềm quản lý)* | Phần mềm quản lý có form, nhiều màn hình, báo cáo (Nhà trọ, Kho, BĐS, Công nợ, Công việc Team, POS bán hàng...). | **Đủ cặp 2 file**: `[TenSanPham]_Code.gs` + `[TenSanPham]_Index.html`. | Tuân thủ đầy đủ **[PROJECTS_WEBAPPS/AGENTS.md](PROJECTS_WEBAPPS/AGENTS.md)** (Master Standard V2.5): Single Visible Tab (`HDSD`) hoặc Hybrid Kế toán, nút Mint + menu `File Đi Làm`, `DB_*` ẩn & khóa, POS 0s, phân quyền 3 cấp. |
+| **1. Dòng BUM ORDER** *(Phễu giá rẻ 19k–49k)* | Tài liệu **đọc hiểu & áp dụng ngay**: Bộ Prompt AI, quy trình SOP, bàn giao ca, thủ tục nghị định mới, checklist cuối năm / báo cáo kế toán... Phân bổ vào đủ 6 danh mục trên Landing Page. | Google Sheets trình bày đẹp (không script) hoặc Google Docs / PDF. | File **sạch 100%**, không nút menu thừa, không sheet ẩn rác, không cần ủy quyền. |
+| **2. Dòng Google Sheets Thuần** *(Workbook tương tác)* | Planner, bảng tính tự nhảy ngày/tuần, sổ thu chi/công nợ bằng công thức thuần, biểu đồ tự động. | Google Sheet thuần dùng công thức (`QUERY`, `FILTER`, `SUMIFS`...), không có `_Index.html`. | Bàn giao Google Sheet sạch; khách `/copy` dùng ngay không cần cấp quyền Apps Script. Tuân thủ `.agents/rules/google_sheets_thuan_standards.md`. |
 
 - **Vị trí lưu trên Google Drive (`huynhcam1511102`)**: Thư mục `FILE_DI_LAM` chia rõ `01_BAN_CHINH_THUC_BAN_KHACH/` (file sạch lấy link `/copy`), `02_BAN_NHAP_DEV/` và `03_TAI_NGUYEN_ANH_BIA/`.
 
@@ -73,7 +72,7 @@ Mọi sản phẩm mới trong `PROJECTS_WEBAPPS/[TenSanPham]/` bắt buộc thu
 
 1. **Hệ thống 3 URL cố định mãi mãi (Không đẻ thêm link rời rạc):**
    - **`/` (`index.html` + React Web App):** Cổng đăng nhập Gmail 1 chạm, App Launcher & Không gian làm việc hợp nhất ngay tại `/` (đường dẫn `/pos` cũ chỉ dùng redirect 301 về `/`).
-   - **`/ecom` (`ecom.html`):** Cửa hàng TMĐT gắn link TikTok, bán Google Sheets, App Script và gói mở khóa Web App theo Ngành.
+   - **`/ecom` (`ecom.html`):** Cửa hàng TMĐT gắn link TikTok, bán Google Sheets thuần và gói mở khóa Web App theo Ngành.
    - **`/admin` (`admin.html`):** Trang quản trị duy nhất (Đơn hàng, Sản phẩm, Ma trận Ngành × Phiên bản, Đo lường giữ chân & Góp ý Beta).
 
 2. **Ma trận 2 Trục (Full 8 Core Dùng Chung × Nhiều Ngành Nghề):**
@@ -92,5 +91,11 @@ Mọi sản phẩm mới trong `PROJECTS_WEBAPPS/[TenSanPham]/` bắt buộc thu
 3. **Quy chuẩn Pricing & Quota (Core bán FULL — Pricing chỉ theo Ngành & Quota):**
    - **Dùng thử (`Free Beta` — 0đ):** Mở **Full 8 Core**, 1 Chủ – 1 Chi nhánh, giới hạn rộng số đơn/sản phẩm & 5 lượt/tháng tính năng nâng cao mới.
    - **1 Mình làm 1 Tiệm (Mua 1 lần dùng trọn đời theo Ngành):** `99k – 149k / Ngành` (mở **Full 8 Core** không giới hạn đơn/sản phẩm của ngành đó, 1 Chủ – 1 Chi nhánh, 20 lượt/tháng tính năng nâng cao mới).
-   - **Mở rộng Quy mô (`Pro / Scale` — Thu tháng/năm):** Mở từ **2 Chi nhánh** trở lên, **2+ Nhân viên** phân quyền 3 cấp (`OWNER / MANAGER / STAFF`) dùng chung, và **Không giới hạn** tính năng nâng cao.
+   - **Mở rộng Quy mô (`Pro / Scale` — Thu tháng/năm):** Mở từ **2 Chi nhánh** trở lên, **2+ Nhân viên** phân quyền theo Gmail (`OWNER / MANAGER / STAFF`) dùng chung, và **Không giới hạn** tính năng nâng cao.
+
+4. **Quy chuẩn UI/UX & Bảo mật SaaS (Bắt buộc — Cấm giao diện kiểu Apps Script):**
+   - Áp dụng triệt để `.agents/rules/saas-webapp-ui-standards.md`: **Full-Bleed** trên nền trắng (`bg-white`), không card lồng card, không `max-w-* mx-auto` bóp hẹp để thừa khoảng trắng, không kẻ dọc trong bảng, chống lạm dụng pill (`XXX-XXXXXX` dùng `font-mono` sạch), nhập liệu qua **Side Drawer** thay cho modal căn giữa.
+   - **Auto-save mặc định:** Mọi cấu hình trong Cài đặt đều tự động lưu (`debounce` + đồng bộ Firestore), không bắt bấm nút `Lưu cài đặt` thủ công.
+   - **Bảo mật SaaS hiện đại:** Phân quyền nhân sự theo **Tài khoản Gmail**, hỗ trợ khóa **Tọa độ GPS cửa hàng** chống chỉnh sửa từ xa, và ghi nhận mọi thao tác Thêm/Sửa/Xóa/Thiết lập vào **Nhật ký Hệ thống (`LOG-XXXXXX`)**.
+   - **Danh mục Hệ thống linh hoạt:** Danh mục sản phẩm, đơn vị tính, chi phí (Định phí / Biến phí), tài khoản thu/chi và nguồn thu đều khai báo động trong Cài đặt theo ngành nghề, tuyệt đối không hardcode cứng.
 
