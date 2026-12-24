@@ -17,6 +17,13 @@ import {
   X,
   MoreVertical,
   Plus,
+  Store,
+  CreditCard,
+  Tag,
+  Layers,
+  LayoutList,
+  ShieldCheck,
+  BookOpen,
 } from 'lucide-react';
 import { db } from '../firebase';
 import BankPicker from '../components/BankPicker';
@@ -938,26 +945,6 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
-          <div className="relative w-60">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm tên khách, SĐT, mã DEB-..."
-              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 transition"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
           <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50/80 p-0.5 h-9">
             <button
               type="button"
@@ -1751,67 +1738,118 @@ export function SimpleSettingsPage({
     }).replace('-compact2.png', '-qr_only.png');
   }, [bankBin, bankAcc, accountName]);
 
+  const settingsNavItems = [
+    { id: 'brand', label: 'Thông tin & Thương hiệu', icon: Store },
+    { id: 'payment', label: 'Thanh toán & Máy in', icon: CreditCard },
+    { id: 'photos', label: 'Ảnh món', count: sellableProducts.length, icon: ImagePlus },
+    { id: 'promos', label: 'Chính sách Chiết khấu', count: promotions.filter((p) => p.active !== false).length, icon: Tag },
+    { id: 'catalogs', label: 'Danh mục chuẩn hóa', icon: Layers },
+    { id: 'menu', label: 'Menu & Sidebar', icon: LayoutList },
+    { id: 'security', label: 'Nhân viên & Bảo mật', icon: ShieldCheck },
+    { id: 'guide', label: 'Hướng dẫn sử dụng', icon: BookOpen },
+  ];
+  const activeNavMeta = settingsNavItems.find((t) => t.id === settingsTab) || settingsNavItems[0];
+
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* Toolbar SaaS gọn, không nút HDSD / Hỗ trợ kiểu GAS */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {[
-            { id: 'brand', label: 'Thông tin & Thương hiệu' },
-            { id: 'payment', label: 'Thanh toán & Máy in' },
-            { id: 'photos', label: `Ảnh món (${sellableProducts.length})` },
-            { id: 'promos', label: `Chính sách Chiết khấu (${promotions.filter((p) => p.active !== false).length})` },
-            { id: 'catalogs', label: 'Danh mục chuẩn hóa' },
-            { id: 'menu', label: 'Menu & Sidebar' },
-            { id: 'security', label: 'Nhân viên & Bảo mật' },
-            { id: 'guide', label: 'Hướng dẫn sử dụng' },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setSettingsTab(t.id)}
-              style={
-                settingsTab === t.id
-                  ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text }
-                  : undefined
-              }
-              className={`h-9 px-3 rounded-lg text-xs font-semibold border transition whitespace-nowrap ${
-                settingsTab === t.id
-                  ? ''
-                  : 'border-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-          {photoMsg && (
-            <span className="ml-2 text-xs font-semibold text-emerald-700">{photoMsg}</span>
-          )}
+    <div className="flex h-full min-h-0 w-full flex-col md:flex-row bg-white overflow-hidden">
+      {/* Secondary Sidebar (Desktop) */}
+      <aside className="hidden md:flex w-56 shrink-0 flex-col justify-between border-r border-slate-200 bg-slate-50/40 p-3">
+        <div className="space-y-0.5">
+          <div className="px-2.5 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Cài đặt cửa hàng
+          </div>
+          {settingsNavItems.map((t) => {
+            const Icon = t.icon;
+            const active = settingsTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setSettingsTab(t.id)}
+                style={
+                  active
+                    ? { backgroundColor: activeTheme.light, color: activeTheme.text }
+                    : undefined
+                }
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition ${
+                  active
+                    ? 'font-semibold'
+                    : 'font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  {Icon && <Icon className="w-3.5 h-3.5 shrink-0 opacity-80" />}
+                  <span className="truncate">{t.label}</span>
+                </span>
+                {typeof t.count === 'number' && (
+                  <span className="text-[11px] font-mono opacity-75 shrink-0">{t.count}</span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        <span
-          className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold shrink-0 transition ${
-            saved
-              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-              : 'bg-slate-50 text-slate-500 border border-slate-200/80'
-          }`}
-        >
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-          <span>{saved ? 'Đã tự động lưu' : 'Tự động lưu'}</span>
-        </span>
-      </header>
+        <div className="pt-3 border-t border-slate-200/70 px-2">
+          <div
+            className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
+              saved ? 'text-emerald-700' : 'text-slate-400'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span>{saved ? 'Đã tự động lưu' : 'Tự động lưu'}</span>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Settings Content Column */}
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-white overflow-hidden">
+        {/* Mobile Tab Strip */}
+        <div className="md:hidden border-b border-slate-200 bg-white px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+          {settingsNavItems.map((t) => {
+            const active = settingsTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setSettingsTab(t.id)}
+                style={active ? { backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
+                className={`h-8 px-2.5 rounded-lg text-xs whitespace-nowrap shrink-0 ${
+                  active ? 'font-semibold' : 'font-medium text-slate-600'
+                }`}
+              >
+                {t.label}
+                {typeof t.count === 'number' ? ` (${t.count})` : ''}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Clean Section Header */}
+        <header className="sticky top-0 z-20 flex-shrink-0 border-b border-slate-200/80 bg-white px-6 py-3 flex items-center justify-between gap-3">
+          <h2 className="text-[13px] font-semibold font-heading text-slate-900">{activeNavMeta.label}</h2>
+          <div className="flex items-center gap-2.5">
+            {photoMsg && (
+              <span className="text-xs font-medium text-emerald-700">{photoMsg}</span>
+            )}
+            <span
+              className={`md:hidden inline-flex items-center gap-1.5 text-[11px] font-medium ${
+                saved ? 'text-emerald-700' : 'text-slate-400'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{saved ? 'Đã lưu' : 'Tự động lưu'}</span>
+            </span>
+          </div>
+        </header>
 
       {/* Single clean Full-Bleed scroll body */}
-      <form id="fdl-settings-form" onSubmit={handleSave} className="flex-1 min-h-0 overflow-y-auto p-5">
+      <form id="fdl-settings-form" onSubmit={handleSave} className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
         <div className="w-full space-y-5">
           {settingsTab === 'brand' && (
             <div className="space-y-4">
-              <div className="pb-2.5 border-b border-slate-200 text-xs text-slate-600">
-                <span className="font-semibold text-slate-900">Tác dụng:</span> Thiết lập tên quán, thông tin pháp lý (MST, chủ sở hữu), logo và màu chủ đạo. Mọi thay đổi tự động đồng bộ lên đầu hóa đơn in K58/K80/A4 và giao diện thu ngân.
-              </div>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              <div className="lg:col-span-5 space-y-7 flex flex-col justify-between min-h-[600px]">
-                <div className="space-y-4 pb-6 border-b border-slate-200">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-5 space-y-5 flex flex-col justify-between">
+                <div className="space-y-4 pb-5 border-b border-slate-200/80">
                   <div className="flex items-center gap-4 pb-4 border-b border-slate-100">
                     <div className="w-14 h-14 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
                       <img
@@ -1821,7 +1859,7 @@ export function SimpleSettingsPage({
                       />
                     </div>
                     <div className="flex-1 min-w-0 space-y-1.5">
-                      <div className="text-xs font-bold text-slate-900">Logo cửa hàng</div>
+                      <div className="text-xs font-medium text-slate-700">Logo cửa hàng</div>
                       <div className="flex items-center gap-2 flex-wrap">
                         <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
                           <ImagePlus className="w-3.5 h-3.5 text-slate-500" />
@@ -1847,7 +1885,7 @@ export function SimpleSettingsPage({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Tên cửa hàng (hiện trên hóa đơn)</label>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Tên cửa hàng</label>
                       <input
                         type="text"
                         value={shopName}
@@ -1857,50 +1895,50 @@ export function SimpleSettingsPage({
                           try { localStorage.setItem('fdl_pos_shop_name', v.trim()); } catch {}
                           if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ shopName: v.trim() || 'Cửa hàng của tôi', name: v.trim() || 'Cửa hàng của tôi' });
                         }}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                        placeholder="Ví dụ: Tiệm Trà Sữa Cô Ba"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600"
+                        placeholder="Tên cửa hàng..."
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Dòng mô tả phụ (Tagline)</label>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Dòng mô tả phụ</label>
                       <input
                         type="text"
                         value={shopTagline}
                         onChange={(e) => setShopTagline(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                        placeholder="VD: Trà sữa nguyên vị • Mở cửa 7h–22h"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600"
+                        placeholder="Mô tả ngắn..."
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Chủ sở hữu / Đại diện</label>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Chủ sở hữu / Đại diện</label>
                       <input
                         type="text"
                         value={ownerName}
                         onChange={(e) => setOwnerName(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                        placeholder="VD: Nguyễn Văn A"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600"
+                        placeholder="Họ và tên..."
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Mã số thuế (MST)</label>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Mã số thuế</label>
                       <input
                         type="text"
                         value={taxCode}
                         onChange={(e) => setTaxCode(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-emerald-600"
-                        placeholder="VD: 0312345678"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] font-mono text-slate-900 focus:outline-none focus:border-emerald-600"
+                        placeholder="Mã số thuế..."
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Năm tài chính</label>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Năm tài chính</label>
                       <input
                         type="number"
                         value={fiscalYear}
                         onChange={(e) => setFiscalYear(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-emerald-600"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] font-mono text-slate-900 focus:outline-none focus:border-emerald-600"
                         placeholder="2026"
                       />
                     </div>
@@ -1908,43 +1946,40 @@ export function SimpleSettingsPage({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Hotline in trên bill</label>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Hotline</label>
                       <input
                         type="text"
                         value={shopPhone}
                         onChange={(e) => setShopPhone(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                        placeholder="VD: 0938.134.576"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600"
+                        placeholder="0938.134.576"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Địa chỉ cửa hàng</label>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Địa chỉ cửa hàng</label>
                       <input
                         type="text"
                         value={shopAddress}
                         onChange={(e) => setShopAddress(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                        placeholder="VD: 123 Nguyễn Trãi, Q.1"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600"
+                        placeholder="Địa chỉ..."
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-800 mb-1.5">Lời cảm ơn cuối hóa đơn</label>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Lời cảm ơn cuối hóa đơn</label>
                     <input
                       type="text"
                       value={receiptFooter}
                       onChange={(e) => setReceiptFooter(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                      placeholder="VD: Cảm ơn quý khách & Hẹn gặp lại!"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600"
+                      placeholder="Cảm ơn quý khách..."
                     />
                   </div>
 
                   <div className="flex items-center justify-between gap-3 pt-1">
-                    <div>
-                      <div className="text-xs font-bold text-slate-800">Hiển thị ảnh món trên Quầy bán (POS)</div>
-                      <div className="text-[11px] text-slate-400">Tắt nếu muốn thẻ món gọn nhẹ dạng chữ, hiển thị nhiều món hơn</div>
-                    </div>
+                    <div className="text-xs font-medium text-slate-700">Hiển thị ảnh món trên POS</div>
                     <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 gap-0.5 shrink-0">
                       <button
                         type="button"
@@ -2217,16 +2252,13 @@ export function SimpleSettingsPage({
 
           {settingsTab === 'payment' && (
             <div className="space-y-4">
-              <div className="pb-2.5 border-b border-slate-200 text-xs text-slate-600">
-                <span className="font-semibold text-slate-900">Tác dụng:</span> Khai báo tài khoản ngân hàng VietQR (50+ ngân hàng), ví MoMo, số dư đầu két tiền mặt và khổ giấy máy in bill tại quầy.
-              </div>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              <div className="lg:col-span-5 space-y-7 flex flex-col justify-between min-h-[600px]">
-                <div className="space-y-4 pb-6 border-b border-slate-200">
-                  <div className="text-xs font-bold text-slate-900">Tài khoản nhận chuyển khoản VietQR</div>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-5 space-y-5 flex flex-col justify-between">
+                <div className="space-y-4 pb-5 border-b border-slate-200/80">
+                  <div className="text-[13px] font-semibold font-heading text-slate-900">Tài khoản nhận chuyển khoản VietQR</div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Ngân hàng nhận QR</label>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Ngân hàng nhận QR</label>
                       <BankPicker
                         value={bankBin}
                         onChange={(bin) => {
@@ -2237,7 +2269,7 @@ export function SimpleSettingsPage({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Số tài khoản nhận tiền</label>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Số tài khoản</label>
                       <input
                         type="text"
                         value={bankAcc}
@@ -2247,13 +2279,13 @@ export function SimpleSettingsPage({
                           try { localStorage.setItem('fdl_pos_bank_acc', v.trim()); } catch {}
                           if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountNo: v.trim() });
                         }}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
-                        placeholder="VD: 0938134576"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] font-mono focus:outline-none focus:border-emerald-600"
+                        placeholder="Số tài khoản..."
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-800 mb-1.5">Tên chủ tài khoản (hiển thị trên mã VietQR)</label>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Tên chủ tài khoản</label>
                     <input
                       type="text"
                       value={accountName}
@@ -2264,29 +2296,29 @@ export function SimpleSettingsPage({
                         try { localStorage.setItem('fdl_pos_bank_name', upper); } catch {}
                         if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountName: upper });
                       }}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs uppercase focus:outline-none focus:border-emerald-600"
-                      placeholder="VD: NGUYEN VAN A"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] uppercase focus:outline-none focus:border-emerald-600"
+                      placeholder="NGUYEN VAN A"
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">SĐT / Tài khoản Ví MoMo</label>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Ví MoMo</label>
                       <input
                         type="text"
                         value={momoPhone}
                         onChange={(e) => setMomoPhone(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
-                        placeholder="VD: 0938134576"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] font-mono focus:outline-none focus:border-emerald-600"
+                        placeholder="Số điện thoại..."
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Số dư đầu Quỹ Tiền Mặt (VNĐ)</label>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Số dư đầu két tiền mặt</label>
                       <input
                         type="number"
                         min="0"
                         value={openingCashBalance}
                         onChange={(e) => setOpeningCashBalance(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] font-mono focus:outline-none focus:border-emerald-600"
                         placeholder="0"
                       />
                     </div>
@@ -2450,12 +2482,9 @@ export function SimpleSettingsPage({
 
           {settingsTab === 'promos' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
-                <div>
-                  <div className="text-xs font-bold text-slate-900">Chính sách Chiết khấu &amp; Khuyến mãi tại quầy POS</div>
-                  <div className="text-[11px] text-slate-500">Tác dụng: Khai báo mã giảm giá (% hoặc VNĐ), đối tượng áp dụng, đơn tối thiểu và thời gian hiệu lực để thu ngân bấm chọn nhanh khi tính tiền.</div>
-                </div>
-                <span className="text-[11px] font-mono text-slate-400">Mã chuẩn DSC-XXXXXX</span>
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+                <div className="text-[13px] font-semibold font-heading text-slate-900">Chính sách Chiết khấu &amp; Khuyến mãi</div>
+                <span className="text-[11px] font-mono text-slate-400">DSC-XXXXXX</span>
               </div>
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -2600,17 +2629,12 @@ export function SimpleSettingsPage({
 
           {settingsTab === 'catalogs' && (
             <div className="w-full space-y-5">
-              <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-200">
-                <div>
-                  <div className="text-xs font-bold font-heading text-slate-900 uppercase tracking-wide">Danh mục Chuẩn hóa cho Toàn bộ Dropdown</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    Tác dụng: Mọi ô chọn ở Bán hàng (POS), Kho hàng, Nhập/Xuất kho, Sổ Thu – Chi và Công nợ KH &amp; NCC đều tự động lấy danh sách từ đây.
-                  </div>
-                </div>
+              <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-200/80">
+                <div className="text-[13px] font-semibold font-heading text-slate-900">Danh mục Chuẩn hóa</div>
                 <button
                   type="button"
                   onClick={() => onUpdateCatalogs?.(getDefaultCatalogs(industryId, workspace))}
-                  className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                  className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
                 >
                   Khôi phục mặc định
                 </button>
@@ -3029,17 +3053,12 @@ export function SimpleSettingsPage({
 
           {settingsTab === 'menu' && (
             <div className="w-full space-y-3">
-              <div className="pb-3 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-                <div>
-                  <div className="text-xs font-bold text-slate-900">Tùy chỉnh thứ tự &amp; Ẩn/Hiện Sidebar</div>
-                  <div className="text-[11px] text-slate-500">
-                    Kéo thả hoặc bấm ▲/▼ để sắp xếp lại menu, tắt bớt những mục tiệm bạn không sử dụng tới.
-                  </div>
-                </div>
+              <div className="pb-3 border-b border-slate-200/80 flex items-center justify-between gap-3 flex-wrap">
+                <div className="text-[13px] font-semibold font-heading text-slate-900">Thứ tự &amp; Hiển thị Sidebar</div>
                 <button
                   type="button"
                   onClick={() => onUpdateNavPrefs?.({ order: DEFAULT_NAV_ORDER, hidden: [], resetDefault: true })}
-                  className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                  className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
                 >
                   Khôi phục mặc định
                 </button>
@@ -3151,9 +3170,6 @@ export function SimpleSettingsPage({
 
           {settingsTab === 'security' && (
             <div className="w-full space-y-6">
-              <div className="pb-2.5 border-b border-slate-200 text-xs text-slate-600">
-                <span className="font-semibold text-slate-900">Tác dụng:</span> Cấp quyền đăng nhập theo tài khoản Gmail riêng cho từng Nhân viên / Quản lý, khóa vị trí GPS tại cửa hàng để chống chỉnh sửa từ xa, và theo dõi Nhật ký Hệ thống (<span className="font-mono">LOG-XXXXXX</span>).
-              </div>
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                 {/* Cột trái: Phân quyền theo Gmail (SaaS chuẩn) */}
                 <div className="lg:col-span-7 space-y-5">
@@ -3557,12 +3573,9 @@ export function SimpleSettingsPage({
           )}
 
           {settingsTab === 'guide' && (
-            <div className="w-full space-y-6">
-              <div className="pb-3 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-                <div>
-                  <div className="text-sm font-bold text-slate-900">Trung Tâm Hướng Dẫn Sử Dụng File Đi Làm SaaS</div>
-                  <div className="text-xs text-slate-500">Chọn lộ trình phù hợp theo vai trò của bạn để vận hành chuẩn ngay trong 10 phút</div>
-                </div>
+            <div className="w-full space-y-5">
+              <div className="pb-3 border-b border-slate-200/80 flex items-center justify-between gap-3 flex-wrap">
+                <div className="text-[13px] font-semibold font-heading text-slate-900">Hướng dẫn sử dụng</div>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {[
                     { id: 'quickstart', label: '1. Lộ trình 6 bước (A–Z)' },
@@ -3714,6 +3727,7 @@ export function SimpleSettingsPage({
           )}
         </div>
       </form>
+      </div>
     </div>
   );
 }

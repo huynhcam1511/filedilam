@@ -155,7 +155,7 @@ describe('quota & POS calculation helpers', () => {
   it('configures ecom industry preset and evaluates COD status accurately', () => {
     const ecom = getIndustryPreset('ecom');
     assert.equal(ecom.id, 'ecom');
-    assert.equal(ecom.enableShifts, false);
+    assert.equal(ecom.enableShifts, true);
     assert.equal(ecom.enableChannel, true);
     assert.equal(ecom.enableShipping, true);
     assert.equal(ecom.enableRecipe, true);

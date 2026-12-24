@@ -2845,6 +2845,37 @@ def api(req: https_fn.Request) -> https_fn.Response:
         orders.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
         return json_response(orders)
 
+    elif path == "/webapp/feedback" and method == "POST":
+        user = require_user(req)
+        if not user:
+            return json_response({"error": "AUTH_REQUIRED"}, 401)
+        data = req.get_json(silent=True) or {}
+        message = str(data.get("message") or "").strip()[:1000]
+        app_id = str(data.get("appId") or "pos").strip()
+        if not message:
+            return json_response({"error": "EMPTY_MESSAGE"}, 400)
+        sender_email = str(user.get("email") or "").strip() or "unknown"
+        try:
+            msg = MIMEMultipart("alternative")
+            msg["Subject"] = f"[WEBAPP REQUEST] ({app_id}) từ {sender_email}"
+            msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
+            msg["To"] = SMTP_USER
+            if "@" in sender_email:
+                msg["Reply-To"] = sender_email
+            msg["Date"] = email.utils.formatdate(localtime=True)
+            body_txt = f"Người gửi: {sender_email} (uid: {user.get('uid')})\nApp: {app_id}\n\nNội dung:\n{message}"
+            body_html = f"<p><b>Người gửi:</b> {escape(sender_email)} ({escape(str(user.get('uid')))} )</p><p><b>App:</b> {escape(app_id)}</p><pre style='font-family:sans-serif;white-space:pre-wrap;background:#f8fafc;padding:12px;border-radius:8px;border:1px solid #e2e8f0;'>{escape(message)}</pre>"
+            msg.attach(MIMEText(body_txt, "plain", "utf-8"))
+            msg.attach(MIMEText(body_html, "html", "utf-8"))
+            if SMTP_PASS:
+                server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15)
+                server.login(SMTP_USER, SMTP_PASS)
+                server.sendmail(SMTP_USER, [SMTP_USER], msg.as_string())
+                server.quit()
+        except Exception as e:
+            print(f"[WebApp Feedback Email] Lỗi gửi mail: {e}")
+        return json_response({"ok": True})
+
     elif path == "/reviews" and method == "POST":
         user = require_user(req)
         if not user:

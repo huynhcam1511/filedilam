@@ -3,7 +3,8 @@ import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, MoreVertical, Package, P
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import FilterDropdown from '../components/FilterDropdown';
-import { ECOM_CHANNELS, SHIPPING_CARRIERS, SHIPPING_STATUSES, getChannelDefaults, getCodStatusInfo } from '../services/industryPresets';
+import SaasSelect from '../components/SaaSSelect';
+import { ECOM_CHANNELS, SHIPPING_CARRIERS, SHIPPING_STATUSES, getChannelBrandStyle, getChannelDefaults, getCodStatusInfo } from '../services/industryPresets';
 import { batchConfirmOrdersCod, confirmOrderCodReceived, updateOrderDetails, updateOrderShippingStatus } from '../services/posStore';
 import { computeStockDeductions, getTodayKey } from '../services/quota';
 
@@ -75,6 +76,9 @@ export default function OrdersPage({
   const [cProdId, setCProdId] = useState('');
   const [cQty, setCQty] = useState('1');
   const [cPayMethod, setCPayMethod] = useState('cod');
+  const [cShippingStatus, setCShippingStatus] = useState('new');
+  const [cDiscount, setCDiscount] = useState('');
+  const [cSurcharge, setCSurcharge] = useState('');
   const [cPlatformFee, setCPlatformFee] = useState('');
   const [cExpectedCod, setCExpectedCod] = useState(() => {
     const d = new Date(Date.now() + 3 * 86400000);
@@ -358,6 +362,9 @@ export default function OrdersPage({
     setCCarrier(def.carrier);
     const estTotal = (Number(first?.price) || 0) * 1;
     setCPlatformFee(def.feeRate > 0 ? String(Math.round((estTotal * def.feeRate) / 500) * 500) : '');
+    setCShippingStatus('new');
+    setCDiscount('');
+    setCSurcharge('');
     setCTracking('');
     setCPlatformId('');
     setCCustName('');
@@ -373,7 +380,10 @@ export default function OrdersPage({
     if (!prod) return;
     const qtyNum = Math.max(1, Number(cQty) || 1);
     const unitPrice = cChannel === 'Khách sỉ / Đại lý' && Number(prod.wholesalePrice) > 0 ? Number(prod.wholesalePrice) : Number(prod.price) || 0;
-    const total = unitPrice * qtyNum;
+    const subtotal = unitPrice * qtyNum;
+    const discountNum = Math.min(subtotal, Number(String(cDiscount || '').replace(/[^\d]/g, '')) || 0);
+    const surchargeNum = Number(String(cSurcharge || '').replace(/[^\d]/g, '')) || 0;
+    const total = Math.max(0, subtotal - discountNum + surchargeNum);
     const feeNum = Number(String(cPlatformFee || '').replace(/[^\d]/g, '')) || 0;
     const now = new Date();
     const dateIso = now.toISOString().slice(0, 10);
@@ -390,7 +400,7 @@ export default function OrdersPage({
       trackingCode: cTracking.trim(),
       platformOrderId: cPlatformId.trim(),
       shippingAddress: cAddress.trim(),
-      shippingStatus: 'new',
+      shippingStatus: cShippingStatus || 'new',
       paymentMethod: cPayMethod,
       codStatus: cPayMethod === 'cod' ? 'pending' : 'none',
       expectedCodDate: cPayMethod === 'cod' ? toIsoDate(cExpectedCod) : '',
@@ -399,8 +409,9 @@ export default function OrdersPage({
       customerPhone: cCustPhone.trim(),
       note: cNote.trim(),
       items: [{ id: prod.id, name: prod.displayName || prod.name, price: unitPrice, qty: qtyNum }],
-      subtotal: total,
-      discount: 0,
+      subtotal,
+      discount: discountNum,
+      surcharge: surchargeNum,
       total,
     };
     if (!isDemoMode && wsId) {
@@ -467,28 +478,6 @@ export default function OrdersPage({
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              name="orders-search"
-              autoComplete="off"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={showShipping ? 'Tìm mã đơn, mã vận đơn, khách...' : 'Tìm mã phiếu, tên món...'}
-              className="h-9 w-60 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-500 transition"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
           <FilterDropdown
             label="Phương thức"
             value={methodFilter}
@@ -597,7 +586,7 @@ export default function OrdersPage({
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-medium text-slate-500 uppercase tracking-wide whitespace-nowrap">
+            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">
               {showShipping && (
                 <th className="sticky top-0 z-20 bg-white pl-4 pr-1 py-2 border-b border-slate-200 w-8">
                   <input
@@ -609,54 +598,54 @@ export default function OrdersPage({
                   />
                 </th>
               )}
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">
-                <button type="button" onClick={() => toggleSort('id')} className="inline-flex items-center gap-1 uppercase">
+              <th className="sticky top-0 z-20 bg-white px-3 py-2.5 border-b border-slate-200">
+                <button type="button" onClick={() => toggleSort('id')} className="inline-flex items-center gap-1 text-[11px] font-semibold tracking-wider uppercase">
                   <span>{preset?.id === 'ecom' ? 'Mã đơn' : 'Mã phiếu'}</span>
                   {renderSortIcon('id')}
                 </button>
               </th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">
-                <button type="button" onClick={() => toggleSort('date')} className="inline-flex items-center gap-1 uppercase">
+              <th className="sticky top-0 z-20 bg-white px-3 py-2.5 border-b border-slate-200">
+                <button type="button" onClick={() => toggleSort('date')} className="inline-flex items-center gap-1 text-[11px] font-semibold tracking-wider uppercase">
                   <span>{preset?.id === 'ecom' ? 'Ngày đơn' : 'Thời gian'}</span>
                   {renderSortIcon('date')}
                 </button>
               </th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Khách hàng</th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">{preset?.id === 'ecom' ? 'Sản phẩm' : 'Mặt hàng'}</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2.5 border-b border-slate-200">Khách hàng</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2.5 border-b border-slate-200">{preset?.id === 'ecom' ? 'Sản phẩm' : 'Mặt hàng'}</th>
               {(showChannel || showShipping) && (
                 <>
-                  <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">
-                    <button type="button" onClick={() => toggleSort('channel')} className="inline-flex items-center gap-1 uppercase">
+                  <th className="sticky top-0 z-20 bg-white px-3 py-2.5 border-b border-slate-200">
+                    <button type="button" onClick={() => toggleSort('channel')} className="inline-flex items-center gap-1 text-[11px] font-semibold tracking-wider uppercase">
                       <span>Kênh bán</span>
                       {renderSortIcon('channel')}
                     </button>
                   </th>
-                  <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">ĐVVC &amp; Vận đơn</th>
-                  <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">
-                    <button type="button" onClick={() => toggleSort('shippingStatus')} className="inline-flex items-center gap-1 uppercase">
+                  <th className="sticky top-0 z-20 bg-white px-3 py-2.5 border-b border-slate-200">ĐVVC &amp; Vận đơn</th>
+                  <th className="sticky top-0 z-20 bg-white px-3 py-2.5 border-b border-slate-200">
+                    <button type="button" onClick={() => toggleSort('shippingStatus')} className="inline-flex items-center gap-1 text-[11px] font-semibold tracking-wider uppercase">
                       <span>Trạng thái giao</span>
                       {renderSortIcon('shippingStatus')}
                     </button>
                   </th>
-                  <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Đối soát COD</th>
+                  <th className="sticky top-0 z-20 bg-white px-3 py-2.5 border-b border-slate-200">Đối soát COD</th>
                 </>
               )}
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">{preset?.id === 'ecom' ? 'Thanh toán' : 'Phương thức'}</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2.5 border-b border-slate-200">{preset?.id === 'ecom' ? 'Thanh toán' : 'Phương thức'}</th>
               {(showChannel || showShipping) && (
-                <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200 text-right">
-                  <button type="button" onClick={() => toggleSort('platformFee')} className="inline-flex items-center gap-1 uppercase">
+                <th className="sticky top-0 z-20 bg-white px-3 py-2.5 border-b border-slate-200 text-right">
+                  <button type="button" onClick={() => toggleSort('platformFee')} className="inline-flex items-center gap-1 text-[11px] font-semibold tracking-wider uppercase">
                     <span>Phí sàn</span>
                     {renderSortIcon('platformFee')}
                   </button>
                 </th>
               )}
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200 text-right">
-                <button type="button" onClick={() => toggleSort('total')} className="inline-flex items-center gap-1 uppercase">
+              <th className="sticky top-0 z-20 bg-white px-3 py-2.5 border-b border-slate-200 text-right">
+                <button type="button" onClick={() => toggleSort('total')} className="inline-flex items-center gap-1 text-[11px] font-semibold tracking-wider uppercase">
                   <span>{preset?.id === 'ecom' ? 'Tổng đơn' : 'Tổng tiền'}</span>
                   {renderSortIcon('total')}
                 </button>
               </th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200 w-10"></th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2.5 border-b border-slate-200 w-10"></th>
             </tr>
           </thead>
           <tbody>
@@ -810,16 +799,16 @@ export default function OrdersPage({
                         <MoreVertical className="w-4 h-4" />
                       </button>
                       {openMenuId === o.id && (
-                        <div className="absolute right-4 top-10 z-40 w-48 rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left space-y-0.5">
+                        <div className="absolute right-4 top-10 z-40 w-max min-w-[200px] rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left space-y-0.5">
                           <button
                             type="button"
                             onClick={() => {
                               setOpenMenuId(null);
                               onPrintOrder(o);
                             }}
-                            className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
+                            className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80 whitespace-nowrap text-left"
                           >
-                            <Printer className="w-3.5 h-3.5 text-slate-400" />
+                            <Printer className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span>In lại phiếu</span>
                           </button>
                           {showShipping && (
@@ -828,9 +817,9 @@ export default function OrdersPage({
                                 <button
                                   type="button"
                                   onClick={() => handleStatusChange(o, 'shipping')}
-                                  className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-sky-700 hover:bg-sky-50"
+                                  className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-sky-700 hover:bg-sky-50 whitespace-nowrap text-left"
                                 >
-                                  <Truck className="w-3.5 h-3.5" />
+                                  <Truck className="w-3.5 h-3.5 shrink-0" />
                                   <span>Đã gửi ĐVVC (Đang giao)</span>
                                 </button>
                               )}
@@ -838,9 +827,9 @@ export default function OrdersPage({
                                 <button
                                   type="button"
                                   onClick={() => handleStatusChange(o, 'completed')}
-                                  className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+                                  className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 whitespace-nowrap text-left"
                                 >
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                                   <span>Giao thành công</span>
                                 </button>
                               )}
@@ -848,9 +837,9 @@ export default function OrdersPage({
                                 <button
                                   type="button"
                                   onClick={() => handleConfirmCod(o)}
-                                  className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                                  className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 whitespace-nowrap text-left"
                                 >
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                                   <span>Xác nhận đã nhận COD</span>
                                 </button>
                               )}
@@ -858,9 +847,9 @@ export default function OrdersPage({
                                 <button
                                   type="button"
                                   onClick={() => handleStatusChange(o, 'returned')}
-                                  className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50"
+                                  className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50 whitespace-nowrap text-left"
                                 >
-                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                                   <span>Hoàn / Bom hàng (Hoàn kho)</span>
                                 </button>
                               )}
@@ -1234,25 +1223,23 @@ export default function OrdersPage({
               <div className="flex-1 overflow-y-auto p-5 space-y-3 text-xs">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Sản phẩm *</label>
-                  <select
+                  <SaasSelect
                     value={cProdId}
-                    onChange={(e) => {
-                      setCProdId(e.target.value);
-                      const p = sellableProducts.find((x) => x.id === e.target.value);
+                    size="md"
+                    onChange={(val) => {
+                      setCProdId(val);
+                      const p = sellableProducts.find((x) => x.id === val);
                       const def = getChannelDefaults(cChannel);
                       if (p && def.feeRate > 0) {
                         const tot = (Number(p.price) || 0) * Math.max(1, Number(cQty) || 1);
                         setCPlatformFee(String(Math.round((tot * def.feeRate) / 500) * 500));
                       }
                     }}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
-                  >
-                    {sellableProducts.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.displayName || p.name} • {formatVnd(p.price)}
-                      </option>
-                    ))}
-                  </select>
+                    options={sellableProducts.map((p) => ({
+                      value: p.id,
+                      label: `${p.displayName || p.name} • ${formatVnd(p.price)}`,
+                    }))}
+                  />
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
@@ -1268,10 +1255,10 @@ export default function OrdersPage({
                   </div>
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Kênh bán</label>
-                    <select
+                    <SaasSelect
                       value={cChannel}
-                      onChange={(e) => {
-                        const ch = e.target.value;
+                      size="md"
+                      onChange={(ch) => {
                         setCChannel(ch);
                         const def = getChannelDefaults(ch);
                         if (def.carrier) setCCarrier(def.carrier);
@@ -1279,24 +1266,45 @@ export default function OrdersPage({
                         const tot = (Number(p?.price) || 0) * Math.max(1, Number(cQty) || 1);
                         setCPlatformFee(def.feeRate > 0 ? String(Math.round((tot * def.feeRate) / 500) * 500) : '');
                       }}
-                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
-                    >
-                      {ECOM_CHANNELS.map((ch) => (
-                        <option key={ch} value={ch}>{ch}</option>
-                      ))}
-                    </select>
+                      options={ECOM_CHANNELS.map((ch) => ({
+                        value: ch,
+                        label: ch,
+                        dotColor: getChannelBrandStyle(ch).hex,
+                      }))}
+                    />
                   </div>
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">ĐVVC</label>
-                    <select
+                    <SaasSelect
                       value={cCarrier}
-                      onChange={(e) => setCCarrier(e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
-                    >
-                      {SHIPPING_CARRIERS.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
+                      size="md"
+                      onChange={setCCarrier}
+                      options={SHIPPING_CARRIERS.map((c) => ({ value: c, label: c }))}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Trạng thái giao</label>
+                    <SaasSelect
+                      value={cShippingStatus}
+                      size="md"
+                      onChange={setCShippingStatus}
+                      options={[
+                        { value: 'new', label: 'Mới' },
+                        { value: 'shipping', label: 'Đang giao' },
+                        { value: 'completed', label: 'Hoàn thành' },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Giảm giá (đ)</label>
+                    <input type="number" min="0" value={cDiscount} onChange={(e) => setCDiscount(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Phụ thu / Ship</label>
+                    <input type="number" min="0" value={cSurcharge} onChange={(e) => setCSurcharge(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
                   </div>
                 </div>
 
@@ -1330,12 +1338,18 @@ export default function OrdersPage({
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Thanh toán</label>
-                    <select value={cPayMethod} onChange={(e) => setCPayMethod(e.target.value)} className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs">
-                      <option value="cod">COD</option>
-                      <option value="vietqr">VietQR</option>
-                      <option value="cash">Tiền mặt</option>
-                      <option value="debt">Ghi nợ</option>
-                    </select>
+                    <SaasSelect
+                      value={cPayMethod}
+                      size="md"
+                      onChange={setCPayMethod}
+                      options={[
+                        { value: 'cod', label: 'COD' },
+                        { value: 'vietqr', label: 'VietQR' },
+                        { value: 'cash', label: 'Tiền mặt' },
+                        { value: 'split', label: 'Kết hợp' },
+                        { value: 'debt', label: 'Ghi nợ' },
+                      ]}
+                    />
                   </div>
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Phí sàn</label>

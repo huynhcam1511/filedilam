@@ -836,7 +836,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798139574522';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798142349777';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -935,6 +935,10 @@
         }
 
         window.__FDL_BACK_TO_PORTAL__ = function () {
+          if (!auth.currentUser) {
+            window.location.href = '/?view=portal';
+            return;
+          }
           loadPortalData(auth.currentUser);
           try {
             if (window.location.search) {

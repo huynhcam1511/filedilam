@@ -11731,7 +11731,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     { id: 'garage', name: 'Gara & Sửa xe', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Phiếu Biển số xe', 'Nhắc lịch bảo dưỡng', 'Kho phụ tùng & Công thợ'] },
     { id: 'wedding', name: 'Cưới hỏi & Studio', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'stock_in'], extensions: ['Lịch chụp & Trả váy cưới', 'Thu cọc theo giai đoạn', 'Checklist Ekip & Trang điểm'] },
     { id: 'interior', name: 'Nội thất & Thi công', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Báo giá & Nghiệm thu', 'Tiến độ & Bảo hành', 'Định mức Gỗ / Phụ kiện'] },
-    { id: 'ecom', name: 'Bán hàng Online & Sàn TMĐT', version: 'v1.5.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Đang chạy', active: true, disabledModules: ['shifts'], extensions: ['Kênh Shopee / TikTok / Zalo', 'ĐVVC & Đối soát tiền COD', 'Hoàn kho tự động khi Hoàn/Hủy'] },
+    { id: 'ecom', name: 'Bán hàng Online & Sàn TMĐT', version: 'v1.5.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Đang chạy', active: true, disabledModules: [], extensions: ['Kênh Shopee / TikTok / Zalo', 'ĐVVC & Đối soát tiền COD', 'Hoàn kho tự động khi Hoàn/Hủy'] },
   ];
 
   const INDUSTRY_PLAN_BLUEPRINT = [

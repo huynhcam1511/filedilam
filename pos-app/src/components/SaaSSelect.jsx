@@ -1,77 +1,67 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 
-export default function SaaSSelect({
+export default function SaasSelect({
   value,
   onChange,
   options = [],
-  placeholder = 'Chọn...',
-  size = 'sm',
-  align = 'left',
+  placeholder = '—',
+  accentColor = '#059669',
+  dropUp = false,
+  size = 'xs',
   className = '',
-  menuClassName = '',
-  ariaLabel,
 }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    function handleOutside(e) {
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
-    }
-    function handleEsc(e) {
-      if (e.key === 'Escape') setOpen(false);
-    }
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEsc);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEsc);
-    };
-  }, []);
+  const wrapRef = useRef(null);
 
   const normalized = options.map((opt) =>
     typeof opt === 'string' ? { value: opt, label: opt } : opt
   );
-  const current = normalized.find((o) => o.value === value);
-  const hCls = size === 'xs' ? 'h-7 px-2 text-[11px]' : 'h-8 px-2.5 text-xs';
+  const current = normalized.find((o) => String(o.value) === String(value));
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
 
   return (
-    <div ref={ref} className={`relative ${className}`}>
+    <div ref={wrapRef} className={`relative ${className}`}>
       <button
         type="button"
-        aria-label={ariaLabel}
-        onClick={() => setOpen((o) => !o)}
-        className={`w-full ${hCls} rounded-lg border bg-white text-left inline-flex items-center justify-between gap-1.5 transition ${
-          open
-            ? 'border-emerald-500 ring-2 ring-emerald-500/15'
-            : 'border-slate-200 hover:border-slate-300'
+        onClick={() => setOpen((v) => !v)}
+        className={`w-full ${size === 'md' ? 'h-9 px-3 rounded-lg' : 'h-7 px-2 rounded'} border bg-white text-xs text-left flex items-center justify-between gap-1.5 transition focus:outline-none ${
+          open ? 'border-slate-400 ring-1 ring-slate-200' : 'border-slate-200 hover:border-slate-300'
         }`}
       >
-        <span className="inline-flex items-center gap-1.5 min-w-0 flex-1">
-          {current?.dotColor && (
-            <span
-              className="w-1.5 h-1.5 rounded-full shrink-0"
-              style={{ backgroundColor: current.dotColor }}
-            />
-          )}
-          <span className={`truncate font-medium ${current ? 'text-slate-800' : 'text-slate-400'}`}>
-            {current?.shortLabel || current?.label || placeholder}
-          </span>
+        <span className={`truncate ${current && current.value !== '' ? 'text-slate-800 font-medium' : 'text-slate-400'}`}>
+          {current ? current.label : placeholder}
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
-            open ? 'rotate-180 text-emerald-600' : ''
-          }`}
+          className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
         />
       </button>
 
       {open && (
         <div
-          className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full mt-1 z-50 min-w-full w-max max-w-[260px] rounded-xl border border-slate-200/90 bg-white shadow-xl p-1 max-h-60 overflow-y-auto no-scrollbar ${menuClassName}`}
+          className={`absolute left-0 z-50 min-w-full w-max max-w-[220px] max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-[0_10px_28px_-6px_rgba(15,23,42,0.16)] py-1 ${
+            dropUp ? 'bottom-full mb-1' : 'top-full mt-1'
+          }`}
         >
           {normalized.map((opt) => {
-            const selected = opt.value === value;
+            const selected = String(opt.value) === String(value);
             return (
               <button
                 key={String(opt.value)}
@@ -80,22 +70,14 @@ export default function SaaSSelect({
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[11px] text-left transition ${
+                className={`w-full px-2.5 py-1.5 text-xs text-left flex items-center justify-between gap-3 transition ${
                   selected
-                    ? 'bg-emerald-50 text-emerald-800 font-semibold'
-                    : 'text-slate-700 hover:bg-slate-100/80 font-medium'
+                    ? 'bg-slate-50 text-slate-900 font-medium'
+                    : 'text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                <span className="inline-flex items-center gap-2 min-w-0">
-                  {opt.dotColor && (
-                    <span
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                      style={{ backgroundColor: opt.dotColor }}
-                    />
-                  )}
-                  <span className="truncate">{opt.label}</span>
-                </span>
-                {selected && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                <span className="truncate">{opt.label}</span>
+                {selected && <Check className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor }} />}
               </button>
             );
           })}

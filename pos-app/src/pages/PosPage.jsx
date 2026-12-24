@@ -27,6 +27,8 @@ import { checkoutOrderTransaction, trackQuotaHitTelemetry } from '../services/po
 import { ECOM_CHANNELS, SHIPPING_CARRIERS, getChannelDefaults } from '../services/industryPresets';
 import { getProductVisual, getShopTheme, resizeImageToDataUrl } from '../services/shopTheme';
 import ReceiptModal from '../components/ReceiptModal';
+import FilterDropdown from '../components/FilterDropdown';
+import SaasSelect from '../components/SaaSSelect';
 
 export default function PosPage({
   user,
@@ -104,6 +106,7 @@ export default function PosPage({
   const [qrBankRef, setQrBankRef] = useState('');
   const [pendingQrRefs, setPendingQrRefs] = useState({});
   const [inspectorTab, setInspectorTab] = useState('bill');
+  const [mobileStep, setMobileStep] = useState('catalog'); // 'catalog' | 'bill' | 'pay'
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState('');
   const [lastOrder, setLastOrder] = useState(null);
@@ -406,6 +409,7 @@ export default function PosPage({
       setFeeManual(false);
       setEditingItemId('');
       setInspectorTab('bill');
+      setMobileStep('catalog');
     } catch (err) {
       if (err?.message === 'QUOTA_EXCEEDED_ORDERS') {
         await trackQuotaHitTelemetry(user.uid);
@@ -574,113 +578,37 @@ export default function PosPage({
 
   return (
     <div className="flex flex-col lg:flex-row h-full min-h-0 overflow-hidden bg-white">
-      {/* Khu vực giữa: Thanh lọc + Bảng/Lưới sản phẩm cuộn độc lập */}
-      <div className="flex-1 min-h-0 p-4 sm:p-5 space-y-3.5 overflow-y-auto">
-        <div className="flex items-center justify-between gap-2 flex-wrap pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
-            <div className="relative w-44 sm:w-52">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={localQuery}
-                onChange={(e) => setLocalQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && localQuery.trim()) {
-                    e.preventDefault();
-                    const qLower = localQuery.trim().toLowerCase();
-                    const exact = products.find((p) => !p.isMaterial && (p.id || '').toLowerCase() === qLower);
-                    const target = exact || (filtered.length === 1 ? filtered[0] : null);
-                    if (target) {
-                      addToCart(target);
-                      setLocalQuery('');
-                    }
-                  }
-                }}
-                placeholder={isEcom ? 'Tìm SP / SKU (/)' : 'Tìm món / quét mã (/)'}
-                className="w-full h-9 pl-8 pr-7 rounded-xl border border-slate-200 bg-slate-50/60 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-emerald-500 transition"
-              />
-              {localQuery && (
-                <button
-                  type="button"
-                  onClick={() => setLocalQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-            <div className="flex items-center gap-1 flex-wrap">
-              {categories.map((cat) => {
-                const isCat = selectedCat === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setSelectedCat(cat)}
-                    style={isCat ? { backgroundColor: activeTheme.primary } : undefined}
-                    className={`h-9 px-3 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
-                      isCat
-                        ? 'text-white shadow-2xs'
-                        : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/70'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-md bg-slate-100 p-0.5 text-[11px] font-semibold">
-              {[
-                { id: 'retail', label: 'Giá lẻ' },
-                { id: 'wholesale', label: 'Sỉ -10%' },
-                { id: 'app', label: isEcom ? 'Sàn +15%' : 'App +15%' },
-              ].map((tier) => {
-                const active = priceTier === tier.id;
-                return (
-                  <button
-                    key={tier.id}
-                    type="button"
-                    onClick={() => handleSelectPriceTier(tier.id)}
-                    style={active ? { color: activeTheme.text } : undefined}
-                    className={`h-7 px-2.5 rounded-sm transition whitespace-nowrap ${
-                      active ? 'bg-white shadow-2xs text-slate-900' : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    {tier.label}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="inline-flex h-9 rounded-xl bg-slate-100 p-0.5 items-center">
-              <button
-                type="button"
-                onClick={() => setViewMode('grid')}
-                title="Xem dạng lưới"
-                style={viewMode === 'grid' ? { backgroundColor: activeTheme.primary } : undefined}
-                className={`h-8 px-2.5 rounded-lg flex items-center justify-center transition ${
-                  viewMode === 'grid' ? 'text-white shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('list')}
-                title="Xem danh sách gọn"
-                style={viewMode === 'list' ? { backgroundColor: activeTheme.primary } : undefined}
-                className={`h-8 px-2.5 rounded-lg flex items-center justify-center transition ${
-                  viewMode === 'list' ? 'text-white shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <List className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* Thanh chuyển 3 màn hình trên Mobile (< lg) */}
+      <div className="lg:hidden grid grid-cols-3 border-b border-slate-200 bg-slate-50/70 px-2 py-1.5 gap-1 shrink-0">
+        {[
+          { id: 'catalog', label: '1. Chọn món' },
+          { id: 'bill', label: `2. Đơn (${cart.reduce((s, i) => s + i.qty, 0)})` },
+          { id: 'pay', label: '3. Thanh toán & QR' },
+        ].map((st) => {
+          const active = mobileStep === st.id;
+          return (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => {
+                setMobileStep(st.id);
+                if (st.id === 'bill') setInspectorTab('bill');
+                if (st.id === 'pay') setInspectorTab('qr');
+              }}
+              style={active ? { backgroundColor: '#ffffff', color: activeTheme.text, borderColor: activeTheme.primary } : undefined}
+              className={`h-8 px-1.5 rounded-lg text-[11px] font-semibold border transition truncate ${
+                active ? 'shadow-2xs' : 'border-transparent text-slate-500'
+              }`}
+            >
+              {st.label}
+            </button>
+          );
+        })}
+      </div>
 
+      {/* Khu vực giữa: Lưới sản phẩm cuộn độc lập */}
+      <div className={`${mobileStep === 'catalog' ? 'flex' : 'hidden lg:flex'} flex-1 min-h-0 flex-col overflow-hidden`}>
+        <div className="flex-1 min-h-0 p-4 sm:p-5 overflow-y-auto">
         <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3' : 'space-y-1.5'}>
           {filtered.map((p) => {
             const inCart = cart.find((it) => it.id === p.id);
@@ -774,38 +702,38 @@ export default function PosPage({
                     style={{ backgroundColor: inCart ? theme.primary : '#f1f5f9' }}
                   />
                 )}
-                <div className="p-3 flex-1 flex flex-col justify-between gap-2.5">
+                    <div className="p-2.5 flex-1 flex flex-col justify-between gap-2">
                   <div className="space-y-1">
                     {!prodImg && (
-                      <div className="flex items-center justify-between gap-1.5 min-h-[20px]">
-                        <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 truncate">
+                      <div className="flex items-center justify-between gap-1.5 min-h-[16px]">
+                        <span className="text-[10px] font-medium text-slate-400 truncate">
                           {p.category || 'Sản phẩm'}
                         </span>
                         {p.isOutOfStock ? (
-                          <span className="px-1.5 py-0.5 rounded-sm bg-slate-900 text-white text-[9px] font-bold shrink-0">
+                          <span className="px-1.5 py-0.5 rounded-sm bg-slate-900 text-white text-[9px] font-semibold shrink-0">
                             Hết hàng
                           </span>
                         ) : inCart ? (
                           <span
                             style={{ backgroundColor: theme.primary }}
-                            className="min-w-[20px] h-5 px-1.5 rounded-sm text-white text-[11px] font-bold tabular-nums flex items-center justify-center shrink-0"
+                            className="min-w-[18px] h-4 px-1 rounded-sm text-white text-[10px] font-semibold tabular-nums flex items-center justify-center shrink-0"
                           >
                             {inCart.qty}
                           </span>
                         ) : null}
                       </div>
                     )}
-                    <div className="text-[13px] font-semibold text-slate-900 line-clamp-2 leading-snug min-h-[36px]">
+                    <div className="text-xs font-medium text-slate-800 line-clamp-2 leading-snug min-h-[32px]">
                       {label}
                     </div>
                   </div>
                   <div className="flex items-baseline justify-between gap-1 pt-1.5 border-t border-slate-100/80">
-                    <span style={{ color: theme.text }} className="text-[13px] font-extrabold tabular-nums">
+                    <span style={{ color: theme.text }} className="text-xs font-semibold tabular-nums">
                       {formatVnd(p.price)}
                     </span>
                     <span
-                      className={`text-[10px] font-medium tabular-nums ${
-                        Number(p.stock) <= 5 ? 'text-amber-600 font-semibold' : 'text-slate-400'
+                      className={`text-[10px] font-normal tabular-nums ${
+                        Number(p.stock) <= 5 ? 'text-amber-600 font-medium' : 'text-slate-400'
                       }`}
                     >
                       Còn {p.stock ?? 0}
@@ -832,17 +760,40 @@ export default function PosPage({
             </div>
           )}
         </div>
+        </div>
+
+        {/* Sticky Bottom CTA trên Mobile Bước 1 -> Sang Bước 2 (Xem đơn) */}
+        <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <div className="text-[11px] text-slate-500">{cart.reduce((s, i) => s + i.qty, 0)} sản phẩm</div>
+            <div className="text-sm font-bold text-slate-900 tabular-nums">{formatVnd(totals.total)}</div>
+          </div>
+          <button
+            type="button"
+            disabled={!cart.length}
+            onClick={() => {
+              setInspectorTab('bill');
+              setMobileStep('bill');
+            }}
+            style={cart.length > 0 ? { backgroundColor: activeTheme.primary } : undefined}
+            className={`h-9 px-4 rounded-lg text-xs font-semibold transition shrink-0 ${
+              cart.length > 0 ? 'text-white' : 'bg-slate-200 text-slate-400'
+            }`}
+          >
+            Xem đơn &amp; Thanh toán →
+          </button>
+        </div>
       </div>
 
       {/* Inspector gắn liền bên phải chuẩn Alocal (border-l border-slate-200) */}
-      <aside className="w-full lg:w-[360px] xl:w-[388px] max-w-full border-t lg:border-t-0 lg:border-l border-slate-200 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
+      <aside className={`${mobileStep === 'catalog' ? 'hidden lg:flex' : 'flex flex-1 lg:flex-none'} w-full lg:w-[360px] xl:w-[388px] max-w-full border-t lg:border-t-0 lg:border-l border-slate-200 bg-white flex-col min-h-0 overflow-hidden shrink-0`}>
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           {/* 1 hàng Header gọn: Tiêu đề + Tạm tính / Chờ QR / Giữ / Xóa */}
-          <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
+          <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: activeTheme.primary }} />
-              <span className="text-[13px] font-bold text-slate-900 tracking-tight truncate">Đơn hiện tại</span>
-              <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold text-slate-600 tabular-nums shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: activeTheme.primary }} />
+              <span className="text-xs font-semibold text-slate-900 tracking-tight truncate">Đơn hiện tại</span>
+              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-600 tabular-nums shrink-0">
                 {cart.reduce((s, i) => s + i.qty, 0)}
               </span>
             </div>
@@ -852,7 +803,7 @@ export default function PosPage({
                 disabled={!cart.length || saving}
                 onClick={handlePrintProvisional}
                 title="In phiếu tạm tính kèm mã VietQR cho khách kiểm tra trước"
-                className="h-7 px-2 rounded-md border border-slate-200/90 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition"
+                className="h-6.5 px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-600 text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap transition"
               >
                 <FileText className="w-3 h-3 text-slate-400 shrink-0" />
                 <span>Tạm tính</span>
@@ -862,7 +813,7 @@ export default function PosPage({
                 disabled={!cart.length || saving}
                 onClick={handleCreatePendingQr}
                 title="Tạo phiếu tạm thu QR chờ khách chuyển khoản"
-                className="h-7 px-2 rounded-md border border-slate-200/90 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition"
+                className="h-6.5 px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-600 text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap transition"
               >
                 <QrCode className="w-3 h-3 text-slate-400 shrink-0" />
                 <span>Chờ QR</span>
@@ -880,7 +831,7 @@ export default function PosPage({
                 disabled={!cart.length}
                 onClick={handleHoldCurrentOrder}
                 title="Giữ đơn này lại để bán cho khách khác trước"
-                className="h-7 px-2 rounded-md border border-slate-200/90 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition"
+                className="h-6.5 px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-600 text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap transition"
               >
                 <PauseCircle className="w-3 h-3 text-slate-400 shrink-0" />
                 <span>Giữ</span>
@@ -890,7 +841,7 @@ export default function PosPage({
                   type="button"
                   onClick={() => setCart([])}
                   title="Xóa hết món trong đơn"
-                  className="h-7 w-7 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center transition"
+                  className="h-6.5 w-6.5 p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center transition"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -945,13 +896,13 @@ export default function PosPage({
             </div>
           )}
 
-          {/* Tab gạch chân phẳng, luôn 1 dòng chuẩn SaaS */}
-          <div className="px-4 border-b border-slate-200/80 flex items-center gap-5 text-xs font-semibold">
+          {/* Tab gạch chân phẳng, luôn 1 dòng chuẩn SaaS (Desktop) */}
+          <div className="hidden lg:flex px-3.5 border-b border-slate-200/80 items-center gap-5">
             <button
               type="button"
               onClick={() => setInspectorTab('bill')}
               style={inspectorTab === 'bill' ? { borderColor: activeTheme.primary, color: activeTheme.text } : undefined}
-              className={`py-2.5 border-b-2 whitespace-nowrap transition ${
+              className={`py-2 border-b-2 text-xs font-medium whitespace-nowrap transition ${
                 inspectorTab === 'bill' ? '' : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
@@ -964,7 +915,7 @@ export default function PosPage({
                 if (paymentMethod !== 'cod') setPaymentMethod('vietqr');
               }}
               style={inspectorTab === 'qr' ? { borderColor: activeTheme.primary, color: activeTheme.text } : undefined}
-              className={`py-2.5 border-b-2 whitespace-nowrap transition inline-flex items-center gap-1.5 ${
+              className={`py-2 border-b-2 text-xs font-medium whitespace-nowrap transition inline-flex items-center gap-1.5 ${
                 inspectorTab === 'qr' ? '' : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
@@ -974,96 +925,99 @@ export default function PosPage({
           </div>
 
           {inspectorTab === 'bill' ? (
-            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-2.5">
-              <div className="space-y-1.5 pb-2.5 border-b border-slate-100">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <div className="relative">
-                    <User className="w-3 h-3 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-2.5 space-y-2.5">
+              <div className="space-y-2 pb-2.5 border-b border-slate-100">
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block">
+                    <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Khách hàng</span>
                     <input
                       type="text"
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Tên khách..."
-                      className="w-full h-7 pl-6 pr-2 rounded-md border border-transparent bg-slate-50 text-[11px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300 transition"
+                      className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-slate-400 transition"
                     />
-                  </div>
-                  <input
-                    type="text"
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="SĐT khách..."
-                    className="w-full h-7 px-2 rounded-md border border-transparent bg-slate-50 text-[11px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300 transition"
-                  />
+                  </label>
+                  <label className="block">
+                    <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Số điện thoại</span>
+                    <input
+                      type="text"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-xs text-slate-800 tabular-nums focus:outline-none focus:border-slate-400 transition"
+                    />
+                  </label>
                 </div>
 
                 {(preset?.enableChannel || preset?.enableShipping) && (
-                  <div className="space-y-1.5">
-                    <div className="grid grid-cols-3 gap-1.5">
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-3 gap-2">
                       {preset?.enableChannel && (
-                        <select
-                          value={channel}
-                          onChange={(e) => handleSelectChannel(e.target.value)}
-                          aria-label="Kênh bán"
-                          className="w-full h-8 px-2 rounded-md border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-slate-300 transition"
-                        >
-                          {ECOM_CHANNELS.map((ch) => (
-                            <option key={ch} value={ch}>
-                              {ch}
-                            </option>
-                          ))}
-                        </select>
+                        <div>
+                          <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Kênh bán</span>
+                          <SaasSelect
+                            value={channel}
+                            onChange={handleSelectChannel}
+                            options={ECOM_CHANNELS}
+                            accentColor={activeTheme.primary}
+                          />
+                        </div>
                       )}
                       {preset?.enableShipping && (
-                        <select
-                          value={carrier}
-                          onChange={(e) => setCarrier(e.target.value)}
-                          aria-label="Đơn vị vận chuyển"
-                          className="w-full h-8 px-2 rounded-md border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-slate-300 transition"
-                        >
-                          <option value="">ĐVVC...</option>
-                          {SHIPPING_CARRIERS.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
+                        <div>
+                          <span className="block text-[11px] font-medium text-slate-500 mb-0.5">ĐVVC</span>
+                          <SaasSelect
+                            value={carrier}
+                            onChange={setCarrier}
+                            options={[{ value: '', label: '—' }, ...SHIPPING_CARRIERS.map((c) => ({ value: c, label: c }))]}
+                            accentColor={activeTheme.primary}
+                          />
+                        </div>
                       )}
                       {preset?.enableShipping && (
-                        <select
-                          value={shippingStatusInit}
-                          onChange={(e) => setShippingStatusInit(e.target.value)}
-                          aria-label="Trạng thái đơn"
-                          className="w-full h-8 px-2 rounded-md border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-slate-300 transition"
-                        >
-                          <option value="new">Mới</option>
-                          <option value="shipping">Đang giao</option>
-                          <option value="completed">Hoàn thành</option>
-                        </select>
+                        <div>
+                          <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Trạng thái</span>
+                          <SaasSelect
+                            value={shippingStatusInit}
+                            onChange={setShippingStatusInit}
+                            options={[
+                              { value: 'new', label: 'Mới' },
+                              { value: 'shipping', label: 'Đang giao' },
+                              { value: 'completed', label: 'Hoàn thành' },
+                            ]}
+                            accentColor={activeTheme.primary}
+                          />
+                        </div>
                       )}
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <input
-                        type="text"
-                        value={platformOrderId}
-                        onChange={(e) => setPlatformOrderId(e.target.value)}
-                        placeholder="Mã đơn sàn..."
-                        className="w-full h-8 px-2.5 rounded-md border border-transparent bg-slate-50 text-xs font-mono text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300 transition"
-                      />
-                      <input
-                        type="text"
-                        value={trackingCode}
-                        onChange={(e) => setTrackingCode(e.target.value)}
-                        placeholder="Mã vận đơn..."
-                        className="w-full h-8 px-2.5 rounded-md border border-transparent bg-slate-50 text-xs font-mono text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300 transition"
-                      />
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block">
+                        <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Mã đơn sàn</span>
+                        <input
+                          type="text"
+                          value={platformOrderId}
+                          onChange={(e) => setPlatformOrderId(e.target.value)}
+                          className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-xs text-slate-800 tabular-nums focus:outline-none focus:border-slate-400 transition"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Mã vận đơn</span>
+                        <input
+                          type="text"
+                          value={trackingCode}
+                          onChange={(e) => setTrackingCode(e.target.value)}
+                          className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-xs text-slate-800 tabular-nums focus:outline-none focus:border-slate-400 transition"
+                        />
+                      </label>
                     </div>
-                    <input
-                      type="text"
-                      value={shippingAddress}
-                      onChange={(e) => setShippingAddress(e.target.value)}
-                      placeholder="Địa chỉ giao hàng..."
-                      className="w-full h-8 px-2.5 rounded-md border border-transparent bg-slate-50 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300 transition"
-                    />
+                    <label className="block">
+                      <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Địa chỉ giao hàng</span>
+                      <input
+                        type="text"
+                        value={shippingAddress}
+                        onChange={(e) => setShippingAddress(e.target.value)}
+                        className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-slate-400 transition"
+                      />
+                    </label>
                   </div>
                 )}
               </div>
@@ -1074,12 +1028,12 @@ export default function PosPage({
                   const isEditing = editingItemId === rowKey;
                   const lineTotal = Math.max(0, it.price * it.qty - (Number(it.itemDiscount) || 0));
                   return (
-                    <div key={rowKey} className="py-2.5 space-y-1.5">
+                    <div key={rowKey} className="py-2 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex-1 min-w-0">
-                          <div className="text-[13px] font-semibold text-slate-900 truncate">{it.name}</div>
+                          <div className="text-xs font-medium text-slate-800 truncate">{it.name}</div>
                           <div className="text-[11px] text-slate-500 tabular-nums flex items-center gap-1.5 flex-wrap">
-                            <span className="font-semibold text-slate-700">{formatVnd(lineTotal)}</span>
+                            <span className="font-medium text-slate-700">{formatVnd(lineTotal)}</span>
                             {it.itemDiscount > 0 && <span className="text-rose-600">(-{formatVnd(it.itemDiscount)})</span>}
                             {it.note && <span className="text-emerald-700 italic">• {it.note}</span>}
                           </div>
@@ -1182,92 +1136,53 @@ export default function PosPage({
             </div>
           ) : (
             <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
-              {/* 4 phương thức thanh toán gom gọn bên tab Thu tiền */}
-              <div className={`grid gap-1.5 ${preset?.enableShipping ? 'grid-cols-5' : 'grid-cols-4'}`}>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('cash')}
-                  style={
-                    paymentMethod === 'cash'
-                      ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text }
-                      : undefined
-                  }
-                  className={`min-w-0 h-10 px-1 rounded-md border text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 transition ${
-                    paymentMethod === 'cash' ? 'shadow-2xs' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                  }`}
-                >
-                  <Banknote className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">Tiền mặt</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('vietqr')}
-                  style={
-                    paymentMethod === 'vietqr'
-                      ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text }
-                      : undefined
-                  }
-                  className={`min-w-0 h-10 px-1 rounded-md border text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 transition ${
-                    paymentMethod === 'vietqr' ? 'shadow-2xs' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                  }`}
-                >
-                  <QrCode className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">VietQR</span>
-                </button>
-                {preset?.enableShipping && (
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('cod')}
-                    className={`min-w-0 h-10 px-1 rounded-md border text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 transition ${
-                      paymentMethod === 'cod'
-                        ? 'bg-sky-50 border-sky-500 text-sky-800 shadow-2xs'
-                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                    }`}
-                  >
-                    <Truck className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">COD</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('split')}
-                  style={
-                    paymentMethod === 'split'
-                      ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text }
-                      : undefined
-                  }
-                  className={`min-w-0 h-10 px-1 rounded-md border text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 transition ${
-                    paymentMethod === 'split' ? 'shadow-2xs' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                  }`}
-                >
-                  <Wallet className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">Kết hợp</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('debt')}
-                  className={`min-w-0 h-10 px-1 rounded-md border text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 transition ${
-                    paymentMethod === 'debt'
-                      ? 'bg-amber-50 border-amber-500 text-amber-800 shadow-2xs'
-                      : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                  }`}
-                >
-                  <User className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">Ghi nợ</span>
-                </button>
+              {/* Thanh chọn phương thức thanh toán chuẩn SaaS Segmented Control */}
+              <div className={`grid gap-0.5 rounded-lg bg-slate-100 p-0.5 ${preset?.enableShipping ? 'grid-cols-5' : 'grid-cols-4'}`}>
+                {(isEcom
+                  ? [
+                      { id: 'cod', label: 'COD' },
+                      { id: 'vietqr', label: 'VietQR' },
+                      { id: 'cash', label: 'Tiền mặt' },
+                      { id: 'split', label: 'Kết hợp' },
+                      { id: 'debt', label: 'Ghi nợ' },
+                    ]
+                  : [
+                      { id: 'cash', label: 'Tiền mặt' },
+                      { id: 'vietqr', label: 'VietQR' },
+                      ...(preset?.enableShipping ? [{ id: 'cod', label: 'COD' }] : []),
+                      { id: 'split', label: 'Kết hợp' },
+                      { id: 'debt', label: 'Ghi nợ' },
+                    ]
+                ).map((pm) => {
+                  const active = paymentMethod === pm.id;
+                  return (
+                    <button
+                      key={pm.id}
+                      type="button"
+                      onClick={() => setPaymentMethod(pm.id)}
+                      style={active ? { color: activeTheme.text } : undefined}
+                      className={`h-8 px-1 rounded-md text-[11px] font-semibold truncate transition ${
+                        active ? 'bg-white shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {pm.label}
+                    </button>
+                  );
+                })}
               </div>
 
               {preset?.enableChannel && (
-                <div className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 text-xs">
+                <div className="py-2 border-y border-slate-100 flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-1.5 min-w-0 truncate">
-                    <span className="font-semibold text-slate-800">{channel || 'Tại quầy'}</span>
+                    <span className="font-medium text-slate-800">{channel || 'Tại quầy'}</span>
                     {carrier && <span className="text-slate-400">&bull; {carrier}</span>}
-                    {trackingCode && <span className="font-mono text-[11px] text-slate-500">&bull; {trackingCode}</span>}
+                    {trackingCode && <span className="text-[11px] text-slate-500 tabular-nums">&bull; {trackingCode}</span>}
                   </div>
                   <button
                     type="button"
                     onClick={() => setInspectorTab('bill')}
-                    className="text-[11px] font-semibold text-emerald-700 hover:underline shrink-0"
+                    style={{ color: activeTheme.text }}
+                    className="text-[11px] font-medium hover:underline shrink-0"
                   >
                     Sửa vận đơn
                   </button>
@@ -1275,28 +1190,27 @@ export default function PosPage({
               )}
 
               {paymentMethod === 'cod' && preset?.enableShipping && (
-                <div className="p-3 rounded-md bg-sky-50/70 border border-sky-200 space-y-2 text-xs">
+                <div className="pt-2 border-t border-slate-100 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-sky-900">Thu hộ COD &amp; Phí sàn</span>
+                    <span className="text-[11px] font-semibold text-slate-700">Thu hộ COD &amp; Phí sàn</span>
                     {getChannelDefaults(channel).feeRate > 0 && (
-                      <span className="text-[10px] font-medium text-sky-700">
+                      <span className="text-[10px] font-medium text-slate-400">
                         Gợi ý {channel}: {Math.round(getChannelDefaults(channel).feeRate * 1000) / 10}%
                       </span>
                     )}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <label className="block">
-                      <span className="text-[11px] text-slate-600">Ngày tiền về dự kiến</span>
+                      <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Ngày tiền về dự kiến</span>
                       <input
                         type="text"
                         value={expectedCodDate}
                         onChange={(e) => setExpectedCodDate(e.target.value)}
-                        placeholder="dd/mm/yyyy"
-                        className="mt-0.5 w-full h-8 px-2.5 rounded-md border border-sky-200 bg-white text-xs font-mono text-slate-800 focus:outline-none"
+                        className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-xs text-slate-800 tabular-nums focus:outline-none focus:border-slate-400"
                       />
                     </label>
                     <label className="block">
-                      <span className="text-[11px] text-slate-600">Phí sàn / Ship chịu</span>
+                      <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Phí sàn / Ship chịu</span>
                       <input
                         type="text"
                         inputMode="numeric"
@@ -1309,8 +1223,7 @@ export default function PosPage({
                           setFeeManual(true);
                           setPlatformFee(parseDigits(e.target.value));
                         }}
-                        placeholder="0"
-                        className="mt-0.5 w-full h-8 px-2.5 rounded-md border border-sky-200 bg-white text-xs text-slate-800 text-right tabular-nums focus:outline-none"
+                        className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-xs text-slate-800 text-right tabular-nums focus:outline-none focus:border-slate-400"
                       />
                     </label>
                   </div>
@@ -1318,19 +1231,18 @@ export default function PosPage({
               )}
 
               {paymentMethod === 'cash' && totals.total > 0 && (
-                <div className="p-3 rounded-md bg-slate-50/70 border border-slate-200/90 space-y-2">
+                <div className="pt-2 border-t border-slate-100 space-y-2">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-600 font-semibold">Khách đưa (tùy chọn tính thối)</span>
-                    <div className="relative w-36">
+                    <span className="text-[11px] font-medium text-slate-500">Khách đưa</span>
+                    <div className="relative w-32">
                       <input
                         type="text"
                         inputMode="numeric"
                         value={formatDigits(cashGiven)}
                         onChange={(e) => setCashGiven(parseDigits(e.target.value))}
-                        placeholder={formatDigits(totals.total)}
-                        className="w-full h-8 pl-2 pr-6 text-right rounded-lg border border-slate-200 bg-white text-xs font-bold tabular-nums focus:outline-none focus:border-slate-400"
+                        className="w-full h-7 pl-2 pr-5 text-right rounded border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-slate-400"
                       />
-                      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-slate-400 pointer-events-none">đ</span>
+                      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-medium text-slate-400 pointer-events-none">đ</span>
                     </div>
                   </div>
                   <div className="grid grid-cols-5 gap-1">
@@ -1466,41 +1378,46 @@ export default function PosPage({
           )}
         </div>
 
-        {/* Tùy chọn đơn: Khuyến mãi, Giảm giá, Lý do, Phụ thu & Ghi chú */}
-        <div className="shrink-0 px-3.5 py-2 border-t border-slate-100 bg-white space-y-1.5">
-          <div className="grid grid-cols-2 gap-1.5">
-            <select
-              value={promoId}
-              onChange={(e) => handleSelectPromo(e.target.value)}
-              className="h-7 px-2 rounded-md border border-transparent bg-slate-50 text-[11px] font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-slate-300"
-              title="Chọn chương trình khuyến mãi nhanh"
-            >
-              {PROMO_PRESETS.map((pr) => (
-                <option key={pr.id} value={pr.id}>{pr.label}</option>
-              ))}
-            </select>
-            <input
-              type="text"
-              value={discountReason}
-              onChange={(e) => setDiscountReason(e.target.value)}
-              placeholder="Lý do giảm..."
-              className="h-7 px-2 rounded-md border border-transparent bg-slate-50 text-[11px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300"
-            />
+        {/* Tùy chọn đơn: Khuyến mãi, Giảm giá, Lý do, Phụ thu & Ghi chú (Label chuẩn SaaS, không hint) */}
+        <div className="shrink-0 px-3.5 py-2 border-t border-slate-100 bg-white space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Khuyến mãi</span>
+              <SaasSelect
+                value={promoId}
+                onChange={handleSelectPromo}
+                options={PROMO_PRESETS.map((pr) => ({ value: pr.id, label: pr.label }))}
+                accentColor={activeTheme.primary}
+                dropUp
+              />
+            </div>
+            <label className="block">
+              <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Lý do giảm</span>
+              <input
+                type="text"
+                value={discountReason}
+                onChange={(e) => setDiscountReason(e.target.value)}
+                className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-slate-400"
+              />
+            </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
-            <div className="flex items-center rounded-md bg-slate-50 border border-transparent focus-within:bg-white focus-within:border-slate-300 overflow-hidden">
-              <button
-                type="button"
-                onClick={() => {
-                  setPromoId('');
-                  setDiscountType((t) => (t === 'amount' ? 'percent' : 'amount'));
-                }}
-                className="h-7 px-2 border-r border-slate-200/70 text-[11px] font-medium text-slate-500 hover:text-slate-800 shrink-0"
-                title="Đổi giảm giá theo đ hoặc %"
-              >
-                Giảm ({discountType === 'percent' ? '%' : 'đ'})
-              </button>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="flex items-center justify-between text-[11px] font-medium text-slate-500 mb-0.5">
+                <span>Giảm giá ({discountType === 'percent' ? '%' : 'đ'})</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPromoId('');
+                    setDiscountType((t) => (t === 'amount' ? 'percent' : 'amount'));
+                  }}
+                  style={{ color: activeTheme.text }}
+                  className="text-[10px] font-semibold hover:underline"
+                >
+                  Đổi {discountType === 'percent' ? 'đ' : '%'}
+                </button>
+              </span>
               <input
                 type="text"
                 inputMode="numeric"
@@ -1510,77 +1427,101 @@ export default function PosPage({
                   const num = Number(parseDigits(e.target.value)) || 0;
                   setDiscount(discountType === 'percent' ? Math.min(100, num) : num);
                 }}
-                placeholder="0"
-                className="w-full min-w-0 h-7 px-2 text-right bg-transparent text-[11px] font-semibold tabular-nums focus:outline-none"
+                className="w-full h-7 px-2 text-right rounded border border-slate-200 bg-white text-xs font-medium text-slate-800 tabular-nums focus:outline-none focus:border-slate-400"
               />
-            </div>
+            </label>
 
-            <div className="flex items-center rounded-md bg-slate-50 border border-transparent focus-within:bg-white focus-within:border-slate-300 overflow-hidden">
-              <span className="h-7 px-2 border-r border-slate-200/70 text-[11px] font-medium text-slate-500 inline-flex items-center shrink-0">
-                Phụ thu
-              </span>
+            <label className="block">
+              <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Phụ thu (đ)</span>
               <input
                 type="text"
                 inputMode="numeric"
                 value={formatDigits(surcharge)}
                 onChange={(e) => setSurcharge(Number(parseDigits(e.target.value)) || 0)}
-                placeholder="0"
-                className="w-full min-w-0 h-7 px-2 text-right bg-transparent text-[11px] font-semibold tabular-nums focus:outline-none"
+                className="w-full h-7 px-2 text-right rounded border border-slate-200 bg-white text-xs font-medium text-slate-800 tabular-nums focus:outline-none focus:border-slate-400"
               />
-            </div>
+            </label>
           </div>
 
-          <input
-            type="text"
-            value={orderNote}
-            onChange={(e) => setOrderNote(e.target.value)}
-            placeholder={isEcom ? 'Ghi chú đơn / đóng gói...' : 'Ghi chú đơn / Số bàn...'}
-            className="w-full h-7 px-2 rounded-md border border-transparent bg-slate-50 text-[11px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-300"
-          />
+          <label className="block">
+            <span className="block text-[11px] font-medium text-slate-500 mb-0.5">{isEcom ? 'Ghi chú đơn / đóng gói' : 'Ghi chú đơn / Số bàn'}</span>
+            <input
+              type="text"
+              value={orderNote}
+              onChange={(e) => setOrderNote(e.target.value)}
+              className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-slate-400"
+            />
+          </label>
         </div>
 
         {/* Chân trang: Chỉ hiển thị Tiền (Tạm tính, Giảm, Phụ thu, Tổng) & Nút Chốt */}
-        <div className="shrink-0 p-3.5 border-t border-slate-200 bg-slate-50/70 space-y-2.5">
+        <div className="shrink-0 px-3.5 py-2.5 border-t border-slate-200 bg-slate-50/50 space-y-2">
           <div className="space-y-1 text-xs">
             <div className="flex items-center justify-between text-slate-500">
               <span>Tạm tính ({cart.reduce((s, i) => s + i.qty, 0)} {isEcom ? 'sản phẩm' : 'món'})</span>
-              <span className="font-semibold text-slate-700 tabular-nums">{formatVnd(totals.subtotal)}</span>
+              <span className="font-medium text-slate-700 tabular-nums">{formatVnd(totals.subtotal)}</span>
             </div>
             {totals.discount > 0 && (
               <div className="flex items-center justify-between text-rose-600">
                 <span className="truncate pr-2">
                   Giảm giá{discountReason ? ` (${discountReason})` : ''}
                 </span>
-                <span className="font-semibold tabular-nums shrink-0">-{formatVnd(totals.discount)}</span>
+                <span className="font-medium tabular-nums shrink-0">-{formatVnd(totals.discount)}</span>
               </div>
             )}
             {totals.surcharge > 0 && (
               <div className="flex items-center justify-between text-slate-600">
                 <span>Phụ thu / Ship</span>
-                <span className="font-semibold tabular-nums">+{formatVnd(totals.surcharge)}</span>
+                <span className="font-medium tabular-nums">+{formatVnd(totals.surcharge)}</span>
               </div>
             )}
             <div className="flex items-baseline justify-between pt-1.5 border-t border-slate-200/80">
-              <span className="text-xs font-bold text-slate-800">
+              <span className="text-xs font-semibold text-slate-700">
                 Tổng thanh toán
-                <span className="ml-1.5 font-semibold text-slate-400">
+                <span className="ml-1 font-normal text-slate-400">
                   ({paymentMethod === 'cash' ? 'Tiền mặt' : paymentMethod === 'vietqr' ? 'VietQR' : paymentMethod === 'cod' ? 'COD' : paymentMethod === 'split' ? 'Kết hợp' : 'Ghi nợ'})
                 </span>
               </span>
-              <span className="text-xl font-extrabold text-slate-900 tracking-tight tabular-nums">
+              <span className="text-[15px] font-bold text-slate-900 tracking-tight tabular-nums">
                 {formatVnd(totals.total)}
               </span>
             </div>
           </div>
+
+          {mobileStep === 'bill' ? (
+            <div className="lg:hidden grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setMobileStep('catalog')}
+                className="h-9 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+              >
+                ← Chọn thêm món
+              </button>
+              <button
+                type="button"
+                disabled={!cart.length}
+                onClick={() => {
+                  setInspectorTab('qr');
+                  setMobileStep('pay');
+                }}
+                style={cart.length > 0 ? { backgroundColor: activeTheme.primary } : undefined}
+                className={`h-9 rounded-lg text-xs font-semibold ${
+                  cart.length > 0 ? 'text-white' : 'bg-slate-200 text-slate-400'
+                }`}
+              >
+                Thanh toán &amp; QR →
+              </button>
+            </div>
+          ) : null}
 
           <button
             type="button"
             disabled={!cart.length || saving}
             onClick={handleCheckout}
             style={cart.length > 0 ? { backgroundColor: activeTheme.primary } : undefined}
-            className={`w-full h-9 rounded-md text-xs font-bold inline-flex items-center justify-center gap-2 transition ${
+            className={`${mobileStep === 'bill' ? 'hidden lg:inline-flex' : 'inline-flex'} w-full h-9 lg:h-8 rounded-lg lg:rounded text-xs font-semibold items-center justify-center gap-1.5 transition ${
               cart.length > 0
-                ? 'text-white hover:brightness-105 shadow-sm'
+                ? 'text-white hover:brightness-105'
                 : 'bg-slate-200 text-slate-400 cursor-not-allowed'
             }`}
           >

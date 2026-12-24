@@ -203,6 +203,19 @@ export async function submitBetaFeedback(user, message) {
     message: cleanMsg.slice(0, 1000),
     createdAt: serverTimestamp(),
   });
+  try {
+    const token = await user.getIdToken();
+    await fetch('/api/webapp/feedback', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ message: cleanMsg.slice(0, 1000), appId: APP_ID }),
+    });
+  } catch {
+    // Non-blocking on local dev server without /api rewrite
+  }
 }
 
 export async function checkoutOrderTransaction({

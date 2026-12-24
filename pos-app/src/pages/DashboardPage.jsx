@@ -556,6 +556,7 @@ export default function DashboardPage({
           emphasis: { focus: 'adjacency' },
           lineStyle: { color: 'source', curveness: 0.45, opacity: 0.24 },
           label: { color: '#334155', fontSize: 11, fontWeight: 600 },
+          labelLayout: { hideOverlap: true },
           data: Array.from(nodesMap.values()),
           links,
         },
@@ -723,9 +724,9 @@ export default function DashboardPage({
     'rounded-2xl border border-slate-200/70 bg-white transition-all duration-200 hover:-translate-y-1 hover:border-slate-300/80 hover:shadow-[0_14px_28px_-8px_rgba(15,23,42,0.14),0_4px_10px_-2px_rgba(15,23,42,0.06)]';
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* Freeze Header: Thanh tiêu đề + Lối tắt + Chọn kỳ */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
+    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-y-auto sm:overflow-hidden">
+      {/* Freeze Header trên Desktop; cuộn tự nhiên trên Mobile để không chiếm diện tích */}
+      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 sm:px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-2.5 sm:gap-3 flex-wrap">
         <div className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: activeTheme.primary }} />
           <span className="text-sm font-bold text-slate-900">Việc hôm nay</span>
@@ -746,7 +747,7 @@ export default function DashboardPage({
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3.5">
+      <div className="sm:flex-1 sm:min-h-0 sm:overflow-y-auto p-4 sm:p-5 space-y-3.5">
 
       {/* Hàng 1: 6 KPI gọn + Mini Sparkline */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
@@ -766,52 +767,52 @@ export default function DashboardPage({
           const step = item.spark.length > 1 ? 84 / (item.spark.length - 1) : 14;
           const pts = item.spark.map((y, i) => `${Math.round(i * step)},${y}`).join(' ');
           return (
-            <div key={item.label} className={`${cardCls} px-3 py-2.5 flex items-start justify-between gap-1.5`}>
-              <div className="min-w-0">
+            <div key={item.label} className={`${cardCls} px-3.5 py-2.5 flex flex-col justify-between gap-1`}>
+              <div className="flex items-center justify-between gap-2">
                 <div className="text-[11px] font-medium text-slate-500 truncate">{item.label}</div>
-                <div className="mt-1.5 text-[15px] font-bold tabular-nums whitespace-nowrap" style={{ color: item.color }}>
-                  {item.val}
-                </div>
+                <svg viewBox="0 0 84 24" className="w-10 h-3.5 shrink-0">
+                  <polyline fill="none" stroke={item.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={pts} />
+                </svg>
               </div>
-              <svg viewBox="0 0 84 24" className="w-14 h-6 shrink-0 self-end overflow-visible">
-                <polyline fill="none" stroke={item.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={pts} />
-              </svg>
+              <div className="text-sm font-bold tabular-nums whitespace-nowrap truncate" style={{ color: item.color }}>
+                {item.val}
+              </div>
             </div>
           );
         })}
 
-        <div className={`${cardCls} px-3 py-2.5 flex items-start justify-between gap-1.5`}>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-1.5">
-              <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
-                {isEcom ? 'COD chờ về' : 'Khách Nợ'}
+        <div className={`${cardCls} px-3.5 py-2.5 flex flex-col justify-between gap-1`}>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[11px] font-medium text-slate-500 truncate">
+              {isEcom ? 'COD chờ về' : 'Khách Nợ'}
+            </span>
+            {isEcom ? (
+              <span className="text-[10px] text-sky-600 font-semibold whitespace-nowrap shrink-0">
+                {kpis.shippingCount} đơn
               </span>
-              {isEcom ? (
-                <span className="text-[10px] text-sky-600 font-semibold whitespace-nowrap">
-                  {kpis.shippingCount} đơn
-                </span>
-              ) : (
-                <button type="button" onClick={onGoCashbook} style={{ color: activeTheme.text }} className="text-[10px] font-semibold hover:underline whitespace-nowrap">
-                  Xem &rarr;
-                </button>
-              )}
-            </div>
-            <div className="mt-1.5 text-[15px] font-bold text-slate-900 tabular-nums whitespace-nowrap">
+            ) : (
+              <button type="button" onClick={onGoCashbook} style={{ color: activeTheme.text }} className="text-[10px] font-semibold hover:underline whitespace-nowrap shrink-0">
+                Xem &rarr;
+              </button>
+            )}
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm font-bold text-slate-900 tabular-nums whitespace-nowrap truncate">
               {formatVnd(isEcom ? kpis.pendingCodAmount : kpis.totalDebt)}
             </div>
+            <svg viewBox="0 0 84 24" className="w-10 h-3.5 shrink-0">
+              <polyline
+                fill="none"
+                stroke="#94a3b8"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                points={sparklines[5]
+                  .map((y, i, arr) => `${Math.round(i * (arr.length > 1 ? 84 / (arr.length - 1) : 14))},${y}`)
+                  .join(' ')}
+              />
+            </svg>
           </div>
-          <svg viewBox="0 0 84 24" className="w-14 h-6 shrink-0 self-end overflow-visible">
-            <polyline
-              fill="none"
-              stroke="#94a3b8"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              points={sparklines[5]
-                .map((y, i, arr) => `${Math.round(i * (arr.length > 1 ? 84 / (arr.length - 1) : 14))},${y}`)
-                .join(' ')}
-            />
-          </svg>
         </div>
       </div>
 
@@ -1034,7 +1035,11 @@ export default function DashboardPage({
           <div className="text-xs font-bold text-slate-900">8. Dòng chảy tài chính</div>
           <div className="text-[11px] text-slate-400">Kênh bán &rarr; Tổng Nguồn Thu &rarr; Tổng Nguồn Chi / Tiền Lời &rarr; Chi tiết từng khoản</div>
         </div>
-        <EChartBox option={sankeyOption} className="w-full h-72" />
+        <div className="w-full overflow-x-auto no-scrollbar">
+          <div className="min-w-[620px] sm:min-w-0">
+            <EChartBox option={sankeyOption} className="w-full h-72" />
+          </div>
+        </div>
       </div>
 
       {/* Hàng 6 (7 : 5): Đối chiếu Thu – Chi theo chu kỳ | So sánh 5 chỉ số Radar */}

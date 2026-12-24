@@ -63,6 +63,7 @@ import { ShiftsPage, StockInPage, RecurringExpensesPage } from './pages/CoreOper
 import ReceiptModal from './components/ReceiptModal';
 import SaaSSelect from './components/SaaSSelect';
 import PricingSection from './components/PricingSection';
+import MasterSearch from './components/MasterSearch';
 import { Agentation } from 'agentation';
 
 const APP_VERSION = 'v1.1.0';
@@ -778,9 +779,9 @@ export default function App() {
           </button>
           <button
             type="button"
-            onClick={handleBackToPortal}
-            className="flex items-center gap-2.5 text-left"
-            title="Quay về Cổng chọn phần mềm"
+            onClick={() => setTab('dashboard')}
+            className="flex items-center gap-2.5 text-left hover:opacity-85 transition"
+            title="Về Trang chủ & Việc hôm nay"
           >
             <img
               src={shopBrand.logoUrl || '/assets/logo.jpg'}
@@ -793,21 +794,35 @@ export default function App() {
             </span>
           </button>
           {launchContext?.title && (
-            <span className="hidden md:inline text-xs font-medium text-slate-500 border-l border-slate-200 pl-2.5 truncate max-w-[220px]">
+            <span className="hidden lg:inline text-xs font-medium text-slate-500 border-l border-slate-200 pl-2.5 truncate max-w-[180px]">
               {launchContext.title}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowFeedback(true)}
-            title="Góp ý Beta"
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-emerald-700 transition"
+        <MasterSearch
+          products={products}
+          orders={orders}
+          cashbook={cashbook}
+          stockIns={stockIns}
+          shifts={shifts}
+          auditLogs={auditLogs}
+          navItems={navItems}
+          onSelectTab={(nextTab) => setTab(nextTab)}
+          onInspectOrder={(order) => setReprintOrder(order)}
+        />
+
+        <div className="flex items-center gap-2 shrink-0">
+          <a
+            href="https://zalo.me/0938134576"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Hỗ trợ trực tiếp qua Zalo: 0938.134.576"
+            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 inline-flex items-center gap-2 text-xs font-medium transition whitespace-nowrap"
           >
-            <Bell className="w-4 h-4" />
-          </button>
+            <MessageSquarePlus className="w-4.5 h-4.5 shrink-0" style={{ color: activeTheme.primary }} />
+            <span className="hidden sm:inline">Cần hỗ trợ Zalo</span>
+          </a>
 
           <div ref={profileRef} className="relative">
             <button

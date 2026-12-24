@@ -13,10 +13,13 @@ import {
   Pencil,
   Printer,
   ListChecks,
+  MoreVertical,
 } from 'lucide-react';
 import { db } from '../firebase';
 import { getTodayKey } from '../services/quota';
 import { DEFAULT_SHIFT_CHECKLISTS } from '../services/masterCatalogs';
+import FilterDropdown from '../components/FilterDropdown';
+import SaaSSelect from '../components/SaaSSelect';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
@@ -57,7 +60,8 @@ export function ShiftsPage({
     }
   });
   const [query, setQuery] = useState('');
-  const [paidFilter, setPaidFilter] = useState('all');
+  const [paidFilter, setPaidFilter] = useState('ALL');
+  const [openMenuId, setOpenMenuId] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [staffDrawerOpen, setStaffDrawerOpen] = useState(false);
   const [attDrawerOpen, setAttDrawerOpen] = useState(false);
@@ -1536,22 +1540,6 @@ export function StockInPage({
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm mã phiếu, mặt hàng, NCC..."
-              className="h-9 w-60 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 transition"
-            />
-            {query && (
-              <button type="button" onClick={() => setQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
           <div className="flex items-center gap-1.5 flex-wrap">
             {[
               { id: 'all', label: 'Tất cả' },
@@ -2039,7 +2027,8 @@ export function RecurringExpensesPage({
   });
 
   const [query, setQuery] = useState('');
-  const [paidFilter, setPaidFilter] = useState('all');
+  const [paidFilter, setPaidFilter] = useState('ALL');
+  const [openMenuId, setOpenMenuId] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingId, setEditingId] = useState('');
   const [newTitle, setNewTitle] = useState('');
@@ -2281,56 +2270,29 @@ export function RecurringExpensesPage({
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm mã REC-, khoản chi..."
-              className="h-9 w-60 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 transition"
-            />
-            {query && (
-              <button type="button" onClick={() => setQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-          <div className="flex items-center gap-1.5">
-            {[
-              { id: 'all', label: `Tất cả (${items.length})` },
-              { id: 'unpaid', label: 'Chưa chi' },
-              { id: 'paid', label: 'Đã chi' },
-            ].map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setPaidFilter(f.id)}
-                className={`h-9 px-3 rounded-lg text-xs font-medium border transition ${
-                  paidFilter === f.id
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
+          <FilterDropdown
+            label="Trạng thái"
+            value={paidFilter}
+            onChange={setPaidFilter}
+            options={[
+              { value: 'ALL', label: `Tất cả (${items.length})` },
+              { value: 'unpaid', label: 'Chưa chi' },
+              { value: 'paid', label: 'Đã chi' },
+            ]}
+          />
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <select
+          <SaaSSelect
             value={payMethod}
-            onChange={(e) => setPayMethod(e.target.value)}
-            title="Tài khoản / Quỹ thanh toán khi ghi chi"
-            className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
-          >
-            {paymentAccountOptions.map((acc) => (
-              <option key={acc.id || acc.label} value={acc.type === 'cash' ? 'cash' : 'transfer'}>
-                Chi từ: {acc.label}
-              </option>
-            ))}
-          </select>
+            onChange={setPayMethod}
+            size="md"
+            className="min-w-[190px]"
+            options={paymentAccountOptions.map((acc) => ({
+              value: acc.type === 'cash' ? 'cash' : 'transfer',
+              label: `Chi từ: ${acc.label}`,
+            }))}
+          />
           {onGoCashbook && (
             <button
               type="button"
@@ -2351,9 +2313,8 @@ export function RecurringExpensesPage({
             type="button"
             disabled={busy || unpaidActiveItems.length === 0}
             onClick={handlePostMonth}
-            className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold transition"
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
             {unpaidActiveItems.length === 0
               ? `Đã chi đủ tháng ${monthLabel}`
               : `Ghi tất cả chưa chi (${unpaidActiveItems.length})`}
@@ -2447,29 +2408,47 @@ export function RecurringExpensesPage({
                       type="button"
                       disabled={busy || !it.active || Number(it.amount) <= 0}
                       onClick={() => handlePostSingle(it)}
-                      className="px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 disabled:opacity-40 text-emerald-700 text-[11px] font-semibold transition"
+                      className="text-[11px] font-semibold text-emerald-700 hover:underline disabled:opacity-40 transition"
                     >
                       Ghi chi
                     </button>
                   )}
                 </td>
-                <td className="px-4 py-3 text-right whitespace-nowrap">
+                <td className="px-4 py-3 text-right relative whitespace-nowrap">
                   <button
                     type="button"
-                    onClick={() => openEditDrawer(it)}
-                    title="Chỉnh sửa khoản chi"
+                    onClick={() => setOpenMenuId(openMenuId === it.id ? null : it.id)}
                     className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    title="Thao tác"
                   >
-                    <Pencil className="w-3.5 h-3.5" />
+                    <MoreVertical className="w-4 h-4" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(it.id)}
-                    title="Xóa khoản chi này"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {openMenuId === it.id && (
+                    <div className="absolute right-4 top-10 z-40 w-max min-w-[160px] rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          openEditDrawer(it);
+                        }}
+                        className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80 whitespace-nowrap text-left"
+                      >
+                        <Pencil className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span>Chỉnh sửa</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          handleDelete(it.id);
+                        }}
+                        className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 whitespace-nowrap text-left"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Xóa khoản chi</span>
+                      </button>
+                    </div>
+                  )}
                 </td>
               </tr>
               );

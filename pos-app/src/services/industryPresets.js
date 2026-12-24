@@ -179,7 +179,7 @@ export const INDUSTRY_PRESETS = {
   ecom: {
     id: 'ecom',
     name: 'Bán hàng Online & Sàn TMĐT',
-    version: 'v1.4.0',
+    version: 'v1.5.0',
     unitDefault: 'Cái / Bó / Kiện',
     posLabel: 'Lên đơn Online & Sỉ',
     ordersLabel: 'Đơn hàng & Đối soát COD',
@@ -191,7 +191,7 @@ export const INDUSTRY_PRESETS = {
     itemNoun: 'sản phẩm / combo',
     enableRecipe: true,
     recipeLabel: 'Combo / Set đóng gói',
-    enableShifts: false,
+    enableShifts: true,
     enableChannel: true,
     enableShipping: true,
   },

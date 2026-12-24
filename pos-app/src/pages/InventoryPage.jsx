@@ -456,27 +456,6 @@ export default function InventoryPage({
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              name="inventory-search"
-              autoComplete="off"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm mã, tên sản phẩm..."
-              className="h-9 w-60 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-500 transition"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
           <div className="flex items-center gap-1">
             {[
               { id: 'all', label: 'Tất cả' },
@@ -643,7 +622,7 @@ export default function InventoryPage({
                     <MoreVertical className="w-4 h-4" />
                   </button>
                   {openMenuId === p.id && (
-                    <div className="absolute right-4 top-10 z-40 w-48 rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left">
+                    <div className="absolute right-4 top-10 z-40 w-max min-w-[192px] rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => openEditDrawer(p)}
