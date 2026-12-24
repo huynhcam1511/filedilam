@@ -12364,12 +12364,20 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       };
       const tierLabel = tierDisplayMap[itemTier] || itemTier;
       const rawUid = String(item.uid || '');
-      const displayUid = rawUid.startsWith('USR-')
-        ? rawUid
-        : `USR-${rawUid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`;
+      let displayUid = rawUid;
+      if (!/^USR-\d{6}$/.test(rawUid)) {
+        let h = 0;
+        for (let i = 0; i < rawUid.length; i += 1) {
+          h = (h * 31 + rawUid.charCodeAt(i)) % 900000;
+        }
+        displayUid = `USR-${String(100000 + h).padStart(6, '0')}`;
+      }
       const orderNoteLabel = appInfo.lastOrderId === 'ADMIN_MANUAL'
         ? 'Admin cấp tay'
         : (appInfo.lastOrderId && appInfo.lastOrderId !== '-' ? appInfo.lastOrderId : '');
+      const payMeta = orderNoteLabel === 'Admin cấp tay' && !(Number(appInfo.amountPaid) > 0)
+        ? 'Admin cấp tay • Miễn phí'
+        : `${pStatus}${orderNoteLabel ? ` • ${orderNoteLabel}` : ''}`;
 
       return `
         <tr>
@@ -12388,7 +12396,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           </td>
           <td>
             <div><span style="font-weight:700; color:${tierColor};">${escapeHtml(tierLabel)}</span> &bull; <span style="font-weight:700; color:#0f172a;">${fmtMoney(appInfo.amountPaid)}</span></div>
-            <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(pStatus)}${orderNoteLabel ? ` &bull; ${escapeHtml(orderNoteLabel)}` : ''}</div>
+            <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(payMeta)}</div>
           </td>
           <td style="font-size:0.8rem;">${expHtml}</td>
           <td style="text-align:right; white-space:nowrap;">

@@ -4422,18 +4422,15 @@
             <input type="search" id="waEntSearchInput" class="canvas-input" placeholder="Tìm email hoặc UID..." style="width: 220px; height: 34px; font-size: 0.82rem;" />
             <select id="waEntTierFilter" class="pill-select">
               <option value="all">Tất cả gói</option>
-              <option value="free">Free (0đ)</option>
-              <option value="plus">Plus (29k–39k/th)</option>
-              <option value="pro">Pro (49k–69k/th)</option>
-              <option value="lifetime">Lifetime (249k–349k)</option>
+              <option value="free">Free Beta (0đ)</option>
+              <option value="lifetime">1 Mình 1 Tiệm (99k–149k)</option>
+              <option value="pro">Pro / Scale (Thu tháng)</option>
               <option value="expired">Đã hết hạn</option>
             </select>
             <select id="waEntIndustryFilter" class="pill-select">
               <option value="all">Tất cả ngành</option>
             </select>
-            <select id="webappEntAppFilter" class="pill-select">
-              <option value="pos">Phân hệ: POS &amp; Đa Ngành (pos)</option>
-            </select>
+            <input type="hidden" id="webappEntAppFilter" value="pos" />
             <div style="margin-left: auto; display: flex; align-items: center; gap: 8px;">
               <button type="button" id="btnOpenWaGrantModal" class="btn-create-pill" style="background: #059669;">+ Cấp quyền Email</button>
               <button type="button" id="btnRefreshWebAppEntitlements" class="btn-create-pill" style="background: #0f172a;">Làm mới</button>
@@ -4446,8 +4443,8 @@
             <table class="alocal-table">
               <thead>
                 <tr>
-                  <th>Email / UID</th>
-                  <th>Ngành &amp; Phân hệ</th>
+                  <th>Tài khoản &amp; Mã</th>
+                  <th>Ngành nghề &amp; Core</th>
                   <th>Gói &amp; Thanh toán</th>
                   <th>Thời hạn</th>
                   <th style="text-align: right;">Thao tác</th>
@@ -4477,10 +4474,9 @@
                 <div>
                   <label style="display:block; font-weight:600; color:#334155; margin-bottom:4px;">Gói cước</label>
                   <select id="waGrantTier" style="width:100%; height:36px; padding:0 8px; border:1px solid #cbd5e1; border-radius:8px; background:#fff;">
-                    <option value="free">Free (0đ)</option>
-                    <option value="plus">Plus (1 Tiệm • Tháng)</option>
-                    <option value="lifetime">Lifetime (1 Tiệm • Trọn đời)</option>
-                    <option value="pro">Pro (Nhiều CN / NV • Tháng)</option>
+                    <option value="free">Free (0đ • Dùng thử)</option>
+                    <option value="lifetime">1 Mình 1 Tiệm (99k–149k • Trọn đời)</option>
+                    <option value="pro">Pro / Scale (Thu tháng • 2+ CN / NV)</option>
                   </select>
                 </div>
                 <div>
