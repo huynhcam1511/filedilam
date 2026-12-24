@@ -848,6 +848,9 @@ video {
 .min-h-\[20px\] {
   min-height: 20px;
 }
+.min-h-\[288px\] {
+  min-height: 288px;
+}
 .min-h-\[348px\] {
   min-height: 348px;
 }

@@ -64,7 +64,7 @@ import ReceiptModal from './components/ReceiptModal';
 import PricingSection from './components/PricingSection';
 import { Agentation } from 'agentation';
 
-const APP_VERSION = 'v1.0.0';
+const APP_VERSION = 'v1.1.0';
 
 class TabErrorBoundary extends React.Component {
   constructor(props) {

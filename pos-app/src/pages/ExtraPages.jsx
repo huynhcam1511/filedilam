@@ -361,7 +361,7 @@ export function DailyReportPage({
       </header>
 
       {/* Nội dung Full-Bleed cuộn mượt đồng bộ với Trang chủ */}
-      <div id="report-print-area" className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3.5">
+      <div id="report-print-area" className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">
         <div className="hidden print:block border-b border-slate-300 pb-3 mb-3">
           <div className="text-base font-bold text-slate-900">
             {shopBrand?.shopName || 'File Đi Làm'} — BÁO CÁO TỔNG KẾT LỜI / LỖ
@@ -370,6 +370,7 @@ export function DailyReportPage({
             Kỳ báo cáo: {formatPeriodLabel(periodMode)} &bull; Ngày in: {new Date().toLocaleString('vi-VN')}
           </div>
         </div>
+        <div className="space-y-3.5">
         {/* Hàng 1: 6 thẻ KPI gọn + Mini Sparkline đồng bộ 1:1 với Trang chủ */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           {[
@@ -453,7 +454,7 @@ export function DailyReportPage({
 
         {/* Hàng 2: 2 Biểu đồ đồng bộ phong cách Dashboard + Bảng kê đối soát két */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-          <div className={`lg:col-span-5 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
+          <div className={`lg:col-span-5 ${cardCls} p-4 min-h-[348px] flex flex-col`}>
             <div className="flex items-start justify-between mb-2">
               <div>
                 <div className="text-xs font-bold text-slate-900">1. Dòng tiền Thu – Chi &amp; Tiền lời</div>
@@ -461,15 +462,15 @@ export function DailyReportPage({
               </div>
               <span className="text-[11px] font-medium text-slate-400">VNĐ</span>
             </div>
-            <EChartBox option={cashflowChartOption} className="w-full h-72" />
+            <EChartBox option={cashflowChartOption} className="w-full flex-1 min-h-[288px]" />
           </div>
 
-          <div className={`lg:col-span-3 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
+          <div className={`lg:col-span-3 ${cardCls} p-4 min-h-[348px] flex flex-col`}>
             <div className="mb-2">
               <div className="text-xs font-bold text-slate-900">2. Cơ cấu Lời &amp; Chi phí</div>
               <div className="text-[11px] text-slate-400">Tỉ trọng tiền lời, giá vốn và khoản chi</div>
             </div>
-            <EChartBox option={profitMixOption} className="w-full h-72" />
+            <EChartBox option={profitMixOption} className="w-full flex-1 min-h-[288px]" />
           </div>
 
           <div className={`lg:col-span-4 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
@@ -624,14 +625,14 @@ export function DailyReportPage({
                           {row.kind}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-600 max-w-md truncate">{row.note}</td>
+                      <td className="px-3 py-2 text-xs font-normal text-slate-600 max-w-md truncate">{row.note}</td>
                       <td
-                        className={`px-4 py-3 text-xs font-bold text-right tabular-nums whitespace-nowrap ${
+                        className={`px-3 py-2 text-xs font-normal text-right tabular-nums whitespace-nowrap ${
                           row.direction === 'out'
-                            ? 'text-rose-600'
+                            ? 'text-rose-500'
                             : row.direction === 'debt'
                             ? 'text-amber-600'
-                            : 'text-emerald-700'
+                            : 'text-emerald-600'
                         }`}
                       >
                         {row.direction === 'out' ? '-' : '+'}
@@ -643,6 +644,7 @@ export function DailyReportPage({
               </tbody>
             </table>
           </div>
+        </div>
         </div>
       </div>
     </div>
