@@ -36,7 +36,7 @@ import {
 } from './services/auditLog';
 import { getShopTheme, loadShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
-import { DEMO_ATTENDANCE, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_ROSTER, DEMO_SHIFTS, DEMO_STAFF, DEMO_STOCK_INS } from './services/demoData';
+import { DEMO_ATTENDANCE, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_ROSTER, DEMO_SHIFTS, DEMO_STAFF, DEMO_STOCK_INS, getDemoDataset } from './services/demoData';
 import {
   claimPendingEntitlement,
   ensureWorkspaceAndSeed,
@@ -61,6 +61,7 @@ import {
 } from './pages/ExtraPages';
 import { ShiftsPage, StockInPage, RecurringExpensesPage } from './pages/CoreOperationsPages';
 import ReceiptModal from './components/ReceiptModal';
+import PricingSection from './components/PricingSection';
 import { Agentation } from 'agentation';
 
 const APP_VERSION = 'v1.0.0';
@@ -80,17 +81,7 @@ class TabErrorBoundary extends React.Component {
   }
   render() {
     if (this.state.hasError) {
-      if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
-    return (
-      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
-        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
-        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
-        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
-      </div>
-    );
-  }
-
-  return (
+      return (
         <div className="p-8 text-center space-y-3">
           <div className="text-sm font-bold text-slate-900">Có lỗi nhỏ khi tải mục này</div>
           <div className="text-xs text-slate-500 font-mono">{this.state.errorMsg}</div>
@@ -128,12 +119,15 @@ export default function App() {
   const [user, setUser] = useState(undefined);
   const [wsId, setWsId] = useState('');
   const [workspace, setWorkspace] = useState(() => readLocalWorkspaceFallback());
+  const initialDemo = getDemoDataset(
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('industry')
+  );
   const [rawProducts, setRawProducts] = useState([]);
-  const [products, setProducts] = useState(DEMO_PRODUCTS.map((p) => ({ ...p, displayName: p.name })));
-  const [orders, setOrders] = useState(DEMO_ORDERS);
-  const [cashbook, setCashbook] = useState(DEMO_CASHBOOK);
-  const [shifts, setShifts] = useState(DEMO_SHIFTS);
-  const [stockIns, setStockIns] = useState(DEMO_STOCK_INS);
+  const [products, setProducts] = useState(initialDemo.products.map((p) => ({ ...p, displayName: p.name })));
+  const [orders, setOrders] = useState(initialDemo.orders);
+  const [cashbook, setCashbook] = useState(initialDemo.cashbook);
+  const [shifts, setShifts] = useState(initialDemo.shifts);
+  const [stockIns, setStockIns] = useState(initialDemo.stockIns);
   const [staffList, setStaffList] = useState(DEMO_STAFF);
   const [roster, setRoster] = useState(DEMO_ROSTER);
   const [attendance, setAttendance] = useState(DEMO_ATTENDANCE);
@@ -152,6 +146,7 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [showPricing, setShowPricing] = useState(false);
   const [privacyPin, setPrivacyPin] = useState('');
   const [showFeedback, setShowFeedback] = useState(false);
   const [fbText, setFbText] = useState('');
@@ -184,6 +179,7 @@ export default function App() {
     }
   });
   const profileRef = useRef(null);
+  const [remoteVersions, setRemoteVersions] = useState({ coreVersion: '', industryVersions: {} });
   const [shopBrand, setShopBrand] = useState(() => loadShopBrand());
   const [reportPeriod, setReportPeriod] = useState('7d');
   const [roleMode, setRoleMode] = useState(() => {
@@ -282,17 +278,7 @@ export default function App() {
       if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false);
     }
     document.addEventListener('mousedown', handleOutside);
-    if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
-    return (
-      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
-        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
-        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
-        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
-      </div>
-    );
-  }
-
-  return () => document.removeEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
   useEffect(() => {
@@ -345,6 +331,16 @@ export default function App() {
   }, [workspace?.demoCleared, wsId, isDemoMode]);
 
   useEffect(() => {
+    if (demoClearedRef.current || rawProducts.length > 0) return;
+    const ds = getDemoDataset(launchContext?.industry);
+    setProducts(ds.products.map((p) => ({ ...p, displayName: p.name })));
+    setOrders(ds.orders);
+    setCashbook(ds.cashbook);
+    setShifts(ds.shifts);
+    setStockIns(ds.stockIns);
+  }, [launchContext?.industry, rawProducts.length]);
+
+  useEffect(() => {
     if (!user || !wsId) return undefined;
     const monthKey = getMonthKey();
     const onErr = () => setIsDemoMode(true);
@@ -370,8 +366,16 @@ export default function App() {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
           const onlyLegacySeed = docsList.length <= 6 && docsList.every((d) => /^sp-\d+$/i.test(d.id));
           if (onlyLegacySeed) {
-            setRawProducts(DEMO_PRODUCTS);
+            const ds = getDemoDataset(launchContext?.industry || workspace?.industry);
+            setRawProducts(ds.products);
             upgradeLegacySeedProducts(wsId, docsList).catch(() => {});
+            return;
+          }
+          const activeIndustry = launchContext?.industry || workspace?.industry || 'core';
+          const defaultFnbProdIds = new Set(DEMO_PRODUCTS.map((x) => x.id));
+          if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbProdIds.has(d.id))) {
+            setIsDemoMode(true);
+            setRawProducts(getDemoDataset('ecom').products);
             return;
           }
           setIsDemoMode(false);
@@ -473,7 +477,14 @@ export default function App() {
       }
     });
     const unsubCfg = onSnapshot(doc(db, 'webapp_config', APP_ID), (snap) => {
-      if (snap.exists()) setFreeBetaMode(snap.data()?.freeBetaMode !== false);
+      if (snap.exists()) {
+        const d = snap.data() || {};
+        setFreeBetaMode(d.freeBetaMode !== false);
+        setRemoteVersions({
+          coreVersion: d.coreVersion || '',
+          industryVersions: (d.industryVersions && typeof d.industryVersions === 'object') ? d.industryVersions : {},
+        });
+      }
     });
     const unsubUsage = onSnapshot(
       doc(db, 'webapp_usage', `${user.uid}_${APP_ID}_${monthKey}`),
@@ -482,17 +493,7 @@ export default function App() {
       }
     );
 
-    if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
-    return (
-      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
-        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
-        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
-        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
-      </div>
-    );
-  }
-
-  return () => {
+    return () => {
       unsubWs();
       unsubProds();
       unsubOrders();
@@ -503,7 +504,7 @@ export default function App() {
       unsubCfg();
       unsubUsage();
     };
-  }, [user, wsId]);
+  }, [user, wsId, launchContext?.industry, workspace?.industry]);
 
   useEffect(() => {
     if (isDemoMode && rawProducts.length === 0) return;
@@ -524,17 +525,7 @@ export default function App() {
       );
       if (active) setProducts(resolved);
     })();
-    if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
-    return (
-      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
-        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
-        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
-        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
-      </div>
-    );
-  }
-
-  return () => {
+    return () => {
       active = false;
     };
   }, [rawProducts, privacyPin, isDemoMode, wsId]);
@@ -649,18 +640,21 @@ export default function App() {
     );
   }, [securityConfig, roleMode]);
   const allNavItems = useMemo(
-    () => [
-      { group: 'TỔNG QUAN', id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard, roles: ['owner', 'manager'] },
-      { group: 'TỔNG QUAN', id: 'report', label: 'Báo cáo Lời / Lỗ', icon: TrendingUp, roles: ['owner'] },
-      { group: 'BÁN HÀNG & CA', id: 'pos', label: preset.posLabel, icon: ShoppingCart, roles: ['owner', 'manager', 'staff'] },
-      { group: 'BÁN HÀNG & CA', id: 'orders', label: preset.ordersLabel, icon: Receipt, roles: ['owner', 'manager', 'staff'] },
-      { group: 'BÁN HÀNG & CA', id: 'shifts', label: preset.shiftsLabel, icon: Clock, roles: ['owner', 'manager', 'staff'] },
-      { group: 'KHO HÀNG', id: 'inventory', label: preset.inventoryLabel, icon: Package, roles: ['owner', 'manager'] },
-      { group: 'KHO HÀNG', id: 'stock_in', label: preset.stockInLabel, icon: ArrowDownToLine, roles: ['owner', 'manager'] },
-      { group: 'TÀI CHÍNH', id: 'cashbook', label: preset.cashbookLabel, icon: Wallet, roles: ['owner', 'manager'] },
-      { group: 'TÀI CHÍNH', id: 'expenses', label: 'Chi phí định kỳ & Lương', icon: CalendarClock, roles: ['owner'] },
-      { group: 'TÀI CHÍNH', id: 'customers', label: 'Công nợ & Khách quen', icon: Users, roles: ['owner', 'manager', 'staff'] },
-    ],
+    () => {
+      const salesGroup = preset.enableShifts === false ? 'BÁN HÀNG & ĐƠN' : 'BÁN HÀNG & CA';
+      return [
+        { group: 'TỔNG QUAN', id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard, roles: ['owner', 'manager'] },
+        { group: 'TỔNG QUAN', id: 'report', label: 'Báo cáo Lời / Lỗ', icon: TrendingUp, roles: ['owner'] },
+        { group: salesGroup, id: 'pos', label: preset.posLabel, icon: ShoppingCart, roles: ['owner', 'manager', 'staff'] },
+        { group: salesGroup, id: 'orders', label: preset.ordersLabel, icon: Receipt, roles: ['owner', 'manager', 'staff'] },
+        { group: salesGroup, id: 'shifts', label: preset.shiftsLabel, icon: Clock, roles: ['owner', 'manager', 'staff'] },
+        { group: 'KHO HÀNG', id: 'inventory', label: preset.inventoryLabel, icon: Package, roles: ['owner', 'manager'] },
+        { group: 'KHO HÀNG', id: 'stock_in', label: preset.stockInLabel, icon: ArrowDownToLine, roles: ['owner', 'manager'] },
+        { group: 'TÀI CHÍNH', id: 'cashbook', label: preset.cashbookLabel, icon: Wallet, roles: ['owner', 'manager'] },
+        { group: 'TÀI CHÍNH', id: 'expenses', label: 'Chi phí định kỳ & Lương', icon: CalendarClock, roles: ['owner'] },
+        { group: 'TÀI CHÍNH', id: 'customers', label: preset.customersLabel || 'Công nợ & Khách quen', icon: Users, roles: ['owner', 'manager', 'staff'] },
+      ];
+    },
     [preset]
   );
 
@@ -794,8 +788,17 @@ export default function App() {
             }`}
           >
             <span>
-              {roleMode === 'owner' ? 'Chủ tiệm' : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân (STAFF)'}
+              {roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân (STAFF)'}
             </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPricing(true)}
+            className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-emerald-200 bg-emerald-50/80 text-xs font-bold text-emerald-700 hover:bg-emerald-100/80 transition"
+            title="Xem bảng giá & nâng cấp gói"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Gói {tier === 'lifetime' ? 'Lifetime' : tier === 'pro' ? 'Pro' : tier === 'plus' ? 'Plus' : 'Free'}</span>
           </button>
           <button
             type="button"
@@ -866,15 +869,17 @@ export default function App() {
                   <Store className="w-3.5 h-3.5 text-slate-400" />
                   <span>Cửa hàng File (/ecom)</span>
                 </a>
-                {tier === 'free' && (
-                  <a
-                    href="/ecom"
-                    className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Mở khóa gói Trọn đời</span>
-                  </a>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    setShowPricing(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Bảng giá &amp; Nâng cấp gói</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -925,17 +930,7 @@ export default function App() {
                 const active = tab === item.id;
                 const prevGroup = idx > 0 ? navItems[idx - 1].group : null;
                 const showGroupHeader = item.group !== prevGroup;
-                if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
-    return (
-      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
-        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
-        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
-        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
-      </div>
-    );
-  }
-
-  return (
+                return (
                   <React.Fragment key={item.id}>
                     {showGroupHeader && (
                       <div className={`px-1.5 pb-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase ${idx > 0 ? 'pt-3.5' : ''}`}>
@@ -979,19 +974,19 @@ export default function App() {
                     style={tab === 'settings' ? { color: activeTheme.primary } : undefined}
                     className={`w-4 h-4 shrink-0 ${tab === 'settings' ? '' : 'text-slate-400'}`}
                   />
-                  <span className="truncate">Trang trí Tiệm &amp; Cài đặt</span>
+                  <span className="truncate">{preset.id === 'ecom' ? 'Cài đặt Shop & Thương hiệu' : 'Trang trí Tiệm & Cài đặt'}</span>
                 </button>
               )}
               <div className="px-2 pt-0.5 flex flex-col gap-0.5 text-[10px] text-slate-400">
                 <div className="flex items-center justify-between gap-2">
                   <span>Core Platform</span>
-                  <span className="font-mono font-semibold text-slate-500">{APP_VERSION}</span>
+                  <span className="font-mono font-semibold text-slate-500">{remoteVersions.coreVersion || APP_VERSION}</span>
                 </div>
                 {preset.id !== 'core' && (
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate">{preset.name}</span>
                     <span className="font-mono font-semibold shrink-0" style={{ color: activeTheme.text }}>
-                      {preset.version || 'v1.0.0'}
+                      {remoteVersions.industryVersions?.[preset.id] || preset.version || 'v1.0.0'}
                     </span>
                   </div>
                 )}
@@ -1016,6 +1011,7 @@ export default function App() {
               orders={orders}
               cashbook={cashbook}
               shopBrand={shopBrand}
+              preset={preset}
               period={reportPeriod}
               onChangePeriod={setReportPeriod}
               onGoPos={() => setTab('pos')}
@@ -1099,9 +1095,11 @@ export default function App() {
               cashbook={cashbook}
               products={products}
               shopBrand={shopBrand}
+              preset={preset}
               period={reportPeriod}
               onChangePeriod={setReportPeriod}
               onGoPos={() => setTab('pos')}
+              onGoOrders={() => setTab('orders')}
               onGoShifts={() => setTab('shifts')}
             />
           )}
@@ -1190,6 +1188,7 @@ export default function App() {
               wsId={wsId}
               products={products}
               stockIns={stockIns}
+              catalogs={masterCatalogs}
               preset={preset}
               onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
               onLocalStockIn={(rec, target, addQty, costVal) => {
@@ -1505,6 +1504,29 @@ export default function App() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {showPricing && (
+        <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Bảng giá &amp; Hạn mức File Đi Làm POS</h3>
+                <p className="text-[11px] text-slate-500">Full 8 Core mọi gói • Nâng cấp khi quán đông đơn hoặc thêm nhân viên</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPricing(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto">
+              <PricingSection currentTier={tier} onSelectFree={() => setShowPricing(false)} />
+            </div>
+          </div>
         </div>
       )}
 
