@@ -281,3 +281,280 @@ export const DEMO_ATTENDANCE = [
   { id: 'ATD-600104', staffId: 'EMP-100001', staffName: 'Nguyễn Minh Anh', dateStr: '27/02/2026', shiftName: 'Sáng (07:00-14:00)', checkIn: '06:56', checkOut: '14:02', otHours: 0, status: 'checked_out' },
   { id: 'ATD-600105', staffId: 'EMP-100002', staffName: 'Trần Quốc Bảo', dateStr: '26/02/2026', shiftName: 'Chiều (14:00-22:00)', checkIn: '13:59', checkOut: '23:00', otHours: 1, status: 'checked_out' },
 ];
+
+export const ECOM_DEMO_PRODUCTS = [
+  { id: 'PRD-200001', name: 'Bó Kẽm Nhung Loại 1 (100 Cây Pastel)', price: 25000, wholesalePrice: 18500, cost: 13000, stock: 120, category: 'Kẽm nhung' },
+  { id: 'PRD-200002', name: 'Set Làm Hoa Tulip Kẽm Nhung (Đủ Phụ Kiện)', price: 69000, wholesalePrice: 52000, cost: 34000, stock: 45, category: 'Combo Set', recipe: [{ materialId: 'MAT-200001', qty: 0.4 }, { materialId: 'MAT-200002', qty: 1 }, { materialId: 'MAT-200003', qty: 1 }] },
+  { id: 'PRD-200003', name: 'Set Hoa Hướng Dương Kẽm Nhung 5 Bông', price: 115000, wholesalePrice: 88000, cost: 56000, stock: 28, category: 'Combo Set', recipe: [{ materialId: 'MAT-200001', qty: 0.8 }, { materialId: 'MAT-200002', qty: 1 }] },
+  { id: 'PRD-200004', name: 'Kẽm Nhung Ánh Kim Tuyến (100 Cây)', price: 32000, wholesalePrice: 24000, cost: 17500, stock: 80, category: 'Kẽm nhung' },
+  { id: 'PRD-200005', name: 'Súng Bắn Keo Nến Mini + 10 Cây Keo', price: 45000, wholesalePrice: 34000, cost: 22000, stock: 36, category: 'Phụ kiện' },
+  { id: 'PRD-200006', name: 'Giấy Gói Hoa Chống Thấm (Xấp 20 Tờ)', price: 38000, wholesalePrice: 28000, cost: 19000, stock: 64, category: 'Phụ kiện' },
+  { id: 'PRD-200007', name: 'Thùng Sỉ 10 Bó Kẽm Nhung Mix Màu', price: 185000, wholesalePrice: 165000, cost: 125000, stock: 18, category: 'Giá sỉ' },
+  { id: 'PRD-200008', name: 'Ruy Băng Lụa Gói Hoa (Cuộn 22m)', price: 22000, wholesalePrice: 15000, cost: 9500, stock: 5, category: 'Phụ kiện' },
+  { id: 'PRD-200009', name: 'Set Hoa Linh Lan Chuông Kẽm Nhung (Đèn LED)', price: 89000, wholesalePrice: 68000, cost: 43000, stock: 34, category: 'Combo Set', recipe: [{ materialId: 'MAT-200001', qty: 0.5 }, { materialId: 'MAT-200002', qty: 1 }, { materialId: 'MAT-200003', qty: 1 }] },
+  { id: 'PRD-200010', name: 'Bó Kẽm Nhung Tone Đỏ Đô / Giáng Sinh (100 Cây)', price: 27000, wholesalePrice: 20000, cost: 14000, stock: 4, category: 'Kẽm nhung' },
+  { id: 'PRD-200011', name: 'Thùng Sỉ 20 Set Tulip Đóng Sẵn Kèm Túi Kính', price: 980000, wholesalePrice: 920000, cost: 680000, stock: 9, category: 'Giá sỉ' },
+  { id: 'PRD-200012', name: 'Túi Kính Trong Đựng Bó Hoa + Thiệp Chúc Mừng (10 Cái)', price: 29000, wholesalePrice: 21000, cost: 13500, stock: 2, category: 'Phụ kiện' },
+  { id: 'MAT-200001', name: 'Kẽm Nhung Thô Nhập Xưởng (Bó 100 cây)', price: 0, cost: 12500, stock: 200, category: 'Nguyên liệu', isMaterial: true },
+  { id: 'MAT-200002', name: 'Cành Kẽm Xanh + Băng Keo Sáp (Bộ)', price: 0, cost: 4500, stock: 150, category: 'Nguyên liệu', isMaterial: true },
+  { id: 'MAT-200003', name: 'Hộp Carton Đóng Hàng 30x20x10cm', price: 0, cost: 3200, stock: 180, category: 'Nguyên liệu', isMaterial: true },
+  {
+    id: 'SEM-200001',
+    name: 'Phôi Cành Hoa Tulip Cuốn Sẵn (10 Cành)',
+    price: 0,
+    cost: 21000,
+    stock: 25,
+    category: 'Bán thành phẩm',
+    isSemiFinished: true,
+    recipe: [{ materialId: 'MAT-200001', qty: 0.3 }, { materialId: 'MAT-200002', qty: 1 }],
+  },
+];
+
+/**
+ * Mô phỏng 3 tháng kinh doanh Bán hàng Online & Sàn TMĐT (12/2025 -> 02/2026)
+ * Quy mô cận 100 đơn (92 đơn hàng) nhưng phủ đủ mọi kịch bản:
+ * - Đa kênh: Shopee, TikTok Shop, Zalo / FB, Khách sỉ / Đại lý, Lazada, Website, Tại quầy
+ * - Đa trạng thái vận chuyển: new, shipping, completed, returned, cancelled
+ * - Đa trạng thái COD: received, pending (chờ về), overdue (quá hạn), failed, none
+ * - Đa phương thức thanh toán: cod, vietqr, cash, split, debt
+ * - Có đơn sỉ giá sỉ, chiết khấu, phí sàn, khách quen mua lặp lại, nhập xưởng ghi nợ & trả ngay
+ */
+function buildEcomThreeMonthSimulation() {
+  const orders = [];
+  const cashbook = [];
+  const stockIns = [];
+
+  const todayMs = Date.now();
+  const fmtIso = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const futureCod3d = fmtIso(todayMs + 3 * 86400000);
+  const futureCod5d = fmtIso(todayMs + 5 * 86400000);
+
+  const retailBaskets = [
+    [{ id: 'PRD-200002', name: 'Set Làm Hoa Tulip Kẽm Nhung (Đủ Phụ Kiện)', price: 69000, qty: 2 }, { id: 'PRD-200005', name: 'Súng Bắn Keo Nến Mini + 10 Cây Keo', price: 45000, qty: 1 }],
+    [{ id: 'PRD-200001', name: 'Bó Kẽm Nhung Loại 1 (100 Cây Pastel)', price: 25000, qty: 4 }, { id: 'PRD-200006', name: 'Giấy Gói Hoa Chống Thấm (Xấp 20 Tờ)', price: 38000, qty: 1 }],
+    [{ id: 'PRD-200003', name: 'Set Hoa Hướng Dương Kẽm Nhung 5 Bông', price: 115000, qty: 1 }, { id: 'PRD-200012', name: 'Túi Kính Trong Đựng Bó Hoa + Thiệp Chúc Mừng (10 Cái)', price: 29000, qty: 1 }],
+    [{ id: 'PRD-200009', name: 'Set Hoa Linh Lan Chuông Kẽm Nhung (Đèn LED)', price: 89000, qty: 2 }],
+    [{ id: 'PRD-200004', name: 'Kẽm Nhung Ánh Kim Tuyến (100 Cây)', price: 32000, qty: 3 }, { id: 'PRD-200008', name: 'Ruy Băng Lụa Gói Hoa (Cuộn 22m)', price: 22000, qty: 1 }],
+    [{ id: 'PRD-200010', name: 'Bó Kẽm Nhung Tone Đỏ Đô / Giáng Sinh (100 Cây)', price: 27000, qty: 5 }],
+    [{ id: 'PRD-200002', name: 'Set Làm Hoa Tulip Kẽm Nhung (Đủ Phụ Kiện)', price: 69000, qty: 3 }],
+    [{ id: 'PRD-200001', name: 'Bó Kẽm Nhung Loại 1 (100 Cây Pastel)', price: 25000, qty: 6 }, { id: 'PRD-200004', name: 'Kẽm Nhung Ánh Kim Tuyến (100 Cây)', price: 32000, qty: 2 }],
+  ];
+
+  const wholesaleBaskets = [
+    [{ id: 'PRD-200007', name: 'Thùng Sỉ 10 Bó Kẽm Nhung Mix Màu', price: 165000, qty: 4 }],
+    [{ id: 'PRD-200011', name: 'Thùng Sỉ 20 Set Tulip Đóng Sẵn Kèm Túi Kính', price: 920000, qty: 1 }, { id: 'PRD-200005', name: 'Súng Bắn Keo Nến Mini + 10 Cây Keo', price: 34000, qty: 5 }],
+    [{ id: 'PRD-200002', name: 'Set Làm Hoa Tulip Kẽm Nhung (Đủ Phụ Kiện)', price: 52000, qty: 10 }, { id: 'PRD-200006', name: 'Giấy Gói Hoa Chống Thấm (Xấp 20 Tờ)', price: 28000, qty: 5 }],
+    [{ id: 'PRD-200003', name: 'Set Hoa Hướng Dương Kẽm Nhung 5 Bông', price: 88000, qty: 6 }],
+  ];
+
+  const retailCustomers = [
+    { name: 'Chị Thảo Nguyên', phone: '0908112233' },
+    { name: 'Bạn Minh Thư', phone: '0988776655' },
+    { name: 'Chị Lan Anh', phone: '0903445566' },
+    { name: 'Em Ngọc Diệp', phone: '0976123456' },
+    { name: 'Anh Hoàng Nam', phone: '0912345678' },
+    { name: 'Chị Phương Linh', phone: '0939876543' },
+    { name: 'Bạn Khánh Vy', phone: '0965432198' },
+    { name: 'Cô Thanh Mai', phone: '0909887766' },
+    { name: 'Anh Đức Thịnh', phone: '0918223344' },
+    { name: 'Chị Bảo Trân', phone: '0934556677' },
+  ];
+
+  const wholesaleCustomers = [
+    { name: 'Xưởng Hoa Cô Ba (Sỉ)', phone: '0933889900' },
+    { name: 'Shop Hoa HandMade Q7', phone: '0917223344' },
+    { name: 'Tiệm Quà Tặng Mộc Nhiên (Sỉ)', phone: '0907665544' },
+    { name: 'Đại Lý Phụ Kiện Thủ Đức', phone: '0981239876' },
+  ];
+
+  const months = [
+    { year: 2025, month: 12, days: [2, 5, 8, 11, 14, 17, 20, 23, 26, 29], adsCost: 1100000, feeCost: 390000, packCost: 280000, rent: 4500000, payroll: 4200000, stockCost: 2950000 },
+    { year: 2026, month: 1, days: [2, 5, 8, 11, 14, 17, 20, 23, 26, 29], adsCost: 1350000, feeCost: 440000, packCost: 320000, rent: 4500000, payroll: 4500000, stockCost: 3100000 },
+    { year: 2026, month: 2, days: [2, 5, 8, 11, 14, 17, 20, 24, 26, 28], adsCost: 1500000, feeCost: 480000, packCost: 350000, rent: 4500000, payroll: 4800000, stockCost: 3450000 },
+  ];
+
+  const channelsCycle = ['Shopee', 'TikTok Shop', 'Shopee', 'Zalo / FB', 'TikTok Shop', 'Lazada', 'Website', 'Shopee'];
+  const carrierByChannel = {
+    Shopee: 'Shopee Express (SPX)',
+    'TikTok Shop': 'J&T Express',
+    'Zalo / FB': 'GHTK',
+    'Khách sỉ / Đại lý': 'GHN',
+    Lazada: 'GHN',
+    Website: 'Viettel Post',
+    'Tại quầy': 'Nội bộ',
+  };
+
+  let ordSeq = 910001;
+  let txnSeq = 300001;
+  let debSeq = 510001;
+  let supSeq = 710001;
+  let stkSeq = 500001;
+
+  months.forEach((m, mIdx) => {
+    const mm = String(m.month).padStart(2, '0');
+    m.days.forEach((d, dIdx) => {
+      const dd = String(d).padStart(2, '0');
+      const dateStr = `${dd}/${mm}/${m.year}`;
+      const isoDate = `${m.year}-${mm}-${dd}`;
+      const isFinalDay = m.year === 2026 && m.month === 2 && d === 28;
+      const isLateFeb = m.year === 2026 && m.month === 2 && d >= 24;
+
+      // Mỗi ngày 3 đơn (riêng 2 ngày cuối tháng 02 có 4 đơn) -> 30*3 + 2 = 92 đơn hàng
+      const times = isFinalDay || (m.year === 2026 && m.month === 2 && d === 26)
+        ? ['09:10', '11:45', '15:20', '19:35']
+        : ['09:30', '14:15', '20:05'];
+
+      times.forEach((timeStr, tIdx) => {
+        const idx = orders.length;
+        const isWholesale = (idx % 9 === 3);
+        const isWalkIn = !isWholesale && (idx % 28 === 17);
+        const channel = isWholesale
+          ? 'Khách sỉ / Đại lý'
+          : isWalkIn
+            ? 'Tại quầy'
+            : channelsCycle[(idx + mIdx) % channelsCycle.length];
+        const carrier = carrierByChannel[channel] || 'GHN';
+
+        const basket = isWholesale
+          ? wholesaleBaskets[(idx + dIdx) % wholesaleBaskets.length]
+          : retailBaskets[(idx + dIdx + tIdx) % retailBaskets.length];
+        const items = basket.map((it) => ({ ...it }));
+        const subtotal = items.reduce((s, it) => s + it.price * it.qty, 0);
+        const discount = isWholesale ? 25000 : (idx % 5 === 0 ? 10000 : 0);
+        const total = Math.max(0, subtotal - discount);
+
+        const cust = isWholesale
+          ? wholesaleCustomers[(idx + mIdx) % wholesaleCustomers.length]
+          : retailCustomers[(idx + dIdx + tIdx) % retailCustomers.length];
+
+        let shippingStatus = 'completed';
+        if (isFinalDay) {
+          shippingStatus = tIdx === 0 ? 'shipping' : tIdx === 1 ? 'new' : tIdx === 2 ? 'new' : 'completed';
+        } else if (isLateFeb) {
+          shippingStatus = tIdx === 0 ? 'shipping' : tIdx === 1 ? 'completed' : 'shipping';
+        } else if (idx % 14 === 5) {
+          shippingStatus = 'returned';
+        } else if (idx % 19 === 11) {
+          shippingStatus = 'cancelled';
+        }
+
+        let paymentMethod = 'cod';
+        if (isWalkIn) {
+          paymentMethod = Math.floor(idx / 28) % 2 === 0 ? 'cash' : 'vietqr';
+        } else if (isWholesale) {
+          const wMod = Math.floor(idx / 9) % 3;
+          paymentMethod = wMod === 0 ? 'debt' : wMod === 1 ? 'split' : 'vietqr';
+        } else if (channel === 'Zalo / FB' || channel === 'Website') {
+          paymentMethod = idx % 2 === 0 ? 'vietqr' : 'cod';
+        } else if (idx % 7 === 0) {
+          paymentMethod = 'vietqr';
+        }
+
+        const splitCashAmount = paymentMethod === 'split' ? Math.round(total * 0.4) : 0;
+        const splitQrAmount = paymentMethod === 'split' ? total - splitCashAmount : 0;
+
+        let codStatus = 'none';
+        let expectedCodDate = '';
+        if (paymentMethod === 'cod') {
+          if (shippingStatus === 'returned' || shippingStatus === 'cancelled') {
+            codStatus = 'failed';
+          } else if (shippingStatus === 'new' || shippingStatus === 'shipping') {
+            codStatus = 'pending';
+            // Một nửa COD chờ về (tương lai), một nửa quá hạn đối soát để test đủ 2 bộ lọc
+            expectedCodDate = idx % 2 === 0 ? (tIdx % 2 === 0 ? futureCod3d : futureCod5d) : '2026-02-23';
+          } else if (isLateFeb && idx % 4 === 0) {
+            codStatus = 'pending';
+            expectedCodDate = '2026-02-25'; // Giao xong nhưng COD quá hạn chưa về ví
+          } else {
+            codStatus = 'received';
+            expectedCodDate = fmtIso(new Date(m.year, m.month - 1, Math.min(28, d + 3)).getTime());
+          }
+        }
+
+        const feeRate = channel === 'Shopee' ? 0.08 : channel === 'TikTok Shop' ? 0.07 : channel === 'Lazada' ? 0.075 : 0;
+        const platformFee = shippingStatus === 'cancelled' ? 0 : Math.round(total * feeRate / 500) * 500;
+        const trackingPrefix = carrier.includes('SPX') ? 'SPXVN' : carrier.includes('J&T') ? 'JT' : carrier === 'GHTK' ? 'S192' : carrier === 'GHN' ? 'GHN' : carrier.includes('Viettel') ? 'VTP' : 'NB';
+        const trackingCode = `${trackingPrefix}${String(481000 + ordSeq).padStart(8, '0')}`;
+
+        orders.push({
+          id: `DH-${ordSeq++}`,
+          dateStr,
+          timeStr,
+          date: isoDate,
+          channel,
+          carrier,
+          trackingCode,
+          shippingStatus,
+          ...(shippingStatus === 'returned' || shippingStatus === 'cancelled' ? { stockRestored: true } : {}),
+          paymentMethod,
+          codStatus,
+          ...(expectedCodDate ? { expectedCodDate } : {}),
+          platformFee,
+          splitCashAmount,
+          splitQrAmount,
+          customerName: cust.name,
+          customerPhone: cust.phone,
+          items,
+          subtotal,
+          discount,
+          total,
+        });
+      });
+    });
+
+    // Sổ Thu – Chi & Công nợ cho từng tháng
+    const wCust = wholesaleCustomers[mIdx % wholesaleCustomers.length];
+    cashbook.push(
+      { id: `TXN-${txnSeq++}`, type: 'in', category: 'T01 - Nhận COD', title: `Đối soát COD sàn Shopee & TikTok đợt 1 (${mm}/${m.year})`, partner: 'Shopee / TikTok Shop', amount: 1450000 + mIdx * 220000, date: `${m.year}-${mm}-15`, dateStr: `15/${mm}/${m.year}` },
+      { id: `TXN-${txnSeq++}`, type: 'in', category: 'T01 - Nhận COD', title: `Đối soát COD GHTK & J&T đợt 2 (${mm}/${m.year})`, partner: 'GHTK / J&T Express', amount: 980000 + mIdx * 160000, date: `${m.year}-${mm}-27`, dateStr: `27/${mm}/${m.year}` },
+      { id: `TXN-${txnSeq++}`, type: 'in', category: 'T02 - Nhận chuyển khoản', title: `Khách sỉ chuyển khoản đơn đặt thùng (${mm}/${m.year})`, partner: wCust.name, phone: wCust.phone, amount: 850000 + mIdx * 150000, date: `${m.year}-${mm}-20`, dateStr: `20/${mm}/${m.year}` },
+      { id: `TXN-${txnSeq++}`, type: 'in', category: 'T04 - Hoàn tiền ĐVVC', title: `Bồi thường đơn thất lạc / hư hỏng (${mm}/${m.year})`, partner: 'GHN Express', amount: 185000, date: `${m.year}-${mm}-22`, dateStr: `22/${mm}/${m.year}` },
+      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C01 - Nhập hàng', expenseGroup: 'Nhập hàng', title: `Nhập kẽm nhung thô & phụ kiện xưởng (${mm}/${m.year})`, partner: 'Xưởng Kẽm Nhung Tổng Kho', amount: m.stockCost, date: `${m.year}-${mm}-10`, dateStr: `10/${mm}/${m.year}` },
+      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C02 - Quảng cáo', expenseGroup: 'Quảng cáo', title: `Chạy Ads TikTok Shop & Shopee (${mm}/${m.year})`, partner: 'TikTok & Shopee Ads', amount: m.adsCost, date: `${m.year}-${mm}-18`, dateStr: `18/${mm}/${m.year}` },
+      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C05 - Phí sàn', expenseGroup: 'Phí sàn', title: `Phí sàn TMĐT, Freeship Extra & Voucher (${mm}/${m.year})`, partner: 'Shopee / TikTok VN', amount: m.feeCost, date: `${m.year}-${mm}-25`, dateStr: `25/${mm}/${m.year}` },
+      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C03 - Đóng gói', expenseGroup: 'Đóng gói', title: `Mua hộp carton, băng keo, túi chống sốc (${mm}/${m.year})`, partner: 'NCC Bao Bì An Phát', amount: m.packCost, date: `${m.year}-${mm}-08`, dateStr: `08/${mm}/${m.year}` },
+      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C04 - Mặt bằng', expenseGroup: 'Mặt bằng', title: `Thuê kho đóng hàng & livestream (${mm}/${m.year})`, partner: 'Chủ kho Bình Thạnh', amount: m.rent, date: `${m.year}-${mm}-05`, dateStr: `05/${mm}/${m.year}` },
+      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C06 - Nhân viên', expenseGroup: 'Nhân viên', title: `Lương nhân viên đóng gói & trực live (${mm}/${m.year})`, partner: 'Team Kho & Live', amount: m.payroll, date: `${m.year}-${mm}-28`, dateStr: `28/${mm}/${m.year}` },
+      { id: `DEB-${debSeq++}`, type: 'debt', debtType: 'customer', title: `Ghi nợ đơn sỉ thùng kẽm nhung tháng ${mm}/${m.year}`, amount: 660000 + mIdx * 120000, partner: wCust.name, phone: wCust.phone, date: `${m.year}-${mm}-24`, dateStr: `24/${mm}/${m.year}` },
+      { id: `SUP-${supSeq++}`, type: 'debt', debtType: 'supplier', title: `Nhập cành kẽm xanh & keo sáp ghi nợ (${mm}/${m.year})`, amount: 450000, partner: 'NCC Phụ Kiện Hoa Thủ Công', date: `${m.year}-${mm}-19`, dateStr: `19/${mm}/${m.year}` }
+    );
+
+    stockIns.push(
+      { id: `STK-${stkSeq++}`, productId: 'MAT-200001', productName: 'Kẽm Nhung Thô Nhập Xưởng (Bó 100 cây)', qty: 200, unitCost: 12500, totalCost: 2500000, totalAmount: 2500000, supplier: 'Xưởng Kẽm Nhung Tổng Kho', payMode: 'cash', paidAmount: 2500000, dateStr: `10/${mm}/${m.year}` },
+      { id: `STK-${stkSeq++}`, productId: 'MAT-200003', productName: 'Hộp Carton Đóng Hàng 30x20x10cm', qty: 200, unitCost: 3200, totalCost: 640000, totalAmount: 640000, supplier: 'NCC Bao Bì An Phát', payMode: 'cash', paidAmount: 640000, dateStr: `05/${mm}/${m.year}` },
+      { id: `STK-${stkSeq++}`, productId: 'MAT-200002', productName: 'Cành Kẽm Xanh + Băng Keo Sáp (Bộ)', qty: 100, unitCost: 4500, totalCost: 450000, totalAmount: 450000, supplier: 'NCC Phụ Kiện Hoa Thủ Công', payMode: 'debt', paidAmount: 0, dateStr: `19/${mm}/${m.year}` },
+      { id: `STK-${stkSeq++}`, productId: 'PRD-200005', productName: 'Súng Bắn Keo Nến Mini + 10 Cây Keo', qty: 30, unitCost: 22000, totalCost: 660000, totalAmount: 660000, supplier: 'Kho Gia Dụng Sỉ Q5', payMode: 'cash', paidAmount: 660000, dateStr: `22/${mm}/${m.year}` }
+    );
+  });
+
+  return {
+    orders: orders.reverse(),
+    cashbook: cashbook.reverse(),
+    stockIns: stockIns.reverse(),
+  };
+}
+
+const ECOM_SIM_DATA = buildEcomThreeMonthSimulation();
+
+export const ECOM_DEMO_ORDERS = ECOM_SIM_DATA.orders;
+export const ECOM_DEMO_CASHBOOK = ECOM_SIM_DATA.cashbook;
+export const ECOM_DEMO_STOCK_INS = ECOM_SIM_DATA.stockIns;
+
+export function getDemoDataset(industryId) {
+  if (industryId === 'ecom') {
+    return {
+      products: ECOM_DEMO_PRODUCTS,
+      orders: ECOM_DEMO_ORDERS,
+      cashbook: ECOM_DEMO_CASHBOOK,
+      shifts: [],
+      stockIns: ECOM_DEMO_STOCK_INS,
+    };
+  }
+  return {
+    products: DEMO_PRODUCTS,
+    orders: DEMO_ORDERS,
+    cashbook: DEMO_CASHBOOK,
+    shifts: DEMO_SHIFTS,
+    stockIns: DEMO_STOCK_INS,
+  };
+}

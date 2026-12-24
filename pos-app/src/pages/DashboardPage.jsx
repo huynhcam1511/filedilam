@@ -6,6 +6,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { getProductVisual, getShopTheme } from '../services/shopTheme';
+import { getChannelBrandStyle, getCodStatusInfo } from '../services/industryPresets';
 import { buildKpiSparklines, buildTimeSeries, summarizePeriodFinancials } from '../services/quota';
 import PeriodFilterBar, { formatPeriodLabel } from '../components/PeriodFilterBar';
 import { EXPENSE_GROUPS, classifyExpenseGroup } from './CoreOperationsPages';
@@ -16,6 +17,7 @@ export default function DashboardPage({
   orders,
   cashbook,
   shopBrand,
+  preset,
   period: controlledPeriod,
   onChangePeriod,
   onGoPos,
@@ -23,6 +25,7 @@ export default function DashboardPage({
   onGoCashbook,
   onGoExpenses,
 }) {
+  const isEcom = preset?.id === 'ecom';
   const [localPeriod, setLocalPeriod] = useState('7d');
   const period = controlledPeriod || localPeriod;
   const setPeriod = onChangePeriod || setLocalPeriod;
@@ -38,6 +41,7 @@ export default function DashboardPage({
   const [editingTarget, setEditingTarget] = useState(false);
   const [targetInput, setTargetInput] = useState('');
   const activeTheme = getShopTheme(shopBrand?.themeId);
+  const secondaryTheme = getShopTheme(shopBrand?.secondaryThemeId || 'amber');
   const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
   const formatShort = (n) => {
     const val = Number(n) || 0;
@@ -130,6 +134,32 @@ export default function DashboardPage({
     const rawTargetPct = Math.round((totalIn / activeTarget) * 100);
     const targetPct = Math.min(100, rawTargetPct);
 
+    const channelMap = {};
+    let pendingCodAmount = 0;
+    let shippingCount = 0;
+    let platformFeeTotal = 0;
+    let codCount = 0;
+    (filteredOrders || []).forEach((o) => {
+      const ch = o.channel || 'Khác';
+      channelMap[ch] = (channelMap[ch] || 0) + (Number(o.total) || 0);
+      platformFeeTotal += Number(o.platformFee) || 0;
+      if (o.paymentMethod === 'cod') {
+        codCount += 1;
+        const codInfo = getCodStatusInfo(o);
+        if (codInfo.code === 'pending' || codInfo.code === 'overdue') {
+          pendingCodAmount += Number(o.total) || 0;
+        }
+      }
+      if (o.shippingStatus === 'shipping' || o.shippingStatus === 'new') {
+        shippingCount += 1;
+      }
+    });
+    const channelEntries = Object.entries(channelMap)
+      .filter(([, val]) => val > 0)
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+    const codPct = orderCount > 0 ? Math.round((codCount / orderCount) * 100) : 0;
+
     return {
       totalIn,
       extraIn,
@@ -151,6 +181,11 @@ export default function DashboardPage({
       weeklyTarget: activeTarget,
       targetPct,
       rawTargetPct,
+      channelEntries,
+      pendingCodAmount,
+      shippingCount,
+      platformFeeTotal,
+      codPct,
     };
   }, [products, filteredOrders, filteredCashbook, targets, period]);
 
@@ -202,12 +237,12 @@ export default function DashboardPage({
         smooth: true,
         symbol: 'circle',
         symbolSize: 5,
-        lineStyle: { width: 2, type: 'dashed', color: activeTheme.primary + '80' },
-        itemStyle: { color: activeTheme.primary + '80' },
+        lineStyle: { width: 2, type: 'dashed', color: secondaryTheme.primary },
+        itemStyle: { color: secondaryTheme.primary },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: activeTheme.primary + '28' },
-            { offset: 1, color: activeTheme.primary + '03' },
+            { offset: 0, color: secondaryTheme.primary + '28' },
+            { offset: 1, color: secondaryTheme.primary + '03' },
           ]),
         },
         data: chartSeries.map((d) => d.inc),
@@ -229,7 +264,7 @@ export default function DashboardPage({
         data: chartSeries.map((d) => d.net),
       },
     ],
-  }), [chartSeries, activeTheme]);
+  }), [chartSeries, activeTheme, secondaryTheme]);
 
   // 2. ECharts Waterfall Option
   const waterfallOption = useMemo(() => {
@@ -277,14 +312,14 @@ export default function DashboardPage({
             formatter: (p) => (p.dataIndex === 1 ? `-${formatShort(p.value)}` : formatShort(p.value)),
           },
           data: [
-            { value: kpis.totalIn, itemStyle: { color: activeTheme.primary, borderRadius: [6, 6, 0, 0] } },
-            { value: kpis.totalOut, itemStyle: { color: activeTheme.border, borderRadius: [6, 6, 6, 6] } },
-            { value: net, itemStyle: { color: activeTheme.text, borderRadius: [6, 6, 0, 0] } },
+            { value: kpis.totalIn, itemStyle: { color: activeTheme.primary, borderRadius: 0 } },
+            { value: kpis.totalOut, itemStyle: { color: secondaryTheme.primary, borderRadius: 0 } },
+            { value: net, itemStyle: { color: activeTheme.text, borderRadius: 0 } },
           ],
         },
       ],
     };
-  }, [kpis, activeTheme]);
+  }, [kpis, activeTheme, secondaryTheme]);
 
   // 3. ECharts Treemap Option
   const treemapOption = useMemo(() => ({
@@ -310,26 +345,26 @@ export default function DashboardPage({
           fontSize: 11,
           fontWeight: 700,
         },
-        itemStyle: { borderColor: '#ffffff', borderWidth: 3, borderRadius: 10 },
+        itemStyle: { borderColor: '#ffffff', borderWidth: 2, borderRadius: 0 },
         data: kpis.topProducts.map((tp, idx) => {
           const shades = [
             activeTheme.primary,
+            secondaryTheme.primary,
             activeTheme.primary + 'cc',
-            activeTheme.primary + '88',
+            secondaryTheme.primary + 'cc',
             activeTheme.border,
-            activeTheme.light,
-            activeTheme.light,
+            secondaryTheme.border,
           ];
           return {
             name: tp.name,
             value: tp.revenue,
             itemStyle: { color: shades[idx] || activeTheme.light },
-            label: { color: idx < 2 ? '#ffffff' : activeTheme.text },
+            label: { color: idx < 4 ? '#ffffff' : activeTheme.text },
           };
         }),
       },
     ],
-  }), [kpis.topProducts, activeTheme]);
+  }), [kpis.topProducts, activeTheme, secondaryTheme]);
 
   // 4. ECharts Donut Option
   const donutOption = useMemo(() => ({
@@ -355,11 +390,11 @@ export default function DashboardPage({
         },
         data: [
           { value: kpis.qrTotal, name: 'VietQR', itemStyle: { color: activeTheme.primary } },
-          { value: kpis.cashTotal, name: 'Tiền mặt', itemStyle: { color: activeTheme.border } },
+          { value: kpis.cashTotal, name: 'Tiền mặt', itemStyle: { color: secondaryTheme.primary } },
         ],
       },
     ],
-  }), [kpis, activeTheme]);
+  }), [kpis, activeTheme, secondaryTheme]);
 
   // 5. ECharts Heatmap Option
   const heatmapOption = useMemo(() => ({
@@ -397,7 +432,7 @@ export default function DashboardPage({
         type: 'heatmap',
         data: kpis.heatData,
         label: { show: true, fontSize: 9, fontWeight: 700, color: '#334155' },
-        itemStyle: { borderColor: '#ffffff', borderWidth: 2, borderRadius: 4 },
+        itemStyle: { borderColor: '#ffffff', borderWidth: 2, borderRadius: 0 },
       },
     ],
   }), [kpis, activeTheme]);
@@ -434,7 +469,7 @@ export default function DashboardPage({
         nodesMap.set(name, {
           name,
           ...(typeof depth === 'number' ? { depth } : {}),
-          itemStyle: { color: color || activeTheme.primary, borderRadius: 4 },
+          itemStyle: { color: color || activeTheme.primary, borderRadius: 0 },
         });
       }
     };
@@ -445,13 +480,20 @@ export default function DashboardPage({
     // Cột 0 -> Cột 1 -> Cột 2
     if (salesSum > 0) {
       addNode('Doanh thu bán hàng', activeTheme.primary, 1);
-      if ((kpis.qrTotal || 0) > 0) {
-        addNode('VietQR', activeTheme.primary, 0);
-        addLink('VietQR', 'Doanh thu bán hàng', kpis.qrTotal);
-      }
-      if ((kpis.cashTotal || 0) > 0) {
-        addNode('Tiền mặt', activeTheme.primary + 'aa', 0);
-        addLink('Tiền mặt', 'Doanh thu bán hàng', kpis.cashTotal);
+      if (isEcom && kpis.channelEntries?.length > 0) {
+        kpis.channelEntries.forEach((ch) => {
+          addNode(ch.name, getChannelBrandStyle(ch.name).hex, 0);
+          addLink(ch.name, 'Doanh thu bán hàng', ch.value);
+        });
+      } else {
+        if ((kpis.qrTotal || 0) > 0) {
+          addNode('VietQR', activeTheme.primary, 0);
+          addLink('VietQR', 'Doanh thu bán hàng', kpis.qrTotal);
+        }
+        if ((kpis.cashTotal || 0) > 0) {
+          addNode('Tiền mặt', activeTheme.primary + 'aa', 0);
+          addLink('Tiền mặt', 'Doanh thu bán hàng', kpis.cashTotal);
+        }
       }
       addNode('Tổng Nguồn Thu', activeTheme.text, 2);
       addLink('Doanh thu bán hàng', 'Tổng Nguồn Thu', salesSum);
@@ -509,7 +551,7 @@ export default function DashboardPage({
           top: 12,
           bottom: 12,
           nodeGap: 14,
-          nodeWidth: 10,
+          nodeWidth: 12,
           draggable: false,
           emphasis: { focus: 'adjacency' },
           lineStyle: { color: 'source', curveness: 0.45, opacity: 0.24 },
@@ -522,48 +564,55 @@ export default function DashboardPage({
   }, [kpis, activeTheme]);
 
   // 8. ECharts Gauge Option
-  const gaugeOption = useMemo(() => ({
-    series: [
-      {
-        type: 'gauge',
-        startAngle: 200,
-        endAngle: -20,
-        min: 0,
-        max: 100,
-        radius: '92%',
-        center: ['50%', '62%'],
-        progress: { show: true, width: 14, roundCap: true, itemStyle: { color: activeTheme.primary } },
-        pointer: { show: false },
-        axisLine: { lineStyle: { width: 14, color: [[1, '#f1f5f9']] }, roundCap: true },
-        axisTick: { show: false },
-        splitLine: { show: false },
-        axisLabel: { show: false },
-        detail: {
-          valueAnimation: true,
-          offsetCenter: [0, '-6%'],
-          fontSize: 24,
-          fontWeight: 800,
-          color: '#0f172a',
-          formatter: '{value}%',
-        },
-        data: [{ value: kpis.targetPct }],
+  // 8. ECharts Donut Option (Tiến độ Mục tiêu)
+  const gaugeOption = useMemo(() => {
+    const doneVal = Math.min(100, Math.max(0, Number(kpis.targetPct) || 0));
+    const remainVal = Math.max(0, 100 - doneVal);
+    return {
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: '#0f172a',
+        borderWidth: 0,
+        textStyle: { color: '#fff', fontSize: 11 },
+        formatter: (p) => `${p.name}: <b>${p.value}%</b>`,
       },
-    ],
-  }), [kpis.targetPct, activeTheme]);
+      title: {
+        text: `${kpis.rawTargetPct ?? doneVal}%`,
+        left: 'center',
+        top: 'center',
+        textStyle: { fontSize: 26, fontWeight: 800, color: '#0f172a' },
+      },
+      series: [
+        {
+          type: 'pie',
+          radius: ['62%', '88%'],
+          center: ['50%', '50%'],
+          avoidLabelOverlap: false,
+          label: { show: false },
+          labelLine: { show: false },
+          itemStyle: { borderColor: '#ffffff', borderWidth: 2 },
+          data: [
+            { value: doneVal, name: 'Đã đạt', itemStyle: { color: activeTheme.primary } },
+            ...(remainVal > 0 ? [{ value: remainVal, name: 'Còn lại', itemStyle: { color: '#f1f5f9' } }] : []),
+          ],
+        },
+      ],
+    };
+  }, [kpis.targetPct, kpis.rawTargetPct, activeTheme]);
 
   // 9. ECharts Radar Option
   const radarOption = useMemo(() => ({
     tooltip: { backgroundColor: '#0f172a', borderWidth: 0, textStyle: { color: '#fff', fontSize: 11 } },
     legend: { bottom: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10, color: '#64748b' } },
     radar: {
-      radius: '70%',
-      center: ['50%', '46%'],
+      radius: '62%',
+      center: ['50%', '50%'],
       indicator: [
         { name: 'Doanh thu', max: 100 },
         { name: 'Số đơn', max: 100 },
         { name: 'TB/Đơn', max: 100 },
         { name: 'Tiền lời', max: 100 },
-        { name: 'Tỉ lệ QR', max: 100 },
+        { name: isEcom ? 'Tỉ lệ COD' : 'Tỉ lệ QR', max: 100 },
       ],
       axisName: { color: '#64748b', fontSize: 10 },
       splitArea: { areaStyle: { color: ['#ffffff', '#f8fafc'] } },
@@ -574,7 +623,7 @@ export default function DashboardPage({
         type: 'radar',
         data: [
           {
-            value: [86, 78, 74, 82, Math.max(40, kpis.qrPct)],
+            value: [86, 78, 74, 82, Math.max(40, isEcom ? kpis.codPct : kpis.qrPct)],
             name: 'Tuần này',
             itemStyle: { color: activeTheme.primary },
             areaStyle: { color: activeTheme.primary + '33' },
@@ -634,7 +683,7 @@ export default function DashboardPage({
           name: 'Thu',
           type: 'bar',
           barWidth: 14,
-          itemStyle: { color: activeTheme.primary, borderRadius: [4, 4, 0, 0] },
+          itemStyle: { color: activeTheme.primary, borderRadius: 0 },
           data: chartSeries.map((d) => d.inc),
         },
         ...activeExpGroups.map((grp, idx) => {
@@ -647,7 +696,7 @@ export default function DashboardPage({
             barWidth: 14,
             itemStyle: {
               color: expColors[grp.name] || '#cbd5e1',
-              borderRadius: isTop ? [4, 4, 0, 0] : [0, 0, 0, 0],
+              borderRadius: 0,
             },
             data: chartSeries.map((d) => Math.round(d.exp * share)),
           };
@@ -694,7 +743,7 @@ export default function DashboardPage({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 transition"
           >
             <ShoppingCart className="w-3.5 h-3.5" />
-            <span>Bán hàng</span>
+            <span>{isEcom ? 'Lên đơn mới' : 'Bán hàng'}</span>
           </button>
           <button
             type="button"
@@ -702,7 +751,7 @@ export default function DashboardPage({
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50 transition"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Thêm món</span>
+            <span>{isEcom ? 'Thêm sản phẩm' : 'Thêm món'}</span>
           </button>
           <PeriodFilterBar
             period={period}
@@ -734,33 +783,41 @@ export default function DashboardPage({
           const step = item.spark.length > 1 ? 84 / (item.spark.length - 1) : 14;
           const pts = item.spark.map((y, i) => `${Math.round(i * step)},${y}`).join(' ');
           return (
-            <div key={item.label} className={`${cardCls} px-3 py-2.5 flex items-end justify-between gap-1.5`}>
+            <div key={item.label} className={`${cardCls} px-3 py-2.5 flex items-start justify-between gap-1.5`}>
               <div className="min-w-0">
                 <div className="text-[11px] font-medium text-slate-500 truncate">{item.label}</div>
-                <div className="mt-1 text-[15px] font-bold tabular-nums whitespace-nowrap" style={{ color: item.color }}>
+                <div className="mt-1.5 text-[15px] font-bold tabular-nums whitespace-nowrap" style={{ color: item.color }}>
                   {item.val}
                 </div>
               </div>
-              <svg viewBox="0 0 84 24" className="w-14 h-6 shrink-0 overflow-visible">
+              <svg viewBox="0 0 84 24" className="w-14 h-6 shrink-0 self-end overflow-visible">
                 <polyline fill="none" stroke={item.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={pts} />
               </svg>
             </div>
           );
         })}
 
-        <div className={`${cardCls} px-3 py-2.5 flex items-end justify-between gap-1.5`}>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-medium text-slate-500">Khách Nợ</span>
-              <button type="button" onClick={onGoCashbook} style={{ color: activeTheme.text }} className="text-[10px] font-semibold hover:underline">
-                Xem &rarr;
-              </button>
+        <div className={`${cardCls} px-3 py-2.5 flex items-start justify-between gap-1.5`}>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
+                {isEcom ? 'COD chờ về' : 'Khách Nợ'}
+              </span>
+              {isEcom ? (
+                <span className="text-[10px] text-sky-600 font-semibold whitespace-nowrap truncate">
+                  {kpis.shippingCount} đang giao
+                </span>
+              ) : (
+                <button type="button" onClick={onGoCashbook} style={{ color: activeTheme.text }} className="text-[10px] font-semibold hover:underline whitespace-nowrap">
+                  Xem &rarr;
+                </button>
+              )}
             </div>
-            <div className="mt-1 text-[15px] font-bold text-slate-900 tabular-nums whitespace-nowrap">
-              {formatVnd(kpis.totalDebt)}
+            <div className="mt-1.5 text-[15px] font-bold text-slate-900 tabular-nums whitespace-nowrap">
+              {formatVnd(isEcom ? kpis.pendingCodAmount : kpis.totalDebt)}
             </div>
           </div>
-          <svg viewBox="0 0 84 24" className="w-14 h-6 shrink-0 overflow-visible">
+          <svg viewBox="0 0 84 24" className="w-14 h-6 shrink-0 self-end overflow-visible">
             <polyline
               fill="none"
               stroke="#94a3b8"
@@ -844,7 +901,7 @@ export default function DashboardPage({
             </form>
           )}
 
-          <EChartBox option={gaugeOption} className="w-full h-36" />
+          <EChartBox option={gaugeOption} className="w-full h-44" />
           <div className="text-[11px] text-slate-500 text-center tabular-nums">
             {kpis.totalIn >= kpis.weeklyTarget
               ? `Đạt ${kpis.rawTargetPct}% • Vượt +${formatShort(kpis.totalIn - kpis.weeklyTarget)}`
@@ -861,7 +918,9 @@ export default function DashboardPage({
               { label: 'Tổng Thu', pct: kpis.targetPct, mark: 80, val: formatShort(kpis.totalIn) },
               { label: 'Tiền Lời', pct: Math.min(100, Math.round((kpis.netCashflow / Math.max(kpis.weeklyTarget * 0.3, 1)) * 100)), mark: 75, val: formatShort(kpis.netCashflow) },
               { label: 'Số Đơn', pct: Math.min(100, Math.round((kpis.orderCount / 12) * 100)), mark: 70, val: `${kpis.orderCount} đơn` },
-              { label: 'Tỉ lệ QR', pct: kpis.qrPct, mark: 60, val: `${kpis.qrPct}%` },
+              isEcom
+                ? { label: 'Tỉ lệ COD', pct: kpis.codPct, mark: 60, val: `${kpis.codPct}%` }
+                : { label: 'Tỉ lệ QR', pct: kpis.qrPct, mark: 60, val: `${kpis.qrPct}%` },
             ].map((b, idx) => (
               <div key={b.label} className="space-y-1">
                 <div className="flex justify-between text-[11px]">
@@ -917,7 +976,7 @@ export default function DashboardPage({
           </div>
 
           <div className={`${cardCls} p-4 flex-1 flex flex-col justify-between`}>
-            <div className="text-xs font-bold text-slate-900 mb-2">Đơn vừa bán</div>
+            <div className="text-xs font-bold text-slate-900 mb-2">{isEcom ? 'Đơn mới lên' : 'Đơn vừa bán'}</div>
             <div className="space-y-1.5">
               {(orders || []).slice(0, 3).map((o) => (
                 <div key={o.id} className="flex items-center justify-between text-[11px]">
@@ -932,37 +991,37 @@ export default function DashboardPage({
 
       {/* Hàng 3 (7 : 5): ECharts Smooth Area theo chu kỳ | ECharts Waterfall */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-        <div className={`lg:col-span-7 ${cardCls} p-4`}>
+        <div className={`lg:col-span-7 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="text-xs font-bold text-slate-900">3. Xu hướng Thu &amp; Tiền Lời {periodMeta.title}</div>
             <span className="text-[11px] text-slate-400">
               Chu kỳ: {chartSeries[0]?.label || '—'} &rarr; {chartSeries[chartSeries.length - 1]?.label || '—'}
             </span>
           </div>
-          <EChartBox option={areaOption} className="w-full h-56" />
+          <EChartBox option={areaOption} className="w-full h-72" />
         </div>
 
-        <div className={`lg:col-span-5 ${cardCls} p-4`}>
+        <div className={`lg:col-span-5 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
           <div className="mb-2">
             <div className="text-xs font-bold text-slate-900">4. Dòng tiền Thu &rarr; Chi &rarr; Lời</div>
           </div>
-          <EChartBox option={waterfallOption} className="w-full h-56" />
+          <EChartBox option={waterfallOption} className="w-full h-72" />
         </div>
       </div>
 
-      {/* Hàng 4 (5 : 7): ECharts Treemap | ECharts Donut + Heatmap */}
+      {/* Hàng 4 (7 : 5): ECharts Treemap | ECharts Donut + Heatmap */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-        <div className={`lg:col-span-5 ${cardCls} p-4 flex flex-col justify-between`}>
+        <div className={`lg:col-span-7 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
           <div className="mb-2">
-            <div className="text-xs font-bold text-slate-900">5. Bản đồ Top món bán chạy</div>
+            <div className="text-xs font-bold text-slate-900">{isEcom ? '5. Bản đồ Top sản phẩm bán chạy' : '5. Bản đồ Top món bán chạy'}</div>
           </div>
-          <EChartBox option={treemapOption} className="w-full h-52" />
+          <EChartBox option={treemapOption} className="w-full h-72" />
         </div>
 
-        <div className={`lg:col-span-7 ${cardCls} p-4 flex flex-col justify-between gap-2`}>
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+        <div className={`lg:col-span-5 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between gap-3`}>
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
             <div>
-              <div className="text-xs font-bold text-slate-900">6. Tiền mặt vs VietQR</div>
+              <div className="text-xs font-bold text-slate-900">{isEcom ? '6. COD / Mặt vs VietQR' : '6. Tiền mặt vs VietQR'}</div>
               <div className="mt-1 flex items-center gap-4 text-[11px]">
                 <div className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: activeTheme.primary }} />
@@ -971,33 +1030,33 @@ export default function DashboardPage({
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-slate-300 inline-block" />
-                  <span className="text-slate-500">Mặt:</span>
+                  <span className="text-slate-500">{isEcom ? 'COD / Mặt:' : 'Mặt:'}</span>
                   <strong className="text-slate-900 tabular-nums">{formatShort(kpis.cashTotal)}</strong>
                 </div>
               </div>
             </div>
-            <EChartBox option={donutOption} className="w-20 h-20 shrink-0" />
+            <EChartBox option={donutOption} className="w-24 h-24 shrink-0" />
           </div>
 
           <div>
-            <div className="text-xs font-bold text-slate-900 mb-1">7. Giờ vàng bán chạy</div>
-            <EChartBox option={heatmapOption} className="w-full h-28" />
+            <div className="text-xs font-bold text-slate-900 mb-1.5">{isEcom ? '7. Khung giờ chốt đơn' : '7. Giờ vàng bán chạy'}</div>
+            <EChartBox option={heatmapOption} className="w-full h-44" />
           </div>
         </div>
       </div>
 
       {/* Hàng 5 (Full-width Sankey): Dòng chảy tài chính chi tiết */}
-      <div className={`${cardCls} p-4`}>
+      <div className={`${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
         <div className="mb-1">
           <div className="text-xs font-bold text-slate-900">8. Dòng chảy tài chính</div>
           <div className="text-[11px] text-slate-400">Kênh bán &rarr; Tổng Nguồn Thu &rarr; Tổng Nguồn Chi / Tiền Lời &rarr; Chi tiết từng khoản</div>
         </div>
-        <EChartBox option={sankeyOption} className="w-full h-64" />
+        <EChartBox option={sankeyOption} className="w-full h-72" />
       </div>
 
       {/* Hàng 6 (7 : 5): Đối chiếu Thu – Chi theo chu kỳ | So sánh 5 chỉ số Radar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-        <div className={`lg:col-span-7 ${cardCls} p-4 flex flex-col justify-between`}>
+        <div className={`lg:col-span-7 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
           <div className="mb-2 flex items-center justify-between gap-2 flex-wrap">
             <div className="text-xs font-bold text-slate-900">9. Đối chiếu Thu &amp; Chi tiết Chi phí {periodMeta.title}</div>
             {onGoExpenses && (
@@ -1020,15 +1079,15 @@ export default function DashboardPage({
               ))}
             </div>
           )}
-          <EChartBox option={columnOption} className="w-full h-48" />
+          <EChartBox option={columnOption} className="w-full h-64 flex-1" />
         </div>
 
-        <div className={`lg:col-span-5 ${cardCls} p-4 flex flex-col justify-between`}>
+        <div className={`lg:col-span-5 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
           <div>
             <div className="text-xs font-bold text-slate-900">10. So sánh 5 chỉ số</div>
             <div className="text-[11px] text-slate-400">Kỳ này vs Kỳ trước</div>
           </div>
-          <EChartBox option={radarOption} className="w-full h-52" />
+          <EChartBox option={radarOption} className="w-full h-72" />
         </div>
       </div>
       </div>

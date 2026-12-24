@@ -195,6 +195,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (typeof window.loadWebAppTelemetryTab === 'function') window.loadWebAppTelemetryTab();
     } else if (tabId === 'webappEntitlementsTab') {
       if (typeof window.loadWebAppEntitlementsTab === 'function') window.loadWebAppEntitlementsTab();
+    } else if (tabId === 'webappPricingTab') {
+      if (typeof window.loadWebAppPricingTab === 'function') window.loadWebAppPricingTab();
     } else if (tabId === 'webappFeedbackTab') {
       if (typeof window.loadWebAppFeedbackTab === 'function') window.loadWebAppFeedbackTab();
     }
@@ -11675,8 +11677,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   const btnMatrixViewTable = document.getElementById('btnWaMatrixViewTable');
   const btnMatrixViewIndustry = document.getElementById('btnWaMatrixViewIndustry');
   const btnMatrixViewPlan = document.getElementById('btnWaMatrixViewPlan');
+  const btnMatrixViewVersions = document.getElementById('btnWaMatrixViewVersions');
   const matrixTableWrap = document.getElementById('waMatrixTableWrap');
   const matrixIndustryWrap = document.getElementById('waMatrixIndustryWrap');
+  const matrixVersionsWrap = document.getElementById('waMatrixVersionsWrap');
   const matrixPlanWrap = document.getElementById('waMatrixPlanWrap');
   const matrixIndustrySelect = document.getElementById('waMatrixIndustrySelect');
   const btnOpenIndustryPreview = document.getElementById('btnWaOpenIndustryPreview');
@@ -11691,7 +11695,16 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     if (entAppFilter && entAppFilter !== sourceEl) entAppFilter.value = val;
   }
 
-  const CORE_MASTER_VERSION = 'v1.0.0';
+  let coreMasterVersion = 'v1.0.0';
+  let releaseHistory = [];
+  try {
+    const cachedVer = JSON.parse(localStorage.getItem('fdl_admin_wa_versions_v1') || 'null');
+    if (cachedVer && typeof cachedVer === 'object') {
+      if (cachedVer.coreVersion) coreMasterVersion = cachedVer.coreVersion;
+      if (Array.isArray(cachedVer.releaseHistory)) releaseHistory = cachedVer.releaseHistory;
+    }
+  } catch {}
+  const CORE_MASTER_VERSION = coreMasterVersion;
 
   const DEFAULT_CORE_MODULES = [
     { id: 'dashboard', group: 'Core 1 • Tổng quan & Báo cáo', name: 'Trang chủ & Việc hôm nay', subfeatures: ['10 biểu đồ ECharts', 'Lọc 4 kỳ', 'Mục tiêu tuần'], active: true },
@@ -11708,17 +11721,17 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   ];
 
   const DEFAULT_INDUSTRIES = [
-    { id: 'retail_fnb', name: 'Bán lẻ & F&B', version: 'v1.2.0', plusPrice: 29000, proPrice: 59000, fullPrice: 119000, stage: 'Kế hoạch', active: true, disabledModules: [], extensions: ['Sơ đồ Bàn / Mang về', 'Topping & Ghi chú nhanh', 'In tem dán ly / Bếp'] },
-    { id: 'fashion', name: 'Thời trang & Mỹ phẩm', version: 'v1.1.0', plusPrice: 35000, proPrice: 59000, fullPrice: 119000, stage: 'Kế hoạch', active: true, disabledModules: ['expenses'], extensions: ['Biến thể Size / Màu sắc', 'In tem mã vạch quần áo', 'Đổi trả & Tích điểm'] },
-    { id: 'grocery', name: 'Tạp hóa & Siêu thị mini', version: 'v1.1.0', plusPrice: 29000, proPrice: 49000, fullPrice: 99000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'expenses'], extensions: ['Quét mã vạch (Barcode)', 'Cảnh báo Hạn sử dụng', 'Giá sỉ / Giá lẻ theo SL'] },
-    { id: 'construction', name: 'Xây dựng & Vật tư', version: 'v1.0.0', plusPrice: 39000, proPrice: 69000, fullPrice: 149000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Theo dõi Công trình', 'Công nợ Chủ thầu theo đợt', 'Xuất giao hàng nhiều chuyến'] },
-    { id: 'transport', name: 'Vận tải & Chành xe', version: 'v1.0.0', plusPrice: 39000, proPrice: 69000, fullPrice: 149000, stage: 'Kế hoạch', active: true, disabledModules: ['inventory', 'stock_in'], extensions: ['Phiếu Vận đơn & Tuyến', 'Sổ Dầu & Phí cầu đường', 'Thu hộ COD & Giao nhận'] },
-    { id: 'rental', name: 'Nhà trọ & Phòng cho thuê', version: 'v1.0.0', plusPrice: 35000, proPrice: 59000, fullPrice: 119000, stage: 'Kế hoạch', active: true, disabledModules: ['pos', 'shifts', 'stock_in', 'inventory'], extensions: ['Chốt số Điện / Nước', 'Hợp đồng & Tiền cọc', 'Nhắc tiền phòng Zalo', 'Sổ sửa chữa & Tài sản phòng'] },
-    { id: 'spa_salon', name: 'Spa / Tiệm tóc / Nail', version: 'v0.9.0', plusPrice: 35000, proPrice: 59000, fullPrice: 119000, stage: 'Kế hoạch', active: true, disabledModules: ['stock_in'], extensions: ['Lịch hẹn & Giường/Ghế', 'Hoa hồng Kỹ thuật viên', 'Thẻ liệu trình trả trước'] },
-    { id: 'garage', name: 'Gara & Sửa xe', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 149000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Phiếu Biển số xe', 'Nhắc lịch bảo dưỡng', 'Kho phụ tùng & Công thợ'] },
-    { id: 'wedding', name: 'Cưới hỏi & Studio', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 149000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'stock_in'], extensions: ['Lịch chụp & Trả váy cưới', 'Thu cọc theo giai đoạn', 'Checklist Ekip & Trang điểm'] },
-    { id: 'interior', name: 'Nội thất & Thi công', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 149000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Báo giá & Nghiệm thu', 'Tiến độ & Bảo hành', 'Định mức Gỗ / Phụ kiện'] },
-    { id: 'ecom', name: 'Bán hàng Online & Sàn TMĐT', version: 'v1.4.0', plusPrice: 35000, proPrice: 59000, fullPrice: 129000, stage: 'Đang chạy', active: true, disabledModules: ['shifts'], extensions: ['Kênh Shopee / TikTok / Zalo', 'ĐVVC & Đối soát tiền COD', 'Hoàn kho tự động khi Hoàn/Hủy'] },
+    { id: 'retail_fnb', name: 'Bán lẻ & F&B', version: 'v1.2.0', plusPrice: 49000, proPrice: 139000, fullPrice: 690000, stage: 'Kế hoạch', active: true, disabledModules: [], extensions: ['Sơ đồ Bàn / Mang về', 'Topping & Ghi chú nhanh', 'In tem dán ly / Bếp'] },
+    { id: 'fashion', name: 'Thời trang & Mỹ phẩm', version: 'v1.1.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Kế hoạch', active: true, disabledModules: ['expenses'], extensions: ['Biến thể Size / Màu sắc', 'In tem mã vạch quần áo', 'Đổi trả & Tích điểm'] },
+    { id: 'grocery', name: 'Tạp hóa & Siêu thị mini', version: 'v1.1.0', plusPrice: 39000, proPrice: 119000, fullPrice: 590000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'expenses'], extensions: ['Quét mã vạch (Barcode)', 'Cảnh báo Hạn sử dụng', 'Giá sỉ / Giá lẻ theo SL'] },
+    { id: 'construction', name: 'Xây dựng & Vật tư', version: 'v1.0.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Theo dõi Công trình', 'Công nợ Chủ thầu theo đợt', 'Xuất giao hàng nhiều chuyến'] },
+    { id: 'transport', name: 'Vận tải & Chành xe', version: 'v1.0.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['inventory', 'stock_in'], extensions: ['Phiếu Vận đơn & Tuyến', 'Sổ Dầu & Phí cầu đường', 'Thu hộ COD & Giao nhận'] },
+    { id: 'rental', name: 'Nhà trọ & Phòng cho thuê', version: 'v1.0.0', plusPrice: 49000, proPrice: 129000, fullPrice: 650000, stage: 'Kế hoạch', active: true, disabledModules: ['pos', 'shifts', 'stock_in', 'inventory'], extensions: ['Chốt số Điện / Nước', 'Hợp đồng & Tiền cọc', 'Nhắc tiền phòng Zalo', 'Sổ sửa chữa & Tài sản phòng'] },
+    { id: 'spa_salon', name: 'Spa / Tiệm tóc / Nail', version: 'v0.9.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Kế hoạch', active: true, disabledModules: ['stock_in'], extensions: ['Lịch hẹn & Giường/Ghế', 'Hoa hồng Kỹ thuật viên', 'Thẻ liệu trình trả trước'] },
+    { id: 'garage', name: 'Gara & Sửa xe', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Phiếu Biển số xe', 'Nhắc lịch bảo dưỡng', 'Kho phụ tùng & Công thợ'] },
+    { id: 'wedding', name: 'Cưới hỏi & Studio', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'stock_in'], extensions: ['Lịch chụp & Trả váy cưới', 'Thu cọc theo giai đoạn', 'Checklist Ekip & Trang điểm'] },
+    { id: 'interior', name: 'Nội thất & Thi công', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Báo giá & Nghiệm thu', 'Tiến độ & Bảo hành', 'Định mức Gỗ / Phụ kiện'] },
+    { id: 'ecom', name: 'Bán hàng Online & Sàn TMĐT', version: 'v1.4.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Đang chạy', active: true, disabledModules: ['shifts'], extensions: ['Kênh Shopee / TikTok / Zalo', 'ĐVVC & Đối soát tiền COD', 'Hoàn kho tự động khi Hoàn/Hủy'] },
   ];
 
   const INDUSTRY_PLAN_BLUEPRINT = [
@@ -11866,22 +11879,24 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                   </div>
                   <div class="wa-org-title">${escapeHtml(ind.name)}</div>
                   ${(() => {
-                    const rawFull = Number(ind.fullPrice) || 0;
-                    const lifetimePrice = (rawFull >= 99000 && rawFull <= 149000) ? rawFull : (defaultInd?.fullPrice || 119000);
-                    const proPrice = Number(ind.proPrice) || defaultInd?.proPrice || 59000;
+                    const rawPlus = Number(ind.plusPrice) || 0;
+                    const rawPro = Number(ind.proPrice) || 0;
+                    const plusPrice = rawPlus >= 39000 ? rawPlus : (defaultInd?.plusPrice || 49000);
+                    const proPrice = rawPro >= 100000 ? rawPro : (defaultInd?.proPrice || 139000);
+                    const plusYearK = Math.round((plusPrice * 10) / 10000) * 10;
                     return `
                   <div class="wa-tier-box">
                     <div class="wa-tier-row">
-                      <div class="wa-tier-top"><span>Free Beta</span><span>0đ</span></div>
-                      <div class="wa-tier-meta">Full 8 Core &bull; Giới hạn rộng &bull; 1 CN &bull; 5/th</div>
+                      <div class="wa-tier-top"><span>Free</span><span>0đ</span></div>
+                      <div class="wa-tier-meta">Full 8 Core &bull; 150 đơn/th &bull; 50 SP &bull; 1 CN</div>
                     </div>
                     <div class="wa-tier-row is-lifetime">
-                      <div class="wa-tier-top"><span>Trọn đời (1 lần)</span><span>${Math.round(lifetimePrice / 1000)}k</span></div>
-                      <div class="wa-tier-meta">Full 8 Core &bull; 2.000đ/1k SP &bull; 1 CN &bull; 20/th</div>
+                      <div class="wa-tier-top"><span>Plus (1 Tiệm)</span><span>${Math.round(plusPrice / 1000)}k/th</span></div>
+                      <div class="wa-tier-meta">2.000 đơn/th &bull; 1.000 SP &bull; Năm ${plusYearK}k</div>
                     </div>
                     <div class="wa-tier-row is-pro">
-                      <div class="wa-tier-top"><span>Pro / Scale</span><span>${Math.round(proPrice / 1000)}k/th</span></div>
-                      <div class="wa-tier-meta">Full 8 Core &bull; 10kđ/5k SP &bull; 2+ CN &amp; 2+ NV</div>
+                      <div class="wa-tier-top"><span>Pro (Chuỗi &amp; NV)</span><span>${Math.round(proPrice / 1000)}k/th</span></div>
+                      <div class="wa-tier-meta">10.000 đơn/th &bull; 5.000 SP &bull; 2–5 CN &amp; 10 NV</div>
                     </div>
                   </div>`;
                   })()}
@@ -12126,9 +12141,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           </div>
         </div>
         <div style="display:flex; gap:16px; flex-wrap:wrap;">
-          <div><div style="font-size:11px; color:#64748b; font-weight:600;">FREE BETA</div><div style="font-size:15px; font-weight:700; color:#0f172a;">0đ</div></div>
-          <div><div style="font-size:11px; color:#64748b; font-weight:600;">TRỌN ĐỜI (1 LẦN)</div><div style="font-size:15px; font-weight:700; color:#059669;">${fmt((Number(indObj.fullPrice) >= 99000 && Number(indObj.fullPrice) <= 149000) ? indObj.fullPrice : (defInd?.fullPrice || 119000))}</div></div>
-          <div><div style="font-size:11px; color:#64748b; font-weight:600;">PRO / SCALE</div><div style="font-size:15px; font-weight:700; color:#6d28d9;">${fmt(indObj.proPrice || defInd?.proPrice || 59000)}/th</div></div>
+          <div><div style="font-size:11px; color:#64748b; font-weight:600;">FREE</div><div style="font-size:15px; font-weight:700; color:#0f172a;">0đ</div></div>
+          <div><div style="font-size:11px; color:#64748b; font-weight:600;">PLUS (1 TIỆM)</div><div style="font-size:15px; font-weight:700; color:#0f172a;">${fmt((Number(indObj.plusPrice) >= 39000) ? indObj.plusPrice : (defInd?.plusPrice || 49000))}/th</div></div>
+          <div><div style="font-size:11px; color:#64748b; font-weight:600;">PRO (CHUỖI &amp; NV)</div><div style="font-size:15px; font-weight:700; color:#059669;">${fmt((Number(indObj.proPrice) >= 100000) ? indObj.proPrice : (defInd?.proPrice || 139000))}/th</div></div>
         </div>
       </div>
     `;
@@ -12326,13 +12341,22 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       return (item.email || '').toLowerCase().includes(keyword) || (item.uid || '').toLowerCase().includes(keyword);
     });
 
-    const fmtMoney = (n) => (Number(n) > 0 ? new Intl.NumberFormat('vi-VN').format(Number(n)) + 'đ' : '0đ');
+    const summaryEl = document.getElementById('waEntCountSummary');
+    if (summaryEl) {
+      summaryEl.innerHTML = `Hiển thị <b>${filtered.length}</b> / ${cachedEntitlements.length} tài khoản`;
+    }
+
+    const fmtMoney = (n) => (Number(n) > 0 ? new Intl.NumberFormat('vi-VN').format(Number(n)) + 'đ' : 'Miễn phí');
     const payStatusLabel = { paid: 'Đã thanh toán', trial: 'Dùng thử / Tặng', pending: 'Chờ đối soát' };
 
     const rows = filtered.map(item => {
       const appInfo = (item.apps && item.apps[appId]) || { tier: 'free', lastOrderId: '-' };
       const itemTier = (appInfo.tier || 'free').toLowerCase();
-      const tierColor = itemTier === 'pro' ? '#7c3aed' : (itemTier === 'plus' ? '#2563eb' : (itemTier === 'lifetime' ? '#059669' : '#475569'));
+      const tierColor = (itemTier === 'pro' || itemTier === 'lifetime_pro')
+        ? '#7c3aed'
+        : ((itemTier === 'plus' || itemTier === 'lifetime_plus')
+          ? '#2563eb'
+          : (itemTier === 'lifetime' ? '#059669' : '#64748b'));
       const inds = Array.isArray(appInfo.industries) && appInfo.industries.length ? appInfo.industries : [];
       const indLabels = inds.map(id => {
         if (id === 'all_industries') return 'Tất cả ngành';
@@ -12342,16 +12366,17 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const unlockedMods = Array.isArray(appInfo.modules) && appInfo.modules.length ? appInfo.modules.join(', ') : 'Full 8 Core';
 
       const expMs = parseExpMs(appInfo.expiresAt);
-      let expHtml = '<span style="color:#059669; font-weight:600;">Vĩnh viễn</span>';
+      let expHtml = '<div style="display:inline-flex; align-items:center; gap:6px;"><span class="wa-status-dot" style="background:#10b981;"></span><span style="color:#0f172a; font-weight:600;">Vĩnh viễn</span></div>';
       if (itemTier === 'free' && !expMs) {
-        expHtml = '<span style="color:#64748b;">Không giới hạn</span>';
+        expHtml = '<div style="display:inline-flex; align-items:center; gap:6px;"><span class="wa-status-dot" style="background:#94a3b8;"></span><span style="color:#64748b; font-weight:500;">Không giới hạn</span></div>';
       } else if (expMs) {
         const diffDays = Math.ceil((expMs - nowMs) / 86400000);
         const dateStr = new Date(expMs).toLocaleDateString('vi-VN');
         if (diffDays < 0) {
-          expHtml = `<div style="font-weight:700; color:#dc2626;">Hết hạn (${dateStr})</div><div style="font-size:0.72rem; color:#ef4444;">Quá ${Math.abs(diffDays)} ngày</div>`;
+          expHtml = `<div style="display:inline-flex; align-items:center; gap:6px;"><span class="wa-status-dot" style="background:#dc2626;"></span><span style="font-weight:600; color:#dc2626;">Hết hạn (${dateStr})</span></div><div style="font-size:0.74rem; color:#ef4444; margin-top:2px; padding-left:12px;">Quá ${Math.abs(diffDays)} ngày</div>`;
         } else {
-          expHtml = `<div style="font-weight:600; color:#0f172a;">${dateStr}</div><div style="font-size:0.72rem; color:${diffDays <= 7 ? '#d97706' : '#059669'};">Còn ${diffDays} ngày</div>`;
+          const dotColor = diffDays <= 7 ? '#d97706' : '#10b981';
+          expHtml = `<div style="display:inline-flex; align-items:center; gap:6px;"><span class="wa-status-dot" style="background:${dotColor};"></span><span style="font-weight:600; color:#0f172a;">${dateStr}</span></div><div style="font-size:0.74rem; color:${diffDays <= 7 ? '#d97706' : '#059669'}; margin-top:2px; padding-left:12px;">Còn ${diffDays} ngày</div>`;
         }
       }
 
@@ -12360,7 +12385,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         free: 'Free Beta',
         plus: 'Plus',
         lifetime: 'Trọn đời (1 lần)',
+        lifetime_plus: 'Plus Trọn đời',
         pro: 'Pro / Scale',
+        lifetime_pro: 'Pro Trọn đời',
       };
       const tierLabel = tierDisplayMap[itemTier] || itemTier;
       const rawUid = String(item.uid || '');
@@ -12376,52 +12403,68 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         ? 'Admin cấp tay'
         : (appInfo.lastOrderId && appInfo.lastOrderId !== '-' ? appInfo.lastOrderId : '');
       const payMeta = orderNoteLabel === 'Admin cấp tay' && !(Number(appInfo.amountPaid) > 0)
-        ? 'Admin cấp tay • Miễn phí'
+        ? 'Admin cấp tay'
         : `${pStatus}${orderNoteLabel ? ` • ${orderNoteLabel}` : ''}`;
 
       return `
         <tr>
           <td>
-            <div style="font-weight:600; color:#0f172a;">
+            <div style="font-weight:600; color:#0f172a; font-size:0.86rem;">
               ${escapeHtml(item.email || displayUid)}
-              ${item.isDemoSample ? '<span style="margin-left:6px; padding:1px 6px; border-radius:4px; background:#fef3c7; color:#92400e; font-size:0.65rem; font-weight:700;">MẪU</span>' : ''}
+              ${item.isDemoSample ? '<span style="margin-left:6px; font-size:0.68rem; font-weight:700; color:#b45309;">[MẪU]</span>' : ''}
             </div>
-            <div style="font-size:0.72rem; color:#64748b;" title="UID: ${escapeHtml(rawUid)}"><span style="font-family:monospace;">${escapeHtml(displayUid)}</span> &bull; ${item.updatedAtLabel || '-'}</div>
+            <div style="font-size:0.74rem; color:#64748b; margin-top:2px;" title="UID: ${escapeHtml(rawUid)}"><span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:600; color:#475569;">${escapeHtml(displayUid)}</span> &bull; ${item.updatedAtLabel || '-'}</div>
           </td>
           <td>
-            <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:2px;">
-              ${(indLabels.length ? indLabels : ['Chưa gắn ngành']).map(lbl => `<span style="padding:2px 7px; border-radius:999px; background:#f1f5f9; color:#0f172a; font-size:0.72rem; font-weight:600;">${escapeHtml(lbl)}</span>`).join('')}
+            <div style="font-weight:600; color:#0f172a; font-size:0.84rem;">
+              ${escapeHtml((indLabels.length ? indLabels : ['Chưa gắn ngành']).join(' • '))}
             </div>
-            <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(unlockedMods)}</div>
+            <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">${escapeHtml(unlockedMods)}</div>
           </td>
           <td>
-            <div><span style="font-weight:700; color:${tierColor};">${escapeHtml(tierLabel)}</span> &bull; <span style="font-weight:700; color:#0f172a;">${fmtMoney(appInfo.amountPaid)}</span></div>
-            <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(payMeta)}</div>
+            <div style="display:inline-flex; align-items:center; gap:6px;">
+              <span class="wa-status-dot" style="background:${tierColor};"></span>
+              <span style="font-weight:600; color:#0f172a; font-size:0.84rem;">${escapeHtml(tierLabel)}</span>
+              <span style="color:#cbd5e1;">&bull;</span>
+              <span style="font-weight:600; color:#334155; font-size:0.82rem;">${fmtMoney(appInfo.amountPaid)}</span>
+            </div>
+            <div style="font-size:0.74rem; color:#64748b; margin-top:2px; padding-left:12px;">${escapeHtml(payMeta)}</div>
           </td>
-          <td style="font-size:0.8rem;">${expHtml}</td>
+          <td style="font-size:0.82rem;">${expHtml}</td>
           <td style="text-align:right; white-space:nowrap;">
-            <button type="button" class="btn-wa-edit" data-uid="${escapeHtml(item.uid)}" style="padding:5px 10px; border:1px solid #059669; background:#ecfdf5; color:#065f46; border-radius:6px; font-size:0.76rem; font-weight:700; cursor:pointer;">Cấu hình</button>
-            ${itemTier === 'pro' ? `<button type="button" class="btn-wa-extend30" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" style="padding:5px 8px; border:1px solid #3b82f6; background:#eff6ff; color:#1d4ed8; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">+30d</button>` : ''}
-            ${itemTier !== 'free' ? `<button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="free" style="padding:5px 8px; border:1px solid #cbd5e1; background:#f8fafc; color:#475569; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Về Free</button>` : ''}
+            <div style="display:inline-flex; align-items:center; gap:6px; justify-content:flex-end;">
+              <button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-edit" data-uid="${escapeHtml(item.uid)}">Cấu hình</button>
+              ${(itemTier === 'pro' || itemTier === 'plus') ? `<button type="button" class="wa-action-btn wa-action-btn--blue btn-wa-extend30" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}">+30d</button>` : ''}
+              ${itemTier !== 'free' ? `<button type="button" class="wa-action-btn wa-action-btn--ghost btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="free">Về Free</button>` : ''}
+            </div>
           </td>
         </tr>
       `;
     });
 
-    entBody.innerHTML = rows.length ? rows.join('') : '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Chưa có tài khoản nào phù hợp.</td></tr>';
+    entBody.innerHTML = rows.length ? rows.join('') : '<tr><td colspan="5" style="text-align:center; padding:40px; color:#64748b;">Chưa có tài khoản nào phù hợp.</td></tr>';
   }
 
   function mergeWithDefaultIndustries(list) {
     const arr = Array.isArray(list) ? list : [];
-    const seen = new Set(arr.map((x) => x.id));
+    const defMap = new Map(DEFAULT_INDUSTRIES.map((d) => [d.id, d]));
+    const normalized = arr.map((item) => {
+      const def = defMap.get(item.id);
+      if (!def) return item;
+      const isLegacyPricing = Number(item.proPrice || 0) < 100000;
+      return isLegacyPricing
+        ? { ...item, plusPrice: def.plusPrice, proPrice: def.proPrice, fullPrice: def.fullPrice }
+        : item;
+    });
+    const seen = new Set(normalized.map((x) => x.id));
     const missing = DEFAULT_INDUSTRIES.filter((d) => !seen.has(d.id));
-    return [...arr, ...missing];
+    return [...normalized, ...missing];
   }
 
   async function loadWebAppMatrixTab() {
     // 1. Render ngay lập tức từ cache hoặc danh sách mặc định (0ms, không chờ mạng)
     try {
-      const cached = JSON.parse(localStorage.getItem('fdl_admin_wa_catalog_v3') || 'null');
+      const cached = JSON.parse(localStorage.getItem('fdl_admin_wa_catalog_v4') || 'null');
       if (cached && Array.isArray(cached.modules) && cached.modules.length) catalogModules = cached.modules;
       if (cached && Array.isArray(cached.industries) && cached.industries.length) {
         catalogIndustries = mergeWithDefaultIndustries(cached.industries);
@@ -12434,10 +12477,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const db = firebase.firestore();
     try {
       const timeoutPromise = new Promise((_, rej) => setTimeout(() => rej(new Error('Firestore timeout')), 4000));
-      const [modSnap, indSnap] = await Promise.race([
+      const appId = getSelectedAppId();
+      const [modSnap, indSnap, cfgSnap] = await Promise.race([
         Promise.all([
           db.collection('webapp_catalog').doc('core_modules').get(),
           db.collection('webapp_catalog').doc('industries').get(),
+          db.collection('webapp_config').doc(appId).get(),
         ]),
         timeoutPromise,
       ]);
@@ -12447,11 +12492,27 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       if (indSnap.exists && Array.isArray(indSnap.data().items)) {
         catalogIndustries = mergeWithDefaultIndustries(indSnap.data().items);
       }
+      if (cfgSnap && cfgSnap.exists) {
+        const cfgData = cfgSnap.data() || {};
+        if (cfgData.coreVersion) coreMasterVersion = cfgData.coreVersion;
+        if (Array.isArray(cfgData.releaseHistory)) releaseHistory = cfgData.releaseHistory;
+        if (cfgData.industryVersions && typeof cfgData.industryVersions === 'object') {
+          catalogIndustries = catalogIndustries.map((ind) => ({
+            ...ind,
+            version: cfgData.industryVersions[ind.id] || ind.version,
+          }));
+        }
+        try {
+          localStorage.setItem('fdl_admin_wa_versions_v1', JSON.stringify({ coreVersion: coreMasterVersion, releaseHistory }));
+        } catch {}
+      }
       try {
-        localStorage.setItem('fdl_admin_wa_catalog_v3', JSON.stringify({ modules: catalogModules, industries: catalogIndustries }));
+        localStorage.setItem('fdl_admin_wa_catalog_v4', JSON.stringify({ modules: catalogModules, industries: catalogIndustries }));
       } catch {}
       renderMatrixCatalog();
+      if (typeof renderWebAppPricingTab === 'function') renderWebAppPricingTab();
       if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
+      if (matrixVersionsWrap && matrixVersionsWrap.style.display !== 'none') renderMatrixVersionsView();
     } catch (err) {
       console.warn('[WebApp Matrix Tab] Dùng dữ liệu mặc định/cache do mạng chậm:', err?.message || err);
     }
@@ -12471,14 +12532,62 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       if (betaToggle) betaToggle.checked = cfg.freeBetaMode !== false;
 
       let signins = 0, activated = 0, dau = 0, quotaHits = 0;
+      const telRows = [];
       telSnap.forEach(doc => {
         const d = doc.data() || {};
         signins += 1;
         if (d.activated) activated += 1;
         const lastDate = (d.meta && d.meta.lastActiveDate) || d.lastActiveDate;
         if (lastDate === todayKey) dau += 1;
-        if ((d.meta && d.meta.quotaHit) || (d.quotaHits || 0) > 0) quotaHits += 1;
+        const hitQuota = Boolean((d.meta && d.meta.quotaHit) || (d.quotaHits || 0) > 0);
+        if (hitQuota) quotaHits += 1;
+
+        const rawUid = String(d.uid || doc.id || '');
+        let displayUid = rawUid;
+        if (!/^USR-\d{6}$/.test(rawUid)) {
+          let h = 0;
+          for (let i = 0; i < rawUid.length; i += 1) {
+            h = (h * 31 + rawUid.charCodeAt(i)) % 900000;
+          }
+          displayUid = `USR-${String(100000 + h).padStart(6, '0')}`;
+        }
+        const fmtDate = lastDate && /^\d{4}-\d{2}-\d{2}$/.test(lastDate)
+          ? lastDate.split('-').reverse().join('/')
+          : (lastDate || '-');
+        const sessions = Number(d.sessionsCount || 1);
+        telRows.push({
+          sortKey: lastDate || '',
+          html: `
+            <tr>
+              <td>
+                <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:600; color:#0f172a; font-size:0.82rem;">${escapeHtml(displayUid)}</span>
+                <span style="margin-left:8px; font-size:0.74rem; color:#94a3b8;">${escapeHtml(d.version || '1.0.0')}</span>
+              </td>
+              <td style="font-weight:600; color:#334155; font-variant-numeric:tabular-nums;">${sessions} phiên</td>
+              <td style="color:${lastDate === todayKey ? '#059669' : '#475569'}; font-weight:${lastDate === todayKey ? '600' : '500'};">${escapeHtml(fmtDate)}${lastDate === todayKey ? ' (Hôm nay)' : ''}</td>
+              <td>
+                <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; font-weight:500; color:${d.activated ? '#059669' : '#64748b'};">
+                  <span class="wa-status-dot" style="background:${d.activated ? '#10b981' : '#cbd5e1'};"></span>
+                  ${d.activated ? 'Đã kích hoạt' : 'Chưa thao tác'}
+                </span>
+              </td>
+              <td>
+                <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; font-weight:500; color:${hitQuota ? '#d97706' : '#64748b'};">
+                  <span class="wa-status-dot" style="background:${hitQuota ? '#f59e0b' : '#cbd5e1'};"></span>
+                  ${hitQuota ? 'Đã chạm ngưỡng' : 'Bình thường'}
+                </span>
+              </td>
+            </tr>
+          `
+        });
       });
+      telRows.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+      const telBody = document.getElementById('waTelemetryBody');
+      if (telBody) {
+        telBody.innerHTML = telRows.length
+          ? telRows.map(r => r.html).join('')
+          : '<tr><td colspan="5" style="text-align:center; padding:36px; color:#64748b;">Chưa có dữ liệu phiên sử dụng nào.</td></tr>';
+      }
       const actRate = signins > 0 ? Math.round((activated / signins) * 100) : 0;
       const setEl = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
       setEl('waMetricSignins', String(signins));
@@ -12712,16 +12821,26 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         active: document.querySelector(`.wa-ind-active[data-idx="${i}"]`)?.checked ?? ind.active,
         version: document.querySelector(`.wa-ind-ver[data-idx="${i}"]`)?.value.trim() || ind.version,
         fullPrice: parseInt(document.querySelector(`.wa-ind-price[data-idx="${i}"]`)?.value, 10) || 0,
-        plusPrice: parseInt(document.querySelector(`.wa-ind-plus-price[data-idx="${i}"]`)?.value, 10) || 29000,
-        proPrice: parseInt(document.querySelector(`.wa-ind-pro-price[data-idx="${i}"]`)?.value, 10) || 59000,
+        plusPrice: parseInt(document.querySelector(`.wa-ind-plus-price[data-idx="${i}"]`)?.value, 10) || 49000,
+        proPrice: parseInt(document.querySelector(`.wa-ind-pro-price[data-idx="${i}"]`)?.value, 10) || 139000,
       }));
       catalogModules = updatedMods;
       catalogIndustries = updatedInds;
+      const appId = getSelectedAppId();
+      const industryVersions = {};
+      updatedInds.forEach((ind) => { industryVersions[ind.id] = ind.version || 'v1.0.0'; });
       await Promise.all([
         db.collection('webapp_catalog').doc('core_modules').set({ items: updatedMods, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
         db.collection('webapp_catalog').doc('industries').set({ items: updatedInds, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
+        db.collection('webapp_config').doc(appId).set({
+          coreVersion: coreMasterVersion,
+          industryVersions,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true }),
       ]);
       renderMatrixCatalog();
+      if (typeof renderWebAppPricingTab === 'function') renderWebAppPricingTab();
+      if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
       if (typeof showToast === 'function') showToast('Đã lưu toàn bộ Phiên bản & Giá Ma trận!');
     });
   }
@@ -12785,6 +12904,51 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   const entIndustryFilter = document.getElementById('waEntIndustryFilter');
   if (entIndustryFilter) entIndustryFilter.addEventListener('change', renderEntitlementsTable);
 
+  function renderMatrixVersionsView() {
+    const targetSel = document.getElementById('waVerTargetSelect');
+    const verInput = document.getElementById('waVerInput');
+    const filterSel = document.getElementById('waVerFilterSelect');
+    const tbody = document.getElementById('waVerHistoryBody');
+    if (targetSel) {
+      const prev = targetSel.value || 'core';
+      targetSel.innerHTML = [
+        `<option value="core">Core Platform (${escapeHtml(coreMasterVersion)})</option>`,
+        ...catalogIndustries.map((ind) => `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)} (${escapeHtml(ind.version || 'v1.0.0')})</option>`),
+      ].join('');
+      if ([...targetSel.options].some((o) => o.value === prev)) targetSel.value = prev;
+      if (verInput && !verInput.value.trim()) {
+        const selId = targetSel.value;
+        verInput.value = selId === 'core' ? coreMasterVersion : (catalogIndustries.find((i) => i.id === selId)?.version || 'v1.0.0');
+      }
+    }
+    if (filterSel) {
+      const prevF = filterSel.value || 'all';
+      filterSel.innerHTML = [
+        '<option value="all">Tất cả (Core &amp; Ngành)</option>',
+        '<option value="core">Chỉ Core Platform</option>',
+        ...catalogIndustries.map((ind) => `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)}</option>`),
+      ].join('');
+      if ([...filterSel.options].some((o) => o.value === prevF)) filterSel.value = prevF;
+    }
+    if (tbody) {
+      const filterVal = (filterSel && filterSel.value) || 'all';
+      const rows = (releaseHistory || []).filter((r) => filterVal === 'all' || r.target === filterVal);
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:20px; color:#64748b;">Chưa có nhật ký phiên bản nào cho mục này.</td></tr>';
+      } else {
+        tbody.innerHTML = rows.map((r) => `
+          <tr>
+            <td style="font-size:0.78rem; color:#64748b; white-space:nowrap;">${escapeHtml(r.releasedAtLabel || r.releasedAt || '-')}</td>
+            <td style="font-weight:600; font-size:0.82rem; color:#0f172a;">${escapeHtml(r.targetName || r.target)}</td>
+            <td><span style="display:inline-block; padding:2px 8px; border-radius:99px; background:#ecfdf5; color:#047857; font-family:monospace; font-size:0.76rem; font-weight:700;">${escapeHtml(r.version)}</span></td>
+            <td style="font-size:0.82rem; color:#334155;">${escapeHtml(r.notes || '-')}</td>
+            <td style="font-size:0.78rem; color:#64748b;">${escapeHtml(r.releasedBy || 'Admin')}</td>
+          </tr>
+        `).join('');
+      }
+    }
+  }
+
   function switchMatrixView(mode) {
     const cardWrap = document.getElementById('waMatrixCardWrap');
     const subModeWrap = document.getElementById('waOrgSubModeWrap');
@@ -12792,10 +12956,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     if (subModeWrap) subModeWrap.style.display = mode === 'plan' ? 'inline-flex' : 'none';
     if (matrixTableWrap) matrixTableWrap.style.display = mode === 'table' ? 'block' : 'none';
     if (matrixIndustryWrap) matrixIndustryWrap.style.display = mode === 'industry' ? 'block' : 'none';
+    if (matrixVersionsWrap) matrixVersionsWrap.style.display = mode === 'versions' ? 'block' : 'none';
     if (matrixPlanWrap) matrixPlanWrap.style.display = mode === 'plan' ? 'flex' : 'none';
     const pairs = [
       [btnMatrixViewTable, mode === 'table'],
       [btnMatrixViewIndustry, mode === 'industry'],
+      [btnMatrixViewVersions, mode === 'versions'],
       [btnMatrixViewPlan, mode === 'plan'],
     ];
     pairs.forEach(([btn, active]) => {
@@ -12804,13 +12970,88 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       btn.style.color = active ? '#ffffff' : '#475569';
     });
     if (mode === 'industry') renderMatrixIndustryView();
+    if (mode === 'versions') renderMatrixVersionsView();
     if (mode === 'plan') renderMatrixPlanView();
   }
 
   if (btnMatrixViewTable) btnMatrixViewTable.addEventListener('click', () => switchMatrixView('table'));
   if (btnMatrixViewIndustry) btnMatrixViewIndustry.addEventListener('click', () => switchMatrixView('industry'));
+  if (btnMatrixViewVersions) btnMatrixViewVersions.addEventListener('click', () => switchMatrixView('versions'));
   if (btnMatrixViewPlan) btnMatrixViewPlan.addEventListener('click', () => switchMatrixView('plan'));
   if (matrixIndustrySelect) matrixIndustrySelect.addEventListener('change', renderMatrixIndustryView);
+
+  const waVerTargetSelect = document.getElementById('waVerTargetSelect');
+  const waVerFilterSelect = document.getElementById('waVerFilterSelect');
+  const btnWaPublishVersion = document.getElementById('btnWaPublishVersion');
+  if (waVerTargetSelect) {
+    waVerTargetSelect.addEventListener('change', () => {
+      const verInput = document.getElementById('waVerInput');
+      if (!verInput) return;
+      const selId = waVerTargetSelect.value;
+      verInput.value = selId === 'core' ? coreMasterVersion : (catalogIndustries.find((i) => i.id === selId)?.version || 'v1.0.0');
+    });
+  }
+  if (waVerFilterSelect) waVerFilterSelect.addEventListener('change', renderMatrixVersionsView);
+  if (btnWaPublishVersion) {
+    btnWaPublishVersion.addEventListener('click', async () => {
+      const target = document.getElementById('waVerTargetSelect')?.value || 'core';
+      const version = (document.getElementById('waVerInput')?.value || '').trim();
+      const notes = (document.getElementById('waVerNotesInput')?.value || '').trim();
+      if (!version) {
+        if (typeof showToast === 'function') showToast('Vui lòng nhập số phiên bản (VD: v1.4.1)', true);
+        return;
+      }
+      const indObj = target === 'core' ? null : catalogIndustries.find((i) => i.id === target);
+      const targetName = target === 'core' ? 'Core Platform' : (indObj?.name || target);
+      const userEmail = (typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser?.email) || 'Admin';
+      const entry = {
+        id: 'REL-' + Date.now(),
+        target,
+        targetName,
+        version,
+        notes: notes || 'Cập nhật phiên bản',
+        releasedAt: new Date().toISOString(),
+        releasedAtLabel: new Date().toLocaleString('vi-VN'),
+        releasedBy: userEmail,
+      };
+      if (target === 'core') {
+        coreMasterVersion = version;
+      } else {
+        catalogIndustries = catalogIndustries.map((ind) => (ind.id === target ? { ...ind, version } : ind));
+      }
+      releaseHistory = [entry, ...(releaseHistory || [])].slice(0, 100);
+      try {
+        localStorage.setItem('fdl_admin_wa_versions_v1', JSON.stringify({ coreVersion: coreMasterVersion, releaseHistory }));
+        localStorage.setItem('fdl_admin_wa_catalog_v3', JSON.stringify({ modules: catalogModules, industries: catalogIndustries }));
+      } catch {}
+      if (typeof firebase !== 'undefined' && firebase.firestore) {
+        const db = firebase.firestore();
+        const appId = getSelectedAppId();
+        const industryVersions = {};
+        catalogIndustries.forEach((ind) => { industryVersions[ind.id] = ind.version || 'v1.0.0'; });
+        try {
+          await Promise.all([
+            db.collection('webapp_config').doc(appId).set({
+              coreVersion: coreMasterVersion,
+              industryVersions,
+              releaseHistory,
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+            }, { merge: true }),
+            target !== 'core'
+              ? db.collection('webapp_catalog').doc('industries').set({ items: catalogIndustries, updatedAt: firebase.firestore.FieldValue.serverTimestamp() })
+              : Promise.resolve(),
+          ]);
+        } catch (err) {
+          console.warn('[Version Publish] Lưu Firestore lỗi:', err?.message || err);
+        }
+      }
+      const notesEl = document.getElementById('waVerNotesInput');
+      if (notesEl) notesEl.value = '';
+      renderMatrixCatalog();
+      renderMatrixVersionsView();
+      if (typeof showToast === 'function') showToast(`Đã ghi nhận ${targetName} ${version}!`);
+    });
+  }
 
   const btnAddWaModule = document.getElementById('btnAddWaModule');
   if (btnAddWaModule) {
@@ -12857,14 +13098,203 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   if (btnRefreshEntitlements) btnRefreshEntitlements.addEventListener('click', loadWebAppEntitlementsTab);
   if (btnRefreshFeedback) btnRefreshFeedback.addEventListener('click', loadWebAppFeedbackTab);
 
+  let adminPricingBillingMode = 'monthly';
+
+  function renderWebAppPricingTab() {
+    const cardsGrid = document.getElementById('waPricingCardsGrid');
+    const matrixWrap = document.getElementById('waPricingMatrixWrap');
+    const bodyEl = document.getElementById('waPricingIndustryBody');
+    const mBtn = document.getElementById('btnAdminBillMonthly');
+    const lBtn = document.getElementById('btnAdminBillLifetime');
+    const isYear = adminPricingBillingMode === 'yearly';
+
+    if (mBtn && lBtn) {
+      mBtn.style.background = isYear ? 'transparent' : '#fff';
+      mBtn.style.color = isYear ? '#475569' : '#0f172a';
+      lBtn.style.background = isYear ? '#059669' : 'transparent';
+      lBtn.style.color = isYear ? '#fff' : '#475569';
+    }
+
+    const fmt = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + 'đ';
+    const fmtK = (n) => {
+      const num = Number(n) || 0;
+      if (num >= 1000000) return `${(num / 1000000).toFixed(2).replace(/\.?0+$/, '')}tr`;
+      return `${Math.round(num / 1000)}k`;
+    };
+    const plusArr = catalogIndustries.map((i) => Number(i.plusPrice) || 49000);
+    const proArr = catalogIndustries.map((i) => Number(i.proPrice) || 139000);
+    const yearPlusArr = plusArr.map((p) => Math.round((p * 10) / 10000) * 10000);
+    const yearProArr = proArr.map((p) => Math.round((p * 10) / 10000) * 10000);
+    const rangeStr = (arr) => {
+      const mn = Math.min(...arr);
+      const mx = Math.max(...arr);
+      return mn === mx ? fmtK(mn) : `${fmtK(mn)}–${fmtK(mx)}`;
+    };
+
+    const plusPriceStr = isYear ? rangeStr(yearPlusArr) : rangeStr(plusArr);
+    const proPriceStr = isYear ? rangeStr(yearProArr) : rangeStr(proArr);
+
+    if (cardsGrid) {
+      cardsGrid.innerHTML = `
+        <div style="border:1px solid #e2e8f0; border-radius:10px; padding:18px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+          <div>
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <span style="font-size:0.72rem; font-weight:700; color:#64748b; text-transform:uppercase;">Free</span>
+              <span style="font-size:0.68rem; font-weight:600; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#475569;">Dùng thử 0đ</span>
+            </div>
+            <div style="margin-top:8px;"><span style="font-size:1.55rem; font-weight:800; color:#0f172a;">0đ</span> <span style="font-size:0.76rem; color:#64748b;">/ dùng thử</span></div>
+            <div style="margin-top:6px; font-size:0.77rem; color:#64748b;">Trải nghiệm ngay không rào cản để test vận hành.</div>
+          </div>
+          <div style="border-top:1px solid #f1f5f9; padding-top:12px; display:flex; flex-direction:column; gap:6px; font-size:0.77rem; color:#334155;">
+            <div>✓ Full 8 Core vận hành</div>
+            <div>✓ 150 đơn/tháng • 50 SP</div>
+            <div>✓ 1 Chi nhánh • 1 Chủ</div>
+          </div>
+        </div>
+
+        <div style="border:1px solid #e2e8f0; border-radius:10px; padding:18px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+          <div>
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">${isYear ? 'Plus (Năm)' : 'Plus'}</span>
+              <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#334155;">${isYear ? 'Tiết kiệm 2 tháng' : '1 Tiệm nhỏ'}</span>
+            </div>
+            <div style="margin-top:8px;"><span style="font-size:1.55rem; font-weight:800; color:#0f172a;">${plusPriceStr}</span> <span style="font-size:0.76rem; color:#64748b;">${isYear ? '/ năm' : '/ tháng'}</span></div>
+            <div style="margin-top:6px; font-size:0.77rem; color:#64748b;">${isYear ? 'Trả 1 lần dùng cả năm cho 1 tiệm, luôn nhận bản v2.0.' : 'Cho tiệm làm 1 mình, chi phí vài chục nghìn/tháng.'}</div>
+          </div>
+          <div style="border-top:1px solid #f1f5f9; padding-top:12px; display:flex; flex-direction:column; gap:6px; font-size:0.77rem; color:#334155;">
+            <div>✓ 2.000 đơn/tháng • 1.000 SP</div>
+            <div>✓ Mở đủ phân hệ 1 Ngành</div>
+            <div>✓ 20 lượt AI/Báo cáo mới/th</div>
+          </div>
+        </div>
+
+        <div style="border:1.5px solid #059669; border-radius:10px; padding:18px; background:#fff; color:#0f172a; display:flex; flex-direction:column; justify-content:space-between; gap:14px; box-shadow:0 4px 16px rgba(5,150,105,0.08);">
+          <div>
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <span style="font-size:0.72rem; font-weight:700; color:#059669; text-transform:uppercase;">${isYear ? 'Pro (Năm)' : 'Pro'}</span>
+              <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:4px; background:#ecfdf5; color:#065f46;">${isYear ? 'Tiết kiệm 2 tháng' : 'Phổ biến nhất'}</span>
+            </div>
+            <div style="margin-top:8px;"><span style="font-size:1.55rem; font-weight:800; color:#059669;">${proPriceStr}</span> <span style="font-size:0.76rem; color:#64748b;">${isYear ? '/ năm' : '/ tháng'}</span></div>
+            <div style="margin-top:6px; font-size:0.77rem; color:#475569;">Cho tiệm có nhân viên, nhiều chi nhánh (rẻ hơn 1/2–1/3 KiotViet).</div>
+          </div>
+          <div style="border-top:1px solid #e2e8f0; padding-top:12px; display:flex; flex-direction:column; gap:6px; font-size:0.77rem;">
+            <div><span style="color:#059669; font-weight:700;">✓</span> 10.000 đơn/tháng • 5.000 SP</div>
+            <div><span style="color:#059669; font-weight:700;">✓</span> 2–5 Chi nhánh • 10 NV (3 cấp PIN)</div>
+            <div><span style="color:#059669; font-weight:700;">✓</span> Không giới hạn AI &amp; Cập nhật v2.0+</div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (matrixWrap) {
+      matrixWrap.innerHTML = `
+        <table class="alocal-table" style="margin:0; font-size:0.81rem; border-collapse:collapse;">
+          <thead>
+            <tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;">
+              <th style="width:40%; padding:12px 16px; text-align:left; font-size:0.74rem; color:#64748b;">Chi tiết Quy mô, Phân quyền &amp; Hạn mức</th>
+              <th style="width:20%; padding:12px 14px; text-align:center;">Free <span style="display:block; font-weight:500; font-size:0.72rem; color:#64748b;">0đ</span></th>
+              <th style="width:20%; padding:12px 14px; text-align:center; color:#0f172a;">${isYear ? 'Plus (Năm)' : 'Plus'} <span style="display:block; font-weight:500; font-size:0.72rem;">${plusPriceStr}${isYear ? '/năm' : '/th'}</span></th>
+              <th style="width:20%; padding:12px 14px; text-align:center; color:#059669;">${isYear ? 'Pro (Năm)' : 'Pro'} <span style="display:block; font-weight:500; font-size:0.72rem;">${proPriceStr}${isYear ? '/năm' : '/th'}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style="background:#f8fafc;"><td colspan="4" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">1. Hạn mức Đơn hàng &amp; Sản phẩm</td></tr>
+            <tr><td style="padding:10px 16px;">Số đơn hàng / tháng</td><td style="text-align:center;">150 đơn</td><td style="text-align:center; font-weight:600;">2.000 đơn</td><td style="text-align:center; font-weight:700; color:#059669;">10.000 đơn</td></tr>
+            <tr><td style="padding:10px 16px;">Số Sản phẩm / Nguyên liệu</td><td style="text-align:center;">50 mã</td><td style="text-align:center; font-weight:600;">1.000 mã</td><td style="text-align:center; font-weight:700; color:#059669;">5.000 mã</td></tr>
+            <tr style="background:#f8fafc;"><td colspan="4" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">2. Số Chi nhánh &amp; Phân quyền 3 cấp (Chủ / Quản lý / Nhân viên)</td></tr>
+            <tr><td style="padding:10px 16px;">Số Chi nhánh hoạt động</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center; font-weight:700; color:#059669;">2–5 CN</td></tr>
+            <tr><td style="padding:10px 16px;">Số tài khoản Nhân viên (3 cấp PIN)</td><td style="text-align:center; color:#cbd5e1;">—</td><td style="text-align:center; color:#cbd5e1;">—</td><td style="text-align:center; font-weight:700; color:#059669;">✓ 10 NV</td></tr>
+            <tr><td style="padding:10px 16px;">Quyền Chủ (OWNER) / Quản lý (MANAGER) / Thu ngân (STAFF)</td><td style="text-align:center;">Chỉ Chủ</td><td style="text-align:center;">Chỉ Chủ</td><td style="text-align:center; font-weight:700; color:#059669;">✓ Đủ 3 cấp PIN</td></tr>
+            <tr style="background:#f8fafc;"><td colspan="4" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">3. Bộ 8 Core, AI &amp; Cập nhật phiên bản</td></tr>
+            <tr><td style="padding:10px 16px;">POS 0s, VietQR, Kho BOM, Thu–Chi &amp; Báo cáo P&amp;L</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td></tr>
+            <tr><td style="padding:10px 16px;">Tính năng nâng cao AI &amp; Cập nhật bản v2.0+ tự động</td><td style="text-align:center;">5 lượt/th</td><td style="text-align:center;">20 lượt/th • ✓ v2.0</td><td style="text-align:center; font-weight:700; color:#059669;">Không giới hạn • ✓ v2.0+</td></tr>
+          </tbody>
+        </table>
+      `;
+    }
+
+    if (bodyEl) {
+      const proUpgradeReason = {
+        retail_fnb: 'Thêm nhân viên thu ngân / bếp (3 cấp PIN) hoặc mở chi nhánh 2',
+        fashion: 'Nhiều nhân viên bán hàng & đồng bộ kho nhiều chi nhánh',
+        grocery: 'Nhiều quầy thu ngân & kiểm kho đa chi nhánh',
+        construction: 'Nhiều kế toán / thủ kho & theo dõi công trình đồng thời',
+        transport: 'Nhiều điều phối viên & điểm giao nhận chành xe',
+        rental: 'Quản lý nhiều dãy trọ / nhiều tòa nhà cùng lúc',
+        spa_salon: 'Tính hoa hồng nhiều KTV & nhiều cơ sở',
+        garage: 'Nhiều thợ kỹ thuật & nhiều xưởng dịch vụ',
+        wedding: 'Nhiều ekip chụp / trang điểm dùng chung lịch',
+        interior: 'Nhiều đội thi công / giám sát công trình',
+        ecom: 'Nhiều nhân viên chốt đơn & đồng bộ đa kênh realtime',
+      };
+      bodyEl.innerHTML = catalogIndustries.map((ind) => {
+        const plusP = ind.plusPrice || 49000;
+        const yearPlusP = Math.round((plusP * 10) / 10000) * 10000;
+        const proP = ind.proPrice || 139000;
+        const yearProP = Math.round((proP * 10) / 10000) * 10000;
+        return `
+          <tr>
+            <td style="padding: 10px 14px;">
+              <div style="font-weight:700; color:#0f172a;">${escapeHtml(ind.name)}</div>
+              <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(ind.id)} • ${escapeHtml(ind.version || 'v1.0.0')}</div>
+            </td>
+            <td style="padding: 10px 14px; text-align:right; font-weight:600; color:#64748b; font-variant-numeric:tabular-nums;">0đ</td>
+            <td style="padding: 10px 14px; text-align:right; font-variant-numeric:tabular-nums;">
+              <div style="font-weight:700; color:#0f172a;">${fmt(plusP)}/th</div>
+              <div style="font-size:0.72rem; color:#64748b;">Năm: ${fmt(yearPlusP)}</div>
+            </td>
+            <td style="padding: 10px 14px; text-align:right; font-variant-numeric:tabular-nums;">
+              <div style="font-weight:700; color:#059669;">${fmt(proP)}/th</div>
+              <div style="font-size:0.72rem; color:#0f172a; font-weight:600;">Năm: ${fmt(yearProP)}</div>
+            </td>
+            <td style="padding: 10px 14px; font-size:0.8rem; color:#475569;">${escapeHtml(proUpgradeReason[ind.id] || 'Mở 2+ Chi nhánh & Nhiều nhân viên 3 cấp PIN')}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+
+  const btnAdminBillMonthly = document.getElementById('btnAdminBillMonthly');
+  const btnAdminBillLifetime = document.getElementById('btnAdminBillLifetime');
+  if (btnAdminBillMonthly) btnAdminBillMonthly.addEventListener('click', () => { adminPricingBillingMode = 'monthly'; renderWebAppPricingTab(); });
+  if (btnAdminBillLifetime) btnAdminBillLifetime.addEventListener('click', () => { adminPricingBillingMode = 'yearly'; renderWebAppPricingTab(); });
+
+  const btnPricingViewOverview = document.getElementById('btnPricingViewOverview');
+  const btnPricingViewIndustries = document.getElementById('btnPricingViewIndustries');
+  const switchPricingSubView = (mode) => {
+    const ov = document.getElementById('waPricingOverviewWrap');
+    const ind = document.getElementById('waPricingIndustriesWrap');
+    if (ov) ov.style.display = mode === 'overview' ? 'flex' : 'none';
+    if (ind) ind.style.display = mode === 'industries' ? 'block' : 'none';
+    if (btnPricingViewOverview) {
+      btnPricingViewOverview.style.background = mode === 'overview' ? '#0f172a' : 'transparent';
+      btnPricingViewOverview.style.color = mode === 'overview' ? '#fff' : '#475569';
+    }
+    if (btnPricingViewIndustries) {
+      btnPricingViewIndustries.style.background = mode === 'industries' ? '#0f172a' : 'transparent';
+      btnPricingViewIndustries.style.color = mode === 'industries' ? '#fff' : '#475569';
+    }
+  };
+  if (btnPricingViewOverview) btnPricingViewOverview.addEventListener('click', () => switchPricingSubView('overview'));
+  if (btnPricingViewIndustries) btnPricingViewIndustries.addEventListener('click', () => switchPricingSubView('industries'));
+
+  const btnJumpToMatrixFromPricing = document.getElementById('btnJumpToMatrixFromPricing');
+  if (btnJumpToMatrixFromPricing) {
+    btnJumpToMatrixFromPricing.addEventListener('click', () => {
+      if (typeof switchTab === 'function') switchTab('webappMatrixTab');
+    });
+  }
+
   window.loadWebAppMatrixTab = loadWebAppMatrixTab;
   window.loadWebAppTelemetryTab = loadWebAppTelemetryTab;
   window.loadWebAppEntitlementsTab = loadWebAppEntitlementsTab;
+  window.loadWebAppPricingTab = renderWebAppPricingTab;
   window.loadWebAppFeedbackTab = loadWebAppFeedbackTab;
   window.loadWebAppSystemTab = loadWebAppSystemTab;
 
-  // Render sẵn Sơ đồ Org Chart mặc định ngay khi khởi tạo
+  // Render sẵn Sơ đồ Org Chart & Bảng Pricing mặc định ngay khi khởi tạo
   renderMatrixCatalog();
+  renderWebAppPricingTab();
   switchMatrixView('plan');
 })();
 

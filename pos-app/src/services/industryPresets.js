@@ -208,6 +208,20 @@ export const ECOM_CHANNELS = [
   'Khác',
 ];
 
+export const CHANNEL_BRAND_STYLES = {
+  Shopee: { badge: 'bg-orange-50 text-[#EE4D2D] border border-orange-200', hex: '#EE4D2D' },
+  'TikTok Shop': { badge: 'bg-slate-900 text-white border border-slate-900', hex: '#111827' },
+  'Zalo / FB': { badge: 'bg-blue-50 text-[#0068FF] border border-blue-200', hex: '#0068FF' },
+  Lazada: { badge: 'bg-indigo-50 text-indigo-700 border border-indigo-200', hex: '#4F46E5' },
+  'Khách sỉ / Đại lý': { badge: 'bg-emerald-50 text-emerald-700 border border-emerald-200', hex: '#059669' },
+  Website: { badge: 'bg-violet-50 text-violet-700 border border-violet-200', hex: '#7C3AED' },
+  'Tại quầy': { badge: 'bg-slate-100 text-slate-700 border border-slate-200', hex: '#64748b' },
+};
+
+export function getChannelBrandStyle(channel) {
+  return CHANNEL_BRAND_STYLES[channel] || { badge: 'bg-slate-100 text-slate-700 border border-slate-200', hex: '#64748b' };
+}
+
 export const SHIPPING_CARRIERS = [
   'Shopee Express (SPX)',
   'GHN',

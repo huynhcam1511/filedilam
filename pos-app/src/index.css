@@ -10,6 +10,21 @@
   select,
   textarea {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 13px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-heading,
+  .font-display {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  select {
+    font-size: 12px;
+    line-height: 1.25rem;
   }
 }
 
@@ -26,13 +41,22 @@
     visibility: hidden;
   }
   #receipt-print-area,
-  #receipt-print-area * {
+  #receipt-print-area *,
+  #report-print-area,
+  #report-print-area * {
     visibility: visible;
   }
-  #receipt-print-area {
+  #receipt-print-area,
+  #report-print-area {
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
+    overflow: visible !important;
+  }
+  .no-print,
+  .no-print * {
+    display: none !important;
+    visibility: hidden !important;
   }
 }

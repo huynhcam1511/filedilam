@@ -393,6 +393,12 @@ export default function App() {
       (snap) => {
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const activeIndustry = launchContext?.industry || workspace?.industry || 'core';
+          const defaultFnbOrderIds = new Set(DEMO_ORDERS.map((x) => x.id));
+          if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbOrderIds.has(d.id))) {
+            setOrders(getDemoDataset('ecom').orders);
+            return;
+          }
           if (docsList.length <= 20 && docsList.every((d) => /^POS-8107/i.test(String(d.id || '')))) {
             setOrders(DEMO_ORDERS);
             upgradeLegacySeedCollection(wsId, 'orders', DEMO_ORDERS).catch(() => {});
@@ -410,6 +416,12 @@ export default function App() {
       (snap) => {
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const activeIndustry = launchContext?.industry || workspace?.industry || 'core';
+          const defaultFnbCashbookIds = new Set(DEMO_CASHBOOK.map((x) => x.id));
+          if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbCashbookIds.has(d.id))) {
+            setCashbook(getDemoDataset('ecom').cashbook);
+            return;
+          }
           const debts = docsList.filter((d) => d.type === 'debt');
           const hasLegacyDebtSeed =
             debts.length > 0 &&
@@ -449,6 +461,12 @@ export default function App() {
       (snap) => {
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const activeIndustry = launchContext?.industry || workspace?.industry || 'core';
+          const defaultFnbStockIds = new Set(DEMO_STOCK_INS.map((x) => x.id));
+          if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbStockIds.has(d.id))) {
+            setStockIns(getDemoDataset('ecom').stockIns);
+            return;
+          }
           if (docsList.length <= 8 && docsList.every((d) => /^STK-4001/i.test(String(d.id || '')))) {
             setStockIns(DEMO_STOCK_INS);
             upgradeLegacySeedCollection(wsId, 'stock_ins', DEMO_STOCK_INS).catch(() => {});
@@ -1204,6 +1222,7 @@ export default function App() {
           {tab === 'expenses' && (
             <RecurringExpensesPage
               wsId={wsId}
+              industryId={industryId}
               cashbook={cashbook}
               catalogs={masterCatalogs}
               isDemoMode={isDemoMode}

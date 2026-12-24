@@ -42,9 +42,14 @@ export default function PeriodFilterBar({
     return set;
   }, [orders, cashbook]);
 
+  const latestMonthWithData = useMemo(() => {
+    const arr = Array.from(monthsWithData).sort();
+    return arr.length ? arr[arr.length - 1] : '';
+  }, [monthsWithData]);
+
   const [pickerYear, setPickerYear] = useState(() => {
     if (monthMatch) return Number(monthMatch[1]);
-    if (monthsWithData.has('2026-02')) return 2026;
+    if (latestMonthWithData) return Number(latestMonthWithData.slice(0, 4));
     return new Date().getFullYear();
   });
 
@@ -175,6 +180,29 @@ export default function PeriodFilterBar({
                 );
               })}
             </div>
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500">
+              <span className="inline-flex items-center gap-1">
+                <span
+                  className="w-1.5 h-1.5 rounded-full inline-block"
+                  style={{ backgroundColor: activeTheme?.primary || '#059669' }}
+                />
+                Có dữ liệu
+              </span>
+              {latestMonthWithData && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPickerYear(Number(latestMonthWithData.slice(0, 4)));
+                    onChange(latestMonthWithData);
+                    setMonthOpen(false);
+                  }}
+                  style={{ color: activeTheme?.text || '#047857' }}
+                  className="font-semibold hover:underline"
+                >
+                  Tháng mới nhất ({latestMonthWithData.slice(5, 7)}/{latestMonthWithData.slice(0, 4)})
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -205,10 +233,10 @@ export default function PeriodFilterBar({
         {rangeOpen && (
           <form
             onSubmit={handleApplyRange}
-            className="absolute right-0 top-9 z-50 w-64 rounded-xl border border-slate-200 bg-white shadow-xl p-3 space-y-2.5"
+            className="absolute right-0 top-9 z-50 w-80 rounded-xl border border-slate-200 bg-white shadow-xl p-3.5 space-y-3"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-800">Chọn khoảng ngày</span>
+              <span className="text-xs font-bold text-slate-800">Chọn khoảng ngày</span>
               <button
                 type="button"
                 onClick={() => setRangeOpen(false)}
@@ -217,24 +245,38 @@ export default function PeriodFilterBar({
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[10px] font-semibold text-slate-500 mb-1">Từ ngày</label>
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                  className="w-full h-8 px-1.5 rounded-lg border border-slate-200 text-[11px] text-slate-800"
-                />
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Từ ngày</label>
+                <div className="relative w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white flex items-center justify-between text-xs tabular-nums">
+                  <span className={fromDate ? 'text-slate-800 font-medium' : 'text-slate-400'}>
+                    {fromDate ? fromDate.split('-').reverse().join('/') : 'dd/mm/yyyy'}
+                  </span>
+                  <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
+                    onClick={(e) => e.currentTarget.showPicker?.()}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  />
+                </div>
               </div>
               <div>
-                <label className="block text-[10px] font-semibold text-slate-500 mb-1">Đến ngày</label>
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                  className="w-full h-8 px-1.5 rounded-lg border border-slate-200 text-[11px] text-slate-800"
-                />
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Đến ngày</label>
+                <div className="relative w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white flex items-center justify-between text-xs tabular-nums">
+                  <span className={toDate ? 'text-slate-800 font-medium' : 'text-slate-400'}>
+                    {toDate ? toDate.split('-').reverse().join('/') : 'dd/mm/yyyy'}
+                  </span>
+                  <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => setToDate(e.target.value)}
+                    onClick={(e) => e.currentTarget.showPicker?.()}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  />
+                </div>
               </div>
             </div>
             <div className="flex items-center gap-1.5 pt-1">

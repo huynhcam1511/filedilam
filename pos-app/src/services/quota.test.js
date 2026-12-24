@@ -26,19 +26,33 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(strictFree.monthlyOrders, 150);
   });
 
-  it('unlocks unlimited products and orders on plus, lifetime & pro', () => {
+  it('enforces safe cost-control caps on plus, lifetime & pro', () => {
     const plus = getEffectiveLimits('plus', false);
-    assert.equal(canCreateProduct(9999, plus), true);
-    assert.equal(canCreateOrder(9999, plus), true);
+    assert.equal(canCreateProduct(999, plus), true);
+    assert.equal(canCreateProduct(1000, plus), false);
+    assert.equal(canCreateOrder(1999, plus), true);
+    assert.equal(canCreateOrder(2000, plus), false);
     assert.equal(plus.maxStaff, 0);
     assert.equal(canUseProAction(19, plus), true);
     assert.equal(canUseProAction(20, plus), false);
 
-    const lifetime = getEffectiveLimits('lifetime', false);
-    assert.equal(canCreateProduct(9999, lifetime), true);
-    assert.equal(lifetime.maxBranches, 1);
+    const lifePlus = getEffectiveLimits('lifetime_plus', false);
+    assert.equal(canCreateProduct(999, lifePlus), true);
+    assert.equal(canCreateOrder(2000, lifePlus), false);
+    assert.equal(lifePlus.maxBranches, 1);
+    assert.equal(lifePlus.maxStaff, 0);
+
+    const lifetime = getEffectiveLimits('lifetime_pro', false);
+    assert.equal(canCreateProduct(4999, lifetime), true);
+    assert.equal(canCreateOrder(4999, lifetime), true);
+    assert.equal(canCreateOrder(5000, lifetime), false);
+    assert.equal(lifetime.maxBranches, 5);
+    assert.equal(lifetime.maxStaff, 10);
 
     const pro = getEffectiveLimits('pro', false);
+    assert.equal(canCreateProduct(4999, pro), true);
+    assert.equal(canCreateOrder(9999, pro), true);
+    assert.equal(canCreateOrder(10000, pro), false);
     assert.equal(pro.maxBranches, 5);
     assert.equal(canUseProAction(5000, pro), true);
   });

@@ -365,7 +365,7 @@ export function ShiftsPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           {[
             { id: 'cashier', label: 'Bàn giao Két Ca' },
@@ -1056,7 +1056,7 @@ export function StockInPage({
   const [unitCost, setUnitCost] = useState('');
   const [supplier, setSupplier] = useState('');
   const [invoiceCode, setInvoiceCode] = useState('');
-  const [stockDate, setStockDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [stockDate, setStockDate] = useState(() => new Date().toISOString().slice(0, 10).split('-').reverse().join('/'));
   const [expiryDate, setExpiryDate] = useState('');
   const [lotNote, setLotNote] = useState('');
   const [payMode, setPayMode] = useState('cash'); // 'cash' | 'transfer' | 'debt'
@@ -1146,7 +1146,7 @@ export function StockInPage({
     const costVal = Math.max(0, Number(unitCost !== '' ? unitCost : target.cost || 0));
     const totalAmount = addQty * costVal;
     const id = `STK-${Date.now().toString().slice(-6)}`;
-    const dateFormatted = stockDate ? stockDate.split('-').reverse().join('/') : getTodayKey();
+    const dateFormatted = (stockDate || '').trim() || getTodayKey().split('-').reverse().join('/');
     const record = {
       id,
       productId: target.id,
@@ -1157,7 +1157,7 @@ export function StockInPage({
       totalAmount,
       supplier: supplier.trim() || 'Nhà cung cấp lẻ',
       invoiceCode: invoiceCode.trim(),
-      expiryDate: expiryDate ? expiryDate.split('-').reverse().join('/') : '',
+      expiryDate: (expiryDate || '').trim(),
       note: lotNote.trim(),
       payMode,
       date: dateFormatted,
@@ -1246,7 +1246,7 @@ export function StockInPage({
           <div className="flex items-center gap-1.5">
             {[
               { id: 'all', label: 'Tất cả' },
-              { id: 'mat', label: 'Nguyên liệu (MAT-)' },
+              { id: 'mat', label: 'Nguyên liệu' },
               { id: 'prd', label: 'Thành phẩm' },
               { id: 'debt', label: 'Ghi nợ NCC' },
             ].map((f) => (
@@ -1254,7 +1254,7 @@ export function StockInPage({
                 key={f.id}
                 type="button"
                 onClick={() => setKindFilter(f.id)}
-                className={`h-8 px-3 rounded-lg text-xs font-medium border transition ${
+                className={`h-9 px-3 rounded-lg text-xs font-medium border transition ${
                   kindFilter === f.id
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
                     : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -1280,23 +1280,23 @@ export function StockInPage({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Tổng phiếu nhập</p>
-          <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{filtered.length} phiếu</p>
+          <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{filtered.length} phiếu</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Tổng giá trị nhập</p>
-          <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">
+          <p className="text-base font-bold font-heading text-emerald-700 tabular-nums mt-0.5">
             {formatVnd(filtered.reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Đã thanh toán NCC</p>
-          <p className="text-base font-bold text-slate-800 tabular-nums mt-0.5">
+          <p className="text-base font-bold font-heading text-slate-800 tabular-nums mt-0.5">
             {formatVnd(filtered.filter((r) => r.payMode !== 'debt').reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Công nợ NCC</p>
-          <p className="text-base font-bold text-amber-600 tabular-nums mt-0.5">
+          <p className="text-base font-bold font-heading text-amber-600 tabular-nums mt-0.5">
             {formatVnd(filtered.filter((r) => r.payMode === 'debt').reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
           </p>
         </div>
@@ -1404,7 +1404,7 @@ export function StockInPage({
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Chọn mặt hàng / nguyên liệu *</label>
+                <label className="block font-semibold text-slate-700 mb-1">Chọn mặt hàng / nguyên liệu *</label>
                 <select
                   value={selectedDrawerProduct?.id || prodId}
                   onChange={(e) => {
@@ -1414,11 +1414,11 @@ export function StockInPage({
                     if (found?.cost) setUnitCost(String(found.cost));
                     if (found?.unit) setUnitName(found.unit);
                   }}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs bg-white"
                 >
                   {drawerProducts.map((p) => (
                     <option key={p.id} value={p.id}>
-                      [{p.id}] {p.displayName || p.name} (Tồn: {p.stock ?? 0})
+                      [{p.id}] {p.displayName || p.name} • Tồn: {p.stock ?? 0}
                     </option>
                   ))}
                 </select>
@@ -1426,22 +1426,22 @@ export function StockInPage({
 
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Số lượng *</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Số lượng *</label>
                   <input
                     type="number"
                     min="1"
                     required
                     value={qty}
                     onChange={(e) => setQty(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Đơn vị tính</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Đơn vị tính</label>
                   <select
                     value={unitName}
                     onChange={(e) => setUnitName(e.target.value)}
-                    className="w-full h-10 px-2.5 rounded-lg border border-slate-200 text-sm bg-white"
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
                   >
                     {!unitOptions.includes(unitName) && unitName && <option value={unitName}>{unitName}</option>}
                     {unitOptions.map((u) => (
@@ -1450,14 +1450,14 @@ export function StockInPage({
                   </select>
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Giá vốn / ĐV</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Giá vốn / ĐV</label>
                   <input
                     type="number"
                     min="0"
                     value={unitCost}
                     onChange={(e) => setUnitCost(e.target.value)}
                     placeholder="12000"
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums"
                   />
                 </div>
               </div>
@@ -1492,21 +1492,23 @@ export function StockInPage({
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Ngày nhập kho</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Ngày nhập kho</label>
                   <input
-                    type="date"
+                    type="text"
                     value={stockDate}
                     onChange={(e) => setStockDate(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                    placeholder="dd/mm/yyyy"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Hạn sử dụng (tùy chọn)</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Hạn sử dụng</label>
                   <input
-                    type="date"
+                    type="text"
                     value={expiryDate}
                     onChange={(e) => setExpiryDate(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                    placeholder="dd/mm/yyyy"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
                   />
                 </div>
               </div>
@@ -1579,20 +1581,32 @@ export function classifyExpenseGroup(entry) {
   return 'Chi khác';
 }
 
-const DEFAULT_RECURRING_TEMPLATES = [
-  { id: 'REC-100001', title: 'Tiền thuê mặt bằng tháng', group: 'Mặt bằng', amount: 8000000, dueDay: 5, payMethod: 'transfer', active: true },
-  { id: 'REC-100002', title: 'Tiền điện, nước sinh hoạt', group: 'Điện nước', amount: 1550000, dueDay: 15, payMethod: 'transfer', active: true },
-  { id: 'REC-100003', title: 'Internet cáp quang & phần mềm POS', group: 'Internet & POS', amount: 350000, dueDay: 20, payMethod: 'transfer', active: true },
-  { id: 'REC-100004', title: 'Lương cứng nhân viên & phụ cấp', group: 'Nhân viên', amount: 7500000, dueDay: 28, payMethod: 'transfer', active: true },
-  { id: 'REC-100005', title: 'Bảo trì máy pha, rác & vệ sinh', group: 'Chi khác', amount: 450000, dueDay: 25, payMethod: 'cash', active: true },
-  { id: 'REC-100006', title: 'Quỹ dự phòng sửa chữa thiết bị', group: 'Chi khác', amount: 500000, dueDay: 1, payMethod: 'cash', active: false },
-];
+const getDefaultRecurringTemplates = (industryId = 'retail_fnb') => {
+  if (industryId === 'ecom') {
+    return [
+      { id: 'REC-200001', title: 'Thuê kho đóng hàng & livestream', group: 'Mặt bằng', amount: 4500000, dueDay: 5, payMethod: 'transfer', active: true },
+      { id: 'REC-200002', title: 'Lương nhân viên đóng gói & trực live', group: 'Nhân viên', amount: 4800000, dueDay: 28, payMethod: 'transfer', active: true },
+      { id: 'REC-200003', title: 'Điện nước kho bãi', group: 'Điện nước', amount: 650000, dueDay: 15, payMethod: 'transfer', active: true },
+      { id: 'REC-200004', title: 'Internet cáp quang & phần mềm quản lý sàn', group: 'Internet & POS', amount: 450000, dueDay: 20, payMethod: 'transfer', active: true },
+      { id: 'REC-200005', title: 'Bảo trì đèn livestream & máy in đơn', group: 'Bảo trì & Vệ sinh', amount: 300000, dueDay: 25, payMethod: 'cash', active: true },
+    ];
+  }
+  return [
+    { id: 'REC-100001', title: 'Tiền thuê mặt bằng tháng', group: 'Mặt bằng', amount: 8000000, dueDay: 5, payMethod: 'transfer', active: true },
+    { id: 'REC-100002', title: 'Tiền điện, nước sinh hoạt', group: 'Điện nước', amount: 1550000, dueDay: 15, payMethod: 'transfer', active: true },
+    { id: 'REC-100003', title: 'Internet cáp quang & phần mềm POS', group: 'Internet & POS', amount: 350000, dueDay: 20, payMethod: 'transfer', active: true },
+    { id: 'REC-100004', title: 'Lương cứng nhân viên & phụ cấp', group: 'Nhân viên', amount: 7500000, dueDay: 28, payMethod: 'transfer', active: true },
+    { id: 'REC-100005', title: 'Bảo trì máy pha, rác & vệ sinh', group: 'Chi khác', amount: 450000, dueDay: 25, payMethod: 'cash', active: true },
+    { id: 'REC-100006', title: 'Quỹ dự phòng sửa chữa thiết bị', group: 'Chi khác', amount: 500000, dueDay: 1, payMethod: 'cash', active: false },
+  ];
+};
 
 const EXPENSE_GROUP_COLORS = {
   'Mặt bằng': 'bg-indigo-500',
   'Điện nước': 'bg-sky-500',
   'Internet & POS': 'bg-violet-500',
   'Nhân viên': 'bg-emerald-500',
+  'Bảo trì & Vệ sinh': 'bg-teal-500',
   'Nhập hàng': 'bg-amber-500',
   'Chi khác': 'bg-slate-400',
 };
@@ -1602,6 +1616,7 @@ const EXPENSE_GROUP_COLORS = {
  */
 export function RecurringExpensesPage({
   wsId,
+  industryId = 'retail_fnb',
   cashbook = [],
   catalogs,
   isDemoMode,
@@ -1622,7 +1637,7 @@ export function RecurringExpensesPage({
           { id: 'cash', label: 'Chi bằng Tiền mặt', type: 'cash' },
         ];
   }, [catalogs]);
-  const storageKey = `fdl_recurring_expenses_${wsId || 'demo'}`;
+  const storageKey = `fdl_recurring_expenses_${wsId || 'demo'}_${industryId || 'core'}`;
   const [items, setItems] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
@@ -1635,7 +1650,7 @@ export function RecurringExpensesPage({
         }));
       }
     } catch {}
-    return DEFAULT_RECURRING_TEMPLATES;
+    return getDefaultRecurringTemplates(industryId);
   });
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -1657,25 +1672,41 @@ export function RecurringExpensesPage({
 
   const monthLabel = useMemo(() => {
     const d = new Date();
-    return `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-  }, []);
+    const calMonth = `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    const hasCal = (cashbook || []).some((c) => {
+      const ds = String(c.dateStr || c.date || '');
+      return ds.endsWith(calMonth) || ds.startsWith(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    });
+    if (hasCal || !(cashbook || []).length) return calMonth;
+    const first = cashbook.find((c) => c.dateStr || c.date);
+    const s = String(first?.dateStr || first?.date || '');
+    const vn = s.match(/(\d{2})\/(\d{4})$/);
+    if (vn) return `${vn[1]}/${vn[2]}`;
+    const iso = s.match(/^(\d{4})-(\d{2})/);
+    if (iso) return `${iso[2]}/${iso[1]}`;
+    return calMonth;
+  }, [cashbook]);
 
   const isRecurringCashbookEntry = (c) => {
     if (!c || c.type !== 'out') return false;
     if (c.recurringId) return true;
     const grp = c.expenseGroup || classifyExpenseGroup(c);
     if (grp === 'Nhập hàng' || /^nhập\s/i.test(String(c.title || ''))) return false;
-    return /\(Tháng \d{2}\/\d{4}\)/.test(String(c.title || ''));
+    return /\((?:Tháng\s)?\d{2}\/\d{4}\)/.test(String(c.title || ''));
   };
 
   const isItemPaidThisMonth = (it) => {
-    const tag = `(Tháng ${monthLabel})`;
+    const tag1 = `(Tháng ${monthLabel})`;
+    const tag2 = `(${monthLabel})`;
     return (cashbook || []).some((c) => {
       if (!isRecurringCashbookEntry(c)) return false;
       const t = String(c.title || '');
-      if (!t.includes(tag) && !String(c.date || '').endsWith(monthLabel)) return false;
+      if (!t.includes(tag1) && !t.includes(tag2) && !String(c.dateStr || c.date || '').endsWith(monthLabel)) return false;
       if (c.recurringId && c.recurringId === it.id) return true;
-      return t.toLowerCase().includes(String(it.title || '').toLowerCase());
+      const titleLower = t.toLowerCase();
+      const itLower = String(it.title || '').toLowerCase();
+      if (titleLower.includes(itLower)) return true;
+      return (c.expenseGroup || classifyExpenseGroup(c)) === it.group;
     });
   };
 
@@ -1687,8 +1718,9 @@ export function RecurringExpensesPage({
   );
 
   const alreadyPostedThisMonth = useMemo(() => {
-    const tag = `(Tháng ${monthLabel})`;
-    return (cashbook || []).some((c) => isRecurringCashbookEntry(c) && String(c.title || '').includes(tag));
+    const tag1 = `(Tháng ${monthLabel})`;
+    const tag2 = `(${monthLabel})`;
+    return (cashbook || []).some((c) => isRecurringCashbookEntry(c) && (String(c.title || '').includes(tag1) || String(c.title || '').includes(tag2)));
   }, [cashbook, monthLabel]);
 
   const totalMonthly = useMemo(
@@ -1697,9 +1729,10 @@ export function RecurringExpensesPage({
   );
 
   const postedThisMonthTotal = useMemo(() => {
-    const tag = `(Tháng ${monthLabel})`;
+    const tag1 = `(Tháng ${monthLabel})`;
+    const tag2 = `(${monthLabel})`;
     return (cashbook || [])
-      .filter((c) => isRecurringCashbookEntry(c) && String(c.title || '').includes(tag))
+      .filter((c) => isRecurringCashbookEntry(c) && (String(c.title || '').includes(tag1) || String(c.title || '').includes(tag2)))
       .reduce((s, c) => s + (Number(c.amount) || 0), 0);
   }, [cashbook, monthLabel]);
 
@@ -1847,11 +1880,11 @@ export function RecurringExpensesPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
-          <span className="text-xs font-bold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
+          <span className="text-xs font-bold font-heading text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
             <CalendarClock className="w-4 h-4 text-emerald-600" />
-            Chi phí định kỳ &amp; Lương (Tháng {monthLabel})
+            Chi phí định kỳ &amp; Lương • {monthLabel}
           </span>
           <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-[11px] font-semibold text-slate-600">
             {activeItems.length}/{items.length} khoản đang bật
@@ -1901,56 +1934,48 @@ export function RecurringExpensesPage({
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
-        {msg && (
-          <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-xs font-medium text-emerald-800 flex items-center justify-between gap-2">
-            <span>{msg}</span>
-            <button type="button" onClick={() => setMsg('')} className="text-emerald-700 font-bold">Đóng</button>
-          </div>
-        )}
-
-        {/* 4 KPI Summary Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-            <p className="text-[11px] font-medium text-slate-500">Tổng dự kiến / tháng</p>
-            <p className="text-lg font-bold text-rose-600 tabular-nums mt-1">{formatVnd(totalMonthly)}</p>
-            <p className="text-[11px] text-slate-400 mt-0.5">{activeItems.length} khoản đang áp dụng</p>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-            <p className="text-[11px] font-medium text-slate-500">Định phí bình quân / ngày</p>
-            <p className="text-lg font-bold text-slate-900 tabular-nums mt-1">{formatVnd(dailyBreakEven)}</p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Mốc lãi gộp tối thiểu mỗi ngày</p>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-            <p className="text-[11px] font-medium text-slate-500">Đã ghi vào Sổ Quỹ ({monthLabel})</p>
-            <p className="text-lg font-bold text-emerald-700 tabular-nums mt-1">{formatVnd(postedThisMonthTotal)}</p>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              {alreadyPostedThisMonth ? 'Đã chốt sổ định phí tháng này' : 'Chưa ghi nhận tháng hiện tại'}
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-            <p className="text-[11px] font-medium text-slate-500">Nhóm chi lớn nhất</p>
-            <p className="text-lg font-bold text-slate-900 mt-1 truncate">{topGroup ? topGroup.group : '—'}</p>
-            <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
-              {topGroup ? `${topGroup.pct}% tổng định phí (${formatVnd(topGroup.amount)})` : 'Chưa có dữ liệu'}
-            </p>
-          </div>
+      {msg && (
+        <div className="px-5 py-2 border-b border-emerald-200 bg-emerald-50 text-xs font-medium text-emerald-800 flex items-center justify-between gap-2 shrink-0">
+          <span>{msg}</span>
+          <button type="button" onClick={() => setMsg('')} className="text-emerald-700 font-bold">Đóng</button>
         </div>
+      )}
 
+      {/* KPI Strip đồng bộ 3 tầng */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Tổng dự kiến / tháng</p>
+          <p className="text-base font-bold font-heading text-rose-600 tabular-nums mt-0.5">{formatVnd(totalMonthly)}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Định phí bình quân / ngày</p>
+          <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{formatVnd(dailyBreakEven)}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Đã ghi vào Sổ Quỹ ({monthLabel})</p>
+          <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">{formatVnd(postedThisMonthTotal)}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Nhóm chi lớn nhất</p>
+          <p className="text-base font-bold text-slate-900 mt-0.5 truncate">{topGroup ? `${topGroup.group} (${topGroup.pct}%)` : '—'}</p>
+        </div>
+      </div>
+
+      <div className="flex-1 min-h-0 overflow-y-auto">
         {/* Main 2-column Full-Bleed grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 items-start">
           {/* Left: Clean Full-Bleed SaaS Table (no inline inputs, no bottom gray form) */}
           <div className="lg:col-span-7 overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                  <th className="sticky top-0 z-20 bg-white py-3 px-3 border-b border-slate-200 w-10">Bật</th>
-                  <th className="sticky top-0 z-20 bg-white py-3 px-3 border-b border-slate-200">Mã / Khoản chi</th>
-                  <th className="sticky top-0 z-20 bg-white py-3 px-3 border-b border-slate-200">Nhóm chi</th>
-                  <th className="sticky top-0 z-20 bg-white py-3 px-3 border-b border-slate-200 text-center">Ngày hẹn</th>
-                  <th className="sticky top-0 z-20 bg-white py-3 px-3 border-b border-slate-200 text-right">Số tiền / tháng</th>
-                  <th className="sticky top-0 z-20 bg-white py-3 px-3 border-b border-slate-200 text-center">Kỳ {monthLabel}</th>
-                  <th className="sticky top-0 z-20 bg-white py-3 px-2 border-b border-slate-200 w-16"></th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-10">Bật</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã / Khoản chi</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nhóm chi</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-center">Ngày hẹn</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số tiền / tháng</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-center">Kỳ {monthLabel}</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-16"></th>
                 </tr>
               </thead>
               <tbody className="text-xs">
@@ -1963,7 +1988,7 @@ export function RecurringExpensesPage({
                       it.active ? 'bg-white' : 'bg-white opacity-55'
                     }`}
                   >
-                    <td className="py-3.5 px-3">
+                    <td className="px-4 py-3">
                       <input
                         type="checkbox"
                         checked={!!it.active}
@@ -1971,23 +1996,23 @@ export function RecurringExpensesPage({
                         className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
                       />
                     </td>
-                    <td className="py-3.5 px-3">
+                    <td className="px-4 py-3">
                       <div className="font-semibold text-slate-900">{it.title}</div>
                       <div className="font-mono text-[11px] text-slate-500">{it.id}</div>
                     </td>
-                    <td className="py-3.5 px-3 whitespace-nowrap">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
                         <span className={`w-1.5 h-1.5 rounded-full ${EXPENSE_GROUP_COLORS[it.group] || 'bg-slate-400'}`} />
                         {it.group}
                       </span>
                     </td>
-                    <td className="py-3.5 px-3 text-center font-medium text-slate-600 tabular-nums whitespace-nowrap">
+                    <td className="px-4 py-3 text-center font-medium text-slate-600 tabular-nums whitespace-nowrap">
                       Ngày {String(it.dueDay || 5).padStart(2, '0')}
                     </td>
-                    <td className="py-3.5 px-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                    <td className="px-4 py-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
                       {formatVnd(it.amount)}
                     </td>
-                    <td className="py-3.5 px-3 text-center whitespace-nowrap">
+                    <td className="px-4 py-3 text-center whitespace-nowrap">
                       {paid ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -2030,7 +2055,7 @@ export function RecurringExpensesPage({
           </div>
 
           {/* Right: Breakdown + Monthly History */}
-          <div className="lg:col-span-5 space-y-4">
+          <div className="lg:col-span-5 p-4 border-l border-slate-100 space-y-4">
             <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold text-slate-900">Cơ cấu định phí theo nhóm</h3>

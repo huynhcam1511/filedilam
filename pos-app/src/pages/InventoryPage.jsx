@@ -465,7 +465,7 @@ export default function InventoryPage({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm mã, tên sản phẩm..."
-              className="h-9 w-56 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-500 transition"
+              className="h-9 w-60 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-500 transition"
             />
             {query && (
               <button
@@ -488,7 +488,7 @@ export default function InventoryPage({
                 key={k.id}
                 type="button"
                 onClick={() => setStockKindFilter(k.id)}
-                className={`h-8 px-2.5 rounded-lg text-xs font-medium border transition whitespace-nowrap ${
+                className={`h-9 px-3 rounded-lg text-xs font-medium border transition whitespace-nowrap ${
                   stockKindFilter === k.id
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
                     : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -510,7 +510,7 @@ export default function InventoryPage({
                 setPrepQty('5');
                 setDrawerMode('prep');
               }}
-              className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
             >
               Sơ chế BTP
             </button>
@@ -523,76 +523,98 @@ export default function InventoryPage({
               setStocktakeActual(String(first?.stock ?? 0));
               setDrawerMode('stocktake');
             }}
-            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
           >
             Kiểm kho
           </button>
           <button
             type="button"
             onClick={() => openWasteDrawer(null)}
-            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
           >
             <AlertTriangle className="w-3.5 h-3.5 text-rose-500" /> Xuất hủy
           </button>
           <button
             type="button"
             onClick={handleExportExcel}
-            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Xuất Excel
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setCategory(catalogCategoryOptions[0] || 'Sản phẩm');
-              setDrawerMode('product');
-            }}
-            className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition"
-          >
-            <Plus className="w-3.5 h-3.5" /> Thêm sản phẩm
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCategory(catalogCategoryOptions[0] || 'Sản phẩm');
+                setDrawerMode('product');
+              }}
+              className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition"
+            >
+              <Plus className="w-3.5 h-3.5" /> Thêm sản phẩm
+            </button>
+          </div>
+        </header>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Tổng mã hàng</p>
+          <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{products.length} mã</p>
         </div>
-      </header>
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Sản phẩm đang bán</p>
+          <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">
+            {products.filter((p) => !p.isMaterial && !p.isSemiFinished).length} SP
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Sắp hết hàng (&le; 5)</p>
+          <p className={`text-base font-bold tabular-nums mt-0.5 ${products.some((p) => Number(p.stock ?? 0) <= 5) ? 'text-amber-600' : 'text-slate-700'}`}>
+            {products.filter((p) => Number(p.stock ?? 0) <= 5).length} mã
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Giá trị tồn kho (giá vốn)</p>
+          <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
+            {formatVnd(products.reduce((s, p) => s + (Number(p.cost) || 0) * Math.max(0, Number(p.stock) || 0), 0))}
+          </p>
+        </div>
+      </div>
 
       {/* Full-Bleed Table */}
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã SP</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Tên sản phẩm</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Danh mục</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Giá bán</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Tồn kho</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-12"></th>
+            <tr className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Mã SP</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Tên sản phẩm</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Danh mục</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200 text-right">Giá bán</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200 text-right">Tồn kho</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200 w-10"></th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((p) => (
               <tr
                 key={p.id}
-                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                className="group align-middle hover:bg-slate-50/70 [&>td]:border-b [&>td]:border-slate-100 transition-colors"
               >
-                <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                <td className="px-3 py-2 text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">
                   {p.id}
                 </td>
-                <td className="px-4 py-3 text-xs font-semibold text-slate-900">
+                <td className="px-3 py-2 text-xs font-normal text-slate-800">
                   <div className="flex items-center gap-2.5">
-                    {p.imageUrl || p.image ? (
+                    {(p.imageUrl || p.image) && (
                       <img
                         src={p.imageUrl || p.image}
                         alt=""
-                        className="w-7 h-7 rounded-lg object-cover border border-slate-200 shrink-0"
+                        className="w-6 h-6 rounded object-cover border border-slate-200 shrink-0"
                       />
-                    ) : (
-                      <div className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200/70 flex items-center justify-center text-[10px] font-bold text-slate-400 shrink-0">
-                        {(p.displayName || p.name || 'S')[0].toUpperCase()}
-                      </div>
                     )}
                     <div>
-                      <span>{p.displayName || p.name}</span>
+                      <span className="font-normal text-slate-800">{p.displayName || p.name}</span>
                       {preset?.enableRecipe && (p.isMaterial || (Array.isArray(p.recipe) && p.recipe.length > 0)) && (
-                        <div className="text-[11px] font-medium text-slate-400">
+                        <div className="text-[11px] font-normal text-slate-400">
                           {p.isMaterial
                             ? (preset?.id === 'ecom' ? 'Vật tư / Nguyên liệu đóng gói' : 'Nguyên liệu (ẩn quầy bán)')
                             : `${preset?.id === 'ecom' ? 'Combo đóng gói' : 'Định lượng'}: ${p.recipe.length} thành phần`}
@@ -601,25 +623,18 @@ export default function InventoryPage({
                     </div>
                   </div>
                 </td>
-                <td className="px-4 py-3 text-xs font-medium text-slate-500">
+                <td className="px-3 py-2 text-xs font-normal text-slate-500">
                   {p.category || 'Sản phẩm'}
                 </td>
-                <td className="px-4 py-3 text-right text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                <td className="px-3 py-2 text-right text-xs font-normal text-slate-800 tabular-nums whitespace-nowrap">
                   {formatVnd(p.price)}
                 </td>
-                <td className="px-4 py-3 text-right text-xs font-medium tabular-nums whitespace-nowrap">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        p.isOutOfStock ? 'bg-slate-400' : Number(p.stock ?? 0) <= 5 ? 'bg-rose-500' : 'bg-emerald-500'
-                      }`}
-                    />
-                    <span className={p.isOutOfStock ? 'text-slate-400 line-through' : Number(p.stock ?? 0) <= 5 ? 'text-rose-600 font-bold' : 'text-slate-700'}>
-                      {p.isOutOfStock ? 'Tạm hết' : (p.stock ?? 0)}
-                    </span>
+                <td className="px-3 py-2 text-right text-xs font-medium tabular-nums whitespace-nowrap">
+                  <span className={p.isOutOfStock ? 'text-slate-400 line-through' : Number(p.stock ?? 0) <= 5 ? 'text-rose-500' : 'text-emerald-600'}>
+                    {p.isOutOfStock ? 'Tạm hết' : (p.stock ?? 0)}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-right relative">
+                <td className="px-3 py-2 text-right relative">
                   <button
                     type="button"
                     onClick={() => setOpenMenuId(openMenuId === p.id ? null : p.id)}

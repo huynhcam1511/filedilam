@@ -39,6 +39,13 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
   );
 
   const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
+  const formatDateVN = (val) => {
+    const s = String(val || '').trim();
+    if (!s) return '';
+    const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return `${m[3].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[1]}`;
+    return s;
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -111,7 +118,7 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm nội dung, đối tác..."
-              className="h-9 w-64 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-500 transition"
+              className="h-9 w-60 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-500 transition"
             />
             {query && (
               <button
@@ -127,14 +134,14 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
           <div className="flex items-center gap-1.5">
             {[
               { id: 'ALL', label: 'Tất cả' },
-              { id: 'in', label: 'Sổ Thu (Phiếu Thu)' },
-              { id: 'out', label: 'Sổ Chi (Phiếu Chi)' },
+              { id: 'in', label: 'Sổ Thu' },
+              { id: 'out', label: 'Sổ Chi' },
             ].map((f) => (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => setTypeFilter(f.id)}
-                className={`h-8 px-3 rounded-lg text-xs font-medium border transition ${
+                className={`h-9 px-3 rounded-lg text-xs font-medium border transition ${
                   typeFilter === f.id
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
                     : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -158,26 +165,26 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Tổng Thu (Phiếu Thu)</p>
-          <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">
+          <p className="text-[11px] font-medium text-slate-500">Tổng Thu</p>
+          <p className="text-base font-bold font-heading text-emerald-700 tabular-nums mt-0.5">
             {formatVnd(cashTotals.totalIn)}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Tổng Chi (Phiếu Chi)</p>
-          <p className="text-base font-bold text-rose-600 tabular-nums mt-0.5">
+          <p className="text-[11px] font-medium text-slate-500">Tổng Chi</p>
+          <p className="text-base font-bold font-heading text-rose-600 tabular-nums mt-0.5">
             {formatVnd(cashTotals.totalOut)}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Chênh lệch Thu – Chi</p>
-          <p className={`text-base font-bold tabular-nums mt-0.5 ${cashTotals.net >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
+          <p className={`text-base font-bold font-heading tabular-nums mt-0.5 ${cashTotals.net >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
             {formatVnd(cashTotals.net)}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Số phiếu Thu / Chi</p>
-          <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{filtered.length} phiếu</p>
+          <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{filtered.length} phiếu</p>
         </div>
       </div>
 
@@ -185,56 +192,55 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã phiếu</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Phân loại</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nội dung</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Đối tác</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số tiền</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-12"></th>
+            <tr className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Mã phiếu</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Ngày</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Phân loại</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Nội dung</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Đối tác</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200 text-right">Số tiền</th>
+              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200 w-10"></th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((c) => (
               <tr
                 key={c.id}
-                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                className="group align-middle hover:bg-slate-50/70 [&>td]:border-b [&>td]:border-slate-100 transition-colors"
               >
-                <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                <td className="px-3 py-2 text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">
                   {c.id || '-'}
                 </td>
-                <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">
-                  {c.date || '-'}
+                <td className="px-3 py-2 text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                  {c.dateStr || formatDateVN(c.date) || '-'}
                 </td>
-                <td className="px-4 py-3 text-xs font-medium text-slate-700 whitespace-nowrap">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        c.type === 'in'
-                          ? 'bg-emerald-500'
-                          : c.type === 'out'
-                          ? 'bg-rose-500'
-                          : 'bg-amber-500'
-                      }`}
-                    />
+                <td className="px-3 py-2 text-xs font-medium whitespace-nowrap">
+                  <span
+                    className={
+                      c.type === 'in'
+                        ? 'text-emerald-600'
+                        : c.type === 'out'
+                        ? 'text-rose-500'
+                        : 'text-amber-600'
+                    }
+                  >
                     {c.type === 'in' ? 'Thu tiền' : c.type === 'out' ? 'Chi tiền' : 'Công nợ'}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-xs font-semibold text-slate-900">{c.title}</td>
-                <td className="px-4 py-3 text-xs text-slate-600">{c.partner || 'Khách lẻ'}</td>
+                <td className="px-3 py-2 text-xs font-normal text-slate-800">{c.title}</td>
+                <td className="px-3 py-2 text-xs font-normal text-slate-500">{c.partner || 'Khách lẻ'}</td>
                 <td
-                  className={`px-4 py-3.5 text-right text-xs font-bold tabular-nums whitespace-nowrap ${
+                  className={`px-3 py-2 text-right text-xs font-normal tabular-nums whitespace-nowrap ${
                     c.type === 'in'
                       ? 'text-emerald-600'
                       : c.type === 'out'
-                      ? 'text-rose-600'
+                      ? 'text-rose-500'
                       : 'text-amber-600'
                   }`}
                 >
                   {formatVnd(c.amount)}
                 </td>
-                <td className="px-4 py-3 text-right relative">
+                <td className="px-3 py-2 text-right relative">
                   <button
                     type="button"
                     onClick={() => setOpenMenuId(openMenuId === c.id ? null : c.id)}
@@ -310,21 +316,21 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
 
                   {type === 'out' && (
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nhóm chi phí (Định phí / Biến phí)</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nhóm chi phí</label>
                       <select
                         value={expenseGroup}
                         onChange={(e) => setExpenseGroup(e.target.value)}
-                        className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
                       >
                         {variableExpenses.length > 0 && (
-                          <optgroup label="Biến phí (Chi phí biến đổi)">
+                          <optgroup label="Biến phí">
                             {variableExpenses.map((grp) => (
                               <option key={grp.id || grp.name} value={grp.name}>{grp.name}</option>
                             ))}
                           </optgroup>
                         )}
                         {fixedExpenses.length > 0 && (
-                          <optgroup label="Định phí (Chi phí cố định)">
+                          <optgroup label="Định phí">
                             {fixedExpenses.map((grp) => (
                               <option key={grp.id || grp.name} value={grp.name}>{grp.name}</option>
                             ))}
@@ -361,7 +367,7 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
                     <select
                       value={accountLabel}
                       onChange={(e) => setAccountLabel(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
                     >
                       {paymentAccounts.map((acc) => (
                         <option key={acc.id || acc.label} value={acc.label}>{acc.label}</option>
@@ -376,20 +382,20 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
                     required
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="VD: Nhập đá viên, Trả tiền điện..."
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
+                    placeholder="VD: Nhập hàng, Trả tiền điện..."
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Số tiền (VNĐ)</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Số tiền</label>
                   <input
                     type="number"
                     required
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder="0"
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm tabular-nums"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums"
                   />
                 </div>
 
@@ -399,8 +405,8 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
                     type="text"
                     value={partner}
                     onChange={(e) => setPartner(e.target.value)}
-                    placeholder="VD: NCC Minh Phát (tùy chọn)"
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
+                    placeholder="VD: NCC Minh Phát..."
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
                   />
                 </div>
               </div>

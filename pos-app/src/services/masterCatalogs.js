@@ -63,11 +63,12 @@ const INDUSTRY_CATALOG_OVERRIDES = {
     incomeSources: ['Thu sửa chữa bảo dưỡng', 'Thu nợ gara / bảo hiểm', 'Thu khác'],
   },
   ecom: {
-    productCategories: ['Sản phẩm chính', 'Phụ kiện', 'Combo Flash Sale', 'Quà tặng'],
-    units: ['Cái', 'Bộ', 'Hộp', 'Kiện'],
+    productCategories: ['Kẽm nhung', 'Combo Set', 'Phụ kiện', 'Giá sỉ', 'Nguyên liệu', 'Bán thành phẩm', 'Quà tặng'],
+    units: ['Cái', 'Bó', 'Bộ', 'Hộp', 'Cuộn', 'Xấp', 'Thùng', 'Túi', 'Kiện'],
     extraExpenses: [
       { id: 'EXP-200006', name: 'Phí sàn TMĐT', kind: 'variable', color: 'bg-rose-500' },
-      { id: 'EXP-200007', name: 'Chạy Ads & Affiliate', kind: 'variable', color: 'bg-pink-500' },
+      { id: 'EXP-200007', name: 'Quảng cáo', kind: 'variable', color: 'bg-pink-500' },
+      { id: 'EXP-200008', name: 'Đóng gói', kind: 'variable', color: 'bg-orange-500' },
     ],
     incomeSources: ['Đối soát tiền sàn / COD', 'Hoàn phí ĐVVC', 'Hoàn tiền NCC', 'Thu khác'],
   },

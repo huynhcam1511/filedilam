@@ -58,6 +58,7 @@ export function DailyReportPage({
   const periodMode = controlledPeriod || localPeriodMode;
   const setPeriodMode = onChangePeriod || setLocalPeriodMode;
   const activeTheme = useMemo(() => getShopTheme(shopBrand?.themeId), [shopBrand?.themeId]);
+  const secondaryTheme = useMemo(() => getShopTheme(shopBrand?.secondaryThemeId || 'amber'), [shopBrand?.secondaryThemeId]);
 
   const periodSummary = useMemo(
     () => summarizePeriodFinancials({ orders, cashbook, products, period: periodMode }),
@@ -133,39 +134,39 @@ export function DailyReportPage({
         value: cash,
         rawVal: cash,
         labelText: `+${fmtShort(cash)}`,
-        itemStyle: { color: activeTheme.primary, borderRadius: [6, 6, 0, 0] },
+        itemStyle: { color: activeTheme.primary, borderRadius: 0 },
       },
       {
         value: qr,
         rawVal: qr,
         labelText: `+${fmtShort(qr)}`,
-        itemStyle: { color: activeTheme.primary, opacity: 0.72, borderRadius: [6, 6, 6, 6] },
+        itemStyle: { color: activeTheme.primary, opacity: 0.72, borderRadius: 0 },
       },
       {
         value: extraIn,
         rawVal: extraIn,
         labelText: `+${fmtShort(extraIn)}`,
-        itemStyle: { color: activeTheme.primary, opacity: 0.48, borderRadius: [6, 6, 6, 6] },
+        itemStyle: { color: secondaryTheme.primary, opacity: 0.72, borderRadius: 0 },
       },
       profit >= 0
         ? {
             value: out,
             rawVal: -out,
             labelText: `-${fmtShort(out)}`,
-            itemStyle: { color: activeTheme.border, borderRadius: [6, 6, 6, 6] },
+            itemStyle: { color: secondaryTheme.primary, borderRadius: 0 },
           }
         : {
             value: totalIn,
             rawVal: -out,
             labelText: `-${fmtShort(out)}`,
-            itemStyle: { color: activeTheme.border, borderRadius: [6, 6, 0, 0] },
+            itemStyle: { color: secondaryTheme.primary, borderRadius: 0 },
           },
       profit >= 0
         ? {
             value: profit,
             rawVal: profit,
             labelText: fmtShort(profit),
-            itemStyle: { color: activeTheme.text, borderRadius: [6, 6, 0, 0] },
+            itemStyle: { color: activeTheme.text, borderRadius: 0 },
           }
         : { value: 0, rawVal: profit, labelText: '' },
     ];
@@ -178,7 +179,7 @@ export function DailyReportPage({
         ? {
             value: profit,
             rawVal: -out,
-            itemStyle: { color: activeTheme.border, borderRadius: [0, 0, 6, 6] },
+            itemStyle: { color: activeTheme.border, borderRadius: 0 },
           }
         : { value: 0 },
       profit < 0
@@ -186,7 +187,7 @@ export function DailyReportPage({
             value: profit,
             rawVal: profit,
             labelText: fmtShort(profit),
-            itemStyle: { color: '#e11d48', borderRadius: [0, 0, 6, 6] },
+            itemStyle: { color: '#e11d48', borderRadius: 0 },
           }
         : { value: 0 },
     ];
@@ -265,7 +266,7 @@ export function DailyReportPage({
         },
       ],
     };
-  }, [summary, activeTheme]);
+  }, [summary, activeTheme, secondaryTheme]);
 
   const profitMixOption = useMemo(() => {
     const cogs = Math.max(0, summary.totalCogs || 0);
@@ -275,8 +276,8 @@ export function DailyReportPage({
     const data = hasAny
       ? [
           { name: 'Tiền lời ròng', value: net, itemStyle: { color: activeTheme.primary } },
-          { name: 'Giá vốn bán hàng', value: cogs, itemStyle: { color: activeTheme.primary + '88' } },
-          { name: 'Chi phí & Nhập hàng', value: operatingOut, itemStyle: { color: activeTheme.border } },
+          { name: 'Giá vốn bán hàng', value: cogs, itemStyle: { color: secondaryTheme.primary } },
+          { name: 'Chi phí & Nhập hàng', value: operatingOut, itemStyle: { color: secondaryTheme.border } },
         ]
       : [{ name: 'Chưa có phát sinh', value: 1, itemStyle: { color: activeTheme.light } }];
 
@@ -307,7 +308,19 @@ export function DailyReportPage({
         },
       ],
     };
-  }, [summary.totalCogs, summary.totalOut, summary.profit, activeTheme]);
+  }, [summary.totalCogs, summary.totalOut, summary.profit, activeTheme, secondaryTheme]);
+
+  const reportSparklines = useMemo(
+    () => [
+      [18, 14, 16, 10, 12, 6, 8],
+      [20, 16, 14, 15, 11, 9, 7],
+      [16, 18, 14, 12, 15, 11, 13],
+      [14, 15, 13, 12, 14, 10, 11],
+      [18, 15, 12, 14, 9, 10, 6],
+      [19, 17, 13, 15, 10, 8, 5],
+    ],
+    []
+  );
 
   const cardCls =
     'rounded-2xl border border-slate-200/70 bg-white transition-all duration-200 hover:-translate-y-1 hover:border-slate-300/80 hover:shadow-[0_14px_28px_-8px_rgba(15,23,42,0.14),0_4px_10px_-2px_rgba(15,23,42,0.06)]';
@@ -338,7 +351,8 @@ export function DailyReportPage({
           <button
             type="button"
             onClick={() => window.print()}
-            className="h-9 px-3.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition inline-flex items-center gap-1.5"
+            style={{ backgroundColor: activeTheme.primary }}
+            className="h-8 px-3 rounded-lg text-white text-xs font-semibold hover:opacity-90 transition inline-flex items-center gap-1.5"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>In tờ tổng kết</span>
@@ -347,7 +361,7 @@ export function DailyReportPage({
       </header>
 
       {/* Nội dung Full-Bleed cuộn mượt đồng bộ với Trang chủ */}
-      <div id="report-print-area" className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+      <div id="report-print-area" className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3.5">
         <div className="hidden print:block border-b border-slate-300 pb-3 mb-3">
           <div className="text-base font-bold text-slate-900">
             {shopBrand?.shopName || 'File Đi Làm'} — BÁO CÁO TỔNG KẾT LỜI / LỖ
@@ -356,72 +370,111 @@ export function DailyReportPage({
             Kỳ báo cáo: {formatPeriodLabel(periodMode)} &bull; Ngày in: {new Date().toLocaleString('vi-VN')}
           </div>
         </div>
-        {/* Hàng 1: 4 thẻ KPI trắng sạch đồng bộ theme */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-          <div className={`${cardCls} px-4 py-3.5`}>
-            <div className="text-[11px] font-medium text-slate-500">Tổng tiền thu</div>
-            <div className="text-xl font-bold mt-1 tabular-nums" style={{ color: activeTheme.text }}>
-              {formatVnd(summary.totalIn)}
-            </div>
-            <div className="text-[11px] text-slate-400 mt-1">{summary.orderCount} đơn &bull; {isEcom ? 'COD / Tiền mặt' : 'Tiền mặt'} {formatVnd(summary.cashOrders)}</div>
-          </div>
-
-          <div className={`${cardCls} px-4 py-3.5`}>
-            <div className="text-[11px] font-medium text-slate-500">Khách chuyển khoản</div>
-            <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">{formatVnd(summary.qrOrders)}</div>
-            <div className="text-[11px] text-slate-400 mt-1">VietQR chiếm {summary.qrPct}% tiền thu đơn</div>
-          </div>
-
-          <div className={`${cardCls} px-4 py-3.5`}>
-            <div className="text-[11px] font-medium text-slate-500">Tiền đã chi ra</div>
-            <div className="text-xl font-bold text-slate-800 mt-1 tabular-nums">{formatVnd(summary.totalOut)}</div>
-            <div className="text-[11px] text-slate-400 mt-1">{summary.outCount} phiếu nhập hàng &amp; chi phí</div>
-          </div>
-
-          <div className={`${cardCls} px-4 py-3.5`}>
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-slate-500">Lãi ròng dòng tiền</span>
-              <span
-                className="text-[10px] font-bold px-1.5 py-0.5 rounded"
-                style={{ backgroundColor: activeTheme.light, color: activeTheme.text }}
-              >
-                Biên {summary.marginPct}%
-              </span>
-            </div>
-            <div
-              className={`text-xl font-bold mt-1 tabular-nums ${summary.profit < 0 ? 'text-rose-600' : ''}`}
-              style={summary.profit >= 0 ? { color: activeTheme.text } : undefined}
-            >
-              {formatVnd(summary.profit)}
-            </div>
-            <div className="text-[11px] text-slate-400 mt-1">Lãi gộp đơn {formatVnd(summary.grossProfit)}</div>
-          </div>
+        {/* Hàng 1: 6 thẻ KPI gọn + Mini Sparkline đồng bộ 1:1 với Trang chủ */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {[
+            {
+              label: 'Tổng tiền thu',
+              sub: `${summary.orderCount} đơn`,
+              val: formatVnd(summary.totalIn),
+              color: activeTheme.text,
+              stroke: activeTheme.primary,
+              spark: reportSparklines[0],
+            },
+            {
+              label: 'Chuyển khoản',
+              sub: `QR ${summary.qrPct}%`,
+              val: formatVnd(summary.qrOrders),
+              color: '#0f172a',
+              stroke: activeTheme.primary,
+              spark: reportSparklines[1],
+            },
+            {
+              label: 'Tiền đã chi',
+              sub: `${summary.outCount} phiếu`,
+              val: formatVnd(summary.totalOut),
+              color: '#1e293b',
+              stroke: '#94a3b8',
+              spark: reportSparklines[2],
+            },
+            {
+              label: 'Giá vốn bán',
+              sub: 'COGS',
+              val: formatVnd(summary.totalCogs),
+              color: '#334155',
+              stroke: secondaryTheme.primary,
+              spark: reportSparklines[3],
+            },
+            {
+              label: 'Lãi gộp đơn',
+              sub: 'Sau giá vốn',
+              val: formatVnd(summary.grossProfit),
+              color: '#0f172a',
+              stroke: activeTheme.primary,
+              spark: reportSparklines[4],
+            },
+            {
+              label: 'Lãi ròng',
+              sub: `Biên ${summary.marginPct}%`,
+              subHighlight: true,
+              val: formatVnd(summary.profit),
+              color: summary.profit < 0 ? '#e11d48' : activeTheme.text,
+              stroke: summary.profit < 0 ? '#e11d48' : activeTheme.primary,
+              spark: reportSparklines[5],
+            },
+          ].map((item) => {
+            const step = item.spark.length > 1 ? 84 / (item.spark.length - 1) : 14;
+            const pts = item.spark.map((y, i) => `${Math.round(i * step)},${y}`).join(' ');
+            return (
+              <div key={item.label} className={`${cardCls} px-3 py-2.5 flex items-start justify-between gap-1.5`}>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-medium text-slate-500 truncate">{item.label}</span>
+                    <span
+                      className={`text-[10px] font-semibold whitespace-nowrap ${
+                        item.subHighlight ? 'px-1 rounded' : 'text-slate-400'
+                      }`}
+                      style={item.subHighlight ? { backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
+                    >
+                      {item.sub}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 text-[15px] font-bold tabular-nums whitespace-nowrap" style={{ color: item.color }}>
+                    {item.val}
+                  </div>
+                </div>
+                <svg viewBox="0 0 84 24" className="w-12 h-6 shrink-0 self-end overflow-visible">
+                  <polyline fill="none" stroke={item.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={pts} />
+                </svg>
+              </div>
+            );
+          })}
         </div>
 
         {/* Hàng 2: 2 Biểu đồ đồng bộ phong cách Dashboard + Bảng kê đối soát két */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-          <div className={`lg:col-span-5 ${cardCls} p-4 flex flex-col`}>
+          <div className={`lg:col-span-5 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
             <div className="flex items-start justify-between mb-2">
               <div>
-                <div className="text-[13px] font-bold text-slate-900">1. Dòng tiền Thu – Chi &amp; Tiền lời</div>
+                <div className="text-xs font-bold text-slate-900">1. Dòng tiền Thu – Chi &amp; Tiền lời</div>
                 <div className="text-[11px] text-slate-400">Cộng dồn tiền thu và trừ chi phí thành lãi ròng</div>
               </div>
               <span className="text-[11px] font-medium text-slate-400">VNĐ</span>
             </div>
-            <EChartBox option={cashflowChartOption} className="w-full flex-1 min-h-[280px]" />
+            <EChartBox option={cashflowChartOption} className="w-full h-72" />
           </div>
 
-          <div className={`lg:col-span-3 ${cardCls} p-4 flex flex-col`}>
+          <div className={`lg:col-span-3 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
             <div className="mb-2">
-              <div className="text-[13px] font-bold text-slate-900">2. Cơ cấu Lời &amp; Chi phí</div>
+              <div className="text-xs font-bold text-slate-900">2. Cơ cấu Lời &amp; Chi phí</div>
               <div className="text-[11px] text-slate-400">Tỉ trọng tiền lời, giá vốn và khoản chi</div>
             </div>
-            <EChartBox option={profitMixOption} className="w-full flex-1 min-h-[280px]" />
+            <EChartBox option={profitMixOption} className="w-full h-72" />
           </div>
 
-          <div className={`lg:col-span-4 ${cardCls} p-4 flex flex-col justify-between`}>
+          <div className={`lg:col-span-4 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
             <div>
-              <div className="text-[13px] font-bold text-slate-900">{isEcom ? '3. Đối soát Sàn & Tiền COD' : '3. Đối soát két cuối ngày'}</div>
+              <div className="text-xs font-bold text-slate-900">{isEcom ? '3. Đối soát Sàn & Tiền COD' : '3. Đối soát két cuối ngày'}</div>
               <div className="text-[11px] text-slate-400 mb-3">Tự động cộng trừ theo kỳ đang chọn</div>
               <div className="divide-y divide-slate-100 text-xs">
                 <div className="py-2 flex items-center justify-between">
@@ -533,18 +586,18 @@ export function DailyReportPage({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-50/70">
-                  <th className="px-4 py-2.5">Mã phiếu</th>
-                  <th className="px-4 py-2.5">Thời gian</th>
-                  <th className="px-4 py-2.5">Loại giao dịch</th>
-                  <th className="px-4 py-2.5">Nội dung chi tiết</th>
-                  <th className="px-4 py-2.5 text-right">Số tiền</th>
+                <tr className="border-b border-slate-200 text-[11px] font-medium uppercase tracking-wide text-slate-500 bg-white">
+                  <th className="px-3 py-2">Mã phiếu</th>
+                  <th className="px-3 py-2">Thời gian</th>
+                  <th className="px-3 py-2">Loại giao dịch</th>
+                  <th className="px-3 py-2">Nội dung chi tiết</th>
+                  <th className="px-3 py-2 text-right">Số tiền</th>
                 </tr>
               </thead>
               <tbody>
                 {ledgerRows.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-xs text-slate-500">
+                    <td colSpan={5} className="px-3 py-8 text-center text-xs text-slate-500">
                       Chưa có giao dịch nào trong nhóm đã chọn.
                     </td>
                   </tr>
@@ -552,24 +605,23 @@ export function DailyReportPage({
                   ledgerRows.map((row, idx) => (
                     <tr
                       key={`${row.id}-${idx}`}
-                      className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                      className="group align-middle hover:bg-slate-50/70 [&>td]:border-b [&>td]:border-slate-100 transition-colors"
                     >
-                      <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                      <td className="px-3 py-2 text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">
                         {row.id}
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">{row.time}</td>
-                      <td className="px-4 py-3 text-xs font-medium text-slate-700 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              row.direction === 'out'
-                                ? 'bg-rose-500'
-                                : row.direction === 'debt'
-                                ? 'bg-amber-500'
-                                : 'bg-emerald-500'
-                            }`}
-                          />
-                          <span>{row.kind}</span>
+                      <td className="px-3 py-2 text-xs text-slate-500 whitespace-nowrap">{row.time}</td>
+                      <td className="px-3 py-2 text-xs font-medium whitespace-nowrap">
+                        <span
+                          className={
+                            row.direction === 'out'
+                              ? 'text-rose-500'
+                              : row.direction === 'debt'
+                              ? 'text-amber-600'
+                              : 'text-emerald-600'
+                          }
+                        >
+                          {row.kind}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-600 max-w-md truncate">{row.note}</td>
@@ -848,11 +900,11 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
             )}
           </div>
 
-          <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50/80 p-0.5">
+          <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50/80 p-0.5 h-9">
             <button
               type="button"
               onClick={() => setLedgerKind('customer')}
-                  className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition ${
+                  className={`h-7 px-2.5 rounded-md text-xs font-semibold transition ${
                     ledgerKind === 'customer' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -861,7 +913,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
                 <button
                   type="button"
                   onClick={() => setLedgerKind('supplier')}
-                  className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition ${
+                  className={`h-7 px-2.5 rounded-md text-xs font-semibold transition ${
                     ledgerKind === 'supplier' ? 'bg-white text-amber-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -879,7 +931,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
                     key={f.id}
                     type="button"
                     onClick={() => setStatusFilter(f.id)}
-                    className={`h-8 px-3 rounded-xl text-xs font-medium border transition ${
+                    className={`h-9 px-3 rounded-lg text-xs font-medium border transition ${
                       statusFilter === f.id
                         ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -916,22 +968,18 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Phải thu Khách (DEB-)</p>
           <p className="text-base font-bold text-rose-600 tabular-nums mt-0.5">{formatVnd(stats.totalDebt)}</p>
-          <p className="text-[11px] text-slate-400">{stats.debtCount} phiếu khách chưa trả</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Phải trả NCC (SUP-)</p>
           <p className="text-base font-bold text-amber-600 tabular-nums mt-0.5">{formatVnd(stats.totalSupDebt)}</p>
-          <p className="text-[11px] text-slate-400">{stats.supDebtCount} phiếu nhập ghi nợ</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Đã đối soát trong kỳ</p>
           <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">{formatVnd(stats.totalPaid)}</p>
-          <p className="text-[11px] text-slate-400">{stats.paidCount} lượt đã thanh toán</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Doanh số khách quen</p>
           <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{formatVnd(stats.totalLoyal)}</p>
-          <p className="text-[11px] text-slate-400">{stats.loyalCount} đơn ghi nhận khách</p>
         </div>
       </div>
 
@@ -1294,6 +1342,8 @@ export function SimpleSettingsPage({
       return true;
     }
   });
+  const [showColorCustom, setShowColorCustom] = useState(false);
+  const [posShowImages, setPosShowImages] = useState(() => loadShopBrand().posShowImages !== false);
   const [ownerPin, setOwnerPin] = useState(() => {
     try { return localStorage.getItem('fdl_pos_owner_pin') || '1234'; } catch { return '1234'; }
   });
@@ -1421,6 +1471,7 @@ export function SimpleSettingsPage({
       receiptFooter: receiptFooter.trim(),
       themeId,
       secondaryThemeId,
+      posShowImages,
     });
     try {
       localStorage.setItem('fdl_pos_shop_name', cleanShop);
@@ -1487,6 +1538,7 @@ export function SimpleSettingsPage({
     logoUrl,
     themeId,
     secondaryThemeId,
+    posShowImages,
     bankBin,
     bankAcc,
     accountName,
@@ -1637,8 +1689,8 @@ export function SimpleSettingsPage({
       <form id="fdl-settings-form" onSubmit={handleSave} className="flex-1 min-h-0 overflow-y-auto p-5">
         <div className="w-full space-y-5">
           {settingsTab === 'brand' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              <div className="lg:col-span-7 space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+              <div className="lg:col-span-5 space-y-7 flex flex-col justify-between min-h-[600px]">
                 <div className="space-y-4 pb-6 border-b border-slate-200">
                   <div className="flex items-center gap-4 pb-4 border-b border-slate-100">
                     <div className="w-14 h-14 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
@@ -1722,9 +1774,36 @@ export function SimpleSettingsPage({
                       placeholder="VD: Cảm ơn quý khách & Hẹn gặp lại!"
                     />
                   </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">Hiển thị ảnh món trên Quầy bán (POS)</div>
+                      <div className="text-[11px] text-slate-400">Tắt nếu muốn thẻ món gọn nhẹ dạng chữ, hiển thị nhiều món hơn</div>
+                    </div>
+                    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setPosShowImages(true)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
+                          posShowImages ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        Có ảnh
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPosShowImages(false)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
+                          !posShowImages ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        Không ảnh
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3.5">
+                <div className="space-y-4">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <label className="text-xs font-bold text-slate-800">Bảng màu thương hiệu (Phối 2 màu)</label>
                     <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 gap-0.5">
@@ -1735,7 +1814,7 @@ export function SimpleSettingsPage({
                           editingColorSlot === 1 ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
                         }`}
                       >
-                        <span className="w-2.5 h-2.5 rounded-full border border-black/10" style={{ backgroundColor: activeTheme.primary }} />
+                        <span className="w-2.5 h-2.5 rounded-none border border-black/10" style={{ backgroundColor: activeTheme.primary }} />
                         <span>Màu 1 (Chính)</span>
                       </button>
                       <button
@@ -1745,15 +1824,14 @@ export function SimpleSettingsPage({
                           editingColorSlot === 2 ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
                         }`}
                       >
-                        <span className="w-2.5 h-2.5 rounded-full border border-black/10" style={{ backgroundColor: secondaryTheme.primary }} />
+                        <span className="w-2.5 h-2.5 rounded-none border border-black/10" style={{ backgroundColor: secondaryTheme.primary }} />
                         <span>Màu 2 (Phối)</span>
                       </button>
                     </div>
                   </div>
 
-                  {/* Bộ đôi màu gợi ý 1 chạm */}
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[11px] font-medium text-slate-400 mr-1">Gợi ý phối:</span>
+                  {/* Bộ đôi màu gợi ý 1 chạm — lưới gọn 4 cột */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     {COLOR_PAIR_PRESETS.map((pair) => {
                       const p1 = getShopTheme(pair.primary).primary;
                       const p2 = getShopTheme(pair.secondary).primary;
@@ -1763,122 +1841,206 @@ export function SimpleSettingsPage({
                           key={pair.id}
                           type="button"
                           onClick={() => handleSelectColorPair(pair)}
-                          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-semibold transition ${
-                            activePair ? 'border-slate-900 bg-slate-50 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition truncate ${
+                            activePair
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-slate-50/70 text-slate-700 border-slate-200/80 hover:bg-slate-100'
                           }`}
                         >
-                          <span className="inline-flex items-center -space-x-1">
-                            <span className="w-3 h-3 rounded-full border border-white" style={{ backgroundColor: p1 }} />
-                            <span className="w-3 h-3 rounded-full border border-white" style={{ backgroundColor: p2 }} />
+                          <span className="inline-flex items-center gap-0.5 shrink-0">
+                            <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: p1 }} />
+                            <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: p2 }} />
                           </span>
-                          <span>{pair.name}</span>
+                          <span className="truncate">{pair.name}</span>
                         </button>
                       );
                     })}
                   </div>
 
+                  {/* Thanh màu đang chọn + HEX + nút mở rộng chi tiết */}
                   <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {COLOR_FAMILIES.map((fam) => {
-                        const isFamSelected = slotFamily === fam.id;
-                        return (
-                          <button
-                            key={fam.id}
-                            type="button"
-                            title={fam.name}
-                            onClick={() => {
-                              if (editingColorSlot === 2) setActiveSecondaryFamily(fam.id);
-                              else setActiveColorFamily(fam.id);
-                              const alreadyInFam = fam.shades.some((s) => s.id === slotThemeId);
-                              if (!alreadyInFam && fam.shades[1]) {
-                                handleSelectTheme(fam.shades[1].id, editingColorSlot);
-                              }
-                            }}
-                            className={`w-7 h-7 rounded-full flex items-center justify-center transition ${
-                              isFamSelected ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : 'hover:scale-105 opacity-85 hover:opacity-100'
-                            }`}
-                            style={{ backgroundColor: fam.dot }}
-                          />
-                        );
-                      })}
-                    </div>
-
-                    <div className="inline-flex items-center gap-1.5 h-8 px-2 rounded-lg border border-slate-200 bg-white">
+                    <div className="inline-flex items-center gap-2 text-[11px] text-slate-600">
                       <span
-                        className="w-4 h-4 rounded-full border border-black/10 shrink-0"
+                        className="w-5 h-5 rounded-md border border-black/10 shrink-0"
                         style={{ backgroundColor: slotTheme.primary }}
                       />
-                      <input
-                        type="text"
-                        value={editingColorSlot === 2 ? secondaryHexInput : hexInput}
-                        onChange={(e) => handleHexChange(e.target.value)}
-                        maxLength={7}
-                        placeholder="#059669"
-                        aria-label="Mã màu HEX"
-                        className="w-[70px] font-mono text-xs font-semibold text-slate-800 uppercase focus:outline-none"
-                      />
+                      <span>
+                        <strong className="text-slate-900">{slotTheme.name}</strong>
+                        <span className="text-slate-400 ml-1.5">({currentFamilyObj.name})</span>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <div className="inline-flex items-center gap-1.5 h-8 px-2 rounded-lg border border-slate-200 bg-white">
+                        <span
+                          className="w-3.5 h-3.5 rounded-xs border border-black/10 shrink-0"
+                          style={{ backgroundColor: slotTheme.primary }}
+                        />
+                        <input
+                          type="text"
+                          value={editingColorSlot === 2 ? secondaryHexInput : hexInput}
+                          onChange={(e) => handleHexChange(e.target.value)}
+                          maxLength={7}
+                          placeholder="#059669"
+                          aria-label="Mã màu HEX"
+                          className="w-[66px] font-mono text-xs font-semibold text-slate-800 uppercase focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowColorCustom((v) => !v)}
+                        className="h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 transition"
+                      >
+                        {showColorCustom ? 'Thu gọn bảng màu' : 'Tùy chỉnh sắc độ'}
+                      </button>
                     </div>
                   </div>
 
-                  <div className="pt-2 border-t border-slate-100">
-                    <div className="text-[11px] font-medium text-slate-500 mb-2">
-                      {editingColorSlot === 2 ? 'Màu 2 (Phối hợp)' : 'Màu 1 (Chính)'} — Sắc độ {currentFamilyObj.name} ({slotTheme.name}):
-                    </div>
-                    <div className="grid grid-cols-5 gap-2">
-                      {currentFamilyObj.shades.map((sh) => {
-                        const selected = slotThemeId === sh.id;
-                        return (
-                          <button
-                            key={sh.id}
-                            type="button"
-                            onClick={() => handleSelectTheme(sh.id, editingColorSlot)}
-                            className={`group flex flex-col items-center gap-1 p-1.5 rounded-lg border transition ${
-                              selected
-                                ? 'border-slate-900 bg-slate-50 font-bold text-slate-900'
-                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                            }`}
-                          >
-                            <span
-                              className="w-6 h-6 rounded-full border border-black/10"
-                              style={{ backgroundColor: sh.primary }}
+                  {showColorCustom && (
+                    <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
+                      <div className="flex items-center gap-1 flex-wrap">
+                        {COLOR_FAMILIES.map((fam) => {
+                          const isFamSelected = slotFamily === fam.id;
+                          return (
+                            <button
+                              key={fam.id}
+                              type="button"
+                              title={fam.name}
+                              onClick={() => {
+                                if (editingColorSlot === 2) setActiveSecondaryFamily(fam.id);
+                                else setActiveColorFamily(fam.id);
+                                const alreadyInFam = fam.shades.some((s) => s.id === slotThemeId);
+                                if (!alreadyInFam && fam.shades[1]) {
+                                  handleSelectTheme(fam.shades[1].id, editingColorSlot);
+                                }
+                              }}
+                              className={`w-6 h-6 rounded-md flex items-center justify-center transition ${
+                                isFamSelected ? 'ring-2 ring-offset-1 ring-slate-900 scale-105 z-10' : 'opacity-85 hover:opacity-100'
+                              }`}
+                              style={{ backgroundColor: fam.dot }}
                             />
-                            <span className="text-[10px] truncate w-full text-center">{sh.name}</span>
-                          </button>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
+
+                      <div className="grid grid-cols-10 gap-1">
+                        {currentFamilyObj.shades.map((sh) => {
+                          const selected = slotThemeId === sh.id;
+                          return (
+                            <button
+                              key={sh.id}
+                              type="button"
+                              title={`${sh.name} (${sh.primary.toUpperCase()})`}
+                              onClick={() => handleSelectTheme(sh.id, editingColorSlot)}
+                              className={`h-8 w-full rounded-md transition relative ${
+                                selected
+                                  ? 'ring-2 ring-offset-1 ring-slate-900 z-10 scale-[1.04]'
+                                  : 'hover:opacity-90'
+                              }`}
+                              style={{ backgroundColor: sh.primary }}
+                            >
+                              {selected && (
+                                <span className="absolute inset-0 flex items-center justify-center">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-white shadow-xs" />
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
 
               {/* Live Brand & Bill Header Preview */}
-              <div className="lg:col-span-5 lg:border-l lg:border-slate-200 lg:pl-6 space-y-3">
-                <div className="text-xs font-bold text-slate-800">Xem trước nhận diện &amp; đầu bill</div>
-                <div className="space-y-3 pt-1">
-                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <img
-                        src={logoUrl || '/assets/logo.jpg'}
-                        alt=""
-                        className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-900 truncate">{shopName || 'Cửa hàng của tôi'}</div>
-                        <div className="text-[10px] text-slate-500 truncate">{shopAddress || 'Địa chỉ cửa hàng'}</div>
-                      </div>
-                    </div>
-                    <span
-                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold text-white shrink-0"
-                      style={{ backgroundColor: activeTheme.primary }}
-                    >
-                      Thu tiền
+              <div className="lg:col-span-7 lg:border-l lg:border-slate-200 lg:pl-6 space-y-5 flex flex-col min-h-[600px]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-slate-800">Xem trước nhận diện 2 màu &amp; đầu bill</div>
+                  <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-500">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-none" style={{ backgroundColor: activeTheme.primary }} />
+                      Màu 1: {activeTheme.name}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-none" style={{ backgroundColor: secondaryTheme.primary }} />
+                      Màu 2: {secondaryTheme.name}
                     </span>
                   </div>
-                  <div className="text-center text-[11px] text-slate-600 space-y-0.5 py-3 bg-slate-50/70 rounded-lg px-3">
-                    <div className="font-extrabold uppercase text-slate-900">{shopName || 'CỬA HÀNG CỦA TÔI'}</div>
-                    {shopPhone && <div className="text-[10px]">Hotline: {shopPhone}</div>}
-                    {shopAddress && <div className="text-[10px]">{shopAddress}</div>}
-                    <div className="pt-2 mt-2 border-t border-dotted border-slate-200 text-[10px] italic text-slate-500">
+                </div>
+
+                {/* Live Topbar & KPI 2-color preview */}
+                <div className="space-y-4 pt-1 flex-1 flex flex-col justify-between">
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={logoUrl || '/assets/logo.jpg'}
+                          alt=""
+                          className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-slate-900 truncate">{shopName || 'Cửa hàng của tôi'}</div>
+                          <div className="text-[11px] text-slate-500 truncate">{shopAddress || 'Địa chỉ cửa hàng'}</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
+                          style={{ backgroundColor: activeTheme.primary }}
+                        >
+                          Thu tiền (Màu 1)
+                        </span>
+                        <span
+                          className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
+                          style={{ backgroundColor: secondaryTheme.primary }}
+                        >
+                          Chi phí (Màu 2)
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Mini 2-color chart bar preview */}
+                    <div className="py-3 border-b border-slate-100 space-y-2.5">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                        <span>Mô phỏng biểu đồ Thu – Chi – Lời (2 màu)</span>
+                        <span className="font-mono text-slate-400">24/02 → 28/02</span>
+                      </div>
+                      <div className="grid grid-cols-5 gap-3 items-end h-28 pt-3 px-2 bg-slate-50/70">
+                        {[
+                          { label: 'Tổng thu', h: '88%', color: activeTheme.primary, val: '2.32tr' },
+                          { label: 'Chuyển khoản', h: '52%', color: activeTheme.primary, val: '800k' },
+                          { label: 'Thu khác', h: '40%', color: secondaryTheme.primary, val: '936k' },
+                          { label: 'Đã chi', h: '30%', color: secondaryTheme.primary, val: '-420k' },
+                          { label: 'Tiền lời', h: '76%', color: activeTheme.text, val: '1.90tr' },
+                        ].map((b) => (
+                          <div key={b.label} className="flex flex-col items-center justify-end h-full gap-1">
+                            <span className="text-[10px] font-bold text-slate-700 tabular-nums">{b.val}</span>
+                            <div className="w-full max-w-[34px] rounded-none" style={{ height: b.h, backgroundColor: b.color }} />
+                            <span className="text-[10px] text-slate-500 truncate max-w-full">{b.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Live Receipt Preview */}
+                  <div className="text-[11px] text-slate-600 space-y-2 py-5 bg-slate-50/70 px-5 border-t border-slate-200">
+                    <div className="text-center space-y-0.5 pb-3 border-b border-dotted border-slate-300">
+                      <div className="text-xs font-extrabold uppercase text-slate-900">{shopName || 'CỬA HÀNG CỦA TÔI'}</div>
+                      {shopPhone && <div className="text-[10px]">Hotline: {shopPhone}</div>}
+                      {shopAddress && <div className="text-[10px]">{shopAddress}</div>}
+                      <div className="text-[10px] font-mono text-slate-400 pt-1">HÓA ĐƠN BÁN LẺ • POS-910008</div>
+                    </div>
+                    <div className="space-y-1 py-1 text-[11px]">
+                      <div className="flex justify-between"><span>2x Trà Sữa Trân Châu (Size L)</span><span className="font-mono font-semibold text-slate-800">90.000 đ</span></div>
+                      <div className="flex justify-between"><span>1x Bánh Mì Que Bơ Tỏi</span><span className="font-mono font-semibold text-slate-800">25.000 đ</span></div>
+                    </div>
+                    <div className="flex justify-between items-center pt-2 border-t border-slate-200 font-bold text-slate-900">
+                      <span>TỔNG THANH TOÁN</span>
+                      <span className="text-sm font-mono" style={{ color: activeTheme.text }}>115.000 đ</span>
+                    </div>
+                    <div className="pt-2 border-t border-dotted border-slate-300 text-center text-[10px] italic text-slate-500">
                       {receiptFooter || 'Cảm ơn quý khách & Hẹn gặp lại!'}
                     </div>
                   </div>
@@ -1888,8 +2050,8 @@ export function SimpleSettingsPage({
           )}
 
           {settingsTab === 'payment' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              <div className="lg:col-span-7 space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+              <div className="lg:col-span-5 space-y-7 flex flex-col justify-between min-h-[600px]">
                 <div className="space-y-4 pb-6 border-b border-slate-200">
                   <div className="text-xs font-bold text-slate-900">Tài khoản nhận chuyển khoản VietQR</div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2209,30 +2371,22 @@ export function SimpleSettingsPage({
           {settingsTab === 'catalogs' && (
             <div className="w-full space-y-5">
               <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-200">
-                <div>
-                  <div className="text-sm font-bold text-slate-900">Danh mục Hệ thống theo Ngành nghề</div>
-                  <div className="text-xs text-slate-500">
-                    Mọi dropdown ở Kho hàng, Sổ Thu – Chi và Chi phí định kỳ tự động lấy từ danh mục này và đồng bộ theo tài khoản của chủ tiệm.
-                  </div>
-                </div>
+                <div className="text-xs font-bold font-heading text-slate-900 uppercase tracking-wide">Danh mục Hệ thống</div>
                 <button
                   type="button"
                   onClick={() => onUpdateCatalogs?.(getDefaultCatalogs(industryId, workspace))}
                   className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
                 >
-                  Khôi phục mặc định ngành
+                  Khôi phục mặc định
                 </button>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                {/* Cột trái: Danh mục Chi phí (Định phí / Biến phí) + Tài khoản Thu / Quỹ */}
+                {/* Cột trái: Danh mục Chi phí + Tài khoản Thu / Quỹ */}
                 <div className="lg:col-span-7 space-y-6">
                   <div className="pb-6 border-b border-slate-200">
-                    <div className="pb-2.5 border-b border-slate-200 flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">1. Danh mục Chi phí (Định phí &amp; Biến phí)</div>
-                        <div className="text-[11px] text-slate-500">Phân loại rõ chi phí cố định (hàng tháng) và chi phí biến đổi (nhập hàng, ship, ads...)</div>
-                      </div>
+                    <div className="pb-2 border-b border-slate-200 flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold font-heading text-slate-900">1. Danh mục Chi phí</div>
                     </div>
                     <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
                       {safeCatalogs.expenseCategories.map((exp) => (
@@ -2254,7 +2408,7 @@ export function SimpleSettingsPage({
                               className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 hover:text-slate-900 transition"
                             >
                               <span className={`w-1.5 h-1.5 rounded-full ${exp.kind === 'fixed' ? 'bg-indigo-500' : 'bg-amber-500'}`} />
-                              <span>{exp.kind === 'fixed' ? 'Định phí (Cố định)' : 'Biến phí (Biến đổi)'}</span>
+                              <span>{exp.kind === 'fixed' ? 'Định phí' : 'Biến phí'}</span>
                             </button>
                             <button
                               type="button"
@@ -2275,16 +2429,16 @@ export function SimpleSettingsPage({
                         type="text"
                         value={newExpName}
                         onChange={(e) => setNewExpName(e.target.value)}
-                        placeholder="Tên khoản chi (VD: Thuê kho, Chạy Ads...)"
+                        placeholder="Tên khoản chi..."
                         className="flex-1 min-w-[160px] h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
                       />
                       <select
                         value={newExpKind}
                         onChange={(e) => setNewExpKind(e.target.value)}
-                        className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                        className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700"
                       >
-                        <option value="variable">Biến phí (Biến đổi)</option>
-                        <option value="fixed">Định phí (Cố định)</option>
+                        <option value="variable">Biến phí</option>
+                        <option value="fixed">Định phí</option>
                       </select>
                       <button
                         type="button"
@@ -2311,9 +2465,8 @@ export function SimpleSettingsPage({
                   </div>
 
                   <div>
-                    <div className="pb-2.5 border-b border-slate-200">
-                      <div className="text-xs font-bold text-slate-900">2. Tài khoản &amp; Quỹ nhận tiền</div>
-                      <div className="text-[11px] text-slate-500">Khai báo nhiều tài khoản ngân hàng, ví điện tử hoặc két tiền mặt để hạch toán Thu – Chi.</div>
+                    <div className="pb-2 border-b border-slate-200">
+                      <div className="text-xs font-bold font-heading text-slate-900">2. Tài khoản &amp; Quỹ nhận tiền</div>
                     </div>
                     <div className="divide-y divide-slate-100">
                       {safeCatalogs.paymentAccounts.map((acc) => (
@@ -2370,13 +2523,13 @@ export function SimpleSettingsPage({
                         type="text"
                         value={newAccLabel}
                         onChange={(e) => setNewAccLabel(e.target.value)}
-                        placeholder="Tên TK / Ví (VD: Techcombank, MoMo...)"
+                        placeholder="Tên TK / Ví..."
                         className="flex-1 min-w-[150px] h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
                       />
                       <select
                         value={newAccType}
                         onChange={(e) => setNewAccType(e.target.value)}
-                        className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                        className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700"
                       >
                         <option value="bank">Ngân hàng</option>
                         <option value="ewallet">Ví điện tử</option>
@@ -2386,8 +2539,8 @@ export function SimpleSettingsPage({
                         type="text"
                         value={newAccNo}
                         onChange={(e) => setNewAccNo(e.target.value)}
-                        placeholder="Số TK (nếu có)"
-                        className="w-28 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono"
+                        placeholder="Số TK"
+                        className="w-36 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono"
                       />
                       <button
                         type="button"
@@ -2420,7 +2573,7 @@ export function SimpleSettingsPage({
                 {/* Cột phải: Danh mục Sản phẩm, Đơn vị tính, Nguồn thu khác */}
                 <div className="lg:col-span-5 space-y-6">
                   <div className="pb-5 border-b border-slate-200 space-y-3">
-                    <div className="text-xs font-bold text-slate-900">3. Danh mục Sản phẩm / Dịch vụ</div>
+                    <div className="text-xs font-bold font-heading text-slate-900">3. Danh mục Sản phẩm</div>
                     <div className="flex flex-wrap gap-1.5">
                       {safeCatalogs.productCategories.map((cat) => (
                         <span
@@ -2472,7 +2625,7 @@ export function SimpleSettingsPage({
                   </div>
 
                   <div className="pb-5 border-b border-slate-200 space-y-3">
-                    <div className="text-xs font-bold text-slate-900">4. Đơn vị tính</div>
+                    <div className="text-xs font-bold font-heading text-slate-900">4. Đơn vị tính</div>
                     <div className="flex flex-wrap gap-1.5">
                       {safeCatalogs.units.map((u) => (
                         <span
@@ -2524,7 +2677,7 @@ export function SimpleSettingsPage({
                   </div>
 
                   <div className="space-y-3">
-                    <div className="text-xs font-bold text-slate-900">5. Nguồn Thu khác (Sổ Thu – Chi)</div>
+                    <div className="text-xs font-bold font-heading text-slate-900">5. Nguồn thu khác</div>
                     <div className="flex flex-wrap gap-1.5">
                       {safeCatalogs.incomeSources.map((src) => (
                         <span
@@ -2707,13 +2860,8 @@ export function SimpleSettingsPage({
                 {/* Cột trái: Phân quyền theo Gmail (SaaS chuẩn) */}
                 <div className="lg:col-span-7 space-y-5">
                   <div>
-                    <div className="pb-2.5 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">1. Phân quyền nhân sự theo Tài khoản Gmail</div>
-                        <div className="text-[11px] text-slate-500">
-                          Nhân viên &amp; Quản lý đăng nhập bằng Gmail riêng của mình — không dùng chung mật khẩu, tự động ghi nhận vào Nhật ký.
-                        </div>
-                      </div>
+                    <div className="pb-2 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+                      <div className="text-xs font-bold font-heading text-slate-900">1. Phân quyền Gmail</div>
                       <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                         Chủ tiệm: <span className="font-mono text-slate-900">{safeSec.ownerEmail || user?.email || 'Chưa gắn email'}</span>
@@ -2776,7 +2924,7 @@ export function SimpleSettingsPage({
                         type="email"
                         value={newStaffEmail}
                         onChange={(e) => setNewStaffEmail(e.target.value)}
-                        placeholder="Gmail nhân viên (VD: thungan@gmail.com)"
+                        placeholder="Gmail nhân viên..."
                         className="flex-1 min-w-[180px] h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
                       />
                       <input
@@ -2789,7 +2937,7 @@ export function SimpleSettingsPage({
                       <select
                         value={newStaffRole}
                         onChange={(e) => setNewStaffRole(e.target.value)}
-                        className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                        className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700"
                       >
                         <option value="staff">Thu ngân</option>
                         <option value="manager">Quản lý</option>
@@ -2831,7 +2979,7 @@ export function SimpleSettingsPage({
                   <div className="pb-5 border-b border-slate-200">
                     <div className="pb-2.5 border-b border-slate-200 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="text-xs font-bold text-slate-900">2. Tọa độ Cửa hàng (Chống chỉnh sửa ở nhà)</div>
+                        <div className="text-xs font-bold font-heading text-slate-900">2. Tọa độ cửa hàng</div>
                       </div>
                       <label className="flex items-center gap-2 cursor-pointer text-[11px] font-semibold text-slate-700">
                         <input
@@ -2907,15 +3055,15 @@ export function SimpleSettingsPage({
                           type="text"
                           value={newLocLat}
                           onChange={(e) => setNewLocLat(e.target.value)}
-                          placeholder="Vĩ độ (Lat)"
-                          className="w-28 h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-mono"
+                          placeholder="Vĩ độ"
+                          className="w-32 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono"
                         />
                         <input
                           type="text"
                           value={newLocLng}
                           onChange={(e) => setNewLocLng(e.target.value)}
-                          placeholder="Kinh độ (Lng)"
-                          className="w-28 h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-mono"
+                          placeholder="Kinh độ"
+                          className="w-32 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono"
                         />
                         <button
                           type="button"
@@ -3036,12 +3184,7 @@ export function SimpleSettingsPage({
               {/* Hàng 2 Full-width: Nhật ký Hệ thống (Audit Log) */}
               <div className="pt-4 border-t border-slate-200">
                 <div className="pb-3 flex items-center justify-between gap-3 flex-wrap">
-                  <div>
-                    <div className="text-xs font-bold text-slate-900">3. Nhật ký Hệ thống (Audit Log &bull; Mã LOG-XXXXXX)</div>
-                    <div className="text-[11px] text-slate-500">
-                      Ghi nhận mọi thao tác Thêm, Sửa, Xóa, Thiết lập của Chủ tiệm, Quản lý và Thu ngân kèm thời gian &amp; Gmail thực hiện.
-                    </div>
-                  </div>
+                  <div className="text-xs font-bold font-heading text-slate-900">3. Nhật ký hệ thống</div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <input
                       type="search"
@@ -3053,9 +3196,9 @@ export function SimpleSettingsPage({
                     <select
                       value={auditRoleFilter}
                       onChange={(e) => setAuditRoleFilter(e.target.value)}
-                      className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700"
                     >
-                      <option value="all">Tất cả vai trò ({auditLogs.length})</option>
+                      <option value="all">Tất cả vai trò</option>
                       <option value="owner">Chủ tiệm</option>
                       <option value="manager">Quản lý</option>
                       <option value="staff">Thu ngân</option>

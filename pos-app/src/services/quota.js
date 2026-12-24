@@ -2,41 +2,57 @@ export const APP_ID = 'pos';
 
 export const PLAN_LIMITS = {
   free: {
-    label: 'Free (Dùng thử)',
+    label: 'Free (0đ • Dùng thử)',
     maxProducts: 50,
     monthlyOrders: 150,
     maxStaff: 0,
     maxBranches: 1,
     monthlyProActions: 5,
   },
-  plus: {
-    label: 'Plus (29k–39k/tháng • 1 Tiệm)',
-    maxProducts: -1,
-    monthlyOrders: -1,
+  lifetime_plus: {
+    label: 'Plus Trọn đời (249k–349k • Mua đứt 1 Tiệm)',
+    maxProducts: 1000,
+    monthlyOrders: 2000,
     maxStaff: 0,
     maxBranches: 1,
     monthlyProActions: 20,
   },
+  lifetime_pro: {
+    label: 'Pro Trọn đời (690k–890k • Mua đứt Chuỗi, Fair-use 5k đơn)',
+    maxProducts: 5000,
+    monthlyOrders: 5000,
+    maxStaff: 10,
+    maxBranches: 5,
+    monthlyProActions: -1,
+  },
   lifetime: {
-    label: 'Lifetime (249k–349k • Trọn đời 1 Tiệm)',
-    maxProducts: -1,
-    monthlyOrders: -1,
+    label: 'Pro Trọn đời (690k–890k • Mua đứt Chuỗi, Fair-use 5k đơn)',
+    maxProducts: 5000,
+    monthlyOrders: 5000,
+    maxStaff: 10,
+    maxBranches: 5,
+    monthlyProActions: -1,
+  },
+  plus: {
+    label: 'Plus (39k–59k/tháng • 1 Tiệm)',
+    maxProducts: 1000,
+    monthlyOrders: 2000,
     maxStaff: 0,
     maxBranches: 1,
     monthlyProActions: 20,
   },
   starter: {
-    label: 'Lifetime (Trọn đời 1 Tiệm)',
-    maxProducts: -1,
-    monthlyOrders: -1,
+    label: 'Plus (39k–59k/tháng • 1 Tiệm)',
+    maxProducts: 1000,
+    monthlyOrders: 2000,
     maxStaff: 0,
     maxBranches: 1,
     monthlyProActions: 20,
   },
   pro: {
-    label: 'Pro (49k–69k/tháng • Toàn diện & Mở rộng)',
-    maxProducts: -1,
-    monthlyOrders: -1,
+    label: 'Pro (119k–169k/tháng • Nhiều CN & NV)',
+    maxProducts: 5000,
+    monthlyOrders: 10000,
     maxStaff: 10,
     maxBranches: 5,
     monthlyProActions: -1,
@@ -55,7 +71,7 @@ export function getTodayKey(date = new Date()) {
 
 export function resolveEffectiveTier(appEntitlement, nowMs = Date.now()) {
   const tier = String(appEntitlement?.tier || 'free').toLowerCase();
-  if (tier === 'free' || tier === 'lifetime') return tier;
+  if (tier === 'free' || tier.startsWith('lifetime')) return tier;
   const exp = appEntitlement?.expiresAt;
   if (!exp) return tier;
   let expMs = null;

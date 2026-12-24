@@ -2772,23 +2772,41 @@ def api(req: https_fn.Request) -> https_fn.Response:
 
         claimed = []
         if email and "@" in email:
-            pend_ref = db.collection("webapp_pending_entitlements").document(email)
-            pend_doc = pend_ref.get()
-            if pend_doc.exists:
-                pend_apps = dict((pend_doc.to_dict() or {}).get("apps") or {})
-                for app_id, payload_app in pend_apps.items():
-                    cur_tier = (apps_map.get(app_id) or {}).get("tier", "free")
+            safe_email_doc_id = "email_" + re.sub(r"[^a-z0-9@._-]", "", email)
+            source_refs = [
+                db.collection("webapp_pending_entitlements").document(email),
+                db.collection("webapp_entitlements").document(safe_email_doc_id),
+            ]
+            merged_any = False
+            for src_ref in source_refs:
+                src_doc = src_ref.get()
+                if not src_doc.exists:
+                    continue
+                src_apps = dict((src_doc.to_dict() or {}).get("apps") or {})
+                for app_id, payload_app in src_apps.items():
+                    cur_app = dict(apps_map.get(app_id) or {})
+                    cur_tier = cur_app.get("tier", "free")
                     new_tier = payload_app.get("tier", "starter")
-                    if should_upgrade_tier(cur_tier, new_tier):
+                    if should_upgrade_tier(cur_tier, new_tier) or not cur_app:
                         apps_map[app_id] = payload_app
                         claimed.append(app_id)
+                    else:
+                        prev_inds = list(cur_app.get("industries") or [])
+                        new_inds = [x for x in (payload_app.get("industries") or []) if x not in prev_inds]
+                        if new_inds:
+                            cur_app["industries"] = prev_inds + new_inds
+                            apps_map[app_id] = cur_app
+                            claimed.append(app_id)
+                merged_any = True
+                src_ref.delete()
+
+            if merged_any:
                 ent_ref.set({
                     "uid": uid,
                     "email": email,
                     "apps": apps_map,
                     "updatedAt": datetime.now(timezone.utc)
                 }, merge=True)
-                pend_ref.delete()
 
         return json_response({
             "success": True,
