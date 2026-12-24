@@ -364,7 +364,7 @@ export function ShiftsPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           {[
             { id: 'cashier', label: 'Bàn giao Két Ca' },
@@ -436,14 +436,14 @@ export function ShiftsPage({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã Ca</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nhân viên</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Trạng thái</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Đầu ca</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Bán tiền mặt</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">VietQR</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Thực đếm</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Chênh lệch</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã Ca</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Nhân viên</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Trạng thái</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Đầu ca</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Bán tiền mặt</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">VietQR</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thực đếm</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Chênh lệch</th>
             </tr>
           </thead>
           <tbody>
@@ -683,7 +683,7 @@ export function ShiftsPage({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-32">Ca làm</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-32">Ca làm</th>
               {weekDays.map((d) => (
                 <th key={d} className="sticky top-0 z-20 bg-white px-3 py-3 border-b border-slate-200 text-center">
                   {d}
@@ -732,14 +732,14 @@ export function ShiftsPage({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã CC</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nhân viên</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Giờ vào / ra</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Tổng giờ</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Giờ OT</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ghi chú</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right w-28"></th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã CC</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Nhân viên</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Ngày</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Giờ vào / ra</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Tổng giờ</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Giờ OT</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Ghi chú</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right w-28"></th>
             </tr>
           </thead>
           <tbody>
@@ -777,14 +777,14 @@ export function ShiftsPage({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã NV</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Họ tên &amp; Vai trò</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Lương Ca</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số ca</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Tiền OT</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Phụ cấp &amp; Thưởng</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Thực lĩnh tạm tính</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-12"></th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã NV</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Họ tên &amp; Vai trò</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Lương Ca</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Số ca</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Tiền OT</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Phụ cấp &amp; Thưởng</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thực lĩnh tạm tính</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-12"></th>
             </tr>
           </thead>
           <tbody>
@@ -1141,7 +1141,7 @@ export function StockInPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-1 min-w-0">
           <div className="relative w-64">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1201,13 +1201,13 @@ export function StockInPage({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã Phiếu</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày nhập</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mặt hàng</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nhà cung cấp</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số lượng</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Giá vốn</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Thành tiền</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã Phiếu</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Ngày nhập</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mặt hàng</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Nhà cung cấp</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Số lượng</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Giá vốn</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thành tiền</th>
             </tr>
           </thead>
           <tbody>
@@ -1383,10 +1383,25 @@ const EXPENSE_GROUP_COLORS = {
 export function RecurringExpensesPage({
   wsId,
   cashbook = [],
+  catalogs,
   isDemoMode,
   onLocalCashbookAdd,
   onGoCashbook,
 }) {
+  const fixedExpenseGroupOptions = useMemo(() => {
+    const fixedFromCat = (catalogs?.expenseCategories || [])
+      .filter((e) => e.kind === 'fixed')
+      .map((e) => e.name);
+    return fixedFromCat.length ? fixedFromCat : RECURRING_EXPENSE_GROUPS;
+  }, [catalogs]);
+  const paymentAccountOptions = useMemo(() => {
+    return Array.isArray(catalogs?.paymentAccounts) && catalogs.paymentAccounts.length
+      ? catalogs.paymentAccounts
+      : [
+          { id: 'transfer', label: 'Chi bằng Chuyển khoản', type: 'bank' },
+          { id: 'cash', label: 'Chi bằng Tiền mặt', type: 'cash' },
+        ];
+  }, [catalogs]);
   const storageKey = `fdl_recurring_expenses_${wsId || 'demo'}`;
   const [items, setItems] = useState(() => {
     try {
@@ -1583,7 +1598,7 @@ export function RecurringExpensesPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
           <span className="text-xs font-bold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
             <CalendarClock className="w-4 h-4 text-emerald-600" />
@@ -1598,11 +1613,14 @@ export function RecurringExpensesPage({
           <select
             value={payMethod}
             onChange={(e) => setPayMethod(e.target.value)}
-            title="Hình thức thanh toán khi ghi chi"
+            title="Tài khoản / Quỹ thanh toán khi ghi chi"
             className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
           >
-            <option value="transfer">Chi bằng Chuyển khoản</option>
-            <option value="cash">Chi bằng Tiền mặt</option>
+            {paymentAccountOptions.map((acc) => (
+              <option key={acc.id || acc.label} value={acc.type === 'cash' ? 'cash' : 'transfer'}>
+                Chi từ: {acc.label}
+              </option>
+            ))}
           </select>
           {onGoCashbook && (
             <button
@@ -1781,7 +1799,7 @@ export function RecurringExpensesPage({
                   onChange={(e) => setNewGroup(e.target.value)}
                   className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800"
                 >
-                  {RECURRING_EXPENSE_GROUPS.map((g) => (
+                  {fixedExpenseGroupOptions.map((g) => (
                     <option key={g} value={g}>{g}</option>
                   ))}
                 </select>

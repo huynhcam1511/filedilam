@@ -26,6 +26,7 @@ import {
 import { auth, db } from './firebase';
 import { APP_ID, DEFAULT_NAV_ORDER, getEffectiveLimits, getMonthKey, loadNavPrefs, resolveEffectiveTier, saveNavPrefs } from './services/quota';
 import { getIndustryPreset } from './services/industryPresets';
+import { loadWorkspaceCatalogs, saveWorkspaceCatalogs } from './services/masterCatalogs';
 import { getShopTheme, loadShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
 import { DEMO_ATTENDANCE, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_ROSTER, DEMO_SHIFTS, DEMO_STAFF, DEMO_STOCK_INS } from './services/demoData';
@@ -136,6 +137,7 @@ export default function App() {
   const [entitlementReady, setEntitlementReady] = useState(false);
   const [tab, setTab] = useState('dashboard');
   const [settingsInitialTab, setSettingsInitialTab] = useState('brand');
+  const [masterCatalogs, setMasterCatalogs] = useState(() => loadWorkspaceCatalogs('demo', 'retail_fnb', {}));
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
@@ -244,34 +246,14 @@ export default function App() {
   useEffect(() => {
     const onBrandUpdate = (e) => setShopBrand(e.detail || loadShopBrand());
     window.addEventListener('fdl-brand-updated', onBrandUpdate);
-    if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
-    return (
-      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
-        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
-        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
-        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
-      </div>
-    );
-  }
-
-  return () => window.removeEventListener('fdl-brand-updated', onBrandUpdate);
+    return () => window.removeEventListener('fdl-brand-updated', onBrandUpdate);
   }, []);
 
   const activeTheme = useMemo(() => getShopTheme(shopBrand.themeId), [shopBrand.themeId]);
 
   useEffect(() => {
     window.__FDL_SET_CONTEXT__ = (ctx) => setLaunchContext(ctx || null);
-    if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
-    return (
-      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
-        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
-        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
-        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
-      </div>
-    );
-  }
-
-  return () => {
+    return () => {
       if (window.__FDL_SET_CONTEXT__) delete window.__FDL_SET_CONTEXT__;
     };
   }, []);
@@ -579,6 +561,16 @@ export default function App() {
   const limits = useMemo(() => getEffectiveLimits(tier, freeBetaMode), [tier, freeBetaMode]);
 
   const preset = getIndustryPreset(launchContext?.industry);
+  const industryId = preset.id || launchContext?.industry || 'core';
+
+  useEffect(() => {
+    if (workspace?.masterCatalogs) {
+      setMasterCatalogs(workspace.masterCatalogs);
+      saveWorkspaceCatalogs(wsId, industryId, workspace.masterCatalogs);
+    } else {
+      setMasterCatalogs(loadWorkspaceCatalogs(wsId, industryId, workspace));
+    }
+  }, [wsId, industryId, workspace?.masterCatalogs]);
   const allNavItems = useMemo(
     () => [
       { group: 'TỔNG QUAN', id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard, roles: ['owner', 'manager'] },
@@ -612,17 +604,7 @@ export default function App() {
   }, [navPrefs, preset.enableShifts]);
 
   if (user === undefined) {
-    if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
     return (
-      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
-        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
-        <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
-        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
-      </div>
-    );
-  }
-
-  return (
       <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
         Đang khởi động File Đi Làm POS...
       </div>
@@ -631,6 +613,18 @@ export default function App() {
 
   if (!user) {
     return <LoginPage />;
+  }
+
+  if (!isDemoMode && !entitlementReady && !launchContext?.industry) {
+    return (
+      <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
+        <div className="text-sm font-semibold text-slate-700">
+          Đang vào không gian làm việc {shopBrand?.shopName || user?.displayName || 'của bạn'}...
+        </div>
+        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
+      </div>
+    );
   }
 
   const handleSendFeedback = async (e) => {
@@ -991,6 +985,7 @@ export default function App() {
             <CashbookPage
               wsId={wsId}
               cashbook={cashbook}
+              catalogs={masterCatalogs}
               isDemoMode={isDemoMode}
               onLocalAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
               onLocalDelete={(id) => setCashbook((prev) => prev.filter((c) => c.id !== id))}
@@ -1007,6 +1002,7 @@ export default function App() {
               privacyPin={privacyPin}
               setPrivacyPin={setPrivacyPin}
               preset={preset}
+              catalogs={masterCatalogs}
               onLocalImageUpdate={handleLocalProductImage}
               onLocalProductPatch={(prodId, patch) => {
                 setRawProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
@@ -1127,6 +1123,7 @@ export default function App() {
             <RecurringExpensesPage
               wsId={wsId}
               cashbook={cashbook}
+              catalogs={masterCatalogs}
               isDemoMode={isDemoMode}
               onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
               onGoCashbook={() => setTab('cashbook')}
@@ -1139,6 +1136,15 @@ export default function App() {
               wsId={wsId}
               products={products}
               initialTab={settingsInitialTab}
+              industryId={industryId}
+              catalogs={masterCatalogs}
+              onUpdateCatalogs={(nextCat) => {
+                setMasterCatalogs(nextCat);
+                saveWorkspaceCatalogs(wsId, industryId, nextCat);
+                if (!isDemoMode && wsId) {
+                  setDoc(doc(db, 'webapp_workspaces', wsId), { masterCatalogs: nextCat }, { merge: true }).catch(() => {});
+                }
+              }}
               navCatalog={orderedNavCatalog}
               navPrefs={navPrefs}
               onUpdateNavPrefs={handleUpdateNavPrefs}

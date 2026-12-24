@@ -1,0 +1,141 @@
+const BASE_EXPENSE_CATEGORIES = [
+  { id: 'EXP-100001', name: 'Mặt bằng', kind: 'fixed', color: 'bg-indigo-500' },
+  { id: 'EXP-100002', name: 'Nhân viên', kind: 'fixed', color: 'bg-emerald-500' },
+  { id: 'EXP-100003', name: 'Điện nước', kind: 'fixed', color: 'bg-sky-500' },
+  { id: 'EXP-100004', name: 'Internet & POS', kind: 'fixed', color: 'bg-violet-500' },
+  { id: 'EXP-100005', name: 'Bảo trì & Vệ sinh', kind: 'fixed', color: 'bg-teal-500' },
+  { id: 'EXP-200001', name: 'Nhập hàng', kind: 'variable', color: 'bg-amber-500' },
+  { id: 'EXP-200002', name: 'Bao bì & Tiêu hao', kind: 'variable', color: 'bg-orange-500' },
+  { id: 'EXP-200003', name: 'Vận chuyển / Ship', kind: 'variable', color: 'bg-cyan-500' },
+  { id: 'EXP-200004', name: 'Marketing & KM', kind: 'variable', color: 'bg-pink-500' },
+  { id: 'EXP-200005', name: 'Chi khác', kind: 'variable', color: 'bg-slate-400' },
+];
+
+const INDUSTRY_CATALOG_OVERRIDES = {
+  retail_fnb: {
+    productCategories: ['Đồ uống', 'Đồ ăn', 'Đóng chai', 'Topping', 'Combo', 'Nguyên liệu'],
+    units: ['Ly', 'Phần', 'Cái', 'Chai', 'Lon', 'kg', 'g', 'ml', 'Hộp'],
+    incomeSources: ['Thu nợ khách', 'Thu đặt tiệc / ship', 'Hoàn tiền NCC', 'Thu khác'],
+  },
+  fashion: {
+    productCategories: ['Áo', 'Quần / Váy', 'Phụ kiện', 'Mỹ phẩm', 'Set / Combo'],
+    units: ['Cái', 'Bộ', 'Đôi', 'Hộp', 'Chai', 'Túi'],
+    incomeSources: ['Thu nợ khách', 'Thu cọc giữ hàng', 'Hoàn tiền xưởng / NCC', 'Thu khác'],
+  },
+  grocery: {
+    productCategories: ['Đồ khô & Gia vị', 'Nước giải khát', 'Bánh kẹo', 'Hóa mỹ phẩm', 'Tươi sống'],
+    units: ['Cái', 'Gói', 'Thùng', 'Chai', 'Lon', 'Hộp', 'kg'],
+    incomeSources: ['Thu nợ khách', 'Chiết khấu / Thưởng NCC', 'Thu khác'],
+  },
+  construction: {
+    productCategories: ['Xi măng & Cát đá', 'Sắt thép', 'Gạch ốp lát', 'Sơn & Chống thấm', 'Điện nước'],
+    units: ['Bao', 'Cây', 'm³', 'm²', 'Thùng', 'Cuộn', 'Kg'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Thuê xe & Bốc xếp', kind: 'variable', color: 'bg-amber-600' },
+    ],
+    incomeSources: ['Thu công nợ chủ thầu', 'Thu tạm ứng công trình', 'Hoàn tiền đại lý', 'Thu khác'],
+  },
+  transport: {
+    productCategories: ['Tuyến cố định', 'Giao hàng chành', 'Thu hộ COD', 'Phụ phí tuyến'],
+    units: ['Chuyến', 'Kiện', 'Tấn', 'Km'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Dầu & Nhiên liệu', kind: 'variable', color: 'bg-amber-600' },
+      { id: 'EXP-200007', name: 'Phí cầu đường / Bến bãi', kind: 'variable', color: 'bg-orange-500' },
+    ],
+    incomeSources: ['Thu cước vận chuyển', 'Thu nợ đối tác', 'Đối soát COD', 'Thu khác'],
+  },
+  rental: {
+    productCategories: ['Tiền phòng', 'Điện / Nước', 'Dịch vụ chung', 'Cọc & Phí khác'],
+    units: ['Phòng', 'Tháng', 'kWh', 'm³', 'Lần'],
+    incomeSources: ['Thu tiền phòng', 'Thu tiền cọc', 'Thu điện nước dịch vụ', 'Thu khác'],
+  },
+  spa_salon: {
+    productCategories: ['Chăm sóc da', 'Tóc & Tạo kiểu', 'Nail & Mi', 'Liệu trình', 'Mỹ phẩm bán lẻ'],
+    units: ['Lần', 'Buổi', 'Gói', 'Chai', 'Hộp'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Hoa hồng KTV', kind: 'variable', color: 'bg-emerald-600' },
+    ],
+    incomeSources: ['Thu thẻ liệu trình', 'Thu đặt lịch / Cọc', 'Thu nợ khách', 'Thu khác'],
+  },
+  garage: {
+    productCategories: ['Bảo dưỡng', 'Phụ tùng', 'Dầu nhớt', 'Lốp & Ắc quy', 'Công thợ'],
+    units: ['Lần', 'Cái', 'Bộ', 'Bình', 'Lít'],
+    incomeSources: ['Thu sửa chữa bảo dưỡng', 'Thu nợ gara / bảo hiểm', 'Thu khác'],
+  },
+  ecom: {
+    productCategories: ['Sản phẩm chính', 'Phụ kiện', 'Combo Flash Sale', 'Quà tặng'],
+    units: ['Cái', 'Bộ', 'Hộp', 'Kiện'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Phí sàn TMĐT', kind: 'variable', color: 'bg-rose-500' },
+      { id: 'EXP-200007', name: 'Chạy Ads & Affiliate', kind: 'variable', color: 'bg-pink-500' },
+    ],
+    incomeSources: ['Đối soát tiền sàn / COD', 'Hoàn phí ĐVVC', 'Hoàn tiền NCC', 'Thu khác'],
+  },
+};
+
+export function getDefaultCatalogs(industryId = 'retail_fnb', workspace = {}) {
+  const ov = INDUSTRY_CATALOG_OVERRIDES[industryId] || INDUSTRY_CATALOG_OVERRIDES.retail_fnb;
+  const expenseCategories = [
+    ...BASE_EXPENSE_CATEGORIES,
+    ...(ov.extraExpenses || []),
+  ];
+  const paymentAccounts = [
+    {
+      id: 'ACC-100001',
+      label: 'Tiền mặt tại két',
+      type: 'cash',
+      bankBin: '',
+      accountNo: '',
+      accountName: '',
+      active: true,
+      isDefault: false,
+    },
+    {
+      id: 'ACC-100002',
+      label: workspace?.accountNo
+        ? `${workspace.bankShort || 'Ngân hàng'} • ${workspace.accountNo}`
+        : 'Tài khoản VietQR chính',
+      type: 'bank',
+      bankBin: workspace?.bankBin || '970422',
+      accountNo: workspace?.accountNo || '',
+      accountName: workspace?.accountName || '',
+      active: true,
+      isDefault: true,
+    },
+  ];
+  return {
+    productCategories: [...(ov.productCategories || INDUSTRY_CATALOG_OVERRIDES.retail_fnb.productCategories)],
+    units: [...(ov.units || INDUSTRY_CATALOG_OVERRIDES.retail_fnb.units)],
+    expenseCategories,
+    paymentAccounts,
+    incomeSources: [...(ov.incomeSources || INDUSTRY_CATALOG_OVERRIDES.retail_fnb.incomeSources)],
+  };
+}
+
+export function getCatalogStorageKey(wsId, industryId) {
+  return `fdl_master_catalogs_${wsId || 'demo'}_${industryId || 'core'}`;
+}
+
+export function loadWorkspaceCatalogs(wsId, industryId, workspace = {}) {
+  const defaults = getDefaultCatalogs(industryId, workspace);
+  try {
+    const raw = localStorage.getItem(getCatalogStorageKey(wsId, industryId));
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      productCategories: Array.isArray(parsed.productCategories) && parsed.productCategories.length ? parsed.productCategories : defaults.productCategories,
+      units: Array.isArray(parsed.units) && parsed.units.length ? parsed.units : defaults.units,
+      expenseCategories: Array.isArray(parsed.expenseCategories) && parsed.expenseCategories.length ? parsed.expenseCategories : defaults.expenseCategories,
+      paymentAccounts: Array.isArray(parsed.paymentAccounts) && parsed.paymentAccounts.length ? parsed.paymentAccounts : defaults.paymentAccounts,
+      incomeSources: Array.isArray(parsed.incomeSources) && parsed.incomeSources.length ? parsed.incomeSources : defaults.incomeSources,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveWorkspaceCatalogs(wsId, industryId, catalogs) {
+  try {
+    localStorage.setItem(getCatalogStorageKey(wsId, industryId), JSON.stringify(catalogs));
+  } catch {}
+}

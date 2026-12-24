@@ -30,9 +30,19 @@ export default function InventoryPage({
   privacyPin,
   setPrivacyPin,
   preset,
+  catalogs,
   onLocalImageUpdate,
   onLocalProductPatch,
 }) {
+  const catalogCategoryOptions = useMemo(() => {
+    const base = Array.isArray(catalogs?.productCategories) && catalogs.productCategories.length
+      ? catalogs.productCategories
+      : ['Đồ uống', 'Đồ ăn', 'Đóng chai', 'Topping', 'Combo'];
+    const merged = [...base];
+    if (!merged.includes('Nguyên liệu')) merged.push('Nguyên liệu');
+    if (!merged.includes('Bán thành phẩm')) merged.push('Bán thành phẩm');
+    return merged;
+  }, [catalogs]);
   const [query, setQuery] = useState('');
   const [stockKindFilter, setStockKindFilter] = useState('all'); // 'all' | 'prd' | 'sem' | 'mat'
   const [drawerMode, setDrawerMode] = useState(null); // null | 'product' | 'edit' | 'settings' | 'recipe' | 'waste' | 'prep' | 'stocktake'
@@ -423,7 +433,7 @@ export default function InventoryPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar 1 hàng chuẩn ALOCAL */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -532,12 +542,12 @@ export default function InventoryPage({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã SP</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Tên sản phẩm</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Danh mục</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Giá bán</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Tồn kho</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-12"></th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã SP</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Tên sản phẩm</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Danh mục</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Giá bán</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Tồn kho</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-12"></th>
             </tr>
           </thead>
           <tbody>
@@ -546,10 +556,10 @@ export default function InventoryPage({
                 key={p.id}
                 className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
               >
-                <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
                   {p.id}
                 </td>
-                <td className="px-4 py-3.5 text-xs font-semibold text-slate-900">
+                <td className="px-4 py-3 text-xs font-semibold text-slate-900">
                   <div className="flex items-center gap-2.5">
                     {p.imageUrl || p.image ? (
                       <img
@@ -572,13 +582,13 @@ export default function InventoryPage({
                     </div>
                   </div>
                 </td>
-                <td className="px-4 py-3.5 text-xs font-medium text-slate-500">
+                <td className="px-4 py-3 text-xs font-medium text-slate-500">
                   {p.category || 'Sản phẩm'}
                 </td>
-                <td className="px-4 py-3.5 text-right text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                <td className="px-4 py-3 text-right text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
                   {formatVnd(p.price)}
                 </td>
-                <td className="px-4 py-3.5 text-right text-xs font-medium tabular-nums whitespace-nowrap">
+                <td className="px-4 py-3 text-right text-xs font-medium tabular-nums whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5">
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
@@ -590,7 +600,7 @@ export default function InventoryPage({
                     </span>
                   </span>
                 </td>
-                <td className="px-4 py-3.5 text-right relative">
+                <td className="px-4 py-3 text-right relative">
                   <button
                     type="button"
                     onClick={() => setOpenMenuId(openMenuId === p.id ? null : p.id)}
@@ -715,12 +725,18 @@ export default function InventoryPage({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Danh mục</label>
-                <input
-                  type="text"
+                <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
-                />
+                  className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
+                >
+                  {!catalogCategoryOptions.includes(category) && category && (
+                    <option value={category}>{category}</option>
+                  )}
+                  {catalogCategoryOptions.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
@@ -910,7 +926,18 @@ export default function InventoryPage({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Danh mục</label>
-                <input type="text" value={category} onChange={(e) => setCategory(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm" />
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
+                >
+                  {!catalogCategoryOptions.includes(category) && category && (
+                    <option value={category}>{category}</option>
+                  )}
+                  {catalogCategoryOptions.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>

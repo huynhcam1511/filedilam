@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { db } from '../firebase';
 import BankPicker from '../components/BankPicker';
+import { getDefaultCatalogs } from '../services/masterCatalogs';
 import {
   COLOR_FAMILIES,
   SHOP_THEMES,
@@ -302,7 +303,7 @@ export function DailyReportPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar 1 hàng cố định đồng bộ với Trang chủ */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3 flex-wrap">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: activeTheme.primary }} />
@@ -325,7 +326,7 @@ export function DailyReportPage({
           <button
             type="button"
             onClick={() => window.print()}
-            className="h-8 px-3.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition inline-flex items-center gap-1.5"
+            className="h-9 px-3.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition inline-flex items-center gap-1.5"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>In tờ tổng kết</span>
@@ -334,7 +335,15 @@ export function DailyReportPage({
       </header>
 
       {/* Nội dung Full-Bleed cuộn mượt đồng bộ với Trang chủ */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+      <div id="report-print-area" className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+        <div className="hidden print:block border-b border-slate-300 pb-3 mb-3">
+          <div className="text-base font-bold text-slate-900">
+            {shopBrand?.shopName || 'File Đi Làm'} — BÁO CÁO TỔNG KẾT LỜI / LỖ
+          </div>
+          <div className="text-xs text-slate-600 mt-0.5">
+            Kỳ báo cáo: {periodLabel} • Ngày in: {new Date().toLocaleString('vi-VN')}
+          </div>
+        </div>
         {/* Hàng 1: 4 thẻ KPI trắng sạch đồng bộ theme */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <div className={`${cardCls} px-4 py-3.5`}>
@@ -573,7 +582,7 @@ export function LowStockPage({ products = [], onGoInventory }) {
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between flex-wrap gap-3">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-500" />
@@ -586,7 +595,7 @@ export function LowStockPage({ products = [], onGoInventory }) {
         <button
           type="button"
           onClick={onGoInventory}
-          className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
+          className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
         >
           <span>Mở Kho để nhập thêm</span>
           <ArrowRight className="w-3.5 h-3.5" />
@@ -788,7 +797,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar 1 hàng cố định chuẩn ALOCAL */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
           <div className="relative w-60">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -797,7 +806,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm tên khách, SĐT, mã DEB-..."
-              className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
             />
             {query && (
               <button
@@ -841,7 +850,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
                 key={f.id}
                 type="button"
                 onClick={() => setStatusFilter(f.id)}
-                className={`h-8 px-3 rounded-lg text-xs font-medium border transition ${
+                className={`h-9 px-3 rounded-lg text-xs font-medium border transition ${
                   statusFilter === f.id
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
                     : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -858,7 +867,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
+            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Ghi nợ mới</span>
@@ -866,7 +875,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
           <button
             type="button"
             onClick={onGoCashbook}
-            className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
+            className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
           >
             <span>Sổ quỹ</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -903,13 +912,13 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã phiếu</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Khách hàng</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày ghi</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nội dung</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Trạng thái</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số tiền</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right w-28">Thao tác</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã phiếu</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Khách hàng</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Ngày ghi</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Nội dung</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Trạng thái</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Số tiền</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right w-28">Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -1070,6 +1079,9 @@ export function SimpleSettingsPage({
   wsId,
   products = [],
   initialTab = 'brand',
+  industryId = 'retail_fnb',
+  catalogs,
+  onUpdateCatalogs,
   navCatalog = [],
   navPrefs = { order: DEFAULT_NAV_ORDER, hidden: [] },
   onUpdateNavPrefs,
@@ -1093,6 +1105,20 @@ export function SimpleSettingsPage({
   });
   const [photoBusyId, setPhotoBusyId] = useState('');
   const [photoMsg, setPhotoMsg] = useState('');
+
+  // State cho tab Danh mục Hệ thống
+  const safeCatalogs = useMemo(
+    () => catalogs || getDefaultCatalogs(industryId, workspace),
+    [catalogs, industryId, workspace]
+  );
+  const [newProdCat, setNewProdCat] = useState('');
+  const [newUnit, setNewUnit] = useState('');
+  const [newIncomeSrc, setNewIncomeSrc] = useState('');
+  const [newExpName, setNewExpName] = useState('');
+  const [newExpKind, setNewExpKind] = useState('variable');
+  const [newAccLabel, setNewAccLabel] = useState('');
+  const [newAccType, setNewAccType] = useState('bank');
+  const [newAccNo, setNewAccNo] = useState('');
 
   const handleUpdateProductImage = async (prod, file) => {
     if (!prod) return;
@@ -1380,13 +1406,14 @@ export function SimpleSettingsPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar SaaS gọn, không nút HDSD / Hỗ trợ kiểu GAS */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-1.5 flex-wrap">
           {[
             { id: 'brand', label: 'Thông tin & Thương hiệu' },
             { id: 'payment', label: 'Thanh toán & Máy in' },
             { id: 'photos', label: `Ảnh món (${sellableProducts.length})` },
             { id: 'promos', label: `Khuyến mãi (${promotions.filter((p) => p.active !== false).length})` },
+            { id: 'catalogs', label: 'Danh mục Hệ thống' },
             { id: 'menu', label: 'Menu & Sidebar' },
             { id: 'security', label: 'Bảo mật & Dữ liệu' },
           ].map((t) => (
@@ -1399,7 +1426,7 @@ export function SimpleSettingsPage({
                   ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text }
                   : undefined
               }
-              className={`h-8 px-3 rounded-lg text-xs font-semibold border transition whitespace-nowrap ${
+              className={`h-9 px-3 rounded-lg text-xs font-semibold border transition whitespace-nowrap ${
                 settingsTab === t.id
                   ? ''
                   : 'border-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -1420,7 +1447,7 @@ export function SimpleSettingsPage({
           type="submit"
           form="fdl-settings-form"
           style={{ backgroundColor: activeTheme.primary }}
-          className="h-8 px-4 rounded-lg text-white text-xs font-bold hover:opacity-90 transition shrink-0"
+          className="h-9 px-4 rounded-lg text-white text-xs font-bold hover:opacity-90 transition shrink-0"
         >
           Lưu cài đặt
         </button>
@@ -1948,6 +1975,379 @@ export function SimpleSettingsPage({
                   >
                     + Thêm KM
                   </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {settingsTab === 'catalogs' && (
+            <div className="w-full space-y-5">
+              <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-200">
+                <div>
+                  <div className="text-sm font-bold text-slate-900">Danh mục Hệ thống theo Ngành nghề</div>
+                  <div className="text-xs text-slate-500">
+                    Mọi dropdown ở Kho hàng, Sổ Thu – Chi và Chi phí định kỳ tự động lấy từ danh mục này và đồng bộ theo tài khoản của chủ tiệm.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onUpdateCatalogs?.(getDefaultCatalogs(industryId, workspace))}
+                  className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                >
+                  Khôi phục mặc định ngành
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* Cột trái: Danh mục Chi phí (Định phí / Biến phí) + Tài khoản Thu / Quỹ */}
+                <div className="lg:col-span-7 space-y-5">
+                  <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-slate-900">1. Danh mục Chi phí (Định phí &amp; Biến phí)</div>
+                        <div className="text-[11px] text-slate-500">Phân loại rõ chi phí cố định (hàng tháng) và chi phí biến đổi (nhập hàng, ship, ads...)</div>
+                      </div>
+                    </div>
+                    <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                      {safeCatalogs.expenseCategories.map((exp) => (
+                        <div key={exp.id} className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/60">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${exp.color || 'bg-slate-400'}`} />
+                            <span className="text-xs font-semibold text-slate-900 truncate">{exp.name}</span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = safeCatalogs.expenseCategories.map((x) =>
+                                  x.id === exp.id ? { ...x, kind: x.kind === 'fixed' ? 'variable' : 'fixed' } : x
+                                );
+                                onUpdateCatalogs?.({ ...safeCatalogs, expenseCategories: next });
+                              }}
+                              title="Bấm để đổi giữa Định phí và Biến phí"
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition ${
+                                exp.kind === 'fixed'
+                                  ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+                              }`}
+                            >
+                              {exp.kind === 'fixed' ? 'Định phí (Cố định)' : 'Biến phí (Biến đổi)'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = safeCatalogs.expenseCategories.filter((x) => x.id !== exp.id);
+                                onUpdateCatalogs?.({ ...safeCatalogs, expenseCategories: next });
+                              }}
+                              className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="p-3 bg-slate-50/70 border-t border-slate-200 flex items-center gap-2 flex-wrap">
+                      <input
+                        type="text"
+                        value={newExpName}
+                        onChange={(e) => setNewExpName(e.target.value)}
+                        placeholder="Tên khoản chi (VD: Thuê kho, Chạy Ads...)"
+                        className="flex-1 min-w-[160px] h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                      />
+                      <select
+                        value={newExpKind}
+                        onChange={(e) => setNewExpKind(e.target.value)}
+                        className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                      >
+                        <option value="variable">Biến phí (Biến đổi)</option>
+                        <option value="fixed">Định phí (Cố định)</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!newExpName.trim()) return;
+                          const item = {
+                            id: `EXP-${Date.now().toString().slice(-6)}`,
+                            name: newExpName.trim(),
+                            kind: newExpKind,
+                            color: newExpKind === 'fixed' ? 'bg-indigo-500' : 'bg-amber-500',
+                          };
+                          onUpdateCatalogs?.({
+                            ...safeCatalogs,
+                            expenseCategories: [...safeCatalogs.expenseCategories, item],
+                          });
+                          setNewExpName('');
+                        }}
+                        style={{ backgroundColor: activeTheme.primary }}
+                        className="h-8 px-3 rounded-lg text-white text-xs font-semibold hover:opacity-90"
+                      >
+                        + Thêm chi phí
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/60">
+                      <div className="text-xs font-bold text-slate-900">2. Tài khoản &amp; Quỹ nhận tiền</div>
+                      <div className="text-[11px] text-slate-500">Khai báo nhiều tài khoản ngân hàng, ví điện tử hoặc két tiền mặt để hạch toán Thu – Chi.</div>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {safeCatalogs.paymentAccounts.map((acc) => (
+                        <div key={acc.id} className="px-4 py-2.5 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-900 flex items-center gap-2">
+                              <span>{acc.label}</span>
+                              {acc.isDefault && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">Mặc định</span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              {acc.type === 'cash' ? 'Tiền mặt' : acc.type === 'ewallet' ? 'Ví điện tử' : 'Chuyển khoản'}
+                              {acc.accountNo ? ` • ${acc.accountNo}` : ''}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {!acc.isDefault && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = safeCatalogs.paymentAccounts.map((a) => ({
+                                    ...a,
+                                    isDefault: a.id === acc.id,
+                                  }));
+                                  onUpdateCatalogs?.({ ...safeCatalogs, paymentAccounts: next });
+                                }}
+                                className="px-2 py-1 rounded-lg border border-slate-200 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"
+                              >
+                                Đặt mặc định
+                              </button>
+                            )}
+                            {safeCatalogs.paymentAccounts.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = safeCatalogs.paymentAccounts.filter((a) => a.id !== acc.id);
+                                  onUpdateCatalogs?.({ ...safeCatalogs, paymentAccounts: next });
+                                }}
+                                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="p-3 bg-slate-50/70 border-t border-slate-200 flex items-center gap-2 flex-wrap">
+                      <input
+                        type="text"
+                        value={newAccLabel}
+                        onChange={(e) => setNewAccLabel(e.target.value)}
+                        placeholder="Tên TK / Ví (VD: Techcombank, MoMo...)"
+                        className="flex-1 min-w-[150px] h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+                      />
+                      <select
+                        value={newAccType}
+                        onChange={(e) => setNewAccType(e.target.value)}
+                        className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                      >
+                        <option value="bank">Ngân hàng</option>
+                        <option value="ewallet">Ví điện tử</option>
+                        <option value="cash">Tiền mặt</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={newAccNo}
+                        onChange={(e) => setNewAccNo(e.target.value)}
+                        placeholder="Số TK (nếu có)"
+                        className="w-28 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!newAccLabel.trim()) return;
+                          const item = {
+                            id: `ACC-${Date.now().toString().slice(-6)}`,
+                            label: newAccLabel.trim(),
+                            type: newAccType,
+                            accountNo: newAccNo.trim(),
+                            active: true,
+                            isDefault: false,
+                          };
+                          onUpdateCatalogs?.({
+                            ...safeCatalogs,
+                            paymentAccounts: [...safeCatalogs.paymentAccounts, item],
+                          });
+                          setNewAccLabel('');
+                          setNewAccNo('');
+                        }}
+                        style={{ backgroundColor: activeTheme.primary }}
+                        className="h-8 px-3 rounded-lg text-white text-xs font-semibold hover:opacity-90"
+                      >
+                        + Thêm TK
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Cột phải: Danh mục Sản phẩm, Đơn vị tính, Nguồn thu khác */}
+                <div className="lg:col-span-5 space-y-5">
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                    <div className="text-xs font-bold text-slate-900">3. Danh mục Sản phẩm / Dịch vụ</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {safeCatalogs.productCategories.map((cat) => (
+                        <span
+                          key={cat}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-semibold text-slate-800"
+                        >
+                          <span>{cat}</span>
+                          {safeCatalogs.productCategories.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateCatalogs?.({
+                                  ...safeCatalogs,
+                                  productCategories: safeCatalogs.productCategories.filter((x) => x !== cat),
+                                })
+                              }
+                              className="text-slate-400 hover:text-rose-600"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        type="text"
+                        value={newProdCat}
+                        onChange={(e) => setNewProdCat(e.target.value)}
+                        placeholder="Thêm danh mục SP mới..."
+                        className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const v = newProdCat.trim();
+                          if (!v || safeCatalogs.productCategories.includes(v)) return;
+                          onUpdateCatalogs?.({
+                            ...safeCatalogs,
+                            productCategories: [...safeCatalogs.productCategories, v],
+                          });
+                          setNewProdCat('');
+                        }}
+                        className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+                      >
+                        + Thêm
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                    <div className="text-xs font-bold text-slate-900">4. Đơn vị tính</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {safeCatalogs.units.map((u) => (
+                        <span
+                          key={u}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-semibold text-slate-800"
+                        >
+                          <span>{u}</span>
+                          {safeCatalogs.units.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateCatalogs?.({
+                                  ...safeCatalogs,
+                                  units: safeCatalogs.units.filter((x) => x !== u),
+                                })
+                              }
+                              className="text-slate-400 hover:text-rose-600"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        type="text"
+                        value={newUnit}
+                        onChange={(e) => setNewUnit(e.target.value)}
+                        placeholder="Thêm đơn vị (VD: Thùng, Mét...)"
+                        className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const v = newUnit.trim();
+                          if (!v || safeCatalogs.units.includes(v)) return;
+                          onUpdateCatalogs?.({
+                            ...safeCatalogs,
+                            units: [...safeCatalogs.units, v],
+                          });
+                          setNewUnit('');
+                        }}
+                        className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+                      >
+                        + Thêm
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                    <div className="text-xs font-bold text-slate-900">5. Nguồn Thu khác (Sổ Thu – Chi)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {safeCatalogs.incomeSources.map((src) => (
+                        <span
+                          key={src}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-xs font-semibold text-emerald-800"
+                        >
+                          <span>{src}</span>
+                          {safeCatalogs.incomeSources.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateCatalogs?.({
+                                  ...safeCatalogs,
+                                  incomeSources: safeCatalogs.incomeSources.filter((x) => x !== src),
+                                })
+                              }
+                              className="text-emerald-600 hover:text-rose-600"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        type="text"
+                        value={newIncomeSrc}
+                        onChange={(e) => setNewIncomeSrc(e.target.value)}
+                        placeholder="Thêm nguồn thu (VD: Thu hoa hồng...)"
+                        className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const v = newIncomeSrc.trim();
+                          if (!v || safeCatalogs.incomeSources.includes(v)) return;
+                          onUpdateCatalogs?.({
+                            ...safeCatalogs,
+                            incomeSources: [...safeCatalogs.incomeSources, v],
+                          });
+                          setNewIncomeSrc('');
+                        }}
+                        className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+                      >
+                        + Thêm
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

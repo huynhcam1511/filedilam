@@ -4,7 +4,7 @@ import { MoreVertical, Plus, Search, Trash2, X } from 'lucide-react';
 import { db } from '../firebase';
 import { EXPENSE_GROUPS, classifyExpenseGroup } from './CoreOperationsPages';
 
-export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, onLocalDelete }) {
+export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onLocalAdd, onLocalDelete }) {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -12,9 +12,31 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
 
   const [type, setType] = useState('in');
   const [expenseGroup, setExpenseGroup] = useState('Nhập hàng');
+  const [accountLabel, setAccountLabel] = useState(() => {
+    const defAcc = (catalogs?.paymentAccounts || []).find((a) => a.isDefault) || (catalogs?.paymentAccounts || [])[0];
+    return defAcc?.label || 'Tiền mặt tại két';
+  });
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [partner, setPartner] = useState('');
+
+  const dynamicExpenses = useMemo(() => {
+    if (Array.isArray(catalogs?.expenseCategories) && catalogs.expenseCategories.length) {
+      return catalogs.expenseCategories;
+    }
+    return EXPENSE_GROUPS.map((g, i) => ({ id: `EXP-${i}`, name: g, kind: ['Mặt bằng', 'Nhân viên', 'Điện nước', 'Internet & POS'].includes(g) ? 'fixed' : 'variable' }));
+  }, [catalogs]);
+
+  const fixedExpenses = useMemo(() => dynamicExpenses.filter((e) => e.kind === 'fixed'), [dynamicExpenses]);
+  const variableExpenses = useMemo(() => dynamicExpenses.filter((e) => e.kind !== 'fixed'), [dynamicExpenses]);
+  const incomeSources = useMemo(
+    () => (Array.isArray(catalogs?.incomeSources) && catalogs.incomeSources.length ? catalogs.incomeSources : ['Thu nợ khách', 'Thu đặt tiệc / ship', 'Hoàn tiền NCC', 'Thu khác']),
+    [catalogs]
+  );
+  const paymentAccounts = useMemo(
+    () => (Array.isArray(catalogs?.paymentAccounts) && catalogs.paymentAccounts.length ? catalogs.paymentAccounts : [{ id: 'cash', label: 'Tiền mặt tại két' }, { id: 'bank', label: 'Tài khoản VietQR chính' }]),
+    [catalogs]
+  );
 
   const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
@@ -46,6 +68,7 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
       id,
       type,
       ...(type === 'out' ? { expenseGroup } : {}),
+      accountLabel,
       title: title.trim(),
       amount: Number(amount) || 0,
       partner: partner.trim() || 'Khách lẻ',
@@ -77,7 +100,7 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar 1 hàng chuẩn ALOCAL */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -163,13 +186,13 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã phiếu</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Phân loại</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nội dung</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Đối tác</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số tiền</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-12"></th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã phiếu</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Ngày</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Phân loại</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Nội dung</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Đối tác</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Số tiền</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-12"></th>
             </tr>
           </thead>
           <tbody>
@@ -178,13 +201,13 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
                 key={c.id}
                 className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
               >
-                <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
                   {c.id || '-'}
                 </td>
-                <td className="px-4 py-3.5 font-mono text-xs text-slate-500 whitespace-nowrap">
+                <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">
                   {c.date || '-'}
                 </td>
-                <td className="px-4 py-3.5 text-xs font-medium text-slate-700 whitespace-nowrap">
+                <td className="px-4 py-3 text-xs font-medium text-slate-700 whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5">
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
@@ -198,8 +221,8 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
                     {c.type === 'in' ? 'Thu tiền' : c.type === 'out' ? 'Chi tiền' : 'Công nợ'}
                   </span>
                 </td>
-                <td className="px-4 py-3.5 text-xs font-semibold text-slate-900">{c.title}</td>
-                <td className="px-4 py-3.5 text-xs text-slate-600">{c.partner || 'Khách lẻ'}</td>
+                <td className="px-4 py-3 text-xs font-semibold text-slate-900">{c.title}</td>
+                <td className="px-4 py-3 text-xs text-slate-600">{c.partner || 'Khách lẻ'}</td>
                 <td
                   className={`px-4 py-3.5 text-right text-xs font-bold tabular-nums whitespace-nowrap ${
                     c.type === 'in'
@@ -211,7 +234,7 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
                 >
                   {formatVnd(c.amount)}
                 </td>
-                <td className="px-4 py-3.5 text-right relative">
+                <td className="px-4 py-3 text-right relative">
                   <button
                     type="button"
                     onClick={() => setOpenMenuId(openMenuId === c.id ? null : c.id)}
@@ -287,25 +310,64 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
 
                   {type === 'out' && (
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nhóm chi phí</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nhóm chi phí (Định phí / Biến phí)</label>
+                      <select
+                        value={expenseGroup}
+                        onChange={(e) => setExpenseGroup(e.target.value)}
+                        className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                      >
+                        {variableExpenses.length > 0 && (
+                          <optgroup label="Biến phí (Chi phí biến đổi)">
+                            {variableExpenses.map((grp) => (
+                              <option key={grp.id || grp.name} value={grp.name}>{grp.name}</option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {fixedExpenses.length > 0 && (
+                          <optgroup label="Định phí (Chi phí cố định)">
+                            {fixedExpenses.map((grp) => (
+                              <option key={grp.id || grp.name} value={grp.name}>{grp.name}</option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </select>
+                    </div>
+                  )}
+
+                  {type === 'in' && incomeSources.length > 0 && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">Chọn nhanh nguồn thu</label>
                       <div className="flex flex-wrap gap-1.5">
-                        {EXPENSE_GROUPS.map((grp) => (
+                        {incomeSources.map((src) => (
                           <button
-                            key={grp}
+                            key={src}
                             type="button"
-                            onClick={() => setExpenseGroup(grp)}
-                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
-                              expenseGroup === grp
-                                ? 'bg-rose-50 border-rose-500 text-rose-700'
+                            onClick={() => setTitle(src)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                              title === src
+                                ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
                                 : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                             }`}
                           >
-                            {grp}
+                            {src}
                           </button>
                         ))}
                       </div>
                     </div>
                   )}
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Tài khoản / Quỹ thanh toán</label>
+                    <select
+                      value={accountLabel}
+                      onChange={(e) => setAccountLabel(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                    >
+                      {paymentAccounts.map((acc) => (
+                        <option key={acc.id || acc.label} value={acc.label}>{acc.label}</option>
+                      ))}
+                    </select>
+                  </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Nội dung</label>
