@@ -1125,10 +1125,6 @@ export default function PosPage({
                 </div>
               ) : qrUrl ? (
                 <div className="p-3.5 rounded-md border border-slate-200/90 bg-slate-50/70 text-center space-y-2">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider">
-                    <QrCode className="w-3 h-3 text-emerald-600" />
-                    Quét mã VietQR để thanh toán
-                  </div>
                   <div className="mx-auto w-fit p-2 rounded-md bg-white border border-slate-200 shadow-xs">
                     <img
                       src={qrUrl.replace('-compact2.png', '-qr_only.png')}
@@ -1147,13 +1143,6 @@ export default function PosPage({
                       ) : null}
                     </div>
                   </div>
-                  <input
-                    type="text"
-                    value={qrBankRef}
-                    onChange={(e) => setQrBankRef(e.target.value)}
-                    placeholder="Mã đối soát CK (VD: MBVCB.6416...)"
-                    className="w-full h-8 px-2.5 rounded-md border border-slate-200 bg-white text-[11px] font-mono text-slate-700 focus:outline-none focus:border-emerald-600"
-                  />
                 </div>
               ) : (
                 <div className="p-4 rounded-md border border-amber-200 bg-amber-50 text-xs text-amber-800 text-center">
