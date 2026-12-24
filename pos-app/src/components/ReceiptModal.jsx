@@ -165,22 +165,27 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3">
-      <div className="bg-white rounded-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
-        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-900">
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30" onClick={onClose}>
+      <div
+        className="w-full max-w-lg bg-white h-full border-l border-slate-200 flex flex-col shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-slate-900 truncate">
               {order.isProvisional ? 'Phiếu tạm tính' : 'Hóa đơn bán hàng'}
-            </span>
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-semibold text-slate-600">
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-0.5">
               {printMode === 'shipping' ? 'Phiếu gửi hàng A6' : `Khổ ${paperSize}${thermalBold ? ' • Nét đậm' : ''}`}
-            </span>
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
             {hasShippingInfo && (
-              <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5">
                 <button
                   type="button"
                   onClick={() => setPrintMode('shipping')}
-                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
                     printMode === 'shipping' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
@@ -189,7 +194,7 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
                 <button
                   type="button"
                   onClick={() => setPrintMode('receipt')}
-                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
                     printMode === 'receipt' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
@@ -197,48 +202,17 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
                 </button>
               </div>
             )}
-          </div>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={handleCopyEscPos}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
-            >
-              <Copy className="w-3.5 h-3.5" /> {copied ? 'Đã chép!' : 'ESC/POS'}
-            </button>
-            <button
-              type="button"
-              onClick={handleRawBt}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
-            >
-              <Bluetooth className="w-3.5 h-3.5 text-blue-600" /> RawBT
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintNewWindow}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
-              title="In cửa sổ riêng"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
-            >
-              <Printer className="w-3.5 h-3.5" /> In Phiếu
-            </button>
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto bg-slate-100/90 p-5 flex justify-center">
+        <div className="flex-1 overflow-y-auto bg-slate-50/80 p-5 flex justify-center">
           <div
             id="receipt-print-area"
             className={`w-full ${printMode === 'shipping' ? 'max-w-[420px]' : PAPER_WIDTHS[paperSize]} bg-white border border-slate-200/90 ${
@@ -549,6 +523,43 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
             </>
             )}
           </div>
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCopyEscPos}
+              className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Copy className="w-3.5 h-3.5 text-slate-400" />
+              <span>{copied ? 'Đã chép' : 'ESC/POS'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleRawBt}
+              className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Bluetooth className="w-3.5 h-3.5 text-blue-600" />
+              <span>RawBT</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintNewWindow}
+              className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 inline-flex items-center justify-center"
+              title="Mở cửa sổ in riêng"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>In Phiếu</span>
+          </button>
         </div>
       </div>
     </div>

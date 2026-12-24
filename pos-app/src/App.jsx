@@ -66,7 +66,7 @@ import PricingSection from './components/PricingSection';
 import MasterSearch from './components/MasterSearch';
 import { Agentation } from 'agentation';
 
-const APP_VERSION = 'v1.1.0';
+const APP_VERSION = 'v1.2.0';
 
 class TabErrorBoundary extends React.Component {
   constructor(props) {
@@ -135,6 +135,7 @@ export default function App() {
   const [attendance, setAttendance] = useState(DEMO_ATTENDANCE);
   const [isDemoMode, setIsDemoMode] = useState(true);
   const [tier, setTier] = useState('free');
+  const [appEntitlement, setAppEntitlement] = useState(null);
   const [freeBetaMode, setFreeBetaMode] = useState(true);
   const [usage, setUsage] = useState({ ordersCount: 0, proActionsCount: 0 });
   const [entitlementReady, setEntitlementReady] = useState(false);
@@ -312,6 +313,24 @@ export default function App() {
     return unsub;
   }, []);
 
+  const allDemoIds = useMemo(() => {
+    const prods = new Set(DEMO_PRODUCTS.map((x) => x.id));
+    const orders = new Set(DEMO_ORDERS.map((x) => x.id));
+    const cashbook = new Set(DEMO_CASHBOOK.map((x) => x.id));
+    const shifts = new Set(DEMO_SHIFTS.map((x) => x.id));
+    const stockIns = new Set(DEMO_STOCK_INS.map((x) => x.id));
+    const attendance = new Set(DEMO_ATTENDANCE.map((x) => x.id));
+    Object.keys(INDUSTRY_PRESETS).forEach((indId) => {
+      const ds = getDemoDataset(indId);
+      (ds.products || []).forEach((x) => prods.add(x.id));
+      (ds.orders || []).forEach((x) => orders.add(x.id));
+      (ds.cashbook || []).forEach((x) => cashbook.add(x.id));
+      (ds.shifts || []).forEach((x) => shifts.add(x.id));
+      (ds.stockIns || []).forEach((x) => stockIns.add(x.id));
+    });
+    return { prods, orders, cashbook, shifts, stockIns, attendance };
+  }, []);
+
   const demoClearedRef = useRef(false);
   useEffect(() => {
     let flag = Boolean(workspace?.demoCleared);
@@ -321,16 +340,16 @@ export default function App() {
       } catch {}
     }
     demoClearedRef.current = flag;
-    if (flag && isDemoMode) {
-      setRawProducts([]);
-      setProducts([]);
-      setOrders([]);
-      setCashbook([]);
-      setShifts([]);
-      setStockIns([]);
-      setAttendance([]);
+    if (flag) {
+      setRawProducts((prev) => prev.filter((x) => !allDemoIds.prods.has(x.id) && !/^sp-\d+$/i.test(x.id)));
+      setProducts((prev) => prev.filter((x) => !allDemoIds.prods.has(x.id) && !/^sp-\d+$/i.test(x.id)));
+      setOrders((prev) => prev.filter((x) => !allDemoIds.orders.has(x.id)));
+      setCashbook((prev) => prev.filter((x) => !allDemoIds.cashbook.has(x.id)));
+      setShifts((prev) => prev.filter((x) => !allDemoIds.shifts.has(x.id)));
+      setStockIns((prev) => prev.filter((x) => !allDemoIds.stockIns.has(x.id)));
+      setAttendance((prev) => prev.filter((x) => !allDemoIds.attendance.has(x.id)));
     }
-  }, [workspace?.demoCleared, wsId, isDemoMode]);
+  }, [workspace?.demoCleared, wsId, isDemoMode, allDemoIds]);
 
   useEffect(() => {
     if (demoClearedRef.current || rawProducts.length > 0) return;
@@ -366,6 +385,11 @@ export default function App() {
       (snap) => {
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          if (demoClearedRef.current) {
+            setIsDemoMode(false);
+            setRawProducts(docsList.filter((d) => !allDemoIds.prods.has(d.id) && !/^sp-\d+$/i.test(d.id)));
+            return;
+          }
           const onlyLegacySeed = docsList.length <= 6 && docsList.every((d) => /^sp-\d+$/i.test(d.id));
           if (onlyLegacySeed) {
             const ds = getDemoDataset(launchContext?.industry || workspace?.industry);
@@ -395,6 +419,10 @@ export default function App() {
       (snap) => {
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          if (demoClearedRef.current) {
+            setOrders(docsList.filter((d) => !allDemoIds.orders.has(d.id)));
+            return;
+          }
           const activeIndustry = launchContext?.industry || workspace?.industry || 'core';
           const defaultFnbOrderIds = new Set(DEMO_ORDERS.map((x) => x.id));
           if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbOrderIds.has(d.id))) {
@@ -418,6 +446,10 @@ export default function App() {
       (snap) => {
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          if (demoClearedRef.current) {
+            setCashbook(docsList.filter((d) => !allDemoIds.cashbook.has(d.id)));
+            return;
+          }
           const activeIndustry = launchContext?.industry || workspace?.industry || 'core';
           const defaultFnbCashbookIds = new Set(DEMO_CASHBOOK.map((x) => x.id));
           if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbCashbookIds.has(d.id))) {
@@ -446,6 +478,10 @@ export default function App() {
       (snap) => {
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          if (demoClearedRef.current) {
+            setShifts(docsList.filter((d) => !allDemoIds.shifts.has(d.id)));
+            return;
+          }
           if (docsList.length <= 6 && docsList.every((d) => /^SHF-3001/i.test(String(d.id || '')))) {
             setShifts(DEMO_SHIFTS);
             upgradeLegacySeedCollection(wsId, 'shifts', DEMO_SHIFTS).catch(() => {});
@@ -463,6 +499,10 @@ export default function App() {
       (snap) => {
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          if (demoClearedRef.current) {
+            setStockIns(docsList.filter((d) => !allDemoIds.stockIns.has(d.id)));
+            return;
+          }
           const activeIndustry = launchContext?.industry || workspace?.industry || 'core';
           const defaultFnbStockIds = new Set(DEMO_STOCK_INS.map((x) => x.id));
           if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbStockIds.has(d.id))) {
@@ -483,6 +523,7 @@ export default function App() {
     );
     const unsubEnt = onSnapshot(doc(db, 'webapp_entitlements', user.uid), (snap) => {
       const appInfo = snap.exists() ? snap.data()?.apps?.[APP_ID] : null;
+      setAppEntitlement(appInfo || null);
       setTier(resolveEffectiveTier(appInfo));
       const grantedInds = Array.isArray(appInfo?.industries) ? appInfo.industries.filter(Boolean) : [];
       if (grantedInds.length > 0 && !grantedInds.includes('all_industries')) {
@@ -580,6 +621,36 @@ export default function App() {
   }, [wsId, rawProducts.length]);
 
   const limits = useMemo(() => getEffectiveLimits(tier, freeBetaMode), [tier, freeBetaMode]);
+
+  const planSummary = useMemo(() => {
+    const cycle = appEntitlement?.billingCycle;
+    let name = limits.label;
+    if (tier === 'free') name = freeBetaMode ? 'Free Beta' : 'Gói Free';
+    else if (tier === 'plus' || tier === 'starter') name = cycle === 'yearly' ? 'Gói Plus • Năm' : 'Gói Plus • Tháng';
+    else if (tier === 'pro') name = cycle === 'yearly' ? 'Gói Pro • Năm' : 'Gói Pro • Tháng';
+    else if (tier === 'lifetime_plus') name = 'Plus Trọn đời';
+    else if (tier === 'lifetime_pro' || tier === 'lifetime') name = 'Pro Trọn đời';
+
+    let expiryLabel = '';
+    if (tier.startsWith('lifetime')) {
+      expiryLabel = 'Vĩnh viễn';
+    } else if (appEntitlement?.expiresAt) {
+      const raw = appEntitlement.expiresAt;
+      const d = typeof raw?.toDate === 'function' ? raw.toDate() : new Date(raw);
+      if (!Number.isNaN(d.getTime())) {
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        expiryLabel = `HSD ${dd}/${mm}/${d.getFullYear()}`;
+      }
+    }
+    const rawInds = Array.isArray(appEntitlement?.industries) ? appEntitlement.industries.filter(Boolean) : [];
+    const allowedIndustries =
+      tier !== 'free' && rawInds.length > 0 && !rawInds.includes('all_industries')
+        ? Object.values(INDUSTRY_PRESETS).filter((ind) => rawInds.includes(ind.id))
+        : Object.values(INDUSTRY_PRESETS);
+
+    return { name, expiryLabel, allowedIndustries };
+  }, [tier, freeBetaMode, limits.label, appEntitlement]);
 
   const preset = getIndustryPreset(launchContext?.industry);
   const industryId = preset.id || launchContext?.industry || 'core';
@@ -828,10 +899,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setProfileOpen((o) => !o)}
-              className={`flex items-center gap-2.5 px-2.5 py-1 rounded-xl border transition whitespace-nowrap ${
+              className={`h-9 flex items-center gap-2 px-2 rounded-lg border transition whitespace-nowrap ${
                 profileOpen
-                  ? 'bg-white border-slate-200/90 shadow-[0_2px_8px_rgba(15,23,42,0.08)]'
-                  : 'border-transparent hover:bg-white hover:border-slate-200/80 hover:shadow-[0_2px_8px_rgba(15,23,42,0.08)]'
+                  ? 'bg-white border-slate-200 shadow-[0_2px_8px_rgba(15,23,42,0.08)]'
+                  : 'border-transparent hover:bg-white hover:border-slate-200/80 hover:shadow-[0_2px_8px_rgba(15,23,42,0.06)]'
               }`}
             >
               {user.photoURL && !avatarError ? (
@@ -840,34 +911,50 @@ export default function App() {
                   alt=""
                   referrerPolicy="no-referrer"
                   onError={() => setAvatarError(true)}
-                  className="w-8 h-8 rounded-full border border-slate-200 object-cover"
+                  className="w-7 h-7 rounded-full border border-slate-200 object-cover shrink-0"
                 />
               ) : (
-                <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center justify-center">
+                <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center justify-center shrink-0">
                   {(user.displayName || user.email || 'U')[0].toUpperCase()}
                 </div>
               )}
               <div className="hidden md:block text-left leading-tight">
-                <div className="text-xs font-bold text-slate-900 whitespace-nowrap">
+                <div className="text-xs font-semibold text-slate-900 whitespace-nowrap">
                   {user.displayName || 'Chủ cửa hàng'}
                 </div>
                 <div className="text-[11px] text-slate-500 whitespace-nowrap">{user.email}</div>
               </div>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden md:block" />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden md:block shrink-0" />
             </button>
 
             {profileOpen && (
-              <div className="absolute right-0 top-12 z-50 w-64 rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5">
-                <div className="px-3 py-2 border-b border-slate-100 mb-1">
+              <div className="absolute right-0 top-11 z-50 w-72 rounded-xl border border-slate-200/90 bg-white shadow-xl p-1.5">
+                <div className="px-2.5 py-2 border-b border-slate-100 mb-1 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-900">{limits.label}</span>
-                    <span className="text-[11px] font-medium text-slate-500">
-                      {roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'}
-                    </span>
+                    <span className="text-xs font-bold text-slate-900 whitespace-nowrap">{planSummary.name}</span>
+                    {planSummary.expiryLabel && (
+                      <span className="text-[11px] font-mono text-slate-500 whitespace-nowrap">{planSummary.expiryLabel}</span>
+                    )}
                   </div>
-                  <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
-                    Đơn tháng: {usage.ordersCount || 0}
-                    {limits.monthlyOrders === -1 ? '' : ` / ${limits.monthlyOrders}`}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                      <span>Đơn tháng này</span>
+                      <span className="font-mono font-medium text-slate-700">
+                        {usage.ordersCount || 0}
+                        {limits.monthlyOrders === -1 ? ' (Không giới hạn)' : ` / ${limits.monthlyOrders.toLocaleString('vi-VN')}`}
+                      </span>
+                    </div>
+                    {limits.monthlyOrders > 0 && (
+                      <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${Math.min(100, Math.round(((usage.ordersCount || 0) / limits.monthlyOrders) * 100))}%`,
+                            backgroundColor: activeTheme.primary,
+                          }}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
                 <button
@@ -876,20 +963,23 @@ export default function App() {
                     setProfileOpen(false);
                     handleToggleRole();
                   }}
-                  className="w-full flex items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
+                  className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Users className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Đổi vai trò ({roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'})</span>
+                  <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
+                    <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>Vai trò: {roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'}</span>
                   </span>
+                  <span className="text-[11px] font-semibold text-slate-400">Đổi</span>
                 </button>
                 <div className="px-2.5 py-1.5">
                   <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
-                    Chuyển nhanh ngành
+                    Ngành đang sử dụng
                   </label>
                   <SaaSSelect
+                    size="md"
                     value={industryId}
                     align="right"
+                    accentColor={activeTheme.primary}
                     ariaLabel="Chuyển nhanh ngành"
                     onChange={(nextInd) => {
                       const nextPreset = getIndustryPreset(nextInd);
@@ -898,7 +988,7 @@ export default function App() {
                       setLaunchContext(nextCtx);
                       setProfileOpen(false);
                     }}
-                    options={Object.values(INDUSTRY_PRESETS).map((ind) => ({
+                    options={planSummary.allowedIndustries.map((ind) => ({
                       value: ind.id,
                       label: ind.name,
                     }))}
@@ -907,16 +997,16 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleBackToPortal}
-                  className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
+                  className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
                 >
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <span>Về Cổng chọn phần mềm</span>
                 </button>
                 <a
                   href="/ecom"
-                  className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
+                  className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
                 >
-                  <Store className="w-3.5 h-3.5 text-slate-400" />
+                  <Store className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <span>Cửa hàng File (/ecom)</span>
                 </a>
                 <button
@@ -925,9 +1015,9 @@ export default function App() {
                     setProfileOpen(false);
                     setShowPricing(true);
                   }}
-                  className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                  className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   <span>Bảng giá &amp; Nâng cấp gói</span>
                 </button>
                 <button
@@ -936,9 +1026,9 @@ export default function App() {
                     setProfileOpen(false);
                     setShowGuide(true);
                   }}
-                  className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
+                  className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
                 >
-                  <LayoutDashboard className="w-3.5 h-3.5 text-slate-400" />
+                  <LayoutDashboard className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <span>Hướng dẫn nhanh 3 bước</span>
                 </button>
                 <button
@@ -947,9 +1037,9 @@ export default function App() {
                     setProfileOpen(false);
                     setShowFeedback(true);
                   }}
-                  className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
+                  className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
                 >
-                  <MessageSquarePlus className="w-3.5 h-3.5 text-slate-400" />
+                  <MessageSquarePlus className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <span>Gửi góp ý Beta</span>
                 </button>
                 <div className="my-1 border-t border-slate-100" />
@@ -959,7 +1049,7 @@ export default function App() {
                     await signOut(auth);
                     window.location.replace('/');
                   }}
-                  className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                  className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Đăng xuất</span>
@@ -1310,20 +1400,15 @@ export default function App() {
                 demoClearedRef.current = true;
                 try {
                   localStorage.setItem(`fdl_pos_demo_cleared_${wsId || 'demo'}`, '1');
+                  localStorage.setItem(`fdl_recurring_expenses_${wsId || 'demo'}_${industryId || 'core'}`, '[]');
                 } catch {}
-                const prodIds = new Set(DEMO_PRODUCTS.map((x) => x.id));
-                const ordIds = new Set(DEMO_ORDERS.map((x) => x.id));
-                const cbIds = new Set(DEMO_CASHBOOK.map((x) => x.id));
-                const shfIds = new Set(DEMO_SHIFTS.map((x) => x.id));
-                const stkIds = new Set(DEMO_STOCK_INS.map((x) => x.id));
-                const atdIds = new Set(DEMO_ATTENDANCE.map((x) => x.id));
-                setRawProducts((prev) => prev.filter((x) => !prodIds.has(x.id) && !/^sp-\d+$/i.test(x.id)));
-                setProducts((prev) => prev.filter((x) => !prodIds.has(x.id) && !/^sp-\d+$/i.test(x.id)));
-                setOrders((prev) => prev.filter((x) => !ordIds.has(x.id)));
-                setCashbook((prev) => prev.filter((x) => !cbIds.has(x.id)));
-                setShifts((prev) => prev.filter((x) => !shfIds.has(x.id)));
-                setStockIns((prev) => prev.filter((x) => !stkIds.has(x.id)));
-                setAttendance((prev) => prev.filter((x) => !atdIds.has(x.id)));
+                setRawProducts((prev) => prev.filter((x) => !allDemoIds.prods.has(x.id) && !/^sp-\d+$/i.test(x.id)));
+                setProducts((prev) => prev.filter((x) => !allDemoIds.prods.has(x.id) && !/^sp-\d+$/i.test(x.id)));
+                setOrders((prev) => prev.filter((x) => !allDemoIds.orders.has(x.id)));
+                setCashbook((prev) => prev.filter((x) => !allDemoIds.cashbook.has(x.id)));
+                setShifts((prev) => prev.filter((x) => !allDemoIds.shifts.has(x.id)));
+                setStockIns((prev) => prev.filter((x) => !allDemoIds.stockIns.has(x.id)));
+                setAttendance((prev) => prev.filter((x) => !allDemoIds.attendance.has(x.id)));
                 setWorkspace((prev) => ({ ...(prev || {}), demoCleared: true }));
                 if (!isDemoMode && wsId) {
                   await clearWorkspaceDemoData(wsId);

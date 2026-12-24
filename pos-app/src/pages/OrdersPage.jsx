@@ -75,6 +75,7 @@ export default function OrdersPage({
   const [cAddress, setCAddress] = useState('');
   const [cProdId, setCProdId] = useState('');
   const [cQty, setCQty] = useState('1');
+  const [cCart, setCCart] = useState([]);
   const [cPayMethod, setCPayMethod] = useState('cod');
   const [cShippingStatus, setCShippingStatus] = useState('new');
   const [cDiscount, setCDiscount] = useState('');
@@ -360,8 +361,9 @@ export default function OrdersPage({
     const def = getChannelDefaults('Shopee');
     setCChannel('Shopee');
     setCCarrier(def.carrier);
-    const estTotal = (Number(first?.price) || 0) * 1;
-    setCPlatformFee(def.feeRate > 0 ? String(Math.round((estTotal * def.feeRate) / 500) * 500) : '');
+    const firstPrice = Number(first?.price) || 0;
+    setCCart(first ? [{ id: first.id, name: first.displayName || first.name, price: firstPrice, qty: 1 }] : []);
+    setCPlatformFee(def.feeRate > 0 && firstPrice > 0 ? String(Math.round((firstPrice * def.feeRate) / 500) * 500) : '');
     setCShippingStatus('new');
     setCDiscount('');
     setCSurcharge('');
@@ -374,13 +376,39 @@ export default function OrdersPage({
     setCreateDrawerOpen(true);
   };
 
-  const handleQuickCreateSubmit = async (e) => {
-    e.preventDefault();
-    const prod = sellableProducts.find((p) => p.id === cProdId) || sellableProducts[0];
+  const recalcQuickCartFee = (nextCart, ch) => {
+    const def = getChannelDefaults(ch);
+    const sub = nextCart.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 1), 0);
+    setCPlatformFee(def.feeRate > 0 && sub > 0 ? String(Math.round((sub * def.feeRate) / 500) * 500) : '');
+  };
+
+  const handleAddQuickItem = () => {
+    const prod = sellableProducts.find((p) => p.id === cProdId);
     if (!prod) return;
     const qtyNum = Math.max(1, Number(cQty) || 1);
     const unitPrice = cChannel === 'Khách sỉ / Đại lý' && Number(prod.wholesalePrice) > 0 ? Number(prod.wholesalePrice) : Number(prod.price) || 0;
-    const subtotal = unitPrice * qtyNum;
+    setCCart((prev) => {
+      const idx = prev.findIndex((x) => x.id === prod.id);
+      const next = idx >= 0
+        ? prev.map((x, i) => (i === idx ? { ...x, qty: x.qty + qtyNum } : x))
+        : [...prev, { id: prod.id, name: prod.displayName || prod.name, price: unitPrice, qty: qtyNum }];
+      recalcQuickCartFee(next, cChannel);
+      return next;
+    });
+    setCQty('1');
+  };
+
+  const handleQuickCreateSubmit = async (e) => {
+    e.preventDefault();
+    let orderItems = cCart;
+    if (orderItems.length === 0) {
+      const prod = sellableProducts.find((p) => p.id === cProdId) || sellableProducts[0];
+      if (!prod) return;
+      const qtyNum = Math.max(1, Number(cQty) || 1);
+      const unitPrice = cChannel === 'Khách sỉ / Đại lý' && Number(prod.wholesalePrice) > 0 ? Number(prod.wholesalePrice) : Number(prod.price) || 0;
+      orderItems = [{ id: prod.id, name: prod.displayName || prod.name, price: unitPrice, qty: qtyNum }];
+    }
+    const subtotal = orderItems.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 1), 0);
     const discountNum = Math.min(subtotal, Number(String(cDiscount || '').replace(/[^\d]/g, '')) || 0);
     const surchargeNum = Number(String(cSurcharge || '').replace(/[^\d]/g, '')) || 0;
     const total = Math.max(0, subtotal - discountNum + surchargeNum);
@@ -408,7 +436,7 @@ export default function OrdersPage({
       customerName: cCustName.trim() || 'Khách online',
       customerPhone: cCustPhone.trim(),
       note: cNote.trim(),
-      items: [{ id: prod.id, name: prod.displayName || prod.name, price: unitPrice, qty: qtyNum }],
+      items: orderItems,
       subtotal,
       discount: discountNum,
       surcharge: surchargeNum,
@@ -1222,37 +1250,95 @@ export default function OrdersPage({
 
               <div className="flex-1 overflow-y-auto p-5 space-y-3 text-xs">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Sản phẩm *</label>
-                  <SaasSelect
-                    value={cProdId}
-                    size="md"
-                    onChange={(val) => {
-                      setCProdId(val);
-                      const p = sellableProducts.find((x) => x.id === val);
-                      const def = getChannelDefaults(cChannel);
-                      if (p && def.feeRate > 0) {
-                        const tot = (Number(p.price) || 0) * Math.max(1, Number(cQty) || 1);
-                        setCPlatformFee(String(Math.round((tot * def.feeRate) / 500) * 500));
-                      }
-                    }}
-                    options={sellableProducts.map((p) => ({
-                      value: p.id,
-                      label: `${p.displayName || p.name} • ${formatVnd(p.price)}`,
-                    }))}
-                  />
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Số lượng</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Chọn sản phẩm thêm vào đơn *</label>
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex-1 min-w-0">
+                      <SaasSelect
+                        value={cProdId}
+                        size="md"
+                        onChange={setCProdId}
+                        options={sellableProducts.map((p) => ({
+                          value: p.id,
+                          label: `${p.displayName || p.name} • ${formatVnd(p.price)}`,
+                        }))}
+                      />
+                    </div>
                     <input
                       type="number"
                       min="1"
                       value={cQty}
                       onChange={(e) => setCQty(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums"
+                      aria-label="Số lượng"
+                      className="w-16 h-9 px-2 rounded-lg border border-slate-200 text-xs text-center tabular-nums"
                     />
+                    <button
+                      type="button"
+                      onClick={handleAddQuickItem}
+                      className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0"
+                    >
+                      + Thêm
+                    </button>
                   </div>
+                </div>
+
+                {cCart.length > 0 && (
+                  <div className="rounded-lg border border-slate-200 divide-y divide-slate-100 bg-slate-50/40">
+                    {cCart.map((it) => (
+                      <div key={it.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold text-slate-900 truncate">{it.name}</div>
+                          <div className="text-[11px] text-slate-500 tabular-nums">{formatVnd(it.price)}</div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = cCart
+                                .map((x) => (x.id === it.id ? { ...x, qty: x.qty - 1 } : x))
+                                .filter((x) => x.qty > 0);
+                              setCCart(next);
+                              recalcQuickCartFee(next, cChannel);
+                            }}
+                            className="w-6 h-6 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 font-bold"
+                          >
+                            -
+                          </button>
+                          <span className="w-6 text-center font-semibold tabular-nums">{it.qty}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = cCart.map((x) => (x.id === it.id ? { ...x, qty: x.qty + 1 } : x));
+                              setCCart(next);
+                              recalcQuickCartFee(next, cChannel);
+                            }}
+                            className="w-6 h-6 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 font-bold"
+                          >
+                            +
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = cCart.filter((x) => x.id !== it.id);
+                              setCCart(next);
+                              recalcQuickCartFee(next, cChannel);
+                            }}
+                            className="p-1 text-slate-400 hover:text-rose-600"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-700 bg-white">
+                      <span>Tạm tính ({cCart.reduce((s, x) => s + x.qty, 0)} SP)</span>
+                      <span className="tabular-nums text-emerald-700">
+                        {formatVnd(cCart.reduce((s, x) => s + (Number(x.price) || 0) * (Number(x.qty) || 1), 0))}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Kênh bán</label>
                     <SaasSelect
@@ -1262,9 +1348,7 @@ export default function OrdersPage({
                         setCChannel(ch);
                         const def = getChannelDefaults(ch);
                         if (def.carrier) setCCarrier(def.carrier);
-                        const p = sellableProducts.find((x) => x.id === cProdId);
-                        const tot = (Number(p?.price) || 0) * Math.max(1, Number(cQty) || 1);
-                        setCPlatformFee(def.feeRate > 0 ? String(Math.round((tot * def.feeRate) / 500) * 500) : '');
+                        recalcQuickCartFee(cCart, ch);
                       }}
                       options={ECOM_CHANNELS.map((ch) => ({
                         value: ch,
@@ -1311,28 +1395,28 @@ export default function OrdersPage({
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Mã đơn sàn</label>
-                    <input type="text" value={cPlatformId} onChange={(e) => setCPlatformId(e.target.value)} placeholder="VD: 260228XYZ" className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
+                    <input type="text" value={cPlatformId} onChange={(e) => setCPlatformId(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
                   </div>
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Mã vận đơn</label>
-                    <input type="text" value={cTracking} onChange={(e) => setCTracking(e.target.value)} placeholder="SPXVN..." className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
+                    <input type="text" value={cTracking} onChange={(e) => setCTracking(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Tên khách hàng</label>
-                    <input type="text" value={cCustName} onChange={(e) => setCCustName(e.target.value)} placeholder="Chị Lan..." className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
+                    <input type="text" value={cCustName} onChange={(e) => setCCustName(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
                   </div>
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">SĐT</label>
-                    <input type="text" value={cCustPhone} onChange={(e) => setCCustPhone(e.target.value)} placeholder="090..." className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
+                    <input type="text" value={cCustPhone} onChange={(e) => setCCustPhone(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
                   </div>
                 </div>
 
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Địa chỉ giao hàng</label>
-                  <input type="text" value={cAddress} onChange={(e) => setCAddress(e.target.value)} placeholder="Số nhà, Quận/Huyện, Tỉnh/TP..." className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
+                  <input type="text" value={cAddress} onChange={(e) => setCAddress(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
@@ -1363,7 +1447,7 @@ export default function OrdersPage({
 
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Ghi chú đóng gói</label>
-                  <input type="text" value={cNote} onChange={(e) => setCNote(e.target.value)} placeholder="Bọc chống sốc, kèm thiệp..." className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
+                  <input type="text" value={cNote} onChange={(e) => setCNote(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
                 </div>
               </div>
 

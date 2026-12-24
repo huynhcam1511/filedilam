@@ -67,6 +67,10 @@ export function ShiftsPage({
   const [attDrawerOpen, setAttDrawerOpen] = useState(false);
   const [openingCash, setOpeningCash] = useState('500000');
   const [staffName, setStaffName] = useState(() => staffList[0]?.name || user?.displayName || 'Thu ngân ca');
+  const [shiftSlot, setShiftSlot] = useState('Ca Sáng (08:00–14:00)');
+  const [shiftArea, setShiftArea] = useState('Quầy chính');
+  const [openNote, setOpenNote] = useState('');
+  const [openChecklistDoneIds, setOpenChecklistDoneIds] = useState([]);
   const [closingCash, setClosingCash] = useState('');
   const [closeNote, setCloseNote] = useState('');
   const [newEmpName, setNewEmpName] = useState('');
@@ -150,7 +154,11 @@ export function ShiftsPage({
       id,
       status: 'open',
       staffName: staffName.trim() || 'Thu ngân',
+      shiftSlot,
+      area: shiftArea,
       openingCash: Number(openingCash) || 0,
+      checklistDoneIds: openChecklistDoneIds,
+      note: openNote.trim(),
       openedAtStr: new Date().toLocaleString('vi-VN'),
       date: getTodayKey(),
     };
@@ -162,8 +170,10 @@ export function ShiftsPage({
         updatedAt: serverTimestamp(),
       }).catch(() => {});
     }
+    setOpenNote('');
+    setOpenChecklistDoneIds([]);
     setDrawerOpen(false);
-    setMsg(`Đã mở ca ${id} thành công.`);
+    setMsg(`Đã mở ca ${id} (${shiftSlot}) thành công.`);
     setTimeout(() => setMsg(''), 2500);
   };
 
@@ -457,8 +467,8 @@ export function ShiftsPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 pt-2.5 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-5 flex-wrap">
           {[
             { id: 'cashier', label: 'Bàn giao Két Ca' },
             { id: 'checklist', label: `Checklist Ca (${activeShift ? `${activeChecklistDoneCount}/${checklists.length}` : checklists.length})` },
@@ -471,18 +481,18 @@ export function ShiftsPage({
               key={t.id}
               type="button"
               onClick={() => setSubTab(t.id)}
-              className={`h-8 px-3 rounded-lg text-xs font-semibold border transition ${
+              className={`pb-2.5 text-xs font-semibold border-b-2 transition whitespace-nowrap ${
                 subTab === t.id
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  ? 'border-emerald-600 text-emerald-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
               {t.label}
             </button>
           ))}
-          {msg && <span className="text-xs font-semibold text-emerald-700 ml-1">{msg}</span>}
+          {msg && <span className="text-xs font-semibold text-emerald-700 pb-2.5">{msg}</span>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 pb-2">
           {subTab === 'checklist' ? (
             <button
               type="button"
@@ -1123,26 +1133,111 @@ export function ShiftsPage({
             <div className="p-5 space-y-4 flex-1 overflow-y-auto text-xs">
               {!activeShift ? (
                 <>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Nhân viên nhận ca *</label>
+                      {staffList.length > 0 ? (
+                        <SaasSelect
+                          size="md"
+                          value={staffName}
+                          onChange={setStaffName}
+                          options={[
+                            ...(!staffList.some((s) => s.name === staffName) && staffName ? [{ value: staffName, label: staffName }] : []),
+                            ...staffList.map((s) => ({ value: s.name, label: `${s.name} (${s.role || 'NV'})` })),
+                          ]}
+                        />
+                      ) : (
+                        <input
+                          type="text"
+                          required
+                          value={staffName}
+                          onChange={(e) => setStaffName(e.target.value)}
+                          className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                        />
+                      )}
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Khung giờ ca</label>
+                      <SaasSelect
+                        size="md"
+                        value={shiftSlot}
+                        onChange={setShiftSlot}
+                        options={[
+                          'Ca Sáng (08:00–14:00)',
+                          'Ca Chiều (14:00–20:00)',
+                          'Ca Tối (18:00–23:00)',
+                          'Cả ngày (Full-time)',
+                        ]}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Quầy / Khu vực phụ trách</label>
+                      <SaasSelect
+                        size="md"
+                        value={shiftArea}
+                        onChange={setShiftArea}
+                        options={['Quầy chính', 'Kho đóng hàng', 'Live / Online', 'Thu ngân tầng 2']}
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Tiền lẻ đầu két (VNĐ)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={openingCash}
+                        onChange={(e) => setOpeningCash(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                      />
+                    </div>
+                  </div>
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Nhân viên nhận ca</label>
+                    <label className="block font-semibold text-slate-700 mb-1">Bàn giao thiết bị &amp; Ghi chú đầu ca</label>
                     <input
                       type="text"
-                      required
-                      value={staffName}
-                      onChange={(e) => setStaffName(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
+                      value={openNote}
+                      onChange={(e) => setOpenNote(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
                     />
                   </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Tiền lẻ đầu két (VNĐ)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={openingCash}
-                      onChange={(e) => setOpeningCash(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums"
-                    />
-                  </div>
+                  {checklists.filter((c) => c.stage === 'Đầu ca').length > 0 && (
+                    <div className="pt-2 border-t border-slate-100 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-slate-800">Checklist nhận ca</span>
+                        <span className="text-[11px] font-mono text-slate-500">
+                          {openChecklistDoneIds.length}/{checklists.filter((c) => c.stage === 'Đầu ca').length}
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {checklists
+                          .filter((c) => c.stage === 'Đầu ca')
+                          .map((chk) => {
+                            const checked = openChecklistDoneIds.includes(chk.id);
+                            return (
+                              <label
+                                key={chk.id}
+                                className="flex items-center gap-2 py-1.5 px-2.5 rounded-lg bg-slate-50 hover:bg-slate-100/80 cursor-pointer"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    setOpenChecklistDoneIds((prev) =>
+                                      checked ? prev.filter((x) => x !== chk.id) : [...prev, chk.id]
+                                    )
+                                  }
+                                  className="accent-emerald-600 w-3.5 h-3.5 shrink-0"
+                                />
+                                <span className={`text-xs ${checked ? 'line-through text-slate-400' : 'text-slate-700'}`}>
+                                  {chk.title}
+                                </span>
+                              </label>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  )}
                 </>
               ) : (
                 <>
@@ -2010,15 +2105,20 @@ export function RecurringExpensesPage({
   const storageKey = `fdl_recurring_expenses_${wsId || 'demo'}_${industryId || 'core'}`;
   const [items, setItems] = useState(() => {
     try {
+      const demoCleared = localStorage.getItem(`fdl_pos_demo_cleared_${wsId || 'demo'}`) === '1';
       const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
-      if (Array.isArray(saved) && saved.length > 0) {
-        return saved.map((it, idx) => ({
-          ...it,
-          id: /^REC-\d{6}$/.test(String(it.id || ''))
-            ? it.id
-            : `REC-${String(100001 + idx).padStart(6, '0')}`,
-        }));
+      if (Array.isArray(saved)) {
+        if (saved.length === 0 && demoCleared) return [];
+        if (saved.length > 0) {
+          return saved.map((it, idx) => ({
+            ...it,
+            id: /^REC-\d{6}$/.test(String(it.id || ''))
+              ? it.id
+              : `REC-${String(100001 + idx).padStart(6, '0')}`,
+          }));
+        }
       }
+      if (demoCleared) return [];
     } catch {}
     return getDefaultRecurringTemplates(industryId);
   });
@@ -2032,6 +2132,9 @@ export function RecurringExpensesPage({
   const [newGroup, setNewGroup] = useState('Mặt bằng');
   const [newAmount, setNewAmount] = useState('');
   const [newDueDay, setNewDueDay] = useState(5);
+  const [newCycle, setNewCycle] = useState('Hàng tháng');
+  const [newRecPartner, setNewRecPartner] = useState('');
+  const [newRecNote, setNewRecNote] = useState('');
   const [payMethod, setPayMethod] = useState('transfer');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -2487,24 +2590,32 @@ export function RecurringExpensesPage({
                     required
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="VD: Thuê mặt bằng, Lương Part-time..."
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-emerald-600"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Nhóm chi phí</label>
-                    <select
+                    <SaasSelect
+                      size="md"
                       value={newGroup}
-                      onChange={(e) => setNewGroup(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-800"
-                    >
-                      {fixedExpenseGroupOptions.map((g) => (
-                        <option key={g} value={g}>{g}</option>
-                      ))}
-                    </select>
+                      onChange={setNewGroup}
+                      options={fixedExpenseGroupOptions}
+                    />
                   </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Chu kỳ chi</label>
+                    <SaasSelect
+                      size="md"
+                      value={newCycle}
+                      onChange={setNewCycle}
+                      options={['Hàng tháng', 'Hàng tuần', 'Theo quý', 'Theo năm']}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày hẹn chi (1–31)</label>
                     <input
@@ -2513,21 +2624,53 @@ export function RecurringExpensesPage({
                       max={31}
                       value={newDueDay}
                       onChange={(e) => setNewDueDay(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm tabular-nums"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Số tiền / kỳ (VNĐ) *</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      required
+                      value={newAmount ? new Intl.NumberFormat('vi-VN').format(Number(newAmount) || 0) : ''}
+                      onChange={(e) => setNewAmount(e.target.value.replace(/[^\d]/g, ''))}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Tài khoản chi mặc định</label>
+                    <SaasSelect
+                      size="md"
+                      value={payMethod}
+                      onChange={setPayMethod}
+                      options={paymentAccountOptions.map((acc) => ({
+                        value: acc.type === 'cash' ? 'cash' : 'transfer',
+                        label: acc.label,
+                      }))}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Đối tác / Người nhận</label>
+                    <input
+                      type="text"
+                      value={newRecPartner}
+                      onChange={(e) => setNewRecPartner(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Số tiền / tháng (VNĐ) *</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Ghi chú / Số hợp đồng</label>
                   <input
                     type="text"
-                    inputMode="numeric"
-                    required
-                    value={newAmount ? new Intl.NumberFormat('vi-VN').format(Number(newAmount) || 0) : ''}
-                    onChange={(e) => setNewAmount(e.target.value.replace(/[^\d]/g, ''))}
-                    placeholder="500.000"
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                    value={newRecNote}
+                    onChange={(e) => setNewRecNote(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
                   />
                 </div>
               </div>

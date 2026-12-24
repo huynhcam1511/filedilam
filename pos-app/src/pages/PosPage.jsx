@@ -445,7 +445,7 @@ export default function PosPage({
       paymentMethod,
       total: totals.total,
     };
-    setHeldOrders((prev) => [snapshot, ...prev.slice(0, 5)]);
+    setHeldOrders((prev) => [snapshot, ...prev.slice(0, 9)]);
     setCart([]);
     setDiscount(0);
     setDiscountType('amount');
@@ -483,7 +483,7 @@ export default function PosPage({
         paymentMethod,
         total: totals.total,
       };
-      setHeldOrders((prev) => [currentSnapshot, ...prev.filter((h) => h.id !== held.id)].slice(0, 6));
+      setHeldOrders((prev) => [currentSnapshot, ...prev.filter((h) => h.id !== held.id)].slice(0, 10));
     } else {
       setHeldOrders((prev) => prev.filter((h) => h.id !== held.id));
     }
@@ -788,7 +788,7 @@ export default function PosPage({
       {/* Inspector gắn liền bên phải chuẩn Alocal (border-l border-slate-200) */}
       <aside className={`${mobileStep === 'catalog' ? 'hidden lg:flex' : 'flex flex-1 lg:flex-none'} w-full lg:w-[360px] xl:w-[388px] max-w-full border-t lg:border-t-0 lg:border-l border-slate-200 bg-white flex-col min-h-0 overflow-hidden shrink-0`}>
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          {/* 1 hàng Header gọn: Tiêu đề + Tạm tính / Chờ QR / Giữ / Xóa */}
+          {/* 1 hàng Header gọn: Tiêu đề + Tạm tính / Giữ / Xóa */}
           <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: activeTheme.primary }} />
@@ -803,45 +803,27 @@ export default function PosPage({
                 disabled={!cart.length || saving}
                 onClick={handlePrintProvisional}
                 title="In phiếu tạm tính kèm mã VietQR cho khách kiểm tra trước"
-                className="h-6.5 px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-600 text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap transition"
+                className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-600 text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap transition"
               >
                 <FileText className="w-3 h-3 text-slate-400 shrink-0" />
                 <span>Tạm tính</span>
               </button>
               <button
                 type="button"
-                disabled={!cart.length || saving}
-                onClick={handleCreatePendingQr}
-                title="Tạo phiếu tạm thu QR chờ khách chuyển khoản"
-                className="h-6.5 px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-600 text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap transition"
-              >
-                <QrCode className="w-3 h-3 text-slate-400 shrink-0" />
-                <span>Chờ QR</span>
-                {pendingQrOrders.length > 0 && (
-                  <span
-                    className="min-w-[14px] h-[14px] px-1 rounded-full text-white text-[9px] font-bold inline-flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: activeTheme.primary }}
-                  >
-                    {pendingQrOrders.length}
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
                 disabled={!cart.length}
                 onClick={handleHoldCurrentOrder}
-                title="Giữ đơn này lại để bán cho khách khác trước"
-                className="h-6.5 px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-600 text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap transition"
+                title="Giữ đơn này lại để lên đơn khác trước (tối đa 10 đơn)"
+                className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-600 text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap transition"
               >
                 <PauseCircle className="w-3 h-3 text-slate-400 shrink-0" />
-                <span>Giữ</span>
+                <span>Giữ đơn</span>
               </button>
               {cart.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setCart([])}
                   title="Xóa hết món trong đơn"
-                  className="h-6.5 w-6.5 p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center transition"
+                  className="h-7 w-7 p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center transition"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -850,25 +832,23 @@ export default function PosPage({
           </div>
 
           {heldOrders.length > 0 && (
-            <div className="px-3 pt-1.5 bg-slate-50 border-b border-slate-200 flex items-end gap-1 overflow-x-auto no-scrollbar">
-              <div
-                className="px-2.5 py-1.5 rounded-t-lg bg-white border border-b-0 border-slate-200 text-[11px] font-bold text-slate-900 inline-flex items-center gap-1 shrink-0"
-              >
+            <div className="px-3.5 py-2 bg-slate-50/60 border-b border-slate-100 flex items-center gap-1.5 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white text-[11px] font-semibold text-slate-900 shadow-2xs shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: activeTheme.primary }} />
-                <span>Đơn đang bán</span>
-              </div>
+                <span>Đang sửa</span>
+              </span>
               {heldOrders.map((h) => (
                 <div
                   key={h.id}
-                  className="inline-flex items-center rounded-t-lg bg-slate-100/90 hover:bg-amber-50 border border-b-0 border-slate-200 text-[11px] font-semibold text-slate-700 overflow-hidden shrink-0 transition"
+                  className="inline-flex items-center rounded-md bg-slate-100/90 hover:bg-slate-200/70 text-[11px] font-medium text-slate-700 overflow-hidden shrink-0 transition"
                 >
                   <button
                     type="button"
                     onClick={() => handleRestoreHeldOrder(h)}
-                    className="px-2.5 py-1.5 transition flex items-center gap-1"
-                    title="Bấm để chuyển sang đơn này"
+                    className="pl-2 pr-1 py-1 transition flex items-center gap-1"
+                    title="Bấm để mở lại đơn này"
                   >
-                    <span>{h.label}</span>
+                    <span className="font-semibold text-slate-800">{h.label}</span>
                     <span className="text-[10px] text-slate-500 tabular-nums">
                       ({h.items.reduce((s, i) => s + i.qty, 0)} • {Math.round((h.total || 0) / 1000)}k)
                     </span>
@@ -876,8 +856,8 @@ export default function PosPage({
                   <button
                     type="button"
                     onClick={() => setHeldOrders((prev) => prev.filter((x) => x.id !== h.id))}
-                    className="pr-1.5 pl-0.5 py-1.5 text-slate-400 hover:text-rose-600 transition"
-                    title="Đóng tab đơn chờ này"
+                    className="pr-1.5 pl-0.5 py-1 text-slate-400 hover:text-rose-600 transition"
+                    title="Xóa đơn giữ này"
                   >
                     <X className="w-3 h-3" />
                   </button>

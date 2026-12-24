@@ -26,6 +26,12 @@
     font-size: 12px;
     line-height: 1.25rem;
   }
+
+  .font-mono {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "zero" 0;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {

@@ -12,7 +12,8 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { APP_ID, getMonthKey, getTodayKey, canCreateOrder, computeStockDeductions } from './quota';
-import { DEMO_PRODUCTS, DEMO_CASHBOOK } from './demoData';
+import { DEMO_PRODUCTS, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_SHIFTS, DEMO_STOCK_INS, getDemoDataset } from './demoData';
+import { INDUSTRY_PRESETS } from './industryPresets';
 
 export function getWorkspaceId(uid) {
   return `${uid}_${APP_ID}`;
@@ -106,6 +107,14 @@ export async function clearWorkspaceDemoData(wsId) {
     shifts: new Set(DEMO_SHIFTS.map((x) => x.id)),
     stock_ins: new Set(DEMO_STOCK_INS.map((x) => x.id)),
   };
+  Object.keys(INDUSTRY_PRESETS).forEach((indId) => {
+    const ds = getDemoDataset(indId);
+    (ds.products || []).forEach((x) => demoSets.products.add(x.id));
+    (ds.orders || []).forEach((x) => demoSets.orders.add(x.id));
+    (ds.cashbook || []).forEach((x) => demoSets.cashbook.add(x.id));
+    (ds.shifts || []).forEach((x) => demoSets.shifts.add(x.id));
+    (ds.stockIns || []).forEach((x) => demoSets.stock_ins.add(x.id));
+  });
 
   for (const [subcol, idSet] of Object.entries(demoSets)) {
     const snap = await getDocs(collection(db, 'webapp_workspaces', wsId, subcol));

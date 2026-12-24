@@ -20,6 +20,9 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [partner, setPartner] = useState('');
+  const [docDate, setDocDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [refCode, setRefCode] = useState('');
+  const [txnNote, setTxnNote] = useState('');
 
   const dynamicExpenses = useMemo(() => {
     if (Array.isArray(catalogs?.expenseCategories) && catalogs.expenseCategories.length) {
@@ -80,7 +83,9 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
       title: title.trim(),
       amount: Number(amount) || 0,
       partner: partner.trim() || 'Khách lẻ',
-      date: new Date().toISOString().slice(0, 10).split('-').reverse().join('/'),
+      refCode: refCode.trim(),
+      note: txnNote.trim(),
+      date: docDate ? docDate.split('-').reverse().join('/') : new Date().toISOString().slice(0, 10).split('-').reverse().join('/'),
     };
     if (isDemoMode) {
       onLocalAdd(entry);
@@ -93,6 +98,8 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
     setTitle('');
     setAmount('');
     setPartner('');
+    setRefCode('');
+    setTxnNote('');
     setDrawerOpen(false);
   };
 
@@ -272,7 +279,7 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">Loại giao dịch</label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-slate-100 p-0.5">
                     {[
                       { id: 'in', label: 'Thu tiền' },
                       { id: 'out', label: 'Chi tiền' },
@@ -281,10 +288,10 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
                         key={opt.id}
                         type="button"
                         onClick={() => setType(opt.id)}
-                        className={`h-9 rounded-lg text-xs font-semibold border ${
+                        className={`h-8 rounded-md text-xs font-semibold transition ${
                           type === opt.id
-                            ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
-                            : 'bg-white border-slate-200 text-slate-600'
+                            ? 'bg-white text-emerald-700 shadow-2xs'
+                            : 'text-slate-500 hover:text-slate-800'
                         }`}
                       >
                         {opt.label}
@@ -342,16 +349,46 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Số tiền</label>
-                  <input
-                    type="number"
-                    required
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    placeholder="0"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs tabular-nums focus:outline-none focus:border-emerald-600"
-                  />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Số tiền *</label>
+                    <input
+                      type="number"
+                      required
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs tabular-nums focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày chứng từ</label>
+                    <input
+                      type="date"
+                      value={docDate}
+                      onChange={(e) => setDocDate(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Mã tham chiếu / Số HĐ</label>
+                    <input
+                      type="text"
+                      value={refCode}
+                      onChange={(e) => setRefCode(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Ghi chú chi tiết</label>
+                    <input
+                      type="text"
+                      value={txnNote}
+                      onChange={(e) => setTxnNote(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
                 </div>
 
                 <div>

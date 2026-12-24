@@ -76,6 +76,7 @@ export default function InventoryPage({
   const [minStock, setMinStock] = useState('5');
   const [prodNote, setProdNote] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [newRecipeRows, setNewRecipeRows] = useState([]);
 
   const unitOptions = useMemo(
     () => (Array.isArray(catalogs?.units) && catalogs.units.length ? catalogs.units : ['Cái', 'Hộp', 'Bó', 'kg', 'g', 'ml', 'Chai', 'Lon']),
@@ -368,6 +369,14 @@ export default function InventoryPage({
 
     const prefix = itemKind === 'MAT' ? 'MAT' : itemKind === 'SEM' ? 'SEM' : 'PRD';
     const id = `${prefix}-${Date.now().toString().slice(-6)}`;
+    const cleanRecipe =
+      itemKind !== 'MAT'
+        ? newRecipeRows
+            .filter((r) => r.materialId && Number(r.qty) > 0)
+            .map((r) => ({ materialId: r.materialId, qty: Number(r.qty) }))
+        : [];
+    const autoCost = cleanRecipe.length > 0 ? computeRecipeCost(cleanRecipe, products) : 0;
+    const finalCost = Number(cost) > 0 ? Number(cost) : autoCost;
     const storedName = privacyPin ? await encryptText(name.trim(), privacyPin) : name.trim();
     await setDoc(doc(db, 'webapp_workspaces', wsId, 'products', id), {
       id,
@@ -377,9 +386,12 @@ export default function InventoryPage({
       sku: sku.trim(),
       price: itemKind === 'MAT' ? 0 : (Number(price) || 0),
       wholesalePrice: Number(wholesalePrice) || 0,
-      cost: Number(cost) || 0,
+      cost: finalCost,
       stock: Number(stock) || 0,
       minStock: Math.max(0, Number(minStock) || 5),
+      isMaterial: itemKind === 'MAT',
+      isSemiFinished: itemKind === 'SEM',
+      ...(cleanRecipe.length > 0 ? { recipe: cleanRecipe } : {}),
       note: prodNote.trim(),
       imageUrl: imageUrl || '',
       createdAt: serverTimestamp(),
@@ -394,6 +406,7 @@ export default function InventoryPage({
     setMinStock('5');
     setProdNote('');
     setImageUrl('');
+    setNewRecipeRows([]);
     setDrawerMode(null);
     setMsg(`Đã thêm ${itemKind === 'MAT' ? 'nguyên liệu' : itemKind === 'SEM' ? 'bán thành phẩm' : 'sản phẩm'} mới.`);
   };
@@ -858,22 +871,91 @@ export default function InventoryPage({
                       type="text"
                       value={prodNote}
                       onChange={(e) => setProdNote(e.target.value)}
-                      placeholder="VD: Bó 100 cây..."
                       className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs"
                     />
                   </div>
                 )}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Mã SKU / Vạch (tùy chọn)</label>
-                  <input
-                    type="text"
-                    value={sku}
-                    onChange={(e) => setSku(e.target.value)}
-                    placeholder="VD: SKU-001"
-                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
-                  />
-                </div>
+                {itemKind !== 'MAT' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Mã SKU / Vạch (tùy chọn)</label>
+                    <input
+                      type="text"
+                      value={sku}
+                      onChange={(e) => setSku(e.target.value)}
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
+                    />
+                  </div>
+                )}
               </div>
+              {itemKind !== 'MAT' && (
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-semibold text-slate-800">
+                        {preset?.recipeLabel || 'Định lượng / Thành phần Combo'}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {newRecipeRows.length === 0
+                          ? 'Để trống = bán trừ thẳng tồn kho thành phẩm này.'
+                          : 'Khi bán sẽ tự động trừ tồn kho từng nguyên liệu bên dưới.'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={products.length === 0}
+                      onClick={() =>
+                        setNewRecipeRows((prev) => [...prev, { materialId: products[0]?.id || '', qty: 1 }])
+                      }
+                      className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-[11px] font-semibold text-slate-700 shrink-0"
+                    >
+                      + Gắn NL
+                    </button>
+                  </div>
+                  {newRecipeRows.length > 0 && (
+                    <div className="space-y-1.5">
+                      {newRecipeRows.map((row, idx) => (
+                        <div key={idx} className="flex items-center gap-1.5">
+                          <div className="flex-1 min-w-0">
+                            <SaasSelect
+                              value={row.materialId}
+                              onChange={(v) =>
+                                setNewRecipeRows((prev) => prev.map((r, i) => (i === idx ? { ...r, materialId: v } : r)))
+                              }
+                              options={products.map((p) => ({
+                                value: p.id,
+                                label: `${p.displayName || p.name} (${p.unit || 'đv'})`,
+                              }))}
+                            />
+                          </div>
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="any"
+                            value={row.qty}
+                            onChange={(e) =>
+                              setNewRecipeRows((prev) => prev.map((r, i) => (i === idx ? { ...r, qty: e.target.value } : r)))
+                            }
+                            className="w-16 h-7 px-2 rounded border border-slate-200 text-xs text-right tabular-nums"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setNewRecipeRows((prev) => prev.filter((_, i) => i !== idx))}
+                            className="p-1 text-slate-400 hover:text-rose-600"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                      <div className="flex items-center justify-between text-[11px] text-slate-600 pt-1">
+                        <span>Giá vốn theo định lượng:</span>
+                        <span className="font-bold text-emerald-700 tabular-nums">
+                          {formatVnd(computeRecipeCost(newRecipeRows, products))}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">Ảnh sản phẩm (hiển thị ngoài quầy POS)</label>
                 <div className="flex items-center gap-3">
