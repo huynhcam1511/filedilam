@@ -1343,7 +1343,8 @@ export function StockInPage({
   );
 }
 
-export const EXPENSE_GROUPS = ['Nhập hàng', 'Mặt bằng', 'Điện nước', 'Nhân viên', 'Chi khác'];
+export const EXPENSE_GROUPS = ['Nhập hàng', 'Mặt bằng', 'Điện nước', 'Internet & POS', 'Nhân viên', 'Chi khác'];
+export const RECURRING_EXPENSE_GROUPS = ['Mặt bằng', 'Nhân viên', 'Điện nước', 'Internet & POS', 'Chi khác'];
 
 export function classifyExpenseGroup(entry) {
   if (entry?.expenseGroup && EXPENSE_GROUPS.includes(entry.expenseGroup)) {
@@ -1351,24 +1352,26 @@ export function classifyExpenseGroup(entry) {
   }
   const txt = `${entry?.title || ''} ${entry?.note || ''} ${entry?.partner || ''}`.toLowerCase();
   if (/mặt bằng|thuê nhà|thuê quán|kiốt|bãi xe/.test(txt)) return 'Mặt bằng';
-  if (/điện|nước|internet|wifi|mạng|rác|vệ sinh/.test(txt)) return 'Điện nước';
+  if (/internet|wifi|cáp quang|phần mềm|pos/.test(txt)) return 'Internet & POS';
+  if (/điện|nước|rác|vệ sinh/.test(txt)) return 'Điện nước';
   if (/lương|nhân viên|thưởng|phụ cấp|tăng ca|bảo hiểm/.test(txt)) return 'Nhân viên';
   if (/nhập|nguyên liệu|hàng hóa|sữa|cà phê|trà|đá viên|bao bì|ly/.test(txt)) return 'Nhập hàng';
   return 'Chi khác';
 }
 
 const DEFAULT_RECURRING_TEMPLATES = [
-  { id: 'REC-100001', title: 'Tiền thuê mặt bằng tháng', group: 'Mặt bằng', amount: 8000000, active: true },
-  { id: 'REC-100002', title: 'Tiền điện, nước sinh hoạt', group: 'Điện nước', amount: 1550000, active: true },
-  { id: 'REC-100003', title: 'Internet cáp quang & phần mềm POS', group: 'Điện nước', amount: 350000, active: true },
-  { id: 'REC-100004', title: 'Lương cứng nhân viên & phụ cấp', group: 'Nhân viên', amount: 7500000, active: true },
-  { id: 'REC-100005', title: 'Bảo trì máy pha, rác & vệ sinh', group: 'Chi khác', amount: 450000, active: true },
-  { id: 'REC-100006', title: 'Quỹ vật tư tiêu hao & dự phòng', group: 'Chi khác', amount: 500000, active: false },
+  { id: 'REC-100001', title: 'Tiền thuê mặt bằng tháng', group: 'Mặt bằng', amount: 8000000, dueDay: 5, payMethod: 'transfer', active: true },
+  { id: 'REC-100002', title: 'Tiền điện, nước sinh hoạt', group: 'Điện nước', amount: 1550000, dueDay: 15, payMethod: 'transfer', active: true },
+  { id: 'REC-100003', title: 'Internet cáp quang & phần mềm POS', group: 'Internet & POS', amount: 350000, dueDay: 20, payMethod: 'transfer', active: true },
+  { id: 'REC-100004', title: 'Lương cứng nhân viên & phụ cấp', group: 'Nhân viên', amount: 7500000, dueDay: 28, payMethod: 'transfer', active: true },
+  { id: 'REC-100005', title: 'Bảo trì máy pha, rác & vệ sinh', group: 'Chi khác', amount: 450000, dueDay: 25, payMethod: 'cash', active: true },
+  { id: 'REC-100006', title: 'Quỹ dự phòng sửa chữa thiết bị', group: 'Chi khác', amount: 500000, dueDay: 1, payMethod: 'cash', active: false },
 ];
 
 const EXPENSE_GROUP_COLORS = {
   'Mặt bằng': 'bg-indigo-500',
   'Điện nước': 'bg-sky-500',
+  'Internet & POS': 'bg-violet-500',
   'Nhân viên': 'bg-emerald-500',
   'Nhập hàng': 'bg-amber-500',
   'Chi khác': 'bg-slate-400',
@@ -1403,6 +1406,8 @@ export function RecurringExpensesPage({
   const [newTitle, setNewTitle] = useState('');
   const [newGroup, setNewGroup] = useState('Mặt bằng');
   const [newAmount, setNewAmount] = useState('');
+  const [newDueDay, setNewDueDay] = useState(5);
+  const [payMethod, setPayMethod] = useState('transfer');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -1418,12 +1423,36 @@ export function RecurringExpensesPage({
     return `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
   }, []);
 
-  const alreadyPostedThisMonth = useMemo(() => {
+  const isRecurringCashbookEntry = (c) => {
+    if (!c || c.type !== 'out') return false;
+    if (c.recurringId) return true;
+    const grp = c.expenseGroup || classifyExpenseGroup(c);
+    if (grp === 'Nhập hàng' || /^nhập\s/i.test(String(c.title || ''))) return false;
+    return /\(Tháng \d{2}\/\d{4}\)/.test(String(c.title || ''));
+  };
+
+  const isItemPaidThisMonth = (it) => {
     const tag = `(Tháng ${monthLabel})`;
-    return (cashbook || []).some((c) => c.type === 'out' && String(c.title || '').includes(tag));
-  }, [cashbook, monthLabel]);
+    return (cashbook || []).some((c) => {
+      if (!isRecurringCashbookEntry(c)) return false;
+      const t = String(c.title || '');
+      if (!t.includes(tag) && !String(c.date || '').endsWith(monthLabel)) return false;
+      if (c.recurringId && c.recurringId === it.id) return true;
+      return t.toLowerCase().includes(String(it.title || '').toLowerCase());
+    });
+  };
 
   const activeItems = useMemo(() => items.filter((i) => i.active), [items]);
+
+  const unpaidActiveItems = useMemo(
+    () => activeItems.filter((i) => Number(i.amount) > 0 && !isItemPaidThisMonth(i)),
+    [activeItems, cashbook, monthLabel]
+  );
+
+  const alreadyPostedThisMonth = useMemo(() => {
+    const tag = `(Tháng ${monthLabel})`;
+    return (cashbook || []).some((c) => isRecurringCashbookEntry(c) && String(c.title || '').includes(tag));
+  }, [cashbook, monthLabel]);
 
   const totalMonthly = useMemo(
     () => activeItems.reduce((s, i) => s + (Number(i.amount) || 0), 0),
@@ -1433,7 +1462,7 @@ export function RecurringExpensesPage({
   const postedThisMonthTotal = useMemo(() => {
     const tag = `(Tháng ${monthLabel})`;
     return (cashbook || [])
-      .filter((c) => c.type === 'out' && String(c.title || '').includes(tag))
+      .filter((c) => isRecurringCashbookEntry(c) && String(c.title || '').includes(tag))
       .reduce((s, c) => s + (Number(c.amount) || 0), 0);
   }, [cashbook, monthLabel]);
 
@@ -1454,7 +1483,7 @@ export function RecurringExpensesPage({
 
   const postedHistory = useMemo(() => {
     return (cashbook || [])
-      .filter((c) => c.type === 'out' && /\(Tháng \d{2}\/\d{4}\)/.test(String(c.title || '')))
+      .filter((c) => isRecurringCashbookEntry(c))
       .slice(0, 8);
   }, [cashbook]);
 
@@ -1462,6 +1491,11 @@ export function RecurringExpensesPage({
     const digits = String(rawVal || '').replace(/[^\d]/g, '');
     const num = Math.max(0, Number(digits) || 0);
     persist(items.map((it) => (it.id === id ? { ...it, amount: num } : it)));
+  };
+
+  const handleUpdateDueDay = (id, dayVal) => {
+    const d = Math.min(31, Math.max(1, Number(dayVal) || 1));
+    persist(items.map((it) => (it.id === id ? { ...it, dueDay: d } : it)));
   };
 
   const handleToggleActive = (id) => {
@@ -1483,6 +1517,8 @@ export function RecurringExpensesPage({
         title: newTitle.trim(),
         group: newGroup,
         amount: cleanAmt,
+        dueDay: Math.min(31, Math.max(1, Number(newDueDay) || 5)),
+        payMethod,
         active: true,
       },
     ];
@@ -1491,35 +1527,52 @@ export function RecurringExpensesPage({
     setNewAmount('');
   };
 
+  const postRecurringItem = async (it, seqOffset = 0) => {
+    const today = new Date().toISOString().slice(0, 10).split('-').reverse().join('/');
+    const baseSeq = Number(Date.now().toString().slice(-6));
+    const id = `TXN-${String((baseSeq + seqOffset) % 1000000).padStart(6, '0')}`;
+    const methodLabel = payMethod === 'cash' ? 'Tiền mặt' : 'Chuyển khoản';
+    const entry = {
+      id,
+      type: 'out',
+      recurringId: it.id,
+      expenseGroup: it.group,
+      paymentMethod: payMethod,
+      title: `${it.title} (Tháng ${monthLabel})`,
+      amount: Number(it.amount) || 0,
+      partner: `${it.group} • ${methodLabel}`,
+      date: today,
+    };
+    if (isDemoMode || !wsId) {
+      onLocalCashbookAdd?.(entry);
+    } else {
+      await setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id), {
+        ...entry,
+        createdAt: serverTimestamp(),
+      });
+    }
+  };
+
+  const handlePostSingle = async (it) => {
+    if (!it || Number(it.amount) <= 0 || isItemPaidThisMonth(it)) return;
+    setBusy(true);
+    try {
+      await postRecurringItem(it, 0);
+      setMsg(`Đã ghi chi "${it.title}" (${formatVnd(it.amount)}) vào Sổ Thu–Chi.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handlePostMonth = async () => {
-    const list = activeItems.filter((i) => Number(i.amount) > 0);
+    const list = unpaidActiveItems;
     if (!list.length) return;
     setBusy(true);
     try {
-      const today = new Date().toISOString().slice(0, 10).split('-').reverse().join('/');
-      const baseSeq = Number(Date.now().toString().slice(-6));
       for (let i = 0; i < list.length; i += 1) {
-        const it = list[i];
-        const id = `TXN-${String((baseSeq + i) % 1000000).padStart(6, '0')}`;
-        const entry = {
-          id,
-          type: 'out',
-          expenseGroup: it.group,
-          title: `${it.title} (Tháng ${monthLabel})`,
-          amount: Number(it.amount) || 0,
-          partner: it.group,
-          date: today,
-        };
-        if (isDemoMode || !wsId) {
-          onLocalCashbookAdd?.(entry);
-        } else {
-          await setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id), {
-            ...entry,
-            createdAt: serverTimestamp(),
-          });
-        }
+        await postRecurringItem(list[i], i);
       }
-      setMsg(`Đã ghi nhận ${list.length} khoản chi tháng ${monthLabel} vào Sổ Thu–Chi & báo cáo Lời/Lỗ.`);
+      setMsg(`Đã ghi nhận ${list.length} khoản chi chưa thanh toán tháng ${monthLabel} vào Sổ Thu–Chi & báo cáo Lời/Lỗ.`);
     } finally {
       setBusy(false);
     }
@@ -1541,7 +1594,16 @@ export function RecurringExpensesPage({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <select
+            value={payMethod}
+            onChange={(e) => setPayMethod(e.target.value)}
+            title="Hình thức thanh toán khi ghi chi"
+            className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+          >
+            <option value="transfer">Chi bằng Chuyển khoản</option>
+            <option value="cash">Chi bằng Tiền mặt</option>
+          </select>
           {onGoCashbook && (
             <button
               type="button"
@@ -1553,12 +1615,14 @@ export function RecurringExpensesPage({
           )}
           <button
             type="button"
-            disabled={busy || totalMonthly <= 0}
+            disabled={busy || unpaidActiveItems.length === 0}
             onClick={handlePostMonth}
             className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            {alreadyPostedThisMonth ? `Ghi thêm lần nữa (${monthLabel})` : `Ghi nhận chi tháng ${monthLabel}`}
+            {unpaidActiveItems.length === 0
+              ? `Đã chi đủ tháng ${monthLabel}`
+              : `Ghi tất cả chưa chi (${unpaidActiveItems.length})`}
           </button>
         </div>
       </header>
@@ -1611,17 +1675,21 @@ export function RecurringExpensesPage({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-white border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                    <th className="py-2.5 px-3.5 w-10">Bật</th>
-                    <th className="py-2.5 px-3">Mã / Khoản chi</th>
-                    <th className="py-2.5 px-3 w-28">Nhóm chi</th>
-                    <th className="py-2.5 px-3 w-40 text-right">Số tiền / tháng</th>
-                    <th className="py-2.5 px-2.5 w-10"></th>
+                    <th className="py-2.5 px-3 w-10">Bật</th>
+                    <th className="py-2.5 px-2.5">Mã / Khoản chi</th>
+                    <th className="py-2.5 px-2 w-28">Nhóm chi</th>
+                    <th className="py-2.5 px-2 w-20 text-center">Ngày hẹn</th>
+                    <th className="py-2.5 px-2 w-36 text-right">Số tiền / tháng</th>
+                    <th className="py-2.5 px-2 w-24 text-center">Kỳ {monthLabel}</th>
+                    <th className="py-2.5 px-2 w-9"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
-                  {items.map((it) => (
+                  {items.map((it) => {
+                    const paid = isItemPaidThisMonth(it);
+                    return (
                     <tr key={it.id} className={it.active ? 'bg-white hover:bg-slate-50/70' : 'bg-slate-50/70 opacity-60'}>
-                      <td className="py-2.5 px-3.5">
+                      <td className="py-2.5 px-3">
                         <input
                           type="checkbox"
                           checked={!!it.active}
@@ -1629,29 +1697,56 @@ export function RecurringExpensesPage({
                           className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
                         />
                       </td>
-                      <td className="py-2.5 px-3">
+                      <td className="py-2.5 px-2.5">
                         <div className="font-semibold text-slate-900">{it.title}</div>
                         <div className="font-mono text-[10px] text-slate-400">{it.id}</div>
                       </td>
-                      <td className="py-2.5 px-3">
+                      <td className="py-2.5 px-2">
                         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold whitespace-nowrap">
                           <span className={`w-1.5 h-1.5 rounded-full ${EXPENSE_GROUP_COLORS[it.group] || 'bg-slate-400'}`} />
                           {it.group}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-right">
+                      <td className="py-2.5 px-2 text-center">
+                        <input
+                          type="number"
+                          min={1}
+                          max={31}
+                          value={it.dueDay || 5}
+                          onChange={(e) => handleUpdateDueDay(it.id, e.target.value)}
+                          title="Ngày hẹn chi hàng tháng"
+                          className="w-14 h-8 px-1.5 text-center rounded-lg border border-slate-200 font-semibold text-slate-700 tabular-nums focus:outline-none focus:border-emerald-600"
+                        />
+                      </td>
+                      <td className="py-2.5 px-2 text-right">
                         <div className="relative inline-flex items-center">
                           <input
                             type="text"
                             inputMode="numeric"
                             value={new Intl.NumberFormat('vi-VN').format(Number(it.amount) || 0)}
                             onChange={(e) => handleUpdateAmount(it.id, e.target.value)}
-                            className="w-32 h-8 pl-2.5 pr-6 text-right rounded-lg border border-slate-200 font-bold text-slate-900 tabular-nums focus:outline-none focus:border-emerald-600"
+                            className="w-28 h-8 pl-2 pr-5 text-right rounded-lg border border-slate-200 font-bold text-slate-900 tabular-nums focus:outline-none focus:border-emerald-600"
                           />
-                          <span className="absolute right-2 text-[11px] text-slate-400 pointer-events-none">đ</span>
+                          <span className="absolute right-1.5 text-[11px] text-slate-400 pointer-events-none">đ</span>
                         </div>
                       </td>
-                      <td className="py-2.5 px-2.5 text-right">
+                      <td className="py-2.5 px-2 text-center">
+                        {paid ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold whitespace-nowrap">
+                            ✓ Đã chi
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy || !it.active || Number(it.amount) <= 0}
+                            onClick={() => handlePostSingle(it)}
+                            className="px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 disabled:opacity-40 text-emerald-700 text-[11px] font-semibold whitespace-nowrap transition"
+                          >
+                            Ghi chi
+                          </button>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2 text-right">
                         <button
                           type="button"
                           onClick={() => handleDelete(it.id)}
@@ -1662,19 +1757,20 @@ export function RecurringExpensesPage({
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
 
             <form onSubmit={handleAdd} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-              <div className="sm:col-span-5">
+              <div className="sm:col-span-4">
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">Thêm khoản chi cố định mới</label>
                 <input
                   type="text"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="VD: Thuê kho, Phí ship đối tác..."
+                  placeholder="VD: Thuê kho, Lương Part-time..."
                   className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
                 />
               </div>
@@ -1685,10 +1781,21 @@ export function RecurringExpensesPage({
                   onChange={(e) => setNewGroup(e.target.value)}
                   className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800"
                 >
-                  {EXPENSE_GROUPS.map((g) => (
+                  {RECURRING_EXPENSE_GROUPS.map((g) => (
                     <option key={g} value={g}>{g}</option>
                   ))}
                 </select>
+              </div>
+              <div className="sm:col-span-1">
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Ngày</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={newDueDay}
+                  onChange={(e) => setNewDueDay(e.target.value)}
+                  className="w-full h-9 px-1.5 rounded-lg border border-slate-200 bg-white text-xs text-center tabular-nums"
+                />
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">Số tiền (đ)</label>
