@@ -6,7 +6,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { getProductVisual, getShopTheme } from '../services/shopTheme';
-import { buildKpiSparklines, summarizePeriodFinancials } from '../services/quota';
+import { buildKpiSparklines, buildTimeSeries, summarizePeriodFinancials } from '../services/quota';
 import PeriodFilterBar, { formatPeriodLabel } from '../components/PeriodFilterBar';
 import { EXPENSE_GROUPS, classifyExpenseGroup } from './CoreOperationsPages';
 import EChartBox from '../components/EChartBox';
@@ -165,22 +165,15 @@ export default function DashboardPage({
     return { title: '7 ngày', short: 'Tuần', labels: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] };
   }, [period]);
 
-  const chartSeries = useMemo(() => {
-    const baseIn = Math.max(kpis.totalIn, 120000);
-    const baseOut = Math.max(kpis.totalOut, 60000);
-    const weights = [0.48, 0.65, 0.56, 0.82, 0.71, 0.92, 1.0];
-    const outWeights = [0.35, 0.44, 0.48, 0.42, 0.58, 0.52, 0.72];
-    const labels = periodMeta.labels;
-    return labels.map((label, idx) => {
-      const wIdx = idx % weights.length;
-      const inc = Math.round(baseIn * weights[wIdx]);
-      const exp = Math.round(baseOut * outWeights[wIdx]);
-      return { label, inc, exp, net: Math.max(0, inc - exp) };
-    });
-  }, [kpis, periodMeta]);
+  const chartSeries = useMemo(
+    () => buildTimeSeries({ filteredOrders, filteredCashbook, period }),
+    [filteredOrders, filteredCashbook, period]
+  );
 
   // 1. ECharts Smooth Area Option
   const areaOption = useMemo(() => ({
+    animationDuration: 700,
+    animationEasing: 'cubicOut',
     tooltip: {
       trigger: 'axis',
       backgroundColor: '#0f172a',
@@ -877,7 +870,9 @@ export default function DashboardPage({
         <div className={`lg:col-span-7 ${cardCls} p-4`}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="text-xs font-bold text-slate-900">3. Xu hướng Thu &amp; Tiền Lời {periodMeta.title}</div>
-            <span className="text-[11px] text-slate-400">Chu kỳ: {periodMeta.labels[0]} &rarr; {periodMeta.labels[periodMeta.labels.length - 1]}</span>
+            <span className="text-[11px] text-slate-400">
+              Chu kỳ: {chartSeries[0]?.label || '—'} &rarr; {chartSeries[chartSeries.length - 1]?.label || '—'}
+            </span>
           </div>
           <EChartBox option={areaOption} className="w-full h-56" />
         </div>

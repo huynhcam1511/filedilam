@@ -408,6 +408,68 @@ export function buildKpiSparklines({ filteredOrders = [], filteredCashbook = [] 
   ];
 }
 
+export function buildTimeSeries({ filteredOrders = [], filteredCashbook = [], period = '7d' }) {
+  if (period === 'today') {
+    const slots = [
+      { label: '08h', min: 0, max: 9 },
+      { label: '10h', min: 10, max: 11 },
+      { label: '12h', min: 12, max: 13 },
+      { label: '14h', min: 14, max: 15 },
+      { label: '16h', min: 16, max: 17 },
+      { label: '18h', min: 18, max: 19 },
+      { label: '20h+', min: 20, max: 23 },
+    ];
+    const map = slots.map((s) => ({ ...s, inc: 0, exp: 0 }));
+    const pickSlot = (tStr) => {
+      const m = String(tStr || '').match(/(\d{1,2}):/);
+      const h = m ? Number(m[1]) : 12;
+      return map.find((s) => h >= s.min && h <= s.max) || map[2];
+    };
+    (filteredOrders || []).forEach((o) => {
+      pickSlot(o.timeStr).inc += Number(o.total) || 0;
+    });
+    (filteredCashbook || []).forEach((c) => {
+      const slot = pickSlot(c.time || c.timeStr);
+      const amt = Number(c.amount) || 0;
+      if (c.type === 'in') slot.inc += amt;
+      else if (c.type === 'out') slot.exp += amt;
+    });
+    return map.map((s) => ({ label: s.label, inc: s.inc, exp: s.exp, net: s.inc - s.exp }));
+  }
+
+  const groupByMonth = period === 'all';
+  const bucketMap = new Map();
+  const ensure = (key, label, ts) => {
+    if (!bucketMap.has(key)) bucketMap.set(key, { key, label, ts, inc: 0, exp: 0 });
+    return bucketMap.get(key);
+  };
+
+  const addItem = (item, kind, amt) => {
+    const d = parseItemDate(item);
+    if (!d) return;
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const key = groupByMonth ? `${yyyy}-${mm}` : `${yyyy}-${mm}-${dd}`;
+    const label = groupByMonth ? `T${mm}/${String(yyyy).slice(-2)}` : `${dd}/${mm}`;
+    const b = ensure(key, label, d.getTime());
+    if (kind === 'in') b.inc += amt;
+    else if (kind === 'out') b.exp += amt;
+  };
+
+  (filteredOrders || []).forEach((o) => addItem(o, 'in', Number(o.total) || 0));
+  (filteredCashbook || []).forEach((c) => {
+    if (c.type === 'in') addItem(c, 'in', Number(c.amount) || 0);
+    else if (c.type === 'out') addItem(c, 'out', Number(c.amount) || 0);
+  });
+
+  const sorted = Array.from(bucketMap.values()).sort((a, b) => a.ts - b.ts);
+  if (sorted.length === 0) {
+    return [{ label: 'Chưa có dữ liệu', inc: 0, exp: 0, net: 0 }];
+  }
+  return sorted.map((b) => ({ label: b.label, inc: b.inc, exp: b.exp, net: b.inc - b.exp }));
+}
+
 export const DEFAULT_PROMOTIONS = [
   { id: 'PRM-100001', label: 'Giờ vàng (-10%)', type: 'percent', val: 10, reason: 'KM Giờ vàng 10%', active: true },
   { id: 'PRM-100002', label: 'Khách VIP (-15%)', type: 'percent', val: 15, reason: 'KM Khách VIP 15%', active: true },
