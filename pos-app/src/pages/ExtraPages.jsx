@@ -31,7 +31,7 @@ import {
 } from '../services/shopTheme';
 import { buildVietQrUrl, DEFAULT_NAV_ORDER, filterByPeriod, loadPromotions, savePromotions, summarizePeriodFinancials } from '../services/quota';
 import EChartBox from '../components/EChartBox';
-import PeriodFilterBar from '../components/PeriodFilterBar';
+import PeriodFilterBar, { formatPeriodLabel } from '../components/PeriodFilterBar';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
@@ -309,34 +309,8 @@ export function DailyReportPage({
             <span className="text-sm font-bold text-slate-900">Báo cáo Lời / Lỗ</span>
             <span className="text-xs text-slate-400">•</span>
             <span className="text-xs font-medium text-slate-500">
-              {periodMode === 'today' ? 'Hôm nay' : periodMode === '7d' ? '7 ngày gần nhất' : periodMode === 'month' ? 'Tháng này' : 'Tất cả'}
+              {formatPeriodLabel(periodMode)}
             </span>
-          </div>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {[
-              { id: 'all', label: `Tất cả (${filteredOrders.length + filteredCashbook.length})` },
-              { id: 'in', label: 'Khoản Thu' },
-              { id: 'out', label: 'Khoản Chi' },
-              { id: 'debt', label: 'Ghi Nợ' },
-            ].map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFilterMode(f.id)}
-                style={
-                  filterMode === f.id
-                    ? { backgroundColor: activeTheme.light, color: activeTheme.text, borderColor: activeTheme.border }
-                    : undefined
-                }
-                className={`h-8 px-3 rounded-lg text-xs font-semibold transition border ${
-                  filterMode === f.id
-                    ? ''
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
           </div>
         </div>
 
@@ -348,14 +322,6 @@ export function DailyReportPage({
             cashbook={cashbook}
             activeTheme={activeTheme}
           />
-          <button
-            type="button"
-            onClick={onGoPos}
-            className="h-8 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition inline-flex items-center gap-1.5"
-          >
-            <span>Ra quầy bán hàng</span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-          </button>
           <button
             type="button"
             onClick={() => window.print()}
@@ -494,9 +460,37 @@ export function DailyReportPage({
 
         {/* Hàng 3: Bảng chi tiết giao dịch chuẩn Full-Bleed ALOCAL */}
         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-            <div className="text-sm font-bold text-slate-900">Chi tiết các khoản Thu – Chi &amp; Đơn bán hàng</div>
-            <span className="text-xs font-medium text-slate-500">{ledgerRows.length} dòng phát sinh</span>
+          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5">
+              <div className="text-sm font-bold text-slate-900">Chi tiết các khoản Thu – Chi &amp; Đơn bán hàng</div>
+              <span className="text-xs font-medium text-slate-400">({ledgerRows.length} dòng)</span>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {[
+                { id: 'all', label: `Tất cả (${filteredOrders.length + filteredCashbook.length})` },
+                { id: 'in', label: 'Khoản Thu' },
+                { id: 'out', label: 'Khoản Chi' },
+                { id: 'debt', label: 'Ghi Nợ' },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFilterMode(f.id)}
+                  style={
+                    filterMode === f.id
+                      ? { backgroundColor: activeTheme.light, color: activeTheme.text, borderColor: activeTheme.border }
+                      : undefined
+                  }
+                  className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold transition border ${
+                    filterMode === f.id
+                      ? ''
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
