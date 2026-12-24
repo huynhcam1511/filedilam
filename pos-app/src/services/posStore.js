@@ -97,6 +97,34 @@ export async function upgradeLegacySeedCollection(wsId, subcol, items = []) {
   await batch.commit();
 }
 
+export async function clearWorkspaceDemoData(wsId) {
+  if (!wsId) return;
+  const demoSets = {
+    products: new Set(DEMO_PRODUCTS.map((x) => x.id)),
+    orders: new Set(DEMO_ORDERS.map((x) => x.id)),
+    cashbook: new Set(DEMO_CASHBOOK.map((x) => x.id)),
+    shifts: new Set(DEMO_SHIFTS.map((x) => x.id)),
+    stock_ins: new Set(DEMO_STOCK_INS.map((x) => x.id)),
+  };
+
+  for (const [subcol, idSet] of Object.entries(demoSets)) {
+    const snap = await getDocs(collection(db, 'webapp_workspaces', wsId, subcol));
+    if (snap.empty) continue;
+    const toDelete = snap.docs.filter((d) => idSet.has(d.id) || (subcol === 'products' && /^sp-\d+$/i.test(d.id)));
+    for (let i = 0; i < toDelete.length; i += 400) {
+      const batch = writeBatch(db);
+      toDelete.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+  }
+
+  await setDoc(
+    doc(db, 'webapp_workspaces', wsId),
+    { demoCleared: true, updatedAt: serverTimestamp() },
+    { merge: true }
+  );
+}
+
 export async function trackSignInTelemetry(user) {
   const telRef = doc(db, 'webapp_telemetry', `${user.uid}_${APP_ID}`);
   await setDoc(

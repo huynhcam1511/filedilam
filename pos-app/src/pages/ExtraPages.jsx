@@ -1031,6 +1031,7 @@ export function SimpleSettingsPage({
   onWorkspaceUpdate,
   onOpenGuide,
   onOpenFeedback,
+  onClearDemoData,
 }) {
   const initialBrand = useMemo(() => loadShopBrand(), []);
   const [shopName, setShopName] = useState(initialBrand.shopName || workspace?.name || 'Cửa hàng của tôi');
@@ -1260,6 +1261,9 @@ export function SimpleSettingsPage({
   const [photoQuery, setPhotoQuery] = useState('');
   const [showRawMaterials, setShowRawMaterials] = useState(false);
   const [promotions, setPromotions] = useState(() => loadPromotions(wsId, workspace));
+  const [confirmClearDemo, setConfirmClearDemo] = useState(false);
+  const [clearingDemo, setClearingDemo] = useState(false);
+  const [clearedDemoMsg, setClearedDemoMsg] = useState('');
   const [newPromoLabel, setNewPromoLabel] = useState('');
   const [newPromoType, setNewPromoType] = useState('percent');
   const [newPromoVal, setNewPromoVal] = useState('');
@@ -1333,7 +1337,7 @@ export function SimpleSettingsPage({
             { id: 'payment', label: 'Thanh toán & Máy in' },
             { id: 'photos', label: `Ảnh món (${sellableProducts.length})` },
             { id: 'promos', label: `Khuyến mãi (${promotions.filter((p) => p.active !== false).length})` },
-            { id: 'security', label: 'Phân quyền & PIN' },
+            { id: 'security', label: 'Bảo mật & Dữ liệu' },
           ].map((t) => (
             <button
               key={t.id}
@@ -1960,6 +1964,57 @@ export function SimpleSettingsPage({
                   <span>Khóa &amp; hỏi PIN khi mới mở app</span>
                 </label>
               </div>
+
+              <div className="mt-4 pt-4 border-t border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <div className="text-xs font-bold text-rose-700">Dữ liệu mẫu khởi tạo</div>
+                  <div className="text-[11px] text-slate-500">
+                    Xóa toàn bộ sản phẩm, đơn hàng, sổ quỹ &amp; ca mẫu để bắt đầu nhập dữ liệu thật của tiệm (không xóa dữ liệu bạn tự tạo).
+                  </div>
+                </div>
+                {!confirmClearDemo ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearDemo(true)}
+                    className="h-9 px-3.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 inline-flex items-center gap-1.5 transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Xóa hết dữ liệu mẫu</span>
+                  </button>
+                ) : (
+                  <div className="inline-flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={clearingDemo}
+                      onClick={async () => {
+                        setClearingDemo(true);
+                        try {
+                          await onClearDemoData?.();
+                          setClearedDemoMsg('Đã xóa sạch toàn bộ dữ liệu mẫu. Bạn có thể bắt đầu nhập dữ liệu thật.');
+                          setConfirmClearDemo(false);
+                        } finally {
+                          setClearingDemo(false);
+                        }
+                      }}
+                      className="h-9 px-3.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-semibold transition"
+                    >
+                      {clearingDemo ? 'Đang xóa...' : 'Xác nhận xóa hết'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearDemo(false)}
+                      className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                )}
+              </div>
+              {clearedDemoMsg && (
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
+                  {clearedDemoMsg}
+                </div>
+              )}
             </div>
           )}
         </div>

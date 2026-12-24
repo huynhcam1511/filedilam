@@ -37,6 +37,7 @@ import {
   upgradeLegacySeedProducts,
   upgradeLegacySeedCashbook,
   upgradeLegacySeedCollection,
+  clearWorkspaceDemoData,
 } from './services/posStore';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
@@ -282,6 +283,26 @@ export default function App() {
     return unsub;
   }, []);
 
+  const demoClearedRef = useRef(false);
+  useEffect(() => {
+    let flag = Boolean(workspace?.demoCleared);
+    if (!flag && wsId) {
+      try {
+        flag = localStorage.getItem(`fdl_pos_demo_cleared_${wsId}`) === '1';
+      } catch {}
+    }
+    demoClearedRef.current = flag;
+    if (flag && isDemoMode) {
+      setRawProducts([]);
+      setProducts([]);
+      setOrders([]);
+      setCashbook([]);
+      setShifts([]);
+      setStockIns([]);
+      setAttendance([]);
+    }
+  }, [workspace?.demoCleared, wsId, isDemoMode]);
+
   useEffect(() => {
     if (!user || !wsId) return undefined;
     const monthKey = getMonthKey();
@@ -314,6 +335,10 @@ export default function App() {
           }
           setIsDemoMode(false);
           setRawProducts(docsList);
+        } else if (demoClearedRef.current) {
+          setIsDemoMode(false);
+          setRawProducts([]);
+          setProducts([]);
         }
       },
       onErr
@@ -329,6 +354,8 @@ export default function App() {
             return;
           }
           setOrders(docsList);
+        } else if (demoClearedRef.current) {
+          setOrders([]);
         }
       },
       onErr
@@ -349,6 +376,8 @@ export default function App() {
             return;
           }
           setCashbook(docsList);
+        } else if (demoClearedRef.current) {
+          setCashbook([]);
         }
       },
       onErr
@@ -364,6 +393,8 @@ export default function App() {
             return;
           }
           setShifts(docsList);
+        } else if (demoClearedRef.current) {
+          setShifts([]);
         }
       },
       onErr
@@ -379,6 +410,8 @@ export default function App() {
             return;
           }
           setStockIns(docsList);
+        } else if (demoClearedRef.current) {
+          setStockIns([]);
         }
       },
       onErr
@@ -935,6 +968,29 @@ export default function App() {
               onWorkspaceUpdate={(patch) => setWorkspace((prev) => ({ ...(prev || {}), ...patch }))}
               onOpenGuide={() => setShowGuide(true)}
               onOpenFeedback={() => setShowFeedback(true)}
+              onClearDemoData={async () => {
+                demoClearedRef.current = true;
+                try {
+                  localStorage.setItem(`fdl_pos_demo_cleared_${wsId || 'demo'}`, '1');
+                } catch {}
+                const prodIds = new Set(DEMO_PRODUCTS.map((x) => x.id));
+                const ordIds = new Set(DEMO_ORDERS.map((x) => x.id));
+                const cbIds = new Set(DEMO_CASHBOOK.map((x) => x.id));
+                const shfIds = new Set(DEMO_SHIFTS.map((x) => x.id));
+                const stkIds = new Set(DEMO_STOCK_INS.map((x) => x.id));
+                const atdIds = new Set(DEMO_ATTENDANCE.map((x) => x.id));
+                setRawProducts((prev) => prev.filter((x) => !prodIds.has(x.id) && !/^sp-\d+$/i.test(x.id)));
+                setProducts((prev) => prev.filter((x) => !prodIds.has(x.id) && !/^sp-\d+$/i.test(x.id)));
+                setOrders((prev) => prev.filter((x) => !ordIds.has(x.id)));
+                setCashbook((prev) => prev.filter((x) => !cbIds.has(x.id)));
+                setShifts((prev) => prev.filter((x) => !shfIds.has(x.id)));
+                setStockIns((prev) => prev.filter((x) => !stkIds.has(x.id)));
+                setAttendance((prev) => prev.filter((x) => !atdIds.has(x.id)));
+                setWorkspace((prev) => ({ ...(prev || {}), demoCleared: true }));
+                if (!isDemoMode && wsId) {
+                  await clearWorkspaceDemoData(wsId);
+                }
+              }}
             />
           )}
           </TabErrorBoundary>
