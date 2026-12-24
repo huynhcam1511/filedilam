@@ -3,6 +3,7 @@ import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { MoreVertical, Plus, Search, Trash2, X } from 'lucide-react';
 import { db } from '../firebase';
 import { EXPENSE_GROUPS, classifyExpenseGroup } from './CoreOperationsPages';
+import SaasSelect from '../components/SaaSSelect';
 
 export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onLocalAdd, onLocalDelete }) {
   const [query, setQuery] = useState('');
@@ -295,62 +296,39 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
                   {type === 'out' && (
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nhóm chi phí</label>
-                      <select
+                      <SaasSelect
                         value={expenseGroup}
-                        onChange={(e) => setExpenseGroup(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
-                      >
-                        {variableExpenses.length > 0 && (
-                          <optgroup label="Biến phí">
-                            {variableExpenses.map((grp) => (
-                              <option key={grp.id || grp.name} value={grp.name}>{grp.name}</option>
-                            ))}
-                          </optgroup>
-                        )}
-                        {fixedExpenses.length > 0 && (
-                          <optgroup label="Định phí">
-                            {fixedExpenses.map((grp) => (
-                              <option key={grp.id || grp.name} value={grp.name}>{grp.name}</option>
-                            ))}
-                          </optgroup>
-                        )}
-                      </select>
+                        size="md"
+                        onChange={setExpenseGroup}
+                        options={[
+                          ...variableExpenses.map((grp) => ({ value: grp.name, label: `Biến phí • ${grp.name}` })),
+                          ...fixedExpenses.map((grp) => ({ value: grp.name, label: `Định phí • ${grp.name}` })),
+                        ]}
+                      />
                     </div>
                   )}
 
                   {type === 'in' && incomeSources.length > 0 && (
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">Chọn nhanh nguồn thu</label>
-                      <div className="flex flex-wrap gap-1.5">
-                        {incomeSources.map((src) => (
-                          <button
-                            key={src}
-                            type="button"
-                            onClick={() => setTitle(src)}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
-                              title === src
-                                ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
-                                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                            }`}
-                          >
-                            {src}
-                          </button>
-                        ))}
-                      </div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nguồn thu</label>
+                      <SaasSelect
+                        value={title}
+                        size="md"
+                        placeholder="Chọn nguồn thu..."
+                        onChange={setTitle}
+                        options={incomeSources.map((src) => ({ value: src, label: src }))}
+                      />
                     </div>
                   )}
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Tài khoản / Quỹ thanh toán</label>
-                    <select
+                    <SaasSelect
                       value={accountLabel}
-                      onChange={(e) => setAccountLabel(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
-                    >
-                      {paymentAccounts.map((acc) => (
-                        <option key={acc.id || acc.label} value={acc.label}>{acc.label}</option>
-                      ))}
-                    </select>
+                      size="md"
+                      onChange={setAccountLabel}
+                      options={paymentAccounts.map((acc) => ({ value: acc.label, label: acc.label }))}
+                    />
                   </div>
 
                   <div>
@@ -360,8 +338,7 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
                     required
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="VD: Nhập hàng, Trả tiền điện..."
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
                   />
                 </div>
 
@@ -373,7 +350,7 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder="0"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs tabular-nums focus:outline-none focus:border-emerald-600"
                   />
                 </div>
 
@@ -383,8 +360,7 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
                     type="text"
                     value={partner}
                     onChange={(e) => setPartner(e.target.value)}
-                    placeholder="VD: NCC Minh Phát..."
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
                   />
                 </div>
               </div>

@@ -247,17 +247,17 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 2px 8px 2px 4px;
-      border-radius: 24px;
-      background: #ffffff;
-      border: 1px solid var(--slate-border);
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: transparent;
+      border: none;
       cursor: pointer;
-      transition: all 0.15s;
+      transition: background-color 0.15s;
       position: relative;
+      flex-shrink: 0;
     }
     .profile-chip:hover {
-      border-color: #cbd5e1;
-      background: #f1f5f9;
+      background: #f8fafc;
     }
     .profile-avatar {
       width: 28px;
@@ -278,18 +278,16 @@
       line-height: 1.25;
     }
     .profile-name {
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       font-weight: 600;
       color: #0f172a;
       display: block;
+      white-space: nowrap;
     }
     .profile-email {
       font-size: 0.74rem;
       color: #64748b;
       display: block;
-      max-width: 170px;
-      overflow: hidden;
-      text-overflow: ellipsis;
       white-space: nowrap;
     }
     .profile-dropdown {
@@ -708,16 +706,88 @@
     }
 
     /* Full-bleed SaaS Table for Web App Entitlements */
+    #webappEntitlementsTab .action-toolbar {
+      padding: 12px 20px;
+    }
     #webappEntitlementsTab .alocal-table th,
     #webappTelemetryTab .alocal-table th {
-      padding: 11px 28px;
+      padding: 11px 20px;
       background: #f8fafc;
       font-size: 0.72rem;
     }
     #webappEntitlementsTab .alocal-table td,
     #webappTelemetryTab .alocal-table td {
-      padding: 13px 28px;
+      padding: 13px 20px;
       border-bottom: 1px solid #f1f5f9;
+    }
+    .wa-row-menu-wrap {
+      position: relative;
+      display: inline-flex;
+      justify-content: flex-end;
+    }
+    .wa-row-menu-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #64748b;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .wa-row-menu-btn:hover,
+    .wa-row-menu-wrap.is-open .wa-row-menu-btn {
+      background: #f1f5f9;
+      color: #0f172a;
+      border-color: #e2e8f0;
+    }
+    .wa-row-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      min-width: 196px;
+      background: #ffffff;
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      border-radius: 14px;
+      padding: 6px;
+      box-shadow: 0 14px 34px rgba(15, 23, 42, 0.12), 0 2px 8px rgba(15, 23, 42, 0.05);
+      z-index: 60;
+      text-align: left;
+    }
+    .wa-row-menu-wrap.is-open .wa-row-menu {
+      display: block;
+    }
+    .wa-row-menu-item {
+      width: 100%;
+      border: none;
+      background: transparent;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.80rem;
+      font-weight: 500;
+      color: #334155;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      text-align: left;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+    .wa-row-menu-item svg {
+      color: #94a3b8;
+      flex-shrink: 0;
+    }
+    .wa-row-menu-item:hover {
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .wa-row-menu-item:hover svg {
+      color: #475569;
     }
     #webappEntitlementsTab .alocal-table tbody tr,
     #webappTelemetryTab .alocal-table tbody tr {
@@ -825,6 +895,194 @@
       .wa-kpi-cell:nth-child(2) {
         border-bottom: 1px solid #f1f5f9;
       }
+    }
+    .wa-drawer-label {
+      display: block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #475569;
+      margin-bottom: 6px;
+    }
+    .wa-drawer-input,
+    .wa-drawer-select {
+      width: 100%;
+      height: 38px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      background-color: #ffffff;
+      color: #0f172a;
+      font-size: 0.84rem;
+      font-family: inherit;
+      box-sizing: border-box;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .wa-drawer-input {
+      padding: 0 12px;
+    }
+    .wa-drawer-input[readonly] {
+      background-color: #f8fafc;
+      color: #475569;
+      cursor: default;
+    }
+    .wa-drawer-select {
+      padding: 0 32px 0 12px;
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      cursor: pointer;
+    }
+    .wa-drawer-input:focus,
+    .wa-drawer-select:focus {
+      border-color: #059669;
+      box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
+    }
+    .wa-amount-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .wa-amount-wrap .wa-drawer-input {
+      padding-right: 46px;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+    .wa-amount-suffix {
+      position: absolute;
+      right: 12px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #94a3b8;
+      pointer-events: none;
+    }
+    .wa-exp-preset {
+      height: 30px;
+      padding: 0 11px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      background: #f8fafc;
+      color: #475569;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+    .wa-exp-preset:hover {
+      border-color: #cbd5e1;
+      color: #0f172a;
+      background: #f1f5f9;
+    }
+    .wa-exp-preset.is-active {
+      border-color: #10b981;
+      background: #ecfdf5;
+      color: #047857;
+    }
+    /* Custom SaaS Popover Select */
+    .saas-select-wrap {
+      position: relative;
+      width: 100%;
+    }
+    .saas-select-wrap.is-inline {
+      width: auto;
+      min-width: 145px;
+    }
+    .saas-select-trigger {
+      width: 100%;
+      height: 38px;
+      padding: 0 12px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 0.84rem;
+      font-weight: 500;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+    .saas-select-wrap.is-inline .saas-select-trigger {
+      height: 34px;
+      padding: 0 10px 0 12px;
+      border-radius: 8px;
+      font-size: 0.80rem;
+    }
+    .saas-select-trigger:hover {
+      border-color: #cbd5e1;
+      background: #f8fafc;
+    }
+    .saas-select-wrap.is-open .saas-select-trigger {
+      border-color: #059669;
+      box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
+      background: #ffffff;
+    }
+    .saas-select-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+    .saas-select-chevron {
+      color: #64748b;
+      flex-shrink: 0;
+      transition: transform 0.15s ease;
+    }
+    .saas-select-wrap.is-open .saas-select-chevron {
+      transform: rotate(180deg);
+      color: #059669;
+    }
+    .saas-select-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      min-width: 210px;
+      max-height: 260px;
+      overflow-y: auto;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 5px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+      z-index: 10100;
+    }
+    .saas-select-wrap.is-open .saas-select-menu {
+      display: block;
+    }
+    .saas-select-option {
+      width: 100%;
+      border: none;
+      background: transparent;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: #334155;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      text-align: left;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+    .saas-select-option:hover {
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .saas-select-option.is-selected {
+      background: #ecfdf5;
+      color: #047857;
+      font-weight: 600;
     }
     .wa-action-btn {
       height: 30px;
@@ -4659,11 +4917,11 @@
             </div>
             <select id="waEntTierFilter" class="pill-select">
               <option value="all">Tất cả gói</option>
-              <option value="free">Free Beta (0đ)</option>
-              <option value="plus">Plus (Theo tháng)</option>
-              <option value="lifetime_plus">Plus Trọn đời (1 lần)</option>
-              <option value="pro">Pro / Scale (Theo tháng)</option>
-              <option value="lifetime_pro">Pro Trọn đời (1 lần)</option>
+              <option value="free">Free (0đ)</option>
+              <option value="plus">Plus (Tháng)</option>
+              <option value="plus_yearly">Plus (Năm)</option>
+              <option value="pro">Pro (Tháng)</option>
+              <option value="pro_yearly">Pro (Năm)</option>
               <option value="expired">Đã hết hạn</option>
             </select>
             <select id="waEntIndustryFilter" class="pill-select">
@@ -4693,7 +4951,7 @@
                   <th>Ngành nghề &amp; Core</th>
                   <th>Gói &amp; Thanh toán</th>
                   <th>Thời hạn</th>
-                  <th style="text-align: right;">Thao tác</th>
+                  <th style="width: 52px;"></th>
                 </tr>
               </thead>
               <tbody id="waEntitlementsBody">
@@ -4704,75 +4962,77 @@
         </div>
 
         <!-- Side Drawer Cấp quyền / Gia hạn / Thanh toán Web App -->
-        <div id="waGrantModal" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(15,23,42,0.35); backdrop-filter: blur(2px); justify-content:flex-end;">
-          <div style="background:#fff; width:440px; max-width:100vw; height:100%; border-left:1px solid #e2e8f0; box-shadow:-12px 0 36px rgba(15,23,42,0.12); display:flex; flex-direction:column; overflow:hidden;">
-            <div style="padding:16px 20px; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
+        <div id="waGrantModal" style="display:none; position:fixed; inset:0; z-index:2147483647; background:rgba(15,23,42,0.35); backdrop-filter: blur(2px); justify-content:flex-end;">
+          <div style="background:#fff; width:460px; max-width:100vw; height:100%; border-left:1px solid #e2e8f0; box-shadow:-12px 0 36px rgba(15,23,42,0.12); display:flex; flex-direction:column; overflow:hidden;">
+            <div style="padding:14px 20px; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
               <div>
-                <strong id="waGrantModalTitle" style="font-size:0.98rem; color:#0f172a; display:block;">Cấp quyền &amp; Thời hạn Web App</strong>
-                <span style="font-size:0.75rem; color:#64748b;">Phân quyền theo tài khoản Google (Gmail)</span>
+                <strong id="waGrantModalTitle" style="font-size:0.96rem; color:#0f172a; display:block;">Cấp quyền &amp; Thời hạn Web App</strong>
+                <span style="font-size:0.74rem; color:#64748b;">Phân quyền theo tài khoản Google (Gmail)</span>
               </div>
               <button type="button" id="btnCloseWaGrantModal" style="border:1px solid #e2e8f0; background:#fff; color:#64748b; width:30px; height:30px; border-radius:8px; cursor:pointer; font-weight:600; display:inline-flex; align-items:center; justify-content:center;">✕</button>
             </div>
-            <form id="waGrantForm" autocomplete="off" style="padding:18px 20px; display:flex; flex-direction:column; gap:14px; font-size:0.84rem; flex:1; overflow-y:auto;">
+            <form id="waGrantForm" autocomplete="off" style="padding:16px 20px; display:flex; flex-direction:column; gap:12px; font-size:0.84rem; flex:1; overflow-y:auto;">
               <input type="hidden" id="waGrantUid" />
               <div>
-                <label style="display:block; font-weight:600; color:#334155; margin-bottom:5px;">Email Google của khách *</label>
-                <input type="email" id="waGrantEmail" name="wa_grant_customer_email" autocomplete="new-password" required placeholder="khachhang@gmail.com" style="width:100%; height:36px; padding:0 12px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box; font-size:0.84rem;" />
+                <label class="wa-drawer-label" for="waGrantEmail">Email Google của khách *</label>
+                <input type="email" id="waGrantEmail" name="wa_grant_customer_email" autocomplete="new-password" required placeholder="khachhang@gmail.com" class="wa-drawer-input" />
               </div>
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-                <div>
-                  <label style="display:block; font-weight:600; color:#334155; margin-bottom:5px;">Gói cước</label>
-                  <select id="waGrantTier" style="width:100%; height:36px; padding:0 8px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:0.82rem;">
-                    <option value="free">Free Beta (0đ)</option>
-                    <option value="plus">Plus (Theo tháng)</option>
-                    <option value="lifetime_plus">Plus Trọn đời (1 lần)</option>
-                    <option value="pro">Pro / Scale (Theo tháng)</option>
-                    <option value="lifetime_pro">Pro Trọn đời (1 lần)</option>
-                  </select>
-                </div>
-                <div>
-                  <label style="display:block; font-weight:600; color:#334155; margin-bottom:5px;">Ngành nghề áp dụng</label>
-                  <select id="waGrantIndustry" style="width:100%; height:36px; padding:0 8px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:0.82rem;">
-                    <option value="all_industries">Tất cả ngành</option>
-                  </select>
-                </div>
+              <div>
+                <label class="wa-drawer-label" for="waGrantIndustry">Ngành nghề áp dụng</label>
+                <select id="waGrantIndustry" class="wa-drawer-select">
+                  <option value="all_industries">Tất cả ngành</option>
+                </select>
               </div>
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div>
+                <label class="wa-drawer-label" for="waGrantTier">Gói cước</label>
+                <select id="waGrantTier" class="wa-drawer-select">
+                  <option value="free">Free — 0đ (Dùng thử)</option>
+                  <option value="plus">Plus — Tháng (39k–59k)</option>
+                  <option value="plus_yearly">Plus — Năm (Tiết kiệm 2 tháng)</option>
+                  <option value="pro">Pro — Tháng (119k–169k)</option>
+                  <option value="pro_yearly">Pro — Năm (Tiết kiệm 2 tháng)</option>
+                </select>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
                 <div>
-                  <label style="display:block; font-weight:600; color:#334155; margin-bottom:5px;">Số tiền thanh toán (VNĐ)</label>
-                  <input type="number" id="waGrantAmount" min="0" step="1000" placeholder="VD: 299000" style="width:100%; height:36px; padding:0 12px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box; font-size:0.84rem;" />
+                  <label class="wa-drawer-label" for="waGrantAmount">Số tiền thanh toán</label>
+                  <div class="wa-amount-wrap">
+                    <input type="text" inputmode="numeric" id="waGrantAmount" placeholder="0" class="wa-drawer-input" />
+                    <span class="wa-amount-suffix">VNĐ</span>
+                  </div>
                 </div>
                 <div>
-                  <label style="display:block; font-weight:600; color:#334155; margin-bottom:5px;">Trạng thái thanh toán</label>
-                  <select id="waGrantPayStatus" style="width:100%; height:36px; padding:0 8px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:0.82rem;">
+                  <label class="wa-drawer-label" for="waGrantPayStatus">Trạng thái thanh toán</label>
+                  <select id="waGrantPayStatus" class="wa-drawer-select">
                     <option value="paid">Đã thanh toán</option>
                     <option value="trial">Dùng thử / Tặng</option>
                     <option value="pending">Chờ đối soát CK</option>
                   </select>
                 </div>
               </div>
+              <div id="waGrantPriceHint" style="font-size:0.75rem; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 12px; margin-top:-6px; line-height:1.45;"></div>
               <div>
-                <label style="display:block; font-weight:600; color:#334155; margin-bottom:5px;">Thời hạn sử dụng</label>
+                <label class="wa-drawer-label" for="waGrantExpiresAt">Thời hạn sử dụng</label>
                 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
-                  <button type="button" class="wa-exp-preset" data-days="30" style="padding:4px 10px; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; font-size:0.75rem; font-weight:600; cursor:pointer; color:#334155;">+1 Tháng (30d)</button>
-                  <button type="button" class="wa-exp-preset" data-days="90" style="padding:4px 10px; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; font-size:0.75rem; font-weight:600; cursor:pointer; color:#334155;">+3 Tháng (90d)</button>
-                  <button type="button" class="wa-exp-preset" data-days="365" style="padding:4px 10px; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; font-size:0.75rem; font-weight:600; cursor:pointer; color:#334155;">+1 Năm (365d)</button>
-                  <button type="button" class="wa-exp-preset" data-days="0" style="padding:4px 10px; border:1px solid #10b981; border-radius:6px; background:#ecfdf5; color:#065f46; font-size:0.75rem; font-weight:600; cursor:pointer;">Vĩnh viễn</button>
+                  <button type="button" class="wa-exp-preset" data-days="30">+1 Tháng</button>
+                  <button type="button" class="wa-exp-preset" data-days="90">+3 Tháng</button>
+                  <button type="button" class="wa-exp-preset" data-days="365">+1 Năm</button>
+                  <button type="button" class="wa-exp-preset is-active" data-days="0">Vĩnh viễn</button>
                 </div>
-                <div style="position:relative; width:100%; height:36px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; display:flex; align-items:center; padding:0 12px; box-sizing:border-box;">
+                <div style="position:relative; width:100%; height:38px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; display:flex; align-items:center; padding:0 12px; box-sizing:border-box;">
                   <span id="waGrantExpiresAtLabel" style="font-size:0.84rem; color:#94a3b8; font-variant-numeric:tabular-nums; flex:1;">dd/mm/yyyy</span>
-                  <span style="font-size:0.85rem; color:#64748b;">📅</span>
+                  <svg width="15" height="15" fill="none" stroke="#64748b" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
                   <input type="date" id="waGrantExpiresAt" oninput="var l=document.getElementById('waGrantExpiresAtLabel'); if(l){l.textContent=this.value?this.value.split('-').reverse().join('/'):'dd/mm/yyyy'; l.style.color=this.value?'#0f172a':'#94a3b8';}" onchange="var l=document.getElementById('waGrantExpiresAtLabel'); if(l){l.textContent=this.value?this.value.split('-').reverse().join('/'):'dd/mm/yyyy'; l.style.color=this.value?'#0f172a':'#94a3b8';}" onclick="if(this.showPicker)this.showPicker();" style="position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer;" />
                 </div>
-                <div style="font-size:0.74rem; color:#64748b; margin-top:4px;">Để trống ngày hết hạn nếu là gói Free hoặc Trọn đời vĩnh viễn.</div>
+                <div style="font-size:0.74rem; color:#64748b; margin-top:5px;">Để trống ngày hết hạn nếu là gói Free hoặc Trọn đời vĩnh viễn.</div>
               </div>
               <div>
-                <label style="display:block; font-weight:600; color:#334155; margin-bottom:5px;">Mã đơn / Ghi chú đối soát</label>
-                <input type="text" id="waGrantOrderNote" placeholder="VD: FDL-20261224 hoặc CK VietQR MBVCB..." style="width:100%; height:36px; padding:0 12px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box; font-size:0.84rem;" />
+                <label class="wa-drawer-label" for="waGrantOrderNote">Mã đơn / Ghi chú đối soát</label>
+                <input type="text" id="waGrantOrderNote" placeholder="VD: FDL-20261224 hoặc CK VietQR MBVCB..." class="wa-drawer-input" />
               </div>
-              <div style="margin-top:auto; display:flex; justify-content:flex-end; gap:8px; padding-top:14px; border-top:1px solid #e2e8f0;">
-                <button type="button" id="btnCancelWaGrant" style="height:36px; padding:0 14px; border-radius:8px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:600; cursor:pointer; font-size:0.82rem;">Hủy</button>
-                <button type="submit" style="height:36px; padding:0 18px; border-radius:8px; border:none; background:#059669; color:#fff; font-weight:600; cursor:pointer; font-size:0.82rem;">Lưu Quyền &amp; Thời hạn</button>
+              <div style="margin-top:auto; display:flex; justify-content:flex-end; gap:10px; padding-top:16px; border-top:1px solid #e2e8f0;">
+                <button type="button" id="btnCancelWaGrant" style="height:38px; padding:0 16px; border-radius:8px; border:1px solid #e2e8f0; background:#fff; color:#475569; font-weight:600; cursor:pointer; font-size:0.82rem;">Hủy</button>
+                <button type="submit" style="height:38px; padding:0 20px; border-radius:8px; border:none; background:#059669; color:#fff; font-weight:600; cursor:pointer; font-size:0.82rem;">Lưu Quyền &amp; Thời hạn</button>
               </div>
             </form>
           </div>

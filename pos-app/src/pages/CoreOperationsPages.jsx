@@ -1697,7 +1697,7 @@ export function StockInPage({
               </button>
             </div>
             <div className="p-5 space-y-3.5 flex-1 overflow-y-auto text-xs">
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5">
                 {[
                   { id: 'NHAP', label: 'Nhập kho' },
                   { id: 'XUAT', label: 'Xuất kho' },
@@ -1707,8 +1707,8 @@ export function StockInPage({
                     key={t.id}
                     type="button"
                     onClick={() => setSlipType(t.id)}
-                    className={`h-8 rounded-lg border text-xs font-semibold transition ${
-                      slipType === t.id ? 'bg-slate-900 border-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    className={`h-8 rounded-md text-xs font-semibold transition ${
+                      slipType === t.id ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
                     }`}
                   >
                     {t.label}
@@ -1718,15 +1718,16 @@ export function StockInPage({
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Kho hàng / Chi nhánh</label>
-                <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs bg-white">
-                  {warehouseOptions.map((w) => (
-                    <option key={w.id} value={w.id}>{w.name} ({w.id})</option>
-                  ))}
-                </select>
+                <SaaSSelect
+                  value={warehouseId}
+                  size="md"
+                  onChange={setWarehouseId}
+                  options={warehouseOptions.map((w) => ({ value: w.id, label: `${w.name} (${w.id})` }))}
+                />
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1.5">Loại hàng nhập</label>
-                <div className="grid grid-cols-4 gap-1.5">
+                <label className="block font-semibold text-slate-700 mb-1.5">Loại hàng</label>
+                <div className="grid grid-cols-4 gap-0.5 rounded-lg bg-slate-100 p-0.5">
                   {[
                     { id: 'all', label: 'Tất cả' },
                     { id: 'mat', label: 'Nguyên liệu' },
@@ -1736,13 +1737,11 @@ export function StockInPage({
                     <button
                       key={k.id}
                       type="button"
-                      onClick={() => {
-                        setDrawerKindFilter(k.id);
-                      }}
-                      className={`h-8 rounded-lg border text-[11px] font-semibold transition ${
+                      onClick={() => setDrawerKindFilter(k.id)}
+                      className={`h-8 rounded-md text-[11px] font-semibold transition ${
                         drawerKindFilter === k.id
-                          ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          ? 'bg-white text-emerald-700 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
                       }`}
                     >
                       {k.label}
@@ -1752,24 +1751,21 @@ export function StockInPage({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Chọn mặt hàng / nguyên liệu *</label>
-                <select
+                <label className="block font-semibold text-slate-700 mb-1">Mặt hàng / Nguyên liệu *</label>
+                <SaaSSelect
                   value={selectedDrawerProduct?.id || prodId}
-                  onChange={(e) => {
-                    const id = e.target.value;
+                  size="md"
+                  onChange={(id) => {
                     setProdId(id);
                     const found = products.find((p) => p.id === id);
                     if (found?.cost) setUnitCost(String(found.cost));
                     if (found?.unit) setUnitName(found.unit);
                   }}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs bg-white"
-                >
-                  {drawerProducts.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      [{p.id}] {p.displayName || p.name} • Tồn: {p.stock ?? 0}
-                    </option>
-                  ))}
-                </select>
+                  options={drawerProducts.map((p) => ({
+                    value: p.id,
+                    label: `[${p.id}] ${p.displayName || p.name} • Tồn: ${p.stock ?? 0}`,
+                  }))}
+                />
               </div>
 
               {slipType === 'KIEM_KE' ? (
@@ -1798,16 +1794,15 @@ export function StockInPage({
                   </div>
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Đơn vị tính</label>
-                    <select
+                    <SaaSSelect
                       value={unitName}
-                      onChange={(e) => setUnitName(e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
-                    >
-                      {!unitOptions.includes(unitName) && unitName && <option value={unitName}>{unitName}</option>}
-                      {unitOptions.map((u) => (
-                        <option key={u} value={u}>{u}</option>
-                      ))}
-                    </select>
+                      size="md"
+                      onChange={setUnitName}
+                      options={[
+                        ...(!unitOptions.includes(unitName) && unitName ? [{ value: unitName, label: unitName }] : []),
+                        ...unitOptions.map((u) => ({ value: u, label: u })),
+                      ]}
+                    />
                   </div>
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Giá vốn / ĐV</label>
@@ -1816,8 +1811,8 @@ export function StockInPage({
                       min="0"
                       value={unitCost}
                       onChange={(e) => setUnitCost(e.target.value)}
-                      placeholder="12000"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums"
+                      placeholder="0"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                     />
                   </div>
                 </div>
@@ -1825,13 +1820,18 @@ export function StockInPage({
 
               {slipType === 'XUAT' && (
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Lý do xuất kho</label>
-                  <select value={exportReason} onChange={(e) => setExportReason(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs bg-white">
-                    <option value="Xuất bán sỉ / đại lý">Xuất bán sỉ / đại lý</option>
-                    <option value="Xuất dùng nội bộ / pha chế">Xuất dùng nội bộ / pha chế</option>
-                    <option value="Xuất trả Nhà cung cấp">Xuất trả Nhà cung cấp</option>
-                    <option value="Xuất hủy hàng hỏng / hết hạn">Xuất hủy hàng hỏng / hết hạn</option>
-                  </select>
+                  <label className="block font-semibold text-slate-700 mb-1">Lý do xuất kho</label>
+                  <SaaSSelect
+                    value={exportReason}
+                    size="md"
+                    onChange={setExportReason}
+                    options={[
+                      { value: 'Xuất bán sỉ / đại lý', label: 'Xuất bán sỉ / đại lý' },
+                      { value: 'Xuất dùng nội bộ / pha chế', label: 'Xuất dùng nội bộ / pha chế' },
+                      { value: 'Xuất trả Nhà cung cấp', label: 'Xuất trả Nhà cung cấp' },
+                      { value: 'Xuất hủy hàng hỏng / hết hạn', label: 'Xuất hủy hàng hỏng / hết hạn' },
+                    ]}
+                  />
                 </div>
               )}
 
@@ -1842,23 +1842,21 @@ export function StockInPage({
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Nhà cung cấp / Xưởng</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Nhà cung cấp / Xưởng</label>
                   <input
                     type="text"
                     value={supplier}
                     onChange={(e) => setSupplier(e.target.value)}
-                    placeholder="VD: Đại lý Minh Phát..."
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Số hóa đơn / Phiếu giao</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Số hóa đơn / Phiếu giao</label>
                   <input
                     type="text"
                     value={invoiceCode}
                     onChange={(e) => setInvoiceCode(e.target.value)}
-                    placeholder="VD: HD-NCC-024"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
                   />
                 </div>
               </div>
@@ -1871,7 +1869,7 @@ export function StockInPage({
                     value={stockDate}
                     onChange={(e) => setStockDate(e.target.value)}
                     placeholder="dd/mm/yyyy"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
                   />
                 </div>
                 <div>
@@ -1881,25 +1879,24 @@ export function StockInPage({
                     value={expiryDate}
                     onChange={(e) => setExpiryDate(e.target.value)}
                     placeholder="dd/mm/yyyy"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Ghi chú lô hàng / Quy cách</label>
+                <label className="block font-semibold text-slate-700 mb-1">Ghi chú lô hàng / Quy cách</label>
                 <input
                   type="text"
                   value={lotNote}
                   onChange={(e) => setLotNote(e.target.value)}
-                  placeholder="VD: Lô mới, đóng gói 100 cây/bó, kệ A2..."
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Thanh toán với NCC</label>
-                <div className="grid grid-cols-3 gap-2">
+                <label className="block font-semibold text-slate-700 mb-1.5">Thanh toán với NCC</label>
+                <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5">
                   {[
                     { id: 'cash', label: 'Tiền mặt' },
                     { id: 'transfer', label: 'Chuyển khoản' },
@@ -1909,12 +1906,12 @@ export function StockInPage({
                       key={pm.id}
                       type="button"
                       onClick={() => setPayMode(pm.id)}
-                      className={`h-9 rounded-lg border text-xs font-semibold transition ${
+                      className={`h-8 rounded-md text-xs font-semibold transition ${
                         payMode === pm.id
                           ? pm.id === 'debt'
-                            ? 'bg-amber-50 border-amber-500 text-amber-800'
-                            : 'bg-emerald-50 border-emerald-600 text-emerald-700'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                            ? 'bg-white text-amber-700 shadow-2xs'
+                            : 'bg-white text-emerald-700 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
                       }`}
                     >
                       {pm.label}

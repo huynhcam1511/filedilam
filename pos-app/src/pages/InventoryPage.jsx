@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { db } from '../firebase';
 import BankPicker from '../components/BankPicker';
+import SaasSelect from '../components/SaaSSelect';
 import { canCreateProduct, computeRecipeCost } from '../services/quota';
 import { encryptText } from '../services/crypto';
 import { resizeImageToDataUrl } from '../services/shopTheme';
@@ -727,7 +728,7 @@ export default function InventoryPage({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">Loại mặt hàng</label>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5">
                   {[
                     { id: 'PRD', label: 'Thành phẩm' },
                     { id: 'SEM', label: 'Bán thành phẩm' },
@@ -744,10 +745,10 @@ export default function InventoryPage({
                           setCategory(catalogCategoryOptions[0] || 'Sản phẩm');
                         }
                       }}
-                      className={`h-8 rounded-lg border text-xs font-semibold transition ${
+                      className={`h-8 rounded-md text-xs font-semibold transition ${
                         itemKind === k.id
-                          ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          ? 'bg-white text-emerald-700 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
                       }`}
                     >
                       {k.label}
@@ -762,38 +763,33 @@ export default function InventoryPage({
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder={itemKind === 'MAT' ? 'VD: Kẽm Nhung Thô, Ly Nhựa 500ml...' : 'VD: Set Hoa Tulip, Trà Sữa Oolong...'}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Danh mục</label>
-                  <select
+                  <SaasSelect
                     value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
-                  >
-                    {!catalogCategoryOptions.includes(category) && category && (
-                      <option value={category}>{category}</option>
-                    )}
-                    {catalogCategoryOptions.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
+                    size="md"
+                    onChange={setCategory}
+                    options={[
+                      ...(!catalogCategoryOptions.includes(category) && category ? [{ value: category, label: category }] : []),
+                      ...catalogCategoryOptions.map((c) => ({ value: c, label: c })),
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Đơn vị tính</label>
-                  <select
+                  <SaasSelect
                     value={unitName}
-                    onChange={(e) => setUnitName(e.target.value)}
-                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
-                  >
-                    {!unitOptions.includes(unitName) && unitName && <option value={unitName}>{unitName}</option>}
-                    {unitOptions.map((u) => (
-                      <option key={u} value={u}>{u}</option>
-                    ))}
-                  </select>
+                    size="md"
+                    onChange={setUnitName}
+                    options={[
+                      ...(!unitOptions.includes(unitName) && unitName ? [{ value: unitName, label: unitName }] : []),
+                      ...unitOptions.map((u) => ({ value: u, label: u })),
+                    ]}
+                  />
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-2">

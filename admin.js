@@ -12269,19 +12269,176 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     return Number.isNaN(ms) ? null : ms;
   }
 
+  function syncSaasSelect(selectEl) {
+    if (!selectEl) return;
+    let wrap = selectEl._saasWrap;
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.className = 'saas-select-wrap' + (selectEl.classList.contains('pill-select') ? ' is-inline' : '');
+      selectEl.parentNode.insertBefore(wrap, selectEl);
+      wrap.appendChild(selectEl);
+      selectEl.style.display = 'none';
+
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'saas-select-trigger';
+      trigger.innerHTML = `<span class="saas-select-label"></span><svg class="saas-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
+      wrap.appendChild(trigger);
+
+      const menu = document.createElement('div');
+      menu.className = 'saas-select-menu';
+      wrap.appendChild(menu);
+
+      trigger.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const wasOpen = wrap.classList.contains('is-open');
+        document.querySelectorAll('.saas-select-wrap.is-open').forEach(w => w.classList.remove('is-open'));
+        if (!wasOpen) wrap.classList.add('is-open');
+      });
+
+      selectEl._saasWrap = wrap;
+      selectEl._saasTrigger = trigger;
+      selectEl._saasMenu = menu;
+      selectEl.addEventListener('change', () => syncSaasSelect(selectEl));
+    }
+
+    const menu = selectEl._saasMenu;
+    const labelEl = selectEl._saasTrigger.querySelector('.saas-select-label');
+    const selectedOpt = selectEl.options[selectEl.selectedIndex] || selectEl.options[0];
+    if (labelEl) labelEl.textContent = selectedOpt ? selectedOpt.textContent : '';
+
+    if (menu) {
+      menu.innerHTML = Array.from(selectEl.options).map(opt => {
+        const isSel = opt.value === selectEl.value;
+        return `<button type="button" class="saas-select-option${isSel ? ' is-selected' : ''}" data-val="${escapeHtml(opt.value)}"><span>${escapeHtml(opt.textContent)}</span>${isSel ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' : ''}</button>`;
+      }).join('');
+      menu.querySelectorAll('.saas-select-option').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          selectEl.value = btn.dataset.val;
+          wrap.classList.remove('is-open');
+          syncSaasSelect(selectEl);
+          selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      });
+    }
+  }
+
+  if (!window._saasSelectDocListenerAttached) {
+    window._saasSelectDocListenerAttached = true;
+    document.addEventListener('click', () => {
+      document.querySelectorAll('.saas-select-wrap.is-open, .wa-row-menu-wrap.is-open').forEach(w => w.classList.remove('is-open'));
+    });
+  }
+
   function populateGrantIndustryOptions() {
     const filterEl = document.getElementById('waEntIndustryFilter');
     const modalEl = document.getElementById('waGrantIndustry');
-    const indOpts = catalogIndustries.map((ind) => `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)}</option>`).join('');
+    const fmtKShort = (n) => {
+      const v = Number(n) || 0;
+      if (v >= 1000000) return `${(v / 1000000).toFixed(2).replace(/\.?0+$/, '')}tr`;
+      return `${Math.round(v / 1000)}k`;
+    };
+    const filterOpts = catalogIndustries.map((ind) => `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)}</option>`).join('');
+    const modalOpts = catalogIndustries.map((ind) => {
+      const pMo = Number(ind.plusPrice) || 49000;
+      const rMo = Number(ind.proPrice) || 139000;
+      return `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)} — Plus ${fmtKShort(pMo)}/th • Pro ${fmtKShort(rMo)}/th</option>`;
+    }).join('');
     if (filterEl) {
       const cur = filterEl.value || 'all';
-      filterEl.innerHTML = `<option value="all">Tất cả ngành</option>${indOpts}`;
+      filterEl.innerHTML = `<option value="all">Tất cả ngành</option>${filterOpts}`;
       filterEl.value = cur;
+      syncSaasSelect(filterEl);
     }
     if (modalEl) {
       const curM = modalEl.value || 'all_industries';
-      modalEl.innerHTML = `<option value="all_industries">Tất cả ngành (Full)</option>${indOpts}`;
+      modalEl.innerHTML = `<option value="all_industries">Tất cả ngành (Full) — Plus 59k/th • Pro 169k/th</option>${modalOpts}`;
       modalEl.value = curM;
+      syncSaasSelect(modalEl);
+    }
+    ['waEntTierFilter', 'waGrantTier', 'waGrantPayStatus'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) syncSaasSelect(el);
+    });
+  }
+
+  function formatVndDigits(val) {
+    const digits = String(val ?? '').replace(/\D/g, '');
+    if (!digits) return '';
+    return new Intl.NumberFormat('vi-VN').format(Number(digits));
+  }
+
+  function parseVndDigits(val) {
+    const digits = String(val ?? '').replace(/\D/g, '');
+    return digits ? Number(digits) : 0;
+  }
+
+  function getIndustryPricing(industryId) {
+    if (industryId === 'all_industries') {
+      return { name: 'Tất cả ngành (Full)', plusMo: 59000, proMo: 169000, plusYr: 590000, proYr: 1690000 };
+    }
+    const ind = catalogIndustries.find(c => c.id === industryId) || catalogIndustries[0] || {};
+    const plusMo = Number(ind.plusPrice) || 49000;
+    const proMo = Number(ind.proPrice) || 139000;
+    return {
+      name: ind.name || 'Mặc định',
+      plusMo,
+      proMo,
+      plusYr: Math.round((plusMo * 10) / 10000) * 10000,
+      proYr: Math.round((proMo * 10) / 10000) * 10000,
+    };
+  }
+
+  function getSuggestedTierAmount(tier, industryId) {
+    const p = getIndustryPricing(industryId);
+    const t = String(tier || 'free').toLowerCase();
+    if (t === 'free') return 0;
+    if (t === 'plus') return p.plusMo;
+    if (t === 'plus_yearly') return p.plusYr;
+    if (t === 'pro') return p.proMo;
+    if (t === 'pro_yearly') return p.proYr;
+    if (t === 'lifetime') return 149000;
+    if (t === 'lifetime_plus') return 299000;
+    if (t === 'lifetime_pro') return 690000;
+    return 0;
+  }
+
+  function updateGrantTierLabelsAndHint(industryId, selectedTier) {
+    const p = getIndustryPricing(industryId);
+    const fmt = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + 'đ';
+    const tierEl = document.getElementById('waGrantTier');
+    if (tierEl) {
+      const curVal = selectedTier || tierEl.value || 'plus';
+      const labelMap = {
+        free: 'Free — 0đ (Dùng thử)',
+        plus: `Plus — Tháng (${fmt(p.plusMo)}/th)`,
+        plus_yearly: `Plus — Năm (${fmt(p.plusYr)}/năm • Tiết kiệm ${fmt(p.plusMo * 2)})`,
+        pro: `Pro — Tháng (${fmt(p.proMo)}/th)`,
+        pro_yearly: `Pro — Năm (${fmt(p.proYr)}/năm • Tiết kiệm ${fmt(p.proMo * 2)})`,
+        lifetime: 'Trọn đời (Gói cũ)',
+      };
+      Array.from(tierEl.options).forEach(opt => {
+        if (labelMap[opt.value]) opt.textContent = labelMap[opt.value];
+      });
+      tierEl.value = curVal;
+      syncSaasSelect(tierEl);
+    }
+    const hintEl = document.getElementById('waGrantPriceHint');
+    if (hintEl) {
+      hintEl.innerHTML = `Đơn giá <b>${escapeHtml(p.name)}</b>: Plus <b>${fmt(p.plusMo)}</b>/th (${fmt(p.plusYr)}/năm) &bull; Pro <b>${fmt(p.proMo)}</b>/th (${fmt(p.proYr)}/năm, tiết kiệm 2 tháng).`;
+    }
+  }
+
+  function syncExpPresetActive(activeDays) {
+    document.querySelectorAll('.wa-exp-preset').forEach(b => {
+      b.classList.toggle('is-active', String(b.dataset.days) === String(activeDays));
+    });
+    const expEl = document.getElementById('waGrantExpiresAt');
+    const lblEl = document.getElementById('waGrantExpiresAtLabel');
+    if (lblEl && expEl) {
+      lblEl.textContent = expEl.value ? expEl.value.split('-').reverse().join('/') : 'dd/mm/yyyy';
+      lblEl.style.color = expEl.value ? '#0f172a' : '#94a3b8';
     }
   }
 
@@ -12296,14 +12453,38 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const emailEl = document.getElementById('waGrantEmail');
     emailEl.value = item ? (item.email || '') : '';
     emailEl.readOnly = Boolean(item && item.email);
-    document.getElementById('waGrantTier').value = (appInfo.tier || 'plus').toLowerCase();
+    const tierSelectEl = document.getElementById('waGrantTier');
+    const rawTier = (appInfo.tier || 'plus').toLowerCase();
+    const resolvedTier = (appInfo.billingCycle === 'yearly' && (rawTier === 'plus' || rawTier === 'pro'))
+      ? `${rawTier}_yearly`
+      : rawTier;
+    if (tierSelectEl) {
+      if (!Array.from(tierSelectEl.options).some(o => o.value === resolvedTier)) {
+        const opt = document.createElement('option');
+        opt.value = resolvedTier;
+        opt.textContent = resolvedTier === 'lifetime' ? 'Trọn đời (Gói cũ)' : resolvedTier;
+        tierSelectEl.appendChild(opt);
+      }
+      tierSelectEl.value = resolvedTier;
+    }
     const firstInd = Array.isArray(appInfo.industries) && appInfo.industries.length ? appInfo.industries[0] : 'all_industries';
     document.getElementById('waGrantIndustry').value = firstInd;
-    document.getElementById('waGrantAmount').value = appInfo.amountPaid ? String(appInfo.amountPaid) : '';
-    document.getElementById('waGrantPayStatus').value = appInfo.paymentStatus || (appInfo.tier === 'free' ? 'trial' : 'paid');
+    updateGrantTierLabelsAndHint(firstInd, resolvedTier);
+    const initialAmt = appInfo.amountPaid ? Number(appInfo.amountPaid) : (!item ? getSuggestedTierAmount(resolvedTier, firstInd) : 0);
+    document.getElementById('waGrantAmount').value = initialAmt > 0 ? formatVndDigits(initialAmt) : '';
+    document.getElementById('waGrantPayStatus').value = appInfo.paymentStatus || (resolvedTier === 'free' ? 'trial' : 'paid');
     const expMs = parseExpMs(appInfo.expiresAt);
     document.getElementById('waGrantExpiresAt').value = expMs ? new Date(expMs).toISOString().slice(0, 10) : '';
+    let matchedPreset = expMs ? '' : '0';
+    if (expMs) {
+      const dLeft = Math.round((expMs - Date.now()) / 86400000);
+      if (dLeft >= 27 && dLeft <= 33) matchedPreset = '30';
+      else if (dLeft >= 87 && dLeft <= 93) matchedPreset = '90';
+      else if (dLeft >= 360 && dLeft <= 368) matchedPreset = '365';
+    }
+    syncExpPresetActive(matchedPreset);
     document.getElementById('waGrantOrderNote').value = appInfo.lastOrderId && appInfo.lastOrderId !== '-' ? appInfo.lastOrderId : '';
+    ['waGrantTier', 'waGrantIndustry', 'waGrantPayStatus'].forEach(id => syncSaasSelect(document.getElementById(id)));
     modal.style.display = 'flex';
   }
 
@@ -12326,11 +12507,15 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const filtered = cachedEntitlements.filter(item => {
       const appInfo = (item.apps && item.apps[appId]) || { tier: 'free' };
       const itemTier = (appInfo.tier || 'free').toLowerCase();
+      const itemCycle = (appInfo.billingCycle || '').toLowerCase();
+      const effectiveFilterTier = (itemCycle === 'yearly' && (itemTier === 'plus' || itemTier === 'pro'))
+        ? `${itemTier}_yearly`
+        : itemTier;
       const expMs = parseExpMs(appInfo.expiresAt);
-      const isExpired = Boolean(expMs && expMs < nowMs && itemTier !== 'free' && itemTier !== 'lifetime');
+      const isExpired = Boolean(expMs && expMs < nowMs && itemTier !== 'free' && !itemTier.startsWith('lifetime'));
       if (tierFilterVal === 'expired') {
         if (!isExpired) return false;
-      } else if (tierFilterVal !== 'all' && itemTier !== tierFilterVal) {
+      } else if (tierFilterVal !== 'all' && effectiveFilterTier !== tierFilterVal) {
         return false;
       }
       if (indFilterVal !== 'all') {
@@ -12383,10 +12568,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const pStatus = payStatusLabel[appInfo.paymentStatus] || (Number(appInfo.amountPaid) > 0 ? 'Đã thanh toán' : '-');
       const tierDisplayMap = {
         free: 'Free Beta',
-        plus: 'Plus',
+        plus: appInfo.billingCycle === 'yearly' ? 'Plus (Năm)' : 'Plus (Tháng)',
+        plus_yearly: 'Plus (Năm)',
         lifetime: 'Trọn đời (1 lần)',
         lifetime_plus: 'Plus Trọn đời',
-        pro: 'Pro / Scale',
+        pro: appInfo.billingCycle === 'yearly' ? 'Pro (Năm)' : 'Pro (Tháng)',
+        pro_yearly: 'Pro (Năm)',
         lifetime_pro: 'Pro Trọn đời',
       };
       const tierLabel = tierDisplayMap[itemTier] || itemTier;
@@ -12409,33 +12596,47 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       return `
         <tr>
           <td>
-            <div style="font-weight:600; color:#0f172a; font-size:0.86rem;">
+            <div style="font-weight:600; color:#0f172a; font-size:0.86rem; white-space:nowrap;">
               ${escapeHtml(item.email || displayUid)}
               ${item.isDemoSample ? '<span style="margin-left:6px; font-size:0.68rem; font-weight:700; color:#b45309;">[MẪU]</span>' : ''}
             </div>
-            <div style="font-size:0.74rem; color:#64748b; margin-top:2px;" title="UID: ${escapeHtml(rawUid)}"><span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:600; color:#475569;">${escapeHtml(displayUid)}</span> &bull; ${item.updatedAtLabel || '-'}</div>
+            <div style="font-size:0.74rem; color:#64748b; margin-top:2px; white-space:nowrap;" title="UID: ${escapeHtml(rawUid)}"><span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:600; color:#475569;">${escapeHtml(displayUid)}</span> &bull; ${item.updatedAtLabel || '-'}</div>
           </td>
           <td>
-            <div style="font-weight:600; color:#0f172a; font-size:0.84rem;">
+            <div style="font-weight:600; color:#0f172a; font-size:0.84rem; white-space:nowrap;">
               ${escapeHtml((indLabels.length ? indLabels : ['Chưa gắn ngành']).join(' • '))}
             </div>
-            <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">${escapeHtml(unlockedMods)}</div>
+            <div style="font-size:0.74rem; color:#64748b; margin-top:2px; white-space:nowrap;">${escapeHtml(unlockedMods)}</div>
           </td>
-          <td>
+          <td style="white-space:nowrap;">
             <div style="display:inline-flex; align-items:center; gap:6px;">
               <span class="wa-status-dot" style="background:${tierColor};"></span>
               <span style="font-weight:600; color:#0f172a; font-size:0.84rem;">${escapeHtml(tierLabel)}</span>
               <span style="color:#cbd5e1;">&bull;</span>
-              <span style="font-weight:600; color:#334155; font-size:0.82rem;">${fmtMoney(appInfo.amountPaid)}</span>
+              <span style="font-weight:600; color:#334155; font-size:0.82rem; font-variant-numeric:tabular-nums;">${fmtMoney(appInfo.amountPaid)}</span>
             </div>
             <div style="font-size:0.74rem; color:#64748b; margin-top:2px; padding-left:12px;">${escapeHtml(payMeta)}</div>
           </td>
-          <td style="font-size:0.82rem;">${expHtml}</td>
+          <td style="font-size:0.82rem; white-space:nowrap;">${expHtml}</td>
           <td style="text-align:right; white-space:nowrap;">
-            <div style="display:inline-flex; align-items:center; gap:6px; justify-content:flex-end;">
-              <button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-edit" data-uid="${escapeHtml(item.uid)}">Cấu hình</button>
-              ${(itemTier === 'pro' || itemTier === 'plus') ? `<button type="button" class="wa-action-btn wa-action-btn--blue btn-wa-extend30" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}">+30d</button>` : ''}
-              ${itemTier !== 'free' ? `<button type="button" class="wa-action-btn wa-action-btn--ghost btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="free">Về Free</button>` : ''}
+            <div class="wa-row-menu-wrap">
+              <button type="button" class="wa-row-menu-btn" title="Thao tác" aria-label="Thao tác">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+              <div class="wa-row-menu">
+                <button type="button" class="wa-row-menu-item btn-wa-edit" data-uid="${escapeHtml(item.uid)}">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  <span>Cấu hình gói &amp; hạn</span>
+                </button>
+                ${(itemTier === 'pro' || itemTier === 'plus') ? `<button type="button" class="wa-row-menu-item btn-wa-extend30" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                  <span>Gia hạn +30 ngày</span>
+                </button>` : ''}
+                ${itemTier !== 'free' ? `<button type="button" class="wa-row-menu-item btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="free">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                  <span>Chuyển về Free</span>
+                </button>` : ''}
+              </div>
             </div>
           </td>
         </tr>
@@ -12684,6 +12885,16 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   }
 
   document.addEventListener('click', async (e) => {
+    const rowMenuBtn = e.target.closest('.wa-row-menu-btn');
+    if (rowMenuBtn) {
+      e.stopPropagation();
+      const wrap = rowMenuBtn.closest('.wa-row-menu-wrap');
+      const wasOpen = wrap && wrap.classList.contains('is-open');
+      document.querySelectorAll('.wa-row-menu-wrap.is-open, .saas-select-wrap.is-open').forEach(w => w.classList.remove('is-open'));
+      if (wrap && !wasOpen) wrap.classList.add('is-open');
+      return;
+    }
+
     const editBtn = e.target.closest('.btn-wa-edit');
     if (editBtn) {
       const item = cachedEntitlements.find(x => x.uid === editBtn.dataset.uid);
@@ -12728,6 +12939,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       if (expEl) {
         expEl.value = days > 0 ? new Date(Date.now() + days * 86400000).toISOString().slice(0, 10) : '';
       }
+      syncExpPresetActive(days);
       return;
     }
 
@@ -12747,7 +12959,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       apps[appId] = {
         ...(apps[appId] || {}),
         tier,
-        expiresAt: tier === 'free' || tier === 'lifetime' ? '' : (apps[appId]?.expiresAt || ''),
+        expiresAt: tier === 'free' || tier.startsWith('lifetime') ? '' : (apps[appId]?.expiresAt || ''),
         lastOrderId: 'ADMIN_MANUAL',
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       };
@@ -12763,6 +12975,49 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   const btnCloseWaGrantModal = document.getElementById('btnCloseWaGrantModal');
   const btnCancelWaGrant = document.getElementById('btnCancelWaGrant');
   const waGrantForm = document.getElementById('waGrantForm');
+  const waGrantAmountEl = document.getElementById('waGrantAmount');
+  const waGrantTierEl = document.getElementById('waGrantTier');
+  const waGrantIndEl = document.getElementById('waGrantIndustry');
+  const waGrantPayEl = document.getElementById('waGrantPayStatus');
+  if (waGrantAmountEl) {
+    waGrantAmountEl.addEventListener('input', () => {
+      waGrantAmountEl.value = formatVndDigits(waGrantAmountEl.value);
+    });
+  }
+  const syncSuggestedGrantPrice = (source) => {
+    const t = waGrantTierEl?.value || 'free';
+    const ind = waGrantIndEl?.value || 'all_industries';
+    updateGrantTierLabelsAndHint(ind, t);
+    const suggested = getSuggestedTierAmount(t, ind);
+
+    if (source === 'tier' && waGrantPayEl) {
+      const nextPay = t === 'free' ? 'trial' : 'paid';
+      waGrantPayEl.value = nextPay;
+      syncSaasSelect(waGrantPayEl);
+    }
+
+    const payStatus = waGrantPayEl?.value || 'paid';
+    if (waGrantAmountEl) {
+      waGrantAmountEl.value = (payStatus === 'trial' || t === 'free') ? '' : (suggested > 0 ? formatVndDigits(suggested) : '');
+    }
+
+    if (source === 'tier' || source === 'industry') {
+      const expEl = document.getElementById('waGrantExpiresAt');
+      if (t === 'free' || t.startsWith('lifetime')) {
+        if (expEl) expEl.value = '';
+        syncExpPresetActive('0');
+      } else if (t.endsWith('_yearly')) {
+        if (expEl) expEl.value = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
+        syncExpPresetActive('365');
+      } else {
+        if (expEl) expEl.value = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+        syncExpPresetActive('30');
+      }
+    }
+  };
+  if (waGrantTierEl) waGrantTierEl.addEventListener('change', () => syncSuggestedGrantPrice('tier'));
+  if (waGrantIndEl) waGrantIndEl.addEventListener('change', () => syncSuggestedGrantPrice('industry'));
+  if (waGrantPayEl) waGrantPayEl.addEventListener('change', () => syncSuggestedGrantPrice('payStatus'));
   if (btnOpenWaGrantModal) btnOpenWaGrantModal.addEventListener('click', () => openWaGrantModal(null));
   if (btnCloseWaGrantModal) btnCloseWaGrantModal.addEventListener('click', closeWaGrantModal);
   if (btnCancelWaGrant) btnCancelWaGrant.addEventListener('click', closeWaGrantModal);
@@ -12775,9 +13030,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       if (!email) return;
       const existingUid = (document.getElementById('waGrantUid')?.value || '').trim();
       const docId = existingUid || `email_${email.replace(/[^a-z0-9@._-]/g, '')}`;
-      const tier = document.getElementById('waGrantTier')?.value || 'plus';
+      const selectedTier = document.getElementById('waGrantTier')?.value || 'plus';
+      const isYearly = selectedTier.endsWith('_yearly');
+      const tier = isYearly ? selectedTier.replace('_yearly', '') : selectedTier;
+      const billingCycle = isYearly ? 'yearly' : (tier === 'free' ? 'free' : 'monthly');
       const indId = document.getElementById('waGrantIndustry')?.value || 'all_industries';
-      const amountPaid = Number(document.getElementById('waGrantAmount')?.value) || 0;
+      const amountPaid = parseVndDigits(document.getElementById('waGrantAmount')?.value);
       const paymentStatus = document.getElementById('waGrantPayStatus')?.value || 'paid';
       const expDate = (document.getElementById('waGrantExpiresAt')?.value || '').trim();
       const orderNote = (document.getElementById('waGrantOrderNote')?.value || '').trim() || 'ADMIN_MANUAL';
@@ -12790,6 +13048,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         apps[appId] = {
           ...(apps[appId] || {}),
           tier,
+          billingCycle,
           industries: [indId],
           amountPaid,
           paymentStatus,
