@@ -1,4 +1,21 @@
 export const INDUSTRY_PRESETS = {
+  core: {
+    id: 'core',
+    name: 'Trục Lõi Chung (Core)',
+    version: 'v1.0.0',
+    unitDefault: 'Cái / Phần',
+    posLabel: 'Quầy Thu tiền (POS)',
+    ordersLabel: 'Xem lại Hóa đơn cũ',
+    shiftsLabel: 'Mở / Chốt Ca & Két',
+    inventoryLabel: 'Kho hàng & Thêm món',
+    stockInLabel: 'Nhập hàng & NCC',
+    cashbookLabel: 'Sổ Thu – Chi',
+    customersLabel: 'Công nợ & Khách quen',
+    itemNoun: 'sản phẩm',
+    enableRecipe: true,
+    enableShifts: true,
+    recipeLabel: 'Định lượng & Giá vốn',
+  },
   retail_fnb: {
     id: 'retail_fnb',
     name: 'Bán lẻ & F&B',
@@ -227,7 +244,7 @@ export function getCodStatusInfo(order, todayKey = new Date().toISOString().slic
 }
 
 export function getIndustryPreset(industryId) {
-  const base = INDUSTRY_PRESETS[industryId] || INDUSTRY_PRESETS.retail_fnb;
+  const base = INDUSTRY_PRESETS[industryId] || INDUSTRY_PRESETS.core;
   return {
     enableShifts: true,
     enableChannel: industryId === 'fashion' || industryId === 'ecom',

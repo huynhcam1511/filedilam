@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { collection, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   Bell,
   ChevronDown,
@@ -345,7 +345,7 @@ export default function App() {
       onErr
     );
     const unsubOrders = onSnapshot(
-      collection(db, 'webapp_workspaces', wsId, 'orders'),
+      query(collection(db, 'webapp_workspaces', wsId, 'orders'), orderBy('createdAt', 'desc'), limit(300)),
       (snap) => {
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
@@ -362,7 +362,7 @@ export default function App() {
       onErr
     );
     const unsubCashbook = onSnapshot(
-      collection(db, 'webapp_workspaces', wsId, 'cashbook'),
+      query(collection(db, 'webapp_workspaces', wsId, 'cashbook'), orderBy('createdAt', 'desc'), limit(300)),
       (snap) => {
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
@@ -384,7 +384,7 @@ export default function App() {
       onErr
     );
     const unsubShifts = onSnapshot(
-      collection(db, 'webapp_workspaces', wsId, 'shifts'),
+      query(collection(db, 'webapp_workspaces', wsId, 'shifts'), orderBy('createdAt', 'desc'), limit(120)),
       (snap) => {
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
@@ -401,7 +401,7 @@ export default function App() {
       onErr
     );
     const unsubStockIns = onSnapshot(
-      collection(db, 'webapp_workspaces', wsId, 'stock_ins'),
+      query(collection(db, 'webapp_workspaces', wsId, 'stock_ins'), orderBy('createdAt', 'desc'), limit(200)),
       (snap) => {
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
@@ -820,12 +820,14 @@ export default function App() {
                   <span>Core Platform</span>
                   <span className="font-mono font-semibold text-slate-500">{APP_VERSION}</span>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate">{preset.name}</span>
-                  <span className="font-mono font-semibold shrink-0" style={{ color: activeTheme.text }}>
-                    {preset.version || 'v1.0.0'}
-                  </span>
-                </div>
+                {preset.id !== 'core' && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate">{preset.name}</span>
+                    <span className="font-mono font-semibold shrink-0" style={{ color: activeTheme.text }}>
+                      {preset.version || 'v1.0.0'}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           </aside>

@@ -11815,7 +11815,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               <div>
                 <div class="wa-org-code">
                   <span>FILE ĐI LÀM • CORE &bull; ${CORE_MASTER_VERSION}</span>
-                  <a href="/" target="_blank" rel="noopener" style="color:#059669; font-weight:700; text-decoration:none;">Mở Core ↗</a>
+                  <a href="/?industry=core" target="_blank" rel="noopener" style="color:#059669; font-weight:700; text-decoration:none;">Mở Core ↗</a>
                 </div>
                 <div class="wa-org-title" style="font-size: 15px; margin-top: 5px;">TRỤC LÕI CHUNG &bull; ${groupEntries.length} PHÂN HỆ &bull; ${totalMods} MODULE</div>
               </div>
