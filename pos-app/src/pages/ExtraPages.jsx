@@ -823,86 +823,34 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
   };
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-[#f4f6f9] overflow-hidden">
-      <div className="flex-1 min-h-0 overflow-auto p-4 sm:p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            <h1 className="text-sm font-bold text-slate-900">Công nợ &amp; Khách quen</h1>
-            <p className="text-xs text-slate-500">
-              Theo dõi phải thu khách hàng, phải trả nhà cung cấp và lịch sử thanh toán nợ.
-            </p>
+    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
+      {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
+          <div className="relative w-60">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm tên khách, SĐT, mã DEB-..."
+              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 transition"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50/80 p-0.5">
             <button
               type="button"
-              onClick={onGoCashbook}
-              className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shadow-2xs transition"
-            >
-              <span>Sổ quỹ</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 shadow-2xs transition"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Ghi nợ mới</span>
-            </button>
-          </div>
-        </div>
-
-        {/* KPI Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs p-3.5">
-            <p className="text-[11px] font-medium text-slate-500">Phải thu Khách (DEB-)</p>
-            <p className="text-lg font-bold text-rose-600 tabular-nums mt-0.5">{formatVnd(stats.totalDebt)}</p>
-            <p className="text-[11px] text-slate-400">{stats.debtCount} phiếu khách chưa trả</p>
-          </div>
-          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs p-3.5">
-            <p className="text-[11px] font-medium text-slate-500">Phải trả NCC (SUP-)</p>
-            <p className="text-lg font-bold text-amber-600 tabular-nums mt-0.5">{formatVnd(stats.totalSupDebt)}</p>
-            <p className="text-[11px] text-slate-400">{stats.supDebtCount} phiếu nhập ghi nợ</p>
-          </div>
-          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs p-3.5">
-            <p className="text-[11px] font-medium text-slate-500">Đã đối soát trong kỳ</p>
-            <p className="text-lg font-bold text-emerald-700 tabular-nums mt-0.5">{formatVnd(stats.totalPaid)}</p>
-            <p className="text-[11px] text-slate-400">{stats.paidCount} lượt đã thanh toán</p>
-          </div>
-          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs p-3.5">
-            <p className="text-[11px] font-medium text-slate-500">Doanh số khách quen</p>
-            <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">{formatVnd(stats.totalLoyal)}</p>
-            <p className="text-[11px] text-slate-400">{stats.loyalCount} đơn ghi nhận khách</p>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200/80 flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
-              <div className="relative w-60">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Tìm tên khách, SĐT, mã DEB-..."
-                  className="w-full h-9 pl-8 pr-7 rounded-xl border border-slate-200 bg-slate-50/60 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-emerald-500 transition"
-                />
-                {query && (
-                  <button
-                    type="button"
-                    onClick={() => setQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <div className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-50/80 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setLedgerKind('customer')}
+              onClick={() => setLedgerKind('customer')}
                   className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition ${
                     ledgerKind === 'customer' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
@@ -941,22 +889,65 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
                 ))}
               </div>
               {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
-            </div>
-          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onGoCashbook}
+            className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
+          >
+            <span>Sổ quỹ</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Ghi nợ mới</span>
+          </button>
+        </div>
+      </header>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider bg-slate-50/90">
-                  <th className="px-4 py-3 border-b border-slate-200/80">Mã phiếu</th>
-                  <th className="px-4 py-3 border-b border-slate-200/80">Khách hàng</th>
-                  <th className="px-4 py-3 border-b border-slate-200/80">Ngày ghi</th>
-                  <th className="px-4 py-3 border-b border-slate-200/80">Nội dung</th>
-                  <th className="px-4 py-3 border-b border-slate-200/80">Trạng thái</th>
-                  <th className="px-4 py-3 border-b border-slate-200/80 text-right">Số tiền</th>
-                  <th className="px-4 py-3 border-b border-slate-200/80 text-right w-28">Thao tác</th>
-                </tr>
-              </thead>
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Phải thu Khách (DEB-)</p>
+          <p className="text-base font-bold text-rose-600 tabular-nums mt-0.5">{formatVnd(stats.totalDebt)}</p>
+          <p className="text-[11px] text-slate-400">{stats.debtCount} phiếu khách chưa trả</p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Phải trả NCC (SUP-)</p>
+          <p className="text-base font-bold text-amber-600 tabular-nums mt-0.5">{formatVnd(stats.totalSupDebt)}</p>
+          <p className="text-[11px] text-slate-400">{stats.supDebtCount} phiếu nhập ghi nợ</p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Đã đối soát trong kỳ</p>
+          <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">{formatVnd(stats.totalPaid)}</p>
+          <p className="text-[11px] text-slate-400">{stats.paidCount} lượt đã thanh toán</p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Doanh số khách quen</p>
+          <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{formatVnd(stats.totalLoyal)}</p>
+          <p className="text-[11px] text-slate-400">{stats.loyalCount} đơn ghi nhận khách</p>
+        </div>
+      </div>
+
+      {/* Full-Bleed Table */}
+      <div className="flex-1 min-h-0 overflow-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã phiếu</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Khách hàng</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày ghi</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nội dung</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Trạng thái</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số tiền</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right w-28">Thao tác</th>
+            </tr>
+          </thead>
           <tbody>
             {rows.map((r, idx) => (
               <tr
@@ -1020,8 +1011,6 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
             )}
           </tbody>
         </table>
-          </div>
-        </div>
       </div>
 
       {/* Slide-over Drawer: Ghi nợ mới chuẩn DEB-XXXXXX */}

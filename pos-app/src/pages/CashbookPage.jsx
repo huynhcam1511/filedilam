@@ -99,8 +99,8 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* Toolbar 1 hàng chuẩn ALOCAL */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
+      {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -111,7 +111,7 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm nội dung, đối tác..."
-              className="h-9 w-64 pl-8 pr-7 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
+              className="h-9 w-64 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-500 transition"
             />
             {query && (
               <button
@@ -149,14 +149,14 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
-          className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+          className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0"
         >
           <Plus className="w-3.5 h-3.5" /> Ghi Thu / Chi
         </button>
       </header>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/60 flex-shrink-0">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Tổng Thu (Phiếu Thu)</p>
           <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">
@@ -186,13 +186,13 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã phiếu</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Ngày</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Phân loại</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Nội dung</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Đối tác</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Số tiền</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-12"></th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã phiếu</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Phân loại</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nội dung</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Đối tác</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số tiền</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-12"></th>
             </tr>
           </thead>
           <tbody>

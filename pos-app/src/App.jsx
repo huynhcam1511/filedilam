@@ -1508,12 +1508,12 @@ export default function App() {
       )}
 
       {showPricing && (
-        <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-slate-900/35 flex justify-end">
+          <div className="bg-white border-l border-slate-200 max-w-3xl w-full h-full flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Bảng giá &amp; Hạn mức File Đi Làm POS</h3>
-                <p className="text-[11px] text-slate-500">Full 8 Core mọi gói • Nâng cấp khi quán đông đơn hoặc thêm nhân viên</p>
+                <h3 className="text-sm font-bold text-slate-900">Gói sử dụng &amp; Hạn mức</h3>
+                <p className="text-[11px] text-slate-500">Full 8 Core ở mọi gói • Mở khóa theo Ngành hoặc Quy mô chi nhánh</p>
               </div>
               <button
                 type="button"
@@ -1523,7 +1523,7 @@ export default function App() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 overflow-y-auto">
+            <div className="p-5 overflow-y-auto flex-1">
               <PricingSection currentTier={tier} onSelectFree={() => setShowPricing(false)} />
             </div>
           </div>
