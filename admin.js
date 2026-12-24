@@ -11877,11 +11877,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     </div>
                     <div class="wa-tier-row is-lifetime">
                       <div class="wa-tier-top"><span>Trọn đời (1 lần)</span><span>${Math.round(lifetimePrice / 1000)}k</span></div>
-                      <div class="wa-tier-meta">Full 8 Core &bull; Không GH &bull; 1 CN &bull; 20/th</div>
+                      <div class="wa-tier-meta">Full 8 Core &bull; 2.000đ/1k SP &bull; 1 CN &bull; 20/th</div>
                     </div>
                     <div class="wa-tier-row is-pro">
                       <div class="wa-tier-top"><span>Pro / Scale</span><span>${Math.round(proPrice / 1000)}k/th</span></div>
-                      <div class="wa-tier-meta">Full 8 Core &bull; 2+ CN &amp; 2+ NV &bull; K.GH</div>
+                      <div class="wa-tier-meta">Full 8 Core &bull; 10kđ/5k SP &bull; 2+ CN &amp; 2+ NV</div>
                     </div>
                   </div>`;
                   })()}
@@ -12356,15 +12356,29 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       }
 
       const pStatus = payStatusLabel[appInfo.paymentStatus] || (Number(appInfo.amountPaid) > 0 ? 'Đã thanh toán' : '-');
+      const tierDisplayMap = {
+        free: 'Free Beta',
+        plus: 'Plus',
+        lifetime: 'Trọn đời (1 lần)',
+        pro: 'Pro / Scale',
+      };
+      const tierLabel = tierDisplayMap[itemTier] || itemTier;
+      const rawUid = String(item.uid || '');
+      const displayUid = rawUid.startsWith('USR-')
+        ? rawUid
+        : `USR-${rawUid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`;
+      const orderNoteLabel = appInfo.lastOrderId === 'ADMIN_MANUAL'
+        ? 'Admin cấp tay'
+        : (appInfo.lastOrderId && appInfo.lastOrderId !== '-' ? appInfo.lastOrderId : '');
 
       return `
         <tr>
           <td>
             <div style="font-weight:600; color:#0f172a;">
-              ${escapeHtml(item.email || item.uid)}
+              ${escapeHtml(item.email || displayUid)}
               ${item.isDemoSample ? '<span style="margin-left:6px; padding:1px 6px; border-radius:4px; background:#fef3c7; color:#92400e; font-size:0.65rem; font-weight:700;">MẪU</span>' : ''}
             </div>
-            <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(item.uid)} • ${item.updatedAtLabel || '-'}</div>
+            <div style="font-size:0.72rem; color:#64748b;" title="UID: ${escapeHtml(rawUid)}"><span style="font-family:monospace;">${escapeHtml(displayUid)}</span> &bull; ${item.updatedAtLabel || '-'}</div>
           </td>
           <td>
             <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:2px;">
@@ -12373,14 +12387,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(unlockedMods)}</div>
           </td>
           <td>
-            <div><span style="font-weight:700; color:${tierColor}; text-transform:uppercase;">${escapeHtml(itemTier)}</span> • <span style="font-weight:700; color:#0f172a;">${fmtMoney(appInfo.amountPaid)}</span></div>
-            <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(pStatus)}${appInfo.lastOrderId && appInfo.lastOrderId !== '-' ? ` • ${escapeHtml(appInfo.lastOrderId)}` : ''}</div>
+            <div><span style="font-weight:700; color:${tierColor};">${escapeHtml(tierLabel)}</span> &bull; <span style="font-weight:700; color:#0f172a;">${fmtMoney(appInfo.amountPaid)}</span></div>
+            <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(pStatus)}${orderNoteLabel ? ` &bull; ${escapeHtml(orderNoteLabel)}` : ''}</div>
           </td>
           <td style="font-size:0.8rem;">${expHtml}</td>
           <td style="text-align:right; white-space:nowrap;">
-            <button type="button" class="btn-wa-edit" data-uid="${escapeHtml(item.uid)}" style="padding:5px 10px; border:1px solid #059669; background:#ecfdf5; color:#065f46; border-radius:6px; font-size:0.76rem; font-weight:700; cursor:pointer;">Cấu hình / Gia hạn</button>
-            <button type="button" class="btn-wa-extend30" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" style="padding:5px 8px; border:1px solid #3b82f6; background:#eff6ff; color:#1d4ed8; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">+30d</button>
-            <button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="free" style="padding:5px 8px; border:1px solid #cbd5e1; background:#f8fafc; color:#475569; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Về Free</button>
+            <button type="button" class="btn-wa-edit" data-uid="${escapeHtml(item.uid)}" style="padding:5px 10px; border:1px solid #059669; background:#ecfdf5; color:#065f46; border-radius:6px; font-size:0.76rem; font-weight:700; cursor:pointer;">Cấu hình</button>
+            ${itemTier === 'pro' ? `<button type="button" class="btn-wa-extend30" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" style="padding:5px 8px; border:1px solid #3b82f6; background:#eff6ff; color:#1d4ed8; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">+30d</button>` : ''}
+            ${itemTier !== 'free' ? `<button type="button" class="btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="free" style="padding:5px 8px; border:1px solid #cbd5e1; background:#f8fafc; color:#475569; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; margin-left:4px;">Về Free</button>` : ''}
           </td>
         </tr>
       `;
