@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import * as echarts from 'echarts';
 import {
   AlertTriangle,
@@ -613,6 +613,15 @@ export default function DashboardPage({
     [filteredOrders, filteredCashbook]
   );
 
+  const [barsReady, setBarsReady] = useState(false);
+  useEffect(() => {
+    setBarsReady(false);
+    const id = requestAnimationFrame(() => {
+      requestAnimationFrame(() => setBarsReady(true));
+    });
+    return () => cancelAnimationFrame(id);
+  }, [period, kpis.targetPct, kpis.netCashflow, kpis.orderCount, kpis.qrPct]);
+
   const cardCls =
     'rounded-2xl border border-slate-200/70 bg-white transition-all duration-200 hover:-translate-y-1 hover:border-slate-300/80 hover:shadow-[0_14px_28px_-8px_rgba(15,23,42,0.14),0_4px_10px_-2px_rgba(15,23,42,0.06)]';
 
@@ -805,7 +814,7 @@ export default function DashboardPage({
               { label: 'Tiền Lời', pct: Math.min(100, Math.round((kpis.netCashflow / Math.max(kpis.weeklyTarget * 0.3, 1)) * 100)), mark: 75, val: formatShort(kpis.netCashflow) },
               { label: 'Số Đơn', pct: Math.min(100, Math.round((kpis.orderCount / 12) * 100)), mark: 70, val: `${kpis.orderCount} đơn` },
               { label: 'Tỉ lệ QR', pct: kpis.qrPct, mark: 60, val: `${kpis.qrPct}%` },
-            ].map((b) => (
+            ].map((b, idx) => (
               <div key={b.label} className="space-y-1">
                 <div className="flex justify-between text-[11px]">
                   <span className="font-semibold text-slate-700">{b.label}</span>
@@ -815,7 +824,11 @@ export default function DashboardPage({
                   <div className="absolute inset-y-0 left-0 bg-slate-200/60 rounded-full" style={{ width: `${b.mark}%` }} />
                   <div
                     className="absolute inset-y-0 left-0 rounded-full transition-all duration-700 ease-out"
-                    style={{ width: `${Math.max(0, b.pct)}%`, backgroundColor: activeTheme.primary }}
+                    style={{
+                      width: `${barsReady ? Math.max(0, b.pct) : 0}%`,
+                      transitionDelay: `${idx * 80}ms`,
+                      backgroundColor: activeTheme.primary,
+                    }}
                   />
                   <div className="absolute inset-y-0 w-0.5 bg-slate-700" style={{ left: `${b.mark}%` }} />
                 </div>
