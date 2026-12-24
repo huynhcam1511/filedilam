@@ -18,11 +18,11 @@ export default function EChartBox({ option, className = 'w-full h-56', style }) 
     chart.setOption(
       {
         animation: true,
-        animationDuration: 850,
-        animationEasing: 'cubicOut',
-        animationDelay: (idx) => Math.min(idx * 40, 320),
-        animationDurationUpdate: 650,
-        animationEasingUpdate: 'cubicOut',
+        animationDuration: 1500,
+        animationEasing: 'quarticOut',
+        animationDelay: (idx) => Math.min(idx * 90, 600),
+        animationDurationUpdate: 1100,
+        animationEasingUpdate: 'cubicInOut',
         textStyle: { fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif' },
         ...opt,
       },

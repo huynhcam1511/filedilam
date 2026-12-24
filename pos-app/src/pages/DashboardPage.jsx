@@ -823,10 +823,11 @@ export default function DashboardPage({
                 <div className="relative h-2.5 rounded-full bg-slate-100 overflow-hidden">
                   <div className="absolute inset-y-0 left-0 bg-slate-200/60 rounded-full" style={{ width: `${b.mark}%` }} />
                   <div
-                    className="absolute inset-y-0 left-0 rounded-full transition-all duration-700 ease-out"
+                    className="absolute inset-y-0 left-0 rounded-full transition-all ease-out"
                     style={{
                       width: `${barsReady ? Math.max(0, b.pct) : 0}%`,
-                      transitionDelay: `${idx * 80}ms`,
+                      transitionDuration: '1400ms',
+                      transitionDelay: `${idx * 140}ms`,
                       backgroundColor: activeTheme.primary,
                     }}
                   />
