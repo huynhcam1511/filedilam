@@ -1378,7 +1378,7 @@ export function SimpleSettingsPage({
   }, [bankBin, bankAcc, accountName]);
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-slate-50/50 overflow-hidden">
+    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar SaaS gọn, không nút HDSD / Hỗ trợ kiểu GAS */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1426,9 +1426,9 @@ export function SimpleSettingsPage({
         </button>
       </header>
 
-      {/* Single clean scroll body */}
-      <form id="fdl-settings-form" onSubmit={handleSave} className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6">
-        <div className="max-w-5xl mx-auto space-y-5">
+      {/* Single clean Full-Bleed scroll body */}
+      <form id="fdl-settings-form" onSubmit={handleSave} className="flex-1 min-h-0 overflow-y-auto p-5">
+        <div className="w-full space-y-5">
           {settingsTab === 'brand' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               <div className="lg:col-span-7 space-y-4">
@@ -1660,7 +1660,7 @@ export function SimpleSettingsPage({
                           try { localStorage.setItem('fdl_pos_bank_acc', v.trim()); } catch {}
                           if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountNo: v.trim() });
                         }}
-                        className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
                         placeholder="VD: 0938134576"
                       />
                     </div>
@@ -1741,16 +1741,16 @@ export function SimpleSettingsPage({
           )}
 
           {settingsTab === 'photos' && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+            <div className="w-full space-y-4">
               <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div className="relative w-64">
+                <div className="relative w-72">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={photoQuery}
                     onChange={(e) => setPhotoQuery(e.target.value)}
                     placeholder="Tìm tên món, mã PRD-..."
-                    className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                    className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
                   />
                   {photoQuery && (
                     <button
@@ -1773,7 +1773,7 @@ export function SimpleSettingsPage({
                 </label>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
                 {sellableProducts.map((p) => {
                   const visual = getProductVisual(p);
                   const img = p.imageUrl || p.image || '';
@@ -1954,8 +1954,8 @@ export function SimpleSettingsPage({
           )}
 
           {settingsTab === 'menu' && (
-            <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden max-w-3xl">
-              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden w-full">
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap bg-slate-50/60">
                 <div>
                   <div className="text-xs font-bold text-slate-900">Tùy chỉnh thứ tự &amp; Ẩn/Hiện Sidebar</div>
                   <div className="text-[11px] text-slate-500">
@@ -1970,162 +1970,179 @@ export function SimpleSettingsPage({
                   Khôi phục mặc định
                 </button>
               </div>
-              <div className="divide-y divide-slate-100">
-                {navCatalog.map((item, idx) => {
-                  const Icon = item.icon;
-                  const isPinned = item.id === 'dashboard';
-                  const isHidden = !isPinned && (navPrefs?.hidden || []).includes(item.id);
-                  const orderList = navCatalog.map((x) => x.id);
-                  const moveItem = (dir) => {
-                    const targetIdx = idx + dir;
-                    if (targetIdx < 0 || targetIdx >= orderList.length) return;
-                    const nextOrder = [...orderList];
-                    const [moved] = nextOrder.splice(idx, 1);
-                    nextOrder.splice(targetIdx, 0, moved);
-                    onUpdateNavPrefs?.({ ...navPrefs, order: nextOrder });
-                  };
-                  const toggleHidden = () => {
-                    if (isPinned) return;
-                    const curHidden = navPrefs?.hidden || [];
-                    const nextHidden = curHidden.includes(item.id)
-                      ? curHidden.filter((x) => x !== item.id)
-                      : [...curHidden, item.id];
-                    onUpdateNavPrefs?.({ ...navPrefs, order: orderList, hidden: nextHidden });
-                  };
-                  return (
-                    <div
-                      key={item.id}
-                      draggable
-                      onDragStart={() => setDragNavId(item.id)}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={() => {
-                        if (!dragNavId || dragNavId === item.id) return;
-                        const fromIdx = orderList.indexOf(dragNavId);
-                        if (fromIdx < 0) return;
-                        const nextOrder = [...orderList];
-                        const [moved] = nextOrder.splice(fromIdx, 1);
-                        nextOrder.splice(idx, 0, moved);
-                        onUpdateNavPrefs?.({ ...navPrefs, order: nextOrder });
-                        setDragNavId('');
-                      }}
-                      className={`px-4 py-2.5 flex items-center justify-between gap-3 cursor-grab active:cursor-grabbing ${
-                        isHidden ? 'bg-slate-50/80 opacity-60' : 'bg-white hover:bg-slate-50/60'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="text-slate-300 text-xs select-none">⋮⋮</span>
-                        {Icon && <Icon className="w-4 h-4 text-slate-500 shrink-0" />}
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-slate-900 truncate">{item.label}</div>
-                          <div className="text-[10px] text-slate-400">{item.group}</div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => moveItem(-1)}
-                          className="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-35 text-xs font-bold text-slate-600"
-                          title="Đẩy lên"
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === navCatalog.length - 1}
-                          onClick={() => moveItem(1)}
-                          className="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-35 text-xs font-bold text-slate-600"
-                          title="Đẩy xuống"
-                        >
-                          ↓
-                        </button>
-                        <label className="inline-flex items-center gap-1.5 pl-1 cursor-pointer text-[11px] font-semibold text-slate-700">
-                          <input
-                            type="checkbox"
-                            disabled={isPinned}
-                            checked={!isHidden}
-                            onChange={toggleHidden}
-                            className="w-4 h-4 accent-emerald-600 cursor-pointer"
-                          />
-                          <span>{isPinned ? 'Cố định' : isHidden ? 'Đang ẩn' : 'Hiện'}</span>
-                        </label>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-white border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                    <th className="py-2.5 px-4 w-14 text-center">STT</th>
+                    <th className="py-2.5 px-4">Mục menu</th>
+                    <th className="py-2.5 px-4 w-44">Phân nhóm</th>
+                    <th className="py-2.5 px-4 w-32 text-center">Sắp xếp</th>
+                    <th className="py-2.5 px-4 w-32 text-right">Hiển thị</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {navCatalog.map((item, idx) => {
+                    const Icon = item.icon;
+                    const isPinned = item.id === 'dashboard';
+                    const isHidden = !isPinned && (navPrefs?.hidden || []).includes(item.id);
+                    const orderList = navCatalog.map((x) => x.id);
+                    const moveItem = (dir) => {
+                      const targetIdx = idx + dir;
+                      if (targetIdx < 0 || targetIdx >= orderList.length) return;
+                      const nextOrder = [...orderList];
+                      const [moved] = nextOrder.splice(idx, 1);
+                      nextOrder.splice(targetIdx, 0, moved);
+                      onUpdateNavPrefs?.({ ...navPrefs, order: nextOrder });
+                    };
+                    const toggleHidden = () => {
+                      if (isPinned) return;
+                      const curHidden = navPrefs?.hidden || [];
+                      const nextHidden = curHidden.includes(item.id)
+                        ? curHidden.filter((x) => x !== item.id)
+                        : [...curHidden, item.id];
+                      onUpdateNavPrefs?.({ ...navPrefs, order: orderList, hidden: nextHidden });
+                    };
+                    return (
+                      <tr
+                        key={item.id}
+                        draggable
+                        onDragStart={() => setDragNavId(item.id)}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={() => {
+                          if (!dragNavId || dragNavId === item.id) return;
+                          const fromIdx = orderList.indexOf(dragNavId);
+                          if (fromIdx < 0) return;
+                          const nextOrder = [...orderList];
+                          const [moved] = nextOrder.splice(fromIdx, 1);
+                          nextOrder.splice(idx, 0, moved);
+                          onUpdateNavPrefs?.({ ...navPrefs, order: nextOrder });
+                          setDragNavId('');
+                        }}
+                        className={`cursor-grab active:cursor-grabbing transition ${
+                          isHidden ? 'bg-slate-50/80 opacity-60' : 'bg-white hover:bg-slate-50/70'
+                        }`}
+                      >
+                        <td className="py-2.5 px-4 text-center font-mono text-slate-400">
+                          <span className="mr-1.5 select-none text-slate-300">⋮⋮</span>{idx + 1}
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <div className="flex items-center gap-2.5">
+                            {Icon && <Icon className="w-4 h-4 text-slate-500 shrink-0" />}
+                            <span className="font-semibold text-slate-900">{item.label}</span>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-4 text-[11px] font-medium text-slate-500">{item.group}</td>
+                        <td className="py-2.5 px-4 text-center">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveItem(-1)}
+                              className="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-35 text-xs font-bold text-slate-600"
+                              title="Đẩy lên"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === navCatalog.length - 1}
+                              onClick={() => moveItem(1)}
+                              className="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-35 text-xs font-bold text-slate-600"
+                              title="Đẩy xuống"
+                            >
+                              ↓
+                            </button>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-4 text-right">
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-semibold text-slate-700">
+                            <input
+                              type="checkbox"
+                              disabled={isPinned}
+                              checked={!isHidden}
+                              onChange={toggleHidden}
+                              className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                            />
+                            <span>{isPinned ? 'Cố định' : isHidden ? 'Đang ẩn' : 'Hiện'}</span>
+                          </label>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
 
           {settingsTab === 'security' && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4 max-w-2xl">
-              <div className="text-xs font-bold text-slate-900">Phân quyền &amp; Mật khẩu PIN 3 cấp</div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Chủ tiệm</label>
-                  <input
-                    type="password"
-                    value={ownerPin}
-                    onChange={(e) => setOwnerPin(e.target.value)}
-                    maxLength={8}
-                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
-                    placeholder="1234"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Quản lý</label>
-                  <input
-                    type="password"
-                    value={managerPin}
-                    onChange={(e) => setManagerPin(e.target.value)}
-                    maxLength={8}
-                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
-                    placeholder="2222"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Thu ngân</label>
-                  <input
-                    type="password"
-                    value={staffPin}
-                    onChange={(e) => setStaffPin(e.target.value)}
-                    maxLength={8}
-                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
-                    placeholder="0000"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center pt-2 border-t border-slate-100">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vai trò mặc định khi mở máy</label>
-                  <select
-                    value={defaultRole}
-                    onChange={(e) => setDefaultRole(e.target.value)}
-                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
-                  >
-                    <option value="owner">Chủ tiệm (Toàn quyền)</option>
-                    <option value="manager">Quản lý (Ẩn Lời/Lỗ)</option>
-                    <option value="staff">Thu ngân (Chỉ quầy POS)</option>
-                  </select>
-                </div>
-                <label className="flex items-center gap-2 pt-4 cursor-pointer text-xs font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={requirePinOnOpen}
-                    onChange={(e) => setRequirePinOnOpen(e.target.checked)}
-                    className="accent-emerald-600 w-4 h-4 shrink-0"
-                  />
-                  <span>Khóa &amp; hỏi PIN khi mới mở app</span>
-                </label>
-              </div>
-
-              <div className="mt-4 pt-4 border-t border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-                <div>
-                  <div className="text-xs font-bold text-rose-700">Dữ liệu mẫu khởi tạo</div>
-                  <div className="text-[11px] text-slate-500">
-                    Xóa toàn bộ sản phẩm, đơn hàng, sổ quỹ &amp; ca mẫu để bắt đầu nhập dữ liệu thật của tiệm (không xóa dữ liệu bạn tự tạo).
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start w-full">
+              <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+                <div className="text-xs font-bold text-slate-900">Phân quyền &amp; Mật khẩu PIN 3 cấp</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Chủ tiệm</label>
+                    <input
+                      type="password"
+                      value={ownerPin}
+                      onChange={(e) => setOwnerPin(e.target.value)}
+                      maxLength={8}
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
+                      placeholder="1234"
+                    />
                   </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Quản lý</label>
+                    <input
+                      type="password"
+                      value={managerPin}
+                      onChange={(e) => setManagerPin(e.target.value)}
+                      maxLength={8}
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
+                      placeholder="2222"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Thu ngân</label>
+                    <input
+                      type="password"
+                      value={staffPin}
+                      onChange={(e) => setStaffPin(e.target.value)}
+                      maxLength={8}
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
+                      placeholder="0000"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center pt-2 border-t border-slate-100">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vai trò mặc định khi mở máy</label>
+                    <select
+                      value={defaultRole}
+                      onChange={(e) => setDefaultRole(e.target.value)}
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
+                    >
+                      <option value="owner">Chủ tiệm (Toàn quyền)</option>
+                      <option value="manager">Quản lý (Ẩn Lời/Lỗ)</option>
+                      <option value="staff">Thu ngân (Chỉ quầy POS)</option>
+                    </select>
+                  </div>
+                  <label className="flex items-center gap-2 pt-4 cursor-pointer text-xs font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={requirePinOnOpen}
+                      onChange={(e) => setRequirePinOnOpen(e.target.checked)}
+                      className="accent-emerald-600 w-4 h-4 shrink-0"
+                    />
+                    <span>Khóa &amp; hỏi PIN khi mới mở app</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                <div className="text-xs font-bold text-rose-700">Dữ liệu mẫu khởi tạo</div>
+                <div className="text-[11px] text-slate-500 leading-relaxed">
+                  Xóa toàn bộ sản phẩm, đơn hàng, sổ quỹ &amp; ca mẫu để bắt đầu nhập dữ liệu thật của tiệm (không xóa dữ liệu bạn tự tạo).
                 </div>
                 {!confirmClearDemo ? (
                   <button
@@ -2164,12 +2181,12 @@ export function SimpleSettingsPage({
                     </button>
                   </div>
                 )}
+                {clearedDemoMsg && (
+                  <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
+                    {clearedDemoMsg}
+                  </div>
+                )}
               </div>
-              {clearedDemoMsg && (
-                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
-                  {clearedDemoMsg}
-                </div>
-              )}
             </div>
           )}
         </div>
