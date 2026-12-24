@@ -29,7 +29,7 @@ import {
   getProductVisual,
   getShopTheme,
 } from '../services/shopTheme';
-import { filterByPeriod, summarizePeriodFinancials } from '../services/quota';
+import { buildVietQrUrl, filterByPeriod, summarizePeriodFinancials } from '../services/quota';
 import EChartBox from '../components/EChartBox';
 import PeriodFilterBar from '../components/PeriodFilterBar';
 
@@ -1256,416 +1256,459 @@ export function SimpleSettingsPage({
   const activeTheme = getShopTheme(themeId);
   const currentFamilyObj = COLOR_FAMILIES.find((f) => f.id === activeColorFamily) || COLOR_FAMILIES[0];
 
+  const [settingsTab, setSettingsTab] = useState('brand'); // 'brand' | 'payment' | 'photos' | 'security'
+  const [photoQuery, setPhotoQuery] = useState('');
+  const [showRawMaterials, setShowRawMaterials] = useState(false);
+
+  const sellableProducts = useMemo(() => {
+    const q = photoQuery.trim().toLowerCase();
+    return (products || []).filter((p) => {
+      const isMaterial =
+        String(p.id || '').startsWith('MAT-') ||
+        String(p.category || '').toLowerCase() === 'nguyên liệu';
+      if (!showRawMaterials && isMaterial) return false;
+      if (!q) return true;
+      return (
+        String(p.displayName || p.name || '').toLowerCase().includes(q) ||
+        String(p.category || '').toLowerCase().includes(q) ||
+        String(p.id || '').toLowerCase().includes(q)
+      );
+    });
+  }, [products, photoQuery, showRawMaterials]);
+
+  const previewQrUrl = useMemo(() => {
+    if (!bankBin || !bankAcc.trim()) return '';
+    return buildVietQrUrl({
+      bankBin,
+      accountNo: bankAcc.trim(),
+      accountName: accountName.trim().toUpperCase(),
+      amount: 10000,
+      addInfo: 'TEST VIETQR',
+    }).replace('-compact2.png', '-qr_only.png');
+  }, [bankBin, bankAcc, accountName]);
+
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* Toolbar 1 hàng cố định chuẩn ALOCAL — không h2/p dài, không lạm card */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-            Cài đặt Tiệm &amp; Ảnh Món ({products.length})
-          </span>
+    <div className="flex h-full min-h-0 w-full flex-col bg-slate-50/50 overflow-hidden">
+      {/* Toolbar SaaS gọn, không nút HDSD / Hỗ trợ kiểu GAS */}
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {[
+            { id: 'brand', label: 'Thông tin & Thương hiệu' },
+            { id: 'payment', label: 'Thanh toán & Máy in' },
+            { id: 'photos', label: `Ảnh món (${sellableProducts.length})` },
+            { id: 'security', label: 'Phân quyền & PIN' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSettingsTab(t.id)}
+              style={
+                settingsTab === t.id
+                  ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text }
+                  : undefined
+              }
+              className={`h-8 px-3 rounded-lg text-xs font-semibold border transition whitespace-nowrap ${
+                settingsTab === t.id
+                  ? ''
+                  : 'border-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
           {saved && (
-            <span className="text-xs font-semibold text-emerald-700">✓ Đã lưu cài đặt</span>
+            <span className="ml-2 text-xs font-semibold text-emerald-700">✓ Đã lưu cài đặt</span>
           )}
           {photoMsg && (
-            <span className="text-xs font-semibold text-emerald-700">{photoMsg}</span>
+            <span className="ml-2 text-xs font-semibold text-emerald-700">{photoMsg}</span>
           )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={onOpenGuide}
-            className="h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-          >
-            Hướng dẫn 3 bước
-          </button>
-          <button
-            type="button"
-            onClick={onOpenFeedback}
-            className="h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-          >
-            Hỗ trợ: 0938.134.576
-          </button>
-          <button
-            type="submit"
-            form="fdl-settings-form"
-            style={{ backgroundColor: activeTheme.primary }}
-            className="h-8 px-4 rounded-lg text-white text-xs font-bold hover:opacity-90 transition"
-          >
-            Lưu cài đặt
-          </button>
-        </div>
+        <button
+          type="submit"
+          form="fdl-settings-form"
+          style={{ backgroundColor: activeTheme.primary }}
+          className="h-8 px-4 rounded-lg text-white text-xs font-bold hover:opacity-90 transition shrink-0"
+        >
+          Lưu cài đặt
+        </button>
       </header>
 
-      {/* Bố cục Full-Bleed 2 cột phẳng (không card lồng nhau, không max-w lệch trái) */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
-        {/* Cột trái: Cấu hình Tiệm, VietQR & Máy in */}
-        <form
-          id="fdl-settings-form"
-          onSubmit={handleSave}
-          className="lg:col-span-5 lg:border-r border-slate-200 overflow-y-auto p-5 space-y-5"
-        >
-          {/* Logo & Tên Tiệm */}
-          <div className="flex items-center gap-4 pb-4 border-b border-slate-100">
-            <div className="w-14 h-14 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
-              <img
-                src={logoUrl || '/assets/logo.jpg'}
-                alt="Logo tiệm"
-                className="w-full h-full object-cover"
-              />
+      {/* Single clean scroll body */}
+      <form id="fdl-settings-form" onSubmit={handleSave} className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6">
+        <div className="max-w-5xl mx-auto space-y-5">
+          {settingsTab === 'brand' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div className="lg:col-span-7 space-y-4">
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+                  <div className="flex items-center gap-4 pb-4 border-b border-slate-100">
+                    <div className="w-14 h-14 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                      <img
+                        src={logoUrl || '/assets/logo.jpg'}
+                        alt="Logo tiệm"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="text-xs font-bold text-slate-900">Logo cửa hàng</div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                          <ImagePlus className="w-3.5 h-3.5 text-slate-500" />
+                          <span>Chọn ảnh Logo</span>
+                          <input type="file" accept="image/*" onChange={handleLogoChange} className="hidden" />
+                        </label>
+                        {logoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLogoUrl('');
+                              saveShopBrand({ shopName: shopName.trim(), logoUrl: '', themeId });
+                            }}
+                            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Mặc định</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1.5">Tên cửa hàng (hiện trên hóa đơn)</label>
+                    <input
+                      type="text"
+                      value={shopName}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setShopName(v);
+                        try { localStorage.setItem('fdl_pos_shop_name', v.trim()); } catch {}
+                        if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ shopName: v.trim() || 'Cửa hàng của tôi', name: v.trim() || 'Cửa hàng của tôi' });
+                      }}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                      placeholder="Ví dụ: Tiệm Trà Sữa Cô Ba"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Hotline in trên bill</label>
+                      <input
+                        type="text"
+                        value={shopPhone}
+                        onChange={(e) => setShopPhone(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                        placeholder="VD: 0938.134.576"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Địa chỉ cửa hàng</label>
+                      <input
+                        type="text"
+                        value={shopAddress}
+                        onChange={(e) => setShopAddress(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                        placeholder="VD: 123 Nguyễn Trãi, Q.1"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1.5">Lời cảm ơn cuối hóa đơn</label>
+                    <input
+                      type="text"
+                      value={receiptFooter}
+                      onChange={(e) => setReceiptFooter(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                      placeholder="VD: Cảm ơn quý khách & Hẹn gặp lại!"
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-800">Màu chủ đạo giao diện</label>
+                    <span className="text-[11px] font-semibold text-slate-500">{activeTheme.name}</span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {COLOR_FAMILIES.map((fam) => {
+                        const isFamSelected = activeColorFamily === fam.id;
+                        return (
+                          <button
+                            key={fam.id}
+                            type="button"
+                            title={fam.name}
+                            onClick={() => {
+                              setActiveColorFamily(fam.id);
+                              const alreadyInFam = fam.shades.some((s) => s.id === themeId);
+                              if (!alreadyInFam && fam.shades[1]) {
+                                handleSelectTheme(fam.shades[1].id);
+                              }
+                            }}
+                            className={`w-7 h-7 rounded-full flex items-center justify-center transition ${
+                              isFamSelected ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : 'hover:scale-105 opacity-85 hover:opacity-100'
+                            }`}
+                            style={{ backgroundColor: fam.dot }}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    <div className="inline-flex items-center gap-1.5 h-8 px-2 rounded-lg border border-slate-200 bg-white">
+                      <span
+                        className="w-4 h-4 rounded-full border border-black/10 shrink-0"
+                        style={{ backgroundColor: activeTheme.primary }}
+                      />
+                      <input
+                        type="text"
+                        value={hexInput}
+                        onChange={(e) => handleHexChange(e.target.value)}
+                        maxLength={7}
+                        placeholder="#059669"
+                        aria-label="Mã màu HEX"
+                        className="w-[70px] font-mono text-xs font-semibold text-slate-800 uppercase focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100">
+                    <div className="text-[11px] font-medium text-slate-500 mb-2">
+                      Bảng sắc độ {currentFamilyObj.name}:
+                    </div>
+                    <div className="grid grid-cols-5 gap-2">
+                      {currentFamilyObj.shades.map((sh) => {
+                        const selected = themeId === sh.id;
+                        return (
+                          <button
+                            key={sh.id}
+                            type="button"
+                            onClick={() => handleSelectTheme(sh.id)}
+                            className={`group flex flex-col items-center gap-1 p-1.5 rounded-lg border transition ${
+                              selected
+                                ? 'border-slate-900 bg-slate-50 font-bold text-slate-900'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span
+                              className="w-6 h-6 rounded-full border border-black/10"
+                              style={{ backgroundColor: sh.primary }}
+                            />
+                            <span className="text-[10px] truncate w-full text-center">{sh.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Live Brand & Bill Header Preview */}
+              <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                <div className="text-xs font-bold text-slate-800">Xem trước nhận diện &amp; đầu bill</div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <img
+                        src={logoUrl || '/assets/logo.jpg'}
+                        alt=""
+                        className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 truncate">{shopName || 'Cửa hàng của tôi'}</div>
+                        <div className="text-[10px] text-slate-500 truncate">{shopAddress || 'Địa chỉ cửa hàng'}</div>
+                      </div>
+                    </div>
+                    <span
+                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold text-white shrink-0"
+                      style={{ backgroundColor: activeTheme.primary }}
+                    >
+                      Thu tiền
+                    </span>
+                  </div>
+                  <div className="text-center text-[11px] text-slate-600 space-y-0.5 py-2 bg-white rounded-lg border border-dashed border-slate-300 px-3">
+                    <div className="font-extrabold uppercase text-slate-900">{shopName || 'CỬA HÀNG CỦA TÔI'}</div>
+                    {shopPhone && <div className="text-[10px]">Hotline: {shopPhone}</div>}
+                    {shopAddress && <div className="text-[10px]">{shopAddress}</div>}
+                    <div className="pt-2 mt-2 border-t border-dotted border-slate-200 text-[10px] italic text-slate-500">
+                      {receiptFooter || 'Cảm ơn quý khách & Hẹn gặp lại!'}
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="flex-1 min-w-0 space-y-1.5">
-              <div className="text-xs font-bold text-slate-900">Logo cửa hàng</div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
-                  <ImagePlus className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Chọn ảnh Logo</span>
-                  <input type="file" accept="image/*" onChange={handleLogoChange} className="hidden" />
-                </label>
-                {logoUrl && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLogoUrl('');
-                      saveShopBrand({ shopName: shopName.trim(), logoUrl: '', themeId });
-                    }}
-                    className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Mặc định</span>
-                  </button>
+          )}
+
+          {settingsTab === 'payment' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div className="lg:col-span-7 space-y-4">
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+                  <div className="text-xs font-bold text-slate-900">Tài khoản nhận chuyển khoản VietQR</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Ngân hàng nhận QR</label>
+                      <BankPicker
+                        value={bankBin}
+                        onChange={(bin) => {
+                          setBankBin(bin);
+                          try { localStorage.setItem('fdl_pos_bank_bin', bin); } catch {}
+                          if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ bankBin: bin });
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Số tài khoản nhận tiền</label>
+                      <input
+                        type="text"
+                        value={bankAcc}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setBankAcc(v);
+                          try { localStorage.setItem('fdl_pos_bank_acc', v.trim()); } catch {}
+                          if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountNo: v.trim() });
+                        }}
+                        className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                        placeholder="VD: 0938134576"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1.5">Tên chủ tài khoản (hiển thị trên mã VietQR)</label>
+                    <input
+                      type="text"
+                      value={accountName}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setAccountName(v);
+                        const upper = v.trim().toUpperCase();
+                        try { localStorage.setItem('fdl_pos_bank_name', upper); } catch {}
+                        if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountName: upper });
+                      }}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs uppercase focus:outline-none focus:border-emerald-600"
+                      placeholder="VD: NGUYEN VAN A"
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-bold text-slate-800">Khổ giấy máy in hóa đơn</label>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={thermalBold}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setThermalBold(checked);
+                          try { localStorage.setItem('fdl_pos_thermal_bw', checked ? '1' : '0'); } catch {}
+                        }}
+                        className="accent-emerald-600"
+                      />
+                      <span>In Nét Đậm Nhiệt</span>
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {['K58', 'K80', 'A5', 'A4'].map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => {
+                          setPaperSize(sz);
+                          try { localStorage.setItem('fdl_pos_paper_size', sz); } catch {}
+                        }}
+                        style={paperSize === sz ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
+                        className={`h-9 rounded-lg text-xs font-bold border transition ${
+                          paperSize === sz ? 'shadow-sm' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 text-center space-y-3">
+                <div className="text-xs font-bold text-slate-800">Xem trước mã VietQR</div>
+                {previewQrUrl ? (
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div className="mx-auto w-fit p-2 rounded-xl bg-white border border-slate-200">
+                      <img src={previewQrUrl} alt="VietQR Preview" className="w-44 h-44 object-contain" />
+                    </div>
+                    <div className="text-xs font-bold text-slate-900 font-mono">{bankAcc}</div>
+                    <div className="text-[11px] text-slate-500">{accountName || 'Chưa nhập tên chủ tài khoản'}</div>
+                  </div>
+                ) : (
+                  <div className="py-12 rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
+                    Nhập số tài khoản để xem trước mã VietQR
+                  </div>
                 )}
               </div>
             </div>
-          </div>
+          )}
 
-          {/* Màu chủ đạo: Circle of Color (8 màu cơ bản) -> Palette sắc độ */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-800">Màu chủ đạo (Vòng tròn màu)</label>
-              <span className="text-[11px] font-semibold text-slate-500">
-                {activeTheme.name}
-              </span>
-            </div>
-
-            {/* Hàng 1: Vòng tròn 8 màu cơ bản + Ô nhập mã HEX trực tiếp */}
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-2 flex-wrap">
-                {COLOR_FAMILIES.map((fam) => {
-                  const isFamSelected = activeColorFamily === fam.id;
-                  return (
+          {settingsTab === 'photos' && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="relative w-64">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={photoQuery}
+                    onChange={(e) => setPhotoQuery(e.target.value)}
+                    placeholder="Tìm tên món, mã PRD-..."
+                    className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                  {photoQuery && (
                     <button
-                      key={fam.id}
                       type="button"
-                      title={fam.name}
-                      onClick={() => {
-                        setActiveColorFamily(fam.id);
-                        const alreadyInFam = fam.shades.some((s) => s.id === themeId);
-                        if (!alreadyInFam && fam.shades[1]) {
-                          handleSelectTheme(fam.shades[1].id);
-                        }
-                      }}
-                      className={`w-7 h-7 rounded-full flex items-center justify-center transition ${
-                        isFamSelected ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : 'hover:scale-105 opacity-85 hover:opacity-100'
-                      }`}
-                      style={{ backgroundColor: fam.dot }}
-                    />
-                  );
-                })}
-              </div>
-
-              <div className="inline-flex items-center gap-1.5 h-8 px-2 rounded-lg border border-slate-200 bg-white">
-                <span
-                  className="w-4 h-4 rounded-full border border-black/10 shrink-0"
-                  style={{ backgroundColor: activeTheme.primary }}
-                />
-                <input
-                  type="text"
-                  value={hexInput}
-                  onChange={(e) => handleHexChange(e.target.value)}
-                  maxLength={7}
-                  placeholder="#059669"
-                  aria-label="Mã màu HEX"
-                  className="w-[70px] font-mono text-xs font-semibold text-slate-800 uppercase focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Hàng 2: Palette sắc độ của nhóm màu đang chọn */}
-            <div className="pt-2 border-t border-slate-100">
-              <div className="text-[11px] font-medium text-slate-500 mb-2">
-                Bảng sắc độ {currentFamilyObj.name}:
-              </div>
-              <div className="grid grid-cols-5 gap-2">
-                {currentFamilyObj.shades.map((sh) => {
-                  const selected = themeId === sh.id;
-                  return (
-                    <button
-                      key={sh.id}
-                      type="button"
-                      onClick={() => handleSelectTheme(sh.id)}
-                      className={`group flex flex-col items-center gap-1 p-1.5 rounded-lg border transition ${
-                        selected
-                          ? 'border-slate-900 bg-slate-50 font-bold text-slate-900'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
+                      onClick={() => setPhotoQuery('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
                     >
-                      <span
-                        className="w-6 h-6 rounded-full border border-black/10"
-                        style={{ backgroundColor: sh.primary }}
-                      />
-                      <span className="text-[10px] truncate w-full text-center">{sh.name}</span>
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  );
-                })}
+                  )}
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showRawMaterials}
+                    onChange={(e) => setShowRawMaterials(e.target.checked)}
+                    className="accent-emerald-600"
+                  />
+                  <span>Hiện cả nguyên liệu (MAT-)</span>
+                </label>
               </div>
-            </div>
-          </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1.5">Tên cửa hàng (hiện trên hóa đơn)</label>
-            <input
-              type="text"
-              value={shopName}
-              onChange={(e) => {
-                const v = e.target.value;
-                setShopName(v);
-                try { localStorage.setItem('fdl_pos_shop_name', v.trim()); } catch {}
-                if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ shopName: v.trim() || 'Cửa hàng của tôi', name: v.trim() || 'Cửa hàng của tôi' });
-              }}
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-              placeholder="Ví dụ: Tiệm Trà Sữa Cô Ba"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1.5">Hotline in trên bill</label>
-              <input
-                type="text"
-                value={shopPhone}
-                onChange={(e) => setShopPhone(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                placeholder="VD: 0938.134.576"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1.5">Địa chỉ cửa hàng</label>
-              <input
-                type="text"
-                value={shopAddress}
-                onChange={(e) => setShopAddress(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                placeholder="VD: 123 Nguyễn Trãi, Q.1"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1.5">Lời cảm ơn cuối hóa đơn</label>
-            <input
-              type="text"
-              value={receiptFooter}
-              onChange={(e) => setReceiptFooter(e.target.value)}
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-              placeholder="VD: Cảm ơn quý khách & Hẹn gặp lại!"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1.5">Ngân hàng nhận QR</label>
-              <BankPicker
-                value={bankBin}
-                onChange={(bin) => {
-                  setBankBin(bin);
-                  try { localStorage.setItem('fdl_pos_bank_bin', bin); } catch {}
-                  if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ bankBin: bin });
-                }}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1.5">Số tài khoản nhận tiền</label>
-              <input
-                type="text"
-                value={bankAcc}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setBankAcc(v);
-                  try { localStorage.setItem('fdl_pos_bank_acc', v.trim()); } catch {}
-                  if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountNo: v.trim() });
-                }}
-                className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
-                placeholder="VD: 0938134576"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1.5">Tên chủ tài khoản (hiển thị trên mã VietQR)</label>
-            <input
-              type="text"
-              value={accountName}
-              onChange={(e) => {
-                const v = e.target.value;
-                setAccountName(v);
-                const upper = v.trim().toUpperCase();
-                try { localStorage.setItem('fdl_pos_bank_name', upper); } catch {}
-                if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountName: upper });
-              }}
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs uppercase focus:outline-none focus:border-emerald-600"
-              placeholder="VD: NGUYEN VAN A"
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-bold text-slate-800">Khổ giấy máy in hóa đơn</label>
-              <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={thermalBold}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setThermalBold(checked);
-                    try { localStorage.setItem('fdl_pos_thermal_bw', checked ? '1' : '0'); } catch {}
-                  }}
-                  className="accent-emerald-600"
-                />
-                <span>In Nét Đậm Nhiệt</span>
-              </label>
-            </div>
-            <div className="grid grid-cols-4 gap-2">
-              {['K58', 'K80', 'A5', 'A4'].map((sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() => {
-                    setPaperSize(sz);
-                    try { localStorage.setItem('fdl_pos_paper_size', sz); } catch {}
-                  }}
-                  style={paperSize === sz ? { borderColor: activeTheme.primary, backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
-                  className={`h-9 rounded-lg text-xs font-bold border transition ${
-                    paperSize === sz
-                      ? 'shadow-sm'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  {sz}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-slate-100 space-y-3">
-            <div className="text-xs font-bold text-slate-800">Phân quyền &amp; Mật khẩu PIN 3 cấp</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Chủ tiệm</label>
-                <input
-                  type="password"
-                  value={ownerPin}
-                  onChange={(e) => setOwnerPin(e.target.value)}
-                  maxLength={8}
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
-                  placeholder="1234"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Quản lý</label>
-                <input
-                  type="password"
-                  value={managerPin}
-                  onChange={(e) => setManagerPin(e.target.value)}
-                  maxLength={8}
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
-                  placeholder="2222"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Thu ngân</label>
-                <input
-                  type="password"
-                  value={staffPin}
-                  onChange={(e) => setStaffPin(e.target.value)}
-                  maxLength={8}
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
-                  placeholder="0000"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vai trò mặc định khi mở máy</label>
-                <select
-                  value={defaultRole}
-                  onChange={(e) => setDefaultRole(e.target.value)}
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
-                >
-                  <option value="owner">Chủ tiệm (Toàn quyền)</option>
-                  <option value="manager">Quản lý (Ẩn Lời/Lỗ)</option>
-                  <option value="staff">Thu ngân (Chỉ quầy POS)</option>
-                </select>
-              </div>
-              <label className="flex items-center gap-2 pt-4 cursor-pointer text-xs font-medium text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={requirePinOnOpen}
-                  onChange={(e) => setRequirePinOnOpen(e.target.checked)}
-                  className="accent-emerald-600 w-4 h-4 shrink-0"
-                />
-                <span>Khóa &amp; hỏi PIN khi mới mở app</span>
-              </label>
-            </div>
-          </div>
-        </form>
-
-        {/* Cột phải: Bảng Full-Bleed Ảnh sản phẩm hiển thị trên Quầy POS */}
-        <div className="lg:col-span-7 flex flex-col min-h-0 overflow-hidden border-t lg:border-t-0 border-slate-200">
-          <div className="flex-1 min-h-0 overflow-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-16">Ảnh</th>
-                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Tên sản phẩm</th>
-                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Danh mục</th>
-                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Giá bán</th>
-                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right w-36"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.map((p) => {
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                {sellableProducts.map((p) => {
                   const visual = getProductVisual(p);
                   const img = p.imageUrl || p.image || '';
                   return (
-                    <tr
+                    <div
                       key={p.id}
-                      className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                      className="rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col hover:border-slate-300 transition"
                     >
-                      <td className="px-4 py-2.5">
-                        <div className={`w-10 h-10 rounded-lg bg-gradient-to-br ${visual.bg} border border-slate-200 flex items-center justify-center overflow-hidden`}>
-                          {img ? (
-                            <img src={img} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            <span className="text-lg">{visual.emoji}</span>
-                          )}
+                      <div className={`aspect-square bg-gradient-to-br ${visual.bg} flex items-center justify-center relative overflow-hidden`}>
+                        {img ? (
+                          <img src={img} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          <span className="text-3xl">{visual.emoji}</span>
+                        )}
+                      </div>
+                      <div className="p-2.5 space-y-2 flex-1 flex flex-col justify-between">
+                        <div>
+                          <div className="text-xs font-semibold text-slate-900 line-clamp-2 leading-snug">
+                            {p.displayName || p.name}
+                          </div>
+                          <div className="text-[11px] font-bold text-emerald-700 tabular-nums mt-0.5">
+                            {formatVnd(p.price)}
+                          </div>
                         </div>
-                      </td>
-                      <td className="px-4 py-2.5 text-xs font-semibold text-slate-900">
-                        {p.displayName || p.name}
-                      </td>
-                      <td className="px-4 py-2.5 text-xs text-slate-500">
-                        {p.category || 'Sản phẩm'}
-                      </td>
-                      <td className="px-4 py-2.5 text-xs font-bold text-slate-900 text-right tabular-nums whitespace-nowrap">
-                        {formatVnd(p.price)}
-                      </td>
-                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <label className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
-                            <ImagePlus className="w-3.5 h-3.5 text-slate-500" />
+                        <div className="flex items-center gap-1">
+                          <label className="flex-1 inline-flex items-center justify-center gap-1 h-7 px-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                            <ImagePlus className="w-3 h-3 text-slate-500" />
                             <span>{photoBusyId === p.id ? 'Đang lưu...' : img ? 'Đổi ảnh' : 'Tải ảnh'}</span>
                             <input
                               type="file"
@@ -1682,29 +1725,92 @@ export function SimpleSettingsPage({
                             <button
                               type="button"
                               onClick={() => handleUpdateProductImage(p, null)}
-                              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
-                              title="Gỡ ảnh, dùng biểu tượng mặc định"
+                              className="h-7 px-2 rounded-lg text-rose-600 hover:bg-rose-50"
+                              title="Gỡ ảnh"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           )}
                         </div>
-                      </td>
-                    </tr>
+                      </div>
+                    </div>
                   );
                 })}
-                {products.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-12 text-center text-xs text-slate-400">
-                      Chưa có sản phẩm nào trong kho.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+              </div>
+              {sellableProducts.length === 0 && (
+                <div className="py-12 text-center text-xs text-slate-400">
+                  Không có sản phẩm nào phù hợp.
+                </div>
+              )}
+            </div>
+          )}
+
+          {settingsTab === 'security' && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4 max-w-2xl">
+              <div className="text-xs font-bold text-slate-900">Phân quyền &amp; Mật khẩu PIN 3 cấp</div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Chủ tiệm</label>
+                  <input
+                    type="password"
+                    value={ownerPin}
+                    onChange={(e) => setOwnerPin(e.target.value)}
+                    maxLength={8}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
+                    placeholder="1234"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Quản lý</label>
+                  <input
+                    type="password"
+                    value={managerPin}
+                    onChange={(e) => setManagerPin(e.target.value)}
+                    maxLength={8}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
+                    placeholder="2222"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Thu ngân</label>
+                  <input
+                    type="password"
+                    value={staffPin}
+                    onChange={(e) => setStaffPin(e.target.value)}
+                    maxLength={8}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
+                    placeholder="0000"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center pt-2 border-t border-slate-100">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vai trò mặc định khi mở máy</label>
+                  <select
+                    value={defaultRole}
+                    onChange={(e) => setDefaultRole(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
+                  >
+                    <option value="owner">Chủ tiệm (Toàn quyền)</option>
+                    <option value="manager">Quản lý (Ẩn Lời/Lỗ)</option>
+                    <option value="staff">Thu ngân (Chỉ quầy POS)</option>
+                  </select>
+                </div>
+                <label className="flex items-center gap-2 pt-4 cursor-pointer text-xs font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={requirePinOnOpen}
+                    onChange={(e) => setRequirePinOnOpen(e.target.checked)}
+                    className="accent-emerald-600 w-4 h-4 shrink-0"
+                  />
+                  <span>Khóa &amp; hỏi PIN khi mới mở app</span>
+                </label>
+              </div>
+            </div>
+          )}
         </div>
-      </div>
+      </form>
     </div>
   );
 }

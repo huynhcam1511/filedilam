@@ -4413,24 +4413,29 @@
               <option value="plus">Plus (29k–39k/th)</option>
               <option value="pro">Pro (49k–69k/th)</option>
               <option value="lifetime">Lifetime (249k–349k)</option>
+              <option value="expired">Đã hết hạn</option>
+            </select>
+            <select id="waEntIndustryFilter" class="pill-select">
+              <option value="all">Tất cả ngành</option>
             </select>
             <select id="webappEntAppFilter" class="pill-select">
               <option value="pos">Phân hệ: POS &amp; Đa Ngành (pos)</option>
             </select>
+            <button type="button" id="btnOpenWaGrantModal" class="btn-create-pill" style="background: #059669;">+ Cấp quyền Email</button>
             <button type="button" id="btnRefreshWebAppEntitlements" class="btn-create-pill" style="background: #0f172a;">Làm mới</button>
           </div>
         </div>
 
         <div class="data-table-card" style="border: none; box-shadow: none; background: transparent;">
-          <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0f172a;">Danh sách Tài khoản &amp; Gói Web App</div>
+          <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0f172a;">Danh sách Tài khoản, Thanh toán &amp; Thời hạn Web App</div>
           <div class="table-responsive">
             <table class="alocal-table">
               <thead>
                 <tr>
                   <th>Email / UID</th>
-                  <th>Gói hiện tại</th>
-                  <th>Đơn hàng mở khóa</th>
-                  <th>Cập nhật</th>
+                  <th>Ngành &amp; Phân hệ</th>
+                  <th>Gói &amp; Thanh toán</th>
+                  <th>Thời hạn</th>
                   <th style="text-align: right;">Thao tác</th>
                 </tr>
               </thead>
@@ -4438,6 +4443,73 @@
                 <tr><td colspan="5" style="text-align: center; padding: 24px; color: #64748b;">Chưa có dữ liệu tài khoản Web App.</td></tr>
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <!-- Modal Cấp quyền / Gia hạn / Thanh toán Web App -->
+        <div id="waGrantModal" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(15,23,42,0.45); align-items:center; justify-content:center; padding:16px;">
+          <div style="background:#fff; border-radius:12px; width:100%; max-width:520px; border:1px solid #e2e8f0; box-shadow:0 20px 50px rgba(15,23,42,0.2); overflow:hidden;">
+            <div style="padding:14px 18px; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between;">
+              <strong id="waGrantModalTitle" style="font-size:0.95rem; color:#0f172a;">Cấp quyền &amp; Thời hạn Web App</strong>
+              <button type="button" id="btnCloseWaGrantModal" style="border:none; background:#f1f5f9; width:28px; height:28px; border-radius:6px; cursor:pointer; font-weight:700;">✕</button>
+            </div>
+            <form id="waGrantForm" style="padding:16px 18px; display:flex; flex-direction:column; gap:12px; font-size:0.84rem;">
+              <input type="hidden" id="waGrantUid" />
+              <div>
+                <label style="display:block; font-weight:600; color:#334155; margin-bottom:4px;">Email Google của khách *</label>
+                <input type="email" id="waGrantEmail" required placeholder="khachhang@gmail.com" style="width:100%; height:36px; padding:0 10px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box;" />
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div>
+                  <label style="display:block; font-weight:600; color:#334155; margin-bottom:4px;">Gói cước</label>
+                  <select id="waGrantTier" style="width:100%; height:36px; padding:0 8px; border:1px solid #cbd5e1; border-radius:8px; background:#fff;">
+                    <option value="free">Free (0đ)</option>
+                    <option value="plus">Plus (1 Tiệm)</option>
+                    <option value="pro">Pro (Nhiều CN / NV)</option>
+                    <option value="lifetime">Lifetime (Trọn đời)</option>
+                  </select>
+                </div>
+                <div>
+                  <label style="display:block; font-weight:600; color:#334155; margin-bottom:4px;">Ngành nghề áp dụng</label>
+                  <select id="waGrantIndustry" style="width:100%; height:36px; padding:0 8px; border:1px solid #cbd5e1; border-radius:8px; background:#fff;">
+                    <option value="all_industries">Tất cả ngành</option>
+                  </select>
+                </div>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div>
+                  <label style="display:block; font-weight:600; color:#334155; margin-bottom:4px;">Số tiền thanh toán (VNĐ)</label>
+                  <input type="number" id="waGrantAmount" min="0" step="1000" placeholder="VD: 299000" style="width:100%; height:36px; padding:0 10px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box;" />
+                </div>
+                <div>
+                  <label style="display:block; font-weight:600; color:#334155; margin-bottom:4px;">Trạng thái thanh toán</label>
+                  <select id="waGrantPayStatus" style="width:100%; height:36px; padding:0 8px; border:1px solid #cbd5e1; border-radius:8px; background:#fff;">
+                    <option value="paid">Đã thanh toán</option>
+                    <option value="trial">Dùng thử / Tặng</option>
+                    <option value="pending">Chờ đối soát CK</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label style="display:block; font-weight:600; color:#334155; margin-bottom:4px;">Thời hạn sử dụng</label>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+                  <button type="button" class="wa-exp-preset" data-days="30" style="padding:4px 10px; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; font-size:0.76rem; font-weight:600; cursor:pointer;">+1 Tháng (30d)</button>
+                  <button type="button" class="wa-exp-preset" data-days="90" style="padding:4px 10px; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; font-size:0.76rem; font-weight:600; cursor:pointer;">+3 Tháng (90d)</button>
+                  <button type="button" class="wa-exp-preset" data-days="365" style="padding:4px 10px; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; font-size:0.76rem; font-weight:600; cursor:pointer;">+1 Năm (365d)</button>
+                  <button type="button" class="wa-exp-preset" data-days="0" style="padding:4px 10px; border:1px solid #10b981; border-radius:6px; background:#ecfdf5; color:#065f46; font-size:0.76rem; font-weight:600; cursor:pointer;">Vĩnh viễn</button>
+                </div>
+                <input type="date" id="waGrantExpiresAt" style="width:100%; height:36px; padding:0 10px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box;" />
+                <div style="font-size:0.74rem; color:#64748b; margin-top:3px;">Để trống ngày hết hạn nếu là gói Free hoặc Lifetime vĩnh viễn.</div>
+              </div>
+              <div>
+                <label style="display:block; font-weight:600; color:#334155; margin-bottom:4px;">Mã đơn / Ghi chú đối soát</label>
+                <input type="text" id="waGrantOrderNote" placeholder="VD: FDL-20261224 hoặc CK VietQR MBVCB..." style="width:100%; height:36px; padding:0 10px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box;" />
+              </div>
+              <div style="display:flex; justify-content:flex-end; gap:8px; padding-top:8px; border-top:1px solid #e2e8f0;">
+                <button type="button" id="btnCancelWaGrant" style="height:36px; padding:0 14px; border-radius:8px; border:1px solid #cbd5e1; background:#fff; font-weight:600; cursor:pointer;">Hủy</button>
+                <button type="submit" style="height:36px; padding:0 16px; border-radius:8px; border:none; background:#059669; color:#fff; font-weight:700; cursor:pointer;">Lưu Quyền &amp; Thời hạn</button>
+              </div>
+            </form>
           </div>
         </div>
       </div>
