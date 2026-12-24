@@ -1516,6 +1516,9 @@ video {
   --tw-bg-opacity: 1;
   background-color: rgb(248 250 252 / var(--tw-bg-opacity, 1));
 }
+.bg-slate-50\/50 {
+  background-color: rgb(248 250 252 / 0.5);
+}
 .bg-slate-50\/60 {
   background-color: rgb(248 250 252 / 0.6);
 }

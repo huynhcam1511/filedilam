@@ -1064,7 +1064,7 @@ export default function PosPage({
                   );
                 })}
                 {cart.length === 0 && (
-                  <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-md">
+                  <div className="py-10 text-center text-xs text-slate-400">
                     <ShoppingBag className="w-5 h-5 mx-auto mb-1.5 text-slate-300" />
                     Chạm vào sản phẩm bên trái để thêm vào đơn
                   </div>

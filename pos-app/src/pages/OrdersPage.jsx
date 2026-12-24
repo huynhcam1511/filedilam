@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, MoreVertical, Printer, RotateCcw, Search, Truck, X } from 'lucide-react';
 import FilterDropdown from '../components/FilterDropdown';
-import { ECOM_CHANNELS, SHIPPING_STATUSES, getCodStatusInfo } from '../services/industryPresets';
+import { ECOM_CHANNELS, SHIPPING_STATUSES, getChannelBrandStyle, getCodStatusInfo } from '../services/industryPresets';
 import { confirmOrderCodReceived, updateOrderShippingStatus } from '../services/posStore';
 import { computeStockDeductions, getTodayKey } from '../services/quota';
 
@@ -198,34 +198,12 @@ export default function OrdersPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {toastMsg && (
-        <div className="bg-emerald-600 text-white text-xs font-medium px-4 py-2 text-center">
+        <div className="bg-emerald-600 text-white text-xs font-medium px-4 py-2 text-center shrink-0">
           {toastMsg}
         </div>
       )}
 
-      {showShipping && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 px-5 pt-3 pb-2 bg-slate-50/70 border-b border-slate-200/80">
-          <div className="rounded-xl bg-white border border-slate-200/80 px-3 py-2">
-            <div className="text-[11px] text-slate-500">Tổng đơn hiển thị</div>
-            <div className="text-sm font-bold text-slate-900 tabular-nums">{filtered.length} đơn</div>
-          </div>
-          <div className="rounded-xl bg-white border border-slate-200/80 px-3 py-2">
-            <div className="text-[11px] text-slate-500">Đang giao ĐVVC</div>
-            <div className="text-sm font-bold text-sky-700 tabular-nums">{ecomSummary.shippingCount} đơn</div>
-          </div>
-          <div className="rounded-xl bg-white border border-slate-200/80 px-3 py-2">
-            <div className="text-[11px] text-slate-500">Tiền COD chờ về</div>
-            <div className="text-sm font-bold text-emerald-700 tabular-nums">{formatVnd(ecomSummary.pendingCodAmount)}</div>
-          </div>
-          <div className="rounded-xl bg-white border border-slate-200/80 px-3 py-2">
-            <div className="text-[11px] text-slate-500">COD quá hạn đối soát</div>
-            <div className={`text-sm font-bold tabular-nums ${ecomSummary.overdueCodCount > 0 ? 'text-amber-700' : 'text-slate-700'}`}>
-              {ecomSummary.overdueCodCount} đơn
-            </div>
-          </div>
-        </div>
-      )}
-
+      {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="relative">
@@ -236,8 +214,8 @@ export default function OrdersPage({
               autoComplete="off"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={showShipping ? 'Tìm mã đơn, mã vận đơn, khách, sản phẩm...' : 'Tìm mã phiếu, tên món...'}
-              className="h-9 w-64 pl-8 pr-7 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
+              placeholder={showShipping ? 'Tìm mã đơn, mã vận đơn, khách...' : 'Tìm mã phiếu, tên món...'}
+              className="h-9 w-64 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-500 transition"
             />
             {query && (
               <button
@@ -294,6 +272,30 @@ export default function OrdersPage({
         </span>
       </header>
 
+      {showShipping && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
+          <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-slate-500">Tổng đơn hiển thị</p>
+            <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{filtered.length} đơn</p>
+          </div>
+          <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-slate-500">Đang giao ĐVVC</p>
+            <p className="text-base font-bold text-sky-700 tabular-nums mt-0.5">{ecomSummary.shippingCount} đơn</p>
+          </div>
+          <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-slate-500">Tiền COD chờ về</p>
+            <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">{formatVnd(ecomSummary.pendingCodAmount)}</p>
+          </div>
+          <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-slate-500">COD quá hạn đối soát</p>
+            <p className={`text-base font-bold tabular-nums mt-0.5 ${ecomSummary.overdueCodCount > 0 ? 'text-amber-600' : 'text-slate-700'}`}>
+              {ecomSummary.overdueCodCount} đơn
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Full-Bleed Table */}
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
@@ -307,7 +309,7 @@ export default function OrdersPage({
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Thời gian</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mặt hàng</th>
               {(showChannel || showShipping) && (
-                <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Kênh & Vận chuyển</th>
+                <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Kênh &amp; Vận chuyển</th>
               )}
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Phương thức</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">
@@ -323,12 +325,12 @@ export default function OrdersPage({
             {isLoading
               ? Array.from({ length: 5 }).map((_, idx) => (
                   <tr key={idx} className="[&>td]:border-b [&>td]:border-slate-100">
-                    <td className="px-4 py-3.5"><div className="h-4 w-24 rounded bg-slate-100/80 animate-pulse" /></td>
-                    <td className="px-4 py-3.5"><div className="h-4 w-20 rounded bg-slate-100/80 animate-pulse" /></td>
-                    <td className="px-4 py-3.5"><div className="h-4 w-48 rounded bg-slate-100/80 animate-pulse" /></td>
-                    <td className="px-4 py-3.5"><div className="h-4 w-16 rounded bg-slate-100/80 animate-pulse" /></td>
-                    <td className="px-4 py-3.5"><div className="h-4 w-20 ml-auto rounded bg-slate-100/80 animate-pulse" /></td>
-                    <td className="px-4 py-3.5" />
+                    <td className="px-4 py-3"><div className="h-4 w-24 rounded bg-slate-100/80 animate-pulse" /></td>
+                    <td className="px-4 py-3"><div className="h-4 w-20 rounded bg-slate-100/80 animate-pulse" /></td>
+                    <td className="px-4 py-3"><div className="h-4 w-48 rounded bg-slate-100/80 animate-pulse" /></td>
+                    <td className="px-4 py-3"><div className="h-4 w-16 rounded bg-slate-100/80 animate-pulse" /></td>
+                    <td className="px-4 py-3"><div className="h-4 w-20 ml-auto rounded bg-slate-100/80 animate-pulse" /></td>
+                    <td className="px-4 py-3" />
                   </tr>
                 ))
               : filtered.map((o) => {
@@ -350,32 +352,53 @@ export default function OrdersPage({
                     key={o.id}
                     className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
                   >
-                    <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                    <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
                       <div>{o.id}</div>
                       {o.customerName && <div className="font-sans text-[11px] font-normal text-slate-500">{o.customerName}</div>}
                     </td>
-                    <td className="px-4 py-3.5 text-xs text-slate-600 whitespace-nowrap leading-tight">
+                    <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap leading-tight">
                       <div className="font-medium text-slate-700">{o.dateStr || '22/12/2026'}</div>
                       <div className="text-[11px] text-slate-400">{o.timeStr || '09:00'}</div>
                     </td>
-                    <td className="px-4 py-3.5 text-xs font-medium text-slate-700">
+                    <td className="px-4 py-3 text-xs font-medium text-slate-700">
                       {(o.items || []).map((it) => `${it.name} (x${it.qty})`).join(', ')}
                     </td>
                     {(showChannel || showShipping) && (
                       <td className="px-4 py-3.5 text-xs whitespace-nowrap">
-                        <div className="flex items-center gap-1.5 flex-wrap">
+                        <div className="flex items-center gap-2 text-xs">
                           {o.channel && (
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
-                              {o.channel}
-                            </span>
+                            <span className="font-semibold text-slate-800">{o.channel}</span>
                           )}
-                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${STATUS_BADGE_MAP[shipStatus] || STATUS_BADGE_MAP.new}`}>
+                          {o.channel && <span className="text-slate-300">&bull;</span>}
+                          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                shipStatus === 'completed'
+                                  ? 'bg-emerald-500'
+                                  : shipStatus === 'shipping'
+                                  ? 'bg-sky-500'
+                                  : shipStatus === 'returned'
+                                  ? 'bg-rose-500'
+                                  : 'bg-slate-400'
+                              }`}
+                            />
                             {statusObj.label}
                           </span>
                           {o.paymentMethod === 'cod' && (
-                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${COD_BADGE_MAP[codInfo.code] || COD_BADGE_MAP.pending}`}>
-                              {codInfo.label}
-                            </span>
+                            <>
+                              <span className="text-slate-300">&bull;</span>
+                              <span
+                                className={`font-semibold ${
+                                  codInfo.code === 'overdue'
+                                    ? 'text-amber-700'
+                                    : codInfo.code === 'received'
+                                    ? 'text-emerald-700'
+                                    : 'text-slate-500'
+                                }`}
+                              >
+                                {codInfo.label}
+                              </span>
+                            </>
                           )}
                         </div>
                         {(o.carrier || o.trackingCode) && (
@@ -385,7 +408,7 @@ export default function OrdersPage({
                         )}
                       </td>
                     )}
-                    <td className="px-4 py-3.5 text-xs font-medium text-slate-600 whitespace-nowrap">
+                    <td className="px-4 py-3 text-xs font-medium text-slate-600 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1.5">
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
@@ -401,7 +424,7 @@ export default function OrdersPage({
                         {methodLabel}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-right text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                    <td className="px-4 py-3 text-right text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
                       <div>{formatVnd(o.total)}</div>
                       {Number(o.platformFee) > 0 && (
                         <div className="text-[10px] font-normal text-slate-400">
@@ -409,7 +432,7 @@ export default function OrdersPage({
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 text-right relative">
+                    <td className="px-4 py-3 text-right relative">
                       <button
                         type="button"
                         disabled={busyOrderId === o.id}
