@@ -538,7 +538,7 @@
                   '<ul>' + it.points.map(function (pt) { return '<li>' + pt + '</li>'; }).join('') + '</ul>' +
                 '</div>' +
                 '<div style="display:flex;flex-direction:column;gap:6px;">' +
-                  '<div style="font-size:11px;color:#64748b;text-align:center;">Free 0đ &bull; Lifetime ' + lifeK + ' (1 lần)</div>' +
+                  '<div style="font-size:11px;color:#64748b;text-align:center;">Free 0đ &bull; Plus ' + plusK + '/th &bull; Pro ' + proK + '/th</div>' +
                   '<a href="/?industry=' + encodeURIComponent(it.id) + '" class="fdl-btn ' + (it.primary ? 'fdl-btn-primary' : 'fdl-btn-outline') + '" style="width:100%;">Mở thử ' + it.name + ' &rarr;</a>' +
                 '</div>' +
               '</div>';
@@ -567,15 +567,15 @@
       </script>
 
       <div id="bang-gia" class="sec-head">
-        <h2>Bảng giá minh bạch &amp; Linh hoạt Trả tháng hoặc Mua đứt</h2>
-        <p>Chọn trả theo tháng nhẹ nhàng hoặc mua đứt 1 lần dùng trọn đời (có cả Mua đứt Rẻ cho 1 Tiệm &amp; Mua đứt Pro cho Chuỗi).</p>
+        <h2>Bảng giá minh bạch &amp; Linh hoạt Trả tháng hoặc Năm</h2>
+        <p>Luôn mở Full 8 Core &amp; cập nhật tính năng mới tự động. Chọn trả theo tháng nhẹ nhàng hoặc trả theo năm để tiết kiệm 2 tháng.</p>
       </div>
       <div style="display:flex; justify-content:center; margin-bottom:18px;">
         <div style="display:inline-flex; align-items:center; gap:4px; padding:4px; border-radius:10px; border:1px solid #e2e8f0; background:#f1f5f9;">
           <button type="button" id="landingBillMonthlyBtn" style="padding:7px 14px; border-radius:7px; border:none; font-size:13px; font-weight:700; cursor:pointer; background:#ffffff; color:#0f172a; box-shadow:0 1px 2px rgba(15,23,42,0.08);">Trả theo tháng</button>
-          <button type="button" id="landingBillLifetimeBtn" style="padding:7px 14px; border-radius:7px; border:none; font-size:13px; font-weight:700; cursor:pointer; background:transparent; color:#475569; display:inline-flex; align-items:center; gap:6px;">
-            <span>Mua đứt Trọn đời</span>
-            <span style="font-size:11px; padding:1px 6px; border-radius:4px; background:#d1fae5; color:#065f46;">Rẻ &amp; Mắc</span>
+          <button type="button" id="landingBillYearlyBtn" style="padding:7px 14px; border-radius:7px; border:none; font-size:13px; font-weight:700; cursor:pointer; background:transparent; color:#475569; display:inline-flex; align-items:center; gap:6px;">
+            <span>Trả theo năm</span>
+            <span style="font-size:11px; padding:1px 6px; border-radius:4px; background:#d1fae5; color:#065f46;">Tiết kiệm 2 tháng</span>
           </button>
         </div>
       </div>
@@ -586,16 +586,16 @@
         (function () {
           var mode = 'monthly';
           function renderLandingPricing() {
-            var isLife = mode === 'lifetime';
+            var isYear = mode === 'yearly';
             var mBtn = document.getElementById('landingBillMonthlyBtn');
-            var lBtn = document.getElementById('landingBillLifetimeBtn');
-            if (mBtn && lBtn) {
-              mBtn.style.background = isLife ? 'transparent' : '#ffffff';
-              mBtn.style.color = isLife ? '#475569' : '#0f172a';
-              mBtn.style.boxShadow = isLife ? 'none' : '0 1px 2px rgba(15,23,42,0.08)';
-              lBtn.style.background = isLife ? '#059669' : 'transparent';
-              lBtn.style.color = isLife ? '#ffffff' : '#475569';
-              lBtn.style.boxShadow = isLife ? '0 1px 2px rgba(5,150,105,0.2)' : 'none';
+            var yBtn = document.getElementById('landingBillYearlyBtn');
+            if (mBtn && yBtn) {
+              mBtn.style.background = isYear ? 'transparent' : '#ffffff';
+              mBtn.style.color = isYear ? '#475569' : '#0f172a';
+              mBtn.style.boxShadow = isYear ? 'none' : '0 1px 2px rgba(15,23,42,0.08)';
+              yBtn.style.background = isYear ? '#059669' : 'transparent';
+              yBtn.style.color = isYear ? '#ffffff' : '#475569';
+              yBtn.style.boxShadow = isYear ? '0 1px 2px rgba(5,150,105,0.2)' : 'none';
             }
             var cardsEl = document.getElementById('landingPricingCards');
             var tableEl = document.getElementById('landingPricingTableWrap');
@@ -613,63 +613,63 @@
                   '</div>' +
                   '<button type="button" onclick="document.getElementById(\'heroLoginBtn\').click()" class="fdl-btn fdl-btn-outline" style="width:100%;">Dùng miễn phí ngay</button>' +
                 '</div>' +
-                '<div class="portal-card"' + (isLife ? ' style="border:2px solid #059669;"' : '') + '>' +
+                '<div class="portal-card">' +
                   '<div>' +
-                    '<span class="fdl-badge ' + (isLife ? 'fdl-badge-amber' : 'fdl-badge-blue') + '">' + (isLife ? 'MUA ĐỨT RẺ • 1 TIỆM' : '1 TIỆM NHỎ') + '</span>' +
-                    '<h3' + (isLife ? ' style="color:#059669;"' : '') + '>' + (isLife ? 'Plus Trọn đời &mdash; 249k–349k' : 'Plus &mdash; 39k–59k / tháng') + '</h3>' +
+                    '<span class="fdl-badge fdl-badge-blue">' + (isYear ? 'TIẾT KIỆM 2 THÁNG' : '1 TIỆM NHỎ') + '</span>' +
+                    '<h3>' + (isYear ? 'Plus Năm &mdash; 390k–590k' : 'Plus &mdash; 39k–59k / tháng') + '</h3>' +
                     '<ul>' +
                       '<li><strong>Mọi thứ ở Free, cộng thêm:</strong> Lưu lịch sử vĩnh viễn + Xuất Excel.</li>' +
                       '<li><strong>2.000 đơn/tháng &bull; 1.000 SP</strong> cho 1 cửa hàng (1 Chủ).</li>' +
-                      '<li><strong>Mở đủ phân hệ 1 Ngành</strong> &bull; 20 lượt AI/tháng' + (isLife ? ' &bull; <strong>Không đóng tháng</strong>.' : '.') + '</li>' +
+                      '<li><strong>Mở đủ phân hệ 1 Ngành</strong> &bull; 20 lượt AI/tháng' + (isYear ? ' &bull; <strong>Cập nhật v2.0 miễn phí</strong>.' : '.') + '</li>' +
                     '</ul>' +
                   '</div>' +
-                  '<a href="/ecom?plan=' + (isLife ? 'lifetime_plus' : 'plus') + '" class="fdl-btn ' + (isLife ? 'fdl-btn-primary' : 'fdl-btn-outline') + '" style="width:100%;">' + (isLife ? 'Mua đứt Plus (249k–349k) &rarr;' : 'Chọn gói Plus') + '</a>' +
+                  '<a href="/ecom?plan=' + (isYear ? 'plus_yearly' : 'plus') + '" class="fdl-btn fdl-btn-outline" style="width:100%;">' + (isYear ? 'Chọn Plus Năm &rarr;' : 'Chọn gói Plus') + '</a>' +
                 '</div>' +
-                '<div class="portal-card" style="' + (isLife ? 'background:#0f172a; border-color:#0f172a; color:#f8fafc;' : 'border:2px solid #059669;') + '">' +
+                '<div class="portal-card" style="border:2px solid #059669;">' +
                   '<div>' +
-                    '<span class="fdl-badge" style="' + (isLife ? 'background:rgba(16,185,129,0.2); color:#34d399;' : 'background:#fef3c7; color:#92400e;') + '">' + (isLife ? 'MUA ĐỨT MẮC • CAO CẤP NHẤT' : 'PHỔ BIẾN NHẤT') + '</span>' +
-                    '<h3 style="color:' + (isLife ? '#ffffff' : '#059669') + ';">' + (isLife ? 'Pro Trọn đời &mdash; 690k–890k' : 'Pro &mdash; 119k–169k / tháng') + '</h3>' +
-                    '<ul' + (isLife ? ' style="color:#cbd5e1;"' : '') + '>' +
-                      '<li><strong' + (isLife ? ' style="color:#fff;"' : '') + '>2–5 Chi nhánh &bull; 10 Nhân viên</strong> phân quyền 3 cấp PIN (Chủ / QL / Thu ngân).</li>' +
-                      '<li><strong' + (isLife ? ' style="color:#fff;"' : '') + '>' + (isLife ? 'Fair-use: 5.000 đơn/tháng' : '10.000 đơn/tháng') + ' &bull; 5.000 SP</strong>.</li>' +
-                      '<li><strong' + (isLife ? ' style="color:#fff;"' : '') + '>Không giới hạn AI &amp; Sync</strong>' + (isLife ? ' &bull; Dùng trọn đời không đóng tháng.' : ' &bull; Hỗ trợ 1-1 Zalo.') + '</li>' +
+                    '<span class="fdl-badge fdl-badge-amber">' + (isYear ? 'TIẾT KIỆM 2 THÁNG • CHUỖI' : 'PHỔ BIẾN NHẤT') + '</span>' +
+                    '<h3 style="color:#059669;">' + (isYear ? 'Pro Năm &mdash; 1.190k–1.690k' : 'Pro &mdash; 119k–169k / tháng') + '</h3>' +
+                    '<ul>' +
+                      '<li><strong>2–5 Chi nhánh &bull; 10 Nhân viên</strong> phân quyền 3 cấp PIN (Chủ / QL / Thu ngân).</li>' +
+                      '<li><strong>10.000 đơn/tháng &bull; 5.000 SP</strong>.</li>' +
+                      '<li><strong>Không giới hạn AI &amp; Sync</strong> &bull; Cập nhật v2.0 &amp; hỗ trợ 1-1 Zalo.</li>' +
                     '</ul>' +
                   '</div>' +
-                  '<a href="/ecom?plan=' + (isLife ? 'lifetime_pro' : 'pro') + '" class="fdl-btn ' + (isLife ? '' : 'fdl-btn-primary') + '" style="width:100%;' + (isLife ? 'background:#10b981; color:#022c22; font-weight:700;' : '') + '">' + (isLife ? 'Mua đứt Pro (690k–890k) &rarr;' : 'Nâng cấp Pro &rarr;') + '</a>' +
+                  '<a href="/ecom?plan=' + (isYear ? 'pro_yearly' : 'pro') + '" class="fdl-btn fdl-btn-primary" style="width:100%;">' + (isYear ? 'Nâng cấp Pro Năm &rarr;' : 'Nâng cấp Pro &rarr;') + '</a>' +
                 '</div>';
             }
             if (tableEl) {
-              var plusHead = isLife ? 'Plus Trọn đời (249k–349k)' : 'Plus (39k–59k/th)';
-              var proHead = isLife ? 'Pro Trọn đời (690k–890k)' : 'Pro (119k–169k/th)';
-              var proOrders = isLife ? '5.000 đơn (Fair-use)' : '10.000 đơn';
+              var plusHead = isYear ? 'Plus Năm (390k–590k)' : 'Plus (39k–59k/th)';
+              var proHead = isYear ? 'Pro Năm (1.190k–1.690k)' : 'Pro (119k–169k/th)';
               tableEl.innerHTML =
                 '<table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left;">' +
                   '<thead>' +
                     '<tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0; font-size:11px; text-transform:uppercase; color:#64748b;">' +
                       '<th style="padding:10px 12px; width:40%;">Chi tiết Quy mô, Phân quyền &amp; Hạn mức</th>' +
                       '<th style="padding:10px 10px; text-align:center; color:#0f172a;">Free (0đ)</th>' +
-                      '<th style="padding:10px 10px; text-align:center; color:#059669;">' + plusHead + '</th>' +
-                      '<th style="padding:10px 10px; text-align:center; color:#0f172a;">' + proHead + '</th>' +
+                      '<th style="padding:10px 10px; text-align:center; color:#0f172a;">' + plusHead + '</th>' +
+                      '<th style="padding:10px 10px; text-align:center; color:#059669;">' + proHead + '</th>' +
                     '</tr>' +
                   '</thead>' +
                   '<tbody>' +
                     '<tr style="background:#f8fafc; border-bottom:1px solid #f1f5f9;"><td colspan="4" style="padding:8px 12px; font-size:11px; font-weight:700; text-transform:uppercase; color:#0f172a;">1. Hạn mức Đơn hàng &amp; Sản phẩm</td></tr>' +
-                    '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:10px 12px; color:#334155;">Số đơn hàng / tháng</td><td style="padding:10px; text-align:center; color:#64748b;">150 đơn</td><td style="padding:10px; text-align:center; font-weight:600;">2.000 đơn</td><td style="padding:10px; text-align:center; font-weight:700; color:#059669;">' + proOrders + '</td></tr>' +
+                    '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:10px 12px; color:#334155;">Số đơn hàng / tháng</td><td style="padding:10px; text-align:center; color:#64748b;">150 đơn</td><td style="padding:10px; text-align:center; font-weight:600;">2.000 đơn</td><td style="padding:10px; text-align:center; font-weight:700; color:#059669;">10.000 đơn</td></tr>' +
                     '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:10px 12px; color:#334155;">Số Sản phẩm / Nguyên liệu</td><td style="padding:10px; text-align:center; color:#64748b;">50 mã</td><td style="padding:10px; text-align:center; font-weight:600;">1.000 mã</td><td style="padding:10px; text-align:center; font-weight:700; color:#059669;">5.000 mã</td></tr>' +
                     '<tr style="background:#f8fafc; border-bottom:1px solid #f1f5f9;"><td colspan="4" style="padding:8px 12px; font-size:11px; font-weight:700; text-transform:uppercase; color:#0f172a;">2. Số Chi nhánh &amp; Phân quyền 3 cấp (Chủ / Quản lý / Nhân viên)</td></tr>' +
                     '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:10px 12px; color:#334155;">Số Chi nhánh hoạt động</td><td style="padding:10px; text-align:center; color:#64748b;">1 CN</td><td style="padding:10px; text-align:center;">1 CN</td><td style="padding:10px; text-align:center; font-weight:700; color:#059669;">2–5 CN</td></tr>' +
                     '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:10px 12px; color:#334155;">Nhân viên phân quyền 3 cấp PIN (Chủ / Quản lý / Thu ngân)</td><td style="padding:10px; text-align:center; color:#cbd5e1;">&mdash;</td><td style="padding:10px; text-align:center; color:#cbd5e1;">&mdash;</td><td style="padding:10px; text-align:center; font-weight:700; color:#059669;">&#10003; 10 NV</td></tr>' +
-                    '<tr style="background:#f8fafc; border-bottom:1px solid #f1f5f9;"><td colspan="4" style="padding:8px 12px; font-size:11px; font-weight:700; text-transform:uppercase; color:#0f172a;">3. Bộ 8 Core, AI &amp; Chu kỳ thu phí</td></tr>' +
+                    '<tr style="background:#f8fafc; border-bottom:1px solid #f1f5f9;"><td colspan="4" style="padding:8px 12px; font-size:11px; font-weight:700; text-transform:uppercase; color:#0f172a;">3. Bộ 8 Core, AI &amp; Cập nhật phiên bản</td></tr>' +
                     '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:10px 12px; color:#334155;">POS 0s, VietQR, Kho BOM, Thu–Chi &amp; Báo cáo P&amp;L</td><td style="padding:10px; text-align:center; font-weight:700; color:#059669;">&#10003;</td><td style="padding:10px; text-align:center; font-weight:700; color:#059669;">&#10003;</td><td style="padding:10px; text-align:center; font-weight:700; color:#059669;">&#10003;</td></tr>' +
-                    '<tr><td style="padding:10px 12px; color:#334155;">Tính năng AI mới &amp; Đồng bộ Cloud đa máy</td><td style="padding:10px; text-align:center; color:#64748b;">5 lượt/th</td><td style="padding:10px; text-align:center;">20 lượt/th</td><td style="padding:10px; text-align:center; font-weight:700; color:#059669;">Không giới hạn</td></tr>' +
+                    '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:10px 12px; color:#334155;">Tính năng AI mới &amp; Đồng bộ Cloud đa máy</td><td style="padding:10px; text-align:center; color:#64748b;">5 lượt/th</td><td style="padding:10px; text-align:center;">20 lượt/th</td><td style="padding:10px; text-align:center; font-weight:700; color:#059669;">Không giới hạn</td></tr>' +
+                    '<tr><td style="padding:10px 12px; color:#334155;">Cập nhật phiên bản mới (v2.0+) tự động</td><td style="padding:10px; text-align:center; color:#059669;">&#10003;</td><td style="padding:10px; text-align:center; color:#059669; font-weight:700;">&#10003;</td><td style="padding:10px; text-align:center; color:#059669; font-weight:700;">&#10003; Ưu tiên</td></tr>' +
                   '</tbody>' +
                 '</table>';
             }
           }
           var mBtn = document.getElementById('landingBillMonthlyBtn');
-          var lBtn = document.getElementById('landingBillLifetimeBtn');
+          var yBtn = document.getElementById('landingBillYearlyBtn');
           if (mBtn) mBtn.addEventListener('click', function () { mode = 'monthly'; renderLandingPricing(); });
-          if (lBtn) lBtn.addEventListener('click', function () { mode = 'lifetime'; renderLandingPricing(); });
+          if (yBtn) yBtn.addEventListener('click', function () { mode = 'yearly'; renderLandingPricing(); });
           renderLandingPricing();
         })();
       </script>
@@ -823,7 +823,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798130028047';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798131358334';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {

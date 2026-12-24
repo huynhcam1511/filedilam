@@ -10,6 +10,7 @@ import {
   ArrowDownToLine,
   Trash2,
   CalendarClock,
+  Pencil,
 } from 'lucide-react';
 import { db } from '../firebase';
 import { getTodayKey } from '../services/quota';
@@ -1140,76 +1141,89 @@ export function StockInPage({
   };
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5 flex-1 min-w-0">
-          <div className="relative w-64">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm phiếu, món, NCC..."
-              className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
-            />
-            {query && (
-              <button type="button" onClick={() => setQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+    <div className="flex h-full min-h-0 w-full flex-col bg-[#f4f6f9] overflow-hidden">
+      <div className="flex-1 min-h-0 overflow-auto p-4 sm:p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h1 className="text-sm font-bold text-slate-900">
+              {preset?.stockInLabel || 'Nhập hàng & Nhà cung cấp'}
+            </h1>
+            <p className="text-xs text-slate-500">
+              Tạo phiếu nhập kho, cập nhật giá vốn tự động và theo dõi công nợ nhà cung cấp.
+            </p>
           </div>
-          {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
+          <button
+            type="button"
+            onClick={() => {
+              if (!prodId && products[0]) setProdId(products[0].id);
+              setDrawerOpen(true);
+            }}
+            className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition"
+          >
+            <Plus className="w-3.5 h-3.5" /> {preset?.stockInLabel || 'Tạo Phiếu Nhập Kho'}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            if (!prodId && products[0]) setProdId(products[0].id);
-            setDrawerOpen(true);
-          }}
-          className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-        >
-          <Plus className="w-3.5 h-3.5" /> {preset?.stockInLabel || 'Tạo Phiếu Nhập Kho'}
-        </button>
-      </header>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/60 flex-shrink-0">
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Tổng phiếu nhập</p>
-          <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{filtered.length} phiếu</p>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs p-3.5">
+            <p className="text-[11px] font-medium text-slate-500">Tổng phiếu nhập</p>
+            <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">{filtered.length} phiếu</p>
+          </div>
+          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs p-3.5">
+            <p className="text-[11px] font-medium text-slate-500">Tổng giá trị nhập</p>
+            <p className="text-lg font-bold text-emerald-700 tabular-nums mt-0.5">
+              {formatVnd(filtered.reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs p-3.5">
+            <p className="text-[11px] font-medium text-slate-500">Đã trả tiền mặt</p>
+            <p className="text-lg font-bold text-slate-800 tabular-nums mt-0.5">
+              {formatVnd(filtered.filter((r) => r.payMode !== 'debt').reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs p-3.5">
+            <p className="text-[11px] font-medium text-slate-500">Công nợ NCC</p>
+            <p className="text-lg font-bold text-amber-600 tabular-nums mt-0.5">
+              {formatVnd(filtered.filter((r) => r.payMode === 'debt').reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
+            </p>
+          </div>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Tổng giá trị nhập</p>
-          <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">
-            {formatVnd(filtered.reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Đã trả tiền mặt</p>
-          <p className="text-base font-bold text-slate-800 tabular-nums mt-0.5">
-            {formatVnd(filtered.filter((r) => r.payMode !== 'debt').reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Công nợ NCC</p>
-          <p className="text-base font-bold text-amber-600 tabular-nums mt-0.5">
-            {formatVnd(filtered.filter((r) => r.payMode === 'debt').reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
-          </p>
-        </div>
-      </div>
 
-      <div className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã Phiếu</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Ngày nhập</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mặt hàng</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Nhà cung cấp</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Số lượng</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Giá vốn</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thành tiền</th>
-            </tr>
-          </thead>
+        <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200/80 flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5 flex-1 min-w-0">
+              <div className="relative w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Tìm phiếu, món, NCC..."
+                  className="w-full h-9 pl-8 pr-7 rounded-xl border border-slate-200 bg-slate-50/60 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-emerald-500 transition"
+                />
+                {query && (
+                  <button type="button" onClick={() => setQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider bg-slate-50/90">
+                  <th className="px-4 py-3 border-b border-slate-200/80">Mã Phiếu</th>
+                  <th className="px-4 py-3 border-b border-slate-200/80">Ngày nhập</th>
+                  <th className="px-4 py-3 border-b border-slate-200/80">Mặt hàng</th>
+                  <th className="px-4 py-3 border-b border-slate-200/80">Nhà cung cấp</th>
+                  <th className="px-4 py-3 border-b border-slate-200/80 text-right">Số lượng</th>
+                  <th className="px-4 py-3 border-b border-slate-200/80 text-right">Giá vốn</th>
+                  <th className="px-4 py-3 border-b border-slate-200/80 text-right">Thành tiền</th>
+                </tr>
+              </thead>
           <tbody>
             {filtered.map((s) => (
               <tr
@@ -1239,6 +1253,8 @@ export function StockInPage({
             )}
           </tbody>
         </table>
+          </div>
+        </div>
       </div>
 
       {drawerOpen && (
@@ -1418,6 +1434,8 @@ export function RecurringExpensesPage({
     return DEFAULT_RECURRING_TEMPLATES;
   });
 
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingId, setEditingId] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [newGroup, setNewGroup] = useState('Mặt bằng');
   const [newAmount, setNewAmount] = useState('');
@@ -1521,25 +1539,52 @@ export function RecurringExpensesPage({
     persist(items.filter((it) => it.id !== id));
   };
 
-  const handleAdd = (e) => {
+  const openAddDrawer = () => {
+    setEditingId('');
+    setNewTitle('');
+    setNewGroup(fixedExpenseGroupOptions[0] || 'Mặt bằng');
+    setNewAmount('');
+    setNewDueDay(5);
+    setDrawerOpen(true);
+  };
+
+  const openEditDrawer = (it) => {
+    setEditingId(it.id);
+    setNewTitle(it.title || '');
+    setNewGroup(it.group || fixedExpenseGroupOptions[0] || 'Mặt bằng');
+    setNewAmount(String(Number(it.amount) || 0));
+    setNewDueDay(Number(it.dueDay) || 5);
+    setDrawerOpen(true);
+  };
+
+  const handleSaveDrawer = (e) => {
     e.preventDefault();
     const cleanAmt = Number(String(newAmount || '').replace(/[^\d]/g, '')) || 0;
     if (!newTitle.trim() || cleanAmt <= 0) return;
-    const next = [
-      ...items,
-      {
-        id: `REC-${Date.now().toString().slice(-6)}`,
-        title: newTitle.trim(),
-        group: newGroup,
-        amount: cleanAmt,
-        dueDay: Math.min(31, Math.max(1, Number(newDueDay) || 5)),
-        payMethod,
-        active: true,
-      },
-    ];
-    persist(next);
-    setNewTitle('');
-    setNewAmount('');
+    const due = Math.min(31, Math.max(1, Number(newDueDay) || 5));
+    if (editingId) {
+      persist(
+        items.map((it) =>
+          it.id === editingId
+            ? { ...it, title: newTitle.trim(), group: newGroup, amount: cleanAmt, dueDay: due }
+            : it
+        )
+      );
+    } else {
+      persist([
+        ...items,
+        {
+          id: `REC-${Date.now().toString().slice(-6)}`,
+          title: newTitle.trim(),
+          group: newGroup,
+          amount: cleanAmt,
+          dueDay: due,
+          payMethod,
+          active: true,
+        },
+      ]);
+    }
+    setDrawerOpen(false);
   };
 
   const postRecurringItem = async (it, seqOffset = 0) => {
@@ -1633,6 +1678,13 @@ export function RecurringExpensesPage({
           )}
           <button
             type="button"
+            onClick={openAddDrawer}
+            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 inline-flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" /> Thêm khoản chi
+          </button>
+          <button
+            type="button"
             disabled={busy || unpaidActiveItems.length === 0}
             onClick={handlePostMonth}
             className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
@@ -1681,160 +1733,96 @@ export function RecurringExpensesPage({
           </div>
         </div>
 
-        {/* Main 2-column grid */}
+        {/* Main 2-column Full-Bleed grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left: Recurring items table + Add form */}
-          <div className="lg:col-span-7 space-y-4">
-            <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
-              <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800">Danh mục chi phí cố định hàng tháng</span>
-                <span className="text-[11px] text-slate-500">Mã chuẩn REC-XXXXXX</span>
-              </div>
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-white border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                    <th className="py-2.5 px-3 w-10">Bật</th>
-                    <th className="py-2.5 px-2.5">Mã / Khoản chi</th>
-                    <th className="py-2.5 px-2 w-28">Nhóm chi</th>
-                    <th className="py-2.5 px-2 w-20 text-center">Ngày hẹn</th>
-                    <th className="py-2.5 px-2 w-36 text-right">Số tiền / tháng</th>
-                    <th className="py-2.5 px-2 w-24 text-center">Kỳ {monthLabel}</th>
-                    <th className="py-2.5 px-2 w-9"></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {items.map((it) => {
-                    const paid = isItemPaidThisMonth(it);
-                    return (
-                    <tr key={it.id} className={it.active ? 'bg-white hover:bg-slate-50/70' : 'bg-slate-50/70 opacity-60'}>
-                      <td className="py-2.5 px-3">
-                        <input
-                          type="checkbox"
-                          checked={!!it.active}
-                          onChange={() => handleToggleActive(it.id)}
-                          className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
-                        />
-                      </td>
-                      <td className="py-2.5 px-2.5">
-                        <div className="font-semibold text-slate-900">{it.title}</div>
-                        <div className="font-mono text-[10px] text-slate-400">{it.id}</div>
-                      </td>
-                      <td className="py-2.5 px-2">
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold whitespace-nowrap">
-                          <span className={`w-1.5 h-1.5 rounded-full ${EXPENSE_GROUP_COLORS[it.group] || 'bg-slate-400'}`} />
-                          {it.group}
+          {/* Left: Clean Full-Bleed SaaS Table (no inline inputs, no bottom gray form) */}
+          <div className="lg:col-span-7 overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  <th className="sticky top-0 z-20 bg-white py-3 px-3 border-b border-slate-200 w-10">Bật</th>
+                  <th className="sticky top-0 z-20 bg-white py-3 px-3 border-b border-slate-200">Mã / Khoản chi</th>
+                  <th className="sticky top-0 z-20 bg-white py-3 px-3 border-b border-slate-200">Nhóm chi</th>
+                  <th className="sticky top-0 z-20 bg-white py-3 px-3 border-b border-slate-200 text-center">Ngày hẹn</th>
+                  <th className="sticky top-0 z-20 bg-white py-3 px-3 border-b border-slate-200 text-right">Số tiền / tháng</th>
+                  <th className="sticky top-0 z-20 bg-white py-3 px-3 border-b border-slate-200 text-center">Kỳ {monthLabel}</th>
+                  <th className="sticky top-0 z-20 bg-white py-3 px-2 border-b border-slate-200 w-16"></th>
+                </tr>
+              </thead>
+              <tbody className="text-xs">
+                {items.map((it) => {
+                  const paid = isItemPaidThisMonth(it);
+                  return (
+                  <tr
+                    key={it.id}
+                    className={`group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${
+                      it.active ? 'bg-white' : 'bg-white opacity-55'
+                    }`}
+                  >
+                    <td className="py-3.5 px-3">
+                      <input
+                        type="checkbox"
+                        checked={!!it.active}
+                        onChange={() => handleToggleActive(it.id)}
+                        className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+                      />
+                    </td>
+                    <td className="py-3.5 px-3">
+                      <div className="font-semibold text-slate-900">{it.title}</div>
+                      <div className="font-mono text-[11px] text-slate-500">{it.id}</div>
+                    </td>
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                        <span className={`w-1.5 h-1.5 rounded-full ${EXPENSE_GROUP_COLORS[it.group] || 'bg-slate-400'}`} />
+                        {it.group}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-3 text-center font-medium text-slate-600 tabular-nums whitespace-nowrap">
+                      Ngày {String(it.dueDay || 5).padStart(2, '0')}
+                    </td>
+                    <td className="py-3.5 px-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                      {formatVnd(it.amount)}
+                    </td>
+                    <td className="py-3.5 px-3 text-center whitespace-nowrap">
+                      {paid ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          Đã chi
                         </span>
-                      </td>
-                      <td className="py-2.5 px-2 text-center">
-                        <input
-                          type="number"
-                          min={1}
-                          max={31}
-                          value={it.dueDay || 5}
-                          onChange={(e) => handleUpdateDueDay(it.id, e.target.value)}
-                          title="Ngày hẹn chi hàng tháng"
-                          className="w-14 h-8 px-1.5 text-center rounded-lg border border-slate-200 font-semibold text-slate-700 tabular-nums focus:outline-none focus:border-emerald-600"
-                        />
-                      </td>
-                      <td className="py-2.5 px-2 text-right">
-                        <div className="relative inline-flex items-center">
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={new Intl.NumberFormat('vi-VN').format(Number(it.amount) || 0)}
-                            onChange={(e) => handleUpdateAmount(it.id, e.target.value)}
-                            className="w-28 h-8 pl-2 pr-5 text-right rounded-lg border border-slate-200 font-bold text-slate-900 tabular-nums focus:outline-none focus:border-emerald-600"
-                          />
-                          <span className="absolute right-1.5 text-[11px] text-slate-400 pointer-events-none">đ</span>
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-2 text-center">
-                        {paid ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold whitespace-nowrap">
-                            ✓ Đã chi
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={busy || !it.active || Number(it.amount) <= 0}
-                            onClick={() => handlePostSingle(it)}
-                            className="px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 disabled:opacity-40 text-emerald-700 text-[11px] font-semibold whitespace-nowrap transition"
-                          >
-                            Ghi chi
-                          </button>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-2 text-right">
+                      ) : (
                         <button
                           type="button"
-                          onClick={() => handleDelete(it.id)}
-                          title="Xóa khoản chi này"
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          disabled={busy || !it.active || Number(it.amount) <= 0}
+                          onClick={() => handlePostSingle(it)}
+                          className="px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 disabled:opacity-40 text-emerald-700 text-[11px] font-semibold transition"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          Ghi chi
                         </button>
-                      </td>
-                    </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <form onSubmit={handleAdd} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-              <div className="sm:col-span-4">
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Thêm khoản chi cố định mới</label>
-                <input
-                  type="text"
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="VD: Thuê kho, Lương Part-time..."
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Nhóm chi</label>
-                <select
-                  value={newGroup}
-                  onChange={(e) => setNewGroup(e.target.value)}
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800"
-                >
-                  {fixedExpenseGroupOptions.map((g) => (
-                    <option key={g} value={g}>{g}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="sm:col-span-1">
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Ngày</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={31}
-                  value={newDueDay}
-                  onChange={(e) => setNewDueDay(e.target.value)}
-                  className="w-full h-9 px-1.5 rounded-lg border border-slate-200 bg-white text-xs text-center tabular-nums"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Số tiền (đ)</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={newAmount ? new Intl.NumberFormat('vi-VN').format(Number(newAmount) || 0) : ''}
-                  onChange={(e) => setNewAmount(e.target.value.replace(/[^\d]/g, ''))}
-                  placeholder="500.000"
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-right tabular-nums"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <button
-                  type="submit"
-                  className="w-full h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Thêm
-                </button>
-              </div>
-            </form>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-2 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => openEditDrawer(it)}
+                        title="Chỉnh sửa khoản chi"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(it.id)}
+                        title="Xóa khoản chi này"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
 
           {/* Right: Breakdown + Monthly History */}
@@ -1896,6 +1884,97 @@ export function RecurringExpensesPage({
           </div>
         </div>
       </div>
+
+      {/* Side Drawer trượt phải chuẩn SaaS cho Thêm / Sửa khoản chi định kỳ */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
+          <div className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col justify-between shadow-2xl">
+            <form onSubmit={handleSaveDrawer} className="flex flex-col h-full justify-between">
+              <div className="p-5 space-y-4 overflow-y-auto">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                  <h3 className="text-base font-bold text-slate-900">
+                    {editingId ? 'Chỉnh sửa khoản chi định kỳ' : 'Thêm khoản chi định kỳ'}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(false)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tên khoản chi *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    placeholder="VD: Thuê mặt bằng, Lương Part-time..."
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Nhóm chi phí</label>
+                    <select
+                      value={newGroup}
+                      onChange={(e) => setNewGroup(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-800"
+                    >
+                      {fixedExpenseGroupOptions.map((g) => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày hẹn chi (1–31)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={newDueDay}
+                      onChange={(e) => setNewDueDay(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Số tiền / tháng (VNĐ) *</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={newAmount ? new Intl.NumberFormat('vi-VN').format(Number(newAmount) || 0) : ''}
+                    onChange={(e) => setNewAmount(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder="500.000"
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+              </div>
+
+              <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                >
+                  {editingId ? 'Cập nhật' : 'Lưu khoản chi'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

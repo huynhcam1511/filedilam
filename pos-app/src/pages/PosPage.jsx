@@ -1559,18 +1559,18 @@ export default function PosPage({
       )}
 
       {variantModalProd && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/35">
+          <div className="w-full max-w-sm bg-white h-full border-l border-slate-200 shadow-2xl flex flex-col">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <div className="text-sm font-bold text-slate-900">{variantModalProd.displayName || variantModalProd.name}</div>
                 <div className="text-xs text-slate-500">Chọn Size / Topping</div>
               </div>
-              <button type="button" onClick={() => setVariantModalProd(null)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
+              <button type="button" onClick={() => setVariantModalProd(null)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 space-y-2">
+            <div className="p-4 space-y-2 overflow-y-auto flex-1">
               <button
                 type="button"
                 onClick={() => {
