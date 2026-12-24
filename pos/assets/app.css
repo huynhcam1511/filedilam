@@ -932,6 +932,9 @@ video {
 .min-w-\[160px\] {
   min-width: 160px;
 }
+.min-w-\[180px\] {
+  min-width: 180px;
+}
 .min-w-\[200px\] {
   min-width: 200px;
 }
@@ -940,6 +943,9 @@ video {
 }
 .max-w-3xl {
   max-width: 48rem;
+}
+.max-w-\[190px\] {
+  max-width: 190px;
 }
 .max-w-\[220px\] {
   max-width: 220px;
@@ -1796,9 +1802,6 @@ video {
 }
 .pt-3\.5 {
   padding-top: 0.875rem;
-}
-.pt-4 {
-  padding-top: 1rem;
 }
 .text-left {
   text-align: left;

@@ -1082,6 +1082,10 @@ export function SimpleSettingsPage({
   industryId = 'retail_fnb',
   catalogs,
   onUpdateCatalogs,
+  securityConfig,
+  auditLogs = [],
+  onUpdateSecurityConfig,
+  onLogAudit,
   navCatalog = [],
   navPrefs = { order: DEFAULT_NAV_ORDER, hidden: [] },
   onUpdateNavPrefs,
@@ -1119,6 +1123,43 @@ export function SimpleSettingsPage({
   const [newAccLabel, setNewAccLabel] = useState('');
   const [newAccType, setNewAccType] = useState('bank');
   const [newAccNo, setNewAccNo] = useState('');
+
+  // State cho tab Bảo mật Gmail, GPS Cửa hàng & Nhật ký Hệ thống
+  const safeSec = useMemo(
+    () =>
+      securityConfig || {
+        ownerEmail: user?.email || '',
+        staffMembers: [],
+        storeLocations: [],
+        requireGpsForStaff: false,
+      },
+    [securityConfig, user?.email]
+  );
+  const [newStaffEmail, setNewStaffEmail] = useState('');
+  const [newStaffName, setNewStaffName] = useState('');
+  const [newStaffRole, setNewStaffRole] = useState('staff');
+  const [newLocName, setNewLocName] = useState('');
+  const [newLocLat, setNewLocLat] = useState('');
+  const [newLocLng, setNewLocLng] = useState('');
+  const [newLocRadius, setNewLocRadius] = useState(150);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsMsg, setGpsMsg] = useState('');
+  const [auditRoleFilter, setAuditRoleFilter] = useState('all');
+  const [auditQuery, setAuditQuery] = useState('');
+  const [showLegacyPin, setShowLegacyPin] = useState(false);
+
+  const filteredAuditLogs = useMemo(() => {
+    const q = auditQuery.trim().toLowerCase();
+    return (auditLogs || []).filter((l) => {
+      const matchRole = auditRoleFilter === 'all' || l.actorRole === auditRoleFilter;
+      const matchQ =
+        !q ||
+        String(l.actorEmail || '').toLowerCase().includes(q) ||
+        String(l.summary || '').toLowerCase().includes(q) ||
+        String(l.module || '').toLowerCase().includes(q);
+      return matchRole && matchQ;
+    });
+  }, [auditLogs, auditRoleFilter, auditQuery]);
 
   const handleUpdateProductImage = async (prod, file) => {
     if (!prod) return;
@@ -2475,117 +2516,457 @@ export function SimpleSettingsPage({
           )}
 
           {settingsTab === 'security' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start w-full">
-              <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-                <div className="text-xs font-bold text-slate-900">Phân quyền &amp; Mật khẩu PIN 3 cấp</div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Chủ tiệm</label>
-                    <input
-                      type="password"
-                      value={ownerPin}
-                      onChange={(e) => setOwnerPin(e.target.value)}
-                      maxLength={8}
-                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
-                      placeholder="1234"
-                    />
+            <div className="w-full space-y-5">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* Cột trái: Phân quyền theo Gmail (SaaS chuẩn) */}
+                <div className="lg:col-span-7 space-y-4">
+                  <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between gap-2 flex-wrap">
+                      <div>
+                        <div className="text-xs font-bold text-slate-900">1. Phân quyền nhân sự theo Tài khoản Gmail</div>
+                        <div className="text-[11px] text-slate-500">
+                          Nhân viên &amp; Quản lý đăng nhập bằng Gmail riêng của mình — không dùng chung mật khẩu, tự động ghi nhận vào Nhật ký.
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
+                        Chủ tiệm: {safeSec.ownerEmail || user?.email || 'Chưa gắn email'}
+                      </span>
+                    </div>
+
+                    <div className="divide-y divide-slate-100">
+                      {(safeSec.staffMembers || []).map((m) => (
+                        <div key={m.id} className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/60">
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-900 truncate">
+                              {m.name || m.email}
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-500 truncate">{m.email}</div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <select
+                              value={m.role || 'staff'}
+                              onChange={(e) => {
+                                const nextRole = e.target.value;
+                                const nextMembers = (safeSec.staffMembers || []).map((x) =>
+                                  x.id === m.id ? { ...x, role: nextRole } : x
+                                );
+                                onUpdateSecurityConfig?.(
+                                  { ...safeSec, staffMembers: nextMembers },
+                                  `Đổi quyền Gmail ${m.email} sang ${nextRole === 'manager' ? 'Quản lý' : 'Thu ngân'}`
+                                );
+                              }}
+                              className="h-7 px-2 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700"
+                            >
+                              <option value="staff">Thu ngân (POS &amp; Ca)</option>
+                              <option value="manager">Quản lý (Kho &amp; Sổ)</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextMembers = (safeSec.staffMembers || []).filter((x) => x.id !== m.id);
+                                onUpdateSecurityConfig?.(
+                                  { ...safeSec, staffMembers: nextMembers },
+                                  `Thu hồi quyền Gmail ${m.email}`
+                                );
+                              }}
+                              className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                              title="Xóa tài khoản này"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      {(safeSec.staffMembers || []).length === 0 && (
+                        <div className="px-4 py-6 text-center text-xs text-slate-400">
+                          Chưa thêm Gmail nhân viên/quản lý. Thêm Gmail bên dưới để cấp quyền truy cập cho từng người.
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="p-3 bg-slate-50/70 border-t border-slate-200 flex items-center gap-2 flex-wrap">
+                      <input
+                        type="email"
+                        value={newStaffEmail}
+                        onChange={(e) => setNewStaffEmail(e.target.value)}
+                        placeholder="Gmail nhân viên (VD: thungan@gmail.com)"
+                        className="flex-1 min-w-[180px] h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={newStaffName}
+                        onChange={(e) => setNewStaffName(e.target.value)}
+                        placeholder="Tên nhân sự"
+                        className="w-32 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+                      />
+                      <select
+                        value={newStaffRole}
+                        onChange={(e) => setNewStaffRole(e.target.value)}
+                        className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                      >
+                        <option value="staff">Thu ngân</option>
+                        <option value="manager">Quản lý</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const em = newStaffEmail.trim().toLowerCase();
+                          if (!em || !em.includes('@')) return;
+                          const item = {
+                            id: `USR-${Date.now().toString().slice(-6)}`,
+                            email: em,
+                            name: newStaffName.trim() || em.split('@')[0],
+                            role: newStaffRole,
+                            active: true,
+                          };
+                          onUpdateSecurityConfig?.(
+                            {
+                              ...safeSec,
+                              ownerEmail: safeSec.ownerEmail || user?.email || '',
+                              staffMembers: [...(safeSec.staffMembers || []), item],
+                            },
+                            `Cấp quyền ${newStaffRole === 'manager' ? 'Quản lý' : 'Thu ngân'} cho Gmail ${em}`
+                          );
+                          setNewStaffEmail('');
+                          setNewStaffName('');
+                        }}
+                        style={{ backgroundColor: activeTheme.primary }}
+                        className="h-8 px-3 rounded-lg text-white text-xs font-semibold hover:opacity-90"
+                      >
+                        + Cấp quyền Gmail
+                      </button>
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Quản lý</label>
-                    <input
-                      type="password"
-                      value={managerPin}
-                      onChange={(e) => setManagerPin(e.target.value)}
-                      maxLength={8}
-                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
-                      placeholder="2222"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Thu ngân</label>
-                    <input
-                      type="password"
-                      value={staffPin}
-                      onChange={(e) => setStaffPin(e.target.value)}
-                      maxLength={8}
-                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
-                      placeholder="0000"
-                    />
+
+                  {/* Tùy chọn phụ: Dùng chung máy POS tại quầy (PIN) */}
+                  <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-slate-800">Chế độ dùng chung 1 máy POS tại quầy (tùy chọn)</div>
+                        <div className="text-[11px] text-slate-500">Chỉ dùng khi nhiều nhân viên bấm chung 1 iPad/máy tính tại quầy bằng mã PIN đổi ca.</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowLegacyPin((v) => !v)}
+                        className="h-7 px-2.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 shrink-0"
+                      >
+                        {showLegacyPin ? 'Thu gọn' : 'Cấu hình PIN quầy'}
+                      </button>
+                    </div>
+                    {showLegacyPin && (
+                      <div className="pt-3 border-t border-slate-100 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Chủ tiệm</label>
+                            <input type="password" value={ownerPin} onChange={(e) => setOwnerPin(e.target.value)} maxLength={8} className="w-full h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-mono" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Quản lý</label>
+                            <input type="password" value={managerPin} onChange={(e) => setManagerPin(e.target.value)} maxLength={8} className="w-full h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-mono" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN Thu ngân</label>
+                            <input type="password" value={staffPin} onChange={(e) => setStaffPin(e.target.value)} maxLength={8} className="w-full h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-mono" />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                          <select value={defaultRole} onChange={(e) => setDefaultRole(e.target.value)} className="w-full h-8 px-2.5 rounded-lg border border-slate-200 text-xs bg-white">
+                            <option value="owner">Mặc định mở máy: Chủ tiệm</option>
+                            <option value="manager">Mặc định mở máy: Quản lý</option>
+                            <option value="staff">Mặc định mở máy: Thu ngân</option>
+                          </select>
+                          <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700">
+                            <input type="checkbox" checked={requirePinOnOpen} onChange={(e) => setRequirePinOnOpen(e.target.checked)} className="accent-emerald-600 w-4 h-4 shrink-0" />
+                            <span>Khóa &amp; hỏi PIN khi mới mở app</span>
+                          </label>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center pt-2 border-t border-slate-100">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vai trò mặc định khi mở máy</label>
-                    <select
-                      value={defaultRole}
-                      onChange={(e) => setDefaultRole(e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
-                    >
-                      <option value="owner">Chủ tiệm (Toàn quyền)</option>
-                      <option value="manager">Quản lý (Ẩn Lời/Lỗ)</option>
-                      <option value="staff">Thu ngân (Chỉ quầy POS)</option>
-                    </select>
+                {/* Cột phải: Tọa độ Cửa hàng (GPS Geofencing) + Dữ liệu mẫu */}
+                <div className="lg:col-span-5 space-y-4">
+                  <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/60 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-xs font-bold text-slate-900">2. Tọa độ Cửa hàng (Chống chỉnh sửa ở nhà)</div>
+                      </div>
+                      <label className="flex items-center gap-2 cursor-pointer text-[11px] font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={!!safeSec.requireGpsForStaff}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            onUpdateSecurityConfig?.(
+                              { ...safeSec, requireGpsForStaff: checked },
+                              checked ? 'Bật khóa định vị GPS tại cửa hàng cho Nhân viên/Quản lý' : 'Tắt khóa định vị GPS tại cửa hàng'
+                            );
+                          }}
+                          className="accent-emerald-600 w-4 h-4 shrink-0"
+                        />
+                        <span>Bắt buộc đứng trong bán kính cửa hàng mới được thao tác</span>
+                      </label>
+                    </div>
+
+                    <div className="divide-y divide-slate-100">
+                      {(safeSec.storeLocations || []).map((loc) => (
+                        <div key={loc.id} className="px-4 py-2.5 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-900 truncate">{loc.name}</div>
+                            <div className="text-[10px] font-mono text-slate-500">
+                              {Number(loc.lat).toFixed(5)}, {Number(loc.lng).toFixed(5)} &bull; Bán kính {loc.radiusMeters || 150}m
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextLocs = (safeSec.storeLocations || []).filter((x) => x.id !== loc.id);
+                              onUpdateSecurityConfig?.(
+                                { ...safeSec, storeLocations: nextLocs },
+                                `Xóa điểm bán GPS "${loc.name}"`
+                              );
+                            }}
+                            className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                      {(safeSec.storeLocations || []).length === 0 && (
+                        <div className="px-4 py-4 text-center text-[11px] text-slate-400">
+                          Chưa gắn tọa độ cửa hàng. Bấm "Lấy GPS hiện tại" khi đang đứng tại tiệm.
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="p-3 bg-slate-50/70 border-t border-slate-200 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={newLocName}
+                          onChange={(e) => setNewLocName(e.target.value)}
+                          placeholder="Tên chi nhánh / cửa hàng..."
+                          className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+                        />
+                        <select
+                          value={newLocRadius}
+                          onChange={(e) => setNewLocRadius(Number(e.target.value) || 150)}
+                          className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                        >
+                          <option value={50}>50m</option>
+                          <option value={100}>100m</option>
+                          <option value={150}>150m</option>
+                          <option value={300}>300m</option>
+                          <option value={500}>500m</option>
+                        </select>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <input
+                          type="text"
+                          value={newLocLat}
+                          onChange={(e) => setNewLocLat(e.target.value)}
+                          placeholder="Vĩ độ (Lat)"
+                          className="w-28 h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-mono"
+                        />
+                        <input
+                          type="text"
+                          value={newLocLng}
+                          onChange={(e) => setNewLocLng(e.target.value)}
+                          placeholder="Kinh độ (Lng)"
+                          className="w-28 h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-mono"
+                        />
+                        <button
+                          type="button"
+                          disabled={gpsLoading}
+                          onClick={() => {
+                            if (!navigator.geolocation) {
+                              setGpsMsg('Trình duyệt không hỗ trợ GPS.');
+                              return;
+                            }
+                            setGpsLoading(true);
+                            setGpsMsg('');
+                            navigator.geolocation.getCurrentPosition(
+                              (pos) => {
+                                setNewLocLat(pos.coords.latitude.toFixed(6));
+                                setNewLocLng(pos.coords.longitude.toFixed(6));
+                                setGpsMsg('Đã lấy tọa độ hiện tại.');
+                                setGpsLoading(false);
+                              },
+                              () => {
+                                setGpsMsg('Không lấy được GPS. Hãy cấp quyền Vị trí trên trình duyệt.');
+                                setGpsLoading(false);
+                              },
+                              { enableHighAccuracy: true, timeout: 8000 }
+                            );
+                          }}
+                          className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700"
+                        >
+                          {gpsLoading ? 'Đang lấy...' : 'Lấy GPS hiện tại'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const latNum = parseFloat(newLocLat);
+                            const lngNum = parseFloat(newLocLng);
+                            if (!newLocName.trim() || Number.isNaN(latNum) || Number.isNaN(lngNum)) return;
+                            const loc = {
+                              id: `LOC-${Date.now().toString().slice(-6)}`,
+                              name: newLocName.trim(),
+                              lat: latNum,
+                              lng: lngNum,
+                              radiusMeters: newLocRadius,
+                              active: true,
+                            };
+                            onUpdateSecurityConfig?.(
+                              {
+                                ...safeSec,
+                                storeLocations: [...(safeSec.storeLocations || []), loc],
+                              },
+                              `Thêm tọa độ cửa hàng "${loc.name}" (${latNum.toFixed(4)}, ${lngNum.toFixed(4)}, ±${newLocRadius}m)`
+                            );
+                            setNewLocName('');
+                            setNewLocLat('');
+                            setNewLocLng('');
+                          }}
+                          style={{ backgroundColor: activeTheme.primary }}
+                          className="h-8 px-3 rounded-lg text-white text-xs font-semibold hover:opacity-90"
+                        >
+                          + Lưu điểm
+                        </button>
+                      </div>
+                      {gpsMsg && <div className="text-[11px] text-emerald-700 font-medium">{gpsMsg}</div>}
+                    </div>
                   </div>
-                  <label className="flex items-center gap-2 pt-4 cursor-pointer text-xs font-medium text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={requirePinOnOpen}
-                      onChange={(e) => setRequirePinOnOpen(e.target.checked)}
-                      className="accent-emerald-600 w-4 h-4 shrink-0"
-                    />
-                    <span>Khóa &amp; hỏi PIN khi mới mở app</span>
-                  </label>
+
+                  {/* Dữ liệu mẫu khởi tạo */}
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+                    <div className="text-xs font-bold text-rose-700">Dữ liệu mẫu khởi tạo</div>
+                    <div className="text-[11px] text-slate-500 leading-relaxed">
+                      Xóa toàn bộ sản phẩm, đơn hàng, sổ quỹ &amp; ca mẫu để bắt đầu nhập dữ liệu thật của tiệm (không xóa dữ liệu bạn tự tạo).
+                    </div>
+                    {!confirmClearDemo ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearDemo(true)}
+                        className="h-8 px-3 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 inline-flex items-center gap-1.5 transition"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Xóa hết dữ liệu mẫu</span>
+                      </button>
+                    ) : (
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={clearingDemo}
+                          onClick={async () => {
+                            setClearingDemo(true);
+                            try {
+                              await onClearDemoData?.();
+                              onLogAudit?.('DELETE', 'Dữ liệu mẫu', 'Xóa toàn bộ dữ liệu mẫu khởi tạo');
+                              setClearedDemoMsg('Đã xóa sạch toàn bộ dữ liệu mẫu. Bạn có thể bắt đầu nhập dữ liệu thật.');
+                              setConfirmClearDemo(false);
+                            } finally {
+                              setClearingDemo(false);
+                            }
+                          }}
+                          className="h-8 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-semibold transition"
+                        >
+                          {clearingDemo ? 'Đang xóa...' : 'Xác nhận xóa hết'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmClearDemo(false)}
+                          className="h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    )}
+                    {clearedDemoMsg && (
+                      <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-medium text-emerald-800">
+                        {clearedDemoMsg}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-                <div className="text-xs font-bold text-rose-700">Dữ liệu mẫu khởi tạo</div>
-                <div className="text-[11px] text-slate-500 leading-relaxed">
-                  Xóa toàn bộ sản phẩm, đơn hàng, sổ quỹ &amp; ca mẫu để bắt đầu nhập dữ liệu thật của tiệm (không xóa dữ liệu bạn tự tạo).
+              {/* Hàng 2 Full-width: Nhật ký Hệ thống (Audit Log) */}
+              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3 flex-wrap">
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">3. Nhật ký Hệ thống (Audit Log • Mã LOG-XXXXXX)</div>
+                    <div className="text-[11px] text-slate-500">
+                      Ghi nhận mọi thao tác Thêm, Sửa, Xóa, Thiết lập của Chủ tiệm, Quản lý và Thu ngân kèm thời gian &amp; Gmail thực hiện.
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <input
+                      type="search"
+                      value={auditQuery}
+                      onChange={(e) => setAuditQuery(e.target.value)}
+                      placeholder="Tìm email, hành động..."
+                      className="h-8 w-48 px-2.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                    <select
+                      value={auditRoleFilter}
+                      onChange={(e) => setAuditRoleFilter(e.target.value)}
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                    >
+                      <option value="all">Tất cả vai trò ({auditLogs.length})</option>
+                      <option value="owner">Chủ tiệm</option>
+                      <option value="manager">Quản lý</option>
+                      <option value="staff">Thu ngân</option>
+                    </select>
+                  </div>
                 </div>
-                {!confirmClearDemo ? (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClearDemo(true)}
-                    className="h-9 px-3.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 inline-flex items-center gap-1.5 transition"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Xóa hết dữ liệu mẫu</span>
-                  </button>
-                ) : (
-                  <div className="inline-flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={clearingDemo}
-                      onClick={async () => {
-                        setClearingDemo(true);
-                        try {
-                          await onClearDemoData?.();
-                          setClearedDemoMsg('Đã xóa sạch toàn bộ dữ liệu mẫu. Bạn có thể bắt đầu nhập dữ liệu thật.');
-                          setConfirmClearDemo(false);
-                        } finally {
-                          setClearingDemo(false);
-                        }
-                      }}
-                      className="h-9 px-3.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-semibold transition"
-                    >
-                      {clearingDemo ? 'Đang xóa...' : 'Xác nhận xóa hết'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmClearDemo(false)}
-                      className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                    >
-                      Hủy
-                    </button>
-                  </div>
-                )}
-                {clearedDemoMsg && (
-                  <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
-                    {clearedDemoMsg}
-                  </div>
-                )}
+                <div className="max-h-72 overflow-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-white border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider sticky top-0">
+                        <th className="py-2 px-4 w-28">Mã Log</th>
+                        <th className="py-2 px-3 w-36">Thời gian</th>
+                        <th className="py-2 px-3 w-48">Tài khoản Gmail</th>
+                        <th className="py-2 px-3 w-28">Vai trò</th>
+                        <th className="py-2 px-3 w-36">Phân hệ</th>
+                        <th className="py-2 px-4">Chi tiết thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {filteredAuditLogs.slice(0, 50).map((log) => (
+                        <tr key={log.id} className="hover:bg-slate-50/70">
+                          <td className="py-2 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">{log.id}</td>
+                          <td className="py-2 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">{log.timeStr}</td>
+                          <td className="py-2 px-3 text-[11px] font-medium text-slate-800 truncate max-w-[190px]">{log.actorEmail}</td>
+                          <td className="py-2 px-3">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              log.actorRole === 'owner'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : log.actorRole === 'manager'
+                                ? 'bg-indigo-50 text-indigo-700'
+                                : 'bg-slate-100 text-slate-700'
+                            }`}>
+                              {log.actorRole === 'owner' ? 'Chủ tiệm' : log.actorRole === 'manager' ? 'Quản lý' : 'Thu ngân'}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3 font-semibold text-slate-700">{log.module}</td>
+                          <td className="py-2 px-4 text-slate-800">
+                            {log.summary}
+                            {log.geoNote && <span className="ml-2 text-[10px] text-slate-400 font-mono">({log.geoNote})</span>}
+                          </td>
+                        </tr>
+                      ))}
+                      {filteredAuditLogs.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
+                            Chưa có nhật ký thao tác nào. Mọi chỉnh sửa, thêm/xóa từ lúc này sẽ tự động được ghi lại tại đây.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}

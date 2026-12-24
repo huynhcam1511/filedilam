@@ -27,6 +27,13 @@ import { auth, db } from './firebase';
 import { APP_ID, DEFAULT_NAV_ORDER, getEffectiveLimits, getMonthKey, loadNavPrefs, resolveEffectiveTier, saveNavPrefs } from './services/quota';
 import { getIndustryPreset } from './services/industryPresets';
 import { loadWorkspaceCatalogs, saveWorkspaceCatalogs } from './services/masterCatalogs';
+import {
+  calculateDistanceMeters,
+  loadAuditLogs,
+  loadSecurityConfig,
+  recordAuditLog,
+  saveSecurityConfig,
+} from './services/auditLog';
 import { getShopTheme, loadShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
 import { DEMO_ATTENDANCE, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_ROSTER, DEMO_SHIFTS, DEMO_STAFF, DEMO_STOCK_INS } from './services/demoData';
@@ -138,6 +145,9 @@ export default function App() {
   const [tab, setTab] = useState('dashboard');
   const [settingsInitialTab, setSettingsInitialTab] = useState('brand');
   const [masterCatalogs, setMasterCatalogs] = useState(() => loadWorkspaceCatalogs('demo', 'retail_fnb', {}));
+  const [securityConfig, setSecurityConfig] = useState(() => loadSecurityConfig('demo', ''));
+  const [auditLogs, setAuditLogs] = useState(() => loadAuditLogs('demo'));
+  const [gpsStatus, setGpsStatus] = useState({ checked: false, allowed: true, distance: null, nearestName: '', error: '' });
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
@@ -571,6 +581,73 @@ export default function App() {
       setMasterCatalogs(loadWorkspaceCatalogs(wsId, industryId, workspace));
     }
   }, [wsId, industryId, workspace?.masterCatalogs]);
+
+  useEffect(() => {
+    const cfg = workspace?.securityConfig || loadSecurityConfig(wsId, user?.email || '');
+    setSecurityConfig(cfg);
+    saveSecurityConfig(wsId, cfg);
+    setAuditLogs(loadAuditLogs(wsId));
+
+    // Tự động phân quyền theo Gmail đang đăng nhập
+    const curEmail = String(user?.email || '').trim().toLowerCase();
+    if (curEmail && cfg.ownerEmail && curEmail !== String(cfg.ownerEmail).trim().toLowerCase()) {
+      const matched = (cfg.staffMembers || []).find(
+        (m) => m.active !== false && String(m.email || '').trim().toLowerCase() === curEmail
+      );
+      if (matched && ['manager', 'staff'].includes(matched.role)) {
+        setRoleMode(matched.role);
+      }
+    }
+  }, [wsId, workspace?.securityConfig, user?.email]);
+
+  const logAudit = (action, module, summary) => {
+    const { entry, next } = recordAuditLog(wsId, {
+      actorEmail: user?.email || securityConfig?.ownerEmail || 'chu-tiem@filedilam.vn',
+      actorName: user?.displayName || (roleMode === 'owner' ? 'Chủ tiệm' : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'),
+      actorRole: roleMode,
+      action,
+      module,
+      summary,
+      geoNote: gpsStatus?.distance != null ? `Cách điểm bán ${gpsStatus.distance}m` : '',
+    });
+    setAuditLogs(next);
+    if (!isDemoMode && wsId) {
+      setDoc(doc(db, 'webapp_workspaces', wsId, 'audit_logs', entry.id), {
+        ...entry,
+        createdAt: serverTimestamp(),
+      }).catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    const activeLocs = (securityConfig?.storeLocations || []).filter((l) => l.active !== false && l.lat && l.lng);
+    if (!securityConfig?.requireGpsForStaff || roleMode === 'owner' || activeLocs.length === 0) {
+      setGpsStatus({ checked: true, allowed: true, distance: null, nearestName: '', error: '' });
+      return;
+    }
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGpsStatus({ checked: true, allowed: false, distance: null, nearestName: '', error: 'Trình duyệt không hỗ trợ định vị GPS.' });
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords;
+        let best = { dist: Infinity, radius: 150, name: '' };
+        activeLocs.forEach((loc) => {
+          const d = calculateDistanceMeters(latitude, longitude, Number(loc.lat), Number(loc.lng));
+          if (d < best.dist) {
+            best = { dist: d, radius: Number(loc.radiusMeters) || 150, name: loc.name || 'Cửa hàng' };
+          }
+        });
+        const ok = best.dist <= best.radius;
+        setGpsStatus({ checked: true, allowed: ok, distance: best.dist, nearestName: best.name, error: '' });
+      },
+      () => {
+        setGpsStatus({ checked: true, allowed: false, distance: null, nearestName: '', error: 'Vui lòng bật quyền Vị trí (GPS) để xác thực đang làm việc tại cửa hàng.' });
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  }, [securityConfig, roleMode]);
   const allNavItems = useMemo(
     () => [
       { group: 'TỔNG QUAN', id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard, roles: ['owner', 'manager'] },
@@ -987,8 +1064,14 @@ export default function App() {
               cashbook={cashbook}
               catalogs={masterCatalogs}
               isDemoMode={isDemoMode}
-              onLocalAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
-              onLocalDelete={(id) => setCashbook((prev) => prev.filter((c) => c.id !== id))}
+              onLocalAdd={(entry) => {
+                setCashbook((prev) => [entry, ...prev]);
+                logAudit('CREATE', 'Sổ Thu – Chi', `${entry.type === 'in' ? 'Thu' : 'Chi'} "${entry.title}" (${entry.amount}đ)`);
+              }}
+              onLocalDelete={(id) => {
+                setCashbook((prev) => prev.filter((c) => c.id !== id));
+                logAudit('DELETE', 'Sổ Thu – Chi', `Xóa phiếu ${id}`);
+              }}
             />
           )}
           {tab === 'inventory' && (
@@ -1138,12 +1221,24 @@ export default function App() {
               initialTab={settingsInitialTab}
               industryId={industryId}
               catalogs={masterCatalogs}
+              securityConfig={securityConfig}
+              auditLogs={auditLogs}
+              onUpdateSecurityConfig={(nextCfg, auditSummary) => {
+                setSecurityConfig(nextCfg);
+                saveSecurityConfig(wsId, nextCfg);
+                if (!isDemoMode && wsId) {
+                  setDoc(doc(db, 'webapp_workspaces', wsId), { securityConfig: nextCfg }, { merge: true }).catch(() => {});
+                }
+                logAudit('SECURITY', 'Bảo mật & GPS', auditSummary || 'Cập nhật phân quyền Gmail / Tọa độ cửa hàng');
+              }}
+              onLogAudit={logAudit}
               onUpdateCatalogs={(nextCat) => {
                 setMasterCatalogs(nextCat);
                 saveWorkspaceCatalogs(wsId, industryId, nextCat);
                 if (!isDemoMode && wsId) {
                   setDoc(doc(db, 'webapp_workspaces', wsId), { masterCatalogs: nextCat }, { merge: true }).catch(() => {});
                 }
+                logAudit('CONFIG', 'Danh mục Hệ thống', 'Cập nhật danh mục sản phẩm / chi phí / tài khoản');
               }}
               navCatalog={orderedNavCatalog}
               navPrefs={navPrefs}
@@ -1285,6 +1380,36 @@ export default function App() {
               )}
             </div>
           </form>
+        </div>
+      )}
+      {gpsStatus.checked && !gpsStatus.allowed && roleMode !== 'owner' && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4">
+            <div className="space-y-1">
+              <div className="text-xs font-bold uppercase tracking-wider text-rose-600">Giới hạn vị trí làm việc (GPS)</div>
+              <h3 className="text-base font-bold text-slate-900">Bạn đang ở ngoài phạm vi cửa hàng</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                {gpsStatus.error ||
+                  `Vị trí hiện tại cách "${gpsStatus.nearestName}" khoảng ${gpsStatus.distance}m. Chủ tiệm đã bật khóa chỉ cho phép thao tác tại cửa hàng.`}
+              </p>
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="h-9 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+              >
+                Kiểm tra lại GPS
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleRole}
+                className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+              >
+                Đăng nhập quyền Chủ tiệm
+              </button>
+            </div>
+          </div>
         </div>
       )}
       {(isLocked || roleModalOpen) && (
