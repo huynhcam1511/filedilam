@@ -499,6 +499,39 @@ export default function App() {
 
   const limits = useMemo(() => getEffectiveLimits(tier, freeBetaMode), [tier, freeBetaMode]);
 
+  const preset = getIndustryPreset(launchContext?.industry);
+  const allNavItems = useMemo(
+    () => [
+      { group: 'TỔNG QUAN', id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard, roles: ['owner', 'manager'] },
+      { group: 'TỔNG QUAN', id: 'report', label: 'Báo cáo Lời / Lỗ', icon: TrendingUp, roles: ['owner'] },
+      { group: 'BÁN HÀNG & CA', id: 'pos', label: preset.posLabel, icon: ShoppingCart, roles: ['owner', 'manager', 'staff'] },
+      { group: 'BÁN HÀNG & CA', id: 'orders', label: preset.ordersLabel, icon: Receipt, roles: ['owner', 'manager', 'staff'] },
+      { group: 'BÁN HÀNG & CA', id: 'shifts', label: preset.shiftsLabel, icon: Clock, roles: ['owner', 'manager', 'staff'] },
+      { group: 'KHO HÀNG', id: 'inventory', label: preset.inventoryLabel, icon: Package, roles: ['owner', 'manager'] },
+      { group: 'KHO HÀNG', id: 'stock_in', label: preset.stockInLabel, icon: ArrowDownToLine, roles: ['owner', 'manager'] },
+      { group: 'TÀI CHÍNH', id: 'cashbook', label: preset.cashbookLabel, icon: Wallet, roles: ['owner', 'manager'] },
+      { group: 'TÀI CHÍNH', id: 'expenses', label: 'Chi phí định kỳ & Lương', icon: CalendarClock, roles: ['owner'] },
+      { group: 'TÀI CHÍNH', id: 'customers', label: 'Công nợ & Khách quen', icon: Users, roles: ['owner', 'manager', 'staff'] },
+    ],
+    [preset]
+  );
+
+  const navPrefs = useMemo(() => loadNavPrefs(wsId, workspace), [wsId, workspace]);
+
+  const orderedNavCatalog = useMemo(() => {
+    const orderList = Array.isArray(navPrefs?.order) && navPrefs.order.length ? navPrefs.order : DEFAULT_NAV_ORDER;
+    const rank = new Map(orderList.map((id, idx) => [id, idx]));
+    return [...allNavItems].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
+  }, [allNavItems, navPrefs]);
+
+  const hiddenNavSet = useMemo(() => {
+    const base = new Set(navPrefs?.hidden || []);
+    if (preset.enableShifts === false && !navPrefs?.customized) {
+      base.add('shifts');
+    }
+    return base;
+  }, [navPrefs, preset.enableShifts]);
+
   if (user === undefined) {
     return (
       <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
@@ -523,43 +556,21 @@ export default function App() {
     }, 1200);
   };
 
-  const preset = getIndustryPreset(launchContext?.industry);
-  const allNavItems = [
-    { group: 'TỔNG QUAN', id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard, roles: ['owner', 'manager'] },
-    { group: 'TỔNG QUAN', id: 'report', label: 'Báo cáo Lời / Lỗ', icon: TrendingUp, roles: ['owner'] },
-    { group: 'BÁN HÀNG & CA', id: 'pos', label: preset.posLabel, icon: ShoppingCart, roles: ['owner', 'manager', 'staff'] },
-    { group: 'BÁN HÀNG & CA', id: 'orders', label: preset.ordersLabel, icon: Receipt, roles: ['owner', 'manager', 'staff'] },
-    { group: 'BÁN HÀNG & CA', id: 'shifts', label: preset.shiftsLabel, icon: Clock, roles: ['owner', 'manager', 'staff'] },
-    { group: 'KHO & TÀI CHÍNH', id: 'inventory', label: preset.inventoryLabel, icon: Package, roles: ['owner', 'manager'] },
-    { group: 'KHO & TÀI CHÍNH', id: 'stock_in', label: preset.stockInLabel, icon: ArrowDownToLine, roles: ['owner', 'manager'] },
-    { group: 'KHO & TÀI CHÍNH', id: 'cashbook', label: preset.cashbookLabel, icon: Wallet, roles: ['owner', 'manager'] },
-    { group: 'KHO & TÀI CHÍNH', id: 'expenses', label: 'Chi phí định kỳ & Lương', icon: CalendarClock, roles: ['owner'] },
-    { group: 'KHO & TÀI CHÍNH', id: 'customers', label: preset.customersLabel, icon: Users, roles: ['owner', 'manager', 'staff'] },
-  ];
-
-  const navPrefs = useMemo(() => loadNavPrefs(wsId, workspace), [wsId, workspace]);
-
-  const orderedNavCatalog = useMemo(() => {
-    const orderList = Array.isArray(navPrefs?.order) && navPrefs.order.length ? navPrefs.order : DEFAULT_NAV_ORDER;
-    const rank = new Map(orderList.map((id, idx) => [id, idx]));
-    return [...allNavItems].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
-  }, [allNavItems, navPrefs]);
-
-  const hiddenNavSet = useMemo(() => new Set(navPrefs?.hidden || []), [navPrefs]);
   const navItems = orderedNavCatalog.filter(
     (it) => it.roles.includes(roleMode) && (it.id === 'dashboard' || !hiddenNavSet.has(it.id))
   );
 
   const handleUpdateNavPrefs = (nextPrefs) => {
-    saveNavPrefs(wsId, nextPrefs);
-    setWorkspace((prev) => ({ ...(prev || {}), navPrefs: nextPrefs }));
-    if (nextPrefs?.hidden?.includes(tab)) {
+    const payload = { ...nextPrefs, customized: true };
+    saveNavPrefs(wsId, payload);
+    setWorkspace((prev) => ({ ...(prev || {}), navPrefs: payload }));
+    if (payload?.hidden?.includes(tab)) {
       setTab('dashboard');
     }
     if (!isDemoMode && wsId && user?.uid) {
       setDoc(
         doc(db, 'webapp_workspaces', wsId),
-        { navPrefs: nextPrefs, updatedAt: serverTimestamp() },
+        { navPrefs: payload, updatedAt: serverTimestamp() },
         { merge: true }
       ).catch(() => {});
     }
@@ -854,12 +865,29 @@ export default function App() {
               usage={usage}
               limits={limits}
               shopBrand={shopBrand}
+              preset={preset}
               onGoInventory={() => setTab('inventory')}
               onGoSettings={() => setTab('settings')}
             />
           )}
           {tab === 'orders' && (
-            <OrdersPage orders={orders} isLoading={false} onPrintOrder={(o) => setReprintOrder(o)} />
+            <OrdersPage
+              orders={orders}
+              products={products}
+              wsId={wsId}
+              isDemoMode={isDemoMode}
+              preset={preset}
+              isLoading={false}
+              onPrintOrder={(o) => setReprintOrder(o)}
+              onLocalOrderPatch={(orderId, patch) =>
+                setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...patch } : o)))
+              }
+              onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
+              onLocalProductPatch={(prodId, patch) => {
+                setRawProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
+                setProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
+              }}
+            />
           )}
           {tab === 'cashbook' && (
             <CashbookPage
@@ -915,11 +943,15 @@ export default function App() {
               orders={orders}
               onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
               onCollectDebt={async (row) => {
+                const isSupplier = row.debtType === 'supplier' || String(row.id || '').startsWith('SUP-');
                 const paidId = `TXN-${Date.now().toString().slice(-6)}`;
                 const paidEntry = {
                   id: paidId,
-                  type: 'in',
-                  title: `${row.partner} thanh toán nợ (${row.id})`,
+                  type: isSupplier ? 'out' : 'in',
+                  ...(isSupplier ? { expenseGroup: 'Nhập hàng' } : {}),
+                  title: isSupplier
+                    ? `Trả nợ NCC ${row.partner} (${row.id})`
+                    : `${row.partner} thanh toán nợ (${row.id})`,
                   partner: row.partner,
                   phone: row.phone || '',
                   amount: row.amount,
@@ -936,7 +968,7 @@ export default function App() {
                   }).catch(() => {});
                   if (row.id) {
                     setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', row.id), {
-                      type: 'in',
+                      type: isSupplier ? 'out' : 'in',
                       settledBy: paidId,
                       updatedAt: serverTimestamp(),
                     }, { merge: true }).catch(() => {});
@@ -982,6 +1014,7 @@ export default function App() {
               products={products}
               stockIns={stockIns}
               preset={preset}
+              onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
               onLocalStockIn={(rec, target, addQty, costVal) => {
                 setStockIns((prev) => [rec, ...prev]);
                 setProducts((prev) =>

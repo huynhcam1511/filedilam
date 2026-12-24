@@ -655,6 +655,7 @@ export function LowStockPage({ products = [], onGoInventory }) {
  */
 export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = [], onCollectDebt, onLocalCashbookAdd, onGoCashbook }) {
   const [query, setQuery] = useState('');
+  const [ledgerKind, setLedgerKind] = useState('customer'); // 'customer' | 'supplier'
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'debt' | 'paid'
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [debtPartner, setDebtPartner] = useState('');
@@ -664,23 +665,33 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
   const [msg, setMsg] = useState('');
 
   const allRows = useMemo(() => {
+    const isSupEntry = (c) =>
+      c.debtType === 'supplier' ||
+      String(c.id || '').startsWith('SUP-') ||
+      String(c.title || '').toLowerCase().includes('nợ ncc');
+
     const debtRows = (cashbook || [])
-      .filter((c) => c.type === 'debt' || (c.type === 'in' && String(c.title || '').toLowerCase().includes('nợ')))
-      .map((c) => ({
-        id: c.id || 'DEB-000000',
-        partner: c.partner || 'Khách lẻ',
-        phone: c.phone || '',
-        title: c.title || 'Ghi nợ tại quầy',
-        date: c.date || '-',
-        amount: Number(c.amount) || 0,
-        status: c.type === 'debt' ? 'debt' : 'paid',
-        raw: c,
-      }));
+      .filter((c) => c.type === 'debt' || ((c.type === 'in' || c.type === 'out') && String(c.title || '').toLowerCase().includes('nợ')))
+      .map((c) => {
+        const sup = isSupEntry(c);
+        return {
+          id: c.id || (sup ? 'SUP-000000' : 'DEB-000000'),
+          debtType: sup ? 'supplier' : 'customer',
+          partner: c.partner || (sup ? 'Nhà cung cấp' : 'Khách lẻ'),
+          phone: c.phone || '',
+          title: c.title || (sup ? 'Ghi nợ nhập hàng NCC' : 'Ghi nợ tại quầy'),
+          date: c.date || '-',
+          amount: Number(c.amount) || 0,
+          status: c.type === 'debt' ? 'debt' : 'paid',
+          raw: c,
+        };
+      });
 
     const orderCustRows = (orders || [])
       .filter((o) => o.customerName || o.customerPhone)
       .map((o) => ({
         id: o.id || 'POS-000000',
+        debtType: 'customer',
         partner: o.customerName || o.customerPhone || 'Khách quen',
         phone: o.customerPhone || '',
         title: `Mua ${(o.items || []).length} món tại quầy`,
@@ -693,9 +704,14 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
     return [...debtRows, ...orderCustRows];
   }, [cashbook, orders]);
 
+  const kindRows = useMemo(
+    () => allRows.filter((r) => r.debtType === ledgerKind),
+    [allRows, ledgerKind]
+  );
+
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return allRows.filter((r) => {
+    return kindRows.filter((r) => {
       const matchStatus =
         statusFilter === 'all' ||
         (statusFilter === 'debt' && r.status === 'debt') ||
@@ -708,26 +724,33 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
         r.title.toLowerCase().includes(q);
       return matchStatus && matchQ;
     });
-  }, [allRows, query, statusFilter]);
+  }, [kindRows, query, statusFilter]);
 
   const stats = useMemo(() => {
-    const debtItems = allRows.filter((r) => r.status === 'debt');
-    const paidItems = allRows.filter((r) => r.status === 'paid');
-    const loyalItems = allRows.filter((r) => r.status === 'loyal');
+    const custDebts = allRows.filter((r) => r.debtType === 'customer' && r.status === 'debt');
+    const supDebts = allRows.filter((r) => r.debtType === 'supplier' && r.status === 'debt');
+    const paidItems = kindRows.filter((r) => r.status === 'paid');
+    const loyalItems = kindRows.filter((r) => r.status === 'loyal');
     return {
-      debtCount: debtItems.length,
-      totalDebt: debtItems.reduce((s, r) => s + r.amount, 0),
+      debtCount: custDebts.length,
+      totalDebt: custDebts.reduce((s, r) => s + r.amount, 0),
+      supDebtCount: supDebts.length,
+      totalSupDebt: supDebts.reduce((s, r) => s + r.amount, 0),
       paidCount: paidItems.length,
       totalPaid: paidItems.reduce((s, r) => s + r.amount, 0),
       loyalCount: loyalItems.length,
       totalLoyal: loyalItems.reduce((s, r) => s + r.amount, 0),
     };
-  }, [allRows]);
+  }, [allRows, kindRows]);
 
   const handleCollect = async (row) => {
     if (typeof onCollectDebt === 'function') {
       await onCollectDebt(row);
-      setMsg(`Đã ghi nhận thu nợ ${formatVnd(row.amount)} từ ${row.partner}.`);
+      setMsg(
+        row.debtType === 'supplier'
+          ? `Đã ghi nhận trả nợ NCC ${formatVnd(row.amount)} cho ${row.partner}.`
+          : `Đã ghi nhận thu nợ ${formatVnd(row.amount)} từ ${row.partner}.`
+      );
       setTimeout(() => setMsg(''), 3000);
     }
   };
@@ -787,11 +810,32 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
             )}
           </div>
 
+          <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50/80 p-0.5">
+            <button
+              type="button"
+              onClick={() => setLedgerKind('customer')}
+              className={`h-7 px-2.5 rounded-md text-xs font-semibold transition ${
+                ledgerKind === 'customer' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Khách nợ ({stats.debtCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setLedgerKind('supplier')}
+              className={`h-7 px-2.5 rounded-md text-xs font-semibold transition ${
+                ledgerKind === 'supplier' ? 'bg-white text-amber-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Nợ NCC ({stats.supDebtCount})
+            </button>
+          </div>
+
           <div className="flex items-center gap-1.5">
             {[
-              { id: 'all', label: `Tất cả (${allRows.length})` },
-              { id: 'debt', label: `Đang nợ (${stats.debtCount})` },
-              { id: 'paid', label: `Đã trả / Khách quen (${stats.paidCount + stats.loyalCount})` },
+              { id: 'all', label: `Tất cả (${kindRows.length})` },
+              { id: 'debt', label: 'Đang nợ' },
+              { id: 'paid', label: ledgerKind === 'supplier' ? 'Đã trả NCC' : 'Đã thu / Khách quen' },
             ].map((f) => (
               <button
                 key={f.id}
@@ -833,12 +877,17 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/60 flex-shrink-0">
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Tổng nợ đang treo</p>
+          <p className="text-[11px] font-medium text-slate-500">Phải thu Khách (DEB-)</p>
           <p className="text-base font-bold text-rose-600 tabular-nums mt-0.5">{formatVnd(stats.totalDebt)}</p>
-          <p className="text-[11px] text-slate-400">{stats.debtCount} phiếu chưa thanh toán</p>
+          <p className="text-[11px] text-slate-400">{stats.debtCount} phiếu khách chưa trả</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Đã thu hồi nợ</p>
+          <p className="text-[11px] font-medium text-slate-500">Phải trả NCC (SUP-)</p>
+          <p className="text-base font-bold text-amber-600 tabular-nums mt-0.5">{formatVnd(stats.totalSupDebt)}</p>
+          <p className="text-[11px] text-slate-400">{stats.supDebtCount} phiếu nhập ghi nợ</p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-slate-500">Đã đối soát trong kỳ</p>
           <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">{formatVnd(stats.totalPaid)}</p>
           <p className="text-[11px] text-slate-400">{stats.paidCount} lượt đã thanh toán</p>
         </div>
@@ -846,11 +895,6 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
           <p className="text-[11px] font-medium text-slate-500">Doanh số khách quen</p>
           <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{formatVnd(stats.totalLoyal)}</p>
           <p className="text-[11px] text-slate-400">{stats.loyalCount} đơn ghi nhận khách</p>
-        </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Tổng hồ sơ giao dịch</p>
-          <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{allRows.length} mục</p>
-          <p className="text-[11px] text-slate-400">Mã phiếu chuẩn DEB- / POS-</p>
         </div>
       </div>
 
@@ -903,16 +947,20 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
                   {formatVnd(r.amount)}
                 </td>
                 <td className="px-4 py-3 text-right whitespace-nowrap">
-                  {r.status === 'debt' ? (
-                    <button
-                      type="button"
-                      onClick={() => handleCollect(r)}
-                      className="h-7 px-2.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1 transition"
-                    >
-                      <CheckCircle2 className="w-3 h-3" />
-                      Thu nợ
-                    </button>
-                  ) : (
+                      {r.status === 'debt' ? (
+                        <button
+                          type="button"
+                          onClick={() => handleCollect(r)}
+                          className={`h-7 px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 transition ${
+                            r.debtType === 'supplier'
+                              ? 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800'
+                              : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-3 h-3" />
+                          {r.debtType === 'supplier' ? 'Trả nợ NCC' : 'Thu nợ'}
+                        </button>
+                      ) : (
                     <span className="text-[11px] text-slate-300">—</span>
                   )}
                 </td>
@@ -1303,8 +1351,11 @@ export function SimpleSettingsPage({
     const q = photoQuery.trim().toLowerCase();
     return (products || []).filter((p) => {
       const isMaterial =
+        p.isMaterial ||
+        p.isSemiFinished ||
         String(p.id || '').startsWith('MAT-') ||
-        String(p.category || '').toLowerCase() === 'nguyên liệu';
+        String(p.id || '').startsWith('SEM-') ||
+        ['nguyên liệu', 'bán thành phẩm'].includes(String(p.category || '').toLowerCase());
       if (!showRawMaterials && isMaterial) return false;
       if (!q) return true;
       return (

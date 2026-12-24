@@ -159,8 +159,79 @@ export const INDUSTRY_PRESETS = {
     enableRecipe: true,
     recipeLabel: 'Định mức Vật tư thi công',
   },
+  ecom: {
+    id: 'ecom',
+    name: 'Bán hàng Online & Sàn TMĐT',
+    version: 'v1.4.0',
+    unitDefault: 'Cái / Bó / Kiện',
+    posLabel: 'Lên đơn Online & Sỉ',
+    ordersLabel: 'Đơn hàng & Đối soát COD',
+    shiftsLabel: 'Chốt ca Đóng hàng',
+    inventoryLabel: 'Kho hàng & Combo sỉ/lẻ',
+    stockInLabel: 'Nhập hàng & Xưởng',
+    cashbookLabel: 'Thu – Chi & Tiền COD',
+    customersLabel: 'Khách sỉ & Khách quen',
+    itemNoun: 'sản phẩm / combo',
+    enableRecipe: true,
+    recipeLabel: 'Combo / Set đóng gói',
+    enableShifts: false,
+    enableChannel: true,
+    enableShipping: true,
+  },
 };
 
+export const ECOM_CHANNELS = [
+  'Shopee',
+  'TikTok Shop',
+  'Zalo / FB',
+  'Khách sỉ / Đại lý',
+  'Tại quầy',
+  'Lazada',
+  'Website',
+  'Khác',
+];
+
+export const SHIPPING_CARRIERS = [
+  'Shopee Express (SPX)',
+  'GHN',
+  'GHTK',
+  'J&T Express',
+  'Viettel Post',
+  'Nội bộ',
+  'Khác',
+];
+
+export const SHIPPING_STATUSES = [
+  { id: 'new', label: 'Mới', tone: 'slate' },
+  { id: 'shipping', label: 'Đang giao', tone: 'sky' },
+  { id: 'completed', label: 'Hoàn thành', tone: 'emerald' },
+  { id: 'returned', label: 'Hoàn', tone: 'amber' },
+  { id: 'cancelled', label: 'Hủy', tone: 'rose' },
+];
+
+export function getCodStatusInfo(order, todayKey = new Date().toISOString().slice(0, 10)) {
+  if (!order || order.paymentMethod !== 'cod') {
+    return { code: 'none', label: 'Không áp dụng', tone: 'slate' };
+  }
+  if (order.shippingStatus === 'returned' || order.shippingStatus === 'cancelled' || order.codStatus === 'failed') {
+    return { code: 'failed', label: 'Giao thất bại', tone: 'rose' };
+  }
+  if (order.codStatus === 'received') {
+    return { code: 'received', label: 'Đã nhận COD', tone: 'emerald' };
+  }
+  const expected = String(order.expectedCodDate || '').trim();
+  if (expected && expected < todayKey) {
+    return { code: 'overdue', label: 'COD quá hạn', tone: 'amber' };
+  }
+  return { code: 'pending', label: 'COD chờ về', tone: 'sky' };
+}
+
 export function getIndustryPreset(industryId) {
-  return INDUSTRY_PRESETS[industryId] || INDUSTRY_PRESETS.retail_fnb;
+  const base = INDUSTRY_PRESETS[industryId] || INDUSTRY_PRESETS.retail_fnb;
+  return {
+    enableShifts: true,
+    enableChannel: industryId === 'fashion' || industryId === 'ecom',
+    enableShipping: industryId === 'fashion' || industryId === 'ecom',
+    ...base,
+  };
 }

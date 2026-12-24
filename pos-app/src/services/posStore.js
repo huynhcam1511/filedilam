@@ -217,6 +217,12 @@ export async function checkoutOrderTransaction({
   customerPhone = '',
   splitCashAmount = 0,
   splitQrAmount = 0,
+  channel = '',
+  carrier = '',
+  trackingCode = '',
+  shippingStatus = '',
+  expectedCodDate = '',
+  platformFee = 0,
 }) {
   const monthKey = getMonthKey();
   const usageId = `${user.uid}_${APP_ID}_${monthKey}`;
@@ -276,6 +282,14 @@ export async function checkoutOrderTransaction({
       }
     }
 
+    const normalizedShippingStatus = shippingStatus || (paymentMethod === 'cod' || carrier || trackingCode ? 'new' : 'completed');
+    const codStatus =
+      paymentMethod === 'cod'
+        ? normalizedShippingStatus === 'returned' || normalizedShippingStatus === 'cancelled'
+          ? 'failed'
+          : 'pending'
+        : 'none';
+
     tx.set(orderRef, {
       id: orderId,
       items: cartItems.map((it) => ({
@@ -289,10 +303,18 @@ export async function checkoutOrderTransaction({
       subtotal: totals.subtotal,
       discount: totals.discount,
       surcharge: Number(totals.surcharge) || 0,
+      platformFee: Number(platformFee) || 0,
       total: totals.total,
       paymentMethod,
       splitCashAmount: Number(splitCashAmount) || 0,
       splitQrAmount: Number(splitQrAmount) || 0,
+      channel: channel || '',
+      carrier: carrier || '',
+      trackingCode: trackingCode || '',
+      shippingStatus: normalizedShippingStatus,
+      expectedCodDate: expectedCodDate || '',
+      codStatus,
+      stockRestored: false,
       note: orderNote || '',
       customerName: customerName || '',
       customerPhone: customerPhone || '',
@@ -335,6 +357,124 @@ export async function checkoutOrderTransaction({
 
   await markActivatedTelemetry(user.uid);
   return orderId;
+}
+
+export async function updateOrderShippingStatus(wsId, order, nextStatus, extra = {}) {
+  if (!wsId || !order?.id || !nextStatus) return;
+  const orderRef = doc(db, 'webapp_workspaces', wsId, 'orders', order.id);
+  const isCancelOrReturn = nextStatus === 'returned' || nextStatus === 'cancelled';
+
+  await runTransaction(db, async (tx) => {
+    const oSnap = await tx.get(orderRef);
+    if (!oSnap.exists()) throw new Error('ORDER_NOT_FOUND');
+    const curOrder = oSnap.data();
+
+    const shouldRestoreStock = isCancelOrReturn && !curOrder.stockRestored && Array.isArray(curOrder.items) && curOrder.items.length > 0;
+    let nextStockRestored = Boolean(curOrder.stockRestored);
+
+    if (shouldRestoreStock) {
+      const snapMap = new Map();
+      const productDocsMap = {};
+      for (const item of curOrder.items) {
+        if (item.id && !snapMap.has(item.id)) {
+          const pRef = doc(db, 'webapp_workspaces', wsId, 'products', item.id);
+          const pSnap = await tx.get(pRef);
+          snapMap.set(item.id, { pRef, pSnap });
+          if (pSnap.exists()) productDocsMap[item.id] = pSnap.data();
+        }
+      }
+
+      const materialIds = new Set();
+      Object.values(productDocsMap).forEach((pData) => {
+        if (Array.isArray(pData?.recipe)) {
+          pData.recipe.forEach((r) => {
+            if (r.materialId && !snapMap.has(r.materialId)) {
+              materialIds.add(r.materialId);
+            }
+          });
+        }
+      });
+
+      for (const matId of materialIds) {
+        const mRef = doc(db, 'webapp_workspaces', wsId, 'products', matId);
+        const mSnap = await tx.get(mRef);
+        snapMap.set(matId, { pRef: mRef, pSnap: mSnap });
+        if (mSnap.exists()) productDocsMap[matId] = mSnap.data();
+      }
+
+      const additions = computeStockDeductions(curOrder.items, productDocsMap);
+      for (const [targetId, addQty] of Object.entries(additions)) {
+        const entry = snapMap.get(targetId);
+        if (entry?.pSnap?.exists()) {
+          const curStock = Number(entry.pSnap.data().stock || 0);
+          const nextStock = Math.round((curStock + addQty) * 10000) / 10000;
+          tx.update(entry.pRef, {
+            stock: nextStock,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      nextStockRestored = true;
+    }
+
+    const patch = {
+      shippingStatus: nextStatus,
+      stockRestored: nextStockRestored,
+      updatedAt: serverTimestamp(),
+    };
+    if (extra.carrier !== undefined) patch.carrier = extra.carrier;
+    if (extra.trackingCode !== undefined) patch.trackingCode = extra.trackingCode;
+    if (extra.expectedCodDate !== undefined) patch.expectedCodDate = extra.expectedCodDate;
+
+    if (curOrder.paymentMethod === 'cod') {
+      if (isCancelOrReturn) {
+        patch.codStatus = 'failed';
+      } else if (curOrder.codStatus === 'failed') {
+        patch.codStatus = 'pending';
+      }
+    }
+
+    tx.update(orderRef, patch);
+  });
+}
+
+export async function confirmOrderCodReceived(wsId, order) {
+  if (!wsId || !order?.id) return;
+  const orderRef = doc(db, 'webapp_workspaces', wsId, 'orders', order.id);
+  const txnId = `TXN-${Date.now().toString().slice(-6)}`;
+  const cashRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', txnId);
+
+  await runTransaction(db, async (tx) => {
+    const oSnap = await tx.get(orderRef);
+    if (!oSnap.exists()) throw new Error('ORDER_NOT_FOUND');
+    const curOrder = oSnap.data();
+    if (curOrder.codStatus === 'received') return;
+
+    tx.update(orderRef, {
+      codStatus: 'received',
+      shippingStatus: curOrder.shippingStatus === 'returned' || curOrder.shippingStatus === 'cancelled'
+        ? curOrder.shippingStatus
+        : 'completed',
+      codReceivedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    const netAmount = Math.max(0, Number(curOrder.total || 0) - Number(curOrder.platformFee || 0));
+    if (netAmount > 0) {
+      tx.set(cashRef, {
+        id: txnId,
+        type: 'in',
+        category: 'T01 - Nhận COD',
+        title: `Nhận COD đơn ${curOrder.id}${curOrder.carrier ? ` (${curOrder.carrier})` : ''}`,
+        partner: curOrder.customerName || curOrder.customerPhone || 'ĐVVC / Sàn TMĐT',
+        orderId: curOrder.id,
+        amount: netAmount,
+        note: curOrder.trackingCode ? `Mã vận đơn: ${curOrder.trackingCode}` : '',
+        date: getTodayKey(),
+        createdAt: serverTimestamp(),
+      });
+    }
+  });
 }
 
 export async function deleteWorkspaceCompletely(user) {

@@ -1041,6 +1041,7 @@ export function StockInPage({
   products = [],
   stockIns = [],
   onLocalStockIn,
+  onLocalCashbookAdd,
   preset,
 }) {
   const [query, setQuery] = useState('');
@@ -1109,18 +1110,24 @@ export function StockInPage({
       ).catch(() => {});
 
       if (totalAmount > 0) {
-        const prefix = payMode === 'debt' ? 'DEB' : 'TXN';
-        const cbId = `${prefix}-${Date.now().toString().slice(-6)}`;
-        setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', cbId), {
+        const isDebt = payMode === 'debt';
+        const cbId = `${isDebt ? 'SUP' : 'TXN'}-${Date.now().toString().slice(-6)}`;
+        const cbEntry = {
           id: cbId,
-          type: payMode === 'debt' ? 'debt' : 'out',
-          expenseGroup: 'Nhập hàng',
-          title: `Nhập ${addQty} ${target.displayName || target.name}`,
+          type: isDebt ? 'debt' : 'out',
+          ...(isDebt ? { debtType: 'supplier' } : { expenseGroup: 'Nhập hàng' }),
+          title: `Nhập ${addQty} ${target.displayName || target.name}${isDebt ? ' (Ghi nợ NCC)' : ''}`,
           partner: record.supplier,
           amount: totalAmount,
           date: getTodayKey(),
-          createdAt: serverTimestamp(),
-        }).catch(() => {});
+        };
+        onLocalCashbookAdd?.(cbEntry);
+        if (user?.uid && wsId) {
+          setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', cbId), {
+            ...cbEntry,
+            createdAt: serverTimestamp(),
+          }).catch(() => {});
+        }
       }
     }
 

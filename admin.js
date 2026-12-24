@@ -11718,6 +11718,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     { id: 'garage', name: 'Gara & Sửa xe', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Phiếu Biển số xe', 'Nhắc lịch bảo dưỡng', 'Kho phụ tùng & Công thợ'] },
     { id: 'wedding', name: 'Cưới hỏi & Studio', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'stock_in'], extensions: ['Lịch chụp & Trả váy cưới', 'Thu cọc theo giai đoạn', 'Checklist Ekip & Trang điểm'] },
     { id: 'interior', name: 'Nội thất & Thi công', version: 'v0.9.0', plusPrice: 39000, proPrice: 69000, fullPrice: 349000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Báo giá & Nghiệm thu', 'Tiến độ & Bảo hành', 'Định mức Gỗ / Phụ kiện'] },
+    { id: 'ecom', name: 'Bán hàng Online & Sàn TMĐT', version: 'v1.4.0', plusPrice: 35000, proPrice: 59000, fullPrice: 299000, stage: 'Đang chạy', active: true, disabledModules: ['shifts'], extensions: ['Kênh Shopee / TikTok / Zalo', 'ĐVVC & Đối soát tiền COD', 'Hoàn kho tự động khi Hoàn/Hủy'] },
   ];
 
   const INDUSTRY_PLAN_BLUEPRINT = [
@@ -11731,6 +11732,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     { id: 'garage', stage: 'Kế hoạch', price: '149.000đ', unit: 'Lần / Cái / Bộ', pos: 'Lập phiếu sửa chữa & Thay thế', orders: 'Lịch sử sửa chữa theo xe', inv: 'Kho Phụ tùng & Công thợ', stockIn: 'Nhập phụ tùng & Hãng', cust: 'Chủ xe & Biển số', bom: 'Bật (Combo Bảo dưỡng)' },
     { id: 'wedding', stage: 'Kế hoạch', price: '149.000đ', unit: 'Gói / Bộ / Hợp đồng', pos: 'Lập hợp đồng & Thu cọc', orders: 'Hợp đồng & Tiến độ thanh toán', inv: 'Gói chụp, Váy cưới & Trang trí', stockIn: 'Chi phí Ekip & Thuê đồ', cust: 'Cô dâu Chú rể & Lịch hẹn', bom: 'Bật (Thành phần Gói cưới)' },
     { id: 'interior', stage: 'Kế hoạch', price: '149.000đ', unit: 'Bộ / m² / Hạng mục', pos: 'Báo giá & Thu tiền công trình', orders: 'Hợp đồng & Đợt thanh toán', inv: 'Danh mục Sản phẩm & Vật liệu', stockIn: 'Nhập gỗ, phụ kiện & Thợ', cust: 'Khách hàng & Công trình', bom: 'Bật (Định mức Thi công)' },
+    { id: 'ecom', stage: 'Đang chạy', price: '119.000đ', unit: 'Cái / Bó / Kiện', pos: 'Lên đơn Online & Sỉ', orders: 'Đơn hàng & Đối soát COD', inv: 'Kho hàng & Combo sỉ/lẻ', stockIn: 'Nhập hàng & Xưởng', cust: 'Khách sỉ & Khách quen', bom: 'Bật (Combo / Set đóng gói)' },
   ];
 
   let orgChartMode = 'unified'; // 'unified' (1 Core -> Industries) | 'core' (5 khối Core chi tiết)
@@ -11863,19 +11865,48 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#64748b'}; font-weight:700; text-decoration:none;">Mở xem ↗</a>
                   </div>
                   <div class="wa-org-title">${escapeHtml(ind.name)}</div>
-                  <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; padding-top: 10px;">
-                    <div style="border-right: 1px solid #f1f5f9; padding-right: 8px;">
-                      <div class="wa-org-stat-lbl">Plus</div>
-                      <div class="wa-org-stat-val">${Math.round((Number(ind.plusPrice) || 29000) / 1000)}k/mo</div>
-                    </div>
-                    <div style="border-right: 1px solid #f1f5f9; padding-right: 8px;">
-                      <div class="wa-org-stat-lbl">Pro</div>
-                      <div class="wa-org-stat-val">${Math.round((Number(ind.proPrice) || 59000) / 1000)}k/mo</div>
-                    </div>
-                    <div>
-                      <div class="wa-org-stat-lbl">Lifetime</div>
-                      <div class="wa-org-stat-val">${Math.round((Number(ind.fullPrice) || 119000) / 1000)}k</div>
-                    </div>
+                  <div style="margin-top: 10px; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; font-size: 11px;">
+                    <table style="width:100%; border-collapse:collapse; text-align:left;">
+                      <thead>
+                        <tr style="background:#f8fafc; color:#64748b; border-bottom:1px solid #e2e8f0;">
+                          <th style="padding:4px 6px; font-weight:700;">Gói</th>
+                          <th style="padding:4px 6px; font-weight:700;">Giá</th>
+                          <th style="padding:4px 6px; font-weight:700;">Đơn/SP</th>
+                          <th style="padding:4px 6px; font-weight:700;">CN / NV</th>
+                          <th style="padding:4px 6px; font-weight:700; text-align:right;">Pro Act</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr style="border-bottom:1px solid #f1f5f9; color:#475569;">
+                          <td style="padding:4px 6px; font-weight:700;">Free</td>
+                          <td style="padding:4px 6px;">0đ</td>
+                          <td style="padding:4px 6px;">150đ / 50SP</td>
+                          <td style="padding:4px 6px;">1 / 0</td>
+                          <td style="padding:4px 6px; text-align:right;">5/th</td>
+                        </tr>
+                        <tr style="border-bottom:1px solid #f1f5f9; color:#1d4ed8; background:#eff6ff44;">
+                          <td style="padding:4px 6px; font-weight:700;">Plus</td>
+                          <td style="padding:4px 6px; font-weight:700;">${Math.round((Number(ind.plusPrice) || 29000) / 1000)}k/mo</td>
+                          <td style="padding:4px 6px;">Không GH</td>
+                          <td style="padding:4px 6px;">1 / 0</td>
+                          <td style="padding:4px 6px; text-align:right;">20/th</td>
+                        </tr>
+                        <tr style="border-bottom:1px solid #f1f5f9; color:#047857; background:#ecfdf566;">
+                          <td style="padding:4px 6px; font-weight:700;">Lifetime</td>
+                          <td style="padding:4px 6px; font-weight:700;">${Math.round((Number(ind.fullPrice) || 299000) / 1000)}k (1 lần)</td>
+                          <td style="padding:4px 6px;">Không GH</td>
+                          <td style="padding:4px 6px;">1 / 0</td>
+                          <td style="padding:4px 6px; text-align:right;">20/th</td>
+                        </tr>
+                        <tr style="color:#6d28d9; background:#f5f3ff44;">
+                          <td style="padding:4px 6px; font-weight:700;">Pro</td>
+                          <td style="padding:4px 6px; font-weight:700;">${Math.round((Number(ind.proPrice) || 59000) / 1000)}k/mo</td>
+                          <td style="padding:4px 6px;">Không GH</td>
+                          <td style="padding:4px 6px;">5 / 10</td>
+                          <td style="padding:4px 6px; text-align:right;">Không GH</td>
+                        </tr>
+                      </tbody>
+                    </table>
                   </div>
                   <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 6px;">
                     <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
@@ -12381,12 +12412,21 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     entBody.innerHTML = rows.length ? rows.join('') : '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Chưa có tài khoản nào phù hợp.</td></tr>';
   }
 
+  function mergeWithDefaultIndustries(list) {
+    const arr = Array.isArray(list) ? list : [];
+    const seen = new Set(arr.map((x) => x.id));
+    const missing = DEFAULT_INDUSTRIES.filter((d) => !seen.has(d.id));
+    return [...arr, ...missing];
+  }
+
   async function loadWebAppMatrixTab() {
     // 1. Render ngay lập tức từ cache hoặc danh sách mặc định (0ms, không chờ mạng)
     try {
       const cached = JSON.parse(localStorage.getItem('fdl_admin_wa_catalog_v3') || 'null');
       if (cached && Array.isArray(cached.modules) && cached.modules.length) catalogModules = cached.modules;
-      if (cached && Array.isArray(cached.industries) && cached.industries.length) catalogIndustries = cached.industries;
+      if (cached && Array.isArray(cached.industries) && cached.industries.length) {
+        catalogIndustries = mergeWithDefaultIndustries(cached.industries);
+      }
     } catch {}
     renderMatrixCatalog();
     if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
@@ -12406,7 +12446,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         catalogModules = modSnap.data().items;
       }
       if (indSnap.exists && Array.isArray(indSnap.data().items)) {
-        catalogIndustries = indSnap.data().items;
+        catalogIndustries = mergeWithDefaultIndustries(indSnap.data().items);
       }
       try {
         localStorage.setItem('fdl_admin_wa_catalog_v3', JSON.stringify({ modules: catalogModules, industries: catalogIndustries }));
@@ -12469,9 +12509,6 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           updatedAtLabel: appInfo.updatedAt && appInfo.updatedAt.toDate ? appInfo.updatedAt.toDate().toLocaleDateString('vi-VN') : '-'
         });
       });
-      if (cachedEntitlements.length === 0) {
-        cachedEntitlements = buildSampleEntitlements(appId);
-      }
       renderEntitlementsTable();
     } catch (err) {
       console.error('[WebApp Entitlements Tab]', err);

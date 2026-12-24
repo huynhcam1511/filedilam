@@ -242,7 +242,7 @@ function resolveAnchorDate(orders = [], cashbook = []) {
 
 export function summarizePeriodFinancials({ orders = [], cashbook = [], products = [], period = '7d' }) {
   const anchor = resolveAnchorDate(orders, cashbook);
-  const filteredOrders = filterByPeriod(orders, period, anchor);
+  const filteredOrders = filterByPeriod(orders, period, anchor).filter((o) => o.status !== 'refunded');
   const filteredCashbook = filterByPeriod(cashbook, period, anchor);
 
   const costMap = {};

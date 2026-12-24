@@ -34,7 +34,13 @@ export default function InventoryPage({
   onLocalProductPatch,
 }) {
   const [query, setQuery] = useState('');
-  const [drawerMode, setDrawerMode] = useState(null); // null | 'product' | 'edit' | 'settings' | 'recipe'
+  const [stockKindFilter, setStockKindFilter] = useState('all'); // 'all' | 'prd' | 'sem' | 'mat'
+  const [drawerMode, setDrawerMode] = useState(null); // null | 'product' | 'edit' | 'settings' | 'recipe' | 'waste' | 'prep' | 'stocktake'
+  const [prepTargetId, setPrepTargetId] = useState('');
+  const [prepQty, setPrepQty] = useState('5');
+  const [stocktakeId, setStocktakeId] = useState('');
+  const [stocktakeActual, setStocktakeActual] = useState('');
+  const [stocktakeNote, setStocktakeNote] = useState('');
   const [openMenuId, setOpenMenuId] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
   const [editOutOfStock, setEditOutOfStock] = useState(false);
@@ -260,14 +266,74 @@ export default function InventoryPage({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
+    return products.filter((p) => {
+      const idStr = String(p.id || '').toUpperCase();
+      const catLow = String(p.category || '').toLowerCase();
+      const isMat = p.isMaterial || idStr.startsWith('MAT-') || catLow === 'nguyên liệu';
+      const isSem = p.isSemiFinished || idStr.startsWith('SEM-') || catLow === 'bán thành phẩm';
+      const matchKind =
+        stockKindFilter === 'all' ||
+        (stockKindFilter === 'mat' && isMat) ||
+        (stockKindFilter === 'sem' && isSem) ||
+        (stockKindFilter === 'prd' && !isMat && !isSem);
+      const matchQ =
+        !q ||
         (p.displayName || p.name || '').toLowerCase().includes(q) ||
         (p.id || '').toLowerCase().includes(q) ||
-        (p.category || '').toLowerCase().includes(q)
-    );
-  }, [products, query]);
+        (p.category || '').toLowerCase().includes(q);
+      return matchKind && matchQ;
+    });
+  }, [products, query, stockKindFilter]);
+
+  const semiFinishedItems = useMemo(
+    () =>
+      products.filter(
+        (p) =>
+          p.isSemiFinished ||
+          String(p.id || '').toUpperCase().startsWith('SEM-') ||
+          String(p.category || '').toLowerCase() === 'bán thành phẩm'
+      ),
+    [products]
+  );
+
+  const handleConfirmPrep = async (e) => {
+    e.preventDefault();
+    const target = semiFinishedItems.find((p) => p.id === prepTargetId) || semiFinishedItems[0];
+    if (!target) return;
+    const qtyNum = Math.max(0.1, Number(prepQty) || 1);
+    const nextSemStock = Number(((Number(target.stock) || 0) + qtyNum).toFixed(2));
+    onLocalProductPatch?.(target.id, { stock: nextSemStock });
+    if (user?.uid && wsId) {
+      setDoc(doc(db, 'webapp_workspaces', wsId, 'products', target.id), { stock: nextSemStock, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+    }
+    const recipe = Array.isArray(target.recipe) ? target.recipe : [];
+    recipe.forEach((r) => {
+      const mat = products.find((p) => p.id === r.materialId);
+      if (!mat) return;
+      const used = Math.max(0, Number(r.qty) || 0) * qtyNum;
+      const nextMatStock = Math.max(0, Number(((Number(mat.stock) || 0) - used).toFixed(2)));
+      onLocalProductPatch?.(mat.id, { stock: nextMatStock });
+      if (user?.uid && wsId) {
+        setDoc(doc(db, 'webapp_workspaces', wsId, 'products', mat.id), { stock: nextMatStock, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+      }
+    });
+    setDrawerMode(null);
+    setMsg(`Đã sơ chế +${qtyNum} "${target.displayName || target.name}" và tự động trừ nguyên liệu.`);
+  };
+
+  const handleConfirmStocktake = async (e) => {
+    e.preventDefault();
+    const target = products.find((p) => p.id === stocktakeId) || products[0];
+    if (!target) return;
+    const actualNum = Math.max(0, Number(stocktakeActual) || 0);
+    onLocalProductPatch?.(target.id, { stock: actualNum });
+    if (user?.uid && wsId) {
+      setDoc(doc(db, 'webapp_workspaces', wsId, 'products', target.id), { stock: actualNum, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+    }
+    setDrawerMode(null);
+    setStocktakeNote('');
+    setMsg(`Đã cập nhật tồn kho thực tế "${target.displayName || target.name}" thành ${actualNum}.`);
+  };
 
   const handleAddProduct = async (e) => {
     e.preventDefault();
@@ -380,10 +446,56 @@ export default function InventoryPage({
               </button>
             )}
           </div>
+          <div className="flex items-center gap-1">
+            {[
+              { id: 'all', label: 'Tất cả' },
+              { id: 'prd', label: 'Thành phẩm' },
+              { id: 'sem', label: 'Bán thành phẩm' },
+              { id: 'mat', label: 'Nguyên liệu' },
+            ].map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                onClick={() => setStockKindFilter(k.id)}
+                className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition whitespace-nowrap ${
+                  stockKindFilter === k.id
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {k.label}
+              </button>
+            ))}
+          </div>
           {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {semiFinishedItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setPrepTargetId(semiFinishedItems[0]?.id || '');
+                setPrepQty('5');
+                setDrawerMode('prep');
+              }}
+              className="h-9 px-3 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              Sơ chế BTP
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              const first = products[0];
+              setStocktakeId(first?.id || '');
+              setStocktakeActual(String(first?.stock ?? 0));
+              setDrawerMode('stocktake');
+            }}
+            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            Kiểm kho
+          </button>
           <button
             type="button"
             onClick={() => openWasteDrawer(null)}
@@ -1077,6 +1189,129 @@ export default function InventoryPage({
                 className="h-9 px-5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
               >
                 Xác nhận Xuất hủy
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {drawerMode === 'prep' && (
+        <div className="fixed inset-0 z-50 bg-slate-900/30 flex justify-end">
+          <form onSubmit={handleConfirmPrep} className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col justify-between">
+            <div className="p-5 space-y-4 overflow-y-auto">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Phiếu Sơ chế Bán thành phẩm (SEM-)</h3>
+                  <p className="text-[11px] text-slate-500">Xuất nguyên liệu (MAT-) theo định lượng để cộng tồn Bán thành phẩm.</p>
+                </div>
+                <button type="button" onClick={() => setDrawerMode(null)} className="text-slate-400 hover:text-slate-700">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Chọn Bán thành phẩm</label>
+                  <select
+                    value={prepTargetId}
+                    onChange={(e) => setPrepTargetId(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-semibold"
+                  >
+                    {semiFinishedItems.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.id} — {s.displayName || s.name} (Tồn: {s.stock})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Số lượng sơ chế thêm</label>
+                  <input
+                    type="number"
+                    min="0.1"
+                    step="0.1"
+                    required
+                    value={prepQty}
+                    onChange={(e) => setPrepQty(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 font-bold text-right tabular-nums"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+              <button type="button" onClick={() => setDrawerMode(null)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600">
+                Hủy
+              </button>
+              <button type="submit" className="h-9 px-5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">
+                Xác nhận Sơ chế
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {drawerMode === 'stocktake' && (
+        <div className="fixed inset-0 z-50 bg-slate-900/30 flex justify-end">
+          <form onSubmit={handleConfirmStocktake} className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col justify-between">
+            <div className="p-5 space-y-4 overflow-y-auto">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Kiểm kho &amp; Điều chỉnh tồn thực tế</h3>
+                  <p className="text-[11px] text-slate-500">Cân bằng tồn kho phần mềm với số đếm thực tế tại cửa hàng.</p>
+                </div>
+                <button type="button" onClick={() => setDrawerMode(null)} className="text-slate-400 hover:text-slate-700">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Chọn mặt hàng kiểm kê</label>
+                  <select
+                    value={stocktakeId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setStocktakeId(id);
+                      const found = products.find((p) => p.id === id);
+                      setStocktakeActual(String(found?.stock ?? 0));
+                    }}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-semibold"
+                  >
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.id} — {p.displayName || p.name} (Phần mềm: {p.stock ?? 0})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Số lượng đếm thực tế</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    required
+                    value={stocktakeActual}
+                    onChange={(e) => setStocktakeActual(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 font-bold text-right tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Ghi chú kiểm kho</label>
+                  <input
+                    type="text"
+                    value={stocktakeNote}
+                    onChange={(e) => setStocktakeNote(e.target.value)}
+                    placeholder="VD: Kiểm kho cuối tuần..."
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+              <button type="button" onClick={() => setDrawerMode(null)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600">
+                Hủy
+              </button>
+              <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                Lưu tồn thực tế
               </button>
             </div>
           </form>

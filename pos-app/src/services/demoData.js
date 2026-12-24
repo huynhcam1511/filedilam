@@ -52,6 +52,37 @@ export const DEMO_PRODUCTS = [
   { id: 'MAT-100004', name: 'Trà Đen Ủ Pha Chế (kg)', price: 0, cost: 165000, stock: 8, category: 'Nguyên liệu', isMaterial: true },
   { id: 'MAT-100005', name: 'Trân Châu Đen Đường Nâu (kg)', price: 0, cost: 48000, stock: 15, category: 'Nguyên liệu', isMaterial: true },
   { id: 'MAT-100006', name: 'Bột Matcha Nhật Bản (kg)', price: 0, cost: 420000, stock: 4, category: 'Nguyên liệu', isMaterial: true },
+  // Bán thành phẩm sơ chế (3 loại)
+  {
+    id: 'SEM-100001',
+    name: 'Cốt Trà Đen Ủ Sẵn (Lít)',
+    price: 0,
+    cost: 18000,
+    stock: 12,
+    category: 'Bán thành phẩm',
+    isSemiFinished: true,
+    recipe: [{ materialId: 'MAT-100004', qty: 0.08 }],
+  },
+  {
+    id: 'SEM-100002',
+    name: 'Trân Châu Đường Đen Nấu Sẵn (kg)',
+    price: 0,
+    cost: 52000,
+    stock: 6,
+    category: 'Bán thành phẩm',
+    isSemiFinished: true,
+    recipe: [{ materialId: 'MAT-100005', qty: 0.8 }],
+  },
+  {
+    id: 'SEM-100003',
+    name: 'Kem Cheese Đánh Sẵn (Hộp 500g)',
+    price: 0,
+    cost: 45000,
+    stock: 8,
+    category: 'Bán thành phẩm',
+    isSemiFinished: true,
+    recipe: [{ materialId: 'MAT-100002', qty: 0.5 }],
+  },
 ];
 
 export const DEMO_STAFF = [
@@ -118,6 +149,7 @@ function buildThreeMonthSimulation() {
   let ordSeq = 810701;
   let txnSeq = 200101;
   let debSeq = 500101;
+  let supSeq = 700101;
   let shfSeq = 300101;
   let stkSeq = 400101;
 
@@ -200,7 +232,8 @@ function buildThreeMonthSimulation() {
       { id: `TXN-${txnSeq++}`, type: 'in', title: `Hoàn tiền khuyến mãi NCC tháng ${mm}/${m.year}`, amount: 220000 + mIdx * 50000, partner: 'NCC Cà Phê Tây Nguyên', date: `24/${mm}/${m.year}`, time: '16:00' },
       { id: `DEB-${debSeq++}`, type: 'debt', title: d1.note, amount: 165000 + mIdx * 45000, partner: d1.name, phone: d1.phone, date: `19/${mm}/${m.year}`, time: '11:20' },
       { id: `DEB-${debSeq++}`, type: 'debt', title: d2.note, amount: 240000 + mIdx * 30000, partner: d2.name, phone: d2.phone, date: `22/${mm}/${m.year}`, time: '18:10' },
-      { id: `DEB-${debSeq++}`, type: 'debt', title: d3.note, amount: 195000 + mIdx * 25000, partner: d3.name, phone: d3.phone, date: `25/${mm}/${m.year}`, time: '13:45' },
+      { id: `DEB-${debSeq++}`, type: 'debt', debtType: 'customer', title: d3.note, amount: 195000 + mIdx * 25000, partner: d3.name, phone: d3.phone, date: `25/${mm}/${m.year}`, time: '13:45' },
+      { id: `SUP-${supSeq++}`, type: 'debt', debtType: 'supplier', title: `Nhập Bánh Croissant Bơ Pháp (Ghi nợ NCC)`, amount: 390000, partner: 'Lò Bánh Thủ Công Sài Gòn', date: `21/${mm}/${m.year}`, time: '08:30' },
       { id: `TXN-${txnSeq++}`, type: 'in', title: `${d1.name} thanh toán nợ cũ tháng ${mm}/${m.year}`, amount: 140000 + mIdx * 20000, partner: d1.name, phone: d1.phone, date: `26/${mm}/${m.year}`, time: '15:40' }
     );
 

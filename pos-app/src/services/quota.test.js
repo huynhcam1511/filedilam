@@ -13,6 +13,7 @@ import {
   computeStockDeductions,
   filterByPeriod,
 } from './quota.js';
+import { getIndustryPreset, getCodStatusInfo } from './industryPresets.js';
 
 describe('quota & POS calculation helpers', () => {
   it('applies Free Beta generous limits when freeBetaMode is true', () => {
@@ -134,5 +135,24 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(resolveEffectiveTier({ tier: 'plus', expiresAt: '2026-12-30T23:59:59Z' }, now), 'plus');
     assert.equal(resolveEffectiveTier({ tier: 'pro', expiresAt: '2026-12-20T23:59:59Z' }, now), 'free');
     assert.equal(resolveEffectiveTier({ tier: 'lifetime', expiresAt: '2020-01-01T00:00:00Z' }, now), 'lifetime');
+  });
+
+  it('configures ecom industry preset and evaluates COD status accurately', () => {
+    const ecom = getIndustryPreset('ecom');
+    assert.equal(ecom.id, 'ecom');
+    assert.equal(ecom.enableShifts, false);
+    assert.equal(ecom.enableChannel, true);
+    assert.equal(ecom.enableShipping, true);
+    assert.equal(ecom.enableRecipe, true);
+
+    const fnb = getIndustryPreset('retail_fnb');
+    assert.equal(fnb.enableShifts, true);
+    assert.equal(fnb.enableShipping, false);
+
+    assert.equal(getCodStatusInfo({ paymentMethod: 'cash' }, '2026-12-24').code, 'none');
+    assert.equal(getCodStatusInfo({ paymentMethod: 'cod', expectedCodDate: '2026-12-26' }, '2026-12-24').code, 'pending');
+    assert.equal(getCodStatusInfo({ paymentMethod: 'cod', expectedCodDate: '2026-12-20' }, '2026-12-24').code, 'overdue');
+    assert.equal(getCodStatusInfo({ paymentMethod: 'cod', codStatus: 'received' }, '2026-12-24').code, 'received');
+    assert.equal(getCodStatusInfo({ paymentMethod: 'cod', shippingStatus: 'returned' }, '2026-12-24').code, 'failed');
   });
 });

@@ -97,9 +97,8 @@ export default function CashbookPage({ wsId, cashbook, isDemoMode, onLocalAdd, o
           <div className="flex items-center gap-1.5">
             {[
               { id: 'ALL', label: 'Tất cả' },
-              { id: 'in', label: 'Thu' },
-              { id: 'out', label: 'Chi' },
-              { id: 'debt', label: 'Công nợ' },
+              { id: 'in', label: 'Sổ Thu (Phiếu Thu)' },
+              { id: 'out', label: 'Sổ Chi (Phiếu Chi)' },
             ].map((f) => (
               <button
                 key={f.id}
