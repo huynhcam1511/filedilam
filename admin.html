@@ -4399,14 +4399,10 @@
       </div>
 
       <!-- MODULE 3: TÀI KHOẢN & GÓI CƯỚC WEB APP -->
-      <div id="webappEntitlementsTab" class="tab-pane" style="padding: 20px 24px;">
-        <div class="tab-header-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
-          <div>
-            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Tài khoản &amp; Gói cước Web App</h2>
-            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Quản lý trạng thái mở khóa gói Free / Starter / Pro cho từng tài khoản Google.</p>
-          </div>
-          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-            <input type="search" id="waEntSearchInput" class="canvas-input" placeholder="Tìm email hoặc UID..." style="width: 220px; height: 36px; font-size: 0.82rem;" />
+      <div id="webappEntitlementsTab" class="tab-pane" style="padding: 14px 24px 20px;">
+        <div class="tab-header-bar" style="position: sticky; top: 0; z-index: 25; background: #fff; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%;">
+            <input type="search" id="waEntSearchInput" class="canvas-input" placeholder="Tìm email hoặc UID..." style="width: 220px; height: 34px; font-size: 0.82rem;" />
             <select id="waEntTierFilter" class="pill-select">
               <option value="all">Tất cả gói</option>
               <option value="free">Free (0đ)</option>
@@ -4421,13 +4417,14 @@
             <select id="webappEntAppFilter" class="pill-select">
               <option value="pos">Phân hệ: POS &amp; Đa Ngành (pos)</option>
             </select>
-            <button type="button" id="btnOpenWaGrantModal" class="btn-create-pill" style="background: #059669;">+ Cấp quyền Email</button>
-            <button type="button" id="btnRefreshWebAppEntitlements" class="btn-create-pill" style="background: #0f172a;">Làm mới</button>
+            <div style="margin-left: auto; display: flex; align-items: center; gap: 8px;">
+              <button type="button" id="btnOpenWaGrantModal" class="btn-create-pill" style="background: #059669;">+ Cấp quyền Email</button>
+              <button type="button" id="btnRefreshWebAppEntitlements" class="btn-create-pill" style="background: #0f172a;">Làm mới</button>
+            </div>
           </div>
         </div>
 
-        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent;">
-          <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0f172a;">Danh sách Tài khoản, Thanh toán &amp; Thời hạn Web App</div>
+        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent; margin-top: 4px;">
           <div class="table-responsive">
             <table class="alocal-table">
               <thead>

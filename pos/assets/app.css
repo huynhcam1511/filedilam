@@ -2381,10 +2381,6 @@ video {
     grid-column: span 5 / span 5;
   }
 
-  .sm\:inline {
-    display: inline;
-  }
-
   .sm\:inline-flex {
     display: inline-flex;
   }

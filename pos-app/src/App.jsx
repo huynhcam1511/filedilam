@@ -570,9 +570,6 @@ export default function App() {
               {shopBrand.shopName || 'File Đi Làm'}
             </span>
           </button>
-          <span className="hidden sm:inline font-mono text-xs font-medium text-slate-400">
-            {APP_VERSION}
-          </span>
           {launchContext?.title && (
             <span className="hidden md:inline text-xs font-medium text-slate-500 border-l border-slate-200 pl-2.5 truncate max-w-[220px]">
               {launchContext.title}
@@ -754,26 +751,38 @@ export default function App() {
                 </div>
               ))}
             </nav>
-            {/* Ghim cố định ở đáy Sidebar (chỉ Chủ tiệm mới thấy Cài đặt) */}
-            {roleMode === 'owner' && (
-            <div className="py-2.5 pl-1 pr-2 border-t border-slate-200/70">
-              <button
-                type="button"
-                onClick={() => setTab('settings')}
-                className={`w-full px-1.5 py-2 rounded-xl text-xs flex items-center gap-2 transition ${
-                  tab === 'settings'
-                    ? 'bg-white border border-slate-200/80 text-slate-900 font-semibold shadow-[0_1px_3px_rgba(15,23,42,0.05)]'
-                    : 'text-slate-600 hover:bg-slate-200/60 font-medium border border-transparent'
-                }`}
-              >
-                <Settings
-                  style={tab === 'settings' ? { color: activeTheme.primary } : undefined}
-                  className={`w-4 h-4 shrink-0 ${tab === 'settings' ? '' : 'text-slate-400'}`}
-                />
-                <span className="truncate">Trang trí Tiệm &amp; Cài đặt</span>
-              </button>
+            {/* Ghim cố định ở đáy Sidebar: Nút Cài đặt + Phiên bản Core & Industry */}
+            <div className="py-2.5 pl-1 pr-2 border-t border-slate-200/70 space-y-1.5">
+              {roleMode === 'owner' && (
+                <button
+                  type="button"
+                  onClick={() => setTab('settings')}
+                  className={`w-full px-1.5 py-2 rounded-xl text-xs flex items-center gap-2 transition ${
+                    tab === 'settings'
+                      ? 'bg-white border border-slate-200/80 text-slate-900 font-semibold shadow-[0_1px_3px_rgba(15,23,42,0.05)]'
+                      : 'text-slate-600 hover:bg-slate-200/60 font-medium border border-transparent'
+                  }`}
+                >
+                  <Settings
+                    style={tab === 'settings' ? { color: activeTheme.primary } : undefined}
+                    className={`w-4 h-4 shrink-0 ${tab === 'settings' ? '' : 'text-slate-400'}`}
+                  />
+                  <span className="truncate">Trang trí Tiệm &amp; Cài đặt</span>
+                </button>
+              )}
+              <div className="px-2 pt-0.5 flex flex-col gap-0.5 text-[10px] text-slate-400">
+                <div className="flex items-center justify-between gap-2">
+                  <span>Core Platform</span>
+                  <span className="font-mono font-semibold text-slate-500">{APP_VERSION}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate">{preset.name}</span>
+                  <span className="font-mono font-semibold shrink-0" style={{ color: activeTheme.text }}>
+                    {preset.version || 'v1.0.0'}
+                  </span>
+                </div>
+              </div>
             </div>
-            )}
           </aside>
         )}
 

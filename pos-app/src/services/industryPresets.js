@@ -2,6 +2,7 @@ export const INDUSTRY_PRESETS = {
   retail_fnb: {
     id: 'retail_fnb',
     name: 'Bán lẻ & F&B',
+    version: 'v1.2.0',
     unitDefault: 'Ly / Phần',
     posLabel: 'Bán hàng & Tính tiền',
     ordersLabel: 'Xem lại Hóa đơn cũ',
@@ -17,6 +18,7 @@ export const INDUSTRY_PRESETS = {
   fashion: {
     id: 'fashion',
     name: 'Thời trang & Mỹ phẩm',
+    version: 'v1.1.0',
     unitDefault: 'Cái / Bộ',
     posLabel: 'Quầy thu ngân (POS)',
     ordersLabel: 'Hóa đơn bán hàng',
@@ -32,6 +34,7 @@ export const INDUSTRY_PRESETS = {
   construction: {
     id: 'construction',
     name: 'Xây dựng & Vật tư',
+    version: 'v1.0.0',
     unitDefault: 'Bao / Cây / m³',
     posLabel: 'Xuất bán vật tư',
     ordersLabel: 'Phiếu xuất công trình',
@@ -47,6 +50,7 @@ export const INDUSTRY_PRESETS = {
   transport: {
     id: 'transport',
     name: 'Vận tải & Chành xe',
+    version: 'v1.0.0',
     unitDefault: 'Chuyến / Kiện',
     posLabel: 'Lập phiếu vận đơn',
     ordersLabel: 'Danh sách Vận đơn',
@@ -62,6 +66,7 @@ export const INDUSTRY_PRESETS = {
   rental: {
     id: 'rental',
     name: 'Nhà trọ & Phòng cho thuê',
+    version: 'v1.0.0',
     unitDefault: 'Phòng / Tháng',
     posLabel: 'Thu tiền phòng & Điện nước',
     ordersLabel: 'Phiếu thu tiền phòng',
@@ -77,6 +82,7 @@ export const INDUSTRY_PRESETS = {
   grocery: {
     id: 'grocery',
     name: 'Tạp hóa & Siêu thị mini',
+    version: 'v1.1.0',
     unitDefault: 'Cái / Thùng / Gói',
     posLabel: 'Quét mã & Tính tiền',
     ordersLabel: 'Hóa đơn bán lẻ',
@@ -92,6 +98,7 @@ export const INDUSTRY_PRESETS = {
   spa_salon: {
     id: 'spa_salon',
     name: 'Spa / Tiệm tóc / Nail',
+    version: 'v0.9.0',
     unitDefault: 'Lượt / Gói / Liệu trình',
     posLabel: 'Tính tiền Dịch vụ & Mỹ phẩm',
     ordersLabel: 'Phiếu dịch vụ đã thu',
@@ -107,6 +114,7 @@ export const INDUSTRY_PRESETS = {
   garage: {
     id: 'garage',
     name: 'Gara & Sửa xe',
+    version: 'v0.9.0',
     unitDefault: 'Lần / Cái / Bộ',
     posLabel: 'Lập phiếu sửa chữa & Thay thế',
     ordersLabel: 'Lịch sử Phiếu sửa xe',
@@ -122,6 +130,7 @@ export const INDUSTRY_PRESETS = {
   wedding: {
     id: 'wedding',
     name: 'Cưới hỏi & Studio',
+    version: 'v0.9.0',
     unitDefault: 'Gói / Bộ / Hợp đồng',
     posLabel: 'Lập hợp đồng & Thu cọc',
     ordersLabel: 'Phiếu thu & Hợp đồng cưới',
@@ -137,6 +146,7 @@ export const INDUSTRY_PRESETS = {
   interior: {
     id: 'interior',
     name: 'Nội thất & Thi công',
+    version: 'v0.9.0',
     unitDefault: 'Bộ / m² / Hạng mục',
     posLabel: 'Báo giá & Thu tiền công trình',
     ordersLabel: 'Đơn hàng & Phiếu bàn giao',
