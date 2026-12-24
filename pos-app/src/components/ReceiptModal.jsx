@@ -214,12 +214,12 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto bg-slate-100 p-4 flex justify-center">
+        <div className="flex-1 overflow-y-auto bg-slate-100/90 p-5 flex justify-center">
           <div
             id="receipt-print-area"
-            className={`w-full ${PAPER_WIDTHS[paperSize]} bg-white ${
-              isLargePaper ? 'p-6 sm:p-8' : 'p-4'
-            } rounded-lg shadow-sm text-slate-900 ${
+            className={`w-full ${PAPER_WIDTHS[paperSize]} bg-white border border-slate-200/90 ${
+              isLargePaper ? 'p-6 sm:p-8' : 'p-5'
+            } rounded-xl shadow-md text-slate-900 ${
               thermalBold ? 'font-semibold contrast-125' : ''
             }`}
           >
@@ -274,8 +274,8 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
                   {order.isProvisional ? 'PHIẾU TẠM TÍNH' : 'PHIẾU TÍNH TIỀN'}
                 </div>
                 {order.isProvisional && (
-                  <div className="inline-block mt-1 px-2 py-0.5 rounded border border-amber-400 bg-amber-50 text-[10px] font-bold text-amber-800 uppercase">
-                    Chưa thu tiền — Đưa khách kiểm tra
+                  <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mt-0.5">
+                    Chưa thu tiền &bull; Đưa khách kiểm tra
                   </div>
                 )}
                 <div className="mt-2 pt-1.5 border-t border-dotted border-slate-300 text-[11px] text-slate-700 space-y-0.5 text-left">
@@ -398,8 +398,8 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
                   <span>+{formatVnd(order.surcharge)}</span>
                 </div>
               )}
-              <div className="flex justify-between items-center text-sm font-black py-1.5 px-2 my-1 rounded bg-slate-100 border-y border-slate-400 tabular-nums">
-                <span>TỔNG CỘNG:</span>
+              <div className="flex justify-between items-center text-sm font-black py-2 my-1.5 border-y-2 border-slate-900 tabular-nums">
+                <span>TỔNG CỘNG</span>
                 <span className="text-base">{formatVnd(order.total)}</span>
               </div>
               <div className="flex justify-between text-[11px] text-slate-700 pt-0.5">
@@ -426,7 +426,7 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
             </div>
 
             {qrUrl && (
-              <div className="flex flex-col items-center my-2 pt-2.5 border-t border-dashed border-slate-300">
+              <div className="flex flex-col items-center my-2 pt-3 border-t border-dashed border-slate-300">
                 <div className="p-1.5 rounded-xl border border-slate-200 bg-white">
                   <img
                     src={qrUrl}
@@ -434,24 +434,22 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
                     className={paperSize === 'K80' ? 'w-48 h-48 object-contain' : 'w-36 h-36 object-contain'}
                   />
                 </div>
-                <div className="text-[11px] font-bold text-slate-800 mt-1.5">Quét mã VietQR để thanh toán</div>
-                <div className="text-[10px] text-slate-600 text-center mt-0.5 space-y-0.5">
+                <div className="text-[10px] text-slate-600 text-center mt-2 space-y-0.5">
                   <div>
-                    STK: <span className="font-mono font-bold text-slate-800">{workspace.accountNo}</span>
+                    STK: <span className="font-mono font-bold text-slate-900">{workspace.accountNo}</span>
                     {workspace.accountName ? ` • ${workspace.accountName}` : ''}
                   </div>
                   <div>
-                    Nội dung CK: <span className="font-mono font-bold text-slate-800">{order.id}</span> • Số tiền:{' '}
+                    Nội dung CK: <span className="font-mono font-bold text-slate-900">{order.id}</span> &bull;{' '}
                     <span className="font-bold text-slate-900 tabular-nums">{formatVnd(qrAmount)}</span>
                   </div>
                 </div>
               </div>
             )}
 
-            <div className="text-center text-[10px] text-slate-500 border-t border-dashed border-slate-300 pt-2 mt-2 space-y-0.5">
-              <div className="font-bold text-slate-700 text-[11px]">{receiptFooter}</div>
-              <div>Phiếu tính tiền nội bộ — Không có giá trị thay thế Hóa đơn điện tử.</div>
-              <div>Tạo miễn phí tại filedilam.web.app</div>
+            <div className="text-center text-[10px] text-slate-500 border-t border-dashed border-slate-300 pt-2.5 mt-2.5 space-y-0.5">
+              <div className="font-bold text-slate-800 text-[11px]">{receiptFooter}</div>
+              <div>Phiếu tính tiền nội bộ — Không thay thế hóa đơn điện tử</div>
             </div>
           </div>
         </div>
