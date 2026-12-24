@@ -24,7 +24,7 @@ import {
   CalendarClock,
 } from 'lucide-react';
 import { auth, db } from './firebase';
-import { APP_ID, getEffectiveLimits, getMonthKey, resolveEffectiveTier } from './services/quota';
+import { APP_ID, DEFAULT_NAV_ORDER, getEffectiveLimits, getMonthKey, loadNavPrefs, resolveEffectiveTier, saveNavPrefs } from './services/quota';
 import { getIndustryPreset } from './services/industryPresets';
 import { getShopTheme, loadShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
@@ -124,6 +124,7 @@ export default function App() {
   const [freeBetaMode, setFreeBetaMode] = useState(true);
   const [usage, setUsage] = useState({ ordersCount: 0, proActionsCount: 0 });
   const [tab, setTab] = useState('dashboard');
+  const [settingsInitialTab, setSettingsInitialTab] = useState('brand');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
@@ -536,10 +537,33 @@ export default function App() {
     { group: 'KHO & TÀI CHÍNH', id: 'customers', label: preset.customersLabel, icon: Users, roles: ['owner', 'manager', 'staff'] },
   ];
 
-  const navItems = allNavItems.filter((it) => it.roles.includes(roleMode));
-  const groups = ['TỔNG QUAN', 'BÁN HÀNG & CA', 'KHO & TÀI CHÍNH'].filter((g) =>
-    navItems.some((it) => it.group === g)
+  const navPrefs = useMemo(() => loadNavPrefs(wsId, workspace), [wsId, workspace]);
+
+  const orderedNavCatalog = useMemo(() => {
+    const orderList = Array.isArray(navPrefs?.order) && navPrefs.order.length ? navPrefs.order : DEFAULT_NAV_ORDER;
+    const rank = new Map(orderList.map((id, idx) => [id, idx]));
+    return [...allNavItems].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
+  }, [allNavItems, navPrefs]);
+
+  const hiddenNavSet = useMemo(() => new Set(navPrefs?.hidden || []), [navPrefs]);
+  const navItems = orderedNavCatalog.filter(
+    (it) => it.roles.includes(roleMode) && (it.id === 'dashboard' || !hiddenNavSet.has(it.id))
   );
+
+  const handleUpdateNavPrefs = (nextPrefs) => {
+    saveNavPrefs(wsId, nextPrefs);
+    setWorkspace((prev) => ({ ...(prev || {}), navPrefs: nextPrefs }));
+    if (nextPrefs?.hidden?.includes(tab)) {
+      setTab('dashboard');
+    }
+    if (!isDemoMode && wsId && user?.uid) {
+      setDoc(
+        doc(db, 'webapp_workspaces', wsId),
+        { navPrefs: nextPrefs, updatedAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+    }
+  };
 
   return (
     <div className="h-screen overflow-hidden bg-[#f4f6f9] flex flex-col">
@@ -714,42 +738,52 @@ export default function App() {
       <div className="flex-1 min-h-0 flex relative">
         {sidebarOpen && (
           <aside className="w-52 bg-[#f4f6f9] flex-shrink-0 flex flex-col">
-            <nav className="py-2.5 pl-1 pr-2 space-y-4 flex-1 overflow-y-auto no-scrollbar">
-              {groups.map((grp) => (
-                <div key={grp}>
-                  <div className="px-1.5 mb-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                    {grp}
-                  </div>
-                  <div className="space-y-0.5">
-                    {navItems
-                      .filter((item) => item.group === grp)
-                      .map((item) => {
-                        const Icon = item.icon;
-                        const active = tab === item.id;
-                        return (
+            <nav className="py-2.5 pl-1 pr-2 space-y-1 flex-1 overflow-y-auto no-scrollbar">
+              {navItems.map((item, idx) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                const prevGroup = idx > 0 ? navItems[idx - 1].group : null;
+                const showGroupHeader = item.group !== prevGroup;
+                return (
+                  <React.Fragment key={item.id}>
+                    {showGroupHeader && (
+                      <div className={`px-1.5 pb-1 flex items-center justify-between text-[10px] font-bold tracking-wider text-slate-400 uppercase ${idx > 0 ? 'pt-3.5' : ''}`}>
+                        <span>{item.group}</span>
+                        {idx === 0 && roleMode === 'owner' && (
                           <button
-                            key={item.id}
                             type="button"
-                            onClick={() => setTab(item.id)}
-                            className={`w-full px-1.5 py-2 rounded-xl text-xs flex items-center gap-2 transition ${
-                              active
-                                ? 'bg-white border border-slate-200/80 text-slate-900 font-semibold shadow-[0_1px_3px_rgba(15,23,42,0.05)]'
-                                : 'text-slate-600 hover:bg-slate-200/60 font-medium border border-transparent'
-                            }`}
+                            onClick={() => {
+                              setSettingsInitialTab('menu');
+                              setTab('settings');
+                            }}
+                            title="Sắp xếp & Ẩn/Hiện menu"
+                            className="text-[10px] font-semibold text-slate-400 hover:text-emerald-700 normal-case tracking-normal"
                           >
-                            <Icon
-                              style={active ? { color: activeTheme.primary } : undefined}
-                              className={`w-4 h-4 shrink-0 ${
-                                active ? '' : 'text-slate-400'
-                              }`}
-                            />
-                            <span className="truncate">{item.label}</span>
+                            Tùy chỉnh
                           </button>
-                        );
-                      })}
-                  </div>
-                </div>
-              ))}
+                        )}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setTab(item.id)}
+                      className={`w-full px-1.5 py-2 rounded-xl text-xs flex items-center gap-2 transition ${
+                        active
+                          ? 'bg-white border border-slate-200/80 text-slate-900 font-semibold shadow-[0_1px_3px_rgba(15,23,42,0.05)]'
+                          : 'text-slate-600 hover:bg-slate-200/60 font-medium border border-transparent'
+                      }`}
+                    >
+                      <Icon
+                        style={active ? { color: activeTheme.primary } : undefined}
+                        className={`w-4 h-4 shrink-0 ${
+                          active ? '' : 'text-slate-400'
+                        }`}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  </React.Fragment>
+                );
+              })}
             </nav>
             {/* Ghim cố định ở đáy Sidebar: Nút Cài đặt + Phiên bản Core & Industry */}
             <div className="py-2.5 pl-1 pr-2 border-t border-slate-200/70 space-y-1.5">
@@ -973,6 +1007,10 @@ export default function App() {
               workspace={workspace}
               wsId={wsId}
               products={products}
+              initialTab={settingsInitialTab}
+              navCatalog={orderedNavCatalog}
+              navPrefs={navPrefs}
+              onUpdateNavPrefs={handleUpdateNavPrefs}
               onLocalImageUpdate={handleLocalProductImage}
               onWorkspaceUpdate={(patch) => setWorkspace((prev) => ({ ...(prev || {}), ...patch }))}
               onOpenGuide={() => setShowGuide(true)}

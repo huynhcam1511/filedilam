@@ -497,6 +497,48 @@ export function savePromotions(wsId, list) {
   } catch {}
 }
 
+export const DEFAULT_NAV_ORDER = [
+  'dashboard',
+  'report',
+  'pos',
+  'orders',
+  'shifts',
+  'inventory',
+  'stock_in',
+  'cashbook',
+  'expenses',
+  'customers',
+];
+
+export function loadNavPrefs(wsId, workspace) {
+  const remote = workspace?.navPrefs;
+  if (remote && Array.isArray(remote.order)) {
+    return {
+      order: remote.order,
+      hidden: Array.isArray(remote.hidden) ? remote.hidden : [],
+    };
+  }
+  try {
+    const raw = localStorage.getItem(`fdl_pos_nav_prefs_${wsId || 'demo'}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.order)) {
+        return {
+          order: parsed.order,
+          hidden: Array.isArray(parsed.hidden) ? parsed.hidden : [],
+        };
+      }
+    }
+  } catch {}
+  return { order: DEFAULT_NAV_ORDER, hidden: [] };
+}
+
+export function saveNavPrefs(wsId, prefs) {
+  try {
+    localStorage.setItem(`fdl_pos_nav_prefs_${wsId || 'demo'}`, JSON.stringify(prefs || { order: DEFAULT_NAV_ORDER, hidden: [] }));
+  } catch {}
+}
+
 export function buildVietQrUrl({ bankBin, accountNo, accountName, amount, addInfo }) {
   if (!bankBin || !accountNo) return '';
   const cleanAmt = Math.max(0, Math.round(Number(amount) || 0));

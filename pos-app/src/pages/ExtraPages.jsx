@@ -29,7 +29,7 @@ import {
   getProductVisual,
   getShopTheme,
 } from '../services/shopTheme';
-import { buildVietQrUrl, filterByPeriod, loadPromotions, savePromotions, summarizePeriodFinancials } from '../services/quota';
+import { buildVietQrUrl, DEFAULT_NAV_ORDER, filterByPeriod, loadPromotions, savePromotions, summarizePeriodFinancials } from '../services/quota';
 import EChartBox from '../components/EChartBox';
 import PeriodFilterBar from '../components/PeriodFilterBar';
 
@@ -1027,6 +1027,10 @@ export function SimpleSettingsPage({
   workspace,
   wsId,
   products = [],
+  initialTab = 'brand',
+  navCatalog = [],
+  navPrefs = { order: DEFAULT_NAV_ORDER, hidden: [] },
+  onUpdateNavPrefs,
   onLocalImageUpdate,
   onWorkspaceUpdate,
   onOpenGuide,
@@ -1257,7 +1261,8 @@ export function SimpleSettingsPage({
   const activeTheme = getShopTheme(themeId);
   const currentFamilyObj = COLOR_FAMILIES.find((f) => f.id === activeColorFamily) || COLOR_FAMILIES[0];
 
-  const [settingsTab, setSettingsTab] = useState('brand'); // 'brand' | 'payment' | 'photos' | 'promos' | 'security'
+  const [settingsTab, setSettingsTab] = useState(initialTab || 'brand'); // 'brand' | 'payment' | 'photos' | 'promos' | 'menu' | 'security'
+  const [dragNavId, setDragNavId] = useState('');
   const [photoQuery, setPhotoQuery] = useState('');
   const [showRawMaterials, setShowRawMaterials] = useState(false);
   const [promotions, setPromotions] = useState(() => loadPromotions(wsId, workspace));
@@ -1337,6 +1342,7 @@ export function SimpleSettingsPage({
             { id: 'payment', label: 'Thanh toán & Máy in' },
             { id: 'photos', label: `Ảnh món (${sellableProducts.length})` },
             { id: 'promos', label: `Khuyến mãi (${promotions.filter((p) => p.active !== false).length})` },
+            { id: 'menu', label: 'Menu & Sidebar' },
             { id: 'security', label: 'Bảo mật & Dữ liệu' },
           ].map((t) => (
             <button
@@ -1898,6 +1904,110 @@ export function SimpleSettingsPage({
                     + Thêm KM
                   </button>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {settingsTab === 'menu' && (
+            <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden max-w-3xl">
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <div className="text-xs font-bold text-slate-900">Tùy chỉnh thứ tự &amp; Ẩn/Hiện Sidebar</div>
+                  <div className="text-[11px] text-slate-500">
+                    Kéo thả hoặc bấm ▲/▼ để sắp xếp lại menu, tắt bớt những mục tiệm bạn không sử dụng tới.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onUpdateNavPrefs?.({ order: DEFAULT_NAV_ORDER, hidden: [] })}
+                  className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                >
+                  Khôi phục mặc định
+                </button>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {navCatalog.map((item, idx) => {
+                  const Icon = item.icon;
+                  const isPinned = item.id === 'dashboard';
+                  const isHidden = !isPinned && (navPrefs?.hidden || []).includes(item.id);
+                  const orderList = navCatalog.map((x) => x.id);
+                  const moveItem = (dir) => {
+                    const targetIdx = idx + dir;
+                    if (targetIdx < 0 || targetIdx >= orderList.length) return;
+                    const nextOrder = [...orderList];
+                    const [moved] = nextOrder.splice(idx, 1);
+                    nextOrder.splice(targetIdx, 0, moved);
+                    onUpdateNavPrefs?.({ ...navPrefs, order: nextOrder });
+                  };
+                  const toggleHidden = () => {
+                    if (isPinned) return;
+                    const curHidden = navPrefs?.hidden || [];
+                    const nextHidden = curHidden.includes(item.id)
+                      ? curHidden.filter((x) => x !== item.id)
+                      : [...curHidden, item.id];
+                    onUpdateNavPrefs?.({ ...navPrefs, order: orderList, hidden: nextHidden });
+                  };
+                  return (
+                    <div
+                      key={item.id}
+                      draggable
+                      onDragStart={() => setDragNavId(item.id)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => {
+                        if (!dragNavId || dragNavId === item.id) return;
+                        const fromIdx = orderList.indexOf(dragNavId);
+                        if (fromIdx < 0) return;
+                        const nextOrder = [...orderList];
+                        const [moved] = nextOrder.splice(fromIdx, 1);
+                        nextOrder.splice(idx, 0, moved);
+                        onUpdateNavPrefs?.({ ...navPrefs, order: nextOrder });
+                        setDragNavId('');
+                      }}
+                      className={`px-4 py-2.5 flex items-center justify-between gap-3 cursor-grab active:cursor-grabbing ${
+                        isHidden ? 'bg-slate-50/80 opacity-60' : 'bg-white hover:bg-slate-50/60'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="text-slate-300 text-xs select-none">⋮⋮</span>
+                        {Icon && <Icon className="w-4 h-4 text-slate-500 shrink-0" />}
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-900 truncate">{item.label}</div>
+                          <div className="text-[10px] text-slate-400">{item.group}</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveItem(-1)}
+                          className="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-35 text-xs font-bold text-slate-600"
+                          title="Đẩy lên"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === navCatalog.length - 1}
+                          onClick={() => moveItem(1)}
+                          className="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-35 text-xs font-bold text-slate-600"
+                          title="Đẩy xuống"
+                        >
+                          ↓
+                        </button>
+                        <label className="inline-flex items-center gap-1.5 pl-1 cursor-pointer text-[11px] font-semibold text-slate-700">
+                          <input
+                            type="checkbox"
+                            disabled={isPinned}
+                            checked={!isHidden}
+                            onChange={toggleHidden}
+                            className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                          />
+                          <span>{isPinned ? 'Cố định' : isHidden ? 'Đang ẩn' : 'Hiện'}</span>
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
