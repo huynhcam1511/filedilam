@@ -49,6 +49,13 @@ export default function PosPage({
   const [cashGiven, setCashGiven] = useState('');
   const [splitCash, setSplitCash] = useState('');
   const [orderNote, setOrderNote] = useState('');
+  const [draftOrderCode, setDraftOrderCode] = useState(() => `POS-${Date.now().toString().slice(-6)}`);
+
+  useEffect(() => {
+    if (cart.length === 0) {
+      setDraftOrderCode(`POS-${Date.now().toString().slice(-6)}`);
+    }
+  }, [cart.length]);
 
   const PROMO_PRESETS = useMemo(() => {
     const activePromos = loadPromotions(wsId, workspace).filter((p) => p.active !== false);
@@ -240,7 +247,7 @@ export default function PosPage({
           accountNo: workspace.accountNo,
           accountName: workspace.accountName,
           amount: activeQrAmount,
-          addInfo: 'THANH TOAN POS',
+          addInfo: draftOrderCode,
         })
       : '';
 
@@ -1141,6 +1148,10 @@ export default function PosPage({
                       {workspace?.accountNo ? (
                         <span className="font-mono font-bold text-slate-800"> • {workspace.accountNo}</span>
                       ) : null}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Nội dung CK:{' '}
+                      <span className="font-mono font-bold text-emerald-700">{draftOrderCode}</span>
                     </div>
                   </div>
                 </div>
