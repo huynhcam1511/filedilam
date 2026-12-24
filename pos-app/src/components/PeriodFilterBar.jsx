@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, ChevronDown, X } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { parseItemDate } from '../services/quota';
 
 export function formatPeriodLabel(period) {
@@ -25,24 +25,30 @@ export default function PeriodFilterBar({
   activeTheme,
 }) {
   const [rangeOpen, setRangeOpen] = useState(false);
+  const [monthOpen, setMonthOpen] = useState(false);
   const customMatch = String(period || '').match(/^custom:(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/);
+  const monthMatch = String(period || '').match(/^(\d{4})-(\d{2})$/);
   const [fromDate, setFromDate] = useState(() => customMatch?.[1] || '2026-02-01');
   const [toDate, setToDate] = useState(() => customMatch?.[2] || '2026-02-28');
 
-  const availableMonths = useMemo(() => {
-    const set = new Set(['2025-12', '2026-01', '2026-02']);
-    const now = new Date();
-    set.add(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
+  const monthsWithData = useMemo(() => {
+    const set = new Set();
     [...(orders || []), ...(cashbook || [])].forEach((it) => {
       const d = parseItemDate(it);
       if (d) {
         set.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
       }
     });
-    return Array.from(set).sort().reverse();
+    return set;
   }, [orders, cashbook]);
 
-  const isMonthSelected = /^\d{4}-\d{2}$/.test(String(period || ''));
+  const [pickerYear, setPickerYear] = useState(() => {
+    if (monthMatch) return Number(monthMatch[1]);
+    if (monthsWithData.has('2026-02')) return 2026;
+    return new Date().getFullYear();
+  });
+
+  const isMonthSelected = Boolean(monthMatch);
   const isCustomSelected = Boolean(customMatch);
 
   const handleApplyRange = (e) => {
@@ -68,6 +74,7 @@ export default function PeriodFilterBar({
             type="button"
             onClick={() => {
               setRangeOpen(false);
+              setMonthOpen(false);
               onChange(opt.id);
             }}
             style={
@@ -88,14 +95,13 @@ export default function PeriodFilterBar({
         ))}
       </div>
 
-      {/* Chọn Tháng mấy */}
-      <div className="relative inline-flex items-center">
-        <select
-          aria-label="Chọn tháng"
-          value={isMonthSelected ? period : ''}
-          onChange={(e) => {
+      {/* Chọn Tháng (Popover SaaS lưới 12 tháng, bỏ native select) */}
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => {
             setRangeOpen(false);
-            if (e.target.value) onChange(e.target.value);
+            setMonthOpen((o) => !o);
           }}
           style={
             isMonthSelected
@@ -106,26 +112,81 @@ export default function PeriodFilterBar({
                 }
               : undefined
           }
-          className="h-7 pl-2.5 pr-6 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 appearance-none cursor-pointer focus:outline-none"
+          className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap transition"
         >
-          <option value="">Tháng mấy...</option>
-          {availableMonths.map((ym) => {
-            const [y, m] = ym.split('-');
-            return (
-              <option key={ym} value={ym}>
-                Tháng {m}/{y}
-              </option>
-            );
-          })}
-        </select>
-        <ChevronDown className="w-3 h-3 text-slate-400 pointer-events-none absolute right-2" />
+          <span>{isMonthSelected ? formatPeriodLabel(period) : 'Chọn tháng'}</span>
+          <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
+        </button>
+
+        {monthOpen && (
+          <div className="absolute right-0 top-9 z-50 w-60 rounded-xl border border-slate-200 bg-white shadow-xl p-3 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setPickerYear((y) => y - 1)}
+                className="w-6 h-6 rounded-md hover:bg-slate-100 flex items-center justify-center text-slate-600"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-xs font-bold text-slate-900 tabular-nums">Năm {pickerYear}</span>
+              <button
+                type="button"
+                onClick={() => setPickerYear((y) => y + 1)}
+                className="w-6 h-6 rounded-md hover:bg-slate-100 flex items-center justify-center text-slate-600"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {Array.from({ length: 12 }, (_, idx) => {
+                const mm = String(idx + 1).padStart(2, '0');
+                const ym = `${pickerYear}-${mm}`;
+                const selected = period === ym;
+                const hasData = monthsWithData.has(ym);
+                return (
+                  <button
+                    key={ym}
+                    type="button"
+                    onClick={() => {
+                      onChange(ym);
+                      setMonthOpen(false);
+                    }}
+                    style={
+                      selected
+                        ? { backgroundColor: activeTheme?.primary || '#059669', color: '#ffffff' }
+                        : undefined
+                    }
+                    className={`h-8 rounded-lg text-[11px] font-semibold relative flex items-center justify-center transition ${
+                      selected
+                        ? ''
+                        : hasData
+                        ? 'bg-slate-50 text-slate-900 hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200'
+                        : 'text-slate-400 hover:bg-slate-50'
+                    }`}
+                  >
+                    T{idx + 1}
+                    {hasData && !selected && (
+                      <span
+                        className="w-1 h-1 rounded-full absolute bottom-1"
+                        style={{ backgroundColor: activeTheme?.primary || '#059669' }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Chọn Từ ngày – Đến ngày */}
       <div className="relative">
         <button
           type="button"
-          onClick={() => setRangeOpen((o) => !o)}
+          onClick={() => {
+            setMonthOpen(false);
+            setRangeOpen((o) => !o);
+          }}
           style={
             isCustomSelected
               ? {

@@ -12146,6 +12146,98 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
   let cachedEntitlements = [];
 
+  function buildSampleEntitlements(appId = 'pos') {
+    const dayMs = 86400000;
+    const now = Date.now();
+    return [
+      {
+        uid: 'demo_uid_01',
+        isDemoSample: true,
+        email: 'trasuacoba@gmail.com',
+        updatedAtLabel: '24/12/2026',
+        apps: {
+          [appId]: {
+            tier: 'pro',
+            industries: ['retail_fnb'],
+            modules: ['Full 8 Core', '+ Sơ đồ Bàn', '+ Topping'],
+            amountPaid: 59000,
+            paymentStatus: 'paid',
+            expiresAt: new Date(now + 24 * dayMs).toISOString(),
+            lastOrderId: 'FDL-20261201',
+          },
+        },
+      },
+      {
+        uid: 'demo_uid_02',
+        isDemoSample: true,
+        email: 'mayboutique.vn@gmail.com',
+        updatedAtLabel: '18/11/2026',
+        apps: {
+          [appId]: {
+            tier: 'lifetime',
+            industries: ['fashion'],
+            modules: ['Full 8 Core', '+ Biến thể Size/Màu', '+ Tem mã vạch'],
+            amountPaid: 299000,
+            paymentStatus: 'paid',
+            expiresAt: '',
+            lastOrderId: 'FDL-20261118',
+          },
+        },
+      },
+      {
+        uid: 'demo_uid_03',
+        isDemoSample: true,
+        email: 'chututaphoa@gmail.com',
+        updatedAtLabel: '20/11/2026',
+        apps: {
+          [appId]: {
+            tier: 'plus',
+            industries: ['grocery'],
+            modules: ['Full 8 Core', '+ Quét Barcode', '+ Giá sỉ/lẻ'],
+            amountPaid: 29000,
+            paymentStatus: 'paid',
+            expiresAt: new Date(now - 4 * dayMs).toISOString(),
+            lastOrderId: 'MBVCB.641610',
+          },
+        },
+      },
+      {
+        uid: 'demo_uid_04',
+        isDemoSample: true,
+        email: 'minhphat.vlxd@gmail.com',
+        updatedAtLabel: '24/12/2026',
+        apps: {
+          [appId]: {
+            tier: 'pro',
+            industries: ['construction'],
+            modules: ['Full 8 Core', '+ Công trình', '+ Công nợ chủ thầu'],
+            amountPaid: 69000,
+            paymentStatus: 'pending',
+            expiresAt: new Date(now + 3 * dayMs).toISOString(),
+            lastOrderId: 'CK-2412-CHO',
+          },
+        },
+      },
+      {
+        uid: 'demo_uid_05',
+        isDemoSample: true,
+        email: 'chanhxemientay@gmail.com',
+        updatedAtLabel: '23/12/2026',
+        apps: {
+          [appId]: {
+            tier: 'free',
+            industries: ['transport'],
+            modules: ['Full 8 Core (Free Beta)'],
+            amountPaid: 0,
+            paymentStatus: 'trial',
+            expiresAt: '',
+            lastOrderId: '-',
+          },
+        },
+      },
+    ];
+  }
+
   function parseExpMs(exp) {
     if (!exp) return null;
     if (typeof exp.toMillis === 'function') return exp.toMillis();
@@ -12260,7 +12352,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       return `
         <tr>
           <td>
-            <div style="font-weight:600; color:#0f172a;">${escapeHtml(item.email || item.uid)}</div>
+            <div style="font-weight:600; color:#0f172a;">
+              ${escapeHtml(item.email || item.uid)}
+              ${item.isDemoSample ? '<span style="margin-left:6px; padding:1px 6px; border-radius:4px; background:#fef3c7; color:#92400e; font-size:0.65rem; font-weight:700;">MẪU</span>' : ''}
+            </div>
             <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(item.uid)} • ${item.updatedAtLabel || '-'}</div>
           </td>
           <td>
@@ -12374,6 +12469,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           updatedAtLabel: appInfo.updatedAt && appInfo.updatedAt.toDate ? appInfo.updatedAt.toDate().toLocaleDateString('vi-VN') : '-'
         });
       });
+      if (cachedEntitlements.length === 0) {
+        cachedEntitlements = buildSampleEntitlements(appId);
+      }
       renderEntitlementsTable();
     } catch (err) {
       console.error('[WebApp Entitlements Tab]', err);
