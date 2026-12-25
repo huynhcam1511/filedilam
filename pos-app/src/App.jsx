@@ -1563,7 +1563,7 @@ export default function App() {
               )}
               <div className="px-2 pt-0.5 flex flex-col gap-0.5 text-[11px] font-normal text-slate-400 tabular-nums">
                 <div className="flex items-center justify-between gap-2">
-                  <span>Hệ thống</span>
+                  <span>Core Platform</span>
                   <span className="text-slate-400">{remoteVersions.coreVersion || APP_VERSION}</span>
                 </div>
                 {preset.id !== 'core' && (
