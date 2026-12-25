@@ -41,6 +41,15 @@ rules_version = '2';
 //       Authenticated create only; admin-only read/update/delete.
 //   - webapp_catalog/{docId}: Publicly readable module versions & industry presets;
 //       admin create/update (<= 30 keys) and delete only.
+//   - webapp_errors/{errorId}: Client error telemetry submission.
+//       Fields: uid (string, required), appId (string, required),
+//               message (string 1..1000, required), optional email, page, action,
+//               status ('new'), createdAt.
+//       Authenticated create (uid == auth.uid) only; admin-only read/update/delete.
+//   - webapp_admin_logs/{logId}: Immutable admin audit log.
+//       Fields: action (string <= 80, required), adminEmail (string <= 150, required),
+//               up to 15 keys total.
+//       Admin-only read/create; update/delete denied.
 //
 // ===============================================================
 
@@ -182,6 +191,30 @@ service cloud.firestore {
       return data.keys().size() <= 30;
     }
 
+    function isValidWebappError(data) {
+      return hasRequiredFields(['uid', 'appId', 'message']) &&
+             hasOnlyAllowedFields([
+               'uid', 'appId', 'email', 'page', 'action',
+               'message', 'status', 'createdAt'
+             ]) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.uid.size() > 0 && data.uid.size() <= 128 &&
+             data.appId is string && data.appId.size() > 0 && data.appId.size() <= 64 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 150)) &&
+             (!('page' in data) || (data.page is string && data.page.size() <= 100)) &&
+             (!('action' in data) || (data.action is string && data.action.size() <= 100)) &&
+             (!('status' in data) || data.status == 'new') &&
+             (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    function isValidAdminLog(data) {
+      return hasRequiredFields(['action', 'adminEmail']) &&
+             data.keys().size() <= 15 &&
+             data.action is string && data.action.size() <= 80 &&
+             data.adminEmail is string && data.adminEmail.size() <= 150;
+    }
+
     // ===============================================================
     // Existing Storefront Collections (Strictly Preserved)
     // ===============================================================
@@ -311,6 +344,21 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if isAdmin() && isValidCatalogDoc(request.resource.data);
       allow delete: if isAdmin();
+    }
+
+    // 8. Web App client error logs (authenticated create; admin-only read/update/delete)
+    match /webapp_errors/{errorId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isAuthenticated() &&
+                       request.resource.data.uid == request.auth.uid &&
+                       isValidWebappError(request.resource.data);
+    }
+
+    // 9. Immutable admin audit logs (admin-only read/create; no update/delete)
+    match /webapp_admin_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && isValidAdminLog(request.resource.data);
+      allow update, delete: if false;
     }
 
     // Default deny all other paths

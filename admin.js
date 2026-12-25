@@ -199,6 +199,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (typeof window.loadWebAppPricingTab === 'function') window.loadWebAppPricingTab();
     } else if (tabId === 'webappFeedbackTab') {
       if (typeof window.loadWebAppFeedbackTab === 'function') window.loadWebAppFeedbackTab();
+    } else if (tabId === 'webappErrorsTab') {
+      if (typeof window.loadWebAppErrorsTab === 'function') window.loadWebAppErrorsTab();
+    } else if (tabId === 'webappAuditLogTab') {
+      if (typeof window.loadWebAppAuditLogTab === 'function') window.loadWebAppAuditLogTab();
     }
   }
 
@@ -12513,7 +12517,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         : itemTier;
       const expMs = parseExpMs(appInfo.expiresAt);
       const isExpired = Boolean(expMs && expMs < nowMs && itemTier !== 'free' && !itemTier.startsWith('lifetime'));
-      if (tierFilterVal === 'expired') {
+      if (tierFilterVal === 'blocked') {
+        if (!item.blocked) return false;
+      } else if (tierFilterVal === 'expired') {
         if (!isExpired) return false;
       } else if (tierFilterVal !== 'all' && effectiveFilterTier !== tierFilterVal) {
         return false;
@@ -12532,7 +12538,33 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
 
     const fmtMoney = (n) => (Number(n) > 0 ? new Intl.NumberFormat('vi-VN').format(Number(n)) + 'đ' : 'Miễn phí');
-    const payStatusLabel = { paid: 'Đã thanh toán', trial: 'Dùng thử / Tặng', pending: 'Chờ đối soát' };
+    const payStatusLabel = { paid: 'Đã thanh toán', trial: 'Dùng thử / Tặng', pending: 'Chờ đối soát', refunded: 'Đã hoàn tiền' };
+
+    const fmtDate24 = (ms) => {
+      if (!ms) return '-';
+      const d = new Date(ms);
+      if (Number.isNaN(d.getTime())) return '-';
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yyyy = d.getFullYear();
+      return `${dd}/${mm}/${yyyy}`;
+    };
+    const fmtRelDay = (ms) => {
+      if (!ms) return '-';
+      const d = new Date(ms);
+      if (Number.isNaN(d.getTime())) return '-';
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const targetStart = new Date(d);
+      targetStart.setHours(0, 0, 0, 0);
+      const diff = Math.round((todayStart.getTime() - targetStart.getTime()) / 86400000);
+      const hh = String(d.getHours()).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      if (diff === 0) return `Hôm nay • ${hh}:${min}`;
+      if (diff === 1) return `Hôm qua • ${hh}:${min}`;
+      if (diff > 1 && diff <= 60) return `${diff} ngày trước`;
+      return fmtDate24(ms);
+    };
 
     const rows = filtered.map(item => {
       const appInfo = (item.apps && item.apps[appId]) || { tier: 'free', lastOrderId: '-' };
@@ -12593,14 +12625,24 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         ? 'Admin cấp tay'
         : `${pStatus}${orderNoteLabel ? ` • ${orderNoteLabel}` : ''}`;
 
+      const firstInd = inds[0] || 'retail_fnb';
+      const signedUpLabel = item.signedUpMs ? fmtDate24(item.signedUpMs) : (item.firstSeenDate ? item.firstSeenDate.split('-').reverse().join('/') : '-');
+      const lastLoginLabel = item.lastLoginMs ? fmtRelDay(item.lastLoginMs) : (item.lastActiveDate ? item.lastActiveDate.split('-').reverse().join('/') : '-');
+      const sessionsTxt = item.sessionsCount ? `${item.sessionsCount} phiên` : '';
+
       return `
         <tr>
           <td>
-            <div style="font-weight:600; color:#0f172a; font-size:0.86rem; white-space:nowrap;">
+            <div style="font-weight:600; color:${item.blocked ? '#dc2626' : '#0f172a'}; font-size:0.86rem; white-space:nowrap;">
               ${escapeHtml(item.email || displayUid)}
+              ${item.blocked ? '<span style="margin-left:6px; font-size:0.70rem; font-weight:700; color:#dc2626;">• ĐÃ KHÓA</span>' : ''}
               ${item.isDemoSample ? '<span style="margin-left:6px; font-size:0.68rem; font-weight:700; color:#b45309;">[MẪU]</span>' : ''}
             </div>
-            <div style="font-size:0.74rem; color:#64748b; margin-top:2px; white-space:nowrap;" title="UID: ${escapeHtml(rawUid)}"><span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:600; color:#475569;">${escapeHtml(displayUid)}</span> &bull; ${item.updatedAtLabel || '-'}</div>
+            <div style="font-size:0.74rem; color:#64748b; margin-top:2px; white-space:nowrap;" title="UID: ${escapeHtml(rawUid)}"><span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:600; color:#475569;">${escapeHtml(displayUid)}</span>${item.displayName ? ` &bull; ${escapeHtml(item.displayName)}` : ''}</div>
+          </td>
+          <td style="white-space:nowrap;">
+            <div style="font-weight:600; color:#0f172a; font-size:0.82rem;">${escapeHtml(lastLoginLabel)}</div>
+            <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">ĐK: ${escapeHtml(signedUpLabel)}${sessionsTxt ? ` &bull; ${sessionsTxt}` : ''}</div>
           </td>
           <td>
             <div style="font-weight:600; color:#0f172a; font-size:0.84rem; white-space:nowrap;">
@@ -12628,14 +12670,26 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                   <span>Cấu hình gói &amp; hạn</span>
                 </button>
+                <button type="button" class="wa-row-menu-item btn-wa-preview" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="${escapeHtml(itemTier)}" data-ind="${escapeHtml(firstInd === 'all_industries' ? 'retail_fnb' : firstInd)}">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span>Mô phỏng góc nhìn gói</span>
+                </button>
                 ${(itemTier === 'pro' || itemTier === 'plus') ? `<button type="button" class="wa-row-menu-item btn-wa-extend30" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
                   <span>Gia hạn +30 ngày</span>
+                </button>` : ''}
+                ${Number(appInfo.amountPaid) > 0 && appInfo.paymentStatus !== 'refunded' ? `<button type="button" class="wa-row-menu-item btn-wa-refund" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-amount="${Number(appInfo.amountPaid)}" data-order="${escapeHtml(appInfo.lastOrderId || '')}">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+                  <span>Hoàn tiền (Refund)</span>
                 </button>` : ''}
                 ${itemTier !== 'free' ? `<button type="button" class="wa-row-menu-item btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="free">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
                   <span>Chuyển về Free</span>
                 </button>` : ''}
+                <button type="button" class="wa-row-menu-item btn-wa-block" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-blocked="${item.blocked ? '1' : '0'}" style="color:${item.blocked ? '#059669' : '#dc2626'};">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>
+                  <span>${item.blocked ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}</span>
+                </button>
               </div>
             </div>
           </td>
@@ -12643,7 +12697,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       `;
     });
 
-    entBody.innerHTML = rows.length ? rows.join('') : '<tr><td colspan="5" style="text-align:center; padding:40px; color:#64748b;">Chưa có tài khoản nào phù hợp.</td></tr>';
+    entBody.innerHTML = rows.length ? rows.join('') : '<tr><td colspan="6" style="text-align:center; padding:40px; color:#64748b;">Chưa có tài khoản nào phù hợp.</td></tr>';
   }
 
   function mergeWithDefaultIndustries(list) {
@@ -12801,27 +12855,276 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
   }
 
+  async function logAdminAction({ action, targetUid = '', targetEmail = '', summary = '' }) {
+    if (typeof firebase === 'undefined' || !firebase.firestore || !action) return;
+    try {
+      const db = firebase.firestore();
+      const adminUser = firebase.auth && firebase.auth().currentUser;
+      const adminEmail = (adminUser && adminUser.email) || 'admin@filedilam.vn';
+      await db.collection('webapp_admin_logs').add({
+        action: String(action).slice(0, 80),
+        adminEmail: String(adminEmail).slice(0, 150),
+        targetUid: String(targetUid || '').slice(0, 128),
+        targetEmail: String(targetEmail || '').slice(0, 150),
+        summary: String(summary || '').slice(0, 300),
+        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      console.warn('[Admin Audit Log]', e);
+    }
+  }
+
+  function renderSkeletonRows(tbodyEl, cols = 6) {
+    if (!tbodyEl) return;
+    const cells = Array.from({ length: cols }).map(() => '<td><div class="wa-skeleton-bar"></div></td>').join('');
+    tbodyEl.innerHTML = Array.from({ length: 5 }).map(() => `<tr>${cells}</tr>`).join('');
+  }
+
   async function loadWebAppEntitlementsTab() {
     if (typeof firebase === 'undefined' || !firebase.firestore) return;
     const db = firebase.firestore();
     const appId = getSelectedAppId();
+    const entBody = document.getElementById('waEntitlementsBody');
+    renderSkeletonRows(entBody, 6);
     try {
-      const entSnap = await db.collection('webapp_entitlements').limit(100).get();
-      cachedEntitlements = [];
+      const [entSnap, telSnap] = await Promise.all([
+        db.collection('webapp_entitlements').limit(150).get(),
+        db.collection('webapp_telemetry').where('appId', '==', appId).limit(200).get().catch(() => ({ forEach: () => {} })),
+      ]);
+
+      const mergedMap = new Map();
+      const toMs = (ts) => {
+        if (!ts) return 0;
+        if (typeof ts.toMillis === 'function') return ts.toMillis();
+        if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+        const m = new Date(ts).getTime();
+        return Number.isNaN(m) ? 0 : m;
+      };
+
       entSnap.forEach(doc => {
         const d = doc.data() || {};
         const appInfo = (d.apps && d.apps[appId]) || {};
-        cachedEntitlements.push({
+        mergedMap.set(doc.id, {
           uid: doc.id,
           email: d.email || '',
+          displayName: d.displayName || '',
+          blocked: Boolean(d.blocked || appInfo.blocked),
           apps: d.apps || {},
-          updatedAtLabel: appInfo.updatedAt && appInfo.updatedAt.toDate ? appInfo.updatedAt.toDate().toLocaleDateString('vi-VN') : '-'
+          signedUpMs: toMs(d.createdAt) || toMs(appInfo.updatedAt),
+          lastLoginMs: toMs(appInfo.updatedAt),
+          sessionsCount: 0,
+          firstSeenDate: '',
+          lastActiveDate: '',
+          updatedAtLabel: appInfo.updatedAt && appInfo.updatedAt.toDate ? appInfo.updatedAt.toDate().toLocaleDateString('vi-VN') : '-',
         });
       });
+
+      telSnap.forEach(doc => {
+        const t = doc.data() || {};
+        const uid = t.uid || String(doc.id || '').replace(new RegExp(`_${appId}$`), '');
+        if (!uid) return;
+        const meta = t.meta || {};
+        const firstMs = toMs(t.firstSeenAt);
+        const lastMs = toMs(t.lastSeenAt) || toMs(t.updatedAt);
+        const existing = mergedMap.get(uid);
+        if (existing) {
+          existing.email = existing.email || meta.email || '';
+          existing.displayName = existing.displayName || meta.displayName || '';
+          existing.signedUpMs = firstMs || existing.signedUpMs;
+          existing.lastLoginMs = Math.max(existing.lastLoginMs || 0, lastMs || 0);
+          existing.sessionsCount = Number(t.sessionsCount || 0);
+          existing.firstSeenDate = meta.firstSeenDate || '';
+          existing.lastActiveDate = meta.lastActiveDate || '';
+        } else {
+          mergedMap.set(uid, {
+            uid,
+            email: meta.email || '',
+            displayName: meta.displayName || '',
+            blocked: false,
+            apps: { [appId]: { tier: 'free', industries: ['retail_fnb'], lastOrderId: '-' } },
+            signedUpMs: firstMs,
+            lastLoginMs: lastMs,
+            sessionsCount: Number(t.sessionsCount || 1),
+            firstSeenDate: meta.firstSeenDate || '',
+            lastActiveDate: meta.lastActiveDate || '',
+            updatedAtLabel: meta.lastActiveDate ? meta.lastActiveDate.split('-').reverse().join('/') : '-',
+          });
+        }
+      });
+
+      cachedEntitlements = Array.from(mergedMap.values()).sort((a, b) => (b.lastLoginMs || 0) - (a.lastLoginMs || 0));
       renderEntitlementsTable();
     } catch (err) {
       console.error('[WebApp Entitlements Tab]', err);
       if (typeof showToast === 'function') showToast('Lỗi tải Tài khoản Web App: ' + (err.message || err), true);
+    }
+  }
+
+  let cachedWaErrors = [];
+  function renderWebAppErrorsTable() {
+    const body = document.getElementById('waErrorsBody');
+    if (!body) return;
+    const kw = (document.getElementById('waErrorSearchInput')?.value || '').trim().toLowerCase();
+    const stFilter = document.getElementById('waErrorStatusFilter')?.value || 'all';
+    const filtered = cachedWaErrors.filter(item => {
+      if (stFilter !== 'all' && (item.status || 'new') !== stFilter) return false;
+      if (!kw) return true;
+      return (item.email || '').toLowerCase().includes(kw) ||
+        (item.page || '').toLowerCase().includes(kw) ||
+        (item.message || '').toLowerCase().includes(kw);
+    });
+    const sumEl = document.getElementById('waErrorCountSummary');
+    if (sumEl) sumEl.innerHTML = `Hiển thị <b>${filtered.length}</b> / ${cachedWaErrors.length} lỗi`;
+    if (!filtered.length) {
+      body.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:40px; color:#64748b;">Không có lỗi nào phù hợp.</td></tr>';
+      return;
+    }
+    body.innerHTML = filtered.map(err => {
+      const isNew = (err.status || 'new') === 'new';
+      return `
+        <tr>
+          <td style="white-space:nowrap; font-size:0.78rem; color:#475569;">${escapeHtml(err.timeLabel)}</td>
+          <td style="white-space:nowrap;">
+            <div style="font-weight:600; color:#0f172a; font-size:0.84rem;">${escapeHtml(err.email || err.uid)}</div>
+            <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.72rem; color:#64748b;">${escapeHtml(err.shortId)}</div>
+          </td>
+          <td style="white-space:nowrap;">
+            <div style="font-weight:600; color:#0f172a; font-size:0.82rem;">${escapeHtml(err.page || 'app')}</div>
+            <div style="font-size:0.74rem; color:#64748b;">${escapeHtml(err.action || '-')}</div>
+          </td>
+          <td style="font-size:0.80rem; color:#b91c1c; max-width:340px; word-break:break-word;">${escapeHtml(err.message)}</td>
+          <td style="white-space:nowrap;">
+            <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.80rem; font-weight:600; color:${isNew ? '#dc2626' : '#059669'};">
+              <span class="wa-status-dot" style="background:${isNew ? '#dc2626' : '#10b981'};"></span>
+              ${isNew ? 'Lỗi mới' : 'Đã xử lý'}
+            </span>
+          </td>
+          <td style="text-align:right; white-space:nowrap;">
+            ${isNew ? `<button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-resolve-err" data-id="${escapeHtml(err.id)}">Đã xử lý</button>` : ''}
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  async function loadWebAppErrorsTab() {
+    if (typeof firebase === 'undefined' || !firebase.firestore) return;
+    const db = firebase.firestore();
+    const body = document.getElementById('waErrorsBody');
+    renderSkeletonRows(body, 6);
+    try {
+      const snap = await db.collection('webapp_errors').orderBy('createdAt', 'desc').limit(100).get().catch(() => db.collection('webapp_errors').limit(100).get());
+      cachedWaErrors = [];
+      let newCount = 0;
+      snap.forEach(doc => {
+        const d = doc.data() || {};
+        if ((d.status || 'new') === 'new') newCount += 1;
+        const dt = d.createdAt && d.createdAt.toDate ? d.createdAt.toDate() : null;
+        const timeLabel = dt
+          ? `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}/${dt.getFullYear()} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`
+          : '-';
+        let h = 0;
+        for (let i = 0; i < doc.id.length; i += 1) h = (h * 31 + doc.id.charCodeAt(i)) % 900000;
+        cachedWaErrors.push({
+          id: doc.id,
+          shortId: `ERR-${String(100000 + h).padStart(6, '0')}`,
+          uid: d.uid || '',
+          email: d.email || '',
+          page: d.page || 'app',
+          action: d.action || '',
+          message: d.message || '',
+          status: d.status || 'new',
+          timeLabel,
+        });
+      });
+      const badge = document.getElementById('sidebarWebAppErrorsCount');
+      if (badge) {
+        badge.textContent = String(newCount);
+        badge.style.display = newCount > 0 ? 'inline-block' : 'none';
+      }
+      ['waErrorStatusFilter'].forEach(id => syncSaasSelect(document.getElementById(id)));
+      renderWebAppErrorsTable();
+    } catch (err) {
+      console.error('[WebApp Errors Tab]', err);
+      if (typeof showToast === 'function') showToast('Lỗi tải Nhật ký Lỗi: ' + (err.message || err), true);
+    }
+  }
+
+  let cachedWaAuditLogs = [];
+  function renderWebAppAuditLogTable() {
+    const body = document.getElementById('waAuditLogBody');
+    if (!body) return;
+    const kw = (document.getElementById('waAuditSearchInput')?.value || '').trim().toLowerCase();
+    const actFilter = document.getElementById('waAuditActionFilter')?.value || 'all';
+    const filtered = cachedWaAuditLogs.filter(item => {
+      if (actFilter !== 'all' && item.action !== actFilter) return false;
+      if (!kw) return true;
+      return (item.targetEmail || '').toLowerCase().includes(kw) ||
+        (item.adminEmail || '').toLowerCase().includes(kw) ||
+        (item.summary || '').toLowerCase().includes(kw) ||
+        (item.action || '').toLowerCase().includes(kw);
+    });
+    const sumEl = document.getElementById('waAuditCountSummary');
+    if (sumEl) sumEl.innerHTML = `Hiển thị <b>${filtered.length}</b> / ${cachedWaAuditLogs.length} bản ghi`;
+    if (!filtered.length) {
+      body.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:40px; color:#64748b;">Chưa có nhật ký Admin nào.</td></tr>';
+      return;
+    }
+    const actionLabels = {
+      GRANT_PLAN: 'Cấp / Sửa gói',
+      EXTEND_30D: 'Gia hạn +30d',
+      REFUND: 'Hoàn tiền',
+      BLOCK_USER: 'Khóa tài khoản',
+      UNBLOCK_USER: 'Mở khóa tài khoản',
+      TOGGLE_FREE_BETA: 'Bật/tắt Free Beta',
+      PREVIEW_VIEW: 'Mô phỏng góc nhìn',
+    };
+    body.innerHTML = filtered.map(item => `
+      <tr>
+        <td style="white-space:nowrap;">
+          <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.74rem; font-weight:600; color:#475569;">${escapeHtml(item.shortId)}</div>
+          <div style="font-size:0.76rem; color:#64748b; margin-top:2px;">${escapeHtml(item.timeLabel)}</div>
+        </td>
+        <td style="font-size:0.80rem; color:#334155; white-space:nowrap;">${escapeHtml(item.adminEmail)}</td>
+        <td style="font-weight:600; color:#0f172a; font-size:0.82rem; white-space:nowrap;">${escapeHtml(actionLabels[item.action] || item.action)}</td>
+        <td style="font-size:0.82rem; color:#0f172a; white-space:nowrap;">${escapeHtml(item.targetEmail || item.targetUid || '-')}</td>
+        <td style="font-size:0.80rem; color:#475569;">${escapeHtml(item.summary || '-')}</td>
+      </tr>
+    `).join('');
+  }
+
+  async function loadWebAppAuditLogTab() {
+    if (typeof firebase === 'undefined' || !firebase.firestore) return;
+    const db = firebase.firestore();
+    const body = document.getElementById('waAuditLogBody');
+    renderSkeletonRows(body, 5);
+    try {
+      const snap = await db.collection('webapp_admin_logs').orderBy('createdAt', 'desc').limit(120).get().catch(() => db.collection('webapp_admin_logs').limit(120).get());
+      cachedWaAuditLogs = [];
+      snap.forEach(doc => {
+        const d = doc.data() || {};
+        const dt = d.createdAt && d.createdAt.toDate ? d.createdAt.toDate() : null;
+        const timeLabel = dt
+          ? `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}/${dt.getFullYear()} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`
+          : '-';
+        let h = 0;
+        for (let i = 0; i < doc.id.length; i += 1) h = (h * 31 + doc.id.charCodeAt(i)) % 900000;
+        cachedWaAuditLogs.push({
+          id: doc.id,
+          shortId: `LOG-${String(100000 + h).padStart(6, '0')}`,
+          action: d.action || '',
+          adminEmail: d.adminEmail || '-',
+          targetUid: d.targetUid || '',
+          targetEmail: d.targetEmail || '',
+          summary: d.summary || '',
+          timeLabel,
+        });
+      });
+      ['waAuditActionFilter'].forEach(id => syncSaasSelect(document.getElementById(id)));
+      renderWebAppAuditLogTable();
+    } catch (err) {
+      console.error('[WebApp Audit Log Tab]', err);
+      if (typeof showToast === 'function') showToast('Lỗi tải Nhật ký Admin: ' + (err.message || err), true);
     }
   }
 
@@ -12877,6 +13180,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           freeBetaMode: !!betaToggle.checked,
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
+        logAdminAction({
+          action: 'TOGGLE_FREE_BETA',
+          targetUid: appId,
+          targetEmail: `Hệ thống (${appId})`,
+          summary: betaToggle.checked ? 'BẬT chế độ Free Beta rộng rãi' : 'TẮT chế độ Free Beta rộng rãi',
+        });
         if (typeof showToast === 'function') showToast(betaToggle.checked ? `Đã BẬT Free Beta cho ${appId}` : `Đã TẮT Free Beta cho ${appId}`);
       } catch (err) {
         if (typeof showToast === 'function') showToast('Lỗi lưu cấu hình: ' + err.message, true);
@@ -12902,6 +13211,85 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       return;
     }
 
+    const previewBtn = e.target.closest('.btn-wa-preview');
+    if (previewBtn) {
+      const uid = previewBtn.dataset.uid || '';
+      const email = previewBtn.dataset.email || '';
+      const tier = previewBtn.dataset.tier || 'free';
+      const ind = previewBtn.dataset.ind || 'retail_fnb';
+      logAdminAction({
+        action: 'PREVIEW_VIEW',
+        targetUid: uid,
+        targetEmail: email,
+        summary: `Mô phỏng góc nhìn gói ${tier.toUpperCase()} • ngành ${ind} (dữ liệu mẫu)`,
+      });
+      window.open(`/?industry=${encodeURIComponent(ind)}&previewTier=${encodeURIComponent(tier)}`, '_blank', 'noopener');
+      return;
+    }
+
+    const refundBtn = e.target.closest('.btn-wa-refund');
+    if (refundBtn) {
+      const drawer = document.getElementById('waRefundDrawer');
+      if (drawer) {
+        document.getElementById('waRefundUid').value = refundBtn.dataset.uid || '';
+        document.getElementById('waRefundEmail').value = refundBtn.dataset.email || '';
+        document.getElementById('waRefundOrderId').value = refundBtn.dataset.order || '';
+        document.getElementById('waRefundSub').textContent = refundBtn.dataset.email || refundBtn.dataset.uid || '';
+        document.getElementById('waRefundAmount').value = formatVndDigits(refundBtn.dataset.amount || '0');
+        document.getElementById('waRefundReason').value = '';
+        drawer.style.display = 'flex';
+      }
+      return;
+    }
+
+    const blockBtn = e.target.closest('.btn-wa-block');
+    if (blockBtn) {
+      const uid = blockBtn.dataset.uid;
+      const email = blockBtn.dataset.email || '';
+      const currentlyBlocked = blockBtn.dataset.blocked === '1';
+      const nextBlocked = !currentlyBlocked;
+      if (!uid || !confirm(nextBlocked ? `Khóa tài khoản ${email || uid}? User sẽ không thể truy cập Web App.` : `Mở khóa cho tài khoản ${email || uid}?`)) return;
+      try {
+        const db = firebase.firestore();
+        const docRef = db.collection('webapp_entitlements').doc(uid);
+        await docRef.set({
+          uid,
+          email,
+          blocked: nextBlocked,
+          blockedReason: nextBlocked ? 'Tài khoản bị tạm khóa bởi quản trị viên.' : '',
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true });
+        logAdminAction({
+          action: nextBlocked ? 'BLOCK_USER' : 'UNBLOCK_USER',
+          targetUid: uid,
+          targetEmail: email,
+          summary: nextBlocked ? 'Khóa quyền truy cập Web App' : 'Mở khóa quyền truy cập Web App',
+        });
+        if (typeof showToast === 'function') showToast(nextBlocked ? `Đã khóa ${email || uid}` : `Đã mở khóa ${email || uid}`);
+        loadWebAppEntitlementsTab();
+      } catch (err) {
+        if (typeof showToast === 'function') showToast('Lỗi cập nhật trạng thái khóa: ' + err.message, true);
+      }
+      return;
+    }
+
+    const resolveErrBtn = e.target.closest('.btn-wa-resolve-err');
+    if (resolveErrBtn) {
+      const errId = resolveErrBtn.dataset.id;
+      if (!errId) return;
+      try {
+        await firebase.firestore().collection('webapp_errors').doc(errId).set({
+          status: 'resolved',
+          resolvedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true });
+        if (typeof showToast === 'function') showToast('Đã đánh dấu lỗi đã xử lý');
+        loadWebAppErrorsTab();
+      } catch (err) {
+        if (typeof showToast === 'function') showToast('Lỗi cập nhật: ' + err.message, true);
+      }
+      return;
+    }
+
     const extBtn = e.target.closest('.btn-wa-extend30');
     if (extBtn) {
       const uid = extBtn.dataset.uid;
@@ -12924,6 +13312,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
         };
         await docRef.set({ uid, email, apps, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        logAdminAction({
+          action: 'EXTEND_30D',
+          targetUid: uid,
+          targetEmail: email,
+          summary: `Gia hạn +30 ngày (HSD mới: ${nextIso.slice(0, 10).split('-').reverse().join('/')})`,
+        });
         if (typeof showToast === 'function') showToast(`Đã gia hạn +30 ngày cho ${email || uid}`);
         loadWebAppEntitlementsTab();
       } catch (err) {
@@ -13057,6 +13451,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
         };
         await docRef.set({ uid: docId, email, apps, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        logAdminAction({
+          action: 'GRANT_PLAN',
+          targetUid: docId,
+          targetEmail: email,
+          summary: `Cấp gói ${selectedTier.toUpperCase()} • Ngành ${indId} • ${formatVndDigits(amountPaid) || '0'}đ`,
+        });
         closeWaGrantModal();
         if (typeof showToast === 'function') showToast(`Đã lưu quyền ${tier.toUpperCase()} cho ${email}`);
         loadWebAppEntitlementsTab();
@@ -13352,10 +13752,89 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   const btnRefreshTelemetry = document.getElementById('btnRefreshWebAppTelemetry');
   const btnRefreshEntitlements = document.getElementById('btnRefreshWebAppEntitlements');
   const btnRefreshFeedback = document.getElementById('btnRefreshWebAppFeedback');
+  const btnRefreshErrors = document.getElementById('btnRefreshWebAppErrors');
+  const btnRefreshAuditLog = document.getElementById('btnRefreshWebAppAuditLog');
   if (btnRefreshMatrix) btnRefreshMatrix.addEventListener('click', loadWebAppMatrixTab);
   if (btnRefreshTelemetry) btnRefreshTelemetry.addEventListener('click', loadWebAppTelemetryTab);
   if (btnRefreshEntitlements) btnRefreshEntitlements.addEventListener('click', loadWebAppEntitlementsTab);
   if (btnRefreshFeedback) btnRefreshFeedback.addEventListener('click', loadWebAppFeedbackTab);
+  if (btnRefreshErrors) btnRefreshErrors.addEventListener('click', loadWebAppErrorsTab);
+  if (btnRefreshAuditLog) btnRefreshAuditLog.addEventListener('click', loadWebAppAuditLogTab);
+
+  const errSearchEl = document.getElementById('waErrorSearchInput');
+  const errStatusEl = document.getElementById('waErrorStatusFilter');
+  if (errSearchEl) errSearchEl.addEventListener('input', renderWebAppErrorsTable);
+  if (errStatusEl) errStatusEl.addEventListener('change', renderWebAppErrorsTable);
+
+  const auditSearchEl = document.getElementById('waAuditSearchInput');
+  const auditActionEl = document.getElementById('waAuditActionFilter');
+  if (auditSearchEl) auditSearchEl.addEventListener('input', renderWebAppAuditLogTable);
+  if (auditActionEl) auditActionEl.addEventListener('change', renderWebAppAuditLogTable);
+
+  const waRefundDrawer = document.getElementById('waRefundDrawer');
+  const btnCloseWaRefund = document.getElementById('btnCloseWaRefundDrawer');
+  const btnCancelWaRefund = document.getElementById('btnCancelWaRefund');
+  const waRefundAmtEl = document.getElementById('waRefundAmount');
+  const waRefundForm = document.getElementById('waRefundForm');
+  const closeWaRefundDrawer = () => { if (waRefundDrawer) waRefundDrawer.style.display = 'none'; };
+  if (btnCloseWaRefund) btnCloseWaRefund.addEventListener('click', closeWaRefundDrawer);
+  if (btnCancelWaRefund) btnCancelWaRefund.addEventListener('click', closeWaRefundDrawer);
+  if (waRefundAmtEl) {
+    waRefundAmtEl.addEventListener('input', () => {
+      waRefundAmtEl.value = formatVndDigits(waRefundAmtEl.value);
+    });
+  }
+  if (waRefundForm) {
+    waRefundForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (typeof firebase === 'undefined' || !firebase.firestore) return;
+      const uid = document.getElementById('waRefundUid')?.value || '';
+      const email = document.getElementById('waRefundEmail')?.value || '';
+      const orderId = document.getElementById('waRefundOrderId')?.value || '';
+      const refundAmount = parseVndDigits(waRefundAmtEl?.value);
+      const reason = (document.getElementById('waRefundReason')?.value || '').trim();
+      if (!uid || !reason) return;
+      const appId = getSelectedAppId();
+      try {
+        const db = firebase.firestore();
+        const docRef = db.collection('webapp_entitlements').doc(uid);
+        const snap = await docRef.get();
+        const existing = snap.exists ? snap.data() : {};
+        const apps = Object.assign({}, existing.apps || {});
+        apps[appId] = {
+          ...(apps[appId] || {}),
+          tier: 'free',
+          billingCycle: 'free',
+          expiresAt: '',
+          paymentStatus: 'refunded',
+          refundedAmount: refundAmount,
+          refundedReason: reason,
+          refundedAt: new Date().toISOString(),
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        };
+        await docRef.set({ uid, email, apps, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        if (orderId && orderId !== 'ADMIN_MANUAL' && orderId !== '-') {
+          await db.collection('orders').doc(orderId).set({
+            status: 'REFUNDED',
+            refundedAmount: refundAmount,
+            refundedReason: reason,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+          }, { merge: true }).catch(() => {});
+        }
+        logAdminAction({
+          action: 'REFUND',
+          targetUid: uid,
+          targetEmail: email,
+          summary: `Hoàn ${formatVndDigits(refundAmount) || '0'}đ • Lý do: ${reason}`,
+        });
+        closeWaRefundDrawer();
+        if (typeof showToast === 'function') showToast(`Đã hoàn tiền và chuyển ${email || uid} về Free`);
+        loadWebAppEntitlementsTab();
+      } catch (err) {
+        if (typeof showToast === 'function') showToast('Lỗi hoàn tiền: ' + err.message, true);
+      }
+    });
+  }
 
   let adminPricingBillingMode = 'monthly';
 
@@ -13549,6 +14028,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   window.loadWebAppEntitlementsTab = loadWebAppEntitlementsTab;
   window.loadWebAppPricingTab = renderWebAppPricingTab;
   window.loadWebAppFeedbackTab = loadWebAppFeedbackTab;
+  window.loadWebAppErrorsTab = loadWebAppErrorsTab;
+  window.loadWebAppAuditLogTab = loadWebAppAuditLogTab;
   window.loadWebAppSystemTab = loadWebAppSystemTab;
 
   // Render sẵn Sơ đồ Org Chart & Bảng Pricing mặc định ngay khi khởi tạo

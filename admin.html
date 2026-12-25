@@ -706,19 +706,48 @@
     }
 
     /* Full-bleed SaaS Table for Web App Entitlements */
-    #webappEntitlementsTab .action-toolbar {
+    #webappEntitlementsTab .action-toolbar,
+    #webappErrorsTab .action-toolbar,
+    #webappAuditLogTab .action-toolbar {
       padding: 12px 20px;
     }
     #webappEntitlementsTab .alocal-table th,
-    #webappTelemetryTab .alocal-table th {
+    #webappTelemetryTab .alocal-table th,
+    #webappErrorsTab .alocal-table th,
+    #webappAuditLogTab .alocal-table th {
       padding: 11px 20px;
       background: #f8fafc;
       font-size: 0.72rem;
     }
     #webappEntitlementsTab .alocal-table td,
-    #webappTelemetryTab .alocal-table td {
+    #webappTelemetryTab .alocal-table td,
+    #webappErrorsTab .alocal-table td,
+    #webappAuditLogTab .alocal-table td {
       padding: 13px 20px;
       border-bottom: 1px solid #f1f5f9;
+    }
+    #webappErrorsTab .alocal-table tbody tr,
+    #webappAuditLogTab .alocal-table tbody tr {
+      transition: background-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    #webappErrorsTab .alocal-table tbody tr:hover,
+    #webappAuditLogTab .alocal-table tbody tr:hover {
+      background: #f8fafc;
+      box-shadow: inset 3px 0 0 0 #10b981;
+    }
+    #webappErrorsTab .alocal-table tbody tr:last-child td,
+    #webappAuditLogTab .alocal-table tbody tr:last-child td {
+      border-bottom: 1px solid #f1f5f9;
+    }
+    @keyframes waPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .wa-skeleton-bar {
+      height: 14px;
+      border-radius: 6px;
+      background: #f1f5f9;
+      animation: waPulse 1.4s ease-in-out infinite;
     }
     .wa-row-menu-wrap {
       position: relative;
@@ -3239,6 +3268,17 @@
               </div>
               <span class="sidebar-badge mint" id="sidebarWebAppFeedbackCount" style="display:none;">0</span>
             </li>
+            <li data-tab="webappErrorsTab">
+              <div class="menu-left">
+                <span>Lỗi hệ thống</span>
+              </div>
+              <span class="sidebar-badge" id="sidebarWebAppErrorsCount" style="display:none; background:#fef2f2; color:#dc2626;">0</span>
+            </li>
+            <li data-tab="webappAuditLogTab">
+              <div class="menu-left">
+                <span>Nhật ký Admin</span>
+              </div>
+            </li>
           </ul>
         </div>
       </div>
@@ -4564,6 +4604,42 @@
             </form>
           </div>
         </div>
+
+        <!-- Side Drawer Hoàn tiền (Refund) -->
+        <div id="waRefundDrawer" style="display:none; position:fixed; inset:0; z-index:2147483647; background:rgba(15,23,42,0.35); backdrop-filter: blur(2px); justify-content:flex-end;">
+          <div style="background:#fff; width:420px; max-width:100vw; height:100%; border-left:1px solid #e2e8f0; box-shadow:-12px 0 36px rgba(15,23,42,0.12); display:flex; flex-direction:column; overflow:hidden;">
+            <div style="padding:14px 20px; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
+              <div>
+                <strong style="font-size:0.96rem; color:#0f172a; display:block;">Hoàn tiền (Refund)</strong>
+                <span id="waRefundSub" style="font-size:0.74rem; color:#64748b;"></span>
+              </div>
+              <button type="button" id="btnCloseWaRefundDrawer" style="border:1px solid #e2e8f0; background:#fff; color:#64748b; width:30px; height:30px; border-radius:8px; cursor:pointer; font-weight:600; display:inline-flex; align-items:center; justify-content:center;">✕</button>
+            </div>
+            <form id="waRefundForm" autocomplete="off" style="padding:16px 20px; display:flex; flex-direction:column; gap:14px; font-size:0.84rem; flex:1; overflow-y:auto;">
+              <input type="hidden" id="waRefundUid" />
+              <input type="hidden" id="waRefundEmail" />
+              <input type="hidden" id="waRefundOrderId" />
+              <div>
+                <label class="wa-drawer-label" for="waRefundAmount">Số tiền hoàn</label>
+                <div class="wa-amount-wrap">
+                  <input type="text" inputmode="numeric" id="waRefundAmount" required placeholder="0" class="wa-drawer-input" />
+                  <span class="wa-amount-suffix">VNĐ</span>
+                </div>
+              </div>
+              <div>
+                <label class="wa-drawer-label" for="waRefundReason">Lý do hoàn tiền *</label>
+                <input type="text" id="waRefundReason" required placeholder="VD: Khách chuyển nhầm / Đổi ý trong ngày" class="wa-drawer-input" />
+              </div>
+              <div style="font-size:0.75rem; color:#64748b; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px 12px; line-height:1.45;">
+                Sau khi xác nhận hoàn tiền, tài khoản sẽ tự động chuyển về gói <b>Free</b>, xóa thời hạn gói trả phí và ghi vào <b>Nhật ký Admin</b>.
+              </div>
+              <div style="margin-top:auto; display:flex; justify-content:flex-end; gap:10px; padding-top:16px; border-top:1px solid #e2e8f0;">
+                <button type="button" id="btnCancelWaRefund" style="height:38px; padding:0 16px; border-radius:8px; border:1px solid #e2e8f0; background:#fff; color:#475569; font-weight:600; cursor:pointer; font-size:0.82rem;">Hủy</button>
+                <button type="submit" style="height:38px; padding:0 20px; border-radius:8px; border:none; background:#dc2626; color:#fff; font-weight:600; cursor:pointer; font-size:0.82rem;">Xác nhận Hoàn tiền</button>
+              </div>
+            </form>
+          </div>
+        </div>
       </div>
 
       <!-- TAB: SOCIAL MEDIA POSTS & VIDEOS (BÀI ĐĂNG MXH) -->
@@ -4923,6 +4999,7 @@
               <option value="pro">Pro (Tháng)</option>
               <option value="pro_yearly">Pro (Năm)</option>
               <option value="expired">Đã hết hạn</option>
+              <option value="blocked">Đã khóa (Blocked)</option>
             </select>
             <select id="waEntIndustryFilter" class="pill-select">
               <option value="all">Tất cả ngành</option>
@@ -4948,6 +5025,7 @@
               <thead>
                 <tr>
                   <th>Tài khoản &amp; Mã</th>
+                  <th>Đăng ký &amp; Hoạt động</th>
                   <th>Ngành nghề &amp; Core</th>
                   <th>Gói &amp; Thanh toán</th>
                   <th>Thời hạn</th>
@@ -4955,7 +5033,7 @@
                 </tr>
               </thead>
               <tbody id="waEntitlementsBody">
-                <tr><td colspan="5" style="text-align: center; padding: 40px; color: #64748b;">Chưa có dữ liệu tài khoản Web App.</td></tr>
+                <tr><td colspan="6" style="text-align: center; padding: 40px; color: #64748b;">Chưa có dữ liệu tài khoản Web App.</td></tr>
               </tbody>
             </table>
           </div>
@@ -5037,6 +5115,42 @@
             </form>
           </div>
         </div>
+
+        <!-- Side Drawer Hoàn tiền (Refund) -->
+        <div id="waRefundDrawer" style="display:none; position:fixed; inset:0; z-index:2147483647; background:rgba(15,23,42,0.35); backdrop-filter: blur(2px); justify-content:flex-end;">
+          <div style="background:#fff; width:420px; max-width:100vw; height:100%; border-left:1px solid #e2e8f0; box-shadow:-12px 0 36px rgba(15,23,42,0.12); display:flex; flex-direction:column; overflow:hidden;">
+            <div style="padding:14px 20px; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
+              <div>
+                <strong style="font-size:0.96rem; color:#0f172a; display:block;">Hoàn tiền (Refund)</strong>
+                <span id="waRefundSub" style="font-size:0.74rem; color:#64748b;"></span>
+              </div>
+              <button type="button" id="btnCloseWaRefundDrawer" style="border:1px solid #e2e8f0; background:#fff; color:#64748b; width:30px; height:30px; border-radius:8px; cursor:pointer; font-weight:600; display:inline-flex; align-items:center; justify-content:center;">✕</button>
+            </div>
+            <form id="waRefundForm" autocomplete="off" style="padding:16px 20px; display:flex; flex-direction:column; gap:14px; font-size:0.84rem; flex:1; overflow-y:auto;">
+              <input type="hidden" id="waRefundUid" />
+              <input type="hidden" id="waRefundEmail" />
+              <input type="hidden" id="waRefundOrderId" />
+              <div>
+                <label class="wa-drawer-label" for="waRefundAmount">Số tiền hoàn</label>
+                <div class="wa-amount-wrap">
+                  <input type="text" inputmode="numeric" id="waRefundAmount" required placeholder="0" class="wa-drawer-input" />
+                  <span class="wa-amount-suffix">VNĐ</span>
+                </div>
+              </div>
+              <div>
+                <label class="wa-drawer-label" for="waRefundReason">Lý do hoàn tiền *</label>
+                <input type="text" id="waRefundReason" required placeholder="VD: Khách chuyển nhầm / Đổi ý trong ngày" class="wa-drawer-input" />
+              </div>
+              <div style="font-size:0.75rem; color:#64748b; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px 12px; line-height:1.45;">
+                Sau khi xác nhận hoàn tiền, tài khoản sẽ tự động chuyển về gói <b>Free</b>, xóa thời hạn gói trả phí và ghi vào <b>Nhật ký Admin</b>.
+              </div>
+              <div style="margin-top:auto; display:flex; justify-content:flex-end; gap:10px; padding-top:16px; border-top:1px solid #e2e8f0;">
+                <button type="button" id="btnCancelWaRefund" style="height:38px; padding:0 16px; border-radius:8px; border:1px solid #e2e8f0; background:#fff; color:#475569; font-weight:600; cursor:pointer; font-size:0.82rem;">Hủy</button>
+                <button type="submit" style="height:38px; padding:0 20px; border-radius:8px; border:none; background:#dc2626; color:#fff; font-weight:600; cursor:pointer; font-size:0.82rem;">Xác nhận Hoàn tiền</button>
+              </div>
+            </form>
+          </div>
+        </div>
       </div>
 
         <!-- MODULE 5: BẢNG GIÁ & QUOTA (TRẢ THÁNG <-> MUA ĐỨT RẺ / MẮC) -->
@@ -5106,6 +5220,94 @@
               </thead>
               <tbody id="waFeedbackBody">
                 <tr><td colspan="4" style="text-align: center; padding: 24px; color: #64748b;">Chưa có góp ý nào.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODULE 6: LỖI HỆ THỐNG WEB APP (ERRORS FEED) -->
+      <div id="webappErrorsTab" class="tab-pane">
+        <div class="action-toolbar">
+          <div class="toolbar-left">
+            <div class="search-box-pill" style="min-width: 240px; max-width: 300px;">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+              <input type="search" id="waErrorSearchInput" placeholder="Tìm email, màn hình hoặc nội dung lỗi..." style="height: 34px; font-size: 0.80rem;" />
+            </div>
+            <select id="waErrorStatusFilter" class="pill-select">
+              <option value="all">Tất cả trạng thái</option>
+              <option value="new">Lỗi mới</option>
+              <option value="resolved">Đã xử lý</option>
+            </select>
+          </div>
+          <div class="toolbar-right">
+            <span id="waErrorCountSummary" class="status-counter-text"></span>
+            <button type="button" id="btnRefreshWebAppErrors" class="btn-icon-pill" title="Làm mới danh sách lỗi" style="width: 34px; height: 34px; border-radius: 8px;">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            </button>
+          </div>
+        </div>
+        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent; border-radius: 0;">
+          <div class="table-responsive">
+            <table class="alocal-table">
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>Tài khoản</th>
+                  <th>Màn hình &amp; Thao tác</th>
+                  <th>Chi tiết lỗi</th>
+                  <th>Trạng thái</th>
+                  <th style="width: 52px;"></th>
+                </tr>
+              </thead>
+              <tbody id="waErrorsBody">
+                <tr><td colspan="6" style="text-align: center; padding: 40px; color: #64748b;">Chưa có lỗi nào được ghi nhận.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODULE 7: NHẬT KÝ ADMIN (AUDIT LOG) -->
+      <div id="webappAuditLogTab" class="tab-pane">
+        <div class="action-toolbar">
+          <div class="toolbar-left">
+            <div class="search-box-pill" style="min-width: 240px; max-width: 300px;">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+              <input type="search" id="waAuditSearchInput" placeholder="Tìm email khách, hành động, chi tiết..." style="height: 34px; font-size: 0.80rem;" />
+            </div>
+            <select id="waAuditActionFilter" class="pill-select">
+              <option value="all">Tất cả thao tác</option>
+              <option value="GRANT_PLAN">Cấp / Sửa gói</option>
+              <option value="EXTEND_30D">Gia hạn +30d</option>
+              <option value="REFUND">Hoàn tiền</option>
+              <option value="BLOCK_USER">Khóa tài khoản</option>
+              <option value="UNBLOCK_USER">Mở khóa tài khoản</option>
+              <option value="TOGGLE_FREE_BETA">Bật/tắt Free Beta</option>
+              <option value="PREVIEW_VIEW">Mô phỏng góc nhìn</option>
+            </select>
+          </div>
+          <div class="toolbar-right">
+            <span id="waAuditCountSummary" class="status-counter-text"></span>
+            <button type="button" id="btnRefreshWebAppAuditLog" class="btn-icon-pill" title="Làm mới nhật ký Admin" style="width: 34px; height: 34px; border-radius: 8px;">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            </button>
+          </div>
+        </div>
+        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent; border-radius: 0;">
+          <div class="table-responsive">
+            <table class="alocal-table">
+              <thead>
+                <tr>
+                  <th>Mã &amp; Thời gian</th>
+                  <th>Quản trị viên</th>
+                  <th>Hành động</th>
+                  <th>Đối tượng</th>
+                  <th>Chi tiết thay đổi</th>
+                </tr>
+              </thead>
+              <tbody id="waAuditLogBody">
+                <tr><td colspan="5" style="text-align: center; padding: 40px; color: #64748b;">Chưa có nhật ký Admin nào.</td></tr>
               </tbody>
             </table>
           </div>
@@ -5562,6 +5764,42 @@
               <div style="display: flex; justify-content: flex-end; gap: 10px; padding: 16px 0 4px 0; border-top: 1px solid #e2e8f0; background: #ffffff; position: sticky; bottom: 0;">
                 <button type="button" id="btnCancelPost" style="height: 42px; padding: 0 20px; border: 1px solid #cbd5e1; background: #ffffff; border-radius: 6px; font-weight: 600; font-size: 0.88rem; color: #475569; cursor: pointer;">Hủy</button>
                 <button type="submit" id="btnSavePost" style="height: 42px; padding: 0 24px; border: none; border-radius: 6px; font-size: 0.9rem; font-weight: 600; background: #059669; color: #ffffff; cursor: pointer;">Lưu bài đăng</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Side Drawer Hoàn tiền (Refund) -->
+        <div id="waRefundDrawer" style="display:none; position:fixed; inset:0; z-index:2147483647; background:rgba(15,23,42,0.35); backdrop-filter: blur(2px); justify-content:flex-end;">
+          <div style="background:#fff; width:420px; max-width:100vw; height:100%; border-left:1px solid #e2e8f0; box-shadow:-12px 0 36px rgba(15,23,42,0.12); display:flex; flex-direction:column; overflow:hidden;">
+            <div style="padding:14px 20px; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
+              <div>
+                <strong style="font-size:0.96rem; color:#0f172a; display:block;">Hoàn tiền (Refund)</strong>
+                <span id="waRefundSub" style="font-size:0.74rem; color:#64748b;"></span>
+              </div>
+              <button type="button" id="btnCloseWaRefundDrawer" style="border:1px solid #e2e8f0; background:#fff; color:#64748b; width:30px; height:30px; border-radius:8px; cursor:pointer; font-weight:600; display:inline-flex; align-items:center; justify-content:center;">✕</button>
+            </div>
+            <form id="waRefundForm" autocomplete="off" style="padding:16px 20px; display:flex; flex-direction:column; gap:14px; font-size:0.84rem; flex:1; overflow-y:auto;">
+              <input type="hidden" id="waRefundUid" />
+              <input type="hidden" id="waRefundEmail" />
+              <input type="hidden" id="waRefundOrderId" />
+              <div>
+                <label class="wa-drawer-label" for="waRefundAmount">Số tiền hoàn</label>
+                <div class="wa-amount-wrap">
+                  <input type="text" inputmode="numeric" id="waRefundAmount" required placeholder="0" class="wa-drawer-input" />
+                  <span class="wa-amount-suffix">VNĐ</span>
+                </div>
+              </div>
+              <div>
+                <label class="wa-drawer-label" for="waRefundReason">Lý do hoàn tiền *</label>
+                <input type="text" id="waRefundReason" required placeholder="VD: Khách chuyển nhầm / Đổi ý trong ngày" class="wa-drawer-input" />
+              </div>
+              <div style="font-size:0.75rem; color:#64748b; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px 12px; line-height:1.45;">
+                Sau khi xác nhận hoàn tiền, tài khoản sẽ tự động chuyển về gói <b>Free</b>, xóa thời hạn gói trả phí và ghi vào <b>Nhật ký Admin</b>.
+              </div>
+              <div style="margin-top:auto; display:flex; justify-content:flex-end; gap:10px; padding-top:16px; border-top:1px solid #e2e8f0;">
+                <button type="button" id="btnCancelWaRefund" style="height:38px; padding:0 16px; border-radius:8px; border:1px solid #e2e8f0; background:#fff; color:#475569; font-weight:600; cursor:pointer; font-size:0.82rem;">Hủy</button>
+                <button type="submit" style="height:38px; padding:0 20px; border-radius:8px; border:none; background:#dc2626; color:#fff; font-weight:600; cursor:pointer; font-size:0.82rem;">Xác nhận Hoàn tiền</button>
               </div>
             </form>
           </div>

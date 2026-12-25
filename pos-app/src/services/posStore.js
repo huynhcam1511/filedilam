@@ -1,4 +1,5 @@
 import {
+  addDoc,
   collection,
   deleteDoc,
   doc,
@@ -136,6 +137,20 @@ export async function clearWorkspaceDemoData(wsId) {
 
 export async function trackSignInTelemetry(user) {
   const telRef = doc(db, 'webapp_telemetry', `${user.uid}_${APP_ID}`);
+  const todayKey = getTodayKey();
+  const meta = {
+    lastActiveDate: todayKey,
+    email: String(user.email || '').slice(0, 150),
+    displayName: String(user.displayName || '').slice(0, 100),
+  };
+  let existingFirstSeen = '';
+  try {
+    const existing = await getDoc(telRef);
+    if (existing.exists()) {
+      existingFirstSeen = existing.data()?.meta?.firstSeenDate || '';
+    }
+  } catch {}
+  meta.firstSeenDate = existingFirstSeen || todayKey;
   await setDoc(
     telRef,
     {
@@ -143,14 +158,40 @@ export async function trackSignInTelemetry(user) {
       appId: APP_ID,
       event: 'sign_in',
       platform: 'web',
-      version: '1.0.0',
+      version: '1.1.0',
       sessionsCount: increment(1),
       lastSeenAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-      meta: { lastActiveDate: getTodayKey() },
+      meta,
     },
     { merge: true }
   );
+}
+
+const recentErrorCache = new Map();
+
+export async function reportClientError({ uid, email = '', page = 'app', action = 'unknown', message = '' }) {
+  if (!uid || !message) return;
+  const cleanMsg = String(message).slice(0, 1000);
+  const dedupeKey = `${page}:${action}:${cleanMsg.slice(0, 120)}`;
+  const now = Date.now();
+  const lastSent = recentErrorCache.get(dedupeKey) || 0;
+  if (now - lastSent < 30000) return;
+  recentErrorCache.set(dedupeKey, now);
+  try {
+    await addDoc(collection(db, 'webapp_errors'), {
+      uid,
+      appId: APP_ID,
+      email: String(email || '').slice(0, 150),
+      page: String(page || 'app').slice(0, 100),
+      action: String(action || 'unknown').slice(0, 100),
+      message: cleanMsg,
+      status: 'new',
+      createdAt: serverTimestamp(),
+    });
+  } catch {
+    // Ignore telemetry write errors so they never cascade
+  }
 }
 
 export async function markActivatedTelemetry(uid) {

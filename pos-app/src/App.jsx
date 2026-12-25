@@ -41,6 +41,7 @@ import { DEMO_ATTENDANCE, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_ROSTER
 import {
   claimPendingEntitlement,
   ensureWorkspaceAndSeed,
+  reportClientError,
   submitBetaFeedback,
   trackSignInTelemetry,
   upgradeLegacySeedProducts,
@@ -137,6 +138,17 @@ export default function App() {
   const [isDemoMode, setIsDemoMode] = useState(true);
   const [tier, setTier] = useState('free');
   const [appEntitlement, setAppEntitlement] = useState(null);
+  const [blockedInfo, setBlockedInfo] = useState(null);
+  const [previewTier, setPreviewTier] = useState(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        return (new URLSearchParams(window.location.search).get('previewTier') || '').toLowerCase();
+      } catch {
+        return '';
+      }
+    }
+    return '';
+  });
   const [freeBetaMode, setFreeBetaMode] = useState(true);
   const [usage, setUsage] = useState({ ordersCount: 0, proActionsCount: 0 });
   const [entitlementReady, setEntitlementReady] = useState(false);
@@ -293,6 +305,15 @@ export default function App() {
         return;
       }
       try { localStorage.setItem('fdl_last_app', 'pos'); } catch {}
+      const isAdminEmail = ['huynhkiencam151102@gmail.com', 'kiencam.work@gmail.com'].includes(
+        String(u.email || '').toLowerCase()
+      );
+      if (previewTier && isAdminEmail) {
+        setWsId('');
+        setIsDemoMode(true);
+        setEntitlementReady(true);
+        return;
+      }
       try {
         const id = await ensureWorkspaceAndSeed(u);
         setWsId(id);
@@ -365,7 +386,18 @@ export default function App() {
   useEffect(() => {
     if (!user || !wsId) return undefined;
     const monthKey = getMonthKey();
-    const onErr = () => setIsDemoMode(true);
+    const onErr = (err) => {
+      setIsDemoMode(true);
+      if (err?.message) {
+        reportClientError({
+          uid: user.uid,
+          email: user.email || '',
+          page: 'sync',
+          action: 'firestore_snapshot',
+          message: err.message,
+        });
+      }
+    };
 
     const unsubWs = onSnapshot(doc(db, 'webapp_workspaces', wsId), (snap) => {
       if (snap.exists()) {
@@ -523,8 +555,17 @@ export default function App() {
       onErr
     );
     const unsubEnt = onSnapshot(doc(db, 'webapp_entitlements', user.uid), (snap) => {
-      const appInfo = snap.exists() ? snap.data()?.apps?.[APP_ID] : null;
-      setAppEntitlement(appInfo || null);
+      const rootData = snap.exists() ? snap.data() : null;
+      const appInfo = rootData?.apps?.[APP_ID] || null;
+      const isBlocked = Boolean(rootData?.blocked === true || appInfo?.blocked === true);
+      if (isBlocked) {
+        setBlockedInfo({
+          reason: rootData?.blockedReason || appInfo?.blockedReason || 'Tài khoản đã bị tạm khóa bởi quản trị viên.',
+        });
+      } else {
+        setBlockedInfo(null);
+      }
+      setAppEntitlement(appInfo);
       setTier(resolveEffectiveTier(appInfo));
       const grantedInds = Array.isArray(appInfo?.industries) ? appInfo.industries.filter(Boolean) : [];
       if (grantedInds.length > 0 && !grantedInds.includes('all_industries')) {
@@ -622,7 +663,8 @@ export default function App() {
     } catch {}
   }, [wsId, rawProducts.length]);
 
-  const limits = useMemo(() => getEffectiveLimits(tier, freeBetaMode), [tier, freeBetaMode]);
+  const effectiveTier = previewTier || tier;
+  const limits = useMemo(() => getEffectiveLimits(effectiveTier, freeBetaMode), [effectiveTier, freeBetaMode]);
 
   const planSummary = useMemo(() => {
     const cycle = appEntitlement?.billingCycle;
@@ -821,6 +863,28 @@ export default function App() {
     return base;
   }, [navPrefs, preset.enableShifts]);
 
+  useEffect(() => {
+    if (!user?.uid) return undefined;
+    const onUnhandled = (ev) => {
+      const msg = ev?.reason?.message || ev?.message || String(ev?.reason || '');
+      if (msg) {
+        reportClientError({
+          uid: user.uid,
+          email: user.email || '',
+          page: tab,
+          action: 'runtime_error',
+          message: msg,
+        });
+      }
+    };
+    window.addEventListener('unhandledrejection', onUnhandled);
+    window.addEventListener('error', onUnhandled);
+    return () => {
+      window.removeEventListener('unhandledrejection', onUnhandled);
+      window.removeEventListener('error', onUnhandled);
+    };
+  }, [user?.uid, user?.email, tab]);
+
   if (user === undefined) {
     return (
       <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
@@ -831,6 +895,28 @@ export default function App() {
 
   if (!user) {
     return <LoginPage />;
+  }
+
+  if (blockedInfo && !previewTier) {
+    return (
+      <div className="min-h-screen w-full bg-white flex flex-col items-center justify-center p-6 text-center">
+        <div className="max-w-md w-full border border-slate-200 rounded-2xl p-6 bg-white">
+          <div className="w-11 h-11 rounded-full bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-3 font-bold text-lg">!</div>
+          <h2 className="text-lg font-bold text-slate-900">Tài khoản đang tạm khóa</h2>
+          <p className="text-sm text-slate-600 mt-2">{blockedInfo.reason}</p>
+          <p className="text-xs text-slate-500 mt-3">
+            Vui lòng liên hệ hỗ trợ File Đi Làm qua Zalo/Hotline <strong className="text-slate-800">0938.134.576</strong>.
+          </p>
+          <button
+            type="button"
+            onClick={() => signOut(auth)}
+            className="mt-5 h-9 px-4 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition"
+          >
+            Đăng xuất
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (!isDemoMode && !entitlementReady && !launchContext?.industry) {
@@ -893,6 +979,24 @@ export default function App() {
 
   return (
     <div className="h-screen overflow-hidden bg-[#f4f6f9] flex flex-col">
+      {previewTier && (
+        <div className="h-9 px-4 bg-slate-900 text-white text-xs font-medium flex items-center justify-between gap-3 flex-shrink-0 z-50">
+          <span>
+            Chế độ Mô phỏng (Dữ liệu mẫu — Zero-snooping): Gói <strong className="text-emerald-400 uppercase">{previewTier}</strong>
+            {launchContext?.industry ? <> &bull; Ngành <strong>{launchContext.industry}</strong></> : null}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setPreviewTier('');
+              window.location.href = '/';
+            }}
+            className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-white font-semibold transition"
+          >
+            Thoát mô phỏng
+          </button>
+        </div>
+      )}
       {/* Topbar toàn cục chuẩn ALOCAL (56px, hòa nền xám với Sidebar) */}
       <header className="h-14 bg-[#f4f6f9] px-3 flex items-center justify-between gap-3 flex-shrink-0 z-40">
         <div className="flex items-center gap-3">
