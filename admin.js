@@ -11975,24 +11975,36 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             <div style="width:32px; display:flex; align-items:center; flex-shrink:0;">
               <div style="width:100%; height:1.5px; background:#cbd5e1;"></div>
             </div>
-            <div style="width:max-content; flex-shrink:0; border:1.5px dashed #94a3b8; border-radius:14px; padding:12px 14px; background:rgba(248,250,252,0.85);">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:10px;">
-                <div style="display:flex; align-items:baseline; gap:10px;">
-                  <span style="font-size:11.5px; font-weight:700; color:#475569; letter-spacing:0.03em;">TRỤC 2 • PHÒNG BAN CHUYÊN MÔN</span>
-                  <span style="font-size:11.5px; color:#64748b;">Bán theo bộ chức năng độc lập cho Công ty</span>
-                </div>
-                <span style="font-size:10.5px; font-weight:700; color:#d97706;">KẾ HOẠCH • GIAI ĐOẠN 2</span>
-              </div>
-              <div style="display:grid; grid-template-columns: repeat(${ADMIN_DEPARTMENTS.length}, 205px); gap:10px;">
-                ${ADMIN_DEPARTMENTS.map((dept) => `
-                  <div class="wa-org-card" style="padding:10px 11px;">
-                    <div class="wa-org-code" style="font-size:10px;"><span>${escapeHtml(dept.code)}</span></div>
-                    <div class="wa-org-title" style="font-size:12.5px; margin-top:3px;">${escapeHtml(dept.name)}</div>
-                    <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px;">
-                      ${dept.apps.map(a => `<div style="font-size:11.5px; color:#475569; line-height:1.38;">+ ${escapeHtml(a)}</div>`).join('')}
+            <div style="width:1120px; flex-shrink:0; display:flex;">
+              <div class="wa-org-card is-root" style="width:100%; height:100%; display:grid; grid-template-columns:24% 1fr; gap:14px; align-items:stretch; padding:14px 16px;">
+                <div style="border-right:1px solid #f1f5f9; padding-right:14px; display:flex; flex-direction:column; justify-content:space-between;">
+                  <div>
+                    <div class="wa-org-code">
+                      <span>TRỤC 2 &bull; PHÒNG BAN</span>
+                      <span style="color:#d97706; font-weight:700;">Kế hoạch GĐ 2</span>
                     </div>
+                    <div class="wa-org-title" style="font-size:15px; margin-top:5px;">PHÒNG BAN CHUYÊN MÔN</div>
                   </div>
-                `).join('')}
+                  <div class="wa-org-stats" style="grid-template-columns:repeat(2, 1fr); margin-top:12px;">
+                    <div><div class="wa-org-stat-lbl">Phòng ban</div><div class="wa-org-stat-val">${ADMIN_DEPARTMENTS.length} phòng</div></div>
+                    <div><div class="wa-org-stat-lbl">Phân khúc</div><div class="wa-org-stat-val">Công ty</div></div>
+                  </div>
+                </div>
+                <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns:repeat(${ADMIN_DEPARTMENTS.length}, minmax(120px, 1fr)); gap:0; align-items:start;">
+                  ${ADMIN_DEPARTMENTS.map((dept, idx) => `
+                    <div style="padding:2px 8px; min-width:0; ${idx < ADMIN_DEPARTMENTS.length - 1 ? 'border-right:1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === ADMIN_DEPARTMENTS.length - 1 ? 'padding-right:0;' : ''}">
+                      <div style="font-size:11.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">
+                        ${escapeHtml(dept.name)}
+                      </div>
+                      ${dept.apps.map(a => `
+                        <div style="font-size:11.5px; font-weight:500; color:#334155; display:flex; align-items:flex-start; gap:5px; line-height:1.42; margin-bottom:3px;">
+                          <span style="flex-shrink:0;">●</span>
+                          <span>${escapeHtml(a)}</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                  `).join('')}
+                </div>
               </div>
             </div>
           </div>
