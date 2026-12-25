@@ -506,6 +506,8 @@ export default function App() {
           setIsDemoMode(false);
           setRawProducts([]);
           setProducts([]);
+        } else {
+          setRawProducts(getDemoDataset(launchContext?.industry || workspace?.industry).products);
         }
       },
       onErr
@@ -534,6 +536,8 @@ export default function App() {
           setOrders(docsList);
         } else if (demoClearedRef.current) {
           setOrders([]);
+        } else {
+          setOrders(getDemoDataset(launchContext?.industry || workspace?.industry).orders);
         }
       },
       onErr
@@ -567,6 +571,8 @@ export default function App() {
           setCashbook(docsList);
         } else if (demoClearedRef.current) {
           setCashbook([]);
+        } else {
+          setCashbook(getDemoDataset(launchContext?.industry || workspace?.industry).cashbook);
         }
       },
       onErr
@@ -588,6 +594,8 @@ export default function App() {
           setShifts(docsList);
         } else if (demoClearedRef.current) {
           setShifts([]);
+        } else {
+          setShifts(getDemoDataset(launchContext?.industry || workspace?.industry).shifts);
         }
       },
       onErr
@@ -615,6 +623,8 @@ export default function App() {
           setStockIns(docsList);
         } else if (demoClearedRef.current) {
           setStockIns([]);
+        } else {
+          setStockIns(getDemoDataset(launchContext?.industry || workspace?.industry).stockIns);
         }
       },
       onErr
