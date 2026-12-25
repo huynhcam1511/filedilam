@@ -12055,7 +12055,74 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       </div>
     `;
 
+    const hubSatellites = [
+      { angle: -152, radius: 270, color: '#059669', tag: 'TRỤC 1 • NGÀNH HÀNG', title: 'Thương mại', lines: ['Tạp hóa & Siêu thị mini', 'Thời trang & Mỹ phẩm', 'Bán hàng Online & Sàn TMĐT'] },
+      { angle: -112, radius: 270, color: '#059669', tag: 'TRỤC 1 • NGÀNH HÀNG', title: 'Dịch vụ', lines: ['Bán lẻ & F&B • Spa / Nail', 'Nhà trọ • Gara • Studio'] },
+      { angle: -68, radius: 270, color: '#059669', tag: 'TRỤC 1 • NGÀNH HÀNG', title: 'Sản xuất & Xây dựng', lines: ['Xây dựng & Vật tư', 'Nội thất • Vận tải & Chành xe'] },
+      { angle: -25, radius: 290, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Phòng Nhân sự (HR)', lines: ['Tuyển dụng (ATS) & Hồ sơ', 'Chấm công, Ca & Tính lương'] },
+      { angle: 12, radius: 300, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Kinh doanh & CSKH', lines: ['CRM & Phễu bán hàng', 'Báo giá B2B, Hoa hồng & BH'] },
+      { angle: 48, radius: 290, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Kế toán & Tài chính', lines: ['Sổ quỹ & Đối soát NH', 'Công nợ, HĐĐT & Thuế'] },
+      { angle: 90, radius: 265, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Kho vận, Mua hàng & SX', lines: ['Mua hàng PO • Đa kho & Lô', 'Lệnh sản xuất & Giá thành BOM'] },
+      { angle: 132, radius: 285, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Hành chính & Điều hành', lines: ['Đề xuất & Quy trình duyệt', 'Giao việc & Kho SOP nội bộ'] },
+      { angle: 170, radius: 295, color: '#0284c7', tag: 'TRỤC 3 • KHO FILE (/ecom)', title: 'Bum Order & Sheets Thuần', lines: ['Bum Order (19k–49k): Prompt/SOP', 'Google Sheets công thức thuần'] },
+      { angle: -180, radius: 295, color: '#7c3aed', tag: 'DỊCH VỤ MAY ĐO', title: 'Thiết kế hệ thống riêng', lines: ['custom.html • May đo DN', 'Chuẩn hóa quy trình & dữ liệu'] },
+    ];
+    // Spread 10 satellites evenly around 360deg (starting from top-left -144deg)
+    const hubAngles = [-144, -108, -72, -36, 0, 36, 72, 108, 144, 180];
+    const hubW = 1220;
+    const hubH = 740;
+    const cx = hubW / 2;
+    const cy = hubH / 2;
+    const ringR = 138;
+    const satRx = 420;
+    const satRy = 275;
+
+    const hubOrgHtml = `
+      <div class="wa-org-wrap">
+        <div style="position:relative; width:${hubW}px; height:${hubH}px; margin:0 auto; flex-shrink:0;">
+          <svg width="${hubW}" height="${hubH}" viewBox="0 0 ${hubW} ${hubH}" style="position:absolute; inset:0; pointer-events:none;">
+            <circle cx="${cx}" cy="${cy}" r="${ringR}" fill="none" stroke="#e2e8f0" stroke-width="3" />
+            <circle cx="${cx}" cy="${cy}" r="${ringR + 14}" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="5 5" />
+            ${hubSatellites.map((sat, idx) => {
+              const rad = (hubAngles[idx] * Math.PI) / 180;
+              const ox = cx + Math.cos(rad) * ringR;
+              const oy = cy + Math.sin(rad) * ringR;
+              const sx = cx + Math.cos(rad) * satRx;
+              const sy = cy + Math.sin(rad) * satRy;
+              return `
+                <line x1="${ox.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4" />
+                <circle cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="7" fill="${sat.color}" stroke="#ffffff" stroke-width="2.5" />
+              `;
+            }).join('')}
+          </svg>
+
+          <div class="wa-org-card is-root" style="position:absolute; left:${cx}px; top:${cy}px; transform:translate(-50%, -50%); width:212px; height:212px; border-radius:999px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:18px; border:2.5px solid #059669; z-index:4;">
+            <div style="font-size:10.5px; font-weight:700; color:#059669; letter-spacing:0.04em;">CORE ${escapeHtml(CORE_MASTER_VERSION)}</div>
+            <div style="font-family:'Montserrat','Inter',sans-serif; font-size:16px; font-weight:800; color:#0f172a; margin-top:4px; line-height:1.2;">FILE ĐI LÀM</div>
+            <div style="font-size:11.5px; font-weight:600; color:#475569; margin-top:6px; line-height:1.4;">5 Phân hệ &bull; ${totalMods} Module<br/>Gmail &bull; VietQR &bull; Firestore</div>
+            <a href="/?industry=core" target="_blank" rel="noopener" style="margin-top:8px; font-size:11px; font-weight:700; color:#059669; text-decoration:none;">Mở Core ↗</a>
+          </div>
+
+          ${hubSatellites.map((sat, idx) => {
+            const rad = (hubAngles[idx] * Math.PI) / 180;
+            const sx = cx + Math.cos(rad) * satRx;
+            const sy = cy + Math.sin(rad) * satRy;
+            return `
+              <div class="wa-org-card" style="position:absolute; left:${sx.toFixed(1)}px; top:${sy.toFixed(1)}px; transform:translate(-50%, -50%); width:224px; padding:10px 12px; border-bottom:3px solid ${sat.color}; z-index:3;">
+                <div class="wa-org-code" style="font-size:9.5px; color:${sat.color}; font-weight:700;"><span>${escapeHtml(sat.tag)}</span></div>
+                <div class="wa-org-title" style="font-size:13px; margin-top:2px;">${escapeHtml(sat.title)}</div>
+                <div style="margin-top:5px; display:flex; flex-direction:column; gap:2px;">
+                  ${sat.lines.map(l => `<div style="font-size:11px; color:#475569; line-height:1.35;">• ${escapeHtml(l)}</div>`).join('')}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+
     const btnModeUnified = document.getElementById('btnOrgModeUnified');
+    const btnModeHub = document.getElementById('btnOrgModeHub');
     const btnModeCore = document.getElementById('btnOrgModeCore');
     if (btnModeUnified) {
       btnModeUnified.textContent = `1 Core → ${ADMIN_MACRO_PILLARS.length} Nhóm → ${catalogIndustries.length} Ngành`;
@@ -12063,13 +12130,18 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       btnModeUnified.style.color = orgChartMode === 'unified' ? '#fff' : '#475569';
       btnModeUnified.onclick = () => { orgChartMode = 'unified'; renderMatrixPlanView(); };
     }
+    if (btnModeHub) {
+      btnModeHub.style.background = orgChartMode === 'hub' ? '#059669' : '#fff';
+      btnModeHub.style.color = orgChartMode === 'hub' ? '#fff' : '#475569';
+      btnModeHub.onclick = () => { orgChartMode = 'hub'; renderMatrixPlanView(); };
+    }
     if (btnModeCore) {
       btnModeCore.textContent = `Chi tiết 5 Khối Core (${totalMods} phân hệ)`;
       btnModeCore.style.background = orgChartMode === 'core' ? '#059669' : '#fff';
       btnModeCore.style.color = orgChartMode === 'core' ? '#fff' : '#475569';
       btnModeCore.onclick = () => { orgChartMode = 'core'; renderMatrixPlanView(); };
     }
-    matrixPlanWrap.innerHTML = orgChartMode === 'core' ? coreOrgHtml : industryOrgHtml;
+    matrixPlanWrap.innerHTML = orgChartMode === 'core' ? coreOrgHtml : (orgChartMode === 'hub' ? hubOrgHtml : industryOrgHtml);
   }
 
   let catalogModules = DEFAULT_CORE_MODULES;
