@@ -11853,9 +11853,30 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       </div>
     `;
 
+    const allFileProds = (typeof getCurrentProducts === 'function' ? getCurrentProducts() : (typeof currentProducts !== 'undefined' ? currentProducts : []))
+      .filter((p) => p && p.type !== 'web_app');
+    const bumpFiles = allFileProds.filter((p) => Number(p.price) > 0 && Number(p.price) < 10000);
+    const mainFiles = allFileProds.filter((p) => !Number(p.price) || Number(p.price) >= 10000);
+    const formatFileRow = (p) => {
+      const pr = Number(p.price) || 0;
+      const priceLabel = pr > 0 ? `${Math.round(pr / 1000)}k` : '0đ';
+      const href = p.sheetUrl || `/ecom?product=${encodeURIComponent(p.id || '')}`;
+      return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" style="display:flex; align-items:baseline; justify-content:space-between; gap:6px; font-size:11.5px; color:#334155; text-decoration:none; line-height:1.38;" onmouseover="this.style.color='#059669'" onmouseout="this.style.color='#334155'"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">• ${escapeHtml(p.name || 'File chưa đặt tên')}</span><span style="font-weight:700; color:#0284c7; flex-shrink:0;">${escapeHtml(priceLabel)}</span></a>`;
+    };
+
     const ADMIN_ECOM_SATELLITE = [
-      { code: 'ECOM-BUM', name: 'Dòng Bum Order (19k–49k)', items: ['Bộ Prompt AI & SOP quy trình', 'Bàn giao ca & Checklist kế toán', 'Google Sheets / Docs / PDF sạch'] },
-      { code: 'ECOM-SHEET', name: 'Google Sheets Thuần', items: ['Planner & Sổ thu chi công thức', 'QUERY / FILTER tự nhảy báo cáo', '100% không Apps Script, dùng ngay'] },
+      {
+        code: `ECOM-BUMP • ${bumpFiles.length} FILE`,
+        name: 'File 9K (Bump Order)',
+        files: bumpFiles,
+        emptyText: 'Chưa có file Bump dưới 10k',
+      },
+      {
+        code: `ECOM-SHEET • ${mainFiles.length} FILE`,
+        name: 'Kho File Chính (/ecom)',
+        files: mainFiles,
+        emptyText: 'Chưa có file sản phẩm chính',
+      },
     ];
 
     const ADMIN_DEPARTMENTS = [
@@ -11878,16 +11899,21 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                 </div>
                 <a href="/ecom" target="_blank" rel="noopener" style="font-size:10.5px; font-weight:700; color:#059669; text-decoration:none; white-space:nowrap;">ĐANG CHẠY • Mở /ecom ↗</a>
               </div>
-              <div style="display:grid; grid-template-columns: repeat(2, 205px); gap:10px;">
-                ${ADMIN_ECOM_SATELLITE.map((sat) => `
+              <div style="display:grid; grid-template-columns: repeat(2, 235px); gap:10px;">
+                ${ADMIN_ECOM_SATELLITE.map((sat) => {
+                  const previewList = sat.files.slice(0, 4);
+                  const remainCount = Math.max(0, sat.files.length - previewList.length);
+                  return `
                   <div class="wa-org-card" style="padding:10px 11px; border-bottom:2.5px solid #0284c7;">
                     <div class="wa-org-code" style="font-size:10px;"><span>${escapeHtml(sat.code)}</span></div>
                     <div class="wa-org-title" style="font-size:12.5px; margin-top:3px;">${escapeHtml(sat.name)}</div>
-                    <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px;">
-                      ${sat.items.map(it => `<div style="font-size:11.5px; color:#475569; line-height:1.38;">+ ${escapeHtml(it)}</div>`).join('')}
+                    <div style="margin-top:6px; display:flex; flex-direction:column; gap:3.5px;">
+                      ${previewList.length ? previewList.map(formatFileRow).join('') : `<div style="font-size:11px; color:#94a3b8;">${escapeHtml(sat.emptyText)}</div>`}
+                      ${remainCount > 0 ? `<div style="font-size:10.5px; font-weight:600; color:#64748b; margin-top:2px;">+ ${remainCount} file khác trong Kho →</div>` : ''}
                     </div>
                   </div>
-                `).join('')}
+                `;
+                }).join('')}
               </div>
             </div>
             <div style="width:32px; display:flex; align-items:center; flex-shrink:0; margin-bottom:22px;">
@@ -12064,7 +12090,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       { angle: 48, radius: 290, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Kế toán & Tài chính', lines: ['Sổ quỹ & Đối soát NH', 'Công nợ, HĐĐT & Thuế'] },
       { angle: 90, radius: 265, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Kho vận, Mua hàng & SX', lines: ['Mua hàng PO • Đa kho & Lô', 'Lệnh sản xuất & Giá thành BOM'] },
       { angle: 132, radius: 285, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Hành chính & Điều hành', lines: ['Đề xuất & Quy trình duyệt', 'Giao việc & Kho SOP nội bộ'] },
-      { angle: 170, radius: 295, color: '#0284c7', tag: 'TRỤC 3 • KHO FILE (/ecom)', title: 'Bum Order & Sheets Thuần', lines: ['Bum Order (19k–49k): Prompt/SOP', 'Google Sheets công thức thuần'] },
+      { angle: 170, radius: 295, color: '#0284c7', tag: `TRỤC 3 • KHO FILE (${allFileProds.length} FILE)`, title: 'Kho File & Template (/ecom)', lines: [`${bumpFiles.length} File 9K (Bump Order)`, `${mainFiles.length} File Google Sheets chính`] },
       { angle: -180, radius: 295, color: '#7c3aed', tag: 'DỊCH VỤ MAY ĐO', title: 'Thiết kế hệ thống riêng', lines: ['custom.html • May đo DN', 'Chuẩn hóa quy trình & dữ liệu'] },
     ];
     // Spread 10 satellites evenly around 360deg (starting from top-left -144deg)
