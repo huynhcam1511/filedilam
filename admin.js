@@ -642,6 +642,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (currentProducts.length === 0 && Array.isArray(window.GeneratedStorefrontProducts) && window.GeneratedStorefrontProducts.length > 0) {
         currentProducts = window.GeneratedStorefrontProducts.map(p => ({ ...p, _localCatalogFallback: true }));
       }
+      if (typeof window.__fdlRefreshMatrixCatalog === 'function') {
+        try { window.__fdlRefreshMatrixCatalog(); } catch {}
+      }
 
       // Update counters in Toolbar & Sidebar
       const totalNum = currentProducts.length;
@@ -11690,8 +11693,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;');
-  const getCurrentProducts = () =>
-    typeof window.__fdlGetProducts === 'function' ? window.__fdlGetProducts() : [];
+  const getCurrentProducts = () => {
+    const live = typeof window.__fdlGetProducts === 'function' ? window.__fdlGetProducts() : [];
+    if (Array.isArray(live) && live.length > 0) return live;
+    return Array.isArray(window.GeneratedStorefrontProducts) ? window.GeneratedStorefrontProducts : [];
+  };
   const showToast = (m, err) =>
     typeof window.__fdlShowToast === 'function' && window.__fdlShowToast(m, err);
   const loadProducts = () =>
@@ -11899,7 +11905,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:10px;">
                 <div>
                   <div style="font-size:11.5px; font-weight:700; color:#0369a1; letter-spacing:0.03em;">TRỤC 3 • KHO FILE &amp; TEMPLATE (/ecom)</div>
-                  <div style="font-size:11px; color:#64748b; margin-top:1px;">Phễu bán lẻ Template Google Sheets thuần</div>
+                  <div style="font-size:11px; color:#64748b; margin-top:1px;">Template Google Sheets, Apps Script &amp; Combo (/ecom)</div>
                 </div>
                 <a href="/ecom" target="_blank" rel="noopener" style="font-size:10.5px; font-weight:700; color:#059669; text-decoration:none; white-space:nowrap;">ĐANG CHẠY • Mở /ecom ↗</a>
               </div>
@@ -14253,6 +14259,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
   window.loadWebAppMatrixTab = loadWebAppMatrixTab;
   window.loadWebAppTelemetryTab = loadWebAppTelemetryTab;
+  window.__fdlRefreshMatrixCatalog = renderMatrixCatalog;
   window.loadWebAppEntitlementsTab = loadWebAppEntitlementsTab;
   window.loadWebAppPricingTab = renderWebAppPricingTab;
   window.loadWebAppFeedbackTab = loadWebAppFeedbackTab;
