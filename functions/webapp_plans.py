@@ -326,7 +326,9 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
     now_dt = now or datetime.now(timezone.utc)
     uid = str(order_data.get("user_id") or "").strip()
     email = str(order_data.get("customer_email") or "").strip().lower()
+    phone = str(order_data.get("customer_phone") or "").strip()
     order_ref_id = str(order_id or order_data.get("id") or "").strip()
+    paid_amount = int(order_data.get("amount") or 0)
 
     unlocked = []
     for item in webapp_items:
@@ -336,19 +338,39 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
         billing_cycle = str(item.get("billing_cycle") or ("yearly" if duration_days >= 300 else "monthly")).lower()
         limits = get_plan_limits(app_id, new_tier)
         expires_at = (now_dt + timedelta(days=duration_days)) if new_tier in ("go", "plus", "pro") else None
+        item_industry = str(item.get("industry") or order_data.get("webapp_industry") or "all_industries").strip().lower()
+        item_version = str(item.get("version") or order_data.get("webapp_version") or "v1.2.0").strip()
 
         app_payload = {
             "tier": new_tier,
             "billingCycle": billing_cycle,
             "duration_days": duration_days,
             "limits": limits,
-            "industry": item.get("industry") or "all_industries",
+            "industry": item_industry,
             "modules": item.get("modules") or [],
-            "version": item.get("version") or "v1.2.0",
+            "version": item_version,
             "lastOrderId": order_ref_id,
             "updatedAt": now_dt,
             "expiresAt": expires_at,
         }
+
+        history_entry = {
+            "orderId": order_ref_id,
+            "tier": new_tier,
+            "billingCycle": billing_cycle,
+            "industry": item_industry,
+            "version": item_version,
+            "amount": paid_amount,
+            "paidAt": now_dt,
+        }
+
+        def _append_history(prev_doc: dict):
+            prev_hist = list(prev_doc.get("paymentHistory") or [])
+            if order_ref_id and any(str(h.get("orderId") or "") == order_ref_id for h in prev_hist if isinstance(h, dict)):
+                return prev_hist, int(prev_doc.get("totalSpent") or 0)
+            prev_hist.insert(0, history_entry)
+            new_total = int(prev_doc.get("totalSpent") or 0) + max(0, paid_amount)
+            return prev_hist[:50], new_total
 
         if uid:
             ent_ref = db.collection("webapp_entitlements").document(uid)
@@ -356,23 +378,38 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
             existing = ent_doc.to_dict() if ent_doc.exists else {}
             apps_map = dict(existing.get("apps") or {})
             apps_map[app_id] = _merge_app_entitlement(apps_map.get(app_id), app_payload, now_dt)
+            new_hist, new_total = _append_history(existing)
 
-            ent_ref.set({
+            update_doc = {
                 "uid": uid,
-                "email": email,
+                "email": email or str(existing.get("email") or ""),
                 "apps": apps_map,
+                "paymentHistory": new_hist,
+                "totalSpent": new_total,
+                "lastOrderId": order_ref_id,
+                "lastPaidAt": now_dt,
+                "lastIndustry": item_industry,
                 "updatedAt": now_dt,
-            }, merge=True)
+            }
+            if phone:
+                update_doc["phone"] = phone
+            ent_ref.set(update_doc, merge=True)
         elif email and "@" in email:
             pend_ref = db.collection("webapp_pending_entitlements").document(email)
             pend_doc = pend_ref.get()
             existing = pend_doc.to_dict() if pend_doc.exists else {}
             apps_map = dict(existing.get("apps") or {})
             apps_map[app_id] = _merge_app_entitlement(apps_map.get(app_id), app_payload, now_dt)
+            new_hist, new_total = _append_history(existing)
 
             pend_ref.set({
                 "email": email,
                 "apps": apps_map,
+                "paymentHistory": new_hist,
+                "totalSpent": new_total,
+                "lastOrderId": order_ref_id,
+                "lastPaidAt": now_dt,
+                "lastIndustry": item_industry,
                 "updatedAt": now_dt,
             }, merge=True)
 

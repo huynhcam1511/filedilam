@@ -33,6 +33,21 @@
         "source": "/pos/",
         "destination": "/",
         "type": 301
+      },
+      {
+        "source": "/filedilam",
+        "destination": "/",
+        "type": 301
+      },
+      {
+        "source": "/filedilam/",
+        "destination": "/",
+        "type": 301
+      },
+      {
+        "source": "/filedilam.html",
+        "destination": "/",
+        "type": 301
       }
     ],
     "ignore": [

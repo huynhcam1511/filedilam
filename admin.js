@@ -11977,6 +11977,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     <div><div class="wa-org-stat-lbl">Module Core</div><div class="wa-org-stat-val">${activeModsCount} module</div></div>
                     <div><div class="wa-org-stat-lbl">Ngành áp dụng</div><div class="wa-org-stat-val">${catalogIndustries.length} ngành</div></div>
                   </div>
+                  <div style="margin-top: 10px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center;">
+                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Free</div><div style="font-size:11.5px; font-weight:700; color:#0f172a;">0đ</div></div>
+                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Go</div><div style="font-size:11.5px; font-weight:700; color:#0f172a;">19k</div></div>
+                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Plus</div><div style="font-size:11.5px; font-weight:700; color:#0f172a;">39k</div></div>
+                    <div><div style="font-size:10px; color:#059669; font-weight:700;">Pro</div><div style="font-size:11.5px; font-weight:800; color:#059669;">49k</div></div>
+                  </div>
                 </div>
                 <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns: repeat(${groupEntries.length}, minmax(120px, 1fr)); gap:0; align-items:start;">
                   ${groupEntries.map(([gName, mods], idx) => `

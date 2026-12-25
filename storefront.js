@@ -659,6 +659,61 @@ async function identifyTikTokCustomer(email, phone, externalId) {
   var isFirestoreProductsLoaded = false;
   var hasFreshFirestoreProducts = false;
   window.isFirestoreProductsLoaded = false;
+  function getBuiltinWebAppProducts() {
+    return [
+      {
+        id: "webapp_ecom",
+        slug: "webapp-ban-hang-online-tmdt",
+        name: "Web App Bán Hàng Online & Sàn TMĐT",
+        type: "web_app",
+        categoryId: "ban-hang",
+        categoryName: "Bán hàng & Kho",
+        tag: "WEB APP",
+        price: 0,
+        originalPrice: 0,
+        webapp_app_id: "pos",
+        webapp_industry: "ecom",
+        webapp_url: "/?industry=ecom",
+        previewImageUrl: "assets/ecom-merchant-vn.jpg",
+        thumbnailUrl: "assets/ecom-merchant-vn.jpg",
+        gallery: [
+          "assets/ecom-merchant-vn.jpg",
+          "assets/hero-slide-ecom.jpg",
+          "assets/shop-online-mini-cover-v2.png"
+        ],
+        ratingScore: 4.98,
+        salesCount: 642,
+        description: "✓ Gom đơn Shopee, TikTok Shop, Facebook, Zalo & Khách sỉ về 1 màn hình duy nhất — tự trừ tồn kho/combo và đối soát tiền COD hàng loạt.\n✓ Dùng trực tiếp trên trình duyệt bằng 1 tài khoản Gmail, miễn phí 0đ trọn đời gói Free — nâng cấp Go/Plus/Pro chỉ từ 19k/tháng khi mở rộng nhân sự.",
+        suitableFor: "Chủ shop bán hàng Online đa sàn (Shopee, TikTok Shop, Lazada), shop livestream Facebook/Zalo, kho sỉ lẻ cần đối soát COD & quản lý tồn kho combo.",
+        delivery: "Truy cập trực tiếp bằng tài khoản Gmail ngay lập tức — không cần cài đặt hay sao chép Google Sheets.",
+        usageGuide: "Bước 1: Bấm Dùng thử miễn phí 0đ để trải nghiệm ngay với dữ liệu mẫu ngành Online.\nBước 2: Đăng nhập Gmail để lưu dữ liệu riêng của shop bạn.\nBước 3: Nâng cấp gói Go/Plus/Pro ngay trong Web App khi cần thêm đơn hàng hoặc phân quyền nhân viên.",
+        featuresDetail: "<h3>Vấn đề shop bán Online đang gặp phải?</h3><ul><li><strong>Thất lạc đơn &amp; lệch tiền COD:</strong> Đơn từ Shopee, TikTok, Facebook, Zalo nằm rải rác khiến cuối tháng đối soát mất cả ngày.</li><li><strong>Tồn kho thực tế sai lệch:</strong> Bán hàng lẻ lẫn combo/set nhưng không trừ tự động nguyên vật liệu &amp; hộp đóng gói.</li><li><strong>Khó phân quyền nhân viên chốt đơn:</strong> Giao file chung dễ bị xóa nhầm công thức hoặc lộ toàn bộ doanh thu &amp; lãi ròng.</li></ul><h3>Web App Bán Hàng Online giải quyết thế nào?</h3><ul><li><strong>Lên đơn Online &amp; Sỉ 0 giây:</strong> Tự động ghi nhận kênh bán, đơn vị vận chuyển, phí ship, tiền thu hộ COD và in phiếu gửi hàng A6.</li><li><strong>Kho hàng &amp; Combo tự trừ:</strong> Bán 1 set quà tặng hoặc combo tự động trừ từng sản phẩm/vật tư thành phần và tính giá vốn thực.</li><li><strong>Đối soát COD &amp; Báo cáo Lãi/Lỗ thực:</strong> Tách bạch doanh thu, giá vốn, chi phí quảng cáo/đóng gói, tiền đang chờ ĐVVC chuyển về.</li><li><strong>Phân quyền nhân viên theo Gmail:</strong> Mỗi nhân viên dùng Gmail riêng, khóa 1 thiết bị/Gmail và ghi nhận toàn bộ lịch sử thao tác.</li></ul><h3>Lý do nên dùng ngay hôm nay</h3><ul><li>Mở đủ <strong>8 phân hệ lõi</strong> ngay từ gói <strong>Miễn phí 0đ</strong>.</li><li>Không cần cài phần mềm, dùng mượt trên máy tính, máy tính bảng và điện thoại.</li><li>Hỗ trợ 1-1 qua Zalo <strong>0938.134.576</strong>.</li></ul>"
+      }
+    ];
+  }
+
+  function injectBuiltinWebAppProducts(list) {
+    var base = Array.isArray(list) ? list.slice() : [];
+    var builtins = getBuiltinWebAppProducts();
+    builtins.forEach(function (wa) {
+      var exists = base.some(function (p) { return p && p.id === wa.id; });
+      if (!exists) {
+        base.unshift(normalizeProductImages(wa));
+      }
+    });
+    return base;
+  }
+
+  function isWebAppCart() {
+    if (!state || !Array.isArray(state.cart) || !state.cart.length) return false;
+    return state.cart.some(function (entry) {
+      var pid = String((entry && entry.productId) || "").toLowerCase();
+      if (pid.indexOf("webapp_plan_") === 0 || pid === "webapp_ecom") return true;
+      var p = getProductById(pid);
+      return Boolean(p && p.type === "web_app");
+    });
+  }
+
   try {
     // Clear all legacy and temporary cache keys
     localStorage.removeItem("filedilam_cached_products");
@@ -671,13 +726,13 @@ async function identifyTikTokCustomer(email, phone, externalId) {
 
     // 1. Giữ bộ sản phẩm tĩnh/cache làm fallback, chờ Firestore trả bản mới nhất để tránh nháy tên/giá cũ
     if (Array.isArray(window.GeneratedStorefrontProducts) && window.GeneratedStorefrontProducts.length > 0) {
-      data.products = window.GeneratedStorefrontProducts.map(normalizeProductImages);
+      data.products = injectBuiltinWebAppProducts(window.GeneratedStorefrontProducts.map(normalizeProductImages));
     } else {
       var cachedProductsStr = localStorage.getItem("filedilam_cached_products_v7");
       if (cachedProductsStr) {
         var cachedList = JSON.parse(cachedProductsStr);
         if (Array.isArray(cachedList) && cachedList.length > 0) {
-          data.products = cachedList.map(normalizeProductImages);
+          data.products = injectBuiltinWebAppProducts(cachedList.map(normalizeProductImages));
         }
       }
     }
@@ -918,7 +973,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         newProducts.push(normalizeProductImages(p));
       });
       if (newProducts.length > 0) {
-        data.products = newProducts;
+        data.products = injectBuiltinWebAppProducts(newProducts);
         try {
           localStorage.setItem("filedilam_cached_products_v7", JSON.stringify(data.products));
         } catch(e) {}
@@ -1402,6 +1457,14 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     if (checkoutBackBtn) {
       checkoutBackBtn.addEventListener("click", function () {
         if (!checkoutModal.classList.contains("has-active-order")) {
+          var isPlanCheckout = false;
+          try {
+            isPlanCheckout = Boolean(new URLSearchParams(window.location.search).get("plan"));
+          } catch (e) {}
+          if (isPlanCheckout) {
+            window.location.href = "/";
+            return;
+          }
           closeCheckout();
           window.scrollTo({ top: 0, behavior: "smooth" });
           return;
@@ -1597,6 +1660,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     // Tự động nhận diện khách cũ khi nhập SĐT hoặc Email (Smart Returning Customer Detection)
     function checkAndApplyReturningMemberDiscount(sourceVal) {
       if (!sourceVal) return;
+      if (isWebAppCart()) return;
       var rawVal = String(sourceVal).trim();
       if (!rawVal) return;
 
@@ -3197,14 +3261,16 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     var btnTitle = cartStatus && cartStatus.inCart
       ? (cartStatus.direct ? "Đã có trong giỏ • Bấm để bỏ chọn" : ("Đã nằm trong " + cartStatus.viaComboName))
       : "Thêm vào giỏ hàng";
-    var overlayAddCartHtml = options.showAddToCart
+    var isWebAppCard = product.type === "web_app";
+    var isFreeWebApp = isWebAppCard && Number(product.price || 0) === 0;
+    var overlayAddCartHtml = (options.showAddToCart && !isFreeWebApp)
       ? '<button class="btn-card-add-cart btn-checkout-related-add' + (cartStatus.inCart ? ' is-in-cart' : '') + '" type="button" data-cart-id="' + escapeHtml(product.id) + '" aria-pressed="' + (cartStatus.inCart ? 'true' : 'false') + '" title="' + escapeHtml(btnTitle) + '" aria-label="' + escapeHtml(btnTitle) + '">' +
           (cartStatus.inCart ? CARD_ADD_CHECK_SVG : CARD_ADD_PLUS_SVG) +
         '</button>'
       : '';
 
     var inlineTagHtml = buildInlineProductBadgeHtml(product);
-    var cardVoucherHtml = getBestProductCardVoucherHtml(product);
+    var cardVoucherHtml = isWebAppCard ? '' : getBestProductCardVoucherHtml(product);
 
     return (
       '<div class="product-card" data-detail-id="' + escapeHtml(product.id) + '">' +
@@ -3214,9 +3280,11 @@ async function identifyTikTokCustomer(email, phone, externalId) {
             '<div class="product-name">' + inlineTagHtml + escapeHtml(product.name) + '</div>' +
           '</div>' +
           '<div class="product-price-row">' +
-            '<span class="product-current-val">' + formatCurrencyHtml(product.price) + '</span>' +
-            (hasDiscount ? '<span class="product-original-val">' + formatCurrencyHtml(originalPrice) + '</span>' : '') +
-            (hasDiscount && discountPercent > 0 ? '<span class="product-discount-pill">-' + discountPercent + '%</span>' : '') +
+            (isFreeWebApp
+              ? '<span class="product-current-val" style="color:#059669;">Miễn phí</span><span style="font-size:0.74rem;color:#64748b;font-weight:500;">• Từ 19k/tháng</span>'
+              : ('<span class="product-current-val">' + formatCurrencyHtml(product.price) + '</span>' +
+                 (hasDiscount ? '<span class="product-original-val">' + formatCurrencyHtml(originalPrice) + '</span>' : '') +
+                 (hasDiscount && discountPercent > 0 ? '<span class="product-discount-pill">-' + discountPercent + '%</span>' : ''))) +
           '</div>' +
           cardVoucherHtml +
           comboSavingsHtml +
@@ -3383,6 +3451,23 @@ async function identifyTikTokCustomer(email, phone, externalId) {
 
   function renderCart() {
     syncLandingCouponTicket();
+    // Khóa tuyệt đối mã giảm giá Google Sheets khi giỏ hàng là gói Web App SaaS
+    var saasCheckoutMode = isWebAppCart();
+    if (saasCheckoutMode && state.appliedCoupons && state.appliedCoupons.length > 0) {
+      state.appliedCoupons = [];
+      state.appliedCoupon = null;
+      state.discountAmount = 0;
+    }
+    try {
+      var formTitleEl = document.querySelector(".checkout-form-card-title");
+      if (formTitleEl) formTitleEl.textContent = saasCheckoutMode ? "Thông tin kích hoạt gói" : "Thông tin nhận file";
+      var addMoreLink = document.getElementById("btnCheckoutAddMore");
+      if (addMoreLink) addMoreLink.style.display = saasCheckoutMode ? "none" : "";
+      var voucherRow = document.getElementById("checkoutCouponTriggerRow") || document.querySelector(".checkout-coupon-trigger-row");
+      if (voucherRow) voucherRow.style.display = saasCheckoutMode ? "none" : "";
+      var step3Span = document.querySelector('.checkout-progress-step[data-checkout-step="3"] span:last-child');
+      if (step3Span) step3Span.textContent = saasCheckoutMode ? "Kích hoạt" : "Nhận file";
+    } catch (e) {}
     var detailedCart = state.cart
       .map(function (entry) {
         var product = getProductById(entry.productId);
@@ -3803,6 +3888,10 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     var bumpBox = document.getElementById("checkoutOrderBumpBox");
     var bumpList = document.getElementById("checkoutOrderBumpList");
     if (!bumpBox || !bumpList) return;
+    if (isWebAppCart()) {
+      bumpBox.style.display = "none";
+      return;
+    }
 
     var cartIds = new Set();
     var mainCartCats = new Set();
@@ -3941,6 +4030,10 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     var upsellBox = document.getElementById("checkoutUpsellBox");
     var upsellList = document.getElementById("checkoutUpsellList");
     if (!upsellBox || !upsellList) return;
+    if (isWebAppCart()) {
+      upsellBox.style.display = "none";
+      return;
+    }
 
     // 1. Gom toàn bộ ID của sản phẩm trong giỏ và các file con của combo trong giỏ
     var excludedProductIds = new Set();
@@ -4515,6 +4608,43 @@ async function identifyTikTokCustomer(email, phone, externalId) {
           '</div>' +
         '</div>' +
 
+        (isWebApp ? (
+          '<div class="detail-conversion-card" id="detailConversionCard" style="padding:16px;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;">' +
+            '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">' +
+              '<div>' +
+                '<div style="font-size:1.55rem;font-weight:800;color:#059669;line-height:1.1;">Miễn phí 0đ</div>' +
+                '<div style="font-size:0.8rem;color:#64748b;margin-top:3px;">Mở đủ 8 phân hệ lõi • Nâng cấp linh hoạt từ 19k/tháng</div>' +
+              '</div>' +
+              '<a href="/?industry=' + encodeURIComponent(product.webapp_industry || 'ecom') + '" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;height:42px;padding:0 20px;border-radius:10px;background:#059669;color:#ffffff;font-size:0.88rem;font-weight:700;text-decoration:none;white-space:nowrap;">Dùng thử 0đ ngay →</a>' +
+            '</div>' +
+            '<div style="padding-top:12px;border-top:1px solid #f1f5f9;">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
+                '<span style="font-size:0.82rem;font-weight:700;color:#0f172a;">Hoặc chọn gói nâng cấp ngay</span>' +
+                '<div style="display:inline-flex;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:2px;gap:2px;">' +
+                  '<button type="button" class="js-wa-detail-cycle" data-cycle="monthly" style="padding:4px 10px;border-radius:6px;border:none;font-size:0.74rem;font-weight:600;cursor:pointer;background:#0f172a;color:#ffffff;">Tháng</button>' +
+                  '<button type="button" class="js-wa-detail-cycle" data-cycle="yearly" style="padding:4px 10px;border-radius:6px;border:none;font-size:0.74rem;font-weight:600;cursor:pointer;background:transparent;color:#475569;">Năm (-2th)</button>' +
+                '</div>' +
+              '</div>' +
+              '<div id="detailWebAppTierGrid" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">' +
+                '<button type="button" class="js-wa-detail-plan" data-tier="go" style="text-align:left;padding:11px;border-radius:10px;border:1px solid #e2e8f0;background:#ffffff;cursor:pointer;display:flex;flex-direction:column;gap:4px;">' +
+                  '<span style="font-size:0.78rem;font-weight:700;color:#0f172a;">Go</span>' +
+                  '<span class="js-wa-price-go" style="font-size:1.1rem;font-weight:800;color:#0f172a;">19k<span style="font-size:0.7rem;font-weight:500;color:#64748b;">/th</span></span>' +
+                  '<span style="font-size:0.7rem;color:#64748b;line-height:1.35;">300 SP • 1.500 đơn • +2 NV</span>' +
+                '</button>' +
+                '<button type="button" class="js-wa-detail-plan" data-tier="plus" style="text-align:left;padding:11px;border-radius:10px;border:1px solid #e2e8f0;background:#ffffff;cursor:pointer;display:flex;flex-direction:column;gap:4px;">' +
+                  '<span style="font-size:0.78rem;font-weight:700;color:#0f172a;">Plus</span>' +
+                  '<span class="js-wa-price-plus" style="font-size:1.1rem;font-weight:800;color:#0f172a;">39k<span style="font-size:0.7rem;font-weight:500;color:#64748b;">/th</span></span>' +
+                  '<span style="font-size:0.7rem;color:#64748b;line-height:1.35;">1.000 SP • 2.500 đơn • 5 NV</span>' +
+                '</button>' +
+                '<button type="button" class="js-wa-detail-plan" data-tier="pro" style="text-align:left;padding:11px;border-radius:10px;border:1px solid #0f172a;background:#0f172a;color:#ffffff;cursor:pointer;display:flex;flex-direction:column;gap:4px;">' +
+                  '<span style="font-size:0.78rem;font-weight:700;color:#34d399;display:inline-flex;align-items:center;gap:4px;"><span style="width:5px;height:5px;border-radius:50%;background:#34d399;"></span>Pro</span>' +
+                  '<span class="js-wa-price-pro" style="font-size:1.1rem;font-weight:800;color:#ffffff;">49k<span style="font-size:0.7rem;font-weight:500;color:#94a3b8;">/th</span></span>' +
+                  '<span style="font-size:0.7rem;color:#cbd5e1;line-height:1.35;">Không giới hạn* • 5 CN • GPS</span>' +
+                '</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        ) : (
         '<div class="detail-conversion-card" id="detailConversionCard">' +
           '<div class="detail-flash-sale-bar" style="background:linear-gradient(135deg,#f97316 0%,#ea580c 100%);padding:9px 14px;color:#ffffff;display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
             '<div style="min-width:0;">' +
@@ -4541,19 +4671,18 @@ async function identifyTikTokCustomer(email, phone, externalId) {
                 '<span>Mua ngay</span>' +
               '</button>' +
             '</div>' +
-            (isWebApp ? '<a href="/?industry=' + encodeURIComponent(product.webapp_industry || 'retail_fnb') + '" style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:40px;margin-top:8px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:0.84rem;font-weight:700;text-decoration:none;">Dùng thử miễn phí 0đ ngay (Đăng nhập Google) →</a>' : '') +
           '</div>' +
           (isCombo ? '' : comboSavingsPillHtml) +
-        '</div>' +
+        '</div>')) +
 
         topHighlightsHtml +
 
         '<!-- Unified Info Card -->' +
         '<div style="margin:8px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;">' +
           '<div style="padding-bottom:10px;border-bottom:1px solid #e2e8f0;">' +
-            '<div style="font-size:0.88rem;font-weight:700;color:#0f172a;margin-bottom:4px;">Nhận file ngay sau khi thanh toán</div>' +
+            '<div style="font-size:0.88rem;font-weight:700;color:#0f172a;margin-bottom:4px;">' + (isWebApp ? 'Kích hoạt trực tiếp qua tài khoản Gmail' : 'Nhận file ngay sau khi thanh toán') + '</div>' +
             '<div style="font-size:0.84rem;line-height:1.48;color:#334155;">' +
-              'Hiển thị link Google Drive ngay sau khi quét VietQR và gửi kèm về Gmail.' +
+              (isWebApp ? 'Đăng nhập Google là sử dụng ngay trên trình duyệt. Khi nâng cấp gói, hệ thống tự động mở khóa hạn mức sau 3–10 giây.' : 'Hiển thị link Google Drive ngay sau khi quét VietQR và gửi kèm về Gmail.') +
             '</div>' +
           '</div>' +
           '<div style="padding-bottom:10px;border-bottom:1px solid #e2e8f0;">' +
@@ -4562,14 +4691,14 @@ async function identifyTikTokCustomer(email, phone, externalId) {
               (product.suitableFor && String(product.suitableFor).trim() !== '' && product.suitableFor !== 'undefined'
                 ? '<div style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;"><strong>Đối tượng:</strong> ' + escapeHtml(product.suitableFor) + '</div>'
                 : '') +
-              '<div><strong>Hình thức nhận:</strong> ' + escapeHtml((product.delivery && String(product.delivery).trim() !== '' && product.delivery !== 'undefined') ? product.delivery : 'Link tạo bản sao Google Drive / tải file tức thì') + '</div>' +
-              '<div><strong>Quyền sử dụng:</strong> Mua 1 lần, dùng trọn đời (không phí duy trì).</div>' +
+              '<div><strong>Hình thức sử dụng:</strong> ' + escapeHtml((product.delivery && String(product.delivery).trim() !== '' && product.delivery !== 'undefined') ? product.delivery : 'Link tạo bản sao Google Drive / tải file tức thì') + '</div>' +
+              '<div><strong>Quyền sử dụng:</strong> ' + (isWebApp ? 'Miễn phí 0đ trọn đời gói Free • Nâng cấp linh hoạt theo tháng hoặc năm.' : 'Mua 1 lần, dùng trọn đời (không phí duy trì).') + '</div>' +
             '</div>' +
           '</div>' +
           '<div>' +
             '<div style="font-size:0.88rem;font-weight:700;color:#0f172a;margin-bottom:4px;">Bảo hành &amp; Hỗ trợ kỹ thuật</div>' +
             '<div style="font-size:0.84rem;line-height:1.48;color:#334155;display:flex;flex-direction:column;gap:4px;">' +
-              '<div>Hỗ trợ 1-1 hướng dẫn dùng &amp; xử lý lỗi công thức trọn đời.</div>' +
+              '<div>' + (isWebApp ? 'Cập nhật tính năng mới tự động, dữ liệu đồng bộ thời gian thực trên Google Cloud.' : 'Hỗ trợ 1-1 hướng dẫn dùng &amp; xử lý lỗi công thức trọn đời.') + '</div>' +
               '<div><strong>Liên hệ:</strong> Zalo <a href="https://zalo.me/0938134576" target="_blank" rel="noopener" style="color:#059669;font-weight:600;">0938 134 576</a> • <strong>kiencam.work@gmail.com</strong></div>' +
             '</div>' +
           '</div>' +
@@ -5311,6 +5440,43 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       btnDetailBuy.addEventListener("click", function () {
         closeDetail();
         buyNow(product.id);
+      });
+    }
+
+    // Gắn sự kiện chọn chu kỳ & gói nâng cấp cho sản phẩm Web App trong màn chi tiết
+    if (isWebApp) {
+      var detailWaCycle = "monthly";
+      Array.prototype.forEach.call(detailBody.querySelectorAll(".js-wa-detail-cycle"), function (btn) {
+        btn.addEventListener("click", function () {
+          detailWaCycle = btn.getAttribute("data-cycle") || "monthly";
+          var isYr = detailWaCycle === "yearly";
+          Array.prototype.forEach.call(detailBody.querySelectorAll(".js-wa-detail-cycle"), function (b) {
+            var active = b.getAttribute("data-cycle") === detailWaCycle;
+            b.style.background = active ? "#0f172a" : "transparent";
+            b.style.color = active ? "#ffffff" : "#475569";
+          });
+          var pGo = detailBody.querySelector(".js-wa-price-go");
+          var pPlus = detailBody.querySelector(".js-wa-price-plus");
+          var pPro = detailBody.querySelector(".js-wa-price-pro");
+          if (pGo) pGo.innerHTML = (isYr ? "190k" : "19k") + '<span style="font-size:0.7rem;font-weight:500;color:#64748b;">' + (isYr ? "/năm" : "/th") + "</span>";
+          if (pPlus) pPlus.innerHTML = (isYr ? "390k" : "39k") + '<span style="font-size:0.7rem;font-weight:500;color:#64748b;">' + (isYr ? "/năm" : "/th") + "</span>";
+          if (pPro) pPro.innerHTML = (isYr ? "490k" : "49k") + '<span style="font-size:0.7rem;font-weight:500;color:#94a3b8;">' + (isYr ? "/năm" : "/th") + "</span>";
+        });
+      });
+      Array.prototype.forEach.call(detailBody.querySelectorAll(".js-wa-detail-plan"), function (btn) {
+        btn.addEventListener("click", function () {
+          var tier = btn.getAttribute("data-tier") || "go";
+          var sku = "webapp_plan_" + tier + (detailWaCycle === "yearly" ? "_yearly" : "");
+          var ind = product.webapp_industry || "ecom";
+          closeDetail();
+          state.cart = [{ productId: sku, quantity: 1, webapp_industry: ind }];
+          state.appliedCoupons = [];
+          state.appliedCoupon = null;
+          state.discountAmount = 0;
+          saveCart();
+          renderCart();
+          openCheckout({ source: "webapp_detail_plan" });
+        });
       });
     }
 
@@ -6739,7 +6905,15 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     if (checkoutBackBtn) {
       checkoutBackBtn.style.display = "inline-flex";
       var backLabel = checkoutBackBtn.querySelector("span");
-      var label = confirmed ? "Quay lại đơn hàng" : "Quay lại trang chủ";
+      var isPlanCheckout = false;
+      try {
+        isPlanCheckout = Boolean(new URLSearchParams(window.location.search).get("plan"));
+      } catch (e) {}
+      var label = confirmed
+        ? "Quay lại đơn hàng"
+        : isPlanCheckout
+        ? "Quay lại trang chủ"
+        : "Quay lại cửa hàng";
       if (backLabel) backLabel.textContent = label;
       checkoutBackBtn.setAttribute("aria-label", label);
     }
@@ -9857,6 +10031,13 @@ async function identifyTikTokCustomer(email, phone, externalId) {
 
     var applyTask = (async function() {
     try {
+      if (isWebAppCart()) {
+        if (!options.silent) {
+          showCouponMessage("Mã giảm giá Google Sheets không áp dụng cho gói Web App SaaS.", true);
+          showToast("Gói Web App đã áp dụng giá niêm yết ưu đãi, không dùng mã Google Sheets.");
+        }
+        return;
+      }
       var coupon = null;
       if (rawCode === "TRIAN20" || rawCode === "TRIAN") {
         coupon = RETENTION_COUPON || {

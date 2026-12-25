@@ -302,6 +302,21 @@ export default function App() {
         return;
       }
       try { localStorage.setItem('fdl_last_app', 'pos'); } catch {}
+      // Lưu/đồng bộ hồ sơ User ngay khi đăng nhập Google (ghi nhận cả user Free lên /admin)
+      u.getIdToken()
+        .then((token) =>
+          fetch('/api/webapp/sync-profile', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({
+              industry: launchContext?.industry || 'retail_fnb',
+              email: u.email || '',
+              displayName: u.displayName || '',
+              photoURL: u.photoURL || '',
+            }),
+          })
+        )
+        .catch(() => {});
       const isAdminEmail = ['huynhkiencam151102@gmail.com', 'kiencam.work@gmail.com'].includes(
         String(u.email || '').toLowerCase()
       );
@@ -1356,6 +1371,13 @@ export default function App() {
               </a>
               <button
                 type="button"
+                onClick={() => setShowPricing(true)}
+                className="h-9 px-3 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 text-emerald-700 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+              >
+                <span>Nâng cấp gói</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => signInWithPopup(auth, googleProvider).catch(() => {})}
                 title="Đăng nhập Google để lưu dữ liệu gói Free riêng cho tài khoản của bạn"
                 className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
@@ -1364,6 +1386,16 @@ export default function App() {
               </button>
             </div>
           ) : (
+          <div className="flex items-center gap-2">
+            {(!tier || tier === 'free') && !staffSession && (
+              <button
+                type="button"
+                onClick={() => setShowPricing(true)}
+                className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 text-emerald-700 text-xs font-semibold transition whitespace-nowrap"
+              >
+                <span>Nâng cấp gói</span>
+              </button>
+            )}
           <div ref={profileRef} className="relative">
             <button
               type="button"
@@ -1508,6 +1540,7 @@ export default function App() {
                 </button>
               </div>
             )}
+          </div>
           </div>
           )}
         </div>
@@ -2252,11 +2285,20 @@ export default function App() {
       <SideDrawer
         open={showPricing}
         onClose={() => setShowPricing(false)}
-        title="Gói sử dụng & Hạn mức"
-        subtitle="Đầy đủ tính năng ở mọi gói • Linh hoạt mở rộng theo quy mô"
-        widthClass="max-w-3xl"
+        title="Gói sử dụng & Nâng cấp"
+        subtitle="Mở đủ 8 phân hệ lõi ở mọi gói • Thanh toán VietQR kích hoạt tức thì"
+        widthClass="max-w-5xl"
       >
-        <PricingSection currentTier={tier} industryId={industryId} onSelectFree={() => setShowPricing(false)} />
+        <PricingSection
+          currentTier={tier}
+          industryId={industryId}
+          user={user}
+          coreVersion={remoteVersions?.coreVersion || 'v1.2.0'}
+          industryVersion={remoteVersions?.industryVersions?.[industryId] || 'v1.2.0'}
+          onSelectFree={() => setShowPricing(false)}
+          onRequireLogin={() => signInWithPopup(auth, googleProvider).catch(() => {})}
+          onUpgradeSuccess={() => showToast?.('Đã kích hoạt gói mới thành công!', 'success')}
+        />
       </SideDrawer>
 
       {typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && !window.__agentationVanilla && (

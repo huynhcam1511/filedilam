@@ -1198,41 +1198,82 @@ def send_order_invoice_email(customer_email, customer_name, order_id, order_data
 
 
 def send_webapp_activation_email(customer_email, customer_name, order_id, webapp_items, order_data=None):
-    """Gửi email xác nhận mở khóa gói Web App trực tuyến (không cần /copy Google Sheets)."""
+    """Gửi email xác nhận thanh toán & hướng dẫn kích hoạt gói Web App SaaS (tách biệt hoàn toàn với Google Sheets)."""
     if not customer_email or "@" not in customer_email or not webapp_items:
         return False
     try:
+        order_data = order_data or {}
         cust_name = escape(customer_name or "Quý khách")
         safe_order_id = escape(str(order_id or ""))
+        safe_email = escape(str(customer_email or ""))
+        paid_amount = int(order_data.get("amount") or 0)
+        amount_str = f"{paid_amount:,}đ".replace(",", ".") if paid_amount > 0 else "0đ"
+        ind_code = str(order_data.get("webapp_industry") or (webapp_items[0].get("webapp_industry") if webapp_items else "") or "ecom").strip().lower()
+        ind_labels = {
+            "ecom": "Bán hàng Online & Sàn TMĐT",
+            "retail_fnb": "Bán lẻ & F&B",
+            "fashion": "Thời trang & Mỹ phẩm",
+            "grocery": "Tạp hóa & Siêu thị mini",
+            "spa_salon": "Spa / Tiệm tóc / Nail",
+            "rental": "Nhà trọ & Phòng cho thuê",
+            "garage": "Gara & Sửa xe",
+            "wedding": "Cưới hỏi & Studio",
+            "construction": "Xây dựng & Vật tư",
+            "interior": "Nội thất & Thi công",
+            "transport": "Vận tải & Chành xe",
+        }
+        ind_label = ind_labels.get(ind_code, "Đa ngành nghề")
+        target_app_url = f"https://filedilam.web.app/?industry={ind_code}" if ind_code and ind_code != "all_industries" else "https://filedilam.web.app/"
+
         cards_html = []
         plain_parts = []
+        primary_tier = "PRO"
         for it in webapp_items:
-            p_name = escape(str(it.get("product_name") or "Phần mềm Web App"))
-            raw_url = str(it.get("webapp_url") or it.get("appUrl") or it.get("product_file_url") or "/pos").strip()
-            full_url = raw_url if raw_url.startswith("http") else f"https://filedilam.web.app{raw_url if raw_url.startswith('/') else '/' + raw_url}"
-            tier = str(it.get("webapp_tier") or it.get("tier") or "starter").upper()
+            p_name = escape(str(it.get("product_name") or order_data.get("product_name") or "Gói Web App File Đi Làm"))
+            tier = str(it.get("webapp_tier") or it.get("tier") or order_data.get("webapp_tier") or "go").upper()
+            primary_tier = tier
+            cycle = str(it.get("webapp_billing_cycle") or order_data.get("webapp_billing_cycle") or "monthly").lower()
+            cycle_label = "1 Năm (Tiết kiệm 2 tháng)" if cycle == "yearly" else "1 Tháng"
+            ver_label = escape(str(it.get("webapp_version") or order_data.get("webapp_version") or "v1.2.0"))
             cards_html.append(f"""
-            <div style="margin: 16px 0; padding: 18px; background: #ecfdf5; border: 2px dashed #059669; border-radius: 10px; text-align: center;">
-              <div style="font-size: 13px; font-weight: 700; color: #065f46; margin-bottom: 10px;">
-                {p_name} &bull; Đã kích hoạt gói {escape(tier)}
+            <div style="margin: 18px 0; padding: 20px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px;">
+              <div style="font-size: 12px; font-weight: 700; color: #059669; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
+                Đã kích hoạt thành công &bull; Gói {escape(tier)}
               </div>
-              <a href="{escape(full_url)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: #059669; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 12px 24px; border-radius: 8px;">
-                Mở Phần Mềm Sử Dụng Ngay &rarr;
-              </a>
+              <div style="font-size: 16px; font-weight: 700; color: #0f172a; margin-bottom: 12px;">{p_name}</div>
+              <table style="width: 100%; border-collapse: collapse; font-size: 13.5px; color: #334155;">
+                <tr><td style="padding: 5px 0; color: #64748b;">Tài khoản Gmail kích hoạt</td><td style="padding: 5px 0; text-align: right; font-weight: 600; color: #0f172a;">{safe_email}</td></tr>
+                <tr><td style="padding: 5px 0; color: #64748b;">Ngành áp dụng</td><td style="padding: 5px 0; text-align: right; font-weight: 600; color: #0f172a;">{escape(ind_label)}</td></tr>
+                <tr><td style="padding: 5px 0; color: #64748b;">Chu kỳ &amp; Phiên bản</td><td style="padding: 5px 0; text-align: right; font-weight: 600; color: #0f172a;">{escape(cycle_label)} &bull; {ver_label}</td></tr>
+                <tr><td style="padding: 5px 0; color: #64748b;">Số tiền đã thanh toán</td><td style="padding: 5px 0; text-align: right; font-weight: 700; color: #059669;">{amount_str}</td></tr>
+              </table>
+              <div style="margin-top: 18px; text-align: center;">
+                <a href="{escape(target_app_url)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: #059669; color: #ffffff; text-decoration: none; font-size: 14.5px; font-weight: 700; padding: 12px 26px; border-radius: 10px;">
+                  Mở Phần Mềm Làm Việc Ngay &rarr;
+                </a>
+              </div>
             </div>
             """)
-            plain_parts.append(f"- {p_name} ({tier}): {full_url}")
+            plain_parts.append(f"- {p_name} (Gói {tier} • {cycle_label} • {amount_str}): {target_app_url}")
 
-        subject = f"[FILE ĐI LÀM] Đã kích hoạt Web App - Đơn #{safe_order_id}"
+        subject = f"[FILE ĐI LÀM] Kích hoạt thành công Gói {primary_tier} — Đơn #{safe_order_id}"
         html_body = f"""
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6;">
-          <h2 style="color: #059669;">Chúc mừng {cust_name}! Gói Web App của bạn đã được mở khóa</h2>
-          <p>Đơn hàng <strong>#{safe_order_id}</strong> đã thanh toán thành công. Bạn chỉ cần đăng nhập bằng <strong>Google</strong> tại đường dẫn dưới đây để sử dụng ngay (không cần cài đặt hay sao chép Google Sheets):</p>
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #0f172a; line-height: 1.6; padding: 16px;">
+          <h2 style="color: #059669; margin: 0 0 8px; font-size: 20px;">Chào mừng {cust_name}! Gói Web App đã sẵn sàng</h2>
+          <p style="margin: 0 0 14px; font-size: 14px; color: #334155;">Đơn hàng <strong>#{safe_order_id}</strong> đã được xác nhận thanh toán tự động. Tài khoản <strong>{safe_email}</strong> của bạn đã được mở khóa đầy đủ hạn mức gói mới.</p>
           {''.join(cards_html)}
-          <p style="font-size: 13px; color: #64748b;">Cần hỗ trợ kỹ thuật, vui lòng liên hệ Hotline/Zalo: <strong>0938.134.576</strong>.</p>
+          <div style="margin: 18px 0; padding: 16px 18px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;">
+            <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 8px;">Bắt đầu sử dụng nhanh trong 2 phút</div>
+            <ol style="margin: 0; padding-left: 18px; font-size: 13.5px; color: #334155;">
+              <li style="margin-bottom: 6px;">Bấm nút <strong>Mở Phần Mềm Làm Việc Ngay</strong> ở trên và đăng nhập đúng bằng Gmail <strong>{safe_email}</strong>.</li>
+              <li style="margin-bottom: 6px;">Vào mục <strong>Cài đặt</strong> để điền tên cửa hàng, tài khoản ngân hàng VietQR và xóa dữ liệu mẫu khi sẵn sàng chạy thật.</li>
+              <li>Nếu dùng gói Go/Plus/Pro, bạn có thể thêm Gmail nhân viên &amp; phân quyền ngay trong mục <strong>Nhân sự</strong>.</li>
+            </ol>
+          </div>
+          <p style="font-size: 13px; color: #64748b; margin-top: 16px;">Cần hỗ trợ thiết lập 1-1, liên hệ Hotline / Zalo: <strong style="color: #0f172a;">0938.134.576</strong>.</p>
         </div>
         """
-        plain_body = f"Chuc mung {customer_name or 'Quy khach'}, don hang #{order_id} da kich hoat Web App:\n" + "\n".join(plain_parts)
+        plain_body = f"Chao {customer_name or 'Quy khach'}, don hang #{order_id} da kich hoat thanh cong:\n" + "\n".join(plain_parts) + "\nHo tro Zalo/Hotline: 0938.134.576"
         return _send_smtp_html_email(customer_email, subject, html_body, plain_body)
     except Exception as exc:
         print(f"[Email WebApp] Lỗi gửi email kích hoạt: {exc}")
@@ -1242,15 +1283,14 @@ def send_webapp_activation_email(customer_email, customer_name, order_id, webapp
 def send_order_success_email(customer_email, customer_name, order_id, order_data):
     """
     Xử lý gửi email bàn giao đơn hàng thành công:
-    1. Gửi 1 email Hóa đơn thanh toán tổng đơn hàng (giá từng món, tổng tiền).
-    2. Tách gửi email bàn giao cho từng nhóm: Google Sheets/Docs, App Script, và Web App trực tuyến.
+    - Nếu đơn chỉ gồm Web App SaaS: gửi 1 email Kích hoạt & Hóa đơn Web App sạch (không kèm mã giảm giá Google Sheets).
+    - Nếu đơn có Google Sheets / Apps Script: gửi Hóa đơn tổng + email bàn giao file /copy.
     """
     if not customer_email or "@" not in customer_email:
         print(f"[Email] Bỏ qua gửi email do địa chỉ không hợp lệ: {customer_email}")
         return False
 
     order_data = order_data or {}
-    send_order_invoice_email(customer_email, customer_name, order_id, order_data)
     combo_items = extract_combo_items(order_data)
 
     if not combo_items:
@@ -1261,6 +1301,9 @@ def send_order_success_email(customer_email, customer_name, order_id, order_data
             "product_id": order_data.get("product_id") or "",
             "webapp_app_id": order_data.get("webapp_app_id") or "",
             "webapp_tier": order_data.get("webapp_tier") or "",
+            "webapp_billing_cycle": order_data.get("webapp_billing_cycle") or "",
+            "webapp_industry": order_data.get("webapp_industry") or "",
+            "webapp_version": order_data.get("webapp_version") or "",
             "webapp_url": order_data.get("webapp_url") or "",
         }]
 
@@ -1276,6 +1319,9 @@ def send_order_success_email(customer_email, customer_name, order_id, order_data
             appscript_items.append(item)
         else:
             sheets_items.append(item)
+
+    if sheets_items or appscript_items:
+        send_order_invoice_email(customer_email, customer_name, order_id, order_data)
 
     all_success = True
     if webapp_items:
@@ -2516,6 +2562,81 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "email_sent": email_sent
         })
 
+    if path == "/webapp/sync-profile" and method == "POST":
+        user = require_user(req)
+        if not user or not user.get("uid"):
+            return json_response({"error": "AUTH_REQUIRED"}, 401)
+        data = req.get_json(silent=True) or {}
+        uid = str(user["uid"]).strip()
+        email = str(user.get("email") or data.get("email") or "").strip().lower()
+        display_name = str(user.get("name") or data.get("displayName") or "").strip()
+        photo_url = str(user.get("picture") or data.get("photoURL") or "").strip()
+        last_industry = str(data.get("industry") or "retail_fnb").strip().lower()
+        now = datetime.now(timezone.utc)
+
+        ent_ref = db.collection("webapp_entitlements").document(uid)
+        ent_doc = ent_ref.get()
+        existing = ent_doc.to_dict() if ent_doc.exists else {}
+        apps_map = dict(existing.get("apps") or {})
+
+        # Tự động gộp quyền đang chờ (webapp_pending_entitlements/{email}) nếu khách đã thanh toán trước khi đăng nhập
+        claimed_pending = False
+        if email and "@" in email:
+            pend_ref = db.collection("webapp_pending_entitlements").document(email)
+            pend_doc = pend_ref.get()
+            if pend_doc.exists:
+                pend_data = pend_doc.to_dict() or {}
+                pend_apps = pend_data.get("apps") or {}
+                if isinstance(pend_apps, dict):
+                    for aid, ainfo in pend_apps.items():
+                        if isinstance(ainfo, dict):
+                            apps_map[aid] = ainfo
+                if pend_data.get("paymentHistory"):
+                    existing_hist = list(existing.get("paymentHistory") or [])
+                    existing_ids = {str(h.get("orderId") or "") for h in existing_hist if isinstance(h, dict)}
+                    for ph in pend_data.get("paymentHistory") or []:
+                        if isinstance(ph, dict) and str(ph.get("orderId") or "") not in existing_ids:
+                            existing_hist.insert(0, ph)
+                    existing["paymentHistory"] = existing_hist[:50]
+                if pend_data.get("totalSpent"):
+                    existing["totalSpent"] = int(existing.get("totalSpent") or 0) + int(pend_data.get("totalSpent") or 0)
+                pend_ref.delete()
+                claimed_pending = True
+
+        if "pos" not in apps_map:
+            apps_map["pos"] = {
+                "tier": "free",
+                "limits": get_plan_limits("pos", "free"),
+                "industry": last_industry,
+                "industries": [last_industry] if last_industry else [],
+                "updatedAt": now,
+            }
+
+        profile_doc = {
+            "uid": uid,
+            "email": email,
+            "displayName": display_name or str(existing.get("displayName") or ""),
+            "photoURL": photo_url or str(existing.get("photoURL") or ""),
+            "lastIndustry": last_industry,
+            "lastLoginAt": now,
+            "apps": apps_map,
+            "updatedAt": now,
+        }
+        if not existing.get("firstLoginAt"):
+            profile_doc["firstLoginAt"] = now
+        if existing.get("paymentHistory"):
+            profile_doc["paymentHistory"] = existing["paymentHistory"]
+        if existing.get("totalSpent"):
+            profile_doc["totalSpent"] = existing["totalSpent"]
+
+        ent_ref.set(profile_doc, merge=True)
+        return json_response({
+            "ok": True,
+            "uid": uid,
+            "tier": (apps_map.get("pos") or {}).get("tier", "free"),
+            "claimedPending": claimed_pending,
+        })
+
     if path == "/admin/generate-magic-link" and method == "POST":
         user = require_user(req)
         if not user or user.get("email") != "huynhkiencam151102@gmail.com":
@@ -2628,9 +2749,29 @@ def api(req: https_fn.Request) -> https_fn.Response:
         codes = data.get("coupon_codes") or ([data["coupon_code"]] if data.get("coupon_code") else [])
         if not isinstance(codes, list):
             return json_response({"error": "Mã giảm giá không hợp lệ."}, 400)
+
+        # Khóa mã giảm giá Google Sheets (MEMBER40, v.v.) tuyệt đối không áp cho gói Web App SaaS
+        raw_items_check = data.get("items") if isinstance(data.get("items"), list) else []
+        is_webapp_order = (
+            req_product_id.lower() in WEBAPP_PLAN_SKUS
+            or str(data.get("product_type") or "").strip().lower() == "web_app"
+            or any(
+                isinstance(it, dict) and (
+                    str(it.get("product_id") or "").strip().lower() in WEBAPP_PLAN_SKUS
+                    or str(it.get("product_type") or "").strip().lower() == "web_app"
+                )
+                for it in raw_items_check
+            )
+        )
+        if is_webapp_order:
+            codes = []
+            data["coupon_code"] = None
+            data["coupon_codes"] = []
+            data["discount_amount"] = 0
+
         quoted_items = None
         quoted_discount = 0
-        if codes or data.get("discount_amount"):
+        if (codes or data.get("discount_amount")) and not is_webapp_order:
             try:
                 today = (now + timedelta(hours=7)).date().isoformat()
                 quoted_items, quoted_discount = build_promotion_order(db, data, codes, today, user["uid"], now)
@@ -2820,7 +2961,14 @@ def api(req: https_fn.Request) -> https_fn.Response:
             order_doc_data["webapp_billing_cycle"] = top_sku["billing_cycle"]
             order_doc_data["webapp_duration_days"] = top_sku["duration_days"]
             order_doc_data["webapp_url"] = top_sku["appUrl"]
-            order_doc_data["webapp_industry"] = str(data.get("webapp_industry") or "all_industries")
+            order_doc_data["webapp_industry"] = str(data.get("webapp_industry") or "all_industries").strip().lower()
+            order_doc_data["webapp_version"] = str(data.get("webapp_version") or "v1.2.0").strip()
+            order_doc_data["webapp_core_version"] = str(data.get("webapp_core_version") or "v1.2.0").strip()
+            order_doc_data["order_source"] = str(data.get("order_source") or "ecom_checkout").strip()
+        elif is_webapp_order:
+            order_doc_data["webapp_industry"] = str(data.get("webapp_industry") or "all_industries").strip().lower()
+            order_doc_data["webapp_version"] = str(data.get("webapp_version") or "v1.2.0").strip()
+            order_doc_data["order_source"] = str(data.get("order_source") or "ecom_checkout").strip()
 
         doc_ref.set(order_doc_data)
 

@@ -2658,14 +2658,21 @@ body.cart-drawer-open .page-layout {
    FLAT CANVAS & NOURISH DESIGN SYSTEM FOR FILE DI LAM
    ========================================================================== */
 
+body,
+button,
+input,
+select,
+textarea {
+  font-family: 'Google Sans Flex', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
   color: #181925;
   letter-spacing: -0.01em;
 }
 
 h1, h2, h3, h4 {
-  font-family: 'Montserrat', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  font-family: 'Google Sans Flex', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
   font-weight: 700 !important;
   color: #181925;
 }
