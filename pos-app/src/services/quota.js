@@ -165,6 +165,16 @@ export function computeRecipeCost(recipe = [], products = []) {
   }, 0);
 }
 
+export function computeRecipeRetailValue(recipe = [], products = []) {
+  const byId = new Map((products || []).map((p) => [p.id, p]));
+  return (recipe || []).reduce((sum, r) => {
+    const mat = byId.get(r.materialId);
+    const unitPrice = Number(mat?.price || 0);
+    const qty = Math.max(0, Number(r.qty) || 0);
+    return sum + Math.round(unitPrice * qty);
+  }, 0);
+}
+
 export function computeStockDeductions(cartItems = [], productDocsMap = {}) {
   const deductions = {};
   for (const item of cartItems || []) {
@@ -172,7 +182,8 @@ export function computeStockDeductions(cartItems = [], productDocsMap = {}) {
     if (soldQty <= 0) continue;
     const pData = productDocsMap[item.id];
     const recipe = Array.isArray(pData?.recipe) ? pData.recipe : [];
-    if (recipe.length > 0) {
+    const useRecipeOnSale = recipe.length > 0 && pData?.deductMode !== 'finished';
+    if (useRecipeOnSale) {
       for (const r of recipe) {
         if (!r.materialId) continue;
         const matQty = Math.max(0, Number(r.qty) || 0) * soldQty;

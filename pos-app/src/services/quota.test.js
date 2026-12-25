@@ -10,6 +10,7 @@ import {
   buildVietQrUrl,
   matchesInitials,
   computeRecipeCost,
+  computeRecipeRetailValue,
   computeStockDeductions,
   filterByPeriod,
 } from './quota.js';
@@ -98,18 +99,21 @@ describe('quota & POS calculation helpers', () => {
 
   it('computes recipe cost and material stock deductions across multiple cart items', () => {
     const products = [
-      { id: 'mat-cafe', cost: 200000, stock: 10 },
-      { id: 'mat-sua', cost: 30000, stock: 20 },
-      { id: 'sp-cf', cost: 0, stock: 50, recipe: [{ materialId: 'mat-cafe', qty: 0.02 }, { materialId: 'mat-sua', qty: 0.1 }] },
-      { id: 'sp-chai', cost: 5000, stock: 30 },
+      { id: 'mat-cafe', cost: 200000, price: 300000, stock: 10 },
+      { id: 'mat-sua', cost: 30000, price: 45000, stock: 20 },
+      { id: 'sp-cf', cost: 0, price: 29000, stock: 50, recipe: [{ materialId: 'mat-cafe', qty: 0.02 }, { materialId: 'mat-sua', qty: 0.1 }] },
+      { id: 'sp-prepacked', cost: 20000, price: 55000, stock: 12, deductMode: 'finished', recipe: [{ materialId: 'mat-cafe', qty: 0.1 }] },
+      { id: 'sp-chai', cost: 5000, price: 15000, stock: 30 },
     ];
     assert.equal(computeRecipeCost(products[2].recipe, products), 7000);
+    assert.equal(computeRecipeRetailValue(products[2].recipe, products), 10500);
 
     const byId = Object.fromEntries(products.map((p) => [p.id, p]));
     const ded = computeStockDeductions(
       [
         { id: 'sp-cf', qty: 3 },
         { id: 'sp-chai', qty: 2 },
+        { id: 'sp-prepacked', qty: 4 },
       ],
       byId
     );
@@ -117,6 +121,7 @@ describe('quota & POS calculation helpers', () => {
       'mat-cafe': 0.06,
       'mat-sua': 0.30000000000000004,
       'sp-chai': 2,
+      'sp-prepacked': 4,
     });
   });
 

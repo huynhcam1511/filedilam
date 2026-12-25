@@ -461,26 +461,26 @@ export function DailyReportPage({
             const step = item.spark.length > 1 ? 84 / (item.spark.length - 1) : 14;
             const pts = item.spark.map((y, i) => `${Math.round(i * step)},${y}`).join(' ');
             return (
-              <div key={item.label} className={`${cardCls} px-3 py-2.5 flex items-start justify-between gap-1.5`}>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] font-medium text-slate-500 truncate">{item.label}</span>
-                    <span
-                      className={`text-[11px] font-semibold whitespace-nowrap ${
-                        item.subHighlight ? 'px-1 rounded' : 'text-slate-400'
-                      }`}
-                      style={item.subHighlight ? { backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
-                    >
-                      {item.sub}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 text-[15px] font-bold tabular-nums whitespace-nowrap" style={{ color: item.color }}>
+              <div key={item.label} className={`${cardCls} px-3.5 py-2.5 flex flex-col justify-between gap-1`}>
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-medium text-slate-500 truncate">{item.label}</span>
+                  <span
+                    className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+                      item.subHighlight ? 'px-1 rounded' : 'text-slate-400'
+                    }`}
+                    style={item.subHighlight ? { backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
+                  >
+                    {item.sub}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm font-bold tabular-nums whitespace-nowrap truncate" style={{ color: item.color }}>
                     {item.val}
                   </div>
+                  <svg viewBox="0 0 84 24" className="w-10 h-3.5 shrink-0">
+                    <polyline fill="none" stroke={item.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={pts} />
+                  </svg>
                 </div>
-                <svg viewBox="0 0 84 24" className="w-12 h-6 shrink-0 self-end overflow-visible">
-                  <polyline fill="none" stroke={item.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={pts} />
-                </svg>
               </div>
             );
           })}

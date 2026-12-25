@@ -893,8 +893,8 @@ export default function App() {
         { group: salesGroup, id: 'pos', label: preset.posLabel, icon: ShoppingCart, roles: ['owner', 'manager', 'staff'] },
         { group: salesGroup, id: 'orders', label: preset.ordersLabel, icon: Receipt, roles: ['owner', 'manager', 'staff'] },
         { group: salesGroup, id: 'shifts', label: preset.shiftsLabel, icon: Clock, roles: ['owner', 'manager', 'staff'] },
-        { group: 'KHO HÀNG', id: 'inventory', label: preset.inventoryLabel, icon: Package, roles: ['owner', 'manager'] },
-        { group: 'KHO HÀNG', id: 'stock_in', label: preset.stockInLabel, icon: ArrowDownToLine, roles: ['owner', 'manager'] },
+        { group: 'KHO HÀNG', id: 'inventory', label: preset.id === 'ecom' ? 'Sản phẩm & Combo' : 'Sản phẩm & Định lượng', icon: Package, roles: ['owner', 'manager'] },
+        { group: 'KHO HÀNG', id: 'stock_in', label: 'Kho hàng: Nhập – Xuất – SX', icon: ArrowDownToLine, roles: ['owner', 'manager'] },
         { group: 'TÀI CHÍNH', id: 'cashbook', label: preset.cashbookLabel, icon: Wallet, roles: ['owner', 'manager'] },
         { group: 'TÀI CHÍNH', id: 'expenses', label: 'Chi phí định kỳ & Lương', icon: CalendarClock, roles: ['owner'] },
         { group: 'TÀI CHÍNH', id: 'customers', label: preset.customersLabel || 'Công nợ & Khách quen', icon: Users, roles: ['owner', 'manager', 'staff'] },
@@ -1604,6 +1604,9 @@ export default function App() {
               stockIns={stockIns}
               catalogs={masterCatalogs}
               preset={preset}
+              onLocalProductPatch={(pid, patch) =>
+                setProducts((prev) => prev.map((p) => (p.id === pid ? { ...p, ...patch } : p)))
+              }
               onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
               onLocalStockIn={(rec, target, deltaQty, costVal) => {
                 setStockIns((prev) => [rec, ...prev]);

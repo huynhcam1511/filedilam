@@ -17,7 +17,13 @@ import { db } from '../firebase';
 import BankPicker from '../components/BankPicker';
 import SaasSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
-import { canCreateProduct, computeRecipeCost } from '../services/quota';
+import { canCreateProduct, computeRecipeCost, computeRecipeRetailValue } from '../services/quota';
+
+const fmtVndInput = (val) => {
+  const n = Number(String(val ?? '').replace(/[^\d]/g, ''));
+  return n > 0 ? new Intl.NumberFormat('vi-VN').format(n) : '';
+};
+const parseVndInput = (val) => String(val ?? '').replace(/[^\d]/g, '');
 import { encryptText } from '../services/crypto';
 import { resizeImageToDataUrl } from '../services/shopTheme';
 import { deleteWorkspaceCompletely, trackQuotaHitTelemetry } from '../services/posStore';
@@ -78,6 +84,7 @@ export default function InventoryPage({
   const [prodNote, setProdNote] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [newRecipeRows, setNewRecipeRows] = useState([]);
+  const [deductMode, setDeductMode] = useState('recipe'); // 'recipe' | 'finished'
 
   const unitOptions = useMemo(
     () => (Array.isArray(catalogs?.units) && catalogs.units.length ? catalogs.units : ['Cái', 'Hộp', 'Bó', 'kg', 'g', 'ml', 'Chai', 'Lon']),
@@ -377,7 +384,7 @@ export default function InventoryPage({
             .map((r) => ({ materialId: r.materialId, qty: Number(r.qty) }))
         : [];
     const autoCost = cleanRecipe.length > 0 ? computeRecipeCost(cleanRecipe, products) : 0;
-    const finalCost = Number(cost) > 0 ? Number(cost) : autoCost;
+    const finalCost = cleanRecipe.length > 0 ? autoCost : (Number(cost) || 0);
     const storedName = privacyPin ? await encryptText(name.trim(), privacyPin) : name.trim();
     await setDoc(doc(db, 'webapp_workspaces', wsId, 'products', id), {
       id,
@@ -385,14 +392,14 @@ export default function InventoryPage({
       category: itemKind === 'MAT' ? 'Nguyên liệu' : itemKind === 'SEM' ? 'Bán thành phẩm' : (category.trim() || 'Sản phẩm'),
       unit: unitName || 'Cái',
       sku: sku.trim(),
-      price: itemKind === 'MAT' ? 0 : (Number(price) || 0),
+      price: Number(price) || 0,
       wholesalePrice: Number(wholesalePrice) || 0,
       cost: finalCost,
       stock: Number(stock) || 0,
       minStock: Math.max(0, Number(minStock) || 5),
       isMaterial: itemKind === 'MAT',
       isSemiFinished: itemKind === 'SEM',
-      ...(cleanRecipe.length > 0 ? { recipe: cleanRecipe } : {}),
+      ...(cleanRecipe.length > 0 ? { recipe: cleanRecipe, deductMode } : {}),
       note: prodNote.trim(),
       imageUrl: imageUrl || '',
       createdAt: serverTimestamp(),
@@ -408,6 +415,7 @@ export default function InventoryPage({
     setProdNote('');
     setImageUrl('');
     setNewRecipeRows([]);
+    setDeductMode('recipe');
     setDrawerMode(null);
     setMsg(`Đã thêm ${itemKind === 'MAT' ? 'nguyên liệu' : itemKind === 'SEM' ? 'bán thành phẩm' : 'sản phẩm'} mới.`);
   };
@@ -810,27 +818,33 @@ export default function InventoryPage({
           </div>
         </div>
         <div className="grid grid-cols-3 gap-2">
-          {itemKind !== 'MAT' && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Giá bán lẻ</label>
-              <input
-                type="number"
-                required
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                placeholder="0"
-                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs tabular-nums"
-              />
-            </div>
-          )}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Giá vốn</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {itemKind === 'MAT' ? 'Giá bán (tùy chọn)' : 'Giá bán lẻ'}
+            </label>
             <input
-              type="number"
-              value={cost}
-              onChange={(e) => setCost(e.target.value)}
+              type="text"
+              inputMode="numeric"
+              value={fmtVndInput(price)}
+              onChange={(e) => setPrice(parseVndInput(e.target.value))}
               placeholder="0"
-              className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs tabular-nums"
+              className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {newRecipeRows.length > 0 ? 'Giá vốn (BOM)' : 'Giá vốn'}
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              readOnly={newRecipeRows.length > 0}
+              value={fmtVndInput(newRecipeRows.length > 0 ? computeRecipeCost(newRecipeRows, products) : cost)}
+              onChange={(e) => setCost(parseVndInput(e.target.value))}
+              placeholder="0"
+              className={`w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums ${
+                newRecipeRows.length > 0 ? 'bg-slate-50 text-emerald-700' : ''
+              }`}
             />
           </div>
           <div>
@@ -839,7 +853,7 @@ export default function InventoryPage({
               type="number"
               value={stock}
               onChange={(e) => setStock(e.target.value)}
-              className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs tabular-nums"
+              className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
             />
           </div>
           {itemKind === 'MAT' && (
@@ -850,7 +864,7 @@ export default function InventoryPage({
                 min="0"
                 value={minStock}
                 onChange={(e) => setMinStock(e.target.value)}
-                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs tabular-nums"
+                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
               />
             </div>
           )}
@@ -860,12 +874,12 @@ export default function InventoryPage({
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Giá sỉ (tùy chọn)</label>
               <input
-                type="number"
-                min="0"
-                value={wholesalePrice}
-                onChange={(e) => setWholesalePrice(e.target.value)}
+                type="text"
+                inputMode="numeric"
+                value={fmtVndInput(wholesalePrice)}
+                onChange={(e) => setWholesalePrice(parseVndInput(e.target.value))}
                 placeholder="0"
-                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs tabular-nums"
+                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
               />
             </div>
           ) : (
@@ -950,11 +964,42 @@ export default function InventoryPage({
                     </button>
                   </div>
                 ))}
-                <div className="flex items-center justify-between text-[11px] text-slate-600 pt-1">
-                  <span>Giá vốn theo định lượng:</span>
-                  <span className="font-bold text-emerald-700 tabular-nums">
-                    {formatVnd(computeRecipeCost(newRecipeRows, products))}
-                  </span>
+                <div className="pt-1.5 space-y-1.5 text-[11px] border-t border-slate-100">
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Giá vốn theo định lượng:</span>
+                    <span className="font-bold text-emerald-700 tabular-nums">
+                      {formatVnd(computeRecipeCost(newRecipeRows, products))}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Tổng giá bán tham chiếu (từ NL):</span>
+                    <span className="font-semibold text-slate-800 tabular-nums">
+                      {formatVnd(computeRecipeRetailValue(newRecipeRows, products))}
+                    </span>
+                  </div>
+                  <div className="pt-1">
+                    <div className="text-[11px] font-semibold text-slate-700 mb-1">Cách trừ kho khi bán</div>
+                    <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-slate-100 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setDeductMode('recipe')}
+                        className={`h-7 rounded-md text-[11px] font-semibold transition ${
+                          deductMode !== 'finished' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-500'
+                        }`}
+                      >
+                        Trừ Nguyên liệu khi bán
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeductMode('finished')}
+                        className={`h-7 rounded-md text-[11px] font-semibold transition ${
+                          deductMode === 'finished' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-500'
+                        }`}
+                      >
+                        Trừ tồn TP đã sản xuất
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -1094,38 +1139,52 @@ export default function InventoryPage({
         </div>
         <div>
           <label className="block text-xs font-semibold text-slate-700 mb-1">Danh mục</label>
-          <select
+          <SaasSelect
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
-          >
-            {!catalogCategoryOptions.includes(category) && category && (
-              <option value={category}>{category}</option>
-            )}
-            {catalogCategoryOptions.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
+            size="md"
+            onChange={setCategory}
+            options={[
+              ...(!catalogCategoryOptions.includes(category) && category ? [{ value: category, label: category }] : []),
+              ...catalogCategoryOptions.map((c) => ({ value: c, label: c })),
+            ]}
+          />
         </div>
         <div className="grid grid-cols-3 gap-2">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Giá bán *</label>
-            <input type="number" required min="0" value={price} onChange={(e) => setPrice(e.target.value)} className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs tabular-nums" />
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {editTarget?.isMaterial || String(editTarget?.id || '').startsWith('MAT-') ? 'Giá bán (tùy chọn)' : 'Giá bán *'}
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={fmtVndInput(price)}
+              onChange={(e) => setPrice(parseVndInput(e.target.value))}
+              placeholder="0"
+              className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums"
+            />
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Giá vốn</label>
-            <input type="number" min="0" value={cost} onChange={(e) => setCost(e.target.value)} className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs tabular-nums" />
+            <input
+              type="text"
+              inputMode="numeric"
+              value={fmtVndInput(cost)}
+              onChange={(e) => setCost(parseVndInput(e.target.value))}
+              placeholder="0"
+              className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums"
+            />
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Tồn kho</label>
-            <input type="number" value={stock} onChange={(e) => setStock(e.target.value)} className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs tabular-nums" />
+            <input type="number" value={stock} onChange={(e) => setStock(e.target.value)} className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums" />
           </div>
         </div>
         <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
           <input type="checkbox" checked={editOutOfStock} onChange={(e) => setEditOutOfStock(e.target.checked)} className="accent-rose-600 w-4 h-4" />
           <span className="text-xs font-semibold text-slate-800">Tạm ngừng bán / Báo hết hàng ngoài quầy</span>
         </label>
-        <div className="space-y-2 pt-2 border-t border-slate-100">
+        {!(editTarget?.isMaterial || String(editTarget?.id || '').startsWith('MAT-')) && (
+          <div className="space-y-2 pt-2 border-t border-slate-100">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-700">Size / Topping tùy chọn</span>
             <button
@@ -1161,7 +1220,8 @@ export default function InventoryPage({
               </button>
             </div>
           ))}
-        </div>
+          </div>
+        )}
       </SideDrawer>
 
       <SideDrawer

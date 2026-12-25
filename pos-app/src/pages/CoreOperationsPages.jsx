@@ -16,7 +16,7 @@ import {
   MoreVertical,
 } from 'lucide-react';
 import { db } from '../firebase';
-import { getTodayKey } from '../services/quota';
+import { getTodayKey, computeRecipeCost } from '../services/quota';
 import { DEFAULT_SHIFT_CHECKLISTS } from '../services/masterCatalogs';
 import FilterDropdown from '../components/FilterDropdown';
 import SaaSSelect from '../components/SaaSSelect';
@@ -1373,13 +1373,14 @@ export function StockInPage({
   stockIns = [],
   catalogs,
   onLocalStockIn,
+  onLocalProductPatch,
   onLocalCashbookAdd,
   preset,
 }) {
   const [query, setQuery] = useState('');
-  const [kindFilter, setKindFilter] = useState('all'); // 'all' | 'nhap' | 'xuat' | 'kiem_ke' | 'mat' | 'debt'
+  const [kindFilter, setKindFilter] = useState('all'); // 'all' | 'nhap' | 'xuat' | 'san_xuat' | 'kiem_ke' | 'mat' | 'debt'
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [slipType, setSlipType] = useState('NHAP'); // 'NHAP' | 'XUAT' | 'KIEM_KE'
+  const [slipType, setSlipType] = useState('NHAP'); // 'NHAP' | 'XUAT' | 'SAN_XUAT' | 'KIEM_KE'
   const [warehouseId, setWarehouseId] = useState(() => catalogs?.warehouses?.[0]?.id || 'KHO-100001');
   const [exportReason, setExportReason] = useState('Xuất bán sỉ / đại lý');
   const [actualStockCount, setActualStockCount] = useState('');
@@ -1414,7 +1415,7 @@ export function StockInPage({
       const q = Number(s.qty) || 0;
       const tot = Number(s.totalAmount ?? s.total ?? uCost * Math.abs(q)) || 0;
       const d = s.date || s.dateStr || (s.timeStr ? String(s.timeStr).split(' ')[0] : '') || '-';
-      const sType = s.slipType || (String(s.id || '').startsWith('EXP-') ? 'XUAT' : String(s.id || '').startsWith('CHK-') ? 'KIEM_KE' : 'NHAP');
+      const sType = s.slipType || (String(s.id || '').startsWith('MFG-') ? 'SAN_XUAT' : String(s.id || '').startsWith('EXP-') ? 'XUAT' : String(s.id || '').startsWith('CHK-') ? 'KIEM_KE' : 'NHAP');
       return {
         ...s,
         slipType: sType,
@@ -1426,6 +1427,10 @@ export function StockInPage({
   }, [stockIns]);
 
   const drawerProducts = useMemo(() => {
+    if (slipType === 'SAN_XUAT') {
+      const withRecipe = products.filter((p) => !p.isMaterial && !String(p.id || '').startsWith('MAT-') && Array.isArray(p.recipe) && p.recipe.length > 0);
+      return withRecipe.length ? withRecipe : products.filter((p) => !p.isMaterial && !String(p.id || '').startsWith('MAT-'));
+    }
     if (drawerKindFilter === 'all') return products;
     return products.filter((p) => {
       const id = String(p.id || '').toUpperCase();
@@ -1434,7 +1439,7 @@ export function StockInPage({
       if (drawerKindFilter === 'sem') return id.startsWith('SEM-') || cat.includes('bán thành phẩm');
       return !id.startsWith('MAT-') && !id.startsWith('SEM-');
     });
-  }, [products, drawerKindFilter]);
+  }, [products, drawerKindFilter, slipType]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -1447,6 +1452,8 @@ export function StockInPage({
           ? s.slipType === 'NHAP'
           : kindFilter === 'xuat'
           ? s.slipType === 'XUAT'
+          : kindFilter === 'san_xuat'
+          ? s.slipType === 'SAN_XUAT'
           : kindFilter === 'kiem_ke'
           ? s.slipType === 'KIEM_KE'
           : kindFilter === 'mat'
@@ -1488,7 +1495,7 @@ export function StockInPage({
   const handlePrintStockSlip = (s) => {
     const win = window.open('', '_blank', 'width=520,height=640');
     if (!win) return;
-    const label = s.slipType === 'XUAT' ? 'PHIẾU XUẤT KHO' : s.slipType === 'KIEM_KE' ? 'PHIẾU KIỂM KÊ KHO' : 'PHIẾU NHẬP KHO';
+    const label = s.slipType === 'SAN_XUAT' ? 'PHIẾU SẢN XUẤT / ĐÓNG GÓI' : s.slipType === 'XUAT' ? 'PHIẾU XUẤT KHO' : s.slipType === 'KIEM_KE' ? 'PHIẾU KIỂM KÊ KHO' : 'PHIẾU NHẬP KHO';
     win.document.write(`
       <html><head><title>${label} ${s.id}</title>
       <style>body{font-family:system-ui,sans-serif;padding:24px;font-size:12px;color:#0f172a;max-width:480px;margin:auto}h2{margin:0 0 6px;font-size:16px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border-bottom:1px solid #e2e8f0;padding:8px 4px;text-align:left}th{font-size:11px;color:#64748b;text-transform:uppercase}.right{text-align:right}</style>
@@ -1512,10 +1519,11 @@ export function StockInPage({
     const target = selectedDrawerProduct;
     if (!target) return;
     const curStock = Number(target.stock || 0);
-    const costVal = Math.max(0, Number(unitCost !== '' ? unitCost : target.cost || 0));
+    const bomCost = Array.isArray(target.recipe) && target.recipe.length > 0 ? computeRecipeCost(target.recipe, products) : 0;
+    const costVal = Math.max(0, slipType === 'SAN_XUAT' && bomCost > 0 ? bomCost : Number(unitCost !== '' ? unitCost : target.cost || 0));
     let deltaQty = 0;
     let displayQty = 0;
-    if (slipType === 'NHAP') {
+    if (slipType === 'NHAP' || slipType === 'SAN_XUAT') {
       displayQty = Math.max(1, Number(qty) || 1);
       deltaQty = displayQty;
     } else if (slipType === 'XUAT') {
@@ -1528,7 +1536,7 @@ export function StockInPage({
     }
     const nextStock = Math.max(0, curStock + deltaQty);
     const totalAmount = displayQty * costVal;
-    const prefix = slipType === 'XUAT' ? 'EXP' : slipType === 'KIEM_KE' ? 'CHK' : 'STK';
+    const prefix = slipType === 'SAN_XUAT' ? 'MFG' : slipType === 'XUAT' ? 'EXP' : slipType === 'KIEM_KE' ? 'CHK' : 'STK';
     const id = `${prefix}-${Date.now().toString().slice(-6)}`;
     const whObj = warehouseOptions.find((w) => w.id === warehouseId) || warehouseOptions[0];
     const dateFormatted = (stockDate || '').trim() || getTodayKey().split('-').reverse().join('/');
@@ -1544,7 +1552,7 @@ export function StockInPage({
       deltaQty,
       unitCost: costVal,
       totalAmount,
-      supplier: slipType === 'NHAP' ? (supplier.trim() || 'Nhà cung cấp lẻ') : slipType === 'XUAT' ? exportReason : 'Kiểm kê thực tế',
+      supplier: slipType === 'NHAP' ? (supplier.trim() || 'Nhà cung cấp lẻ') : slipType === 'SAN_XUAT' ? `Sản xuất từ ${(target.recipe || []).length} NL` : slipType === 'XUAT' ? exportReason : 'Kiểm kê thực tế',
       invoiceCode: invoiceCode.trim(),
       expiryDate: (expiryDate || '').trim(),
       note: lotNote.trim(),
@@ -1554,7 +1562,24 @@ export function StockInPage({
     };
 
     if (typeof onLocalStockIn === 'function') {
-      onLocalStockIn(record, target, deltaQty, slipType === 'NHAP' ? costVal : undefined);
+      onLocalStockIn(record, target, deltaQty, (slipType === 'NHAP' || slipType === 'SAN_XUAT') ? costVal : undefined);
+    }
+
+    if (slipType === 'SAN_XUAT' && Array.isArray(target.recipe) && target.recipe.length > 0) {
+      target.recipe.forEach((r) => {
+        const mat = products.find((p) => p.id === r.materialId);
+        if (!mat) return;
+        const deduct = (Number(r.qty) || 0) * displayQty;
+        const nextMatStock = Math.max(0, Number(mat.stock || 0) - deduct);
+        onLocalProductPatch?.(mat.id, { stock: nextMatStock });
+        if (user?.uid && wsId) {
+          setDoc(
+            doc(db, 'webapp_workspaces', wsId, 'products', mat.id),
+            { id: mat.id, stock: nextMatStock, updatedAt: serverTimestamp() },
+            { merge: true }
+          ).catch(() => {});
+        }
+      });
     }
 
     if (user?.uid && wsId) {
@@ -1627,6 +1652,7 @@ export function StockInPage({
               { id: 'all', label: 'Tất cả' },
               { id: 'nhap', label: 'Phiếu Nhập' },
               { id: 'xuat', label: 'Phiếu Xuất' },
+              { id: 'san_xuat', label: 'Sản xuất' },
               { id: 'kiem_ke', label: 'Kiểm kê' },
               { id: 'mat', label: 'Nguyên liệu' },
               { id: 'debt', label: 'Ghi nợ NCC' },
@@ -1651,10 +1677,17 @@ export function StockInPage({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => handleOpenDrawer('SAN_XUAT')}
+            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition"
+          >
+            + Sản xuất / Đóng gói
+          </button>
+          <button
+            type="button"
             onClick={() => handleOpenDrawer('XUAT')}
             className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition"
           >
-            + Phiếu Xuất / Kiểm kê
+            + Xuất / Kiểm kho
           </button>
           <button
             type="button"
@@ -1774,15 +1807,16 @@ export function StockInPage({
               Hủy
             </button>
             <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
-              {slipType === 'XUAT' ? 'Lưu & Trừ Tồn Kho' : slipType === 'KIEM_KE' ? 'Lưu & Khớp Tồn Kho' : 'Lưu & Cộng Tồn Kho'}
+              {slipType === 'SAN_XUAT' ? 'Xác nhận Sản xuất' : slipType === 'XUAT' ? 'Lưu & Trừ Tồn Kho' : slipType === 'KIEM_KE' ? 'Lưu & Khớp Tồn Kho' : 'Lưu & Cộng Tồn Kho'}
             </button>
           </>
         }
       >
-              <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5">
+              <div className="grid grid-cols-4 gap-0.5 rounded-lg bg-slate-100 p-0.5">
                 {[
                   { id: 'NHAP', label: 'Nhập kho' },
                   { id: 'XUAT', label: 'Xuất kho' },
+                  { id: 'SAN_XUAT', label: 'Sản xuất' },
                   { id: 'KIEM_KE', label: 'Kiểm kê' },
                 ].map((t) => (
                   <button
