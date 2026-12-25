@@ -13045,10 +13045,39 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const appId = getSelectedAppId();
     const todayKey = new Date().toISOString().slice(0, 10);
     try {
-      const [cfgSnap, telSnap] = await Promise.all([
+      const [cfgSnap, telSnap, entSnap, usersSnap] = await Promise.all([
         db.collection('webapp_config').doc(appId).get(),
         db.collection('webapp_telemetry').where('appId', '==', appId).get(),
+        db.collection('webapp_entitlements').limit(300).get().catch(() => ({ forEach: () => {} })),
+        db.collection('users').limit(300).get().catch(() => ({ forEach: () => {} })),
       ]);
+      const uidInfoMap = {};
+      if (usersSnap && typeof usersSnap.forEach === 'function') {
+        usersSnap.forEach(uDoc => {
+          const ud = uDoc.data() || {};
+          const uidKey = String(ud.user_id || uDoc.id || '').trim();
+          if (uidKey) {
+            uidInfoMap[uidKey] = {
+              email: String(ud.email || '').trim(),
+              name: String(ud.displayName || ud.name || '').trim(),
+            };
+          }
+        });
+      }
+      if (entSnap && typeof entSnap.forEach === 'function') {
+        entSnap.forEach(eDoc => {
+          const ed = eDoc.data() || {};
+          const uidKey = String(ed.uid || eDoc.id || '').trim();
+          if (uidKey) {
+            const prev = uidInfoMap[uidKey] || {};
+            uidInfoMap[uidKey] = {
+              email: String(ed.email || prev.email || '').trim(),
+              name: String(ed.displayName || prev.name || '').trim(),
+              tier: String((ed.apps && ed.apps[appId] && ed.apps[appId].tier) || 'free').toUpperCase(),
+            };
+          }
+        });
+      }
       const cfg = cfgSnap.exists ? cfgSnap.data() : { freeBetaMode: true };
       if (betaToggle) betaToggle.checked = cfg.freeBetaMode !== false;
 
@@ -13064,6 +13093,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         if (hitQuota) quotaHits += 1;
 
         const rawUid = String(d.uid || doc.id || '');
+        const cleanUid = rawUid.replace(new RegExp(`_${appId}$`), '');
+        const matchedUser = uidInfoMap[rawUid] || uidInfoMap[cleanUid] || {};
+        const userEmail = String(d.email || matchedUser.email || '').trim();
+        const userName = String(d.displayName || matchedUser.name || '').trim();
         let displayUid = rawUid;
         if (!/^USR-\d{6}$/.test(rawUid)) {
           let h = 0;
@@ -13081,8 +13114,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           html: `
             <tr>
               <td>
-                <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:600; color:#0f172a; font-size:0.82rem;">${escapeHtml(displayUid)}</span>
-                <span style="margin-left:8px; font-size:0.74rem; color:#94a3b8;">${escapeHtml(d.version || '1.0.0')}</span>
+                <div style="font-weight:600; color:#0f172a; font-size:0.84rem; line-height:1.35;">${escapeHtml(userEmail || displayUid)}</div>
+                <div style="margin-top:2px; font-size:0.74rem; color:#64748b; display:flex; align-items:center; gap:8px;">
+                  <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${escapeHtml(displayUid)}</span>
+                  ${userName ? `<span>• ${escapeHtml(userName)}</span>` : ''}
+                  <span>• v${escapeHtml(String(d.version || '1.0.0').replace(/^v/i, ''))}</span>
+                </div>
               </td>
               <td style="font-weight:600; color:#334155; font-variant-numeric:tabular-nums;">${sessions} phiên</td>
               <td style="color:${lastDate === todayKey ? '#059669' : '#475569'}; font-weight:${lastDate === todayKey ? '600' : '500'};">${escapeHtml(fmtDate)}${lastDate === todayKey ? ' (Hôm nay)' : ''}</td>
