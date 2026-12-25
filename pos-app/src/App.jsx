@@ -652,6 +652,15 @@ export default function App() {
         if (snap.exists()) setUsage(snap.data());
       }
     );
+    const unsubAudit = onSnapshot(
+      query(collection(db, 'webapp_workspaces', wsId, 'audit_logs'), orderBy('createdAt', 'desc'), limit(150)),
+      (snap) => {
+        if (!snap.empty) {
+          setAuditLogs(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+        }
+      },
+      () => {}
+    );
 
     return () => {
       unsubWs();
@@ -663,6 +672,7 @@ export default function App() {
       unsubEnt();
       unsubCfg();
       unsubUsage();
+      unsubAudit();
     };
   }, [user, wsId, launchContext?.industry, workspace?.industry]);
 
@@ -1457,11 +1467,18 @@ export default function App() {
               preset={preset}
               isLoading={false}
               onPrintOrder={(o) => setReprintOrder(o)}
-              onLocalOrderAdd={(newOrder) => setOrders((prev) => [newOrder, ...prev])}
-              onLocalOrderPatch={(orderId, patch) =>
-                setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...patch } : o)))
-              }
-              onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
+              onLocalOrderAdd={(newOrder) => {
+                setOrders((prev) => [newOrder, ...prev]);
+                logAudit('CREATE', 'Đơn hàng', `Tạo đơn ${newOrder.id} (${new Intl.NumberFormat('vi-VN').format(Number(newOrder.total) || 0)} đ)`);
+              }}
+              onLocalOrderPatch={(orderId, patch) => {
+                setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...patch } : o)));
+                logAudit('UPDATE', 'Đơn hàng', `Cập nhật đơn ${orderId}${patch.shippingStatus ? ` → ${patch.shippingStatus}` : patch.codStatus ? ` (COD: ${patch.codStatus})` : ''}`);
+              }}
+              onLocalCashbookAdd={(entry) => {
+                setCashbook((prev) => [entry, ...prev]);
+                logAudit('CREATE', 'Thu – Chi', `${entry.title} (${new Intl.NumberFormat('vi-VN').format(Number(entry.amount) || 0)} đ)`);
+              }}
               onLocalProductPatch={(prodId, patch) => {
                 setRawProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
                 setProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
@@ -1497,9 +1514,11 @@ export default function App() {
               preset={preset}
               catalogs={masterCatalogs}
               onLocalImageUpdate={handleLocalProductImage}
+              onLogAudit={logAudit}
               onLocalProductPatch={(prodId, patch) => {
                 setRawProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
                 setProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
+                if (patch?.name) logAudit('UPDATE', 'Sản phẩm & Định lượng', `Cập nhật "${patch.name}" (${prodId})`);
               }}
             />
           )}
@@ -1530,7 +1549,10 @@ export default function App() {
               isDemoMode={isDemoMode}
               cashbook={cashbook}
               orders={orders}
-              onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
+              onLocalCashbookAdd={(entry) => {
+                setCashbook((prev) => [entry, ...prev]);
+                logAudit('CREATE', 'Công nợ KH & NCC', `${entry.title} (${new Intl.NumberFormat('vi-VN').format(Number(entry.amount) || 0)} đ)`);
+              }}
               onCollectDebt={async (row) => {
                 const isSupplier = row.debtType === 'supplier' || String(row.id || '').startsWith('SUP-');
                 const paidId = `TXN-${Date.now().toString().slice(-6)}`;
@@ -1550,6 +1572,7 @@ export default function App() {
                   paidEntry,
                   ...prev.filter((c) => c.id !== row.id),
                 ]);
+                logAudit('UPDATE', 'Công nợ KH & NCC', `${paidEntry.title} (${new Intl.NumberFormat('vi-VN').format(Number(row.amount) || 0)} đ)`);
                 if (!isDemoMode && wsId && user?.uid) {
                   setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', paidId), {
                     ...paidEntry,
@@ -1583,10 +1606,16 @@ export default function App() {
                 setRawProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
                 setProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
               }}
-              onLocalShiftAdd={(rec) => setShifts((prev) => [rec, ...prev])}
-              onLocalShiftUpdate={(id, patch) =>
-                setShifts((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)))
-              }
+              onLocalShiftAdd={(rec) => {
+                setShifts((prev) => [rec, ...prev]);
+                logAudit('CREATE', 'Ca làm việc', `Mở ca ${rec.id} (${rec.staffName} • Đầu két ${new Intl.NumberFormat('vi-VN').format(Number(rec.openingCash) || 0)} đ)`);
+              }}
+              onLocalShiftUpdate={(id, patch) => {
+                setShifts((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+                if (patch?.status === 'closed') {
+                  logAudit('UPDATE', 'Ca làm việc', `Chốt ca ${id} (Thực đếm ${new Intl.NumberFormat('vi-VN').format(Number(patch.closingCash) || 0)} đ)`);
+                }
+              }}
               onLocalStaffAdd={(emp) => setStaffList((prev) => [emp, ...prev])}
               onLocalStaffDelete={(id) => setStaffList((prev) => prev.filter((e) => e.id !== id))}
               onLocalRosterChange={(k, v) => setRoster((prev) => ({ ...prev, [k]: v }))}
@@ -1610,6 +1639,7 @@ export default function App() {
               onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
               onLocalStockIn={(rec, target, deltaQty, costVal) => {
                 setStockIns((prev) => [rec, ...prev]);
+                logAudit('CREATE', 'Kho hàng', `Lập phiếu ${rec.id} (${rec.slipType}): ${rec.productName} (${deltaQty >= 0 ? '+' : ''}${deltaQty})`);
                 setProducts((prev) =>
                   prev.map((p) =>
                     p.id === target.id
@@ -1631,7 +1661,10 @@ export default function App() {
               cashbook={cashbook}
               catalogs={masterCatalogs}
               isDemoMode={isDemoMode}
-              onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
+              onLocalCashbookAdd={(entry) => {
+                setCashbook((prev) => [entry, ...prev]);
+                logAudit('CREATE', 'Chi phí định kỳ', `Hạch toán "${entry.title}" (${new Intl.NumberFormat('vi-VN').format(Number(entry.amount) || 0)} đ)`);
+              }}
               onGoCashbook={() => setTab('cashbook')}
             />
           )}

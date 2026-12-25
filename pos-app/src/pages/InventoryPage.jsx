@@ -41,6 +41,7 @@ export default function InventoryPage({
   catalogs,
   onLocalImageUpdate,
   onLocalProductPatch,
+  onLogAudit,
 }) {
   const catalogCategoryOptions = useMemo(() => {
     const base = Array.isArray(catalogs?.productCategories) && catalogs.productCategories.length
@@ -417,11 +418,13 @@ export default function InventoryPage({
     setNewRecipeRows([]);
     setDeductMode('recipe');
     setDrawerMode(null);
+    onLogAudit?.('CREATE', 'Sản phẩm & Định lượng', `Thêm ${itemKind === 'MAT' ? 'nguyên liệu' : itemKind === 'SEM' ? 'bán thành phẩm' : 'sản phẩm'} "${name.trim()}" (${id})`);
     setMsg(`Đã thêm ${itemKind === 'MAT' ? 'nguyên liệu' : itemKind === 'SEM' ? 'bán thành phẩm' : 'sản phẩm'} mới.`);
   };
 
   const handleDeleteProduct = async (id) => {
     setOpenMenuId(null);
+    onLogAudit?.('DELETE', 'Sản phẩm & Định lượng', `Xóa mặt hàng ${id}`);
     await deleteDoc(doc(db, 'webapp_workspaces', wsId, 'products', id));
   };
 
