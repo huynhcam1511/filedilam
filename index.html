@@ -26,6 +26,9 @@
       })();
     </script>
     <style>
+      html {
+        scroll-behavior: smooth;
+      }
       body {
         padding-top: 0 !important;
         margin: 0;
@@ -425,6 +428,275 @@
         gap: 12px;
         margin-bottom: 16px;
       }
+
+      /* ===== LANDING: HERO MULTI-SLIDE + TRUST STRIP + WEIGHTED SCROLL ===== */
+      .fdl-reveal {
+        opacity: 0;
+        transform: translateY(26px);
+        transition: opacity 780ms cubic-bezier(0.22, 1, 0.36, 1), transform 780ms cubic-bezier(0.22, 1, 0.36, 1);
+        will-change: opacity, transform;
+      }
+      .fdl-reveal.is-visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      @keyframes fdlFloatSlow {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-7px); }
+      }
+      @keyframes fdlFloatAlt {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(6px); }
+      }
+
+      .hero-stage {
+        position: relative;
+        border-radius: 24px;
+        overflow: hidden;
+        border: 1px solid #e2e8f0;
+        background: radial-gradient(90% 100% at 80% 10%, rgba(16, 185, 129, 0.14) 0%, rgba(248, 250, 252, 0.9) 60%), #f8fafc;
+        min-height: 410px;
+        box-shadow: 0 24px 56px -20px rgba(15, 23, 42, 0.14);
+        margin-bottom: 24px;
+      }
+      .hero-slide {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        align-items: center;
+        gap: 24px;
+        padding: 32px 36px;
+        opacity: 0;
+        transform: scale(1.018);
+        filter: blur(4px);
+        pointer-events: none;
+        transition: opacity 720ms cubic-bezier(0.22, 1, 0.36, 1), transform 720ms cubic-bezier(0.22, 1, 0.36, 1), filter 720ms ease;
+      }
+      .hero-slide.is-active {
+        position: relative;
+        opacity: 1;
+        transform: scale(1);
+        filter: blur(0);
+        pointer-events: auto;
+      }
+      .hero-visual-box {
+        position: relative;
+        height: 340px;
+        border-radius: 20px;
+        overflow: hidden;
+        background: #ecfdf5;
+        border: 1px solid rgba(5, 150, 105, 0.15);
+        box-shadow: 0 18px 36px -14px rgba(15, 23, 42, 0.16);
+      }
+      .hero-visual-box img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center 22%;
+        display: block;
+      }
+      .hero-float-card {
+        position: absolute;
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(226, 232, 240, 0.9);
+        border-radius: 14px;
+        padding: 11px 14px;
+        box-shadow: 0 14px 30px -10px rgba(15, 23, 42, 0.18);
+        animation: fdlFloatSlow 5.2s ease-in-out infinite;
+      }
+      .hero-float-card.is-dark {
+        background: rgba(15, 23, 42, 0.9);
+        border-color: rgba(255, 255, 255, 0.14);
+        color: #f8fafc;
+        animation: fdlFloatAlt 5.8s ease-in-out infinite;
+      }
+      .hero-dots {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin-bottom: 28px;
+      }
+      .hero-dot-btn {
+        height: 30px;
+        padding: 0 14px;
+        border-radius: 999px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        color: #475569;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s ease;
+      }
+      .hero-dot-btn.is-active {
+        background: #0f172a;
+        border-color: #0f172a;
+        color: #ffffff;
+      }
+
+      /* Thanh 3 trụ cột nổi (Ảnh 5) */
+      .trust-strip {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 20px;
+        padding: 24px 28px;
+        box-shadow: 0 12px 32px -16px rgba(15, 23, 42, 0.08);
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 24px;
+        margin-bottom: 56px;
+      }
+      .trust-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+      }
+      .trust-icon-box {
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        background: #ecfdf5;
+        color: #059669;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      /* Khối giải pháp (Ảnh 6-11) */
+      .sol-section {
+        margin: 0 auto 64px;
+      }
+      .sol-head {
+        text-align: center;
+        max-width: 640px;
+        margin: 0 auto 28px;
+      }
+      .sol-head h2 {
+        font-family: 'Montserrat', 'Inter', sans-serif;
+        font-size: clamp(24px, 3vw, 30px);
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        color: #0f172a;
+        margin: 0 0 8px;
+      }
+      .sol-head p {
+        font-size: 14.5px;
+        color: #64748b;
+        margin: 0;
+      }
+      .sol-grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+        align-items: stretch;
+      }
+      .online-acc-wrap {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 20px;
+        padding: 26px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 28px;
+        align-items: center;
+        box-shadow: 0 8px 28px -14px rgba(15, 23, 42, 0.06);
+      }
+      .acc-item {
+        border-bottom: 1px solid #f1f5f9;
+        padding: 13px 0;
+      }
+      .acc-item:last-child { border-bottom: none; }
+      .acc-trigger {
+        width: 100%;
+        background: transparent;
+        border: none;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        text-align: left;
+        cursor: pointer;
+        font-size: 14.5px;
+        font-weight: 700;
+        color: #0f172a;
+      }
+      .acc-body {
+        display: none;
+        margin-top: 8px;
+        font-size: 13px;
+        color: #64748b;
+        line-height: 1.55;
+      }
+      .acc-item.is-open .acc-body { display: block; }
+      .acc-plus {
+        width: 24px;
+        height: 24px;
+        border-radius: 999px;
+        background: #ecfdf5;
+        color: #059669;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 15px;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+      .acc-item.is-open .acc-plus {
+        background: #0f172a;
+        color: #ffffff;
+      }
+      .sec-banner-box {
+        border: 1px dashed #cbd5e1;
+        border-radius: 18px;
+        background: #ffffff;
+        padding: 26px 24px;
+        text-align: center;
+        margin-bottom: 56px;
+      }
+      .ind-spec-panel {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 22px;
+        padding: 36px 32px;
+        margin-bottom: 64px;
+        box-shadow: 0 12px 34px -18px rgba(15, 23, 42, 0.07);
+      }
+      .ind-spec-cols {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 24px;
+        margin-top: 28px;
+      }
+      .ind-spec-list {
+        list-style: none;
+        padding: 0;
+        margin: 12px 0 0;
+      }
+      .ind-spec-list li {
+        padding: 9px 0;
+        border-bottom: 1px solid #f1f5f9;
+        font-size: 13px;
+        color: #334155;
+      }
+      .ind-spec-list li:last-child { border-bottom: none; }
+
+      @media (max-width: 900px) {
+        .hero-slide { grid-template-columns: 1fr; padding: 22px; }
+        .hero-visual-box { height: 240px; }
+        .trust-strip { grid-template-columns: 1fr; gap: 16px; }
+        .sol-grid-2, .online-acc-wrap { grid-template-columns: 1fr; }
+        .ind-spec-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (max-width: 560px) {
+        .ind-spec-cols { grid-template-columns: 1fr; }
+      }
     </style>
   </head>
   <body>
@@ -486,7 +758,7 @@
           Bán hàng 0 giây, tự nhảy VietQR &amp; khóa sổ lãi lỗ trong 30 giây
         </h1>
         <p style="margin:0 auto 26px; max-width:580px; font-size:15px; color:#64748b; line-height:1.65;">
-          Thay thế sổ tay và Excel rời rạc bằng 1 chạm Gmail. Mở đủ Full 8 Core theo đúng ngành nghề — từ POS quầy, kho định lượng đến đối soát COD.
+          Thay thế sổ tay và Excel rời rạc bằng 1 chạm Gmail. Mở đủ Full 8 Core theo đúng ngành nghề, từ POS quầy, kho định lượng đến đối soát COD.
         </p>
         <div class="portal-cta-row" style="justify-content:center; gap:10px;">
           <button id="heroLoginBtn" type="button" class="fdl-btn fdl-btn-primary" style="height:44px; padding:0 22px; font-size:13.5px; border-radius:10px; box-shadow:0 8px 20px -6px rgba(5,150,105,0.45); gap:7px;">
@@ -499,61 +771,146 @@
         </div>
       </section>
 
-      <!-- Wide Visual Hero Showcase (Unique Lifestyle Photo + Obsidian Glass HUD) -->
-      <div style="position:relative; border-radius:20px; overflow:hidden; border:1px solid #e2e8f0; background:#0f172a; aspect-ratio:16/8; max-height:460px; width:100%; box-shadow:0 24px 52px -18px rgba(15,23,42,0.18); margin-bottom:64px;">
-        <img src="./assets/hero-merchant-vn.jpg" alt="Chủ tiệm Việt Nam sử dụng File Đi Làm POS" style="width:100%; height:100%; object-fit:cover; object-position:center 28%; display:block;" />
-        <div style="position:absolute; inset:0; background:linear-gradient(180deg, rgba(15,23,42,0) 58%, rgba(15,23,42,0.42) 100%); pointer-events:none;"></div>
-        <div style="position:absolute; left:22px; bottom:22px; max-width:380px; background:rgba(15,23,42,0.84); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); border:1px solid rgba(255,255,255,0.14); border-radius:14px; padding:13px 18px; display:flex; align-items:center; justify-content:space-between; gap:18px; box-shadow:0 16px 32px rgba(0,0,0,0.28);">
-          <div>
-            <div style="display:flex; align-items:center; gap:6px; font-size:10.5px; font-weight:600; color:#34d399; letter-spacing:0.05em; text-transform:uppercase;">
-              <span style="width:6px; height:6px; border-radius:999px; background:#34d399;"></span>
-              <span>ĐỒNG BỘ CLOUD &bull; VIETQR 0.1S</span>
+      <!-- Hero Multi-Slide Showcase (Ảnh tách lớp + Floating Glass Cards) -->
+      <div class="hero-stage" id="heroStage">
+        <!-- Slide 1: F&B & Quán Cà Phê -->
+        <div class="hero-slide is-active" data-hero-slide="0">
+          <div style="space-y:12px;">
+            <span class="fdl-badge fdl-badge-mint">Mô hình F&amp;B &amp; Quán Cà Phê</span>
+            <h2 style="font-family:'Montserrat','Inter',sans-serif; font-size:24px; font-weight:800; color:#0f172a; margin:12px 0 10px; line-height:1.25;">
+              Chạm tính tiền 0 giây, tự trừ kho nguyên liệu BOM
+            </h2>
+            <p style="font-size:13.5px; color:#475569; line-height:1.6; margin:0 0 18px;">
+              Bán tại quầy bằng máy tính hoặc tablet, tạo mã VietQR động 0.1 giây, tự trừ ly đá cốt trà và in bill K80 tức thì.
+            </p>
+            <div style="display:flex; flex-wrap:wrap; gap:10px;">
+              <a href="/?industry=retail_fnb" class="fdl-btn fdl-btn-primary" style="height:38px; padding:0 16px; font-size:12.5px;">Dùng thử F&amp;B ngay</a>
+              <a href="#bang-gia" class="fdl-btn fdl-btn-outline" style="height:38px; padding:0 16px; font-size:12.5px;">Xem bảng giá 0đ</a>
             </div>
-            <div style="font-size:13px; font-weight:500; color:#f8fafc; margin-top:3px;">2x Cà phê Sữa Đá + 1x Bánh mì</div>
           </div>
-          <div style="text-align:right; flex-shrink:0;">
-            <div style="font-family:'Montserrat','Inter',sans-serif; font-size:16px; font-weight:700; color:#34d399; font-variant-numeric:tabular-nums;">+83.000đ</div>
-            <div style="font-size:10.5px; color:#94a3b8;">Đã trừ kho BOM</div>
+          <div class="hero-visual-box">
+            <img src="./assets/hero-merchant-vn.jpg" alt="Chủ quán F&B sử dụng File Đi Làm POS" />
+            <div class="hero-float-card is-dark" style="left:14px; bottom:14px; max-width:250px;">
+              <div style="font-size:10.5px; font-weight:600; color:#34d399; letter-spacing:0.04em;">VIETQR 0.1S • ĐÃ TRỪ KHO BOM</div>
+              <div style="font-size:12.5px; font-weight:600; margin-top:3px;">2x Cà phê Sữa Đá + 1x Bánh mì</div>
+              <div style="font-family:'Montserrat',sans-serif; font-size:15px; font-weight:800; color:#34d399; margin-top:2px;">+83.000đ</div>
+            </div>
+            <div class="hero-float-card" style="right:14px; top:14px;">
+              <div style="font-size:11px; color:#64748b; font-weight:600;">Ca sáng hôm nay</div>
+              <div style="font-size:14px; font-weight:800; color:#0f172a; margin-top:2px;">42 đơn • Lãi +1.420k</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Slide 2: Bán hàng Online & Sàn TMĐT -->
+        <div class="hero-slide" data-hero-slide="1">
+          <div>
+            <span class="fdl-badge fdl-badge-blue">Shop Online &amp; Sàn TMĐT</span>
+            <h2 style="font-family:'Montserrat','Inter',sans-serif; font-size:24px; font-weight:800; color:#0f172a; margin:12px 0 10px; line-height:1.25;">
+              Lên đơn sỉ lẻ đa kênh, đối soát COD chống thất thoát
+            </h2>
+            <p style="font-size:13.5px; color:#475569; line-height:1.6; margin:0 0 18px;">
+              Gom đơn Shopee, TikTok, Zalo về 1 màn hình, theo dõi tiền COD chờ về, cảnh báo quá hạn và xuất phiếu gửi hàng A6.
+            </p>
+            <div style="display:flex; flex-wrap:wrap; gap:10px;">
+              <a href="/?industry=ecom" class="fdl-btn fdl-btn-primary" style="height:38px; padding:0 16px; font-size:12.5px;">Dùng thử Online ngay</a>
+              <a href="#giai-phap-online" class="fdl-btn fdl-btn-outline" style="height:38px; padding:0 16px; font-size:12.5px;">Xem tính năng đa kênh</a>
+            </div>
+          </div>
+          <div class="hero-visual-box" style="background:#eff6ff;">
+            <img src="./assets/ecom-merchant-vn.jpg" alt="Chủ shop Online sử dụng File Đi Làm" />
+            <div class="hero-float-card" style="left:14px; bottom:14px;">
+              <div style="font-size:11px; font-weight:700; color:#059669;">Đối soát COD hôm nay</div>
+              <div style="font-size:13px; font-weight:800; color:#0f172a; margin-top:2px;">18 đơn hoàn tất • +4.850.000đ</div>
+            </div>
+            <div class="hero-float-card is-dark" style="right:14px; top:14px;">
+              <div style="font-size:11px; color:#94a3b8;">Kênh bán chạy nhất</div>
+              <div style="font-size:13px; font-weight:700; color:#ffffff; margin-top:2px;">TikTok Shop &bull; Shopee</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Slide 3: Thời trang & Bán lẻ -->
+        <div class="hero-slide" data-hero-slide="2">
+          <div>
+            <span class="fdl-badge fdl-badge-amber">Thời trang &amp; Cửa hàng Bán lẻ</span>
+            <h2 style="font-family:'Montserrat','Inter',sans-serif; font-size:24px; font-weight:800; color:#0f172a; margin:12px 0 10px; line-height:1.25;">
+              Kiểm soát hàng trăm mã size màu, giá sỉ lẻ &amp; công nợ
+            </h2>
+            <p style="font-size:13.5px; color:#475569; line-height:1.6; margin:0 0 18px;">
+              Tìm món theo chữ viết tắt trong 0.1 giây, áp chính sách chiết khấu khách VIP, quản lý sổ nợ KH &amp; NCC minh bạch.
+            </p>
+            <div style="display:flex; flex-wrap:wrap; gap:10px;">
+              <a href="/?industry=fashion" class="fdl-btn fdl-btn-primary" style="height:38px; padding:0 16px; font-size:12.5px;">Dùng thử Bán lẻ ngay</a>
+              <a href="#giai-phap-ban-hang" class="fdl-btn fdl-btn-outline" style="height:38px; padding:0 16px; font-size:12.5px;">Xem giải pháp ngành</a>
+            </div>
+          </div>
+          <div class="hero-visual-box" style="background:#fffbeb;">
+            <img src="./assets/fashion-merchant-vn.jpg" alt="Chủ shop thời trang sử dụng File Đi Làm" />
+            <div class="hero-float-card" style="left:14px; bottom:14px;">
+              <div style="font-size:11px; font-weight:700; color:#0f172a;">Chiết khấu Khách VIP</div>
+              <div style="font-size:13px; font-weight:800; color:#059669; margin-top:2px;">Giảm tự động 10% đơn từ 500k</div>
+            </div>
+            <div class="hero-float-card is-dark" style="right:14px; top:14px;">
+              <div style="font-size:11px; color:#94a3b8;">Cảnh báo tồn kho</div>
+              <div style="font-size:13px; font-weight:700; color:#fbbf24; margin-top:2px;">3 mã sắp hết hàng</div>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- 3 Featured Industry Cards (Zero Duplicate Hero Image) -->
-      <div id="phan-he" class="sec-head" style="text-align:center; margin:0 auto 28px; max-width:640px;">
-        <h2 style="font-size:26px; letter-spacing:-0.02em;">1 Cổng duy nhất &mdash; Chuẩn theo từng ngành nghề</h2>
+      <div class="hero-dots" id="heroDots">
+        <button type="button" class="hero-dot-btn is-active" data-hero-dot="0">Quán F&amp;B &amp; Cà phê</button>
+        <button type="button" class="hero-dot-btn" data-hero-dot="1">Shop Online &amp; COD</button>
+        <button type="button" class="hero-dot-btn" data-hero-dot="2">Thời trang &amp; Bán lẻ</button>
+      </div>
+
+      <!-- Thanh 3 trụ cột nổi (Ảnh 5) -->
+      <div class="trust-strip fdl-reveal">
+        <div class="trust-item">
+          <div class="trust-icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0-9-9c0 1.488.36 2.891 1 4.127L3 21l4.873-1c1.236.64 2.639 1 4.127 1Z"/></svg>
+          </div>
+          <div>
+            <div style="font-size:14.5px; font-weight:700; color:#0f172a;">Đơn giản &amp; Dễ sử dụng</div>
+            <div style="font-size:12.5px; color:#64748b; margin-top:3px; line-height:1.5;">Giao diện phẳng thông minh. Nhân viên mới chỉ mất 15 phút làm quen.</div>
+          </div>
+        </div>
+        <div class="trust-item">
+          <div class="trust-icon-box" style="background:#fffbeb; color:#d97706;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+          </div>
+          <div>
+            <div style="font-size:14.5px; font-weight:700; color:#0f172a;">Tiết kiệm chi phí</div>
+            <div style="font-size:12.5px; color:#64748b; margin-top:3px; line-height:1.5;">Dùng thử 0đ trọn bộ 8 phân hệ. Gói nâng cấp chỉ từ 19k/tháng.</div>
+          </div>
+        </div>
+        <div class="trust-item">
+          <div class="trust-icon-box" style="background:#eff6ff; color:#2563eb;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          </div>
+          <div>
+            <div style="font-size:14.5px; font-weight:700; color:#0f172a;">Phù hợp từng ngành hàng</div>
+            <div style="font-size:12.5px; color:#64748b; margin-top:3px; line-height:1.5;">1 trục lõi duy nhất tự động điều chỉnh quy trình theo hơn 10 ngành nghề.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 Featured Industry Cards -->
+      <div id="phan-he" class="sec-head fdl-reveal" style="text-align:center; margin:0 auto 28px; max-width:640px;">
+        <h2 style="font-size:26px; letter-spacing:-0.02em;">1 Cổng duy nhất, Chuẩn theo từng ngành nghề</h2>
         <p style="font-size:14.5px; color:#64748b; margin-top:8px;">Mở trọn bộ 8 phân hệ lõi. Chọn đúng mô hình kinh doanh để vào dùng thử 0đ ngay, không cần đăng nhập.</p>
       </div>
 
-      <div class="portal-grid-3" style="margin-bottom:36px;">
-        <!-- Card 1: Retail & F&B with crisp UI Preview Canvas (No Duplicate Photo) -->
+      <div class="portal-grid-3 fdl-reveal" style="margin-bottom:36px;">
+        <!-- Card 1: Retail & F&B with Real Photo -->
         <a href="/?industry=retail_fnb" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:16px;">
-          <div style="aspect-ratio:4/3; overflow:hidden; background:linear-gradient(145deg, #0f172a 0%, #1e293b 100%); padding:20px; display:flex; flex-direction:column; justify-content:space-between; position:relative;">
-            <div style="display:flex; align-items:center; justify-content:space-between;">
-              <span style="font-size:10.5px; font-weight:600; color:#94a3b8; letter-spacing:0.04em; text-transform:uppercase;">POS Quầy &bull; K80</span>
-              <span style="font-size:10.5px; font-weight:600; color:#34d399; background:rgba(16,185,129,0.14); padding:2px 8px; border-radius:999px;">BOM Tự động</span>
-            </div>
-            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:12px 14px; display:grid; gap:8px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#f8fafc;">
-                <span>Trà Đào Cam Sả (L)</span>
-                <span style="font-family:monospace; color:#34d399; font-weight:600;">35.000đ</span>
-              </div>
-              <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#f8fafc;">
-                <span>Cà phê Sữa Đá</span>
-                <span style="font-family:monospace; color:#34d399; font-weight:600;">29.000đ</span>
-              </div>
-              <div style="border-top:1px solid rgba(255,255,255,0.08); padding-top:8px; display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-size:11px; color:#94a3b8;">Trừ kho: 2 ly, 40ml cốt trà</span>
-                <span style="font-size:11px; font-weight:600; color:#ffffff; background:#10b981; padding:3px 9px; border-radius:6px;">VietQR 64k</span>
-              </div>
-            </div>
-            <div style="display:flex; gap:14px; font-size:11px; color:#94a3b8; font-variant-numeric:tabular-nums;">
-              <span>Ca sáng: <strong style="color:#f8fafc;">42 đơn</strong></span>
-              <span>Lãi ròng: <strong style="color:#34d399;">+1.420k</strong></span>
-            </div>
+          <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
+            <img src="./assets/hero-merchant-vn.jpg" alt="Bán lẻ & F&B" style="width:100%; height:100%; object-fit:cover; object-position:center 25%; display:block;" />
           </div>
           <div style="padding:18px 20px 20px;">
             <h3 style="margin:0 0 6px;">Bán lẻ &amp; F&amp;B</h3>
-            <p style="margin:0 0 12px;">Quán cà phê, trà sữa, quán ăn — bán hàng 0 giây, định lượng BOM tự trừ ly, đá, cốt trà.</p>
+            <p style="margin:0 0 12px;">Quán cà phê, trà sữa, quán ăn bán hàng 0 giây, định lượng BOM tự trừ ly, đá, cốt trà.</p>
             <span style="display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:600; color:#059669;"><span>Mở dùng thử</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
           </div>
         </a>
@@ -564,7 +921,7 @@
           </div>
           <div style="padding:18px 20px 20px;">
             <h3 style="margin:0 0 6px;">Bán hàng Online &amp; Sàn TMĐT</h3>
-            <p style="margin:0 0 12px;">Shop Shopee, TikTok, Zalo — lên đơn sỉ/lẻ, đối soát COD hàng loạt &amp; in phiếu gửi hàng A6.</p>
+            <p style="margin:0 0 12px;">Shop Shopee, TikTok, Zalo lên đơn sỉ/lẻ, đối soát COD hàng loạt &amp; in phiếu gửi hàng A6.</p>
             <span style="display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:600; color:#059669;"><span>Mở dùng thử</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
           </div>
         </a>
@@ -581,8 +938,8 @@
         </a>
       </div>
 
-      <!-- Clean Minimal Editorial Industry Directory (Zero gray card-in-card, zero pill spam) -->
-      <div style="border-top:1px solid #e2e8f0; border-bottom:1px solid #e2e8f0; padding:28px 0 24px; margin-bottom:64px;">
+      <!-- Clean Minimal Editorial Industry Directory -->
+      <div class="fdl-reveal" style="border-top:1px solid #e2e8f0; border-bottom:1px solid #e2e8f0; padding:28px 0 24px; margin-bottom:64px;">
         <div style="display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:16px; padding:0 14px;">
           <span style="font-size:12px; font-weight:600; color:#0f172a; letter-spacing:0.01em;">
             Các mô hình kinh doanh khác hỗ trợ sẵn
@@ -592,6 +949,256 @@
           </span>
         </div>
         <div id="landingIndustryDirectory" class="ind-dir-grid"></div>
+      </div>
+
+      <!-- GIẢI PHÁP BÁN HÀNG (ẢNH 6) -->
+      <section id="giai-phap-ban-hang" class="sol-section fdl-reveal">
+        <div class="sol-head">
+          <h2>Giải pháp bán hàng</h2>
+          <p>Bộ công cụ giúp vận hành mọi mô hình kinh doanh một cách dễ dàng và hiệu quả</p>
+        </div>
+        <div class="portal-grid-4">
+          <a href="/?industry=grocery" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:16px;">
+            <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
+              <img src="./assets/fashion-merchant-vn.jpg" alt="Bán buôn, bán lẻ" style="width:100%; height:100%; object-fit:cover; display:block;" />
+            </div>
+            <div style="padding:16px 18px 18px;">
+              <h3 style="margin:0 0 6px;">Bán buôn, bán lẻ</h3>
+              <p style="margin:0 0 10px;">Tối ưu quy trình bán hàng tại quầy và online, kiểm soát giá vốn và tồn kho tức thì.</p>
+              <span style="font-size:12.5px; font-weight:600; color:#059669;">Tìm hiểu thêm &rarr;</span>
+            </div>
+          </a>
+          <a href="/?industry=retail_fnb" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:16px;">
+            <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
+              <img src="./assets/hero-merchant-vn.jpg" alt="Ăn uống, giải trí" style="width:100%; height:100%; object-fit:cover; object-position:center 25%; display:block;" />
+            </div>
+            <div style="padding:16px 18px 18px;">
+              <h3 style="margin:0 0 6px;">Ăn uống, giải trí</h3>
+              <p style="margin:0 0 10px;">Order nhanh, tự trừ kho định lượng BOM, in bill K58/K80 và kết ca kiểm két chuẩn xác.</p>
+              <span style="font-size:12.5px; font-weight:600; color:#059669;">Tìm hiểu thêm &rarr;</span>
+            </div>
+          </a>
+          <a href="/?industry=spa_salon" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:16px;">
+            <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
+              <img src="./assets/ecom-merchant-vn.jpg" alt="Sức khỏe, làm đẹp" style="width:100%; height:100%; object-fit:cover; display:block;" />
+            </div>
+            <div style="padding:16px 18px 18px;">
+              <h3 style="margin:0 0 6px;">Sức khỏe, làm đẹp</h3>
+              <p style="margin:0 0 10px;">Quản lý gói liệu trình, vật tư tiêu hao và hoa hồng kỹ thuật viên minh bạch.</p>
+              <span style="font-size:12.5px; font-weight:600; color:#059669;">Tìm hiểu thêm &rarr;</span>
+            </div>
+          </a>
+          <a href="/?industry=rental" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:16px;">
+            <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
+              <img src="./assets/hero-merchant-vn.jpg" alt="Nhà trọ & Cho thuê" style="width:100%; height:100%; object-fit:cover; object-position:center 40%; display:block;" />
+            </div>
+            <div style="padding:16px 18px 18px;">
+              <h3 style="margin:0 0 6px;">Nhà trọ, lưu trú</h3>
+              <p style="margin:0 0 10px;">Chốt điện nước hàng tháng, theo dõi tiền cọc và gửi mã VietQR thu phòng tự động.</p>
+              <span style="font-size:12.5px; font-weight:600; color:#059669;">Tìm hiểu thêm &rarr;</span>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <!-- GIẢI PHÁP KẾ TOÁN, SỔ SÁCH & TÀI CHÍNH (ẢNH 6 & 8) -->
+      <section id="giai-phap-ke-toan" class="sol-section fdl-reveal">
+        <div class="sol-head">
+          <h2>Giải pháp kế toán, thuế &amp; tài chính</h2>
+          <p>Kiểm soát dòng tiền thực, sổ thu chi, báo cáo lời lỗ và thanh toán VietQR tức thì</p>
+        </div>
+        <div class="sol-grid-2">
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:20px; padding:26px; display:flex; flex-direction:column; justify-content:space-between; gap:18px;">
+            <div>
+              <span class="fdl-badge fdl-badge-mint">Sổ sách &amp; Báo cáo P&amp;L</span>
+              <h3 style="font-family:'Montserrat','Inter',sans-serif; font-size:20px; font-weight:700; color:#0f172a; margin:12px 0 8px;">Tự động tổng hợp Thu Chi, Lời Lỗ &amp; Công nợ</h3>
+              <p style="font-size:13.5px; color:#64748b; line-height:1.6; margin:0;">
+                Phân tách rõ Định phí và Biến phí, đối soát tiền mặt tại két với tài khoản ngân hàng, theo dõi công nợ KH &amp; NCC và xuất dữ liệu Excel chỉ với 1 chạm.
+              </p>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px;">
+              <div><div style="font-size:11px; color:#64748b;">Doanh thu</div><div style="font-size:15px; font-weight:800; color:#0f172a; margin-top:2px;">48.500k</div></div>
+              <div><div style="font-size:11px; color:#64748b;">Giá vốn &amp; Chi</div><div style="font-size:15px; font-weight:800; color:#d97706; margin-top:2px;">29.100k</div></div>
+              <div><div style="font-size:11px; color:#64748b;">Lãi ròng</div><div style="font-size:15px; font-weight:800; color:#059669; margin-top:2px;">+19.400k</div></div>
+            </div>
+          </div>
+
+          <div style="background:radial-gradient(120% 85% at 100% 0%, rgba(16, 185, 129, 0.2) 0%, #0f172a 60%), #0f172a; border:1px solid #1e293b; border-radius:20px; padding:26px; color:#ffffff; display:flex; flex-direction:column; justify-content:space-between; gap:18px;">
+            <div>
+              <span class="fdl-badge" style="background:rgba(16,185,129,0.16); border:1px solid rgba(52,211,153,0.35); color:#34d399;">Thanh toán VietQR 55 Ngân hàng</span>
+              <h3 style="font-family:'Montserrat','Inter',sans-serif; font-size:20px; font-weight:700; color:#ffffff; margin:12px 0 8px;">Tiền về thẳng tài khoản chủ, không qua trung gian</h3>
+              <p style="font-size:13.5px; color:#94a3b8; line-height:1.6; margin:0;">
+                Hỗ trợ 55 ngân hàng và ví điện tử chuẩn NAPAS BIN. Mã QR tự động điền sẵn số tiền và mã đơn hàng, chống gõ nhầm và thất thoát tại quầy.
+              </p>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+              <a href="/?industry=retail_fnb" style="display:inline-flex; align-items:center; gap:6px; height:38px; padding:0 16px; border-radius:10px; background:#10b981; color:#022c22; font-size:13px; font-weight:700; text-decoration:none;">Trải nghiệm VietQR ngay &rarr;</a>
+              <span style="font-size:12px; color:#94a3b8;">Hỗ trợ K58, K80, A5, A4 &amp; RawBT</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- GIẢI PHÁP BÁN HÀNG ONLINE (ẢNH 7) -->
+      <section id="giai-phap-online" class="sol-section fdl-reveal">
+        <div class="sol-head">
+          <h2>Giải pháp bán hàng Online</h2>
+          <p>Quản lý đa kênh từ sàn TMĐT, mạng xã hội đến giao hàng và đối soát COD tập trung</p>
+        </div>
+        <div class="online-acc-wrap">
+          <div id="onlineAccordion">
+            <div class="acc-item is-open">
+              <button type="button" class="acc-trigger" data-acc-idx="0">
+                <span>Đồng bộ sàn TMĐT và mạng xã hội</span>
+                <span class="acc-plus">&minus;</span>
+              </button>
+              <div class="acc-body">
+                Ghi nhận và phân loại đơn hàng từ Shopee, TikTok Shop, Facebook, Zalo, Khách sỉ trên cùng một bảng điều khiển, tự động trừ tồn kho thực tế.
+              </div>
+            </div>
+            <div class="acc-item">
+              <button type="button" class="acc-trigger" data-acc-idx="1">
+                <span>Đối soát COD hàng loạt &amp; cảnh báo quá hạn</span>
+                <span class="acc-plus">+</span>
+              </button>
+              <div class="acc-body">
+                Theo dõi trạng thái Đang giao, Hoàn thành, Chờ COD và Tự động gắn cờ các đơn COD quá ngày dự kiến về tiền để không sót tiền đối soát.
+              </div>
+            </div>
+            <div class="acc-item">
+              <button type="button" class="acc-trigger" data-acc-idx="2">
+                <span>In phiếu gửi hàng A6 &amp; hóa đơn chuyên nghiệp</span>
+                <span class="acc-plus">+</span>
+              </button>
+              <div class="acc-body">
+                Chuyển đổi nhanh giữa Phiếu gửi hàng dán gói hàng và Hóa đơn bán lẻ kèm mã VietQR thanh toán cho khách nhận kiểm tra.
+              </div>
+            </div>
+            <div class="acc-item">
+              <button type="button" class="acc-trigger" data-acc-idx="3">
+                <span>Chính sách chiết khấu &amp; giá sỉ linh hoạt</span>
+                <span class="acc-plus">+</span>
+              </button>
+              <div class="acc-body">
+                Thiết lập sẵn chương trình chiết khấu theo %, theo số tiền, khách VIP hoặc đơn tối thiểu để áp dụng ngay khi chốt đơn.
+              </div>
+            </div>
+          </div>
+          <div class="hero-visual-box" style="height:310px;">
+            <img src="./assets/ecom-merchant-vn.jpg" alt="Giải pháp bán hàng Online File Đi Làm" />
+            <div class="hero-float-card" style="left:14px; bottom:14px;">
+              <div style="font-size:11px; font-weight:700; color:#059669;">Đa kênh tập trung</div>
+              <div style="font-size:13px; font-weight:800; color:#0f172a; margin-top:2px;">Shopee &bull; TikTok &bull; Zalo &bull; POS</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- GIẢI PHÁP QUẢN LÝ NHÂN VIÊN (ẢNH 9) -->
+      <section id="giai-phap-nhan-su" class="sol-section fdl-reveal">
+        <div class="sol-head">
+          <h2>Giải pháp quản lý nhân viên</h2>
+          <p>Chấm công, tính lương, sắp xếp ca, checklist bàn giao và phân quyền Gmail chặt chẽ</p>
+        </div>
+        <div class="portal-grid-4">
+          <div class="portal-card">
+            <div>
+              <span class="fdl-badge fdl-badge-mint">Chấm công &amp; OT</span>
+              <h3>Bảng chấm công</h3>
+              <p>Ghi nhận giờ vào ca, ra ca, tăng ca OT và đối soát công làm việc trực tiếp trên hệ thống.</p>
+            </div>
+          </div>
+          <div class="portal-card">
+            <div>
+              <span class="fdl-badge fdl-badge-blue">Lương tự động</span>
+              <h3>Bảng tính lương</h3>
+              <p>Tự động tính lương theo số ca, giờ OT, phụ cấp và thưởng phạt, chốt chi lương vào Sổ Thu Chi.</p>
+            </div>
+          </div>
+          <div class="portal-card">
+            <div>
+              <span class="fdl-badge fdl-badge-amber">Ca &amp; Checklist</span>
+              <h3>Lịch làm việc &amp; Ca</h3>
+              <p>Phân công ca theo tuần, tích checklist đầu/trong/cuối ca và in Phiếu Kết Ca bàn giao két.</p>
+            </div>
+          </div>
+          <div class="portal-card">
+            <div>
+              <span class="fdl-badge fdl-badge-slate">Bảo mật Gmail</span>
+              <h3>Phân quyền &amp; GPS</h3>
+              <p>Mỗi nhân viên đăng nhập bằng Gmail riêng, khóa bán kính GPS tại cửa hàng và lưu Nhật ký LOG.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BẢO MẬT DỮ LIỆU (ẢNH 10) -->
+      <div class="sec-banner-box fdl-reveal">
+        <div style="font-size:15.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">
+          Quy trình phát triển phần mềm nghiêm ngặt đảm bảo an toàn dữ liệu khách hàng
+        </div>
+        <p style="font-size:13px; color:#64748b; max-width:680px; margin:0 auto; line-height:1.6;">
+          Dữ liệu cửa hàng được đồng bộ thời gian thực trên nền tảng Google Cloud Firestore, phân quyền chặt chẽ theo từng tài khoản Gmail riêng biệt và lưu vết mọi thao tác chỉnh sửa vào Nhật ký Hệ thống.
+        </p>
+      </div>
+
+      <!-- NGÀNH HÀNG CHUYÊN BIỆT + CTA (ẢNH 11) -->
+      <div class="ind-spec-panel fdl-reveal">
+        <div style="text-align:center; max-width:620px; margin:0 auto;">
+          <h2 style="font-family:'Montserrat','Inter',sans-serif; font-size:26px; font-weight:700; color:#0f172a; margin:0 0 8px;">
+            Thiết kế quy trình chuyên biệt cho từng ngành hàng
+          </h2>
+          <p style="font-size:14px; color:#64748b; margin:0;">
+            Chọn ngành của bạn để khởi tạo ngay không gian làm việc với đầy đủ danh mục chuẩn hóa
+          </p>
+        </div>
+        <div class="ind-spec-cols">
+          <div>
+            <div style="font-size:14px; font-weight:700; color:#059669;">Bán buôn, bán lẻ</div>
+            <ul class="ind-spec-list">
+              <li>Tạp hóa &amp; Siêu thị mini</li>
+              <li>Thời trang &amp; Phụ kiện</li>
+              <li>Mỹ phẩm &amp; Nước hoa</li>
+              <li>Vật liệu xây dựng</li>
+              <li>Nội thất &amp; Thi công</li>
+            </ul>
+          </div>
+          <div>
+            <div style="font-size:14px; font-weight:700; color:#059669;">Ăn uống, giải trí</div>
+            <ul class="ind-spec-list">
+              <li>Quán cà phê, Trà sữa</li>
+              <li>Quán ăn, Nhà hàng</li>
+              <li>Bếp bánh &amp; Đồ ăn vặt</li>
+              <li>Khu vui chơi, Bida</li>
+              <li>Mô hình Take-away</li>
+            </ul>
+          </div>
+          <div>
+            <div style="font-size:14px; font-weight:700; color:#059669;">Sức khỏe, làm đẹp</div>
+            <ul class="ind-spec-list">
+              <li>Spa &amp; Thẩm mỹ viện</li>
+              <li>Hair Salon, Barber</li>
+              <li>Tiệm Nail &amp; Nối mi</li>
+              <li>Phòng khám nhỏ</li>
+              <li>Studio Cưới hỏi</li>
+            </ul>
+          </div>
+          <div>
+            <div style="font-size:14px; font-weight:700; color:#059669;">Dịch vụ &amp; Vận hành</div>
+            <ul class="ind-spec-list">
+              <li>Nhà trọ &amp; Phòng cho thuê</li>
+              <li>Gara &amp; Sửa chữa xe</li>
+              <li>Vận tải &amp; Chành xe</li>
+              <li>Shop Shopee, TikTok, Zalo</li>
+              <li>Kho sỉ &amp; Đại lý</li>
+            </ul>
+          </div>
+        </div>
+        <div style="text-align:center; margin-top:28px;">
+          <a href="/?industry=retail_fnb" class="fdl-btn fdl-btn-primary" style="height:44px; padding:0 26px; border-radius:999px; font-size:14px; box-shadow:0 8px 20px -6px rgba(5,150,105,0.4);">
+            Dùng thử miễn phí 0đ ngay
+          </a>
+        </div>
       </div>
 
       <script>
@@ -710,8 +1317,8 @@
                   items: [
                     'Mở Full 8 Core vận hành',
                     '50 sản phẩm &bull; 150 đơn/tháng',
-                    '1 Chủ tiệm &bull; 1 Chi nhánh',
-                    '5 lượt/tháng tính năng nâng cao',
+                    '1 Chủ tiệm &bull; 1 Chi nhánh &bull; 1 thiết bị',
+                    '5 lượt/tháng tiện ích mở rộng',
                   ],
                   ctaHtml: '<a href="/?industry=retail_fnb" class="fdl-btn fdl-btn-outline" style="width:100%;height:40px;font-size:13px;border-radius:10px;">Dùng thử miễn phí</a>',
                 }) +
@@ -724,8 +1331,8 @@
                   items: [
                     'Full 8 Core vận hành',
                     '200 sản phẩm &bull; 1.500 đơn/tháng',
-                    '1 Chủ tiệm &bull; 1 Chi nhánh',
-                    '10 lượt/tháng tính năng nâng cao',
+                    '1 Chủ + 2 Nhân viên Gmail &bull; 3 thiết bị',
+                    '10 lượt/tháng tiện ích mở rộng',
                   ],
                   ctaHtml: '<a href="/ecom?plan=' + (isYear ? 'go_yearly' : 'go') + '" class="fdl-btn fdl-btn-outline" style="width:100%;height:40px;font-size:13px;border-radius:10px;">Chọn gói Go</a>',
                 }) +
@@ -738,8 +1345,8 @@
                   items: [
                     'Full 8 Core: BOM, đối soát COD, Excel',
                     '1.000 sản phẩm &bull; 2.000 đơn/tháng',
-                    '1 Chủ tiệm &bull; 1 Chi nhánh',
-                    '20 lượt/tháng tính năng nâng cao',
+                    '1 Quản lý + 4 Nhân viên Gmail &bull; 6 thiết bị',
+                    '20 lượt/tháng tiện ích mở rộng',
                   ],
                   ctaHtml: '<a href="/ecom?plan=' + (isYear ? 'plus_yearly' : 'plus') + '" class="fdl-btn fdl-btn-outline" style="width:100%;height:40px;font-size:13px;border-radius:10px;">Chọn gói Plus</a>',
                 }) +
@@ -754,9 +1361,9 @@
                     : 'Chỉ thêm 30k mở toàn bộ phân quyền nhân viên & đa chi nhánh.',
                   items: [
                     '5.000 SP &bull; 10.000 đơn/tháng',
-                    'Tới 5 Chi nhánh &bull; 10 Nhân viên Gmail',
-                    'Khóa định vị GPS &amp; Nhật ký hệ thống',
-                    'Không giới hạn tính năng nâng cao',
+                    'Tới 5 Chi nhánh &bull; 5 Quản lý &amp; 15 Nhân viên Gmail',
+                    'Không giới hạn thiết bị &bull; Khóa GPS &amp; Nhật ký',
+                    'Không giới hạn tiện ích mở rộng',
                   ],
                   highlight: true,
                   ctaHtml: '<a href="/ecom?plan=' + (isYear ? 'pro_yearly' : 'pro') + '" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;height:40px;font-size:13px;font-weight:700;border-radius:10px;background:#10b981;color:#022c22;text-decoration:none;transition:filter 0.15s;" onmouseover="this.style.filter=\'brightness(1.08)\'" onmouseout="this.style.filter=\'none\'"><span>' + (isYear ? 'Nâng cấp Pro 990k/năm' : 'Nâng cấp Pro 99k') + '</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>',
@@ -787,7 +1394,8 @@
                       '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Sản phẩm &amp; Nguyên liệu (SKU)</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Hàng bán, combo &amp; định lượng BOM</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">50 mã</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">200 mã</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">1.000 mã</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#0f172a; ' + proColBg + '">5.000 mã</td></tr>' +
                       '<tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;"><td colspan="5" style="padding:9px 20px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#475569;">2. Số Chi nhánh &amp; Phân quyền Nhân viên Gmail</td></tr>' +
                       '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Số Chi nhánh hoạt động</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Quản lý tập trung trên 1 tài khoản Gmail</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">1 CN</td><td style="padding:14px 12px; text-align:center; color:#334155;">1 CN</td><td style="padding:14px 12px; text-align:center; color:#334155;">1 CN</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#0f172a; ' + proColBg + '">Tới 5 CN</td></tr>' +
-                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Phân quyền Gmail, GPS &amp; Nhật ký</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Chủ xem P&amp;L; Quản lý chốt ca/kho; Thu ngân chỉ bán POS</div></td><td style="padding:14px 12px; text-align:center; color:#cbd5e1;">&mdash;</td><td style="padding:14px 12px; text-align:center; color:#cbd5e1;">&mdash;</td><td style="padding:14px 12px; text-align:center; color:#cbd5e1;">&mdash;</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#059669; ' + proColBg + '"><span style="display:inline-flex;align-items:center;gap:5px;">' + okSvg + '<span>10 NV</span></span></td></tr>' +
+                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Tài khoản Gmail nhân sự</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Chủ tiệm tự phân quyền Quản lý &amp; Thu ngân</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">1 Chủ tiệm</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">+2 Nhân viên</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">+1 QL &amp; 4 NV</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#059669; ' + proColBg + '">+5 QL &amp; 15 NV</td></tr>' +
+                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Thiết bị đồng thời, GPS &amp; Nhật ký</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Chủ 2 máy • NV 1 máy/Gmail chống dùng chung</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">1 thiết bị</td><td style="padding:14px 12px; text-align:center; color:#334155;">3 thiết bị</td><td style="padding:14px 12px; text-align:center; color:#334155;">6 thiết bị</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#059669; ' + proColBg + '"><span style="display:inline-flex;align-items:center;gap:5px;">' + okSvg + '<span>Không giới hạn + GPS</span></span></td></tr>' +
                       '<tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;"><td colspan="5" style="padding:9px 20px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#475569;">3. Bộ 8 Core &amp; Tính năng nâng cao</td></tr>' +
                       '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">POS 0s, VietQR, Kho BOM, Thu–Chi &amp; Báo cáo P&amp;L</div></td><td style="padding:14px 12px; text-align:center;">' + okSvg + '</td><td style="padding:14px 12px; text-align:center;">' + okSvg + '</td><td style="padding:14px 12px; text-align:center;">' + okSvg + '</td><td style="padding:14px 12px; text-align:center; ' + proColBg + '">' + okSvg + '</td></tr>' +
                       '<tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Tính năng nâng cao mới</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Nhập/xuất nâng cao, đối soát tự động &amp; báo cáo mở rộng</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">5 lượt/th</td><td style="padding:14px 12px; text-align:center; color:#334155;">10 lượt/th</td><td style="padding:14px 12px; text-align:center; color:#334155;">20 lượt/th</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#059669; ' + proColBg + '">Không giới hạn</td></tr>' +
@@ -810,6 +1418,75 @@
           if (yBtn) yBtn.addEventListener('click', function () { mode = 'yearly'; renderLandingPricing(); });
           if (tBtn) tBtn.addEventListener('click', function () { showCompare = !showCompare; renderLandingPricing(); });
           renderLandingPricing();
+        })();
+
+        /* ===== HERO AUTO-SWITCHER + ACCORDION + WEIGHTED SCROLL REVEAL ===== */
+        (function () {
+          var slides = Array.prototype.slice.call(document.querySelectorAll('[data-hero-slide]'));
+          var dots = Array.prototype.slice.call(document.querySelectorAll('[data-hero-dot]'));
+          var curIdx = 0;
+          var timer = null;
+
+          function showSlide(idx) {
+            curIdx = idx % slides.length;
+            slides.forEach(function (el, i) {
+              el.classList.toggle('is-active', i === curIdx);
+            });
+            dots.forEach(function (btn, i) {
+              btn.classList.toggle('is-active', i === curIdx);
+            });
+          }
+
+          function startAuto() {
+            if (timer) clearInterval(timer);
+            timer = setInterval(function () {
+              showSlide(curIdx + 1);
+            }, 4600);
+          }
+
+          if (slides.length > 0) {
+            dots.forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                showSlide(Number(btn.getAttribute('data-hero-dot')) || 0);
+                startAuto();
+              });
+            });
+            startAuto();
+          }
+
+          var accItems = Array.prototype.slice.call(document.querySelectorAll('#onlineAccordion .acc-item'));
+          accItems.forEach(function (item) {
+            var trigger = item.querySelector('.acc-trigger');
+            if (!trigger) return;
+            trigger.addEventListener('click', function () {
+              var wasOpen = item.classList.contains('is-open');
+              accItems.forEach(function (x) {
+                x.classList.remove('is-open');
+                var p = x.querySelector('.acc-plus');
+                if (p) p.textContent = '+';
+              });
+              if (!wasOpen) {
+                item.classList.add('is-open');
+                var p = item.querySelector('.acc-plus');
+                if (p) p.innerHTML = '&minus;';
+              }
+            });
+          });
+
+          var reveals = Array.prototype.slice.call(document.querySelectorAll('.fdl-reveal'));
+          if ('IntersectionObserver' in window && reveals.length > 0) {
+            var io = new IntersectionObserver(function (entries) {
+              entries.forEach(function (entry) {
+                if (entry.isIntersecting) {
+                  entry.target.classList.add('is-visible');
+                  io.unobserve(entry.target);
+                }
+              });
+            }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+            reveals.forEach(function (el) { io.observe(el); });
+          } else {
+            reveals.forEach(function (el) { el.classList.add('is-visible'); });
+          }
         })();
       </script>
     </main>
@@ -962,7 +1639,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798205558153';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798207777980';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {

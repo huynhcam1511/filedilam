@@ -39,8 +39,8 @@ for (const file of files) {
       issues.push({ file: rel, line: ln, rule: 'ANTI_HINT_CLUTTER', msg: 'Bỏ dòng hint "Tác dụng:" dài dòng trên UI chính' });
     }
 
-    // 4. Pill overload (ignore small status dots w-1.5/w-2/w-2.5, circular buttons/avatars/spinners, and color swatches)
-    if (line.includes('rounded-full') && !/(w-1\.5|w-2\b|w-2\.5|w-3\b|w-4\b|w-5\b|w-6\b|w-7\b|w-8\b|w-9\b|w-10\b|w-12\b|animate-spin|accent-)/.test(line)) {
+    // 4. Pill overload (ignore small status dots w-1.5/w-2/w-2.5, circular buttons/avatars/spinners/skeleton donuts, and color swatches)
+    if (line.includes('rounded-full') && !/(w-1\.5|w-2\b|w-2\.5|w-3\b|w-4\b|w-5\b|w-6\b|w-7\b|w-8\b|w-9\b|w-10\b|w-12\b|w-32\b|animate-spin|accent-)/.test(line)) {
       issues.push({ file: rel, line: ln, rule: 'ANTI_PILL_OVERLOAD', msg: 'Còn dùng rounded-full pill — đổi sang dot + text hoặc rounded-md' });
     }
   });

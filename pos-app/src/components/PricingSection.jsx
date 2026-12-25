@@ -1,47 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import React, { useState } from 'react';
 import { Check } from 'lucide-react';
-import { db } from '../firebase';
 
-function fmtKRange(arr, fallback) {
-  if (!arr || !arr.length) return fallback;
-  const fmt = (n) =>
-    n >= 1000000 ? `${(n / 1000000).toFixed(2).replace(/\.?0+$/, '')}tr` : `${Math.round(n / 1000)}k`;
-  const mn = Math.min(...arr);
-  const mx = Math.max(...arr);
-  return mn === mx ? fmt(mn) : `${fmt(mn)}–${fmt(mx)}`;
-}
-
-export default function PricingSection({ currentTier = '', onSelectFree }) {
-  const [ranges, setRanges] = useState({
-    lifetime: '99k–149k',
-    proMonth: '49k–69k',
-  });
-
-  useEffect(() => {
-    let active = true;
-    getDoc(doc(db, 'webapp_catalog', 'industries'))
-      .then((snap) => {
-        if (!active || !snap.exists()) return;
-        const items = snap.data()?.items || [];
-        if (!items.length) return;
-        const lifeArr = items
-          .map((i) => Number(i.fullPrice))
-          .filter((v) => v >= 99000 && v <= 149000);
-        const proArr = items
-          .map((i) => Number(i.proPrice))
-          .filter((v) => v >= 39000 && v <= 99000);
-        setRanges({
-          lifetime: fmtKRange(lifeArr, '99k–149k'),
-          proMonth: fmtKRange(proArr, '49k–69k'),
-        });
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
+export default function PricingSection({ currentTier = '', industryId = '', onSelectFree }) {
+  const [billingCycle, setBillingCycle] = useState('monthly');
+  const isYear = billingCycle === 'yearly';
   const normCur = String(currentTier || '').toLowerCase();
 
   const tiers = [
@@ -52,76 +14,80 @@ export default function PricingSection({ currentTier = '', onSelectFree }) {
       badge: 'Dùng thử',
       price: '0đ',
       unit: '/ tháng',
-      desc: 'Trải nghiệm đầy đủ 8 Core vận hành cho 1 chủ tiệm làm quen.',
+      subPrice: '',
+      desc: 'Trải nghiệm đầy đủ công cụ bán hàng, kho và thu chi cho 1 chủ cửa hàng.',
       bullets: [
-        'Mở Full 8 Core vận hành',
+        'Đầy đủ bán hàng, kho hàng & sổ thu chi',
         '50 sản phẩm • 150 đơn/tháng',
-        '1 Chủ tiệm • 1 Chi nhánh',
-        '5 lượt/tháng tính năng nâng cao',
+        '1 Chủ cửa hàng • 1 Chi nhánh • 1 thiết bị',
+        '5 lượt/tháng tiện ích mở rộng',
       ],
       cta: 'Tiếp tục dùng 0đ',
       highlight: false,
     },
     {
-      id: 'go',
+      id: isYear ? 'go_yearly' : 'go',
       tierKey: 'go',
       name: 'Go',
-      badge: 'Khởi đầu',
-      price: '19k',
-      unit: '/ tháng',
-      desc: 'Dành cho 1 chủ tiệm bán nhỏ, cần lên đơn nhanh và gọn.',
+      badge: isYear ? 'Tiết kiệm 2 tháng' : 'Khởi đầu',
+      price: isYear ? '190k' : '19k',
+      unit: isYear ? '/ năm' : '/ tháng',
+      subPrice: isYear ? 'Chỉ ~15.800đ / tháng' : '',
+      desc: 'Gọn nhẹ cho cửa hàng nhỏ cần lên đơn nhanh và quản lý thu chi hằng ngày.',
       bullets: [
-        'Full 8 Core vận hành',
-        '200 sản phẩm • Fair-use 1.500 đơn/tháng',
-        '1 Chủ tiệm • 1 Chi nhánh',
-        '10 lượt/tháng tính năng nâng cao',
+        'Đầy đủ bán hàng, kho hàng & sổ thu chi',
+        '200 sản phẩm • 1.500 đơn/tháng',
+        '1 Chủ + 2 Nhân viên Gmail • 3 thiết bị',
+        '10 lượt/tháng tiện ích mở rộng',
       ],
-      cta: 'Chọn gói Go',
+      cta: isYear ? 'Chọn Go 190k/năm' : 'Chọn gói Go',
       highlight: false,
     },
     {
-      id: 'plus',
+      id: isYear ? 'plus_yearly' : 'plus',
       tierKey: 'plus',
       name: 'Plus',
-      badge: '1 Tiệm',
-      price: '69k',
-      unit: '/ tháng',
-      desc: 'Phù hợp 1 cửa hàng hoạt động ổn định, nhiều mã hàng.',
+      badge: isYear ? 'Tiết kiệm 2 tháng' : '1 Cửa hàng',
+      price: isYear ? '690k' : '69k',
+      unit: isYear ? '/ năm' : '/ tháng',
+      subPrice: isYear ? 'Chỉ ~57.500đ / tháng' : '',
+      desc: 'Phù hợp 1 cửa hàng vận hành ổn định, nhiều mã hàng và đối soát COD.',
       bullets: [
-        'Full 8 Core • Đầy đủ BOM & COD',
-        '1.000 sản phẩm • Fair-use 2.000 đơn/tháng',
-        '1 Chủ tiệm • 1 Chi nhánh',
-        '20 lượt/tháng tính năng nâng cao',
+        'Đầy đủ định lượng nguyên liệu & đối soát COD',
+        '1.000 sản phẩm • 2.000 đơn/tháng',
+        '1 Quản lý + 4 Nhân viên Gmail • 6 thiết bị',
+        '20 lượt/tháng tiện ích mở rộng',
       ],
-      cta: 'Chọn gói Plus',
+      cta: isYear ? 'Chọn Plus 690k/năm' : 'Chọn gói Plus',
       highlight: false,
     },
     {
-      id: 'pro',
+      id: isYear ? 'pro_yearly' : 'pro',
       tierKey: 'pro',
       name: 'Pro',
-      badge: 'Phổ biến nhất',
-      price: '99k',
-      unit: '/ tháng',
-      desc: 'Chỉ thêm 30k mở toàn bộ phân quyền nhân viên & đa chi nhánh.',
+      badge: isYear ? 'Tiết kiệm 198k' : 'Phổ biến nhất',
+      price: isYear ? '990k' : '99k',
+      unit: isYear ? '/ năm' : '/ tháng',
+      subPrice: isYear ? 'Chỉ ~82.500đ / tháng' : '',
+      desc: 'Mở rộng phân quyền nhân viên, khóa vị trí làm việc và quản lý đa chi nhánh.',
       bullets: [
-        'Không giới hạn SP • Fair-use 10.000 đơn/tháng',
-        'Tới 5 Chi nhánh • 10 Nhân viên Gmail',
-        'Khóa định vị GPS & Nhật ký hệ thống',
-        'Không giới hạn tính năng nâng cao',
+        '5.000 sản phẩm • 10.000 đơn/tháng',
+        'Tới 5 Chi nhánh • 5 Quản lý & 15 Nhân viên Gmail',
+        'Không giới hạn thiết bị • Khóa vị trí & Nhật ký',
+        'Không giới hạn tiện ích mở rộng',
       ],
-      cta: 'Nâng cấp Pro 99k',
+      cta: isYear ? 'Nâng cấp Pro 990k/năm' : 'Nâng cấp Pro 99k',
       highlight: true,
     },
   ];
 
   const compareRows = [
-    { label: 'Bộ 8 Core vận hành đầy đủ', vals: ['Full 8 Core', 'Full 8 Core', 'Full 8 Core', 'Full 8 Core'] },
-    { label: 'Sản phẩm (SKU)', vals: ['50 SP', '200 SP', '1.000 SP', '5.000 SP'] },
-    { label: 'Đơn hàng / tháng', vals: ['150 đơn', 'Fair-use 1.500', 'Fair-use 2.000', 'Fair-use 10.000'] },
-    { label: 'Số Chi nhánh', vals: ['1 Chi nhánh', '1 Chi nhánh', '1 Chi nhánh', 'Tới 5 Chi nhánh'] },
-    { label: 'Phân quyền NV (Gmail) & GPS', vals: ['1 Chủ tiệm', '1 Chủ tiệm', '1 Chủ tiệm', '10 NV • GPS • Audit Log'] },
-    { label: 'Tính năng nâng cao mới', vals: ['5 lượt/tháng', '10 lượt/tháng', '20 lượt/tháng', 'Không giới hạn'] },
+    { label: 'Bộ công cụ bán hàng, kho & thu chi', vals: ['Đầy đủ', 'Đầy đủ', 'Đầy đủ', 'Đầy đủ'] },
+    { label: 'Số lượng sản phẩm', vals: ['50 SP', '200 SP', '1.000 SP', '5.000 SP'] },
+    { label: 'Đơn hàng / tháng', vals: ['150 đơn', '1.500 đơn', '2.000 đơn', '10.000 đơn'] },
+    { label: 'Số chi nhánh', vals: ['1 Chi nhánh', '1 Chi nhánh', '1 Chi nhánh', 'Tới 5 Chi nhánh'] },
+    { label: 'Tài khoản Gmail nhân sự', vals: ['1 Chủ cửa hàng', '+2 Nhân viên', '+1 QL & 4 NV', '+5 QL & 15 NV'] },
+    { label: 'Thiết bị đồng thời & Bảo mật', vals: ['1 thiết bị', '3 thiết bị', '6 thiết bị', 'Không giới hạn • Khóa GPS'] },
   ];
 
   const handleAction = (tierId) => {
@@ -129,11 +95,38 @@ export default function PricingSection({ currentTier = '', onSelectFree }) {
       onSelectFree();
       return;
     }
-    window.location.href = `/ecom?plan=${tierId}`;
+    const indParam = industryId ? `&industry=${encodeURIComponent(industryId)}` : '';
+    window.location.href = `/ecom?plan=${encodeURIComponent(tierId)}${indParam}`;
   };
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-5">
+      <div className="flex items-center justify-center">
+        <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200">
+          <button
+            type="button"
+            onClick={() => setBillingCycle('monthly')}
+            className={`h-8 px-3.5 rounded-lg text-xs font-semibold transition ${
+              !isYear ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Trả theo tháng
+          </button>
+          <button
+            type="button"
+            onClick={() => setBillingCycle('yearly')}
+            className={`h-8 px-3.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1.5 ${
+              isYear ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <span>Trả theo năm</span>
+            <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${isYear ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-700'}`}>
+              -17%
+            </span>
+          </button>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {tiers.map((t) => {
           const isCurrent =
@@ -142,14 +135,14 @@ export default function PricingSection({ currentTier = '', onSelectFree }) {
             (normCur.startsWith('lifetime') && t.tierKey === 'pro');
           return (
             <div
-              key={t.id}
+              key={t.tierKey}
               className={`rounded-xl p-4 flex flex-col justify-between gap-4 bg-white ${
                 t.highlight ? 'border-2 border-emerald-600' : 'border border-slate-200'
               }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className={`text-xs font-bold font-heading ${t.highlight ? 'text-emerald-700' : 'text-slate-700'}`}>
+                  <span className={`text-xs font-bold ${t.highlight ? 'text-emerald-700' : 'text-slate-700'}`}>
                     {t.name}
                   </span>
                   <span
@@ -166,11 +159,14 @@ export default function PricingSection({ currentTier = '', onSelectFree }) {
                 </div>
 
                 <div className="mt-2.5 flex items-baseline gap-1">
-                  <span className={`text-2xl font-extrabold font-heading tracking-tight tabular-nums ${t.highlight ? 'text-emerald-600' : 'text-slate-900'}`}>
+                  <span className={`text-2xl font-extrabold tracking-tight tabular-nums ${t.highlight ? 'text-emerald-600' : 'text-slate-900'}`}>
                     {t.price}
                   </span>
                   <span className="text-[11px] text-slate-500">{t.unit}</span>
                 </div>
+                {t.subPrice && (
+                  <div className="mt-0.5 text-[11px] font-medium text-emerald-700 tabular-nums">{t.subPrice}</div>
+                )}
 
                 <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">{t.desc}</p>
 
@@ -209,9 +205,9 @@ export default function PricingSection({ currentTier = '', onSelectFree }) {
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
               <th className="py-2.5 pr-3">So sánh quyền lợi</th>
               <th className="py-2.5 px-3 text-center">Free</th>
-              <th className="py-2.5 px-3 text-center">Go 19k</th>
-              <th className="py-2.5 px-3 text-center">Plus 69k</th>
-              <th className="py-2.5 pl-3 text-center text-emerald-700">Pro 99k</th>
+              <th className="py-2.5 px-3 text-center">Go {isYear ? '190k/năm' : '19k'}</th>
+              <th className="py-2.5 px-3 text-center">Plus {isYear ? '690k/năm' : '69k'}</th>
+              <th className="py-2.5 pl-3 text-center text-emerald-700">Pro {isYear ? '990k/năm' : '99k'}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

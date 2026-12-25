@@ -18,6 +18,10 @@ import {
   computeAttendanceHours,
   computeEmployeePayroll,
   syncStaffToSecurityMembers,
+  hasPermission,
+  canAssignStaffLogin,
+  evaluateDeviceSessions,
+  PLAN_LIMITS,
 } from './quota.js';
 import { getIndustryPreset, getCodStatusInfo, getChannelDefaults, INDUSTRY_PRESETS } from './industryPresets.js';
 import { getDefaultCatalogs, DEFAULT_SHIFT_CHECKLISTS } from './masterCatalogs.js';
@@ -41,7 +45,8 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(canCreateProduct(200, go), false);
     assert.equal(canCreateOrder(1499, go), true);
     assert.equal(canCreateOrder(1500, go), false);
-    assert.equal(go.maxStaff, 0);
+    assert.equal(go.maxStaff, 2);
+    assert.equal(go.maxManagers, 0);
     assert.equal(canUseProAction(10, go), false);
 
     const plus = getEffectiveLimits('plus', false);
@@ -49,7 +54,8 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(canCreateProduct(1000, plus), false);
     assert.equal(canCreateOrder(1999, plus), true);
     assert.equal(canCreateOrder(2000, plus), false);
-    assert.equal(plus.maxStaff, 0);
+    assert.equal(plus.maxStaff, 5);
+    assert.equal(plus.maxManagers, 1);
     assert.equal(canUseProAction(19, plus), true);
     assert.equal(canUseProAction(20, plus), false);
 
@@ -57,14 +63,14 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(canCreateProduct(999, lifePlus), true);
     assert.equal(canCreateOrder(2000, lifePlus), false);
     assert.equal(lifePlus.maxBranches, 1);
-    assert.equal(lifePlus.maxStaff, 0);
+    assert.equal(lifePlus.maxStaff, 5);
 
     const lifetime = getEffectiveLimits('lifetime_pro', false);
     assert.equal(canCreateProduct(4999, lifetime), true);
     assert.equal(canCreateOrder(4999, lifetime), true);
     assert.equal(canCreateOrder(5000, lifetime), false);
     assert.equal(lifetime.maxBranches, 5);
-    assert.equal(lifetime.maxStaff, 10);
+    assert.equal(lifetime.maxStaff, 20);
 
     const pro = getEffectiveLimits('pro', false);
     assert.equal(canCreateProduct(4999, pro), true);
@@ -318,5 +324,52 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(synced[0].email, 'vy.sale@gmail.com');
     assert.equal(synced[0].role, 'manager');
     assert.equal(synced[0].empId, 'EMP-1');
+  });
+
+  it('enforces 4-tier Gmail staff/manager quotas, custom role permissions, and device sessions', () => {
+    // Free: 0 staff
+    assert.equal(canAssignStaffLogin([], '', 'staff', PLAN_LIMITS.free).ok, false);
+
+    // Go: up to 2 staff, 0 managers
+    assert.equal(canAssignStaffLogin([], '', 'staff', PLAN_LIMITS.go).ok, true);
+    assert.equal(canAssignStaffLogin([], '', 'manager', PLAN_LIMITS.go).ok, false);
+    const twoStaff = [
+      { id: 'E1', loginEnabled: true, loginEmail: 'a@g.com', accessRole: 'staff' },
+      { id: 'E2', loginEnabled: true, loginEmail: 'b@g.com', accessRole: 'staff' },
+    ];
+    assert.equal(canAssignStaffLogin(twoStaff, '', 'staff', PLAN_LIMITS.go).ok, false);
+
+    // Plus: up to 5 total (1 manager + 4 staff)
+    assert.equal(canAssignStaffLogin(twoStaff, '', 'manager', PLAN_LIMITS.plus).ok, true);
+    const withOneMgr = [...twoStaff, { id: 'E3', loginEnabled: true, loginEmail: 'm@g.com', accessRole: 'manager' }];
+    assert.equal(canAssignStaffLogin(withOneMgr, '', 'manager', PLAN_LIMITS.plus).ok, false);
+    assert.equal(canAssignStaffLogin(withOneMgr, '', 'staff', PLAN_LIMITS.plus).ok, true);
+
+    // Pro: up to 20 total, 5 managers
+    assert.equal(canAssignStaffLogin(withOneMgr, '', 'manager', PLAN_LIMITS.pro).ok, true);
+
+    // Custom role permissions
+    assert.equal(hasPermission('owner', 'view_reports'), true);
+    assert.equal(hasPermission('staff', 'manage_inventory'), false);
+    assert.equal(hasPermission('staff', 'manage_inventory', { staff: { manage_inventory: true } }), true);
+
+    // Device sessions: staff single-session, owner up to 2 devices, remote revoke
+    const staffSessions = [
+      { deviceId: 'D1', email: 'nv@g.com', lastActiveMs: 1000, revoked: false },
+      { deviceId: 'D2', email: 'nv@g.com', lastActiveMs: 2000, revoked: false },
+    ];
+    assert.equal(evaluateDeviceSessions(staffSessions, 'D1', 'nv@g.com', 'staff', PLAN_LIMITS.go).allowed, false);
+    assert.equal(evaluateDeviceSessions(staffSessions, 'D2', 'nv@g.com', 'staff', PLAN_LIMITS.go).allowed, true);
+
+    const ownerSessions = [
+      { deviceId: 'O1', email: 'chu@g.com', lastActiveMs: 1000, revoked: false },
+      { deviceId: 'O2', email: 'chu@g.com', lastActiveMs: 2000, revoked: false },
+    ];
+    assert.equal(evaluateDeviceSessions(ownerSessions, 'O1', 'chu@g.com', 'owner', PLAN_LIMITS.go).allowed, true);
+    assert.equal(evaluateDeviceSessions(ownerSessions, 'O1', 'chu@g.com', 'owner', PLAN_LIMITS.free).allowed, false);
+    assert.equal(
+      evaluateDeviceSessions([{ deviceId: 'O1', email: 'chu@g.com', lastActiveMs: 3000, revoked: true }], 'O1', 'chu@g.com', 'owner', PLAN_LIMITS.pro).allowed,
+      false
+    );
   });
 });

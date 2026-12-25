@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import { collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   Bell,
   ChevronDown,
@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { auth, db, googleProvider } from './firebase';
 import SideDrawer from './components/SideDrawer';
-import { APP_ID, DEFAULT_NAV_ORDER, getEffectiveLimits, getMonthKey, loadNavPrefs, resolveEffectiveTier, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
+import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, getEffectiveLimits, getMonthKey, hasPermission, loadNavPrefs, resolveEffectiveTier, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
 import { getIndustryPreset, INDUSTRY_PRESETS } from './services/industryPresets';
 import { loadWorkspaceCatalogs, saveWorkspaceCatalogs } from './services/masterCatalogs';
 import {
@@ -112,13 +112,22 @@ class TabErrorBoundary extends React.Component {
   }
 }
 
-function readLocalWorkspaceFallback() {
+function readLocalWorkspaceFallback(scopeKey = '') {
   try {
+    const suffix = scopeKey ? `_${scopeKey}` : '';
+    if (!suffix) {
+      return {
+        shopName: '',
+        bankBin: '970422',
+        accountNo: '',
+        accountName: '',
+      };
+    }
     return {
-      shopName: localStorage.getItem('fdl_pos_shop_name') || '',
-      bankBin: localStorage.getItem('fdl_pos_bank_bin') || '970422',
-      accountNo: localStorage.getItem('fdl_pos_bank_acc') || '',
-      accountName: localStorage.getItem('fdl_pos_bank_name') || '',
+      shopName: localStorage.getItem(`fdl_pos_shop_name${suffix}`) || '',
+      bankBin: localStorage.getItem(`fdl_pos_bank_bin${suffix}`) || '970422',
+      accountNo: localStorage.getItem(`fdl_pos_bank_acc${suffix}`) || '',
+      accountName: localStorage.getItem(`fdl_pos_bank_name${suffix}`) || '',
     };
   } catch {
     return {};
@@ -137,8 +146,12 @@ export default function App() {
   const [stockIns, setStockIns] = useState([]);
   const [syncedFlags, setSyncedFlags] = useState({ products: false, orders: false, cashbook: false });
   const [staffList, setStaffList] = useState(DEMO_STAFF);
-  const [roster, setRoster] = useState(DEMO_ROSTER);
+  const [rosterByWeek, setRosterByWeek] = useState(() => ({ default: DEMO_ROSTER }));
   const [attendance, setAttendance] = useState(DEMO_ATTENDANCE);
+  const roster = useMemo(() => {
+    const keys = Object.keys(rosterByWeek || {});
+    return rosterByWeek.default || (keys.length ? rosterByWeek[keys[0]] : {}) || {};
+  }, [rosterByWeek]);
   const [isDemoMode, setIsDemoMode] = useState(true);
   const [tier, setTier] = useState('free');
   const [appEntitlement, setAppEntitlement] = useState(null);
@@ -164,6 +177,20 @@ export default function App() {
   const [securityConfig, setSecurityConfig] = useState(() => loadSecurityConfig('demo', ''));
   const [auditLogs, setAuditLogs] = useState(() => loadAuditLogs('demo'));
   const [gpsStatus, setGpsStatus] = useState({ checked: false, allowed: true, distance: null, nearestName: '', error: '' });
+  const [deviceId] = useState(() => {
+    try {
+      const existing = localStorage.getItem('fdl_device_id');
+      if (existing) return existing;
+      const next = `DEV-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      localStorage.setItem('fdl_device_id', next);
+      return next;
+    } catch {
+      return `DEV-${Date.now().toString(36).toUpperCase()}`;
+    }
+  });
+  const [activeSessions, setActiveSessions] = useState([]);
+  const [sessionRevokedMsg, setSessionRevokedMsg] = useState('');
+  const [rolePermissions, setRolePermissions] = useState(DEFAULT_ROLE_PERMISSIONS);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
@@ -215,72 +242,7 @@ export default function App() {
   const brandScopeKey = wsId || launchContext?.industry || 'retail_fnb';
   const [shopBrand, setShopBrand] = useState(() => loadShopBrand(launchContext?.industry || 'retail_fnb'));
   const [reportPeriod, setReportPeriod] = useState('7d');
-  const [roleMode, setRoleMode] = useState(() => {
-    try {
-      const def = localStorage.getItem('fdl_pos_default_role');
-      const saved = localStorage.getItem('fdl_pos_role_mode');
-      const candidate = def || saved;
-      return ['owner', 'manager', 'staff'].includes(candidate) ? candidate : 'owner';
-    } catch {
-      return 'owner';
-    }
-  });
-  const [isLocked, setIsLocked] = useState(() => {
-    try {
-      return localStorage.getItem('fdl_pos_require_pin_on_open') === '1';
-    } catch {
-      return false;
-    }
-  });
-  const [roleModalOpen, setRoleModalOpen] = useState(false);
-  const [targetRole, setTargetRole] = useState('owner');
-  const [rolePinInput, setRolePinInput] = useState('');
-  const [rolePinError, setRolePinError] = useState('');
-
-  const getRolePin = (r) => {
-    try {
-      if (r === 'owner') return localStorage.getItem('fdl_pos_owner_pin') || '1234';
-      if (r === 'manager') return localStorage.getItem('fdl_pos_manager_pin') || '2222';
-      return localStorage.getItem('fdl_pos_staff_pin') || '0000';
-    } catch {
-      return r === 'owner' ? '1234' : r === 'manager' ? '2222' : '0000';
-    }
-  };
-
-  const applyRoleSwitch = (nextRole) => {
-    try { localStorage.setItem('fdl_pos_role_mode', nextRole); } catch {}
-    setRoleMode(nextRole);
-    setIsLocked(false);
-    setRoleModalOpen(false);
-    setRolePinInput('');
-    setRolePinError('');
-    if (nextRole === 'staff' && ['dashboard', 'report', 'cashbook', 'stock_in', 'expenses', 'settings'].includes(tab)) {
-      setTab('pos');
-    } else if (nextRole === 'manager' && ['report', 'expenses', 'settings'].includes(tab)) {
-      setTab('pos');
-    }
-  };
-
-  const handleToggleRole = () => {
-    setTargetRole(roleMode === 'owner' ? 'staff' : 'owner');
-    setRolePinInput('');
-    setRolePinError('');
-    setRoleModalOpen(true);
-  };
-
-  const handleConfirmRoleSwitch = (e) => {
-    e.preventDefault();
-    const rank = { staff: 1, manager: 2, owner: 3 };
-    const needPin = isLocked || rank[targetRole] > rank[roleMode];
-    if (needPin) {
-      const expected = getRolePin(targetRole);
-      if (rolePinInput.trim() !== expected) {
-        setRolePinError('Mã PIN chưa đúng. Vui lòng thử lại.');
-        return;
-      }
-    }
-    applyRoleSwitch(targetRole);
-  };
+  const [roleMode, setRoleMode] = useState('owner');
 
   useEffect(() => {
     setShopBrand(loadShopBrand(brandScopeKey));
@@ -433,7 +395,7 @@ export default function App() {
       setStockIns((prev) => prev.filter((x) => !allDemoIds.stockIns.has(x.id)));
       setAttendance((prev) => prev.filter((x) => !allDemoIds.attendance.has(x.id)));
       setStaffList((prev) => prev.filter((x) => !/^EMP-10000[123]$/.test(String(x.id || ''))));
-      setRoster({});
+      setRosterByWeek({});
     }
   }, [workspace?.demoCleared, wsId, isDemoMode, allDemoIds]);
 
@@ -460,9 +422,19 @@ export default function App() {
         setCashbook(ds.cashbook);
         setShifts(ds.shifts);
         setStockIns(ds.stockIns);
-        if (ds.staff) setStaffList(ds.staff);
-        if (ds.roster) setRoster(ds.roster);
-        if (ds.attendance) setAttendance(ds.attendance);
+        try {
+          const scopeKey = launchContext?.industry || 'retail_fnb';
+          const savedStaff = JSON.parse(localStorage.getItem(`fdl_guest_staff_${scopeKey}`) || 'null');
+          const savedRoster = JSON.parse(localStorage.getItem(`fdl_guest_roster_${scopeKey}`) || 'null');
+          const savedAtt = JSON.parse(localStorage.getItem(`fdl_guest_att_${scopeKey}`) || 'null');
+          setStaffList(Array.isArray(savedStaff) ? savedStaff : (ds.staff || DEMO_STAFF));
+          setRosterByWeek(savedRoster && typeof savedRoster === 'object' ? savedRoster : { default: ds.roster || DEMO_ROSTER });
+          setAttendance(Array.isArray(savedAtt) ? savedAtt : (ds.attendance || DEMO_ATTENDANCE));
+        } catch {
+          if (ds.staff) setStaffList(ds.staff);
+          if (ds.roster) setRosterByWeek({ default: ds.roster });
+          if (ds.attendance) setAttendance(ds.attendance);
+        }
         setSyncedFlags({ products: true, orders: true, cashbook: true });
       } else {
         setSyncedFlags({ products: false, orders: false, cashbook: false });
@@ -470,6 +442,13 @@ export default function App() {
       return undefined;
     }
     setSyncedFlags({ products: false, orders: false, cashbook: false });
+    setRawProducts([]);
+    setProducts([]);
+    setOrders([]);
+    setCashbook([]);
+    setShifts([]);
+    setStockIns([]);
+    setWorkspace(readLocalWorkspaceFallback(wsId));
     const monthKey = getMonthKey();
     const onErr = (err) => {
       setIsDemoMode(true);
@@ -488,7 +467,7 @@ export default function App() {
     const unsubWs = onSnapshot(doc(db, 'webapp_workspaces', wsId), (snap) => {
       if (snap.exists()) {
         const remote = snap.data() || {};
-        const local = readLocalWorkspaceFallback();
+        const local = readLocalWorkspaceFallback(wsId);
         setWorkspace({
           ...local,
           ...remote,
@@ -715,6 +694,58 @@ export default function App() {
       },
       () => {}
     );
+    const unsubStaff = onSnapshot(
+      collection(db, 'webapp_workspaces', wsId, 'staff'),
+      (snap) => {
+        const activeIndustry = launchContext?.industry || workspace?.industry || 'retail_fnb';
+        if (!snap.empty) {
+          const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          setStaffList(docsList);
+        } else if (demoClearedRef.current) {
+          setStaffList([]);
+        } else {
+          const ds = getDemoDataset(activeIndustry);
+          setStaffList(ds.staff || DEMO_STAFF);
+        }
+      },
+      () => {}
+    );
+    const unsubRoster = onSnapshot(
+      collection(db, 'webapp_workspaces', wsId, 'roster'),
+      (snap) => {
+        const activeIndustry = launchContext?.industry || workspace?.industry || 'retail_fnb';
+        if (!snap.empty) {
+          const map = {};
+          snap.docs.forEach((d) => {
+            const data = d.data() || {};
+            const { updatedAt, ...slots } = data;
+            map[d.id] = slots;
+          });
+          setRosterByWeek(map);
+        } else if (demoClearedRef.current) {
+          setRosterByWeek({});
+        } else {
+          const ds = getDemoDataset(activeIndustry);
+          setRosterByWeek({ default: ds.roster || DEMO_ROSTER });
+        }
+      },
+      () => {}
+    );
+    const unsubAttendance = onSnapshot(
+      query(collection(db, 'webapp_workspaces', wsId, 'attendance'), orderBy('createdAt', 'desc'), limit(200)),
+      (snap) => {
+        const activeIndustry = launchContext?.industry || workspace?.industry || 'retail_fnb';
+        if (!snap.empty) {
+          setAttendance(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+        } else if (demoClearedRef.current) {
+          setAttendance([]);
+        } else {
+          const ds = getDemoDataset(activeIndustry);
+          setAttendance(ds.attendance || DEMO_ATTENDANCE);
+        }
+      },
+      () => {}
+    );
 
     return () => {
       unsubWs();
@@ -727,6 +758,9 @@ export default function App() {
       unsubCfg();
       unsubUsage();
       unsubAudit();
+      unsubStaff();
+      unsubRoster();
+      unsubAttendance();
     };
   }, [user, wsId, launchContext?.industry, workspace?.industry]);
 
@@ -948,24 +982,84 @@ export default function App() {
       { enableHighAccuracy: true, timeout: 8000 }
     );
   }, [securityConfig, roleMode]);
+  useEffect(() => {
+    if (workspace?.rolePermissions) {
+      setRolePermissions({
+        manager: { ...DEFAULT_ROLE_PERMISSIONS.manager, ...(workspace.rolePermissions.manager || {}) },
+        staff: { ...DEFAULT_ROLE_PERMISSIONS.staff, ...(workspace.rolePermissions.staff || {}) },
+      });
+      return;
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem(`fdl_role_perms_${wsId || 'demo'}`) || 'null');
+      if (saved && (saved.manager || saved.staff)) {
+        setRolePermissions({
+          manager: { ...DEFAULT_ROLE_PERMISSIONS.manager, ...(saved.manager || {}) },
+          staff: { ...DEFAULT_ROLE_PERMISSIONS.staff, ...(saved.staff || {}) },
+        });
+      }
+    } catch {}
+  }, [wsId, workspace?.rolePermissions]);
+
+  useEffect(() => {
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const deviceLabel = /iPhone|iPad|Android/i.test(ua)
+      ? (/iPhone|iPad/i.test(ua) ? 'iPhone / iPad' : 'Điện thoại Android')
+      : (/Edg/i.test(ua) ? 'Máy tính (Edge)' : /Chrome/i.test(ua) ? 'Máy tính (Chrome)' : 'Trình duyệt Web');
+    const nowStr = new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+    const email = user?.email || 'dung-thu@filedilam.vn';
+    const curSession = {
+      id: deviceId,
+      deviceId,
+      deviceLabel,
+      email,
+      role: roleMode,
+      lastActiveMs: Date.now(),
+      lastActiveStr: nowStr,
+      revoked: false,
+    };
+    if (!user || !wsId || isDemoMode) {
+      setActiveSessions([curSession]);
+      return undefined;
+    }
+    setDoc(
+      doc(db, 'webapp_workspaces', wsId, 'sessions', deviceId),
+      { ...curSession, updatedAt: serverTimestamp() },
+      { merge: true }
+    ).catch(() => {});
+    const unsubSess = onSnapshot(
+      collection(db, 'webapp_workspaces', wsId, 'sessions'),
+      (snap) => {
+        const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+        setActiveSessions(list);
+        const check = evaluateDeviceSessions(list, deviceId, user.email, roleMode, limits);
+        if (!check.allowed) {
+          setSessionRevokedMsg(check.reason);
+        }
+      },
+      () => {}
+    );
+    return () => unsubSess();
+  }, [user?.email, wsId, isDemoMode, deviceId, roleMode, limits?.maxOwnerDevices]);
+
   const allNavItems = useMemo(
     () => {
       const salesGroup = preset.enableShifts === false ? 'BÁN HÀNG & ĐƠN' : 'BÁN HÀNG & CA';
       return [
-        { group: 'TỔNG QUAN', id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard, roles: ['owner', 'manager'] },
-        { group: 'TỔNG QUAN', id: 'report', label: 'Báo cáo Lời / Lỗ', icon: TrendingUp, roles: ['owner'] },
-        { group: salesGroup, id: 'pos', label: preset.posLabel, icon: ShoppingCart, roles: ['owner', 'manager', 'staff'] },
-        { group: salesGroup, id: 'orders', label: preset.ordersLabel, icon: Receipt, roles: ['owner', 'manager', 'staff'] },
-        { group: salesGroup, id: 'shifts', label: preset.shiftsLabel, icon: Clock, roles: ['owner', 'manager', 'staff'] },
-        { group: 'THƯƠNG MẠI', id: 'inventory', label: 'Sản phẩm & Combo', icon: Package, roles: ['owner', 'manager'] },
-        { group: 'THƯƠNG MẠI', id: 'stock_in', label: 'Nhập – Xuất – Kiểm kho', icon: ArrowDownToLine, roles: ['owner', 'manager'] },
-        { group: 'SẢN XUẤT', id: 'materials', label: 'Nguyên vật liệu & Nhập NVL', icon: Boxes, roles: ['owner', 'manager'] },
-        { group: 'SẢN XUẤT', id: 'production', label: 'Công thức & Lệnh sản xuất', icon: Factory, roles: ['owner', 'manager'] },
-        { group: 'TÀI CHÍNH', id: 'cashbook', label: preset.cashbookLabel, icon: Wallet, roles: ['owner', 'manager'] },
-        { group: 'TÀI CHÍNH', id: 'expenses', label: 'Chi phí định kỳ & Lương', icon: CalendarClock, roles: ['owner'] },
-        { group: 'TÀI CHÍNH', id: 'customers', label: preset.customersLabel || 'Công nợ & Khách quen', icon: Users, roles: ['owner', 'manager', 'staff'] },
-        { group: 'NHÂN SỰ', id: 'hr_staff', label: 'Nhân viên & Lịch ca', icon: Users, roles: ['owner', 'manager'] },
-        { group: 'NHÂN SỰ', id: 'hr_payroll', label: 'Chấm công & Bảng lương', icon: Clock, roles: ['owner', 'manager'] },
+        { group: 'TỔNG QUAN', id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard, perm: 'view_cashbook', allowManagerDefault: true },
+        { group: 'TỔNG QUAN', id: 'report', label: 'Báo cáo Lời / Lỗ', icon: TrendingUp, perm: 'view_reports' },
+        { group: salesGroup, id: 'pos', label: preset.posLabel, icon: ShoppingCart, perm: 'always' },
+        { group: salesGroup, id: 'orders', label: preset.ordersLabel, icon: Receipt, perm: 'always' },
+        { group: salesGroup, id: 'shifts', label: preset.shiftsLabel, icon: Clock, perm: 'always' },
+        { group: 'THƯƠNG MẠI', id: 'inventory', label: 'Sản phẩm & Combo', icon: Package, perm: 'manage_inventory' },
+        { group: 'THƯƠNG MẠI', id: 'stock_in', label: 'Nhập – Xuất – Kiểm kho', icon: ArrowDownToLine, perm: 'manage_inventory' },
+        { group: 'SẢN XUẤT', id: 'materials', label: 'Nguyên vật liệu & Nhập NVL', icon: Boxes, perm: 'manage_inventory' },
+        { group: 'SẢN XUẤT', id: 'production', label: 'Công thức & Lệnh sản xuất', icon: Factory, perm: 'manage_inventory' },
+        { group: 'TÀI CHÍNH', id: 'cashbook', label: preset.cashbookLabel, icon: Wallet, perm: 'view_cashbook' },
+        { group: 'TÀI CHÍNH', id: 'expenses', label: 'Chi phí định kỳ & Lương', icon: CalendarClock, perm: 'view_reports' },
+        { group: 'TÀI CHÍNH', id: 'customers', label: preset.customersLabel || 'Công nợ & Khách quen', icon: Users, perm: 'always' },
+        { group: 'NHÂN SỰ', id: 'hr_staff', label: 'Nhân viên & Lịch ca', icon: Users, perm: 'manage_hr' },
+        { group: 'NHÂN SỰ', id: 'hr_payroll', label: 'Chấm công & Bảng lương', icon: Clock, perm: 'manage_hr' },
       ];
     },
     [preset]
@@ -1076,7 +1170,7 @@ export default function App() {
     return (
       <div className="min-h-screen w-full bg-white flex flex-col items-center justify-center p-6 text-center">
         <div className="max-w-md w-full border border-slate-200 rounded-2xl p-6 bg-white">
-          <div className="w-11 h-11 rounded-full bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-3 font-bold text-lg">!</div>
+          <div className="w-11 h-11 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-3 font-bold text-lg">!</div>
           <h2 className="text-lg font-bold text-slate-900">Tài khoản đang tạm khóa</h2>
           <p className="text-sm text-slate-600 mt-2">{blockedInfo.reason}</p>
           <p className="text-xs text-slate-500 mt-3">
@@ -1118,9 +1212,14 @@ export default function App() {
     }, 1200);
   };
 
-  const navItems = orderedNavCatalog.filter(
-    (it) => it.roles.includes(roleMode) && (it.id === 'dashboard' || !hiddenNavSet.has(it.id))
-  );
+  const navItems = orderedNavCatalog.filter((it) => {
+    const allowed =
+      roleMode === 'owner' ||
+      it.perm === 'always' ||
+      (it.allowManagerDefault && roleMode === 'manager') ||
+      hasPermission(roleMode, it.perm, rolePermissions);
+    return allowed && (it.id === 'dashboard' || !hiddenNavSet.has(it.id));
+  });
 
   const handleUpdateNavPrefs = (nextPrefs) => {
     const payload = {
@@ -1340,27 +1439,13 @@ export default function App() {
                     Ngành shop: <strong className="text-slate-700">{preset.name}</strong>
                   </div>
                 )}
-                {!staffSession ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProfileOpen(false);
-                      handleToggleRole();
-                    }}
-                    className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
-                  >
-                    <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
-                      <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span>Vai trò: {roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'}</span>
-                    </span>
-                    <span className="text-[11px] font-semibold text-slate-400">Đổi</span>
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium text-slate-700">
+                <div className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs font-medium text-slate-700">
+                  <span className="inline-flex items-center gap-2 whitespace-nowrap">
                     <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>Vai trò: {roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'} (Đã khóa)</span>
-                  </div>
-                )}
+                    <span>Vai trò: {roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'}</span>
+                  </span>
+                  <span className="text-[11px] font-medium text-emerald-700">Gmail</span>
+                </div>
                 <div className="my-1 border-t border-slate-100" />
                 {!staffSession && (
                   <button
@@ -1475,7 +1560,7 @@ export default function App() {
                   )}
                 </button>
               )}
-              <div className="px-2 pt-0.5 flex flex-col gap-0.5 text-[10px] font-normal text-slate-400 tabular-nums">
+              <div className="px-2 pt-0.5 flex flex-col gap-0.5 text-[11px] font-normal text-slate-400 tabular-nums">
                 <div className="flex items-center justify-between gap-2">
                   <span>Core Platform</span>
                   <span className="text-slate-400">{remoteVersions.coreVersion || APP_VERSION}</span>
@@ -1711,18 +1796,30 @@ export default function App() {
             <HrStaffPage
               user={user}
               wsId={wsId}
+              limits={limits}
+              onOpenPricing={() => setShowPricing(true)}
               staffList={staffList}
-              roster={roster}
+              rosterByWeek={rosterByWeek}
               attendance={attendance}
               onLocalStaffAdd={(emp) => {
                 setStaffList((prev) => {
                   const next = [emp, ...prev];
+                  if (!user) {
+                    try { localStorage.setItem(`fdl_guest_staff_${industryId}`, JSON.stringify(next)); } catch {}
+                  }
                   const nextMembers = syncStaffToSecurityMembers(next, securityConfig?.staffMembers || []);
                   const nextSec = { ...securityConfig, staffMembers: nextMembers };
                   setSecurityConfig(nextSec);
                   saveSecurityConfig(wsId, nextSec);
                   if (!isDemoMode && wsId && user?.uid) {
-                    syncWorkspaceStaffInvites(wsId, shopBrand.shopName || 'Cửa hàng', industryId, nextMembers).catch(() => {});
+                    syncWorkspaceStaffInvites({
+                      ownerUid: user.uid,
+                      wsId,
+                      shopName: shopBrand?.shopName || workspace?.shopName || 'Cửa hàng',
+                      industryId,
+                      staffMembers: nextMembers,
+                      prevMembers: securityConfig?.staffMembers || [],
+                    }).catch(() => {});
                   }
                   return next;
                 });
@@ -1731,12 +1828,22 @@ export default function App() {
               onLocalStaffUpdate={(id, patch) => {
                 setStaffList((prev) => {
                   const next = prev.map((e) => (e.id === id ? { ...e, ...patch } : e));
+                  if (!user) {
+                    try { localStorage.setItem(`fdl_guest_staff_${industryId}`, JSON.stringify(next)); } catch {}
+                  }
                   const nextMembers = syncStaffToSecurityMembers(next, securityConfig?.staffMembers || []);
                   const nextSec = { ...securityConfig, staffMembers: nextMembers };
                   setSecurityConfig(nextSec);
                   saveSecurityConfig(wsId, nextSec);
                   if (!isDemoMode && wsId && user?.uid) {
-                    syncWorkspaceStaffInvites(wsId, shopBrand.shopName || 'Cửa hàng', industryId, nextMembers).catch(() => {});
+                    syncWorkspaceStaffInvites({
+                      ownerUid: user.uid,
+                      wsId,
+                      shopName: shopBrand?.shopName || workspace?.shopName || 'Cửa hàng',
+                      industryId,
+                      staffMembers: nextMembers,
+                      prevMembers: securityConfig?.staffMembers || [],
+                    }).catch(() => {});
                   }
                   return next;
                 });
@@ -1745,18 +1852,46 @@ export default function App() {
               onLocalStaffDelete={(id) => {
                 setStaffList((prev) => {
                   const next = prev.filter((e) => e.id !== id);
+                  if (!user) {
+                    try { localStorage.setItem(`fdl_guest_staff_${industryId}`, JSON.stringify(next)); } catch {}
+                  }
                   const nextMembers = syncStaffToSecurityMembers(next, securityConfig?.staffMembers || []);
                   const nextSec = { ...securityConfig, staffMembers: nextMembers };
                   setSecurityConfig(nextSec);
                   saveSecurityConfig(wsId, nextSec);
-                  if (!isDemoMode && wsId && user?.uid) {
-                    syncWorkspaceStaffInvites(wsId, shopBrand.shopName || 'Cửa hàng', industryId, nextMembers).catch(() => {});
+                  if (user?.uid && wsId) {
+                    deleteDoc(doc(db, 'webapp_workspaces', wsId, 'staff', id)).catch(() => {});
+                    syncWorkspaceStaffInvites({
+                      ownerUid: user.uid,
+                      wsId,
+                      shopName: shopBrand?.shopName || workspace?.shopName || 'Cửa hàng',
+                      industryId,
+                      staffMembers: nextMembers,
+                      prevMembers: securityConfig?.staffMembers || [],
+                    }).catch(() => {});
                   }
                   return next;
                 });
                 logAudit('DELETE', 'Nhân sự', `Xóa nhân viên ${id}`);
               }}
-              onLocalRosterChange={(k, v) => setRoster((prev) => ({ ...prev, [k]: v }))}
+              onLocalRosterChange={(weekKey, slotKey, empName) => {
+                setRosterByWeek((prev) => {
+                  const next = { ...prev, [weekKey]: { ...(prev[weekKey] || {}), [slotKey]: empName } };
+                  if (!user) {
+                    try { localStorage.setItem(`fdl_guest_roster_${industryId}`, JSON.stringify(next)); } catch {}
+                  }
+                  return next;
+                });
+              }}
+              onLocalRosterWeekReplace={(weekKey, weekMap) => {
+                setRosterByWeek((prev) => {
+                  const next = { ...prev, [weekKey]: { ...weekMap } };
+                  if (!user) {
+                    try { localStorage.setItem(`fdl_guest_roster_${industryId}`, JSON.stringify(next)); } catch {}
+                  }
+                  return next;
+                });
+              }}
             />
           )}
           {tab === 'hr_payroll' && (
@@ -1843,6 +1978,32 @@ export default function App() {
               catalogs={masterCatalogs}
               securityConfig={securityConfig}
               auditLogs={auditLogs}
+              rolePermissions={rolePermissions}
+              onUpdateRolePermissions={(nextPerms) => {
+                setRolePermissions(nextPerms);
+                try {
+                  localStorage.setItem(`fdl_role_perms_${wsId || 'demo'}`, JSON.stringify(nextPerms));
+                } catch {}
+                setWorkspace((prev) => ({ ...(prev || {}), rolePermissions: nextPerms }));
+                if (!isDemoMode && wsId) {
+                  setDoc(doc(db, 'webapp_workspaces', wsId), { rolePermissions: nextPerms }, { merge: true }).catch(() => {});
+                }
+                logAudit('SECURITY', 'Phân quyền chi tiết', 'Cập nhật ma trận quyền Quản lý / Thu ngân');
+              }}
+              activeSessions={activeSessions}
+              currentDeviceId={deviceId}
+              onRevokeSession={(sessId) => {
+                setActiveSessions((prev) => prev.map((s) => (s.id === sessId ? { ...s, revoked: true } : s)));
+                if (!isDemoMode && wsId) {
+                  setDoc(
+                    doc(db, 'webapp_workspaces', wsId, 'sessions', sessId),
+                    { revoked: true, updatedAt: serverTimestamp() },
+                    { merge: true }
+                  ).catch(() => {});
+                }
+                logAudit('SECURITY', 'Thiết bị đăng nhập', `Đăng xuất từ xa thiết bị ${sessId}`);
+              }}
+              onGoHrStaff={() => setTab('hr_staff')}
               onUpdateSecurityConfig={(nextCfg, auditSummary) => {
                 const prevMembers = securityConfig?.staffMembers || [];
                 setSecurityConfig(nextCfg);
@@ -2007,108 +2168,36 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={handleToggleRole}
+                onClick={() => signOut(auth).then(() => window.location.replace('/'))}
                 className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
               >
-                Đăng nhập quyền Chủ tiệm
+                Đăng xuất
               </button>
             </div>
           </div>
         </div>
       )}
-      {(isLocked || roleModalOpen) && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleConfirmRoleSwitch}
-            className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
-          >
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  {isLocked ? 'Mở khóa phiên làm việc' : 'Chuyển vai trò & Phân quyền'}
-                </h3>
-                <div className="text-xs text-slate-500 mt-0.5">
-                  {shopBrand.shopName || 'File Đi Làm POS'}
-                </div>
-              </div>
-              {!isLocked && (
-                <button
-                  type="button"
-                  onClick={() => setRoleModalOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
+      {sessionRevokedMsg && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4">
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-rose-600">Phiên đăng nhập đã kết thúc</div>
+              <h3 className="text-sm font-bold text-slate-900">Thiết bị không còn quyền truy cập</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">{sessionRevokedMsg}</p>
             </div>
-            <div className="p-5 space-y-4">
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: 'owner', label: 'Chủ tiệm', sub: 'Toàn quyền' },
-                  { id: 'manager', label: 'Quản lý', sub: 'Ẩn Lời/Lỗ' },
-                  { id: 'staff', label: 'Thu ngân', sub: 'Chỉ bán POS' },
-                ].map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => {
-                      setTargetRole(r.id);
-                      setRolePinError('');
-                    }}
-                    className={`p-2.5 rounded-xl border text-left transition ${
-                      targetRole === r.id
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="text-xs font-bold">{r.label}</div>
-                    <div className="text-[11px] opacity-80">{r.sub}</div>
-                  </button>
-                ))}
-              </div>
-
-              {(isLocked ||
-                ({ staff: 1, manager: 2, owner: 3 }[targetRole] >
-                  { staff: 1, manager: 2, owner: 3 }[roleMode])) && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nhập mã PIN {targetRole === 'owner' ? 'Chủ tiệm' : targetRole === 'manager' ? 'Quản lý' : 'Thu ngân'}
-                  </label>
-                  <input
-                    type="password"
-                    autoFocus
-                    value={rolePinInput}
-                    onChange={(e) => {
-                      setRolePinInput(e.target.value);
-                      setRolePinError('');
-                    }}
-                    placeholder={targetRole === 'owner' ? 'Mặc định: 1234' : targetRole === 'manager' ? 'Mặc định: 2222' : 'Mặc định: 0000'}
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-mono focus:outline-none focus:border-emerald-600"
-                  />
-                  {rolePinError && (
-                    <div className="text-xs font-semibold text-rose-600 mt-1">{rolePinError}</div>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
-              {!isLocked && (
-                <button
-                  type="button"
-                  onClick={() => setRoleModalOpen(false)}
-                  className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
-                >
-                  Hủy
-                </button>
-              )}
+            <div className="flex justify-end pt-2 border-t border-slate-100">
               <button
-                type="submit"
-                className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                type="button"
+                onClick={async () => {
+                  await signOut(auth).catch(() => {});
+                  window.location.replace('/');
+                }}
+                className="h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
               >
-                {isLocked ? 'Mở khóa' : 'Xác nhận chuyển'}
+                Đăng xuất về trang chủ
               </button>
             </div>
-          </form>
+          </div>
         </div>
       )}
 

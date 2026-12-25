@@ -6,63 +6,87 @@ export const PLAN_LIMITS = {
     maxProducts: 50,
     monthlyOrders: 150,
     maxStaff: 0,
+    maxManagers: 0,
     maxBranches: 1,
+    maxDevices: 1,
+    maxOwnerDevices: 1,
     monthlyProActions: 5,
   },
   lifetime_plus: {
-    label: 'Plus Trọn đời (249k–349k • Mua đứt 1 Tiệm)',
+    label: 'Plus Trọn đời (249k–349k • 1 Tiệm)',
     maxProducts: 1000,
     monthlyOrders: 2000,
-    maxStaff: 0,
+    maxStaff: 5,
+    maxManagers: 1,
     maxBranches: 1,
+    maxDevices: 6,
+    maxOwnerDevices: 2,
     monthlyProActions: 20,
   },
   lifetime_pro: {
-    label: 'Pro Trọn đời (690k–890k • Mua đứt Chuỗi, Fair-use 5k đơn)',
+    label: 'Pro Trọn đời (690k–890k • Chuỗi 5 CN)',
     maxProducts: 5000,
     monthlyOrders: 5000,
-    maxStaff: 10,
+    maxStaff: 20,
+    maxManagers: 5,
     maxBranches: 5,
+    maxDevices: -1,
+    maxOwnerDevices: 2,
     monthlyProActions: -1,
   },
   lifetime: {
-    label: 'Pro Trọn đời (690k–890k • Mua đứt Chuỗi, Fair-use 5k đơn)',
+    label: 'Pro Trọn đời (690k–890k • Chuỗi 5 CN)',
     maxProducts: 5000,
     monthlyOrders: 5000,
-    maxStaff: 10,
+    maxStaff: 20,
+    maxManagers: 5,
     maxBranches: 5,
+    maxDevices: -1,
+    maxOwnerDevices: 2,
     monthlyProActions: -1,
   },
   go: {
-    label: 'Go (19k/tháng • 1 Chủ)',
+    label: 'Go (19k/tháng • +2 Nhân viên)',
     maxProducts: 200,
     monthlyOrders: 1500,
-    maxStaff: 0,
+    maxStaff: 2,
+    maxManagers: 0,
     maxBranches: 1,
+    maxDevices: 3,
+    maxOwnerDevices: 2,
     monthlyProActions: 10,
   },
   plus: {
-    label: 'Plus (69k/tháng • 1 Tiệm)',
+    label: 'Plus (69k/tháng • 1 QL & 4 NV)',
     maxProducts: 1000,
     monthlyOrders: 2000,
-    maxStaff: 0,
+    maxStaff: 5,
+    maxManagers: 1,
     maxBranches: 1,
+    maxDevices: 6,
+    maxOwnerDevices: 2,
     monthlyProActions: 20,
   },
   starter: {
-    label: 'Plus (69k/tháng • 1 Tiệm)',
+    label: 'Plus (69k/tháng • 1 QL & 4 NV)',
     maxProducts: 1000,
     monthlyOrders: 2000,
-    maxStaff: 0,
+    maxStaff: 5,
+    maxManagers: 1,
     maxBranches: 1,
+    maxDevices: 6,
+    maxOwnerDevices: 2,
     monthlyProActions: 20,
   },
   pro: {
-    label: 'Pro (99k/tháng • Nhiều CN & NV)',
+    label: 'Pro (99k/tháng • 5 CN, 5 QL & 15 NV)',
     maxProducts: 5000,
     monthlyOrders: 10000,
-    maxStaff: 10,
+    maxStaff: 20,
+    maxManagers: 5,
     maxBranches: 5,
+    maxDevices: -1,
+    maxOwnerDevices: 2,
     monthlyProActions: -1,
   },
 };
@@ -100,6 +124,10 @@ export function getEffectiveLimits(tier = 'free', freeBetaMode = false) {
       maxProducts: 500,
       monthlyOrders: 2000,
       maxStaff: 0,
+      maxManagers: 0,
+      maxBranches: 1,
+      maxDevices: 1,
+      maxOwnerDevices: 1,
       monthlyProActions: 50,
     };
   }
@@ -728,4 +756,114 @@ export function syncStaffToSecurityMembers(staffList = [], existingMembers = [])
     });
   });
   return Array.from(byEmail.values());
+}
+
+export const PERMISSION_DEFINITIONS = [
+  { key: 'edit_orders', label: 'Sửa / Hủy đơn đã chốt & Giảm giá trên POS' },
+  { key: 'manage_inventory', label: 'Quản lý Kho hàng, Nhập – Xuất & Sản xuất' },
+  { key: 'view_cost', label: 'Xem Giá vốn & Định lượng nguyên liệu' },
+  { key: 'view_cashbook', label: 'Xem & Ghi Sổ Thu – Chi' },
+  { key: 'view_reports', label: 'Xem Báo cáo Lời / Lỗ & Chi phí định kỳ' },
+  { key: 'manage_hr', label: 'Quản lý Nhân sự, Lịch ca, Chấm công & Lương' },
+];
+
+export const DEFAULT_ROLE_PERMISSIONS = {
+  manager: {
+    edit_orders: true,
+    manage_inventory: true,
+    view_cost: false,
+    view_cashbook: true,
+    view_reports: false,
+    manage_hr: true,
+  },
+  staff: {
+    edit_orders: false,
+    manage_inventory: false,
+    view_cost: false,
+    view_cashbook: false,
+    view_reports: false,
+    manage_hr: false,
+  },
+};
+
+export function hasPermission(roleMode, permKey, customPermissions = null) {
+  if (roleMode === 'owner') return true;
+  const roleKey = roleMode === 'manager' ? 'manager' : 'staff';
+  const customRole = customPermissions?.[roleKey];
+  if (customRole && typeof customRole[permKey] === 'boolean') {
+    return customRole[permKey];
+  }
+  return Boolean(DEFAULT_ROLE_PERMISSIONS[roleKey]?.[permKey]);
+}
+
+export function canAssignStaffLogin(staffList = [], editingEmpId = '', accessRole = 'staff', limits = PLAN_LIMITS.free) {
+  const maxStaff = Number(limits?.maxStaff ?? 0);
+  const maxManagers = Number(limits?.maxManagers ?? 0);
+  const activeLogins = (staffList || []).filter(
+    (e) => e.id !== editingEmpId && e.loginEnabled && String(e.loginEmail || '').trim().includes('@')
+  );
+  const usedTotal = activeLogins.length;
+  const usedManagers = activeLogins.filter((e) => e.accessRole === 'manager').length;
+
+  if (maxStaff <= 0) {
+    return {
+      ok: false,
+      usedTotal,
+      usedManagers,
+      reason: 'Gói Free dành cho 1 Chủ tiệm. Nâng cấp Go (2 NV), Plus (1 QL + 4 NV) hoặc Pro (5 QL + 15 NV) để cấp Gmail nhân viên.',
+    };
+  }
+  if (usedTotal >= maxStaff) {
+    return {
+      ok: false,
+      usedTotal,
+      usedManagers,
+      reason: `Đã đạt tối đa ${maxStaff} tài khoản Gmail nhân sự của gói hiện tại. Nâng cấp gói cao hơn để thêm tài khoản.`,
+    };
+  }
+  if (accessRole === 'manager' && usedManagers >= maxManagers) {
+    return {
+      ok: false,
+      usedTotal,
+      usedManagers,
+      reason:
+        maxManagers <= 0
+          ? 'Gói Go chỉ hỗ trợ tài khoản Thu ngân (tối đa 2 NV). Nâng cấp Plus (1 Quản lý) hoặc Pro (5 Quản lý) để cấp quyền Quản lý.'
+          : `Đã đạt tối đa ${maxManagers} tài khoản Quản lý của gói hiện tại. Nâng cấp Pro để mở tới 5 Quản lý.`,
+    };
+  }
+  return { ok: true, usedTotal, usedManagers, reason: '' };
+}
+
+export function evaluateDeviceSessions(sessions = [], currentDeviceId = '', userEmail = '', roleMode = 'owner', limits = PLAN_LIMITS.free) {
+  if (!currentDeviceId || !userEmail) return { allowed: true, reason: '' };
+  const normEmail = String(userEmail).trim().toLowerCase();
+  const mine = (sessions || [])
+    .filter((s) => String(s.email || '').trim().toLowerCase() === normEmail && !s.revoked)
+    .sort((a, b) => (Number(b.lastActiveMs) || 0) - (Number(a.lastActiveMs) || 0));
+
+  const currentRec = (sessions || []).find(
+    (s) => s.deviceId === currentDeviceId && String(s.email || '').trim().toLowerCase() === normEmail
+  );
+  if (currentRec?.revoked) {
+    return {
+      allowed: false,
+      reason: 'Thiết bị này đã được Chủ tiệm đăng xuất từ xa.',
+    };
+  }
+
+  const maxPerUser = roleMode === 'owner' ? Math.max(1, Number(limits?.maxOwnerDevices) || 2) : 1;
+  if (mine.length > maxPerUser) {
+    const allowedIds = new Set(mine.slice(0, maxPerUser).map((s) => s.deviceId));
+    if (!allowedIds.has(currentDeviceId)) {
+      return {
+        allowed: false,
+        reason:
+          roleMode === 'owner'
+            ? `Tài khoản Chủ tiệm đã đạt tối đa ${maxPerUser} thiết bị hoạt động cùng lúc.`
+            : 'Tài khoản nhân viên của bạn vừa đăng nhập trên một thiết bị khác.',
+      };
+    }
+  }
+  return { allowed: true, reason: '' };
 }

@@ -31,6 +31,7 @@ import {
 import { db } from '../firebase';
 import BankPicker from '../components/BankPicker';
 import SideDrawer from '../components/SideDrawer';
+import ConfirmDialog from '../components/ConfirmDialog';
 import SaasSelect from '../components/SaaSSelect';
 import { getDefaultCatalogs } from '../services/masterCatalogs';
 import {
@@ -43,7 +44,7 @@ import {
   getProductVisual,
   getShopTheme,
 } from '../services/shopTheme';
-import { buildVietQrUrl, DEFAULT_NAV_ORDER, filterByPeriod, loadPromotions, savePromotions, summarizePeriodFinancials } from '../services/quota';
+import { buildVietQrUrl, DEFAULT_NAV_ORDER, DEFAULT_ROLE_PERMISSIONS, filterByPeriod, loadPromotions, PERMISSION_DEFINITIONS, savePromotions, summarizePeriodFinancials } from '../services/quota';
 import EChartBox from '../components/EChartBox';
 import FilterDropdown from '../components/FilterDropdown';
 import PeriodFilterBar, { formatPeriodLabel } from '../components/PeriodFilterBar';
@@ -816,6 +817,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
   const [ledgerKind, setLedgerKind] = useState('customer'); // 'customer' | 'supplier'
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'debt' | 'paid'
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [confirmDebtRow, setConfirmDebtRow] = useState(null);
   const [debtPartner, setDebtPartner] = useState('');
   const [debtPhone, setDebtPhone] = useState('');
   const [debtAmount, setDebtAmount] = useState('');
@@ -1068,7 +1070,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
                       {r.status === 'debt' ? (
                         <button
                           type="button"
-                          onClick={() => handleCollect(r)}
+                          onClick={() => setConfirmDebtRow(r)}
                           className={`h-7 px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 transition ${
                             r.debtType === 'supplier'
                               ? 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800'
@@ -1203,6 +1205,24 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
                   />
                 </div>
       </SideDrawer>
+
+      <ConfirmDialog
+        open={Boolean(confirmDebtRow)}
+        tone="primary"
+        title={confirmDebtRow?.debtType === 'supplier' ? 'Xác nhận trả nợ Nhà cung cấp' : 'Xác nhận thu nợ Khách hàng'}
+        description={
+          confirmDebtRow
+            ? `${confirmDebtRow.debtType === 'supplier' ? 'Ghi nhận đã trả' : 'Ghi nhận đã thu đủ'} ${formatVnd(confirmDebtRow.amount)} ${
+                confirmDebtRow.debtType === 'supplier' ? 'cho' : 'từ'
+              } ${confirmDebtRow.partner} (${confirmDebtRow.id}) và tự động tạo phiếu trong Sổ Thu – Chi?`
+            : ''
+        }
+        confirmLabel={confirmDebtRow?.debtType === 'supplier' ? 'Xác nhận trả nợ' : 'Xác nhận thu nợ'}
+        onClose={() => setConfirmDebtRow(null)}
+        onConfirm={() => {
+          if (confirmDebtRow) handleCollect(confirmDebtRow);
+        }}
+      />
     </div>
   );
 }
@@ -1222,6 +1242,12 @@ export function SimpleSettingsPage({
   onUpdateCatalogs,
   securityConfig,
   auditLogs = [],
+  rolePermissions,
+  onUpdateRolePermissions,
+  activeSessions = [],
+  currentDeviceId = '',
+  onRevokeSession,
+  onGoHrStaff,
   onUpdateSecurityConfig,
   onLogAudit,
   navCatalog = [],
@@ -3042,6 +3068,69 @@ export function SimpleSettingsPage({
                       </button>
                     </div>
                   </div>
+
+                  {/* Ma trận Phân quyền chi tiết (Chủ tiệm tự bật/tắt) */}
+                  <div className="pt-5 border-t border-slate-200 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold font-heading text-slate-900">2. Ma trận phân quyền chi tiết</div>
+                      {onGoHrStaff && (
+                        <button
+                          type="button"
+                          onClick={onGoHrStaff}
+                          className="text-[11px] font-semibold text-emerald-700 hover:underline inline-flex items-center gap-1"
+                        >
+                          <span>Mở Hồ sơ Nhân sự</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                            <th className="py-2 pr-3">Quyền thao tác</th>
+                            <th className="py-2 px-3 text-center w-24">Quản lý</th>
+                            <th className="py-2 pl-3 text-center w-24">Thu ngân</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {PERMISSION_DEFINITIONS.map((perm) => {
+                            const mgrVal = Boolean((rolePermissions?.manager ?? DEFAULT_ROLE_PERMISSIONS.manager)?.[perm.key]);
+                            const staffVal = Boolean((rolePermissions?.staff ?? DEFAULT_ROLE_PERMISSIONS.staff)?.[perm.key]);
+                            const togglePerm = (rKey, nextVal) => {
+                              const base = {
+                                manager: { ...DEFAULT_ROLE_PERMISSIONS.manager, ...(rolePermissions?.manager || {}) },
+                                staff: { ...DEFAULT_ROLE_PERMISSIONS.staff, ...(rolePermissions?.staff || {}) },
+                              };
+                              base[rKey][perm.key] = nextVal;
+                              onUpdateRolePermissions?.(base);
+                            };
+                            return (
+                              <tr key={perm.key} className="hover:bg-slate-50/70">
+                                <td className="py-2.5 pr-3 text-slate-700">{perm.label}</td>
+                                <td className="py-2.5 px-3 text-center">
+                                  <input
+                                    type="checkbox"
+                                    checked={mgrVal}
+                                    onChange={(e) => togglePerm('manager', e.target.checked)}
+                                    className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                                  />
+                                </td>
+                                <td className="py-2.5 pl-3 text-center">
+                                  <input
+                                    type="checkbox"
+                                    checked={staffVal}
+                                    onChange={(e) => togglePerm('staff', e.target.checked)}
+                                    className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                                  />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Cột phải: Tọa độ Cửa hàng (GPS Geofencing) + Dữ liệu mẫu */}
@@ -3198,6 +3287,47 @@ export function SimpleSettingsPage({
                         </button>
                       </div>
                       {gpsMsg && <div className="text-[11px] text-emerald-700 font-medium">{gpsMsg}</div>}
+                    </div>
+                  </div>
+
+                  {/* 3. Thiết bị đang đăng nhập & Đăng xuất từ xa */}
+                  <div className="pb-5 border-b border-slate-200 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold font-heading text-slate-900">
+                        3. Thiết bị đang đăng nhập ({(activeSessions || []).filter((s) => !s.revoked).length})
+                      </div>
+                      <span className="text-[11px] text-slate-400">Chủ tối đa 2 máy • NV 1 máy/Gmail</span>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {(activeSessions || []).filter((s) => !s.revoked).map((sess) => {
+                        const isMe = sess.deviceId === currentDeviceId;
+                        return (
+                          <div key={sess.id} className="py-2 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium text-slate-900 flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                                <span className="truncate">{sess.deviceLabel || 'Trình duyệt'}</span>
+                                {isMe && <span className="text-[11px] font-semibold text-emerald-700">(Máy này)</span>}
+                              </div>
+                              <div className="text-[11px] text-slate-500 font-mono truncate">
+                                {sess.email} &bull; {sess.lastActiveStr || 'Đang hoạt động'}
+                              </div>
+                            </div>
+                            {!isMe && onRevokeSession && (
+                              <button
+                                type="button"
+                                onClick={() => onRevokeSession(sess.id)}
+                                className="h-7 px-2.5 rounded-md border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-semibold shrink-0"
+                              >
+                                Đăng xuất
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                      {(activeSessions || []).filter((s) => !s.revoked).length === 0 && (
+                        <div className="py-3 text-[11px] text-slate-400">Chưa có thiết bị nào đang hoạt động.</div>
+                      )}
                     </div>
                   </div>
 

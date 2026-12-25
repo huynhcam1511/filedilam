@@ -6,12 +6,14 @@ import { EXPENSE_GROUPS, classifyExpenseGroup } from './CoreOperationsPages';
 import SaasSelect from '../components/SaaSSelect';
 import FilterDropdown from '../components/FilterDropdown';
 import SideDrawer from '../components/SideDrawer';
+import ConfirmDialog from '../components/ConfirmDialog';
 
 export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onLocalAdd, onLocalDelete }) {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState(null);
+  const [confirmDeleteRow, setConfirmDeleteRow] = useState(null);
 
   const [type, setType] = useState('in');
   const [expenseGroup, setExpenseGroup] = useState('Nhập hàng');
@@ -230,7 +232,10 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
                     <div className="absolute right-4 top-10 z-40 w-max min-w-[160px] rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left whitespace-nowrap">
                       <button
                         type="button"
-                        onClick={() => handleDelete(c.id)}
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          setConfirmDeleteRow(c);
+                        }}
                         className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -399,6 +404,22 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
           />
         </div>
       </SideDrawer>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteRow)}
+        tone="danger"
+        title="Xác nhận xóa giao dịch Thu – Chi"
+        description={
+          confirmDeleteRow
+            ? `Bạn chắc chắn muốn xóa giao dịch ${confirmDeleteRow.id} ("${confirmDeleteRow.title}" — ${formatVnd(confirmDeleteRow.amount)})? Thao tác này không thể hoàn tác.`
+            : ''
+        }
+        confirmLabel="Xóa giao dịch"
+        onClose={() => setConfirmDeleteRow(null)}
+        onConfirm={() => {
+          if (confirmDeleteRow) handleDelete(confirmDeleteRow.id);
+        }}
+      />
     </div>
   );
 }

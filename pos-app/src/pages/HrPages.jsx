@@ -4,7 +4,10 @@ import {
   ArrowRight,
   CalendarDays,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  Copy,
   KeyRound,
   Pencil,
   Plus,
@@ -17,6 +20,7 @@ import {
 } from 'lucide-react';
 import { db } from '../firebase';
 import {
+  canAssignStaffLogin,
   computeAttendanceHours,
   computeEmployeePayroll,
   extractMonthKeyFromRecord,
@@ -26,6 +30,7 @@ import {
 import FilterDropdown from '../components/FilterDropdown';
 import SaaSSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
+import ConfirmDialog from '../components/ConfirmDialog';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
@@ -40,25 +45,57 @@ function formatIsoToVn(iso) {
   return s || '—';
 }
 
+function getMondayOfOffset(weekOffset = 0) {
+  const now = new Date();
+  const day = now.getDay(); // 0 = Sun, 1 = Mon ...
+  const diffToMon = (day === 0 ? -6 : 1 - day) + weekOffset * 7;
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon);
+  return mon;
+}
+
+function buildWeekInfo(weekOffset = 0) {
+  const mon = getMondayOfOffset(weekOffset);
+  const days = WEEK_DAYS.map((label, idx) => {
+    const d = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + idx);
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    return {
+      label,
+      shortDate: `${dd}/${mm}`,
+      fullDate: `${dd}/${mm}/${yyyy}`,
+      iso: `${yyyy}-${mm}-${dd}`,
+    };
+  });
+  const weekKey = `week_${days[0].iso}`;
+  const rangeLabel = `${days[0].shortDate} – ${days[6].fullDate}`;
+  return { weekKey, rangeLabel, days };
+}
+
 /**
- * NHÓM NHÂN SỰ 1: HỒ SƠ NHÂN VIÊN (EMP- + CẤP QUYỀN GMAIL TÙY CHỌN) & LỊCH CA TUẦN
+ * NHÓM NHÂN SỰ 1: HỒ SƠ NHÂN VIÊN (EMP- + CẤP QUYỀN GMAIL TÙY CHỌN) & LỊCH CA THEO TUẦN THỰC TẾ
  */
 export function HrStaffPage({
   user,
   wsId,
+  limits,
+  onOpenPricing,
   staffList = [],
-  roster = {},
+  rosterByWeek = {},
   attendance = [],
   onLocalStaffAdd,
   onLocalStaffUpdate,
   onLocalStaffDelete,
   onLocalRosterChange,
+  onLocalRosterWeekReplace,
 }) {
   const [subTab, setSubTab] = useState('directory'); // 'directory' | 'roster'
   const [query, setQuery] = useState('');
   const [loginFilter, setLoginFilter] = useState('ALL');
+  const [weekOffset, setWeekOffset] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingId, setEditingId] = useState('');
+  const [confirmDeleteEmp, setConfirmDeleteEmp] = useState(null);
   const [msg, setMsg] = useState('');
 
   const [form, setForm] = useState({
@@ -74,6 +111,19 @@ export function HrStaffPage({
     loginEmail: '',
     accessRole: 'staff',
   });
+
+  const currentWeek = useMemo(() => buildWeekInfo(weekOffset), [weekOffset]);
+  const prevWeek = useMemo(() => buildWeekInfo(weekOffset - 1), [weekOffset]);
+
+  const activeWeekRoster = useMemo(() => {
+    if (rosterByWeek && rosterByWeek[currentWeek.weekKey]) {
+      return rosterByWeek[currentWeek.weekKey];
+    }
+    if (weekOffset === 0 && rosterByWeek?.default) {
+      return rosterByWeek.default;
+    }
+    return {};
+  }, [rosterByWeek, currentWeek.weekKey, weekOffset]);
 
   const openCreateDrawer = () => {
     setEditingId('');
@@ -127,9 +177,32 @@ export function HrStaffPage({
     });
   }, [staffList, query, loginFilter]);
 
+  const editingEmp = useMemo(
+    () => (editingId ? (staffList || []).find((e) => e.id === editingId) || null : null),
+    [editingId, staffList]
+  );
+
+  const loginQuotaCheck = useMemo(
+    () => canAssignStaffLogin(staffList, editingId, form.accessRole, limits),
+    [staffList, editingId, form.accessRole, limits]
+  );
+
+  const isKeepingExistingLogin = Boolean(
+    editingEmp &&
+      editingEmp.loginEnabled &&
+      form.loginEnabled &&
+      String(editingEmp.loginEmail || '').trim().toLowerCase() === String(form.loginEmail || '').trim().toLowerCase() &&
+      (editingEmp.accessRole || 'staff') === form.accessRole
+  );
+  const loginBlocked = Boolean(form.loginEnabled && !loginQuotaCheck.ok && !isKeepingExistingLogin);
+
   const handleSaveStaff = (e) => {
     e.preventDefault();
     if (!form.name.trim()) return;
+    if (loginBlocked) {
+      setMsg(loginQuotaCheck.reason);
+      return;
+    }
     const cleanEmail = form.loginEnabled ? form.loginEmail.trim().toLowerCase() : '';
     const payload = {
       name: form.name.trim(),
@@ -155,7 +228,7 @@ export function HrStaffPage({
           { merge: true }
         ).catch(() => {});
       }
-      setMsg(`Đã cập nhật hồ sơ ${payload.name} (${editingId}).`);
+      setMsg(`Đã lưu hồ sơ ${payload.name} (${editingId}).`);
     } else {
       const id = `EMP-${Date.now().toString().slice(-6)}`;
       const emp = { id, ...payload };
@@ -173,22 +246,48 @@ export function HrStaffPage({
   };
 
   const handleAssignRoster = (slotKey, empName) => {
-    onLocalRosterChange?.(slotKey, empName);
+    const wk = currentWeek.weekKey;
+    const nextWeekMap = { ...activeWeekRoster, [slotKey]: empName };
+    if (typeof onLocalRosterWeekReplace === 'function') {
+      onLocalRosterWeekReplace(wk, nextWeekMap);
+    } else {
+      onLocalRosterChange?.(wk, slotKey, empName);
+    }
     if (user?.uid && wsId) {
       setDoc(
-        doc(db, 'webapp_workspaces', wsId, 'roster', 'week'),
-        { ...roster, [slotKey]: empName, updatedAt: serverTimestamp() },
+        doc(db, 'webapp_workspaces', wsId, 'roster', wk),
+        { ...nextWeekMap, updatedAt: serverTimestamp() },
         { merge: true }
       ).catch(() => {});
     }
+  };
+
+  const handleCopyPrevWeek = () => {
+    const source = rosterByWeek?.[prevWeek.weekKey] || rosterByWeek?.default || {};
+    if (!Object.keys(source).length) {
+      setMsg('Tuần trước chưa có lịch ca để sao chép.');
+      setTimeout(() => setMsg(''), 2500);
+      return;
+    }
+    const wk = currentWeek.weekKey;
+    onLocalRosterWeekReplace?.(wk, source);
+    if (user?.uid && wsId) {
+      setDoc(
+        doc(db, 'webapp_workspaces', wsId, 'roster', wk),
+        { ...source, updatedAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+    }
+    setMsg(`Đã sao chép lịch từ tuần ${prevWeek.rangeLabel}.`);
+    setTimeout(() => setMsg(''), 2800);
   };
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar 1 hàng chuẩn SaaS */}
       <div className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-4 flex-wrap">
-          <div className="inline-flex items-center gap-1 border-b border-transparent">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="inline-flex items-center gap-1">
             <button
               type="button"
               onClick={() => setSubTab('directory')}
@@ -215,7 +314,7 @@ export function HrStaffPage({
             </button>
           </div>
 
-          {subTab === 'directory' && (
+          {subTab === 'directory' ? (
             <>
               <div className="relative w-56">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -247,7 +346,45 @@ export function HrStaffPage({
                 ]}
               />
             </>
+          ) : (
+            <div className="inline-flex items-center gap-1.5">
+              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white h-9">
+                <button
+                  type="button"
+                  onClick={() => setWeekOffset((w) => w - 1)}
+                  className="h-full px-2 text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-l-lg transition"
+                  title="Tuần trước"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWeekOffset(0)}
+                  className="h-full px-3 text-xs font-medium text-slate-800 hover:bg-slate-50 tabular-nums whitespace-nowrap border-x border-slate-100"
+                  title="Quay về tuần hiện tại"
+                >
+                  Tuần {currentWeek.rangeLabel}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWeekOffset((w) => w + 1)}
+                  className="h-full px-2 text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-r-lg transition"
+                  title="Tuần sau"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyPrevWeek}
+                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition"
+              >
+                <Copy className="w-3.5 h-3.5 text-slate-400" />
+                <span>Chép tuần trước</span>
+              </button>
+            </div>
           )}
+
           {msg && <span className="text-xs font-medium text-emerald-700">{msg}</span>}
         </div>
 
@@ -274,7 +411,7 @@ export function HrStaffPage({
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Lương ca</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Đơn giá OT</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Phụ cấp / tháng</th>
-                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Lịch tuần</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Lịch tuần này</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 w-20"></th>
               </tr>
             </thead>
@@ -287,7 +424,7 @@ export function HrStaffPage({
                 </tr>
               )}
               {filteredStaff.map((emp) => {
-                const weekSlots = Object.values(roster || {}).filter((n) => n === emp.name).length;
+                const weekSlots = Object.values(activeWeekRoster || {}).filter((n) => n === emp.name).length;
                 const hasLogin = Boolean(emp.loginEnabled && emp.loginEmail);
                 return (
                   <tr
@@ -329,7 +466,7 @@ export function HrStaffPage({
                       {formatVnd(emp.allowance || 0)}
                     </td>
                     <td className="px-3.5 py-2.5 text-xs text-slate-700 text-right tabular-nums whitespace-nowrap">
-                      {weekSlots} ca/tuần
+                      {weekSlots} ca
                     </td>
                     <td className="px-3.5 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <div className="inline-flex items-center gap-1">
@@ -343,7 +480,7 @@ export function HrStaffPage({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onLocalStaffDelete?.(emp.id)}
+                          onClick={() => setConfirmDeleteEmp(emp)}
                           title="Xóa nhân viên"
                           className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                         >
@@ -359,16 +496,19 @@ export function HrStaffPage({
         </div>
       )}
 
-      {/* Tab 2: Lịch Ca & OT Tuần */}
+      {/* Tab 2: Lịch Ca & OT Theo Tuần (Lưu riêng từng tuần thật lên Firestore) */}
       {subTab === 'roster' && (
         <div className="flex-1 min-h-0 overflow-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 w-36 whitespace-nowrap">Ca làm</th>
-                {WEEK_DAYS.map((d) => (
-                  <th key={d} className="sticky top-0 z-20 bg-white h-10 px-2.5 py-2.5 border-b border-slate-200 text-center whitespace-nowrap">
-                    {d}
+                <th className="sticky top-0 z-20 bg-white h-12 px-3.5 py-2 border-b border-slate-200 w-36 whitespace-nowrap">
+                  Ca làm
+                </th>
+                {currentWeek.days.map((d) => (
+                  <th key={d.iso} className="sticky top-0 z-20 bg-white h-12 px-2.5 py-2 border-b border-slate-200 text-center whitespace-nowrap">
+                    <div className="text-slate-800">{d.label}</div>
+                    <div className="text-[11px] font-mono font-normal text-slate-400">{d.shortDate}</div>
                   </th>
                 ))}
               </tr>
@@ -379,9 +519,9 @@ export function HrStaffPage({
                   <td className="px-3.5 py-3 text-xs font-semibold text-slate-900 whitespace-nowrap">
                     Ca {slot}
                   </td>
-                  {WEEK_DAYS.map((d) => {
-                    const key = `${slot}_${d}`;
-                    const val = roster[key] || '';
+                  {currentWeek.days.map((d) => {
+                    const key = `${slot}_${d.label}`;
+                    const val = activeWeekRoster[key] || '';
                     return (
                       <td key={key} className="px-2 py-2.5">
                         <SaaSSelect
@@ -404,16 +544,36 @@ export function HrStaffPage({
         </div>
       )}
 
-      {/* Side Drawer Thêm / Sửa Hồ sơ Nhân sự */}
+      {/* Side Drawer Thêm / Sửa Hồ sơ Nhân sự — Dùng chuẩn onSubmit + sticky footer */}
       <SideDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         title={editingId ? `Cập nhật nhân sự ${editingId}` : 'Thêm nhân viên mới'}
+        subtitle="Tự động đồng bộ danh sách nhân sự, lịch ca, chấm công & phân quyền Gmail"
+        onSubmit={handleSaveStaff}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={loginBlocked}
+              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold transition"
+            >
+              {editingId ? 'Lưu thay đổi' : 'Thêm nhân viên'}
+            </button>
+          </>
+        }
       >
-        <form onSubmit={handleSaveStaff} className="space-y-4">
+        <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2">
-              <label className="block text-xs font-medium text-slate-600 mb-1">Họ và tên</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Họ và tên *</label>
               <input
                 type="text"
                 required
@@ -496,21 +656,57 @@ export function HrStaffPage({
           </div>
 
           <div className="pt-3 border-t border-slate-100 space-y-3">
-            <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900">
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-900 cursor-pointer select-none">
                 <KeyRound className="w-3.5 h-3.5 text-emerald-600" />
                 <span>Cấp quyền đăng nhập phần mềm (Gmail)</span>
-              </span>
+              </label>
               <input
                 type="checkbox"
                 checked={form.loginEnabled}
                 onChange={(e) => setForm((f) => ({ ...f, loginEnabled: e.target.checked }))}
                 className="w-4 h-4 accent-emerald-600 cursor-pointer"
               />
-            </label>
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-500">
+              <span>
+                Hạn mức gói hiện tại: <strong className="text-slate-700">{loginQuotaCheck.usedTotal}/{Number(limits?.maxStaff ?? 0)} Gmail</strong>
+                {Number(limits?.maxManagers ?? 0) > 0 ? ` • Quản lý: ${loginQuotaCheck.usedManagers}/${limits.maxManagers}` : ''}
+              </span>
+              {Number(limits?.maxStaff ?? 0) < 20 && onOpenPricing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    onOpenPricing();
+                  }}
+                  className="font-semibold text-emerald-700 hover:underline"
+                >
+                  Nâng cấp
+                </button>
+              )}
+            </div>
+
+            {loginBlocked && (
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 space-y-1.5">
+                <div>{loginQuotaCheck.reason}</div>
+                {onOpenPricing && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      onOpenPricing();
+                    }}
+                    className="h-7 px-2.5 rounded-md bg-slate-900 text-white text-[11px] font-semibold"
+                  >
+                    Xem bảng giá nâng cấp
+                  </button>
+                )}
+              </div>
+            )}
 
             {form.loginEnabled && (
-              <div className="grid grid-cols-1 gap-3 pl-0.5">
+              <div className="grid grid-cols-1 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">Gmail đăng nhập</label>
                   <input
@@ -537,24 +733,32 @@ export function HrStaffPage({
               </div>
             )}
           </div>
-
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(false)}
-              className="h-9 px-4 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-            >
-              {editingId ? 'Lưu thay đổi' : 'Thêm nhân viên'}
-            </button>
-          </div>
-        </form>
+        </div>
       </SideDrawer>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteEmp)}
+        tone="danger"
+        title="Xác nhận xóa nhân viên"
+        description={
+          confirmDeleteEmp
+            ? `Bạn chắc chắn muốn xóa hồ sơ ${confirmDeleteEmp.name} (${confirmDeleteEmp.id})?${
+                confirmDeleteEmp.loginEnabled && confirmDeleteEmp.loginEmail
+                  ? ` Tài khoản Gmail ${confirmDeleteEmp.loginEmail} sẽ đồng thời bị thu hồi quyền truy cập cửa hàng.`
+                  : ''
+              }`
+            : ''
+        }
+        confirmLabel="Xóa nhân viên"
+        onClose={() => setConfirmDeleteEmp(null)}
+        onConfirm={() => {
+          if (confirmDeleteEmp) {
+            onLocalStaffDelete?.(confirmDeleteEmp.id);
+            setMsg(`Đã xóa hồ sơ nhân viên ${confirmDeleteEmp.name}.`);
+            setTimeout(() => setMsg(''), 2500);
+          }
+        }}
+      />
     </div>
   );
 }
@@ -583,6 +787,7 @@ export function HrPayrollPage({
   const [attDrawerOpen, setAttDrawerOpen] = useState(false);
   const [editingAtt, setEditingAtt] = useState(null);
   const [payDrawerEmp, setPayDrawerEmp] = useState(null);
+  const [confirmPayRow, setConfirmPayRow] = useState(null);
   const [payForm, setPayForm] = useState({ allowance: '0', bonus: '0', deduction: '0' });
   const [msg, setMsg] = useState('');
 
@@ -1038,7 +1243,7 @@ export function HrPayrollPage({
                         <button
                           type="button"
                           disabled={calc.netPay <= 0}
-                          onClick={() => handleSettlePayroll(row)}
+                          onClick={() => setConfirmPayRow(row)}
                           className="h-7 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 text-white text-[11px] font-semibold transition"
                         >
                           Chốt &amp; Chi lương
@@ -1053,13 +1258,32 @@ export function HrPayrollPage({
         </div>
       )}
 
-      {/* Side Drawer Chấm công Vào / Sửa giờ công */}
+      {/* Side Drawer Chấm công Vào / Sửa giờ công — Chuẩn onSubmit + sticky footer */}
       <SideDrawer
         open={attDrawerOpen}
         onClose={() => setAttDrawerOpen(false)}
         title={editingAtt ? `Chỉnh sửa chấm công ${editingAtt.id}` : 'Chấm công Vào Ca'}
+        subtitle="Tự động tính tổng giờ làm & liên kết trực tiếp vào Bảng lương tháng"
+        onSubmit={handleSaveAttendance}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setAttDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+            >
+              {editingAtt ? 'Lưu chấm công' : 'Xác nhận Vào Ca'}
+            </button>
+          </>
+        }
       >
-        <form onSubmit={handleSaveAttendance} className="space-y-4">
+        <div className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Nhân viên</label>
             <SaaSSelect
@@ -1095,7 +1319,7 @@ export function HrPayrollPage({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Giờ ra (để trống nếu đang làm)</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Giờ ra (trống nếu đang làm)</label>
               <input
                 type="time"
                 value={attForm.checkOut}
@@ -1125,31 +1349,35 @@ export function HrPayrollPage({
               className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-slate-400"
             />
           </div>
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+        </div>
+      </SideDrawer>
+
+      {/* Side Drawer Điều chỉnh Phụ cấp / Thưởng / Khấu trừ — Chuẩn onSubmit + sticky footer */}
+      <SideDrawer
+        open={Boolean(payDrawerEmp)}
+        onClose={() => setPayDrawerEmp(null)}
+        title={payDrawerEmp ? `Điều chỉnh lương — ${payDrawerEmp.name}` : ''}
+        subtitle="Lưu trực tiếp vào hồ sơ nhân sự & cập nhật lại Thực lĩnh ngay lập tức"
+        onSubmit={handleSavePayAdjust}
+        footer={
+          <>
             <button
               type="button"
-              onClick={() => setAttDrawerOpen(false)}
-              className="h-9 px-4 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              onClick={() => setPayDrawerEmp(null)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:bg-slate-50"
             >
               Hủy
             </button>
             <button
               type="submit"
-              className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
             >
-              {editingAtt ? 'Lưu chấm công' : 'Xác nhận Vào Ca'}
+              Lưu điều chỉnh
             </button>
-          </div>
-        </form>
-      </SideDrawer>
-
-      {/* Side Drawer Điều chỉnh Phụ cấp / Thưởng / Khấu trừ */}
-      <SideDrawer
-        open={Boolean(payDrawerEmp)}
-        onClose={() => setPayDrawerEmp(null)}
-        title={payDrawerEmp ? `Điều chỉnh lương — ${payDrawerEmp.name}` : ''}
+          </>
+        }
       >
-        <form onSubmit={handleSavePayAdjust} className="space-y-4">
+        <div className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Phụ cấp tháng (đ)</label>
             <input
@@ -1183,23 +1411,24 @@ export function HrPayrollPage({
               className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
             />
           </div>
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setPayDrawerEmp(null)}
-              className="h-9 px-4 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-            >
-              Lưu điều chỉnh
-            </button>
-          </div>
-        </form>
+        </div>
       </SideDrawer>
+
+      <ConfirmDialog
+        open={Boolean(confirmPayRow)}
+        tone="primary"
+        title="Xác nhận Chốt & Chi lương"
+        description={
+          confirmPayRow
+            ? `Xác nhận tạo phiếu chi lương ${formatVnd(confirmPayRow.calc.netPay)} cho ${confirmPayRow.emp.name} (${confirmPayRow.calc.actualShifts} ca, ${confirmPayRow.calc.otHours}h OT) và ghi nhận vào Sổ Thu – Chi?`
+            : ''
+        }
+        confirmLabel="Xác nhận chi lương"
+        onClose={() => setConfirmPayRow(null)}
+        onConfirm={() => {
+          if (confirmPayRow) handleSettlePayroll(confirmPayRow);
+        }}
+      />
     </div>
   );
 }

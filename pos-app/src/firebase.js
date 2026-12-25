@@ -21,8 +21,9 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-// Bật Firestore Persistent Local Cache để mở lại app tức thì (0ms) và bán hàng khi mất mạng
+// Bật Firestore Persistent Local Cache & Auto-Detect Long Polling để mở app tức thì và tránh timeout trên mạng chặn WebChannel
 export const db = initializeFirestore(app, {
+  experimentalAutoDetectLongPolling: true,
   localCache: persistentLocalCache({
     tabManager: persistentMultipleTabManager(),
   }),
