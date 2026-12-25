@@ -1116,8 +1116,7 @@ export default function App() {
             <img
               src={shopBrand.logoUrl || '/assets/logo.jpg'}
               alt={shopBrand.shopName || 'File Đi Làm'}
-              style={{ borderColor: activeTheme.primary }}
-              className="w-8 h-8 rounded-full object-cover border-2"
+              className="w-8 h-8 rounded-full object-cover"
             />
             <span style={{ color: activeTheme.text }} className="font-bold text-base tracking-tight whitespace-nowrap">
               {shopBrand.shopName || 'File Đi Làm'}
