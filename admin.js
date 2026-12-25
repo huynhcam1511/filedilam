@@ -11853,41 +11853,76 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       </div>
     `;
 
+    const ADMIN_DEPARTMENTS = [
+      { code: 'DEPT-HR', name: 'Phòng Nhân sự (HR)', apps: ['Tuyển dụng (ATS)', 'Hồ sơ & Hợp đồng', 'Chấm công, Ca & Lương'] },
+      { code: 'DEPT-SALES', name: 'Phòng Kinh doanh & CSKH', apps: ['CRM & Phễu bán hàng', 'Báo giá & Hợp đồng B2B', 'Hoa hồng & Bảo hành'] },
+      { code: 'DEPT-FIN', name: 'Phòng Kế toán & Tài chính', apps: ['Sổ quỹ & Đối soát NH', 'Công nợ Phải thu / trả', 'Hóa đơn điện tử & Thuế'] },
+      { code: 'DEPT-OPS', name: 'Kho vận, Mua hàng & SX', apps: ['Mua hàng NCC (PO)', 'Đa kho & Lô / Hạn dùng', 'Lệnh SX & Giá thành BOM'] },
+      { code: 'DEPT-ADM', name: 'Hành chính & Điều hành', apps: ['Đề xuất & Quy trình duyệt', 'Giao việc phòng ban', 'Tài sản & Kho SOP nội bộ'] },
+    ];
+
     const industryOrgHtml = `
       <div class="wa-org-wrap">
-        <div class="wa-org-root-wrap">
-          <div class="wa-org-card is-root" style="width: 100%; max-width: 1460px; display: grid; grid-template-columns: 26% 1fr; gap: 14px; align-items: stretch; padding: 14px 16px;">
-            <div style="border-right: 1px solid #f1f5f9; padding-right: 14px; display: flex; flex-direction: column; justify-content: space-between;">
-              <div>
-                <div class="wa-org-code">
-                  <span>FILE ĐI LÀM • CORE &bull; ${CORE_MASTER_VERSION}</span>
-                  <a href="/?industry=core" target="_blank" rel="noopener" style="color:#059669; font-weight:700; text-decoration:none;">Mở Core ↗</a>
-                </div>
-                <div class="wa-org-title" style="font-size: 15px; margin-top: 5px;">TRỤC LÕI CHUNG &bull; ${groupEntries.length} PHÂN HỆ &bull; ${totalMods} MODULE</div>
-              </div>
-              <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); margin-top: 12px;">
-                <div><div class="wa-org-stat-lbl">Phân hệ Core</div><div class="wa-org-stat-val">${groupEntries.length} phân hệ</div></div>
-                <div><div class="wa-org-stat-lbl">Module Core</div><div class="wa-org-stat-val">${activeModsCount} module</div></div>
-                <div><div class="wa-org-stat-lbl">Ngành áp dụng</div><div class="wa-org-stat-val">${catalogIndustries.length} ngành</div></div>
-              </div>
-            </div>
-            <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns: repeat(${groupEntries.length}, minmax(150px, 1fr)); gap:0; align-items:start;">
-              ${groupEntries.map(([gName, mods], idx) => `
-                <div style="padding: 2px 10px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right: 1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
-                  <div style="font-size:12px; font-weight:700; color:#0f172a; margin-bottom:6px;">
-                    ${escapeHtml(gName.replace(/^(Core \d+\s*[•·-]\s*|C\d+\.\s*)/i, ''))}
+        <div class="wa-org-root-wrap" style="align-items: center;">
+          <div style="display:flex; align-items:stretch; justify-content:center; width:100%; max-width:1680px; gap:0;">
+            <div style="flex:1; min-width:0; display:flex; flex-direction:column; align-items:center;">
+              <div class="wa-org-card is-root" style="width: 100%; display: grid; grid-template-columns: 27% 1fr; gap: 14px; align-items: stretch; padding: 14px 16px;">
+                <div style="border-right: 1px solid #f1f5f9; padding-right: 14px; display: flex; flex-direction: column; justify-content: space-between;">
+                  <div>
+                    <div class="wa-org-code">
+                      <span>FILE ĐI LÀM • CORE &bull; ${CORE_MASTER_VERSION}</span>
+                      <a href="/?industry=core" target="_blank" rel="noopener" style="color:#059669; font-weight:700; text-decoration:none;">Mở Core ↗</a>
+                    </div>
+                    <div class="wa-org-title" style="font-size: 15px; margin-top: 5px;">TRỤC LÕI CHUNG &bull; ${groupEntries.length} PHÂN HỆ &bull; ${totalMods} MODULE</div>
                   </div>
-                  ${mods.map(m => `
-                    <div style="font-size:12px; font-weight:500; color:${m.active !== false ? '#334155' : '#94a3b8'}; display:flex; align-items:flex-start; gap:5px; line-height:1.45; margin-bottom:3px;">
-                      <span style="flex-shrink:0;">${m.active !== false ? '●' : '○'}</span>
-                      <span>${escapeHtml(m.name)}</span>
+                  <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); margin-top: 12px;">
+                    <div><div class="wa-org-stat-lbl">Phân hệ Core</div><div class="wa-org-stat-val">${groupEntries.length} phân hệ</div></div>
+                    <div><div class="wa-org-stat-lbl">Module Core</div><div class="wa-org-stat-val">${activeModsCount} module</div></div>
+                    <div><div class="wa-org-stat-lbl">Ngành áp dụng</div><div class="wa-org-stat-val">${catalogIndustries.length} ngành</div></div>
+                  </div>
+                </div>
+                <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns: repeat(${groupEntries.length}, minmax(120px, 1fr)); gap:0; align-items:start;">
+                  ${groupEntries.map(([gName, mods], idx) => `
+                    <div style="padding: 2px 8px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right: 1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
+                      <div style="font-size:11.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">
+                        ${escapeHtml(gName.replace(/^(Core \d+\s*[•·-]\s*|C\d+\.\s*)/i, ''))}
+                      </div>
+                      ${mods.map(m => `
+                        <div style="font-size:11.5px; font-weight:500; color:${m.active !== false ? '#334155' : '#94a3b8'}; display:flex; align-items:flex-start; gap:5px; line-height:1.42; margin-bottom:3px;">
+                          <span style="flex-shrink:0;">${m.active !== false ? '●' : '○'}</span>
+                          <span>${escapeHtml(m.name)}</span>
+                        </div>
+                      `).join('')}
                     </div>
                   `).join('')}
                 </div>
-              `).join('')}
+              </div>
+              <div class="wa-org-stem-down"></div>
+            </div>
+            <div style="width:28px; display:flex; align-items:center; flex-shrink:0; margin-bottom:22px;">
+              <div style="width:100%; height:1.5px; background:#cbd5e1;"></div>
+            </div>
+            <div style="width:470px; flex-shrink:0; margin-bottom:22px; border:1.5px dashed #94a3b8; border-radius:14px; padding:12px 14px; background:rgba(248,250,252,0.85);">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+                <div>
+                  <div style="font-size:11px; font-weight:700; color:#475569; letter-spacing:0.03em;">TRỤC 2 • PHÒNG BAN CHUYÊN MÔN</div>
+                  <div style="font-size:11px; color:#64748b; margin-top:1px;">Bán theo bộ chức năng độc lập cho Công ty</div>
+                </div>
+                <span style="font-size:10.5px; font-weight:700; color:#d97706;">KẾ HOẠCH • GĐ 2</span>
+              </div>
+              <div style="display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:8px;">
+                ${ADMIN_DEPARTMENTS.map((dept, i) => `
+                  <div class="wa-org-card" style="padding:9px 10px; border-bottom:2px solid #f59e0b; ${i === ADMIN_DEPARTMENTS.length - 1 ? 'grid-column: span 2;' : ''}">
+                    <div class="wa-org-code" style="font-size:10px;"><span>${escapeHtml(dept.code)}</span></div>
+                    <div class="wa-org-title" style="font-size:12.5px; margin-top:2px;">${escapeHtml(dept.name)}</div>
+                    <div style="margin-top:5px; display:flex; flex-direction:column; gap:2px;">
+                      ${dept.apps.map(a => `<div style="font-size:11px; color:#475569; line-height:1.35;">+ ${escapeHtml(a)}</div>`).join('')}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
             </div>
           </div>
-          <div class="wa-org-stem-down"></div>
         </div>
         <div class="wa-org-branches wa-org-macro-row">
           ${ADMIN_MACRO_PILLARS.map((pillar) => {
