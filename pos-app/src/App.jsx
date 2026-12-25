@@ -149,8 +149,14 @@ export default function App() {
   const [rosterByWeek, setRosterByWeek] = useState(() => ({ default: DEMO_ROSTER }));
   const [attendance, setAttendance] = useState(DEMO_ATTENDANCE);
   const roster = useMemo(() => {
+    const now = new Date();
+    const day = now.getDay();
+    const diffToMon = day === 0 ? -6 : 1 - day;
+    const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon);
+    const curWeekKey = `week_${mon.getFullYear()}-${String(mon.getMonth() + 1).padStart(2, '0')}-${String(mon.getDate()).padStart(2, '0')}`;
+    if (rosterByWeek && rosterByWeek[curWeekKey]) return rosterByWeek[curWeekKey];
     const keys = Object.keys(rosterByWeek || {});
-    return rosterByWeek.default || (keys.length ? rosterByWeek[keys[0]] : {}) || {};
+    return rosterByWeek?.default || (keys.length ? rosterByWeek[keys[0]] : {}) || {};
   }, [rosterByWeek]);
   const [isDemoMode, setIsDemoMode] = useState(true);
   const [tier, setTier] = useState('free');
@@ -1827,6 +1833,9 @@ export default function App() {
                 logAudit('CREATE', 'Nhân sự', `Thêm nhân viên ${emp.name} (${emp.id})${emp.loginEnabled ? ` • Cấp Gmail ${emp.loginEmail}` : ''}`);
               }}
               onLocalStaffUpdate={(id, patch) => {
+                const prevEmp = (staffList || []).find((e) => e.id === id);
+                const oldName = prevEmp?.name || '';
+                const newName = patch?.name || '';
                 setStaffList((prev) => {
                   const next = prev.map((e) => (e.id === id ? { ...e, ...patch } : e));
                   if (!user) {
@@ -1848,6 +1857,34 @@ export default function App() {
                   }
                   return next;
                 });
+                if (newName && oldName && newName !== oldName) {
+                  setAttendance((prev) => {
+                    const nextAtt = prev.map((a) =>
+                      a.staffId === id || a.staffName === oldName ? { ...a, staffName: newName } : a
+                    );
+                    if (!user) {
+                      try { localStorage.setItem(`fdl_guest_att_${industryId}`, JSON.stringify(nextAtt)); } catch {}
+                    }
+                    return nextAtt;
+                  });
+                  setShifts((prev) =>
+                    prev.map((s) => (s.staffId === id || s.staffName === oldName ? { ...s, staffName: newName } : s))
+                  );
+                  setRosterByWeek((prev) => {
+                    const updated = {};
+                    Object.entries(prev || {}).forEach(([wk, slots]) => {
+                      const nextSlots = {};
+                      Object.entries(slots || {}).forEach(([k, v]) => {
+                        nextSlots[k] = v === oldName ? newName : v;
+                      });
+                      updated[wk] = nextSlots;
+                    });
+                    if (!user) {
+                      try { localStorage.setItem(`fdl_guest_roster_${industryId}`, JSON.stringify(updated)); } catch {}
+                    }
+                    return updated;
+                  });
+                }
                 logAudit('UPDATE', 'Nhân sự', `Cập nhật hồ sơ nhân viên ${patch?.name || id}`);
               }}
               onLocalStaffDelete={(id) => {
@@ -2213,7 +2250,7 @@ export default function App() {
         <PricingSection currentTier={tier} industryId={industryId} onSelectFree={() => setShowPricing(false)} />
       </SideDrawer>
 
-      {typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
+      {typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && !window.__agentationVanilla && (
         <Agentation />
       )}
     </div>
