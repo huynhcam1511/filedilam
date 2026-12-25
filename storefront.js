@@ -3314,25 +3314,25 @@ async function identifyTikTokCustomer(email, phone, externalId) {
 
     var ratingInfo = getProductRatingDisplay(product);
     var flameSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block;" aria-hidden="true"><path d="M12.5 2C12.5 2 18.5 6.8 18.5 13.5C18.5 17.6 15.6 21 12 21C8.4 21 5.5 17.6 5.5 13.5C5.5 10.6 7.1 8.1 8.4 6.7C8.4 6.7 8.2 9.4 9.8 10.5C9.5 7.4 12.5 2 12.5 2Z" fill="#dc2626"/><path d="M12.2 12.5C12.2 12.5 14.8 14.5 14.8 17.1C14.8 18.9 13.5 20.2 12 20.2C10.5 20.2 9.2 18.9 9.2 17.1C9.2 15.8 10 14.7 10.6 14.1C10.6 14.1 10.6 15.2 11.4 15.7C11.3 14.4 12.2 12.5 12.2 12.5Z" fill="#fde047"/></svg>';
+    var isWebAppCard = product.type === "web_app";
+    var isFreeWebApp = isWebAppCard && Number(product.price || 0) === 0;
     var socialProofHtml = '<div class="product-social-proof">' +
       '<span class="star-rating">' + renderStarRatingSvg(ratingInfo.score, 11) + '<span>' + ratingInfo.score + '</span></span>' +
       '<span class="rating-sep" aria-hidden="true">|</span>' +
-      '<span class="download-count" style="display:inline-flex;align-items:center;gap:3px;">' + flameSvg + '<span>Đã bán online ' + ratingInfo.sales + '</span></span>' +
+      '<span class="download-count" style="display:inline-flex;align-items:center;gap:3px;">' + flameSvg + '<span>' + (isFreeWebApp ? (ratingInfo.sales + '+ shop đang dùng') : ('Đã bán online ' + ratingInfo.sales)) + '</span></span>' +
     '</div>';
 
     var cartStatus = options.showAddToCart ? getCartCoverageStatus(product.id) : null;
     var btnTitle = cartStatus && cartStatus.inCart
       ? (cartStatus.direct ? "Đã có trong giỏ • Bấm để bỏ chọn" : ("Đã nằm trong " + cartStatus.viaComboName))
       : "Thêm vào giỏ hàng";
-    var isWebAppCard = product.type === "web_app";
-    var isFreeWebApp = isWebAppCard && Number(product.price || 0) === 0;
     var overlayAddCartHtml = (options.showAddToCart && !isFreeWebApp)
       ? '<button class="btn-card-add-cart btn-checkout-related-add' + (cartStatus.inCart ? ' is-in-cart' : '') + '" type="button" data-cart-id="' + escapeHtml(product.id) + '" aria-pressed="' + (cartStatus.inCart ? 'true' : 'false') + '" title="' + escapeHtml(btnTitle) + '" aria-label="' + escapeHtml(btnTitle) + '">' +
           (cartStatus.inCart ? CARD_ADD_CHECK_SVG : CARD_ADD_PLUS_SVG) +
         '</button>'
       : '';
 
-    var inlineTagHtml = buildInlineProductBadgeHtml(product);
+    var inlineTagHtml = isWebAppCard ? '' : buildInlineProductBadgeHtml(product);
     var cardVoucherHtml = isWebAppCard ? '' : getBestProductCardVoucherHtml(product);
 
     return (
@@ -3355,9 +3355,8 @@ async function identifyTikTokCustomer(email, phone, externalId) {
             socialProofHtml +
           '</div>' +
           (isFreeWebApp
-            ? '<div style="margin-top:10px;display:flex;gap:8px;">' +
-                '<a href="/?industry=' + encodeURIComponent(product.webapp_industry || 'ecom') + '" onclick="event.stopPropagation()" style="flex:1;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:36px;border-radius:8px;background:#059669;color:#ffffff;font-size:0.8rem;font-weight:700;text-decoration:none;">Dùng thử 0đ →</a>' +
-                '<span style="display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 12px;border-radius:8px;border:1px solid #e2e8f0;background:#ffffff;color:#0f172a;font-size:0.78rem;font-weight:600;">Chi tiết</span>' +
+            ? '<div style="margin-top:8px;">' +
+                '<a href="/?industry=' + encodeURIComponent(product.webapp_industry || 'ecom') + '" onclick="event.stopPropagation()" style="width:100%;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:36px;padding:0 10px;border-radius:8px;background:#059669;color:#ffffff;font-size:0.8rem;font-weight:700;text-decoration:none;white-space:nowrap;">Dùng thử 0đ</a>' +
               '</div>'
             : '') +
         '</div>' +
@@ -3667,40 +3666,25 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     var floatingProgressWrap = document.getElementById("floatingCartProgressWrap");
     var floatingProgressFill = document.getElementById("floatingCartProgressFill");
     if (floatingBar) {
-      floatingBar.classList.add("is-visible");
-      floatingBar.classList.toggle("has-items", totalCount >= 1);
       if (totalCount >= 1) {
+        floatingBar.classList.add("is-visible");
+        floatingBar.classList.add("has-items");
         var totalVal = getCartTotal();
         var subVal = typeof getCartSubtotal === "function" ? getCartSubtotal() : totalVal;
         var discountVal = Math.max(0, subVal - totalVal);
-        if (floatingMain) floatingMain.textContent = "Thanh toán • " + totalCount + " file";
-        if (floatingPrice) floatingPrice.textContent = formatCurrency(totalVal);
-        updateFloatingCartProgressUi(totalCount, subVal, totalVal, discountVal, detailedCart, floatingProgressWrap, floatingSub, floatingProgressFill);
-      } else {
-        if (floatingMain) floatingMain.textContent = "Chạm + trên sản phẩm để thêm vào giỏ";
-        if (floatingPrice) floatingPrice.textContent = "";
-        floatingBar.classList.remove("is-unlocked");
-        window.__lastFloatingUnlockedKey = "";
-        window.__lastFloatingDiscountVal = 0;
-        window.__cartInitialRenderDone = true;
-        var liveCoupons = (typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons) && cachedActiveCoupons.length)
-          ? cachedActiveCoupons
-          : [];
-        var firstCoupon = findNextHigherCouponForProgress(liveCoupons, 0);
-        if (floatingProgressWrap && floatingSub && floatingProgressFill) {
-          if (firstCoupon && Number(firstCoupon.min_order || 0) > 0) {
-            var firstReward = firstCoupon.type === "fixed"
-              ? formatCurrency(firstCoupon.value || 0)
-              : (Number(firstCoupon.value || 0) + "%");
-            floatingProgressWrap.style.display = "flex";
-            floatingSub.innerHTML = 'Đặt <strong>' + formatCurrency(firstCoupon.min_order) + '</strong>, mở khoá ưu đãi <strong>' + firstReward + '</strong>';
-            floatingProgressFill.style.width = "0%";
-          } else {
-            floatingProgressWrap.style.display = "flex";
-            floatingSub.innerHTML = 'Đang cập nhật <strong>ưu đãi hôm nay</strong>...';
-            floatingProgressFill.style.width = "0%";
-          }
+        if (saasCheckoutMode) {
+          if (floatingMain) floatingMain.textContent = "Thanh toán gói Web App";
+          if (floatingPrice) floatingPrice.textContent = formatCurrency(totalVal);
+          if (floatingProgressWrap) floatingProgressWrap.style.display = "none";
+          floatingBar.classList.remove("is-unlocked");
+        } else {
+          if (floatingMain) floatingMain.textContent = "Thanh toán • " + totalCount + " file";
+          if (floatingPrice) floatingPrice.textContent = formatCurrency(totalVal);
+          updateFloatingCartProgressUi(totalCount, subVal, totalVal, discountVal, detailedCart, floatingProgressWrap, floatingSub, floatingProgressFill);
         }
+      } else {
+        floatingBar.classList.remove("is-visible");
+        floatingBar.classList.remove("has-items");
       }
     }
 
@@ -4670,7 +4654,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       '<div class="detail-col-info">' +
         '<div class="detail-header-group">' +
           '<div class="detail-title-copy-row">' +
-            '<h1 class="detail-product-title" style="flex:1;">' + buildInlineProductBadgeHtml(product) + escapeHtml(product.name) + '</h1>' +
+            '<h1 class="detail-product-title" style="flex:1;">' + (isWebApp ? '' : buildInlineProductBadgeHtml(product)) + escapeHtml(product.name) + '</h1>' +
           '</div>' +
           heading2Html +
           '<div class="detail-rating-row" style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">' +
@@ -4691,7 +4675,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
                 '<div style="font-size:1.55rem;font-weight:800;color:#059669;line-height:1.1;">Miễn phí 0đ</div>' +
                 '<div style="font-size:0.8rem;color:#64748b;margin-top:3px;">Mở đủ 8 phân hệ lõi • Nâng cấp linh hoạt từ 19k/tháng</div>' +
               '</div>' +
-              '<a href="/?industry=' + encodeURIComponent(product.webapp_industry || 'ecom') + '" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;height:42px;padding:0 20px;border-radius:10px;background:#059669;color:#ffffff;font-size:0.88rem;font-weight:700;text-decoration:none;white-space:nowrap;">Dùng thử 0đ ngay →</a>' +
+              '<a href="/?industry=' + encodeURIComponent(product.webapp_industry || 'ecom') + '" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;height:42px;padding:0 20px;border-radius:10px;background:#059669;color:#ffffff;font-size:0.88rem;font-weight:700;text-decoration:none;white-space:nowrap;">Dùng thử 0đ ngay</a>' +
             '</div>' +
             '<div style="padding-top:12px;border-top:1px solid #f1f5f9;">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
@@ -4887,13 +4871,22 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       var stickyBuyTitle = stickySave > 0 ? "Mua với voucher" : "Mua ngay";
 
       detailFooter.style.display = "";
-      detailFooter.innerHTML =
-        '<div class="detail-mobile-bottom-bar">' +
-          '<button type="button" class="detail-bottom-buy-btn" id="detailStickyBuyNow" style="width:100%;flex:1;">' +
-            '<span class="detail-bottom-buy-label">' + stickyBuyTitle + '</span>' +
-            '<span class="detail-bottom-buy-price">' + formatCurrencyHtml(stickyFinalPrice) + '</span>' +
-          '</button>' +
-        '</div>';
+      if (isWebApp) {
+        detailFooter.innerHTML =
+          '<div class="detail-mobile-bottom-bar">' +
+            '<a href="/?industry=' + encodeURIComponent(product.webapp_industry || 'ecom') + '" class="detail-bottom-buy-btn" style="width:100%;flex:1;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">' +
+              '<span class="detail-bottom-buy-label">Dùng thử miễn phí 0đ ngay</span>' +
+            '</a>' +
+          '</div>';
+      } else {
+        detailFooter.innerHTML =
+          '<div class="detail-mobile-bottom-bar">' +
+            '<button type="button" class="detail-bottom-buy-btn" id="detailStickyBuyNow" style="width:100%;flex:1;">' +
+              '<span class="detail-bottom-buy-label">' + stickyBuyTitle + '</span>' +
+              '<span class="detail-bottom-buy-price">' + formatCurrencyHtml(stickyFinalPrice) + '</span>' +
+            '</button>' +
+          '</div>';
+      }
 
       var stickyAddBtn = document.getElementById("detailStickyAddToCart");
       if (stickyAddBtn) {

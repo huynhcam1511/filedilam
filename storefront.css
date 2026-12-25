@@ -10033,6 +10033,13 @@ body,
   flex-shrink: 0;
 }
 
+/* Đảm bảo ảnh chân dung Web App không bị cắt đầu trên cả Mobile & Desktop */
+.product-thumb img.product-thumb-img,
+.detail-gallery-slide img,
+.detail-main-img {
+  object-position: center 20% !important;
+}
+
 
 /* Single Shopee-style Voucher Row on Order Screen + Left Scalloped Sticker */
 .shopee-voucher-bar-btn {
