@@ -624,11 +624,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function loadProducts() {
     try {
-      const snapshot = await db.collection('products').get();
+      const [snapshot, secretsSnap] = await Promise.all([
+        db.collection('products').get(),
+        db.collection('product_secrets').get().catch(() => ({ forEach: () => {} })),
+      ]);
+      const secretsMap = {};
+      if (secretsSnap && typeof secretsSnap.forEach === 'function') {
+        secretsSnap.forEach(sDoc => { secretsMap[sDoc.id] = sDoc.data() || {}; });
+      }
       currentProducts = [];
       
       snapshot.forEach(doc => {
-        currentProducts.push({ ...doc.data(), id: doc.id });
+        const sec = secretsMap[doc.id] || {};
+        currentProducts.push({ ...doc.data(), ...sec, id: doc.id });
       });
 
       if (currentProducts.length === 0 && Array.isArray(window.GeneratedStorefrontProducts) && window.GeneratedStorefrontProducts.length > 0) {
@@ -1580,12 +1588,11 @@ document.addEventListener('DOMContentLoaded', () => {
         description,
         featuresDetail: featuresRaw,
         highlights,
-        sheetUrl: format === 'web_app' ? webAppUrl : sheetUrl,
+        hasDeliveryLink: Boolean(sheetUrl || excelFile || format === 'web_app'),
         type: format,
         webapp_app_id: format === 'web_app' ? webAppId : null,
         webapp_tier: format === 'web_app' ? webAppTier : null,
         webapp_url: format === 'web_app' ? webAppUrl : null,
-        delivery_link: format === 'web_app' ? webAppUrl : (sheetUrl || ""),
         delivery: format === 'web_app'
           ? "Mở khóa trực tiếp trên Web App sau khi thanh toán"
           : (format === 'apps_script'
@@ -1630,16 +1637,32 @@ document.addEventListener('DOMContentLoaded', () => {
       updateData.gallery = finalGallery;
       updateData.images = finalGallery;
 
+      let secretFileUrl = '';
       // Upload file if a new one is selected
       if (excelFile) {
         const fileRef = storage.ref(`products/${id}/file_${excelFile.name}`);
         await fileRef.put(excelFile);
-        updateData.fileUrl = await fileRef.getDownloadURL();
+        secretFileUrl = await fileRef.getDownloadURL();
       }
 
-      // Save to Firestore
+      // Lưu link giao file vào kho bí mật product_secrets (chỉ Admin/Server đọc được)
+      const secretPayload = {
+        productId: id,
+        sheetUrl: format === 'web_app' ? webAppUrl : sheetUrl,
+        delivery_link: format === 'web_app' ? webAppUrl : (sheetUrl || ''),
+        ...(secretFileUrl ? { fileUrl: secretFileUrl } : {}),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      };
+      await db.collection('product_secrets').doc(id).set(secretPayload, { merge: true });
+
+      // Save public catalog to Firestore (xóa các trường link bí mật khỏi products công khai)
       if (editingId) {
-        await db.collection('products').doc(id).update(updateData);
+        await db.collection('products').doc(id).update({
+          ...updateData,
+          sheetUrl: firebase.firestore.FieldValue.delete(),
+          delivery_link: firebase.firestore.FieldValue.delete(),
+          fileUrl: firebase.firestore.FieldValue.delete(),
+        });
         showToast('Cập nhật sản phẩm thành công!');
       } else {
         await db.collection('products').doc(id).set(updateData);
@@ -1654,7 +1677,7 @@ document.addEventListener('DOMContentLoaded', () => {
               order_id: linkedOrderId,
               linked_product_id: id,
               product_name: name,
-              product_file_url: sheetUrl || updateData.fileUrl || ''
+              product_file_url: sheetUrl || secretFileUrl || ''
             })
           });
           showToast('Đã liên kết bản Final vào đơn #' + linkedOrderId);

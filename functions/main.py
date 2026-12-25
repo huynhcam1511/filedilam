@@ -17,10 +17,35 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.image import MIMEImage
 import base64
 import hashlib
+import os
+import hmac
 
 SMTP_USER = "kiencam.work@gmail.com"
 SMTP_PASS = "eohmiuavreukunhk"
 ADMIN_NOTIFICATION_EMAIL = "huynhkiencam151102@gmail.com"
+ADMIN_EMAILS = {"huynhkiencam151102@gmail.com", "kiencam.work@gmail.com"}
+
+def is_admin_user(user):
+    if not user:
+        return False
+    email = str(user.get("email") or "").strip().lower()
+    return email in ADMIN_EMAILS and bool(user.get("email_verified", True))
+
+def get_product_delivery_url(db_conn, product_id, fallback_data=None):
+    pid = str(product_id or "").strip()
+    if pid:
+        try:
+            sec_doc = db_conn.collection("product_secrets").document(pid).get()
+            if sec_doc.exists:
+                sd = sec_doc.to_dict() or {}
+                u = sd.get("sheetUrl") or sd.get("delivery_link") or sd.get("fileUrl") or sd.get("product_file_url") or ""
+                if u:
+                    return str(u)
+        except Exception:
+            pass
+    if isinstance(fallback_data, dict):
+        return str(fallback_data.get("sheetUrl") or fallback_data.get("delivery_link") or fallback_data.get("fileUrl") or fallback_data.get("product_file_url") or "")
+    return ""
 
 def normalize_vietnam_phone(phone_str: str) -> str:
     """
@@ -135,7 +160,7 @@ def extract_combo_items(order_data):
                         if c_doc.exists:
                             cd = c_doc.to_dict()
                             c_name = cd.get("name") or "File Google Sheets"
-                            c_url = ensure_copy_link(cd.get("sheetUrl") or cd.get("delivery_link") or cd.get("fileUrl") or "")
+                            c_url = ensure_copy_link(get_product_delivery_url(db_conn, cid, cd))
                             c_type = normalize_product_type(cd.get("type"), c_name)
                             normalized_combo.append({
                                 "product_id": cid,
@@ -218,7 +243,7 @@ def extract_combo_items(order_data):
                                                 expanded_sub.append({
                                                     "product_id": cid,
                                                     "product_name": cd.get("name") or "File Google Sheets",
-                                                    "product_file_url": ensure_copy_link(cd.get("sheetUrl") or cd.get("delivery_link") or cd.get("fileUrl") or ""),
+                                                    "product_file_url": ensure_copy_link(get_product_delivery_url(db_conn, cid, cd)),
                                                     "product_type": normalize_product_type(cd.get("type"), cd.get("name"))
                                                 })
                                         elif isinstance(cid, dict):
@@ -2178,7 +2203,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
 
     if path == "/admin/create-custom-order" and method == "POST":
         user = require_user(req)
-        if not user or user.get("email") != "huynhkiencam151102@gmail.com":
+        if not is_admin_user(user):
             return json_response({"error": "ADMIN_AUTH_REQUIRED"}, 403)
         data = req.get_json(silent=True) or {}
         expected_amount = int(float(data.get("expected_amount") or 0))
@@ -2657,21 +2682,69 @@ def api(req: https_fn.Request) -> https_fn.Response:
 
         raw_items = data.get("items")
         items = []
+        server_items_total = 0
         if isinstance(raw_items, list) and len(raw_items) > 0:
             for it in raw_items:
                 if isinstance(it, dict):
+                    it_pid = str(it.get("product_id") or "").strip()
+                    try:
+                        it_qty = int(it.get("quantity") or it.get("qty") or 1)
+                    except (ValueError, TypeError):
+                        it_qty = 0
+                    if it_qty <= 0:
+                        return json_response({"error": "INVALID_QUANTITY"}, 400)
+                    p_snap = db.collection("products").document(it_pid).get() if it_pid else None
+                    if p_snap and p_snap.exists:
+                        p_data = p_snap.to_dict() or {}
+                        base_price = int(p_data.get("price") or 0)
+                        if req_package_type == "coaching" and int(p_data.get("coachingPrice") or 0) > 0:
+                            base_price = int(p_data.get("coachingPrice") or 0)
+                        resolved_url = get_product_delivery_url(db, it_pid, p_data)
+                        resolved_name = str(p_data.get("name") or it.get("product_name") or "")
+                        resolved_type = str(p_data.get("type") or it.get("product_type") or "google_sheets")
+                    else:
+                        base_price = max(0, int(it.get("price") or 0))
+                        resolved_url = str(it.get("product_file_url") or "")
+                        resolved_name = str(it.get("product_name") or "")
+                        resolved_type = str(it.get("product_type") or "google_sheets")
+                    server_items_total += base_price * it_qty
                     item_dict = {
-                        "product_id": str(it.get("product_id") or ""),
-                        "product_name": str(it.get("product_name") or ""),
-                        "product_file_url": str(it.get("product_file_url") or ""),
-                        "product_type": str(it.get("product_type") or "google_sheets"),
-                        "price": int(it.get("price") or 0)
+                        "product_id": it_pid,
+                        "product_name": resolved_name,
+                        "product_file_url": resolved_url,
+                        "product_type": resolved_type,
+                        "qty": it_qty,
+                        "price": base_price
                     }
                     if it.get("combo_items"):
                         item_dict["combo_items"] = it.get("combo_items")
                     if it.get("is_combo"):
                         item_dict["is_combo"] = True
                     items.append(item_dict)
+
+        # Server-side price verification: never trust client-submitted amount for catalog items
+        verified_amount = req_amount
+        resolved_single_url = str(data.get("product_file_url") or "")
+        if quoted_items is not None:
+            quoted_sum = sum(max(0, int(q.get("price") or 0)) * max(1, int(q.get("qty") or q.get("quantity") or 1)) for q in quoted_items)
+            if quoted_sum > 0:
+                verified_amount = max(0, quoted_sum - max(0, int(quoted_discount or 0)))
+        elif items and server_items_total > 0:
+            verified_amount = server_items_total
+        elif req_product_id:
+            sp_snap = db.collection("products").document(req_product_id).get()
+            if sp_snap.exists:
+                sp_data = sp_snap.to_dict() or {}
+                sp_price = int(sp_data.get("price") or 0)
+                if req_package_type == "coaching" and int(sp_data.get("coachingPrice") or 0) > 0:
+                    sp_price = int(sp_data.get("coachingPrice") or 0)
+                if sp_price > 0:
+                    verified_amount = sp_price
+                resolved_single_url = get_product_delivery_url(db, req_product_id, sp_data) or resolved_single_url
+
+        if verified_amount <= 0:
+            return json_response({"error": "INVALID_ORDER_AMOUNT"}, 400)
+        req_amount = verified_amount
 
         customer_email = data.get("customer_email") or user.get("email", "")
         order_id = generate_order_id(phone)
@@ -2687,7 +2760,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "user_id": user["uid"],
             "product_id": req_product_id,
             "product_name": data.get("product_name", ""),
-            "product_file_url": data.get("product_file_url", ""),
+            "product_file_url": resolved_single_url,
             "product_type": data.get("product_type", "excel"),
             "amount": req_amount,
             "coupon_code": data.get("coupon_code"),
@@ -3249,7 +3322,46 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "cart_sessions": cart_sessions
         })
         
+    elif path == "/admin/migrate-product-secrets" and method == "POST":
+        user = require_user(req)
+        if not is_admin_user(user):
+            return json_response({"error": "ADMIN_AUTH_REQUIRED"}, 403)
+        migrated = 0
+        for p_doc in db.collection("products").stream():
+            pdata = p_doc.to_dict() or {}
+            secret_fields = {}
+            for k in ("sheetUrl", "delivery_link", "fileUrl", "product_file_url"):
+                if pdata.get(k):
+                    secret_fields[k] = pdata[k]
+            if secret_fields:
+                db.collection("product_secrets").document(p_doc.id).set({
+                    **secret_fields,
+                    "productId": p_doc.id,
+                    "updatedAt": firestore.SERVER_TIMESTAMP,
+                }, merge=True)
+                p_doc.reference.update({
+                    "sheetUrl": firestore.DELETE_FIELD,
+                    "delivery_link": firestore.DELETE_FIELD,
+                    "fileUrl": firestore.DELETE_FIELD,
+                    "product_file_url": firestore.DELETE_FIELD,
+                    "hasDeliveryLink": True,
+                })
+                migrated += 1
+        return json_response({"ok": True, "migrated": migrated})
+
     elif path == "/webhooks/sepay" and method == "POST":
+        expected_sepay_key = os.environ.get("SEPAY_API_KEY", "").strip()
+        if expected_sepay_key:
+            auth_hdr = str(req.headers.get("Authorization") or "").strip()
+            provided_key = auth_hdr
+            for prefix in ("Apikey ", "Bearer "):
+                if auth_hdr.startswith(prefix):
+                    provided_key = auth_hdr[len(prefix):].strip()
+                    break
+            if not provided_key or not hmac.compare_digest(provided_key, expected_sepay_key):
+                return json_response({"error": "UNAUTHORIZED_WEBHOOK"}, 401)
+        else:
+            print("[SePay Webhook] WARNING: SEPAY_API_KEY env var is not configured yet.")
         payload = req.get_json(silent=True) or {}
         transfer_type = str(payload.get("transferType", "in")).lower()
         if transfer_type == "in":

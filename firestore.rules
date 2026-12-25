@@ -6,6 +6,7 @@ rules_version = '2';
 //
 // Storefront Collections (Preserved):
 //   - products/{productId}: Publicly readable catalog; admin write only.
+//   - product_secrets/{productId}: Private delivery URLs (sheetUrl, delivery_link, fileUrl); admin read/write only.
 //   - orders/{orderId}: Admin read/write only.
 //   - reviews/{reviewId}: Publicly readable; admin write only.
 //   - coupons/{couponId}: Publicly readable; admin write only.
@@ -258,6 +259,10 @@ service cloud.firestore {
     match /products/{productId} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    match /product_secrets/{productId} {
+      allow read, write: if isAdmin();
     }
 
     match /orders/{orderId} {
