@@ -11695,7 +11695,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     if (entAppFilter && entAppFilter !== sourceEl) entAppFilter.value = val;
   }
 
-  let coreMasterVersion = 'v1.1.0';
+  let coreMasterVersion = 'v1.2.0';
   let releaseHistory = [];
   try {
     const cachedVer = JSON.parse(localStorage.getItem('fdl_admin_wa_versions_v1') || 'null');

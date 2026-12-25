@@ -182,7 +182,7 @@ export default function App() {
     }
   });
   const profileRef = useRef(null);
-  const [remoteVersions, setRemoteVersions] = useState({ coreVersion: '', industryVersions: {} });
+  const [remoteVersions, setRemoteVersions] = useState({ coreVersion: '', industryVersions: {}, releaseHistory: [] });
   const [shopBrand, setShopBrand] = useState(() => loadShopBrand());
   const [reportPeriod, setReportPeriod] = useState('7d');
   const [roleMode, setRoleMode] = useState(() => {
@@ -544,6 +544,7 @@ export default function App() {
         setRemoteVersions({
           coreVersion: d.coreVersion || '',
           industryVersions: (d.industryVersions && typeof d.industryVersions === 'object') ? d.industryVersions : {},
+          releaseHistory: Array.isArray(d.releaseHistory) ? d.releaseHistory : [],
         });
       }
     });
@@ -654,6 +655,60 @@ export default function App() {
 
   const preset = getIndustryPreset(launchContext?.industry);
   const industryId = preset.id || launchContext?.industry || 'core';
+
+  const versionInfo = useMemo(() => {
+    let localAck = null;
+    try {
+      localAck = JSON.parse(localStorage.getItem(`fdl_pos_ack_ver_${wsId || 'demo'}`) || 'null');
+    } catch {}
+    const wsAck = workspace?.acknowledgedVersions || localAck || null;
+    const latestCoreVer = remoteVersions.coreVersion || APP_VERSION;
+    const latestIndVer = remoteVersions.industryVersions?.[industryId] || preset.version || 'v1.0.0';
+    const currentCoreVer = wsAck?.coreVersion || APP_VERSION;
+    const currentIndVer = wsAck?.industryVersions?.[industryId] || preset.version || 'v1.0.0';
+    const hasUpdate = latestCoreVer !== currentCoreVer || (industryId !== 'core' && latestIndVer !== currentIndVer);
+    const matchingReleases = (remoteVersions.releaseHistory || []).filter(
+      (r) => r && (r.target === 'core' || r.target === industryId)
+    );
+    const latestRelease = matchingReleases[0] || null;
+    return {
+      currentCoreVer,
+      currentIndVer,
+      latestCoreVer,
+      latestIndVer,
+      hasUpdate,
+      latestRelease,
+      updatedAtLabel: wsAck?.updatedAtLabel || '',
+    };
+  }, [wsId, workspace?.acknowledgedVersions, remoteVersions, industryId, preset.version]);
+
+  const handleApplyUpdate = async () => {
+    const nextAck = {
+      coreVersion: versionInfo.latestCoreVer,
+      industryVersions: {
+        ...(workspace?.acknowledgedVersions?.industryVersions || {}),
+        [industryId]: versionInfo.latestIndVer,
+      },
+      updatedAtLabel: new Date().toLocaleString('vi-VN'),
+    };
+    try {
+      localStorage.setItem(`fdl_pos_ack_ver_${wsId || 'demo'}`, JSON.stringify(nextAck));
+    } catch {}
+    setWorkspace((prev) => ({ ...(prev || {}), acknowledgedVersions: nextAck }));
+    if (!isDemoMode && wsId && user?.uid) {
+      await setDoc(
+        doc(db, 'webapp_workspaces', wsId),
+        { acknowledgedVersions: nextAck, updatedAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+    }
+    recordAuditLog(wsId, {
+      actorEmail: user?.email || '',
+      actorRole: roleMode,
+      module: 'Phiên bản & Cập nhật',
+      summary: `Cập nhật an toàn lên Core ${versionInfo.latestCoreVer}${industryId !== 'core' ? ` / ${preset.name} ${versionInfo.latestIndVer}` : ''} (giữ nguyên 100% dữ liệu)`,
+    });
+  };
 
   useEffect(() => {
     if (workspace?.masterCatalogs) {
@@ -1114,7 +1169,13 @@ export default function App() {
                     style={tab === 'settings' ? { color: activeTheme.primary } : undefined}
                     className={`w-4 h-4 shrink-0 ${tab === 'settings' ? '' : 'text-slate-400'}`}
                   />
-                  <span className="truncate">{preset.id === 'ecom' ? 'Cài đặt Shop & Thương hiệu' : 'Trang trí Tiệm & Cài đặt'}</span>
+                  <span className="truncate flex-1 text-left">{preset.id === 'ecom' ? 'Cài đặt Shop & Thương hiệu' : 'Trang trí Tiệm & Cài đặt'}</span>
+                  {versionInfo.hasUpdate && (
+                    <span
+                      title="Có phiên bản mới"
+                      className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
+                    />
+                  )}
                 </button>
               )}
               <div className="px-2 pt-0.5 flex flex-col gap-0.5 text-[10px] text-slate-400">
@@ -1396,6 +1457,9 @@ export default function App() {
               onWorkspaceUpdate={(patch) => setWorkspace((prev) => ({ ...(prev || {}), ...patch }))}
               onOpenGuide={() => setShowGuide(true)}
               onOpenFeedback={() => setShowFeedback(true)}
+              versionInfo={versionInfo}
+              industryName={preset.name}
+              onApplyUpdate={handleApplyUpdate}
               onClearDemoData={async () => {
                 demoClearedRef.current = true;
                 try {

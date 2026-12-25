@@ -24,6 +24,7 @@ import {
   LayoutList,
   ShieldCheck,
   BookOpen,
+  RefreshCw,
 } from 'lucide-react';
 import { db } from '../firebase';
 import BankPicker from '../components/BankPicker';
@@ -1266,6 +1267,9 @@ export function SimpleSettingsPage({
   onOpenGuide,
   onOpenFeedback,
   onClearDemoData,
+  versionInfo,
+  industryName = 'Cửa hàng',
+  onApplyUpdate,
 }) {
   const initialBrand = useMemo(() => loadShopBrand(), []);
   const [shopName, setShopName] = useState(initialBrand.shopName || workspace?.name || 'Cửa hàng của tôi');
@@ -1796,6 +1800,7 @@ export function SimpleSettingsPage({
     { id: 'catalogs', label: 'Danh mục chuẩn hóa', icon: Layers },
     { id: 'menu', label: 'Menu & Sidebar', icon: LayoutList },
     { id: 'security', label: 'Nhân viên & Bảo mật', icon: ShieldCheck },
+    { id: 'updates', label: 'Cập nhật & Phiên bản', icon: RefreshCw, hasDot: Boolean(versionInfo?.hasUpdate) },
     { id: 'guide', label: 'Hướng dẫn sử dụng', icon: BookOpen },
   ];
   const activeNavMeta = settingsNavItems.find((t) => t.id === settingsTab) || settingsNavItems[0];
@@ -1831,8 +1836,12 @@ export function SimpleSettingsPage({
                   {Icon && <Icon className="w-3.5 h-3.5 shrink-0 opacity-80" />}
                   <span className="truncate">{t.label}</span>
                 </span>
-                {typeof t.count === 'number' && (
-                  <span className="text-[11px] font-mono opacity-75 shrink-0">{t.count}</span>
+                {t.hasDot ? (
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                ) : (
+                  typeof t.count === 'number' && (
+                    <span className="text-[11px] font-mono opacity-75 shrink-0">{t.count}</span>
+                  )
                 )}
               </button>
             );
@@ -3618,6 +3627,98 @@ export function SimpleSettingsPage({
                       )}
                     </tbody>
                   </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {settingsTab === 'updates' && (
+            <div className="w-full max-w-3xl space-y-6">
+              <div className="pb-3 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <div className="text-[13px] font-semibold font-heading text-slate-900">Cập nhật &amp; Phiên bản</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Chỉ hiển thị phiên bản mới nhất. Dữ liệu kinh doanh cũ được giữ nguyên 100% khi cập nhật.
+                  </div>
+                </div>
+                {versionInfo?.hasUpdate ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onApplyUpdate?.();
+                      window.location.reload();
+                    }}
+                    style={{ backgroundColor: activeTheme.primary }}
+                    className="h-9 px-4 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-2 hover:opacity-90 transition"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>
+                      Cập nhật lên{' '}
+                      {industryId !== 'core' ? versionInfo.latestIndVer : versionInfo.latestCoreVer}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Kiểm tra lại</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/40 space-y-1.5">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Đang sử dụng
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 tabular-nums">
+                    Core {versionInfo?.currentCoreVer || 'v1.2.0'}
+                    {industryId !== 'core' ? ` • ${industryName} ${versionInfo?.currentIndVer || ''}` : ''}
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {versionInfo?.updatedAtLabel ? `Cập nhật lần cuối: ${versionInfo.updatedAtLabel}` : 'Phiên bản mặc định khi khởi tạo'}
+                  </div>
+                </div>
+                <div className="p-4 rounded-lg border border-slate-200 bg-white space-y-1.5">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Phiên bản mới nhất
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-slate-900 tabular-nums">
+                      Core {versionInfo?.latestCoreVer || 'v1.2.0'}
+                      {industryId !== 'core' ? ` • ${industryName} ${versionInfo?.latestIndVer || ''}` : ''}
+                    </span>
+                    <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${versionInfo?.hasUpdate ? 'text-emerald-700' : 'text-slate-500'}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${versionInfo?.hasUpdate ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                      {versionInfo?.hasUpdate ? 'Có bản mới' : 'Đã mới nhất'}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {versionInfo?.latestRelease?.releasedAtLabel
+                      ? `Phát hành: ${versionInfo.latestRelease.releasedAtLabel}`
+                      : 'Đồng bộ từ hệ thống quản trị trung tâm'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-200 space-y-2.5">
+                <div className="text-xs font-bold text-slate-900">
+                  Có gì mới ở phiên bản{' '}
+                  {versionInfo?.latestRelease?.version || (industryId !== 'core' ? versionInfo?.latestIndVer : versionInfo?.latestCoreVer)}
+                </div>
+                <div className="text-xs text-slate-700 leading-relaxed whitespace-pre-line bg-slate-50/70 p-4 rounded-lg border border-slate-200/80">
+                  {versionInfo?.latestRelease?.notes ||
+                    '• Chuẩn hóa toàn bộ giao diện SaaS Full-Bleed, Side Drawer và dropdown.\n• Nâng cấp tạo đơn nhiều sản phẩm, liên kết định lượng kho (BOM) tự động.\n• Bảo toàn 100% đơn hàng, sản phẩm, công nợ và sổ thu chi hiện có.'}
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 flex items-start gap-2.5 text-[11px] text-slate-600">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="text-slate-800">Cam kết bảo toàn dữ liệu:</strong> Mọi bản cập nhật đều giữ nguyên toàn bộ đơn hàng, tồn kho, sổ thu chi, công nợ và cấu hình shop hiện tại của bạn. Các trường dữ liệu mới được bổ sung tự động theo chế độ an toàn (<code className="font-mono">merge</code>).
                 </div>
               </div>
             </div>
