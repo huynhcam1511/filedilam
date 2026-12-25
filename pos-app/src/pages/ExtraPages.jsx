@@ -1834,17 +1834,6 @@ export function SimpleSettingsPage({
             );
           })}
         </div>
-
-        <div className="pt-3 border-t border-slate-200/70 px-2">
-          <div
-            className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
-              saved ? 'text-emerald-700' : 'text-slate-400'
-            }`}
-          >
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>{saved ? 'Đã tự động lưu' : 'Tự động lưu'}</span>
-          </div>
-        </div>
       </aside>
 
       {/* Main Settings Content Column */}
@@ -1877,14 +1866,6 @@ export function SimpleSettingsPage({
             {photoMsg && (
               <span className="text-xs font-medium text-emerald-700">{photoMsg}</span>
             )}
-            <span
-              className={`md:hidden inline-flex items-center gap-1.5 text-[11px] font-medium ${
-                saved ? 'text-emerald-700' : 'text-slate-400'
-              }`}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{saved ? 'Đã lưu' : 'Tự động lưu'}</span>
-            </span>
           </div>
         </header>
 
