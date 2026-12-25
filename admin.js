@@ -11907,30 +11907,35 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       <div class="wa-org-wrap">
         <div class="wa-org-root-wrap" style="position: static; width: max-content; min-width: 100%; align-items: center;">
           <div style="display:flex; align-items:center; justify-content:center; width:max-content; gap:0; margin: 0 auto;">
-            <div style="width:max-content; flex-shrink:0; margin-bottom:22px; border:1.5px dashed #0284c7; border-radius:14px; padding:12px 14px; background:rgba(240,249,255,0.75);">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:10px;">
-                <div>
-                  <div style="font-size:11.5px; font-weight:700; color:#0369a1; letter-spacing:0.03em;">TRỤC 3 • KHO FILE &amp; TEMPLATE (/ecom)</div>
-                  <div style="font-size:11px; color:#64748b; margin-top:1px;">Template Google Sheets, Apps Script &amp; Combo (/ecom)</div>
-                </div>
-                <a href="/ecom" target="_blank" rel="noopener" style="font-size:10.5px; font-weight:700; color:#059669; text-decoration:none; white-space:nowrap;">ĐANG CHẠY • Mở /ecom ↗</a>
-              </div>
-              <div style="display:grid; grid-template-columns: 440px; gap:10px;">
-                ${ADMIN_ECOM_SATELLITE.map((sat) => {
-                  const previewList = sat.files.slice(0, 4);
-                  const remainCount = Math.max(0, sat.files.length - previewList.length);
-                  return `
-                  <div class="wa-org-card" style="padding:10px 12px; border-bottom:2.5px solid #0284c7;">
-                    <div class="wa-org-code" style="font-size:10px;"><span>${escapeHtml(sat.code)}</span></div>
-                    <div class="wa-org-title" style="font-size:12.5px; margin-top:3px;">${escapeHtml(sat.name)}</div>
-                    <div style="margin-top:8px; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px 14px;">
-                      ${previewList.length ? previewList.map(formatFileRow).join('') : `<div style="font-size:11px; color:#94a3b8; grid-column:span 2;">${escapeHtml(sat.emptyText)}</div>`}
+            <div style="width:620px; flex-shrink:0; margin-bottom:22px;">
+              ${(() => {
+                const sat = ADMIN_ECOM_SATELLITE[0];
+                const previewList = sat.files.slice(0, 6);
+                const remainCount = Math.max(0, sat.files.length - previewList.length);
+                return `
+                <div class="wa-org-card is-root" style="width:100%; display:grid; grid-template-columns:36% 1fr; gap:14px; align-items:stretch; padding:14px 16px; border-bottom:3px solid #0284c7;">
+                  <div style="border-right:1px solid #f1f5f9; padding-right:14px; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div>
+                      <div class="wa-org-code">
+                        <span>TRỤC 3 &bull; /ECOM</span>
+                        <a href="/ecom" target="_blank" rel="noopener" style="color:#0284c7; font-weight:700; text-decoration:none;">Mở /ecom ↗</a>
+                      </div>
+                      <div class="wa-org-title" style="font-size:15px; margin-top:5px;">KHO FILE &amp; TEMPLATE</div>
                     </div>
-                    ${remainCount > 0 ? `<div style="font-size:10.5px; font-weight:600; color:#64748b; margin-top:7px;">+ ${remainCount} file khác trong Kho →</div>` : ''}
+                    <div class="wa-org-stats" style="grid-template-columns:repeat(2, 1fr); margin-top:12px;">
+                      <div><div class="wa-org-stat-lbl">Sản phẩm</div><div class="wa-org-stat-val">${sat.files.length} file</div></div>
+                      <div><div class="wa-org-stat-lbl">Trạng thái</div><div class="wa-org-stat-val" style="color:#059669;">Đang chạy</div></div>
+                    </div>
                   </div>
+                  <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px 14px; align-content:start;">
+                      ${previewList.length ? previewList.map(formatFileRow).join('') : `<div style="font-size:11.5px; color:#94a3b8; grid-column:span 2;">${escapeHtml(sat.emptyText)}</div>`}
+                    </div>
+                    ${remainCount > 0 ? `<div style="font-size:11px; font-weight:600; color:#64748b; margin-top:8px;">+ ${remainCount} file khác trong Kho →</div>` : ''}
+                  </div>
+                </div>
                 `;
-                }).join('')}
-              </div>
+              })()}
             </div>
             <div style="width:32px; display:flex; align-items:center; flex-shrink:0; margin-bottom:22px;">
               <div style="width:100%; height:1.5px; background:#cbd5e1;"></div>
