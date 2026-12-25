@@ -11907,7 +11907,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const pr = Number(p.price) || 0;
       const priceLabel = pr > 0 ? `${Math.round(pr / 1000)}k` : '0đ';
       const href = p.sheetUrl || `/ecom?product=${encodeURIComponent(p.id || '')}`;
-      return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" style="display:flex; align-items:baseline; justify-content:space-between; gap:6px; font-size:11.5px; color:#334155; text-decoration:none; line-height:1.38;" onmouseover="this.style.color='#059669'" onmouseout="this.style.color='#334155'"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">• ${escapeHtml(p.name || 'File chưa đặt tên')}</span><span style="font-weight:700; color:#0284c7; flex-shrink:0;">${escapeHtml(priceLabel)}</span></a>`;
+      return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" style="display:flex; align-items:baseline; justify-content:space-between; gap:6px; font-size:11.5px; color:#334155; text-decoration:none; line-height:1.38;" onmouseover="this.style.color='#059669'" onmouseout="this.style.color='#334155'"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">• ${escapeHtml(p.name || 'File chưa đặt tên')}</span><span style="font-weight:700; color:#0f172a; flex-shrink:0;">${escapeHtml(priceLabel)}</span></a>`;
     };
 
     const ADMIN_ECOM_SATELLITE = [
@@ -11942,7 +11942,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     <div>
                       <div class="wa-org-code">
                         <span>TRỤC 3 &bull; /ECOM</span>
-                        <a href="/ecom" target="_blank" rel="noopener" style="color:#0284c7; font-weight:700; text-decoration:none;">Mở /ecom ↗</a>
+                        <a href="/ecom" target="_blank" rel="noopener" style="color:#059669; font-weight:700; text-decoration:none;">Mở /ecom ↗</a>
                       </div>
                       <div class="wa-org-title" style="font-size:15px; margin-top:5px;">KHO FILE &amp; TEMPLATE</div>
                       ${remainCount > 0 ? `<div style="font-size:11px; font-weight:600; color:#64748b; margin-top:6px;">+ ${remainCount} file khác trong Kho →</div>` : ''}
@@ -12011,7 +12011,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                   <div>
                     <div class="wa-org-code">
                       <span>TRỤC 2 &bull; PHÒNG BAN</span>
-                      <span style="color:#d97706; font-weight:700;">Kế hoạch GĐ 2</span>
+                      <span style="color:#64748b; font-weight:600;">Kế hoạch GĐ 2</span>
                     </div>
                     <div class="wa-org-title" style="font-size:15px; margin-top:5px;">PHÒNG BAN CHUYÊN MÔN</div>
                   </div>
