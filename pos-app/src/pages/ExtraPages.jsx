@@ -2272,7 +2272,6 @@ export function SimpleSettingsPage({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-5 space-y-5 flex flex-col justify-between">
                 <div className="space-y-4 pb-5 border-b border-slate-200/80">
-                  <div className="text-[13px] font-semibold font-heading text-slate-900">Tài khoản nhận chuyển khoản VietQR</div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-slate-600 mb-1">Ngân hàng nhận QR</label>
@@ -2861,12 +2860,11 @@ export function SimpleSettingsPage({
 
           {settingsTab === 'menu' && (
             <div className="w-full space-y-3">
-              <div className="pb-3 border-b border-slate-200/80 flex items-center justify-between gap-3 flex-wrap">
-                <div className="text-[13px] font-semibold font-heading text-slate-900">Thứ tự &amp; Hiển thị Sidebar</div>
+              <div className="pb-2 flex items-center justify-end">
                 <button
                   type="button"
                   onClick={() => onUpdateNavPrefs?.({ order: DEFAULT_NAV_ORDER, hidden: [], resetDefault: true })}
-                  className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
+                  className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap"
                 >
                   Khôi phục mặc định
                 </button>
@@ -3494,61 +3492,58 @@ export function SimpleSettingsPage({
 
           {settingsTab === 'guide' && (
             <div className="w-full space-y-5">
-              <div className="border-b border-slate-200 flex items-center justify-between gap-4 flex-wrap">
-                <div className="text-[13px] font-semibold font-heading text-slate-900 pb-2.5">Hướng dẫn sử dụng</div>
-                <div className="flex items-center gap-5 flex-wrap">
-                  {[
-                    { id: 'quickstart', label: '1. Lộ trình 6 bước (A–Z)' },
-                    { id: 'buttons', label: '2. Phân biệt nút nhập liệu' },
-                    { id: 'roles', label: '3. Theo 3 Vai trò' },
-                    { id: 'modules', label: '4. Chi tiết 10 Phân hệ' },
-                    { id: 'faq', label: '5. FAQ xử lý nhanh' },
-                  ].map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      onClick={() => setGuideSection(g.id)}
-                      style={guideSection === g.id ? { borderColor: activeTheme.primary, color: activeTheme.text } : undefined}
-                      className={`pb-2.5 text-xs font-semibold border-b-2 transition ${
-                        guideSection === g.id
-                          ? ''
-                          : 'border-transparent text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      {g.label}
-                    </button>
-                  ))}
-                </div>
+              <div className="border-b border-slate-200 flex items-center gap-5 flex-wrap">
+                {[
+                  { id: 'quickstart', label: '1. Bắt đầu trong 5 phút' },
+                  { id: 'buttons', label: '2. Nút nào dùng làm gì?' },
+                  { id: 'roles', label: '3. Phân việc cho nhân viên' },
+                  { id: 'modules', label: '4. Từng mục bên trái' },
+                  { id: 'faq', label: '5. Câu hỏi thường gặp' },
+                ].map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => setGuideSection(g.id)}
+                    style={guideSection === g.id ? { borderColor: activeTheme.primary, color: activeTheme.text } : undefined}
+                    className={`pb-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition ${
+                      guideSection === g.id
+                        ? ''
+                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    {g.label}
+                  </button>
+                ))}
               </div>
 
               {guideSection === 'quickstart' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-slate-700 leading-relaxed">
                   <div className="space-y-4">
                     <div className="pb-3 border-b border-slate-100">
-                      <div className="font-bold text-slate-900">Bước 1 — Xem thử dữ liệu mẫu rồi Xóa Về Trống</div>
-                      <p className="mt-1">Hệ thống nạp sẵn dữ liệu mẫu theo đúng ngành của bạn để trải nghiệm ngay (bán hàng, đối soát COD, biểu đồ Lời/Lỗ, in phiếu). Khi chạy thật: vào <strong>Nhân viên &amp; Bảo mật</strong> → bấm <strong>Xóa hết dữ liệu mẫu</strong> (sạch toàn bộ 8 phân hệ mẫu, giữ nguyên thông tin shop &amp; VietQR).</p>
+                      <div className="font-bold text-slate-900">Bước 1 — Dùng thử cho quen tay, rồi xóa dữ liệu mẫu</div>
+                      <p className="mt-1">Khi mới vào, phần mềm đã tạo sẵn vài đơn hàng và món mẫu để bạn bấm thử cho dễ hiểu. Khi sẵn sàng bán thật, bạn vào mục <strong>Nhân viên &amp; Bảo mật</strong> → bấm <strong>Xóa hết dữ liệu mẫu</strong> để làm sạch toàn bộ số liệu thử mà vẫn giữ lại thông tin shop của bạn.</p>
                     </div>
                     <div className="pb-3 border-b border-slate-100">
-                      <div className="font-bold text-slate-900">Bước 2 — Cài Tên shop, Logo, Phối 2 màu &amp; VietQR</div>
-                      <p className="mt-1">Vào tab <strong>Thông tin &amp; Thương hiệu</strong> nhập Tên shop, Hotline, Địa chỉ, MST và chọn cặp 2 màu nhận diện. Sang tab <strong>Thanh toán &amp; Máy in</strong> chọn 1 trong 50+ Ngân hàng VietQR, nhập STK và Tên chủ TK không dấu + chọn khổ giấy (<code>K58 / K80 / A5 / A4</code>).</p>
+                      <div className="font-bold text-slate-900">Bước 2 — Điền tên shop, logo &amp; tài khoản nhận tiền</div>
+                      <p className="mt-1">Vào <strong>Thông tin &amp; Thương hiệu</strong> để nhập tên cửa hàng, số điện thoại, địa chỉ in lên hóa đơn và chọn màu chủ đạo. Sau đó sang <strong>Thanh toán &amp; Máy in</strong> chọn ngân hàng, nhập số tài khoản để phần mềm tự tạo mã QR chuyển khoản cho khách quét.</p>
                     </div>
                     <div className="pb-3 border-b border-slate-100">
-                      <div className="font-bold text-slate-900">Bước 3 — Chuẩn hóa Danh mục &amp; Chính sách Chiết khấu</div>
-                      <p className="mt-1">Vào tab <strong>Danh mục chuẩn hóa</strong> kiểm tra Nhóm chi phí (Định phí/Biến phí), Đơn vị tính, Hình thức thanh toán, Kênh bán (Shopee, TikTok, Lazada, Zalo/FB, Sỉ...) và Kho hàng. Nếu có giảm giá cố định, thêm tại tab <strong>Chính sách Chiết khấu</strong>.</p>
+                      <div className="font-bold text-slate-900">Bước 3 — Kiểm tra các nhóm chi phí &amp; kênh bán</div>
+                      <p className="mt-1">Vào <strong>Danh mục chuẩn hóa</strong> để xem trước các mục như: tên kho hàng, đơn vị tính (cái, hộp, ly...), hình thức thu tiền, kênh bán (Shopee, TikTok, Facebook, bán tại quầy...). Thiếu mục nào bạn bấm thêm ngay tại đó.</p>
                     </div>
                   </div>
                   <div className="space-y-4">
                     <div className="pb-3 border-b border-slate-100">
-                      <div className="font-bold text-slate-900">Bước 4 — Nhập Sản phẩm, Nguyên liệu &amp; Định lượng (BOM)</div>
-                      <p className="mt-1">Vào <strong>Kho hàng &amp; Combo sỉ/lẻ</strong> (hoặc <strong>Kho hàng &amp; Thêm món</strong>): tạo <strong>Thành phẩm (<code>PRD-</code>)</strong>, <strong>Bán thành phẩm (<code>SEM-</code>)</strong> và <strong>Nguyên liệu (<code>MAT-</code>)</strong>. Nếu bán hàng đóng gói/combo/pha chế, bấm <strong>+ Gắn NL</strong> ngay trong Drawer tạo SP để khi bán hệ thống tự động trừ tồn kho từng nguyên liệu; để trống nếu bán trừ thẳng tồn thành phẩm.</p>
+                      <div className="font-bold text-slate-900">Bước 4 — Thêm sản phẩm &amp; nguyên liệu của bạn</div>
+                      <p className="mt-1">Vào mục <strong>Kho hàng</strong> ở menu bên trái → bấm <strong>+ Thêm sản phẩm</strong>. Nếu bạn nhập hàng về bán thẳng thì chỉ cần điền giá bán, giá vốn và số lượng đang có. Nếu bạn bán đồ tự làm/đóng gói theo công thức, hãy tạo nguyên liệu trước rồi bấm <strong>+ Gắn NL</strong> để phần mềm tự tính giá vốn và tự trừ nguyên liệu mỗi khi bán.</p>
                     </div>
                     <div className="pb-3 border-b border-slate-100">
-                      <div className="font-bold text-slate-900">Bước 5 — Cấp quyền Gmail cho Nhân viên &amp; Mở Ca</div>
-                      <p className="mt-1">Vào <strong>Nhân viên &amp; Bảo mật</strong> thêm Gmail của Thu ngân / Quản lý (không dùng chung tài khoản). Đầu ngày vào <strong>Mở / Đóng Ca &amp; Checklist</strong> chọn khung giờ ca, khu vực phụ trách, tiền lẻ đầu két và tích Checklist nhận ca.</p>
+                      <div className="font-bold text-slate-900">Bước 5 — Mời nhân viên bằng Gmail (nếu có)</div>
+                      <p className="mt-1">Vào <strong>Nhân viên &amp; Bảo mật</strong>, nhập Gmail của nhân viên rồi chọn quyền (Thu ngân hoặc Quản lý). Nhân viên chỉ cần đăng nhập đúng Gmail đó hoặc mở link mời riêng của shop là vào làm việc ngay, không cần dùng chung tài khoản với bạn.</p>
                     </div>
                     <div className="pb-3 border-b border-slate-100">
-                      <div className="font-bold text-slate-900">Bước 6 — Lên đơn, Đối soát COD &amp; Xem Lời/Lỗ mỗi ngày</div>
-                      <p className="mt-1">Lên đơn tại <strong>Lên đơn Online &amp; Sỉ</strong> / <strong>Quầy Thu tiền (POS)</strong> hoặc bấm <strong>+ Tạo đơn nhanh</strong> (nhiều sản phẩm) ở <strong>Đơn hàng &amp; Đối soát COD</strong>. In <strong>Phiếu gửi hàng A6</strong> hoặc <strong>Hóa đơn</strong>, đối soát COD về ví và mở <strong>Báo cáo Lời / Lỗ</strong> để xem lãi ròng thực tế.</p>
+                      <div className="font-bold text-slate-900">Bước 6 — Bán hàng &amp; xem lời lỗ cuối ngày</div>
+                      <p className="mt-1">Hằng ngày nhân viên vào <strong>Lên đơn Online &amp; Sỉ</strong> hoặc <strong>Quầy Thu tiền (POS)</strong> để bấm chọn món và in hóa đơn/phiếu gửi hàng. Cuối ngày bạn mở <strong>Báo cáo Lời / Lỗ</strong> để xem hôm nay bán được bao nhiêu, chi bao nhiêu và lãi thực tế còn lại là bao nhiêu.</p>
                     </div>
                   </div>
                 </div>
@@ -3557,24 +3552,24 @@ export function SimpleSettingsPage({
               {guideSection === 'buttons' && (
                 <div className="divide-y divide-slate-200 text-xs text-slate-700 leading-relaxed">
                   <div className="py-3">
-                    <div className="font-bold text-emerald-700">1. Lên đơn Online &amp; Sỉ / Quầy Thu tiền (POS) — Bán hàng &amp; Giữ nhiều đơn</div>
-                    <p className="mt-1">Chạm chọn sản phẩm để lên đơn, hỗ trợ <strong>Giữ đơn</strong> (tối đa 10 đơn song song), chọn Kênh bán / ĐVVC / Mã vận đơn / Phí sàn, tạo VietQR động và tự động trừ kho thành phẩm hoặc nguyên liệu BOM. Sinh mã <code>DH-</code> / <code>POS-</code>.</p>
+                    <div className="font-bold text-emerald-700">1. Lên đơn Online &amp; Sỉ / Quầy Thu tiền (POS) — Dùng để bán hàng</div>
+                    <p className="mt-1">Chạm vào từng món để tính tiền nhanh cho khách. Nếu khách đang lựa thêm, bấm <strong>Giữ đơn</strong> để phục vụ khách tiếp theo mà không mất giỏ hàng. Khi thanh toán, phần mềm tự trừ tồn kho và ghi doanh thu ngay.</p>
                   </div>
                   <div className="py-3">
-                    <div className="font-bold text-slate-900">2. Đơn hàng &amp; Đối soát COD — Tạo đơn nhanh nhiều SP &amp; Đối soát tiền về</div>
-                    <p className="mt-1">Bấm <strong>+ Tạo đơn nhanh</strong> để lên đơn nhiều sản phẩm kèm thông tin ĐVVC, phí sàn, ngày COD dự kiến. Tích chọn các đơn đã giao để bấm <strong>Đối soát COD</strong> — hệ thống tự cộng tiền thực nhận (sau phí sàn) vào Sổ Thu – Chi.</p>
+                    <div className="font-bold text-slate-900">2. + Tạo đơn nhanh (ở mục Đơn hàng &amp; Đối soát COD) — Lên đơn nhiều món có vận chuyển</div>
+                    <p className="mt-1">Dùng khi bạn muốn nhập nhanh một đơn hàng có nhiều sản phẩm, chọn đơn vị vận chuyển, nhập mã vận đơn và phí sàn. Khi shipper chuyển tiền COD về, bạn tích chọn các đơn đã giao và bấm <strong>Đối soát COD</strong> để tiền tự cộng vào sổ quỹ.</p>
                   </div>
                   <div className="py-3">
-                    <div className="font-bold text-slate-900">3. Phiếu Nhập / Xuất kho — Biến động kho &amp; Công nợ NCC</div>
-                    <p className="mt-1">Dùng <strong>Tạo Phiếu Nhập (<code>STK-</code>)</strong> khi nhập hàng từ NCC/xưởng (tự cộng kho, cập nhật giá vốn &amp; ghi công nợ NCC nếu chọn Ghi nợ). Dùng <strong>Phiếu Xuất / Kiểm kho</strong> để xuất hủy (<code>EXP-</code>) hoặc kiểm kê điều chỉnh tồn thực tế (<code>CHK-</code>).</p>
+                    <div className="font-bold text-slate-900">3. Phiếu Nhập / Xuất / Sản xuất (ở mục Phiếu Nhập / Xuất kho)</div>
+                    <p className="mt-1">Bấm <strong>+ Phiếu Nhập</strong> mỗi khi nhập thêm hàng hoặc nguyên liệu từ nhà cung cấp. Bấm <strong>+ Phiếu Sản xuất</strong> khi bạn lấy nguyên liệu ra làm/đóng gói thành thành phẩm. Bấm <strong>+ Phiếu Xuất / Kiểm kê</strong> khi hàng bị hư hỏng hoặc cần sửa lại số tồn thực tế trong kho.</p>
                   </div>
                   <div className="py-3">
-                    <div className="font-bold text-slate-900">4. Thu – Chi &amp; Chi phí định kỳ — Dòng tiền ngoài đơn hàng</div>
-                    <p className="mt-1">Dùng <strong>Ghi Thu / Chi (<code>TXN-</code>)</strong> cho chi phí Ads, đóng gói, điện nước, thu khác (kèm ngày chứng từ, số HĐ). Dùng <strong>Chi phí định kỳ &amp; Lương (<code>REC-</code>)</strong> để khai báo tiền kho/mặt bằng, lương cứng theo chu kỳ và hạch toán hàng loạt cuối tháng.</p>
+                    <div className="font-bold text-slate-900">4. + Ghi Thu / Chi &amp; Chi phí định kỳ — Tiền ra vào ngoài đơn bán hàng</div>
+                    <p className="mt-1">Các khoản chi lặt vặt như chạy quảng cáo, mua băng keo, tiền ship gửi khách thì ghi ở <strong>Thu – Chi</strong>. Các khoản lặp lại hằng tháng như tiền thuê mặt bằng, lương nhân viên, điện nước thì khai báo một lần ở <strong>Chi phí định kỳ &amp; Lương</strong> để cuối tháng bấm ghi nhận hàng loạt.</p>
                   </div>
                   <div className="py-3">
-                    <div className="font-bold text-slate-900">5. Công nợ KH &amp; NCC — Theo dõi Phải thu (<code>DEB-</code>) / Phải trả (<code>SUP-</code>)</div>
-                    <p className="mt-1">Mọi đơn bán ghi nợ hoặc phiếu nhập nợ NCC tự động đổ về đây. Có thể bấm <strong>+ Ghi nợ mới</strong> (kèm hạn thanh toán, mã phiếu liên quan) và bấm <strong>Thu nợ / Trả nợ</strong> để tất toán trực tiếp vào Sổ Thu – Chi.</p>
+                    <div className="font-bold text-slate-900">5. Công nợ KH &amp; NCC — Theo dõi ai nợ mình và mình nợ ai</div>
+                    <p className="mt-1">Đơn hàng khách mua thiếu hoặc phiếu nhập hàng chưa trả tiền cho nhà cung cấp sẽ tự hiện ở đây. Khi khách trả tiền hoặc bạn trả tiền cho nhà cung cấp, chỉ cần bấm nút <strong>Thu nợ / Trả nợ</strong> ngay trên dòng đó.</p>
                   </div>
                 </div>
               )}
@@ -3582,28 +3577,27 @@ export function SimpleSettingsPage({
               {guideSection === 'roles' && (
                 <div className="divide-y divide-slate-200 text-xs text-slate-700 leading-relaxed">
                   <div className="pb-4 space-y-1.5">
-                    <div className="font-bold text-slate-900">1. Thu ngân / Nhân viên bán hàng &amp; đóng gói</div>
+                    <div className="font-bold text-slate-900">1. Thu ngân / Nhân viên bán hàng</div>
                     <ul className="list-disc pl-4 space-y-1">
-                      <li>Đăng nhập bằng Gmail riêng do Chủ shop cấp tại tab <strong>Nhân viên &amp; Bảo mật</strong> (có thể đổi vai trò trong menu Avatar khi test).</li>
-                      <li>Đầu ca: Vào <strong>Mở / Đóng Ca &amp; Checklist</strong> chọn khung giờ ca, tiền lẻ đầu két và tích hoàn thành Checklist đầu ca.</li>
-                      <li>Trong ca: Lên đơn tại <strong>Lên đơn Online &amp; Sỉ / POS</strong>, giữ nhiều đơn song song, in <strong>Phiếu gửi hàng A6</strong> hoặc <strong>Hóa đơn</strong> (K58/K80/A5/A4).</li>
-                      <li>Cuối ca: Đối soát đơn VietQR đã vào tiền, kiểm đếm tiền mặt thực tế trong két để bàn giao.</li>
+                      <li>Đăng nhập bằng Gmail riêng được Chủ shop mời. Nếu shop có bật khóa vị trí, nhân viên cần đứng tại cửa hàng mới thao tác được.</li>
+                      <li>Đầu giờ làm vào <strong>Mở / Đóng Ca &amp; Checklist</strong> để nhận ca, đếm tiền lẻ đầu két và tích các việc cần làm đầu ngày.</li>
+                      <li>Trong ca: lên đơn bán hàng, tạo mã QR cho khách chuyển khoản, in hóa đơn hoặc phiếu gửi hàng A6.</li>
+                      <li>Hết ca: đếm lại tiền mặt trong két và bấm chốt ca bàn giao.</li>
                     </ul>
                   </div>
                   <div className="py-4 space-y-1.5">
-                    <div className="font-bold text-slate-900">2. Quản lý / Trưởng ca &amp; Kho vận</div>
+                    <div className="font-bold text-slate-900">2. Quản lý / Trưởng ca &amp; Kho</div>
                     <ul className="list-disc pl-4 space-y-1">
-                      <li>Thiết lập đầu việc <strong>Checklist</strong>, phân lịch ca / OT tuần và duyệt chấm công nhân viên.</li>
-                      <li>Kiểm soát <strong>Kho hàng &amp; Định lượng (BOM)</strong>, lập <strong>Phiếu Nhập (STK-) / Xuất (EXP-) / Kiểm kê (CHK-)</strong> khi hàng sắp hết hoặc lệch tồn.</li>
-                      <li>Theo dõi <strong>Đơn hàng &amp; Đối soát COD</strong>, xử lý đơn hoàn/quá hạn và chốt ca đối soát lệch két, in <strong>Phiếu Kết Ca</strong>.</li>
+                      <li>Xem danh sách việc cần làm theo ca, phân lịch làm việc cho nhân viên.</li>
+                      <li>Kiểm tra hàng sắp hết, tạo phiếu nhập kho, phiếu sản xuất hoặc kiểm kê lại số lượng tồn thực tế.</li>
+                      <li>Theo dõi các đơn hàng đang giao, xử lý đơn hoàn và đối soát tiền COD về ví.</li>
                     </ul>
                   </div>
                   <div className="pt-4 space-y-1.5">
-                    <div className="font-bold text-slate-900">3. Chủ cửa hàng / Chủ shop</div>
+                    <div className="font-bold text-slate-900">3. Chủ cửa hàng</div>
                     <ul className="list-disc pl-4 space-y-1">
-                      <li>Toàn quyền xem <strong>Báo cáo Lời / Lỗ</strong>, <strong>Chi phí định kỳ &amp; Lương</strong> và <strong>Công nợ KH &amp; NCC</strong>.</li>
-                      <li>Cấu hình tài khoản nhận tiền <strong>VietQR</strong> (50+ ngân hàng), <strong>Danh mục chuẩn hóa</strong>, chính sách <strong>Chiết khấu</strong> và cấp/thu hồi quyền <strong>Gmail nhân viên</strong>.</li>
-                      <li>Bật khóa <strong>Tọa độ GPS cửa hàng</strong>, theo dõi <strong>Nhật ký Hệ thống (<code className="font-mono">LOG-XXXXXX</code>)</strong> và chủ động kiểm tra/bấm cập nhật phiên bản mới tại tab <strong>Cập nhật &amp; Phiên bản</strong>.</li>
+                      <li>Xem toàn bộ <strong>Báo cáo Lời / Lỗ</strong>, dòng tiền Thu – Chi, lương thưởng và công nợ.</li>
+                      <li>Cài đặt thông tin shop, ngân hàng nhận tiền QR, thêm/xóa quyền nhân viên và kiểm tra <strong>Nhật ký hệ thống</strong> để biết ai đã sửa hay xóa dữ liệu gì.</li>
                     </ul>
                   </div>
                 </div>
@@ -3612,16 +3606,16 @@ export function SimpleSettingsPage({
               {guideSection === 'modules' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700 leading-relaxed">
                   {[
-                    ['1. Báo cáo Lời / Lỗ', 'Tính Lãi gộp = Doanh thu − Giá vốn (theo SP hoặc định lượng BOM) − Phí sàn TMĐT, trừ Định phí + Biến phí ra Lãi ròng thực tế & đối soát dòng tiền COD.'],
-                    ['2. Trang chủ & Việc hôm nay', 'Tổng hợp 6 KPI quan trọng, tiến độ mục tiêu tháng, định mức tuần, cảnh báo hàng sắp hết và đơn mới lên theo bộ lọc Hôm nay / 7 ngày / Tháng / Khoảng ngày.'],
-                    ['3. Lên đơn Online & Sỉ / POS', 'Tìm nhanh theo chữ cái đầu, giữ tối đa 10 đơn song song, gắn kênh bán & ĐVVC, tự động tính phí sàn, tạo VietQR động và in Phiếu gửi hàng A6 / Hóa đơn.'],
-                    ['4. Đơn hàng & Đối soát COD', 'Tra cứu đơn, tạo đơn nhanh nhiều sản phẩm, cập nhật trạng thái giao hàng, đối soát hàng loạt tiền COD về ví trừ phí sàn và đồng bộ Sổ Thu – Chi.'],
-                    ['5. Mở / Đóng Ca & Checklist', 'Mở ca theo khung giờ & khu vực, tích Checklist đầu/trong/đóng ca, kiểm đếm tiền két cuối ca, chấm công, lịch ca tuần & bảng lương phụ cấp.'],
-                    ['6. Kho hàng & Combo sỉ/lẻ (BOM)', 'Quản lý Thành phẩm (PRD-), Bán thành phẩm (SEM-) và Nguyên liệu (MAT-). Gắn định lượng nguyên liệu ngay khi tạo SP để tự động trừ kho khi bán.'],
-                    ['7. Phiếu Nhập / Xuất & Kiểm kho', 'Lập Phiếu Nhập (STK-), Phiếu Xuất hủy (EXP-) và Kiểm kê (CHK-). Tự động cộng/trừ tồn kho, cập nhật giá vốn và ghi công nợ NCC nếu chọn Ghi nợ.'],
-                    ['8. Thu – Chi & Tiền COD', 'Tách bạch dòng tiền Tiền mặt / Ngân hàng / Ví, ghi nhận nguồn thu, nhóm chi (Định phí/Biến phí), ngày chứng từ, số hóa đơn tham chiếu.'],
-                    ['9. Chi phí định kỳ & Lương', 'Khai báo tiền thuê kho/mặt bằng, lương cứng, điện nước, phần mềm theo chu kỳ tháng/tuần/quý và bấm hạch toán hàng loạt vào Sổ Thu – Chi.'],
-                    ['10. Công nợ KH/NCC & Cài đặt', 'Theo dõi Phải thu khách (DEB-) & Phải trả NCC (SUP-) kèm hạn thanh toán; tùy biến 2 màu, VietQR, phân quyền Gmail, GPS và Cập nhật phiên bản an toàn.'],
+                    ['1. Báo cáo Lời / Lỗ', 'Xem tổng tiền thu vào, tiền đã chi, tiền vốn hàng bán và số tiền lãi ròng thực tế còn lại trong ngày, tuần hoặc tháng.'],
+                    ['2. Trang chủ & Việc hôm nay', 'Bảng tổng quan nhanh giúp bạn thấy ngay doanh thu hôm nay, món nào sắp hết hàng và các đơn vừa lên gần nhất.'],
+                    ['3. Lên đơn Online & Sỉ / Quầy POS', 'Màn hình bán hàng nhanh: chạm chọn món, giữ nhiều đơn cùng lúc, tạo QR chuyển khoản và in hóa đơn/phiếu gửi hàng.'],
+                    ['4. Đơn hàng & Đối soát COD', 'Xem lại toàn bộ đơn đã bán, lên đơn nhanh nhiều món, cập nhật trạng thái giao hàng và đối soát tiền COD từ sàn/shipper.'],
+                    ['5. Mở / Đóng Ca & Checklist', 'Quản lý giao ca đầu ngày – cuối ngày, kiểm đếm tiền két và nhắc nhân viên làm đủ các đầu việc mỗi ca.'],
+                    ['6. Kho hàng & Combo sỉ/lẻ', 'Nơi khai báo toàn bộ sản phẩm bán, bán thành phẩm và nguyên liệu; gắn công thức để tự tính giá vốn và tự trừ kho.'],
+                    ['7. Phiếu Nhập / Xuất kho', 'Ghi lại mọi lần nhập hàng mới, sản xuất từ nguyên liệu, xuất hủy hàng lỗi hoặc kiểm kê lại kho.'],
+                    ['8. Thu – Chi & Tiền COD', 'Sổ ghi chép toàn bộ tiền mặt và tiền chuyển khoản ra vào cửa hàng ngoài các đơn bán hàng.'],
+                    ['9. Chi phí định kỳ & Lương', 'Lưu sẵn tiền thuê mặt bằng, điện nước, lương cố định để cuối tháng bấm ghi chi phí chỉ trong 1 lần.'],
+                    ['10. Công nợ KH/NCC & Cài đặt', 'Theo dõi khách nợ, nợ nhà cung cấp; tùy chỉnh màu sắc thương hiệu, máy in, phân quyền Gmail và ẩn/hiện mục menu.'],
                   ].map(([title, desc]) => (
                     <div key={title} className="pb-3 border-b border-slate-100">
                       <div className="font-bold text-slate-900">{title}</div>
@@ -3634,28 +3628,28 @@ export function SimpleSettingsPage({
               {guideSection === 'faq' && (
                 <div className="divide-y divide-slate-200 text-xs text-slate-700 leading-relaxed">
                   <div className="py-3">
-                    <div className="font-bold text-slate-900">Bán hàng trừ tồn Thành phẩm hay trừ Nguyên liệu tự động thế nào?</div>
-                    <p className="mt-1">Nếu sản phẩm <strong>không gắn định lượng</strong>, khi bán hệ thống tự trừ thẳng tồn kho Thành phẩm (<code>PRD-</code>). Nếu sản phẩm có bấm <strong>+ Gắn NL</strong> (Combo / Đồ pha chế), khi bán hệ thống tự động trừ tồn kho từng Nguyên liệu (<code>MAT-</code>) theo đúng định lượng đã khai báo.</p>
+                    <div className="font-bold text-slate-900">Bán hàng thì phần mềm trừ tồn Thành phẩm hay Nguyên liệu?</div>
+                    <p className="mt-1">Nếu sản phẩm đó là hàng nhập về bán thẳng (không gắn nguyên liệu), khi bán phần mềm tự trừ thẳng số lượng của sản phẩm đó. Nếu sản phẩm có bấm <strong>+ Gắn NL</strong> (như combo hoặc đồ pha chế/sản xuất), khi bán phần mềm sẽ tự trừ số lượng từng nguyên liệu bên trong.</p>
                   </div>
                   <div className="py-3">
-                    <div className="font-bold text-slate-900">Làm sao xóa sạch dữ liệu mẫu ban đầu để nhập dữ liệu thật?</div>
-                    <p className="mt-1">Vào tab <strong>Nhân viên &amp; Bảo mật</strong> → bấm <strong>Xóa hết dữ liệu mẫu</strong>. Toàn bộ đơn hàng, sản phẩm, phiếu kho, thu chi, chi phí định kỳ và công nợ mẫu sẽ được dọn sạch mà vẫn giữ nguyên cấu hình shop &amp; ngân hàng của bạn.</p>
+                    <div className="font-bold text-slate-900">Làm sao xóa hết dữ liệu mẫu ban đầu để nhập hàng thật?</div>
+                    <p className="mt-1">Bạn vào <strong>Cài đặt → Nhân viên &amp; Bảo mật</strong> → bấm nút <strong>Xóa hết dữ liệu mẫu</strong>. Toàn bộ đơn mẫu, sản phẩm mẫu và thu chi mẫu sẽ được dọn sạch, còn tên shop và ngân hàng của bạn vẫn giữ nguyên.</p>
                   </div>
                   <div className="py-3">
-                    <div className="font-bold text-slate-900">Khi hệ thống có phiên bản mới, dữ liệu cũ có bị mất không?</div>
-                    <p className="mt-1">Không. Bạn luôn làm việc bình thường; khi có bản mới, mục <strong>Cài đặt → Cập nhật &amp; Phiên bản</strong> sẽ báo chấm xanh và chỉ hiện bản mới nhất kèm ghi chú thay đổi. Bấm cập nhật sẽ giữ nguyên 100% dữ liệu hiện có.</p>
+                    <div className="font-bold text-slate-900">Khi phần mềm có tính năng mới, dữ liệu cũ của tôi có bị ảnh hưởng không?</div>
+                    <p className="mt-1">Không. Phần mềm tự động cập nhật ngầm mà vẫn giữ nguyên 100% dữ liệu và cách làm việc cũ của bạn. Các tính năng mới sẽ được gắn nhãn <strong>Mới</strong> ở mục <strong>Phiên bản &amp; Tính năng mới</strong>; nếu chưa cần dùng, bạn có thể bấm <strong>Ẩn mục không dùng</strong> để giao diện luôn gọn nhẹ.</p>
                   </div>
                   <div className="py-3">
-                    <div className="font-bold text-slate-900">Tồn kho bị sai do bán nhầm hoặc đếm thiếu thì sửa ở đâu?</div>
-                    <p className="mt-1">Vào mục <strong>Phiếu Nhập / Xuất kho</strong> → bấm <strong>+ Phiếu Xuất / Kiểm kê</strong> → chọn <strong>Kiểm kê</strong> và nhập số tồn thực tế đếm được. Hệ thống tự tính chênh lệch và cập nhật tồn kho minh bạch.</p>
+                    <div className="font-bold text-slate-900">Số lượng hàng trong kho bị lệch so với thực tế thì sửa ở đâu?</div>
+                    <p className="mt-1">Vào mục <strong>Phiếu Nhập / Xuất kho</strong> → bấm <strong>+ Phiếu Xuất / Kiểm kê</strong> → chọn loại <strong>Kiểm kê</strong> và nhập lại đúng số lượng thực tế bạn đếm được trong kho.</p>
                   </div>
                   <div className="py-3">
-                    <div className="font-bold text-slate-900">Làm sao in bill từ điện thoại Android ra máy in nhiệt Bluetooth?</div>
-                    <p className="mt-1">Cài ứng dụng <strong>RawBT</strong> trên Android, kết nối máy in Bluetooth K58/K80, sau đó trên Drawer in hóa đơn của app bấm nút <strong>RawBT</strong> hoặc <strong>ESC/POS</strong>.</p>
+                    <div className="font-bold text-slate-900">Làm sao in hóa đơn từ điện thoại ra máy in nhiệt?</div>
+                    <p className="mt-1">Trên điện thoại Android, bạn cài thêm ứng dụng miễn phí tên <strong>RawBT</strong> và kết nối Bluetooth với máy in nhiệt K58/K80. Sau đó khi xem hóa đơn trong phần mềm, chỉ cần bấm nút <strong>RawBT</strong> để in ngay.</p>
                   </div>
                   <div className="py-3">
-                    <div className="font-bold text-slate-900">Cần hỗ trợ kỹ thuật trực tiếp?</div>
-                    <p className="mt-1">Liên hệ Hotline / Zalo hỗ trợ chính thức của FILE ĐI LÀM: <strong className="font-mono text-slate-900">0938.134.576</strong>.</p>
+                    <div className="font-bold text-slate-900">Tôi cần người hướng dẫn trực tiếp 1-1 thì liên hệ ai?</div>
+                    <p className="mt-1">Nhắn Zalo hoặc gọi trực tiếp Hotline hỗ trợ của FILE ĐI LÀM: <strong className="font-mono text-slate-900">0938.134.576</strong>.</p>
                   </div>
                 </div>
               )}
