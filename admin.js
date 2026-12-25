@@ -11906,14 +11906,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const industryOrgHtml = `
       <div class="wa-org-wrap">
         <div class="wa-org-root-wrap" style="position: static; width: max-content; min-width: 100%; align-items: center;">
-          <div style="display:flex; align-items:center; justify-content:center; width:max-content; gap:0; margin: 0 auto;">
-            <div style="width:620px; flex-shrink:0; margin-bottom:22px;">
+          <div style="display:flex; align-items:stretch; justify-content:center; width:max-content; gap:0; margin: 0 auto 22px;">
+            <div style="width:720px; flex-shrink:0; display:flex;">
               ${(() => {
                 const sat = ADMIN_ECOM_SATELLITE[0];
-                const previewList = sat.files.slice(0, 6);
+                const previewList = sat.files.slice(0, 8);
                 const remainCount = Math.max(0, sat.files.length - previewList.length);
                 return `
-                <div class="wa-org-card is-root" style="width:100%; display:grid; grid-template-columns:36% 1fr; gap:14px; align-items:stretch; padding:14px 16px; border-bottom:3px solid #0284c7;">
+                <div class="wa-org-card is-root" style="width:100%; height:100%; display:grid; grid-template-columns:34% 1fr; gap:14px; align-items:stretch; padding:14px 16px; border-bottom:3px solid #0284c7;">
                   <div style="border-right:1px solid #f1f5f9; padding-right:14px; display:flex; flex-direction:column; justify-content:space-between;">
                     <div>
                       <div class="wa-org-code">
@@ -11921,27 +11921,25 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                         <a href="/ecom" target="_blank" rel="noopener" style="color:#0284c7; font-weight:700; text-decoration:none;">Mở /ecom ↗</a>
                       </div>
                       <div class="wa-org-title" style="font-size:15px; margin-top:5px;">KHO FILE &amp; TEMPLATE</div>
+                      ${remainCount > 0 ? `<div style="font-size:11px; font-weight:600; color:#64748b; margin-top:6px;">+ ${remainCount} file khác trong Kho →</div>` : ''}
                     </div>
                     <div class="wa-org-stats" style="grid-template-columns:repeat(2, 1fr); margin-top:12px;">
                       <div><div class="wa-org-stat-lbl">Sản phẩm</div><div class="wa-org-stat-val">${sat.files.length} file</div></div>
                       <div><div class="wa-org-stat-lbl">Trạng thái</div><div class="wa-org-stat-val" style="color:#059669;">Đang chạy</div></div>
                     </div>
                   </div>
-                  <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:flex; flex-direction:column; justify-content:space-between;">
-                    <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px 14px; align-content:start;">
-                      ${previewList.length ? previewList.map(formatFileRow).join('') : `<div style="font-size:11.5px; color:#94a3b8; grid-column:span 2;">${escapeHtml(sat.emptyText)}</div>`}
-                    </div>
-                    ${remainCount > 0 ? `<div style="font-size:11px; font-weight:600; color:#64748b; margin-top:8px;">+ ${remainCount} file khác trong Kho →</div>` : ''}
+                  <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:7px 14px; align-content:start;">
+                    ${previewList.length ? previewList.map(formatFileRow).join('') : `<div style="font-size:11.5px; color:#94a3b8; grid-column:span 2;">${escapeHtml(sat.emptyText)}</div>`}
                   </div>
                 </div>
                 `;
               })()}
             </div>
-            <div style="width:32px; display:flex; align-items:center; flex-shrink:0; margin-bottom:22px;">
+            <div style="width:32px; display:flex; align-items:center; flex-shrink:0;">
               <div style="width:100%; height:1.5px; background:#cbd5e1;"></div>
             </div>
-            <div style="width:1180px; flex-shrink:0; display:flex; flex-direction:column; align-items:center;">
-              <div class="wa-org-card is-root" style="width: 100%; display: grid; grid-template-columns: 27% 1fr; gap: 14px; align-items: stretch; padding: 14px 16px;">
+            <div style="width:1180px; flex-shrink:0; display:flex; flex-direction:column; align-items:center; position:relative;">
+              <div class="wa-org-card is-root" style="width: 100%; height: 100%; display: grid; grid-template-columns: 27% 1fr; gap: 14px; align-items: stretch; padding: 14px 16px;">
                 <div style="border-right: 1px solid #f1f5f9; padding-right: 14px; display: flex; flex-direction: column; justify-content: space-between;">
                   <div>
                     <div class="wa-org-code">
@@ -11972,12 +11970,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                   `).join('')}
                 </div>
               </div>
-              <div class="wa-org-stem-down"></div>
+              <div class="wa-org-stem-down" style="position:absolute; bottom:-22px; left:50%; transform:translateX(-50%);"></div>
             </div>
-            <div style="width:32px; display:flex; align-items:center; flex-shrink:0; margin-bottom:22px;">
+            <div style="width:32px; display:flex; align-items:center; flex-shrink:0;">
               <div style="width:100%; height:1.5px; background:#cbd5e1;"></div>
             </div>
-            <div style="width:max-content; flex-shrink:0; margin-bottom:22px; border:1.5px dashed #94a3b8; border-radius:14px; padding:12px 14px; background:rgba(248,250,252,0.85);">
+            <div style="width:max-content; flex-shrink:0; border:1.5px dashed #94a3b8; border-radius:14px; padding:12px 14px; background:rgba(248,250,252,0.85);">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:10px;">
                 <div style="display:flex; align-items:baseline; gap:10px;">
                   <span style="font-size:11.5px; font-weight:700; color:#475569; letter-spacing:0.03em;">TRỤC 2 • PHÒNG BAN CHUYÊN MÔN</span>
