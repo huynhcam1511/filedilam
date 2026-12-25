@@ -1145,7 +1145,7 @@ export function ShiftsPage({
                     <div>
                       <label className="block font-semibold text-slate-700 mb-1">Nhân viên nhận ca *</label>
                       {staffList.length > 0 ? (
-                        <SaasSelect
+                        <SaaSSelect
                           size="md"
                           value={staffName}
                           onChange={setStaffName}
@@ -1166,7 +1166,7 @@ export function ShiftsPage({
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-700 mb-1">Khung giờ ca</label>
-                      <SaasSelect
+                      <SaaSSelect
                         size="md"
                         value={shiftSlot}
                         onChange={setShiftSlot}
@@ -1182,7 +1182,7 @@ export function ShiftsPage({
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
                       <label className="block font-semibold text-slate-700 mb-1">Quầy / Khu vực phụ trách</label>
-                      <SaasSelect
+                      <SaaSSelect
                         size="md"
                         value={shiftArea}
                         onChange={setShiftArea}
@@ -2579,7 +2579,7 @@ export function RecurringExpensesPage({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Nhóm chi phí</label>
-                    <SaasSelect
+                    <SaaSSelect
                       size="md"
                       value={newGroup}
                       onChange={setNewGroup}
@@ -2588,7 +2588,7 @@ export function RecurringExpensesPage({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Chu kỳ chi</label>
-                    <SaasSelect
+                    <SaaSSelect
                       size="md"
                       value={newCycle}
                       onChange={setNewCycle}
@@ -2625,7 +2625,7 @@ export function RecurringExpensesPage({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Tài khoản chi mặc định</label>
-                    <SaasSelect
+                    <SaaSSelect
                       size="md"
                       value={payMethod}
                       onChange={setPayMethod}
