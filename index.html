@@ -728,26 +728,28 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 11px 4px;
+        padding: 11px 10px;
+        margin: 0 -10px;
+        border-radius: 10px;
         font-size: 15px;
         font-weight: 500;
         color: #0a0a0a;
         text-decoration: none;
-        transition: color 0.15s ease, padding-left 0.15s ease;
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
       }
       .ind-spec-link:hover {
+        background-color: #f8fafc;
         color: #059669;
-        padding-left: 6px;
       }
       .ind-spec-link svg {
-        opacity: 0;
-        transform: translateX(-4px);
-        transition: opacity 0.15s ease, transform 0.15s ease;
+        color: #94a3b8;
+        transition: color 0.15s ease, transform 0.15s ease;
         flex-shrink: 0;
       }
       .ind-spec-link:hover svg {
-        opacity: 1;
-        transform: translateX(0);
+        color: #059669;
+        transform: translateX(3px);
       }
 
       @media (max-width: 900px) {
@@ -1183,9 +1185,30 @@
       <script>
         (function () {
           var MACRO_GROUPS = [
-            { id: 'commerce', title: 'Thương mại', sub: 'Bán buôn, Bán lẻ & Sàn TMĐT', bg: '#eff6ff', color: '#2563eb' },
-            { id: 'service', title: 'Dịch vụ', sub: 'Ăn uống, Làm đẹp, Lưu trú & Sửa chữa', bg: '#ecfdf5', color: '#059669' },
-            { id: 'production', title: 'Sản xuất & Vận hành', sub: 'Xây dựng, Nội thất & Vận tải', bg: '#fffbeb', color: '#d97706' }
+            {
+              id: 'commerce',
+              title: 'Thương mại',
+              sub: 'Bán buôn, Bán lẻ & Sàn TMĐT',
+              bg: '#eff6ff',
+              color: '#2563eb',
+              icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>'
+            },
+            {
+              id: 'service',
+              title: 'Dịch vụ',
+              sub: 'Ăn uống, Làm đẹp, Lưu trú & Sửa chữa',
+              bg: '#ecfdf5',
+              color: '#059669',
+              icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg>'
+            },
+            {
+              id: 'production',
+              title: 'Sản xuất & Vận hành',
+              sub: 'Xây dựng, Nội thất & Vận tải',
+              bg: '#fffbeb',
+              color: '#d97706',
+              icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 4.5v11L12 22l-9-4.5v-11L12 2Z"/><path d="m3 6.5 9 4.5 9-4.5"/><path d="M12 11v11"/></svg>'
+            }
           ];
           var FALLBACK_INDUSTRIES = [
             { id: 'ecom', macroId: 'commerce', name: 'Bán hàng Online & Sàn TMĐT', active: true },
@@ -1217,14 +1240,13 @@
               });
               if (!grpItems.length) return '';
               return '<div>' +
-                '<div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">' +
-                  '<span style="width:10px;height:10px;border-radius:999px;background:' + grp.color + ';flex-shrink:0;"></span>' +
-                  '<div style="font-size:17px;font-weight:700;color:#0a0a0a;">' + esc(grp.title) + '</div>' +
-                '</div>' +
-                '<div style="font-size:13px;color:#64748b;margin-bottom:10px;">' + esc(grp.sub) + '</div>' +
+                '<div style="width:42px;height:42px;border-radius:12px;background:' + grp.bg + ';color:' + grp.color + ';display:flex;align-items:center;justify-content:center;margin-bottom:14px;">' + grp.icon + '</div>' +
+                '<div style="font-size:18px;font-weight:700;color:#0a0a0a;line-height:1.3;">' + esc(grp.title) + '</div>' +
+                '<div style="font-size:13.5px;color:#64748b;margin:4px 0 12px;">' + esc(grp.sub) + '</div>' +
                 '<ul class="ind-spec-list">' +
                   grpItems.map(function (ind) {
-                    return '<li><a class="ind-spec-link" href="/?industry=' + encodeURIComponent(ind.id) + '"><span>' + esc(ind.name) + '</span>' + arrowSvg + '</a></li>';
+                    var targetHref = '/?industry=' + encodeURIComponent(ind.id);
+                    return '<li><a class="ind-spec-link" href="' + targetHref + '"><span>' + esc(ind.name) + '</span>' + arrowSvg + '</a></li>';
                   }).join('') +
                 '</ul>' +
               '</div>';
