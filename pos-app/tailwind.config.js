@@ -2,6 +2,11 @@
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
+    fontFamily: {
+      sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+      mono: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+      serif: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+    },
     extend: {
       colors: {
         brand: {

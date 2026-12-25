@@ -3,13 +3,24 @@
 @tailwind utilities;
 
 @layer base {
+  *,
+  html,
+  body,
+  button,
+  input,
+  select,
+  textarea,
+  code,
+  pre {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
   html,
   body,
   button,
   input,
   select,
   textarea {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     font-size: 13px;
   }
 
