@@ -11907,13 +11907,13 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       <div class="wa-org-wrap">
         <div class="wa-org-root-wrap" style="position: static; width: max-content; min-width: 100%; align-items: center;">
           <div style="display:flex; align-items:stretch; justify-content:center; width:max-content; gap:0; margin: 0 auto 22px;">
-            <div style="width:720px; flex-shrink:0; display:flex;">
+            <div style="width:860px; flex-shrink:0; display:flex;">
               ${(() => {
                 const sat = ADMIN_ECOM_SATELLITE[0];
-                const previewList = sat.files.slice(0, 8);
+                const previewList = sat.files.slice(0, 12);
                 const remainCount = Math.max(0, sat.files.length - previewList.length);
                 return `
-                <div class="wa-org-card is-root" style="width:100%; height:100%; display:grid; grid-template-columns:34% 1fr; gap:14px; align-items:stretch; padding:14px 16px; border-bottom:3px solid #0284c7;">
+                <div class="wa-org-card is-root" style="width:100%; height:100%; display:grid; grid-template-columns:28% 1fr; gap:14px; align-items:stretch; padding:14px 16px;">
                   <div style="border-right:1px solid #f1f5f9; padding-right:14px; display:flex; flex-direction:column; justify-content:space-between;">
                     <div>
                       <div class="wa-org-code">
@@ -11928,8 +11928,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                       <div><div class="wa-org-stat-lbl">Trạng thái</div><div class="wa-org-stat-val" style="color:#059669;">Đang chạy</div></div>
                     </div>
                   </div>
-                  <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:7px 14px; align-content:start;">
-                    ${previewList.length ? previewList.map(formatFileRow).join('') : `<div style="font-size:11.5px; color:#94a3b8; grid-column:span 2;">${escapeHtml(sat.emptyText)}</div>`}
+                  <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:7px 14px; align-content:start;">
+                    ${previewList.length ? previewList.map(formatFileRow).join('') : `<div style="font-size:11.5px; color:#94a3b8; grid-column:span 3;">${escapeHtml(sat.emptyText)}</div>`}
                   </div>
                 </div>
                 `;
@@ -11985,7 +11985,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               </div>
               <div style="display:grid; grid-template-columns: repeat(${ADMIN_DEPARTMENTS.length}, 205px); gap:10px;">
                 ${ADMIN_DEPARTMENTS.map((dept) => `
-                  <div class="wa-org-card" style="padding:10px 11px; border-bottom:2.5px solid #f59e0b;">
+                  <div class="wa-org-card" style="padding:10px 11px;">
                     <div class="wa-org-code" style="font-size:10px;"><span>${escapeHtml(dept.code)}</span></div>
                     <div class="wa-org-title" style="font-size:12.5px; margin-top:3px;">${escapeHtml(dept.name)}</div>
                     <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px;">
