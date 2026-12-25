@@ -12023,12 +12023,6 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#64748b'}; font-weight:700; text-decoration:none;">Mở xem ↗</a>
                   </div>
                   <div class="wa-org-title">${escapeHtml(ind.name)}</div>
-                  <div style="margin-top:8px; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:6px 8px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; text-align:center; font-variant-numeric:tabular-nums;">
-                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Free</div><div style="font-size:12px; font-weight:700; color:#0f172a;">0đ</div></div>
-                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Go</div><div style="font-size:12px; font-weight:700; color:#0f172a;">19k</div></div>
-                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Plus</div><div style="font-size:12px; font-weight:700; color:#0f172a;">39k</div></div>
-                    <div><div style="font-size:10px; color:#059669; font-weight:700;">Pro</div><div style="font-size:12px; font-weight:700; color:#059669;">49k</div></div>
-                  </div>
                   <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 6px;">
                     <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
                       <span style="color:#64748b;">Phạm vi:</span>
