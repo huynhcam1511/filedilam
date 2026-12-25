@@ -125,15 +125,13 @@ export default function App() {
   const [user, setUser] = useState(undefined);
   const [wsId, setWsId] = useState('');
   const [workspace, setWorkspace] = useState(() => readLocalWorkspaceFallback());
-  const initialDemo = getDemoDataset(
-    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('industry')
-  );
   const [rawProducts, setRawProducts] = useState([]);
-  const [products, setProducts] = useState(initialDemo.products.map((p) => ({ ...p, displayName: p.name })));
-  const [orders, setOrders] = useState(initialDemo.orders);
-  const [cashbook, setCashbook] = useState(initialDemo.cashbook);
-  const [shifts, setShifts] = useState(initialDemo.shifts);
-  const [stockIns, setStockIns] = useState(initialDemo.stockIns);
+  const [products, setProducts] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [cashbook, setCashbook] = useState([]);
+  const [shifts, setShifts] = useState([]);
+  const [stockIns, setStockIns] = useState([]);
+  const [syncedFlags, setSyncedFlags] = useState({ products: false, orders: false, cashbook: false });
   const [staffList, setStaffList] = useState(DEMO_STAFF);
   const [roster, setRoster] = useState(DEMO_ROSTER);
   const [attendance, setAttendance] = useState(DEMO_ATTENDANCE);
@@ -419,20 +417,26 @@ export default function App() {
   }, [workspace?.demoCleared, wsId, isDemoMode, allDemoIds]);
 
   useEffect(() => {
-    if (demoClearedRef.current || rawProducts.length > 0) return;
+    if (!syncedFlags.products || !syncedFlags.orders || !syncedFlags.cashbook) return;
+    if (demoClearedRef.current || rawProducts.length > 0 || orders.length > 0 || cashbook.length > 0) return;
     const ds = getDemoDataset(launchContext?.industry);
     setProducts(ds.products.map((p) => ({ ...p, displayName: p.name })));
     setOrders(ds.orders);
     setCashbook(ds.cashbook);
     setShifts(ds.shifts);
     setStockIns(ds.stockIns);
-  }, [launchContext?.industry, rawProducts.length]);
+  }, [launchContext?.industry, rawProducts.length, orders.length, cashbook.length, syncedFlags.products, syncedFlags.orders, syncedFlags.cashbook]);
 
   useEffect(() => {
-    if (!user || !wsId) return undefined;
+    if (!user || !wsId) {
+      setSyncedFlags({ products: false, orders: false, cashbook: false });
+      return undefined;
+    }
+    setSyncedFlags({ products: false, orders: false, cashbook: false });
     const monthKey = getMonthKey();
     const onErr = (err) => {
       setIsDemoMode(true);
+      setSyncedFlags({ products: true, orders: true, cashbook: true });
       if (err?.message) {
         reportClientError({
           uid: user.uid,
@@ -472,6 +476,7 @@ export default function App() {
     const unsubProds = onSnapshot(
       collection(db, 'webapp_workspaces', wsId, 'products'),
       (snap) => {
+        setSyncedFlags((prev) => (prev.products ? prev : { ...prev, products: true }));
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
           if (demoClearedRef.current) {
@@ -506,6 +511,7 @@ export default function App() {
     const unsubOrders = onSnapshot(
       query(collection(db, 'webapp_workspaces', wsId, 'orders'), orderBy('createdAt', 'desc'), limit(300)),
       (snap) => {
+        setSyncedFlags((prev) => (prev.orders ? prev : { ...prev, orders: true }));
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
           if (demoClearedRef.current) {
@@ -533,6 +539,7 @@ export default function App() {
     const unsubCashbook = onSnapshot(
       query(collection(db, 'webapp_workspaces', wsId, 'cashbook'), orderBy('createdAt', 'desc'), limit(300)),
       (snap) => {
+        setSyncedFlags((prev) => (prev.cashbook ? prev : { ...prev, cashbook: true }));
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
           if (demoClearedRef.current) {
@@ -1434,6 +1441,7 @@ export default function App() {
               shopBrand={shopBrand}
               preset={preset}
               period={reportPeriod}
+              isLoading={Boolean(user) && (!wsId || !syncedFlags.products || !syncedFlags.orders || !syncedFlags.cashbook)}
               onChangePeriod={setReportPeriod}
               onGoPos={() => setTab('pos')}
               onGoInventory={() => setTab('inventory')}
@@ -1464,7 +1472,7 @@ export default function App() {
               wsId={wsId}
               isDemoMode={isDemoMode}
               preset={preset}
-              isLoading={false}
+              isLoading={Boolean(user) && (!wsId || !syncedFlags.orders)}
               onPrintOrder={(o) => setReprintOrder(o)}
               onLocalOrderAdd={(newOrder) => {
                 setOrders((prev) => [newOrder, ...prev]);
