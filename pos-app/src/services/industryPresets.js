@@ -281,6 +281,26 @@ export const INDUSTRY_PRESETS = {
   },
 };
 
+const SUB_INDUSTRY_SPECS = [
+  { id: 'cosmetics', demoBaseId: 'fashion', name: 'Mỹ phẩm & Nước hoa', defaultShopName: 'Shop Mỹ Phẩm & Nước Hoa', itemPlaceholder: 'VD: Serum Vitamin C 30ml', variantPlaceholder: 'VD: Chai 30ml / Lô HSD 12/2027' },
+  { id: 'pharmacy', demoBaseId: 'grocery', name: 'Nhà thuốc & Quầy thuốc', defaultShopName: 'Nhà Thuốc & Quầy Thuốc', itemPlaceholder: 'VD: Vitamin C 500mg Hộp 100v', variantPlaceholder: 'VD: Vỉ 10 viên / Cảnh báo cận date' },
+  { id: 'electronics', demoBaseId: 'grocery', name: 'Điện tử & Điện máy', defaultShopName: 'Cửa Hàng Điện Tử & Điện Máy', itemPlaceholder: 'VD: Tai nghe Bluetooth TWS', variantPlaceholder: 'VD: IMEI / Bảo hành 12 tháng' },
+  { id: 'mom_baby', demoBaseId: 'fashion', name: 'Mẹ & Bé', defaultShopName: 'Shop Mẹ & Bé', itemPlaceholder: 'VD: Sữa bột công thức 800g', variantPlaceholder: 'VD: Số 1 (0–6 tháng) / Lon 800g' },
+  { id: 'restaurant', demoBaseId: 'retail_fnb', name: 'Quán ăn & Nhà hàng', defaultShopName: 'Quán Ăn & Nhà Hàng', itemPlaceholder: 'VD: Lẩu thái hải sản (Nồi lớn)', variantPlaceholder: 'VD: Kèm bún + rau tươi' },
+  { id: 'hotel_homestay', demoBaseId: 'rental', name: 'Khách sạn & Homestay', defaultShopName: 'Khách Sạn & Homestay', orderTargetLabel: 'Số phòng / Khách lưu trú', orderTargetPlaceholder: 'VD: Phòng 302 - Anh Tuấn', itemPlaceholder: 'VD: Phòng Deluxe Ban Công (1 đêm)', variantPlaceholder: 'VD: 2 người lớn / Bao ăn sáng' },
+  { id: 'clinic', demoBaseId: 'spa_salon', name: 'Phòng khám & Nha khoa', defaultShopName: 'Phòng Khám & Nha Khoa', orderTargetLabel: 'Bệnh nhân / Phòng khám', orderTargetPlaceholder: 'VD: Anh Minh - Phòng 01', itemPlaceholder: 'VD: Khám tổng quát & Cạo vôi răng', variantPlaceholder: 'VD: Gói chăm sóc định kỳ' },
+  { id: 'workshop', demoBaseId: 'construction', name: 'Xưởng sản xuất & Gia công', defaultShopName: 'Xưởng Sản Xuất & Gia Công', orderTargetLabel: 'Lệnh SX / Khách đặt', orderTargetPlaceholder: 'VD: Lệnh SX-018 • Đại lý Bình Dương', itemPlaceholder: 'VD: Gia công lô sản phẩm theo đơn', variantPlaceholder: 'VD: Định mức BOM tự trừ nguyên liệu' },
+  { id: 'central_kitchen', demoBaseId: 'retail_fnb', name: 'Xưởng bánh & Bếp trung tâm', defaultShopName: 'Xưởng Bánh & Bếp Trung Tâm', itemPlaceholder: 'VD: Bánh kem Bắp size 20cm', variantPlaceholder: 'VD: Mẻ 10 ổ / Giao chi nhánh' },
+];
+
+SUB_INDUSTRY_SPECS.forEach((spec) => {
+  const parent = INDUSTRY_PRESETS[spec.demoBaseId] || INDUSTRY_PRESETS.retail_fnb;
+  INDUSTRY_PRESETS[spec.id] = {
+    ...parent,
+    ...spec,
+  };
+});
+
 export const ECOM_CHANNELS = [
   'Shopee',
   'TikTok Shop',
@@ -357,10 +377,11 @@ export function getCodStatusInfo(order, todayKey = new Date().toISOString().slic
 
 export function getIndustryPreset(industryId) {
   const base = INDUSTRY_PRESETS[industryId] || INDUSTRY_PRESETS.core;
+  const resolvedBase = base.demoBaseId || industryId;
   return {
     enableShifts: true,
-    enableChannel: industryId === 'fashion' || industryId === 'ecom',
-    enableShipping: industryId === 'fashion' || industryId === 'ecom',
+    enableChannel: resolvedBase === 'fashion' || resolvedBase === 'ecom',
+    enableShipping: resolvedBase === 'fashion' || resolvedBase === 'ecom',
     ...base,
   };
 }

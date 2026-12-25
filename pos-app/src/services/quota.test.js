@@ -394,4 +394,15 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(resolveEffectiveTier(rentalEnt, now), 'free'); // rental expired on Dec 20
     assert.equal(resolveEffectiveTier(fallbackEnt, now), 'pro');
   });
+
+  it('supports 20+ industries with valid presets and demo datasets', () => {
+    const newIds = ['cosmetics', 'pharmacy', 'electronics', 'mom_baby', 'restaurant', 'hotel_homestay', 'clinic', 'workshop', 'central_kitchen'];
+    newIds.forEach((id) => {
+      const preset = getIndustryPreset(id);
+      assert.equal(preset.id, id);
+      const ds = getDemoDataset(id);
+      assert.ok(Array.isArray(ds.products) && ds.products.length > 0, `Demo products missing for ${id}`);
+    });
+    assert.ok(Object.keys(INDUSTRY_PRESETS).length >= 21); // core + 20 industries
+  });
 });
