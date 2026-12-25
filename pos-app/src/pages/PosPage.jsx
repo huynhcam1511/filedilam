@@ -122,18 +122,25 @@ export default function PosPage({
   const [qaImg, setQaImg] = useState('');
   const searchInputRef = useRef(null);
 
+  const isSellableProduct = (p) => {
+    if (!p) return false;
+    if (p.allowDirectSale === false) return false;
+    if (
+      p.isMaterial ||
+      p.isSemiFinished ||
+      String(p.id || '').toUpperCase().startsWith('MAT-') ||
+      String(p.id || '').toUpperCase().startsWith('SEM-') ||
+      ['nguyên liệu', 'bán thành phẩm'].includes(String(p.category || '').toLowerCase())
+    ) {
+      return false;
+    }
+    return true;
+  };
+
   const categories = useMemo(() => {
     const set = new Set(['Tất cả']);
     products.forEach((p) => {
-      if (
-        p.isMaterial ||
-        p.isSemiFinished ||
-        String(p.id || '').startsWith('MAT-') ||
-        String(p.id || '').startsWith('SEM-') ||
-        ['nguyên liệu', 'bán thành phẩm'].includes(String(p.category || '').toLowerCase())
-      ) {
-        return;
-      }
+      if (!isSellableProduct(p)) return;
       if (p.category) set.add(p.category);
     });
     return Array.from(set);
@@ -141,22 +148,17 @@ export default function PosPage({
 
   const filtered = useMemo(() => {
     const q = (localQuery || searchQuery || '').trim();
+    const qLow = q.toLowerCase();
     return products.filter((p) => {
-      if (
-        p.isMaterial ||
-        p.isSemiFinished ||
-        String(p.id || '').startsWith('MAT-') ||
-        String(p.id || '').startsWith('SEM-') ||
-        ['nguyên liệu', 'bán thành phẩm'].includes(String(p.category || '').toLowerCase())
-      ) {
-        return false;
-      }
+      if (!isSellableProduct(p)) return false;
       const matchCat = selectedCat === 'Tất cả' || p.category === selectedCat;
       const matchText =
         !q ||
         matchesInitials(p.displayName || p.name || '', q) ||
-        (p.id || '').toLowerCase().includes(q.toLowerCase()) ||
-        (p.category || '').toLowerCase().includes(q.toLowerCase());
+        (p.id || '').toLowerCase().includes(qLow) ||
+        (p.sku || '').toLowerCase().includes(qLow) ||
+        (p.barcode || '').toLowerCase().includes(qLow) ||
+        (p.category || '').toLowerCase().includes(qLow);
       return matchCat && matchText;
     });
   }, [products, searchQuery, localQuery, selectedCat]);
@@ -321,7 +323,7 @@ export default function PosPage({
     const ordersCount = usage?.ordersCount || 0;
     const weeklyOrdersCount = usage?.weekKey === getWeekKey() ? (usage?.weeklyOrdersCount || 0) : 0;
     if (!canCreateOrder(ordersCount, limits, weeklyOrdersCount)) {
-      await trackQuotaHitTelemetry(user.uid);
+      if (user?.uid) await trackQuotaHitTelemetry(user.uid);
       const hitWeekly = limits?.weeklyOrders && limits.weeklyOrders !== -1 && weeklyOrdersCount >= limits.weeklyOrders;
       setToast(
         hitWeekly
@@ -421,7 +423,7 @@ export default function PosPage({
       setMobileStep('catalog');
     } catch (err) {
       if (err?.message === 'QUOTA_EXCEEDED_ORDERS') {
-        await trackQuotaHitTelemetry(user.uid);
+        if (user?.uid) await trackQuotaHitTelemetry(user.uid);
         setToast('Đã đạt giới hạn đơn hàng của gói hiện tại.');
       } else {
         setToast('Lỗi lưu đơn: ' + (err?.message || 'Thử lại sau'));
@@ -514,7 +516,7 @@ export default function PosPage({
 
   const handleQuickAddProduct = async (e) => {
     e.preventDefault();
-    if (!qaName.trim() || !wsId) return;
+    if (!qaName.trim()) return;
     const id = `PRD-${Date.now().toString().slice(-6)}`;
     const newProd = {
       id,
@@ -524,13 +526,16 @@ export default function PosPage({
       price: Number(qaPrice) || 0,
       cost: 0,
       stock: Number(qaStock) || 20,
+      allowDirectSale: true,
       imageUrl: qaImg || '',
     };
-    await setDoc(doc(db, 'webapp_workspaces', wsId, 'products', id), {
-      ...newProd,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    if (user?.uid && wsId) {
+      setDoc(doc(db, 'webapp_workspaces', wsId, 'products', id), {
+        ...newProd,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+    }
     addToCart(newProd);
     setQaName('');
     setQaPrice('');
@@ -617,6 +622,90 @@ export default function PosPage({
 
       {/* Khu vực giữa: Lưới sản phẩm cuộn độc lập */}
       <div className={`${mobileStep === 'catalog' ? 'flex' : 'hidden lg:flex'} flex-1 min-h-0 flex-col overflow-hidden`}>
+        <div className="border-b border-slate-200 bg-white px-4 py-2.5 flex items-center justify-between gap-2.5 flex-wrap shrink-0">
+          <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={localQuery}
+                onChange={(e) => setLocalQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  const qTrim = localQuery.trim();
+                  if (!qTrim) return;
+                  const qLow = qTrim.toLowerCase();
+                  const sellable = products.filter(isSellableProduct);
+                  const matched =
+                    sellable.find((p) => String(p.barcode || '').trim().toLowerCase() === qLow) ||
+                    sellable.find((p) => String(p.id || '').trim().toLowerCase() === qLow) ||
+                    sellable.find((p) => String(p.sku || '').trim().toLowerCase() === qLow);
+                  if (!matched) return;
+                  e.preventDefault();
+                  if (matched.isOutOfStock) {
+                    setToast(`Mặt hàng "${matched.displayName || matched.name}" đang tạm hết hàng.`);
+                    setTimeout(() => setToast(''), 2500);
+                  } else {
+                    addToCart(matched);
+                  }
+                  setLocalQuery('');
+                }}
+                placeholder="Tìm tên, viết tắt, mã SP hoặc quét mã vạch (/)..."
+                className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-600"
+              />
+              {localQuery && (
+                <button
+                  type="button"
+                  onClick={() => setLocalQuery('')}
+                  aria-label="Xóa tìm kiếm"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <FilterDropdown
+              label="Danh mục"
+              value={selectedCat}
+              onChange={setSelectedCat}
+              options={categories.map((c) => ({ value: c, label: c }))}
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                title="Hiển thị dạng lưới"
+                className={`h-7 w-7 rounded-md inline-flex items-center justify-center transition ${
+                  viewMode === 'grid' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                title="Hiển thị dạng danh sách"
+                className={`h-7 w-7 rounded-md inline-flex items-center justify-center transition ${
+                  viewMode === 'list' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowQuickAdd(true)}
+              className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 whitespace-nowrap transition"
+            >
+              <Plus className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Thêm nhanh</span>
+            </button>
+          </div>
+        </div>
         <div className="flex-1 min-h-0 p-4 sm:p-5 overflow-y-auto">
         <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3' : 'space-y-1.5'}>
           {filtered.map((p) => {

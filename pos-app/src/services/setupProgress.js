@@ -1,0 +1,393 @@
+const DEMO_PRODUCT_PATTERNS = [
+  /^(PRD|MAT|SEM)-1000\d{2}$/,
+  /^(PRD|MAT|SEM)-2\d{5}$/,
+  /^(PRD|MAT|SEM)-910\d{3}$/,
+  /^sp-\d+$/i,
+];
+
+const DEMO_ORDER_PATTERNS = [
+  /^POS-810\d{3}$/,
+  /^POS-820\d{3}$/,
+  /^POS-910\d{3}$/,
+  /^DH-910\d{3}$/,
+];
+
+const DEMO_STAFF_PATTERNS = [
+  /^EMP-10000[123]$/,
+  /^EMP-20000[123]$/,
+];
+
+const DEMO_CASHBOOK_PATTERNS = [
+  /^(TXN|DEB|SUP)-(2001\d{2}|910\d{3})$/,
+  /^TXN-(300\d{3}|610\d{3})$/,
+  /^DEB-(5001\d{2}|510\d{3}|610\d{3})$/,
+  /^SUP-(7001\d{2}|710\d{3})$/,
+];
+
+const DEMO_ATTENDANCE_PATTERNS = [
+  /^ATD-(100\d{3}|200\d{3}|600\d{3}|61\d{4}|910\d{3})$/,
+];
+
+const PATTERN_BY_KIND = {
+  product: DEMO_PRODUCT_PATTERNS,
+  order: DEMO_ORDER_PATTERNS,
+  staff: DEMO_STAFF_PATTERNS,
+  cashbook: DEMO_CASHBOOK_PATTERNS,
+  attendance: DEMO_ATTENDANCE_PATTERNS,
+};
+
+export function isDemoRecordId(id, kind) {
+  const raw = String(id || '').trim();
+  if (!raw) return false;
+  if (kind && PATTERN_BY_KIND[kind]) {
+    return PATTERN_BY_KIND[kind].some((re) => re.test(raw));
+  }
+  return Object.values(PATTERN_BY_KIND).some((patterns) =>
+    patterns.some((re) => re.test(raw))
+  );
+}
+
+function isDefaultShopName(name) {
+  const clean = String(name || '').trim();
+  if (!clean) return true;
+  const lower = clean.toLowerCase();
+  if (lower === 'cửa hàng của tôi') return true;
+  if (lower.startsWith('tiệm cà phê & bánh')) return true;
+  return false;
+}
+
+export function evaluateStoreSetup({
+  workspace,
+  shopBrand,
+  products = [],
+  staffList = [],
+  orders = [],
+  securityConfig,
+} = {}) {
+  const resolvedShopName = String(
+    shopBrand?.name ||
+      shopBrand?.shopName ||
+      workspace?.shopName ||
+      workspace?.name ||
+      ''
+  ).trim();
+
+  const hasContactOrLocation = Boolean(
+    String(shopBrand?.phone || workspace?.phone || '').trim() ||
+      String(shopBrand?.address || workspace?.address || '').trim() ||
+      String(shopBrand?.province || workspace?.province || '').trim() ||
+      workspace?.trialSetup
+  );
+
+  const storeInfoDone = !isDefaultShopName(resolvedShopName) && hasContactOrLocation;
+  const vietqrDone = Boolean(
+    workspace?.bankBin && String(workspace?.accountNo || '').trim()
+  );
+  const firstProductDone = (products || []).some(
+    (p) => p && !isDemoRecordId(p.id, 'product') && !p.isMaterial && !p.isSemiFinished
+  );
+  const staffAccessDone =
+    (staffList || []).some((s) => s && !isDemoRecordId(s.id, 'staff')) ||
+    (Array.isArray(securityConfig?.staffMembers) &&
+      securityConfig.staffMembers.some(
+        (m) => m && String(m.email || '').includes('@')
+      ));
+  const firstOrderDone = (orders || []).some(
+    (o) => o && !isDemoRecordId(o.id, 'order')
+  );
+
+  const steps = [
+    {
+      id: 'store_info',
+      number: 1,
+      title: 'Thông tin cửa hàng',
+      done: storeInfoDone,
+      actionLabel: 'Cập nhật',
+      targetTab: 'settings',
+      settingsSubTab: 'brand',
+    },
+    {
+      id: 'vietqr',
+      number: 2,
+      title: 'Tài khoản VietQR',
+      done: vietqrDone,
+      actionLabel: 'Cài đặt QR',
+      targetTab: 'settings',
+      settingsSubTab: 'payment',
+    },
+    {
+      id: 'first_product',
+      number: 3,
+      title: 'Sản phẩm đầu tiên',
+      done: firstProductDone,
+      actionLabel: 'Thêm sản phẩm',
+      targetTab: 'inventory',
+    },
+    {
+      id: 'staff_access',
+      number: 4,
+      title: 'Nhân sự & phân quyền',
+      done: staffAccessDone,
+      actionLabel: 'Thêm nhân sự',
+      targetTab: 'hr_staff',
+    },
+    {
+      id: 'first_order',
+      number: 5,
+      title: 'Đơn hàng đầu tiên',
+      done: firstOrderDone,
+      actionLabel: 'Lên đơn ngay',
+      targetTab: 'pos',
+    },
+  ];
+
+  return {
+    completed: steps.filter((s) => s.done).length,
+    total: 5,
+    steps,
+  };
+}
+
+export function evaluateHrSetup({
+  staffList = [],
+  rosterByWeek = {},
+  attendance = [],
+  cashbook = [],
+} = {}) {
+  const addStaffDone = (staffList || []).some(
+    (s) => s && !isDemoRecordId(s.id, 'staff')
+  );
+
+  const weekRosterDone = Object.entries(rosterByWeek || {}).some(
+    ([weekKey, weekMap]) =>
+      weekKey !== 'default' &&
+      weekMap &&
+      typeof weekMap === 'object' &&
+      Object.values(weekMap).some((v) => String(v || '').trim().length > 0)
+  );
+
+  const attendanceDone = (attendance || []).some(
+    (a) => a && !isDemoRecordId(a.id, 'attendance')
+  );
+
+  const payrollDone = (cashbook || []).some(
+    (c) =>
+      c &&
+      !isDemoRecordId(c.id, 'cashbook') &&
+      c.type === 'out' &&
+      (c.expenseGroup === 'Nhân viên' ||
+        c.expenseGroup === 'Lương nhân viên' ||
+        String(c.title || '').toLowerCase().includes('lương'))
+  );
+
+  const steps = [
+    {
+      id: 'add_staff',
+      number: 1,
+      title: 'Thêm hồ sơ nhân viên',
+      done: addStaffDone,
+      actionLabel: 'Thêm nhân viên',
+      targetTab: 'hr_staff',
+    },
+    {
+      id: 'week_roster',
+      number: 2,
+      title: 'Xếp lịch ca tuần',
+      done: weekRosterDone,
+      actionLabel: 'Xếp lịch ca',
+      targetTab: 'hr_staff',
+    },
+    {
+      id: 'attendance',
+      number: 3,
+      title: 'Ghi nhận chấm công',
+      done: attendanceDone,
+      actionLabel: 'Chấm công',
+      targetTab: 'hr_payroll',
+    },
+    {
+      id: 'payroll',
+      number: 4,
+      title: 'Chốt & chi bảng lương',
+      done: payrollDone,
+      actionLabel: 'Tính lương',
+      targetTab: 'hr_payroll',
+    },
+  ];
+
+  return {
+    completed: steps.filter((s) => s.done).length,
+    total: 4,
+    steps,
+  };
+}
+
+export function evaluateBomSetup({ products = [], orders = [] } = {}) {
+  const addMaterialDone = (products || []).some(
+    (p) =>
+      p &&
+      !isDemoRecordId(p.id, 'product') &&
+      (p.isMaterial || String(p.id || '').startsWith('MAT-'))
+  );
+
+  const bomProducts = (products || []).filter(
+    (p) =>
+      p &&
+      !isDemoRecordId(p.id, 'product') &&
+      Array.isArray(p.recipe) &&
+      p.recipe.length > 0
+  );
+  const attachBomDone = bomProducts.length > 0;
+  const bomProductIds = new Set(bomProducts.map((p) => p.id));
+
+  const nonDemoOrders = (orders || []).filter(
+    (o) => o && !isDemoRecordId(o.id, 'order')
+  );
+  const testBomSaleDone =
+    attachBomDone &&
+    (nonDemoOrders.some(
+      (o) =>
+        Array.isArray(o.items) && o.items.some((it) => bomProductIds.has(it?.id))
+    ) ||
+      nonDemoOrders.length > 0);
+
+  const steps = [
+    {
+      id: 'add_material',
+      number: 1,
+      title: 'Nhập nguyên vật liệu (MAT-)',
+      done: addMaterialDone,
+      actionLabel: 'Thêm nguyên liệu',
+      targetTab: 'materials',
+    },
+    {
+      id: 'attach_bom',
+      number: 2,
+      title: 'Gắn định lượng vào món (BOM)',
+      done: attachBomDone,
+      actionLabel: 'Gắn định lượng',
+      targetTab: 'production',
+    },
+    {
+      id: 'test_bom_sale',
+      number: 3,
+      title: 'Bán thử để tự trừ kho',
+      done: testBomSaleDone,
+      actionLabel: 'Bán thử (POS)',
+      targetTab: 'pos',
+    },
+  ];
+
+  return {
+    completed: steps.filter((s) => s.done).length,
+    total: 3,
+    steps,
+  };
+}
+
+export function evaluateCodSetup({
+  workspace,
+  catalogs,
+  orders = [],
+  cashbook = [],
+} = {}) {
+  const enableChannelsDone = Boolean(
+    (catalogs?.salesChannels && catalogs.salesChannels.length > 0) ||
+      (workspace?.masterCatalogs?.salesChannels &&
+        workspace.masterCatalogs.salesChannels.length > 0) ||
+      (workspace?.onboardingChannels && workspace.onboardingChannels.length > 0)
+  );
+
+  const onlineOrderDone = (orders || []).some(
+    (o) =>
+      o &&
+      !isDemoRecordId(o.id, 'order') &&
+      Boolean(
+        String(o.trackingCode || '').trim() ||
+          String(o.shippingCarrier || o.carrier || '').trim() ||
+          o.paymentMethod === 'cod' ||
+          String(o.channel || '').trim()
+      )
+  );
+
+  const codReconcileDone =
+    (orders || []).some(
+      (o) => o && !isDemoRecordId(o.id, 'order') && o.codStatus === 'received'
+    ) ||
+    (cashbook || []).some(
+      (c) =>
+        c &&
+        !isDemoRecordId(c.id, 'cashbook') &&
+        c.type === 'in' &&
+        (String(c.category || '').toLowerCase().includes('cod') ||
+          String(c.title || '').toLowerCase().includes('cod'))
+    );
+
+  const steps = [
+    {
+      id: 'enable_channels',
+      number: 1,
+      title: 'Bật kênh bán & ĐVVC',
+      done: enableChannelsDone,
+      actionLabel: 'Cấu hình kênh',
+      targetTab: 'settings',
+      settingsSubTab: 'catalogs',
+    },
+    {
+      id: 'online_order',
+      number: 2,
+      title: 'Lên đơn Online kèm mã vận đơn',
+      done: onlineOrderDone,
+      actionLabel: 'Lên đơn Online',
+      targetTab: 'orders',
+    },
+    {
+      id: 'cod_reconcile',
+      number: 3,
+      title: 'Đối soát tiền COD về quỹ',
+      done: codReconcileDone,
+      actionLabel: 'Đối soát COD',
+      targetTab: 'orders',
+    },
+  ];
+
+  return {
+    completed: steps.filter((s) => s.done).length,
+    total: 3,
+    steps,
+  };
+}
+
+export function buildBlankWorkspaceState({
+  shopName = '',
+  industryId = 'retail_fnb',
+  salutation = '',
+  province = '',
+  channels = [],
+} = {}) {
+  const cleanName = String(shopName || '').trim() || 'Cửa hàng của tôi';
+  const cleanChannels = Array.isArray(channels) ? channels.filter(Boolean) : [];
+  return {
+    demoCleared: true,
+    products: [],
+    orders: [],
+    cashbook: [],
+    shifts: [],
+    stockIns: [],
+    partners: [],
+    staffList: [],
+    rosterByWeek: {},
+    attendance: [],
+    recurringExpenses: [],
+    workspacePatch: {
+      demoCleared: true,
+      shopName: cleanName,
+      name: cleanName,
+      industry: industryId || 'retail_fnb',
+      province: String(province || '').trim(),
+      salutation: String(salutation || '').trim(),
+      onboardingChannels: cleanChannels,
+      onboardingCompleted: true,
+    },
+  };
+}

@@ -22,12 +22,24 @@ import {
   canAssignStaffLogin,
   evaluateDeviceSessions,
   resolveIndustryEntitlement,
+  summarizePeriodFinancials,
+  computeStockInTotals,
+  slugifyShopName,
   PLAN_LIMITS,
 } from './quota.js';
+import { VN_PROVINCES } from './vnProvinces.js';
 import { getIndustryPreset, getCodStatusInfo, getChannelDefaults, INDUSTRY_PRESETS } from './industryPresets.js';
 import { getDefaultCatalogs, DEFAULT_SHIFT_CHECKLISTS } from './masterCatalogs.js';
 import { getDemoDataset } from './demoData.js';
 import { getBrandStorageKey } from './shopTheme.js';
+import {
+  isDemoRecordId,
+  evaluateStoreSetup,
+  evaluateHrSetup,
+  evaluateBomSetup,
+  evaluateCodSetup,
+  buildBlankWorkspaceState,
+} from './setupProgress.js';
 
 describe('quota & POS calculation helpers', () => {
   it('applies unified Free limits without Beta override and enforces weekly order caps', () => {
@@ -404,5 +416,374 @@ describe('quota & POS calculation helpers', () => {
       assert.ok(Array.isArray(ds.products) && ds.products.length > 0, `Demo products missing for ${id}`);
     });
     assert.ok(Object.keys(INDUSTRY_PRESETS).length >= 21); // core + 20 industries
+  });
+});
+
+describe('setupProgress & blank workspace helpers', () => {
+  it('accurately distinguishes demoData.js IDs from newly created user records', () => {
+    assert.equal(isDemoRecordId('PRD-100001', 'product'), true);
+    assert.equal(isDemoRecordId('MAT-100002', 'product'), true);
+    assert.equal(isDemoRecordId('SEM-100001', 'product'), true);
+    assert.equal(isDemoRecordId('PRD-200001', 'product'), true);
+    assert.equal(isDemoRecordId('PRD-201001', 'product'), true);
+    assert.equal(isDemoRecordId('MAT-209013', 'product'), true);
+    assert.equal(isDemoRecordId('sp-12', 'product'), true);
+    assert.equal(isDemoRecordId('PRD-482910', 'product'), false);
+
+    assert.equal(isDemoRecordId('POS-810701', 'order'), true);
+    assert.equal(isDemoRecordId('POS-820071', 'order'), true);
+    assert.equal(isDemoRecordId('POS-910001', 'order'), true);
+    assert.equal(isDemoRecordId('DH-910001', 'order'), true);
+    assert.equal(isDemoRecordId('POS-482910', 'order'), false);
+    assert.equal(isDemoRecordId('DH-482910', 'order'), false);
+
+    assert.equal(isDemoRecordId('EMP-100001', 'staff'), true);
+    assert.equal(isDemoRecordId('EMP-200003', 'staff'), true);
+    assert.equal(isDemoRecordId('EMP-512345', 'staff'), false);
+
+    assert.equal(isDemoRecordId('TXN-200101', 'cashbook'), true);
+    assert.equal(isDemoRecordId('DEB-500101', 'cashbook'), true);
+    assert.equal(isDemoRecordId('SUP-700101', 'cashbook'), true);
+    assert.equal(isDemoRecordId('TXN-300001', 'cashbook'), true);
+    assert.equal(isDemoRecordId('DEB-510001', 'cashbook'), true);
+    assert.equal(isDemoRecordId('SUP-710001', 'cashbook'), true);
+    assert.equal(isDemoRecordId('TXN-610001', 'cashbook'), true);
+    assert.equal(isDemoRecordId('TXN-482910', 'cashbook'), false);
+
+    assert.equal(isDemoRecordId('ATD-600101', 'attendance'), true);
+    assert.equal(isDemoRecordId('ATD-610701', 'attendance'), true);
+    assert.equal(isDemoRecordId('ATD-910001', 'attendance'), true);
+    assert.equal(isDemoRecordId('ATD-482910', 'attendance'), false);
+    assert.equal(isDemoRecordId('', 'product'), false);
+  });
+
+  it('evaluates 5-step Store Setup without false positives from demo data', () => {
+    const demoFnb = getDemoDataset('retail_fnb');
+    const initial = evaluateStoreSetup({
+      workspace: { shopName: 'Cửa hàng của tôi' },
+      shopBrand: { name: 'Tiệm Cà Phê & Bánh Mì' },
+      products: demoFnb.products,
+      staffList: demoFnb.staff,
+      orders: demoFnb.orders,
+      securityConfig: {},
+    });
+    assert.equal(initial.total, 5);
+    assert.equal(initial.completed, 0);
+    assert.equal(initial.steps.every((s) => s.done === false), true);
+
+    // Adding only a MAT- material should not complete first_product
+    const withMaterialOnly = evaluateStoreSetup({
+      workspace: { shopName: 'Tiệm Trà Mây', province: 'TP. Hồ Chí Minh', bankBin: '970422', accountNo: '0123456789' },
+      products: [...demoFnb.products, { id: 'MAT-450001', name: 'Đường cát', isMaterial: true }],
+      staffList: [...demoFnb.staff, { id: 'EMP-450002', name: 'Lan' }],
+      orders: [...demoFnb.orders, { id: 'POS-450003', total: 45000 }],
+    });
+    assert.equal(withMaterialOnly.steps[0].done, true);
+    assert.equal(withMaterialOnly.steps[1].done, true);
+    assert.equal(withMaterialOnly.steps[2].done, false);
+    assert.equal(withMaterialOnly.steps[3].done, true);
+    assert.equal(withMaterialOnly.steps[4].done, true);
+    assert.equal(withMaterialOnly.completed, 4);
+
+    // Adding real sellable product + email securityConfig completes all 5
+    const complete = evaluateStoreSetup({
+      workspace: { shopName: 'Tiệm Trà Mây', trialSetup: { completed: true } },
+      shopBrand: { name: 'Tiệm Trà Mây' },
+      products: [{ id: 'PRD-450001', name: 'Trà Sữa Ô Long', price: 35000 }],
+      staffList: [],
+      securityConfig: { staffMembers: [{ email: 'nv@gmail.com', role: 'staff' }] },
+      orders: [{ id: 'POS-450003', total: 35000 }],
+    });
+    // Missing bankBin/accountNo here -> 4/5; add vietqr -> 5/5
+    assert.equal(complete.completed, 4);
+    const full = evaluateStoreSetup({
+      workspace: { shopName: 'Tiệm Trà Mây', province: 'Hà Nội', bankBin: '970422', accountNo: '999888777' },
+      products: [{ id: 'PRD-450001', name: 'Trà Sữa Ô Long', price: 35000 }],
+      staffList: [{ id: 'EMP-450002', name: 'Lan' }],
+      orders: [{ id: 'POS-450003', total: 35000 }],
+    });
+    assert.equal(full.completed, 5);
+  });
+
+  it('evaluates 4-step HR Setup accurately across demo and real records', () => {
+    const demo = getDemoDataset('retail_fnb');
+    const demoRes = evaluateHrSetup({
+      staffList: demo.staff,
+      rosterByWeek: { default: demo.roster },
+      attendance: demo.attendance,
+      cashbook: demo.cashbook,
+    });
+    assert.equal(demoRes.total, 4);
+    assert.equal(demoRes.completed, 0);
+
+    const realRes = evaluateHrSetup({
+      staffList: [{ id: 'EMP-555001', name: 'Trần Minh' }],
+      rosterByWeek: { default: demo.roster, 'week_2026-12-21': { 'Sáng_T2': 'Trần Minh' } },
+      attendance: [{ id: 'ATD-555001', staffId: 'EMP-555001' }],
+      cashbook: [{ id: 'TXN-555001', type: 'out', expenseGroup: 'Nhân viên', title: 'Chi lương T12' }],
+    });
+    assert.equal(realRes.completed, 4);
+    assert.equal(realRes.steps.every((s) => s.done), true);
+  });
+
+  it('evaluates 3-step BOM Setup and requires attach_bom before test_bom_sale', () => {
+    const demo = getDemoDataset('retail_fnb');
+    const demoBom = evaluateBomSetup({ products: demo.products, orders: demo.orders });
+    assert.equal(demoBom.total, 3);
+    assert.equal(demoBom.completed, 0);
+
+    // Real order alone without BOM product does not mark test_bom_sale complete
+    const noBomOrder = evaluateBomSetup({
+      products: [{ id: 'MAT-555001', name: 'Cà phê hạt', isMaterial: true }],
+      orders: [{ id: 'POS-555001', items: [{ id: 'PRD-555099', qty: 1 }] }],
+    });
+    assert.equal(noBomOrder.steps[0].done, true);
+    assert.equal(noBomOrder.steps[1].done, false);
+    assert.equal(noBomOrder.steps[2].done, false);
+
+    const fullBom = evaluateBomSetup({
+      products: [
+        { id: 'MAT-555001', name: 'Cà phê hạt', isMaterial: true },
+        { id: 'PRD-555002', name: 'Espresso', recipe: [{ materialId: 'MAT-555001', qty: 0.02 }] },
+      ],
+      orders: [{ id: 'POS-555001', items: [{ id: 'PRD-555002', qty: 1 }] }],
+    });
+    assert.equal(fullBom.completed, 3);
+  });
+
+  it('evaluates 3-step COD Setup accurately for ecom/shipping workflows', () => {
+    const demoEcom = getDemoDataset('ecom');
+    const demoCod = evaluateCodSetup({
+      workspace: {},
+      catalogs: {},
+      orders: demoEcom.orders,
+      cashbook: demoEcom.cashbook,
+    });
+    assert.equal(demoCod.total, 3);
+    assert.equal(demoCod.completed, 0);
+
+    const partialCod = evaluateCodSetup({
+      workspace: { onboardingChannels: ['Shopee', 'TikTok Shop'] },
+      catalogs: {},
+      orders: [{ id: 'DH-555001', channel: 'Shopee', trackingCode: 'SPX12345', paymentMethod: 'cod', codStatus: 'pending' }],
+      cashbook: [],
+    });
+    assert.equal(partialCod.completed, 2);
+    assert.equal(partialCod.steps[2].done, false);
+
+    const fullCod = evaluateCodSetup({
+      workspace: {},
+      catalogs: { salesChannels: ['Shopee'] },
+      orders: [{ id: 'DH-555001', channel: 'Shopee', trackingCode: 'SPX12345', paymentMethod: 'cod', codStatus: 'received' }],
+      cashbook: [],
+    });
+    assert.equal(fullCod.completed, 3);
+  });
+
+  it('builds a clean blank workspace state with preserved onboarding metadata', () => {
+    const blank = buildBlankWorkspaceState({
+      shopName: 'Xưởng Bánh Hoa Cúc',
+      industryId: 'ecom',
+      salutation: 'Chị',
+      province: 'Đà Nẵng',
+      channels: ['Shopee', 'TikTok Shop'],
+    });
+    assert.equal(blank.demoCleared, true);
+    assert.deepEqual(blank.products, []);
+    assert.deepEqual(blank.orders, []);
+    assert.deepEqual(blank.cashbook, []);
+    assert.deepEqual(blank.shifts, []);
+    assert.deepEqual(blank.stockIns, []);
+    assert.deepEqual(blank.partners, []);
+    assert.deepEqual(blank.staffList, []);
+    assert.deepEqual(blank.rosterByWeek, {});
+    assert.deepEqual(blank.attendance, []);
+    assert.deepEqual(blank.recurringExpenses, []);
+    assert.equal(blank.workspacePatch.demoCleared, true);
+    assert.equal(blank.workspacePatch.shopName, 'Xưởng Bánh Hoa Cúc');
+    assert.equal(blank.workspacePatch.name, 'Xưởng Bánh Hoa Cúc');
+    assert.equal(blank.workspacePatch.industry, 'ecom');
+    assert.equal(blank.workspacePatch.province, 'Đà Nẵng');
+    assert.equal(blank.workspacePatch.salutation, 'Chị');
+    assert.deepEqual(blank.workspacePatch.onboardingChannels, ['Shopee', 'TikTok Shop']);
+    assert.equal(blank.workspacePatch.onboardingCompleted, true);
+
+    const fallback = buildBlankWorkspaceState();
+    assert.equal(fallback.workspacePatch.shopName, 'Cửa hàng của tôi');
+    assert.equal(fallback.workspacePatch.industry, 'retail_fnb');
+  });
+});
+
+describe('Phase 3 foundation helpers (PnL flag, multi-type payroll, stock-in totals, VN provinces)', () => {
+  it('excludes cashbook entries with includeInPnl: false while keeping undefined and true', () => {
+    const res = summarizePeriodFinancials({
+      orders: [{ id: 'POS-1', total: 100000, dateStr: '20/12/2026', paymentMethod: 'cash' }],
+      cashbook: [
+        { id: 'TXN-1', type: 'in', amount: 50000, dateStr: '20/12/2026' }, // legacy undefined -> included
+        { id: 'TXN-2', type: 'in', amount: 30000, dateStr: '20/12/2026', includeInPnl: true }, // included
+        { id: 'TXN-3', type: 'in', amount: 200000, dateStr: '20/12/2026', includeInPnl: false }, // excluded (e.g. capital injection)
+        { id: 'TXN-4', type: 'out', amount: 20000, dateStr: '20/12/2026' }, // legacy undefined -> included
+        { id: 'TXN-5', type: 'out', amount: 15000, dateStr: '20/12/2026', includeInPnl: true }, // included
+        { id: 'TXN-6', type: 'out', amount: 500000, dateStr: '20/12/2026', includeInPnl: false }, // excluded (e.g. owner withdrawal)
+      ],
+      products: [],
+      period: 'all',
+    });
+
+    assert.equal(res.extraIn, 80000);
+    assert.equal(res.extraInCount, 2);
+    assert.equal(res.totalOut, 35000);
+    assert.equal(res.outCount, 2);
+    assert.equal(res.totalIn, 180000);
+    assert.equal(res.netCashflow, 145000);
+  });
+
+  it('computes payroll across shift, hourly, monthly salary types and order commission', () => {
+    const att = [
+      { id: 'ATD-1', staffId: 'EMP-1', staffName: 'Trần An', date: '2026-12-05', hours: 8, otHours: 1 },
+      { id: 'ATD-2', staffId: 'EMP-1', staffName: 'Trần An', date: '2026-12-06', hours: 6.5, otHours: 0 },
+    ];
+    const orders = [
+      { id: 'POS-1', staffId: 'EMP-1', total: 1000000, date: '2026-12-05' },
+      { id: 'POS-2', cashierName: 'Trần An', total: 500000, date: '2026-12-06' },
+      { id: 'POS-3', staffId: 'EMP-1', total: 300000, date: '2026-12-07', status: 'refunded' }, // excluded
+      { id: 'POS-4', staffId: 'EMP-1', total: 400000, date: '2026-11-15' }, // wrong month
+    ];
+
+    // Shift-based (default when salaryType omitted)
+    const shiftPay = computeEmployeePayroll(
+      { id: 'EMP-1', name: 'Trần An', payPerShift: 250000, otRate: 50000, commissionRate: 2 },
+      att,
+      {},
+      '2026-12',
+      orders
+    );
+    assert.equal(shiftPay.salaryType, 'shift');
+    assert.equal(shiftPay.basePay, 500000);
+    assert.equal(shiftPay.otPay, 50000);
+    assert.equal(shiftPay.attributedSales, 1500000);
+    assert.equal(shiftPay.commissionPay, 30000);
+    assert.equal(shiftPay.netPay, 580000);
+
+    // Hourly-based
+    const hourlyPay = computeEmployeePayroll(
+      { id: 'EMP-1', name: 'Trần An', salaryType: 'hourly', hourlyRate: 40000, otRate: 60000, commissionRate: 5 },
+      att,
+      {},
+      '2026-12',
+      orders
+    );
+    assert.equal(hourlyPay.salaryType, 'hourly');
+    assert.equal(hourlyPay.totalHours, 14.5);
+    assert.equal(hourlyPay.basePay, 580000);
+    assert.equal(hourlyPay.commissionPay, 75000);
+    assert.equal(hourlyPay.netPay, 715000);
+
+    // Monthly-based with fallback salesVolume when no orders matched
+    const monthlyPay = computeEmployeePayroll(
+      { id: 'EMP-2', name: 'Lê Bình', salaryType: 'monthly', monthlySalary: 8000000, allowance: 500000, commissionRate: 1, salesVolume: 10000000 },
+      [],
+      {},
+      '2026-12',
+      orders
+    );
+    assert.equal(monthlyPay.salaryType, 'monthly');
+    assert.equal(monthlyPay.basePay, 8000000);
+    assert.equal(monthlyPay.attributedSales, 10000000);
+    assert.equal(monthlyPay.commissionPay, 100000);
+    assert.equal(monthlyPay.netPay, 8600000);
+  });
+
+  it('computes stock-in totals across cash, full debt, and partial payment', () => {
+    const cash = computeStockInTotals({ qty: 10, unitCost: 50000, discount: 20000, importFee: 30000, payMode: 'cash' });
+    assert.deepEqual(cash, {
+      grossAmount: 500000,
+      discount: 20000,
+      importFee: 30000,
+      netPayable: 510000,
+      paidAmount: 510000,
+      debtAmount: 0,
+    });
+
+    const fullDebt = computeStockInTotals({ qty: 10, unitCost: 50000, discount: 20000, importFee: 30000, payMode: 'debt' });
+    assert.deepEqual(fullDebt, {
+      grossAmount: 500000,
+      discount: 20000,
+      importFee: 30000,
+      netPayable: 510000,
+      paidAmount: 0,
+      debtAmount: 510000,
+    });
+
+    const partial = computeStockInTotals({ qty: 10, unitCost: 50000, discount: 20000, importFee: 30000, paidAmount: 200000, payMode: 'debt' });
+    assert.deepEqual(partial, {
+      grossAmount: 500000,
+      discount: 20000,
+      importFee: 30000,
+      netPayable: 510000,
+      paidAmount: 200000,
+      debtAmount: 310000,
+    });
+  });
+
+  it('exports all 63 unique official Vietnamese provinces and municipalities', () => {
+    assert.equal(VN_PROVINCES.length, 63);
+    assert.equal(new Set(VN_PROVINCES).size, 63);
+    assert.ok(VN_PROVINCES.includes('TP. Hồ Chí Minh'));
+    assert.ok(VN_PROVINCES.includes('Hà Nội'));
+    assert.ok(VN_PROVINCES.includes('Đà Nẵng'));
+    assert.ok(VN_PROVINCES.includes('Hải Phòng'));
+    assert.ok(VN_PROVINCES.includes('Cần Thơ'));
+    assert.ok(VN_PROVINCES.includes('Yên Bái'));
+  });
+});
+
+describe('Phase 4 trial wizard slug & blank store helpers', () => {
+  it('slugifies Vietnamese shop names with đ/Đ, accents, special chars, and empty fallback', () => {
+    assert.equal(slugifyShopName('Tiệm Cà Phê Đá'), 'tiem-ca-phe-da');
+    assert.equal(slugifyShopName('ĐỒ GỖ MỸ NGHỆ & NỘI THẤT 24/7'), 'do-go-my-nghe-noi-that-24-7');
+    assert.equal(slugifyShopName('   Shop   Hoa   Tươi -- Q.1!   '), 'shop-hoa-tuoi-q-1');
+    assert.equal(slugifyShopName('Đà Nẵng Coffee & Bakery'), 'da-nang-coffee-bakery');
+    assert.equal(slugifyShopName(''), 'cua-hang-cua-toi');
+    assert.equal(slugifyShopName('   --- !!! ---  '), 'cua-hang-cua-toi');
+    assert.equal(slugifyShopName(null), 'cua-hang-cua-toi');
+  });
+
+  it('initializes blank workspace metadata and empty collections cleanly via buildBlankWorkspaceState', () => {
+    const shopName = 'Tiệm Bánh Mì Phố Cổ';
+    const blank = buildBlankWorkspaceState({
+      shopName,
+      industryId: 'retail_fnb',
+      salutation: 'Anh',
+      province: 'Hà Nội',
+      channels: ['Tại quầy (POS)', 'ShopeeFood'],
+    });
+    assert.equal(slugifyShopName(blank.workspacePatch.shopName), 'tiem-banh-mi-pho-co');
+    assert.equal(blank.demoCleared, true);
+    assert.equal(blank.products.length, 0);
+    assert.equal(blank.orders.length, 0);
+    assert.equal(blank.cashbook.length, 0);
+    assert.equal(blank.shifts.length, 0);
+    assert.equal(blank.stockIns.length, 0);
+    assert.equal(blank.partners.length, 0);
+    assert.equal(blank.staffList.length, 0);
+    assert.deepEqual(blank.rosterByWeek, {});
+    assert.equal(blank.attendance.length, 0);
+    assert.equal(blank.recurringExpenses.length, 0);
+    assert.equal(blank.workspacePatch.onboardingCompleted, true);
+    assert.equal(blank.workspacePatch.salutation, 'Anh');
+    assert.equal(blank.workspacePatch.province, 'Hà Nội');
+    assert.deepEqual(blank.workspacePatch.onboardingChannels, ['Tại quầy (POS)', 'ShopeeFood']);
+
+    const storeProgress = evaluateStoreSetup({
+      workspace: blank.workspacePatch,
+      shopBrand: { name: blank.workspacePatch.shopName, province: blank.workspacePatch.province },
+      products: blank.products,
+      staffList: blank.staffList,
+      orders: blank.orders,
+    });
+    assert.equal(storeProgress.completed, 1);
+    assert.equal(storeProgress.steps[0].done, true);
+    assert.equal(storeProgress.steps.slice(1).every((s) => s.done === false), true);
   });
 });

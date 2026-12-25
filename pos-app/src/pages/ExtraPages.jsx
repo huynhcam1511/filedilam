@@ -27,13 +27,24 @@ import {
   RefreshCw,
   Clock,
   Copy,
+  ListChecks,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+  UserPlus,
+  Pencil,
 } from 'lucide-react';
 import { db } from '../firebase';
+import { VN_PROVINCES } from '../services/vnProvinces';
 import BankPicker from '../components/BankPicker';
 import SideDrawer from '../components/SideDrawer';
 import ConfirmDialog from '../components/ConfirmDialog';
 import SaasSelect from '../components/SaaSSelect';
+import GuidedSetupChecklist from '../components/GuidedSetupChecklist';
+import PricingSection from '../components/PricingSection';
 import { getDefaultCatalogs } from '../services/masterCatalogs';
+import { evaluateStoreSetup } from '../services/setupProgress';
+import { getIndustryPreset } from '../services/industryPresets';
 import {
   COLOR_FAMILIES,
   COLOR_PAIR_PRESETS,
@@ -810,42 +821,179 @@ export function LowStockPage({ products = [], onGoInventory }) {
 }
 
 /**
- * 3. SỔ KHÁCH QUEN & GHI NỢ (Dễ nhìn, không thuật ngữ CRM)
+ * 3. SỔ KHÁCH QUEN, ĐỐI TÁC & CÔNG NỢ (KH & NCC)
  */
-export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = [], onCollectDebt, onLocalCashbookAdd, onGoCashbook }) {
+const CUSTOMER_GROUPS = ['Khách lẻ', 'Khách quen', 'Khách sỉ', 'VIP'];
+const CUSTOMER_TYPES = ['Cá nhân', 'Công ty'];
+const SUPPLIER_GROUPS = ['Xưởng sản xuất', 'Nhà phân phối', 'Đại lý sỉ', 'Khác'];
+
+const todayDdMmYyyy = () => new Date().toISOString().slice(0, 10).split('-').reverse().join('/');
+
+export function CustomersPage({
+  user,
+  wsId,
+  isDemoMode,
+  cashbook = [],
+  orders = [],
+  partners = [],
+  preset = null,
+  onCollectDebt,
+  onLocalCashbookAdd,
+  onLocalPartnerSave,
+  onLocalPartnerDelete,
+  onGoCashbook,
+}) {
   const [query, setQuery] = useState('');
   const [ledgerKind, setLedgerKind] = useState('customer'); // 'customer' | 'supplier'
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'debt' | 'paid'
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingPartnerId, setEditingPartnerId] = useState('');
+  const [showExtended, setShowExtended] = useState(false);
   const [confirmDebtRow, setConfirmDebtRow] = useState(null);
-  const [debtPartner, setDebtPartner] = useState('');
-  const [debtPhone, setDebtPhone] = useState('');
+  const [confirmDeletePartner, setConfirmDeletePartner] = useState(null);
+
+  // Unified Partner + Debt 2-Tier form state
+  const [partnerKind, setPartnerKind] = useState('customer'); // 'customer' | 'supplier'
+  const [partnerName, setPartnerName] = useState('');
+  const [partnerPhone, setPartnerPhone] = useState('');
+  const [customerGroup, setCustomerGroup] = useState('Khách quen');
+  const [customerType, setCustomerType] = useState('Cá nhân');
+  const [supplierGroup, setSupplierGroup] = useState('Nhà phân phối');
+  const [partnerEmail, setPartnerEmail] = useState('');
   const [debtAmount, setDebtAmount] = useState('');
-  const [debtTitle, setDebtTitle] = useState('');
-  const [debtKind, setDebtKind] = useState('customer'); // 'customer' | 'supplier'
+
+  // Tier 2 extended fields
+  const [address, setAddress] = useState('');
+  const [province, setProvince] = useState('');
+  const [ward, setWard] = useState('');
+  const [birthday, setBirthday] = useState('');
+  const [socialLink, setSocialLink] = useState('');
+  const [taxId, setTaxId] = useState('');
+  const [invoiceCompanyName, setInvoiceCompanyName] = useState('');
   const [debtDueDate, setDebtDueDate] = useState('');
   const [debtRefCode, setDebtRefCode] = useState('');
+  const [debtTitle, setDebtTitle] = useState('');
   const [msg, setMsg] = useState('');
+
+  const resetForm = (nextKind = ledgerKind) => {
+    setEditingPartnerId('');
+    setPartnerKind(nextKind === 'supplier' ? 'supplier' : 'customer');
+    setPartnerName('');
+    setPartnerPhone('');
+    setCustomerGroup('Khách quen');
+    setCustomerType('Cá nhân');
+    setSupplierGroup('Nhà phân phối');
+    setPartnerEmail('');
+    setDebtAmount('');
+    setAddress('');
+    setProvince('');
+    setWard('');
+    setBirthday('');
+    setSocialLink('');
+    setTaxId('');
+    setInvoiceCompanyName('');
+    setDebtDueDate('');
+    setDebtRefCode('');
+    setDebtTitle('');
+    setShowExtended(false);
+  };
+
+  const openCreateDrawer = () => {
+    resetForm(ledgerKind);
+    setDrawerOpen(true);
+  };
+
+  const openEditPartnerDrawer = (p) => {
+    if (!p) return;
+    const kind = p.kind === 'supplier' ? 'supplier' : 'customer';
+    setEditingPartnerId(p.id || '');
+    setPartnerKind(kind);
+    setPartnerName(p.name || '');
+    setPartnerPhone(p.phone || '');
+    setCustomerGroup(p.customerGroup || 'Khách quen');
+    setCustomerType(p.customerType || 'Cá nhân');
+    setSupplierGroup(p.supplierGroup || 'Nhà phân phối');
+    setPartnerEmail(p.email || '');
+    setDebtAmount('');
+    setAddress(p.address || '');
+    setProvince(p.province || '');
+    setWard(p.ward || '');
+    setBirthday(p.birthday || '');
+    setSocialLink(p.socialLink || '');
+    setTaxId(p.taxId || '');
+    setInvoiceCompanyName(p.invoiceCompanyName || '');
+    setDebtDueDate(p.dueDate || '');
+    setDebtRefCode(p.refCode || '');
+    setDebtTitle(p.title || '');
+    setShowExtended(false);
+    setDrawerOpen(true);
+  };
 
   const allRows = useMemo(() => {
     const isSupEntry = (c) =>
       c.debtType === 'supplier' ||
+      c.type === 'supplier_debt' ||
       String(c.id || '').startsWith('SUP-') ||
       String(c.title || '').toLowerCase().includes('nợ ncc');
 
+    const partnerById = new Map((partners || []).map((p) => [p.id, p]));
+
+    const partnerRows = (partners || []).map((p) => {
+      const kind = p.kind === 'supplier' ? 'supplier' : 'customer';
+      const openDebt = (cashbook || [])
+        .filter(
+          (c) =>
+            c.type === 'debt' &&
+            (isSupEntry(c) ? kind === 'supplier' : kind === 'customer') &&
+            (c.partnerId === p.id || (p.name && c.partner === p.name))
+        )
+        .reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      const subtitleParts = [
+        p.address,
+        p.ward,
+        p.province,
+        p.title,
+      ].filter(Boolean);
+      return {
+        id: p.id || (kind === 'supplier' ? 'SUPP-000000' : 'CUS-000000'),
+        rowType: 'partner',
+        debtType: kind,
+        partner: p.name || (kind === 'supplier' ? 'Nhà cung cấp' : 'Khách hàng'),
+        phone: p.phone || '',
+        email: p.email || '',
+        groupBadge: kind === 'supplier' ? p.supplierGroup || 'Nhà phân phối' : p.customerGroup || 'Khách quen',
+        typeBadge: kind === 'customer' && p.customerType === 'Công ty' ? 'Công ty' : '',
+        taxId: kind === 'supplier' ? p.taxId || '' : '',
+        province: p.province || '',
+        title: subtitleParts.length ? subtitleParts.join(' • ') : (kind === 'supplier' ? 'Hồ sơ nhà cung cấp' : 'Hồ sơ khách hàng'),
+        date: p.updatedAtStr || p.createdAtStr || '-',
+        amount: openDebt,
+        status: 'partner',
+        raw: p,
+      };
+    });
+
     const debtRows = (cashbook || [])
-      .filter((c) => c.type === 'debt' || ((c.type === 'in' || c.type === 'out') && String(c.title || '').toLowerCase().includes('nợ')))
+      .filter((c) => c.type === 'debt' || c.type === 'supplier_debt' || ((c.type === 'in' || c.type === 'out') && String(c.title || '').toLowerCase().includes('nợ')))
       .map((c) => {
         const sup = isSupEntry(c);
+        const linked = c.partnerId ? partnerById.get(c.partnerId) : null;
         return {
           id: c.id || (sup ? 'SUP-000000' : 'DEB-000000'),
+          rowType: 'debt',
           debtType: sup ? 'supplier' : 'customer',
           partner: c.partner || (sup ? 'Nhà cung cấp' : 'Khách lẻ'),
-          phone: c.phone || '',
-          title: c.title || (sup ? 'Ghi nợ nhập hàng NCC' : 'Ghi nợ tại quầy'),
+          phone: c.phone || linked?.phone || '',
+          groupBadge: linked ? (sup ? linked.supplierGroup : linked.customerGroup) : '',
+          typeBadge: linked && !sup && linked.customerType === 'Công ty' ? 'Công ty' : '',
+          taxId: linked && sup ? linked.taxId || '' : '',
+          province: linked?.province || '',
+          title: [c.title || (sup ? 'Ghi nợ nhập hàng NCC' : 'Ghi nợ tại quầy'), c.dueDate ? `Hạn ${c.dueDate}` : '', c.refCode ? `Ref ${c.refCode}` : '']
+            .filter(Boolean)
+            .join(' • '),
           date: c.date || '-',
           amount: Number(c.amount) || 0,
-          status: c.type === 'debt' ? 'debt' : 'paid',
+          status: c.type === 'debt' || c.type === 'supplier_debt' ? 'debt' : 'paid',
           raw: c,
         };
       });
@@ -854,9 +1002,14 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
       .filter((o) => o.customerName || o.customerPhone)
       .map((o) => ({
         id: o.id || 'POS-000000',
+        rowType: 'order',
         debtType: 'customer',
         partner: o.customerName || o.customerPhone || 'Khách quen',
         phone: o.customerPhone || '',
+        groupBadge: '',
+        typeBadge: '',
+        taxId: '',
+        province: '',
         title: `Mua ${(o.items || []).length} sản phẩm tại quầy`,
         date: o.dateStr || '-',
         amount: Number(o.total) || 0,
@@ -864,8 +1017,8 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
         raw: o,
       }));
 
-    return [...debtRows, ...orderCustRows];
-  }, [cashbook, orders]);
+    return [...partnerRows, ...debtRows, ...orderCustRows];
+  }, [partners, cashbook, orders]);
 
   const kindRows = useMemo(
     () => allRows.filter((r) => r.debtType === ledgerKind),
@@ -884,14 +1037,17 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
         r.id.toLowerCase().includes(q) ||
         r.partner.toLowerCase().includes(q) ||
         r.phone.toLowerCase().includes(q) ||
+        String(r.taxId || '').toLowerCase().includes(q) ||
+        String(r.province || '').toLowerCase().includes(q) ||
+        String(r.groupBadge || '').toLowerCase().includes(q) ||
         r.title.toLowerCase().includes(q);
       return matchStatus && matchQ;
     });
   }, [kindRows, query, statusFilter]);
 
   const stats = useMemo(() => {
-    const custDebts = allRows.filter((r) => r.debtType === 'customer' && r.status === 'debt');
-    const supDebts = allRows.filter((r) => r.debtType === 'supplier' && r.status === 'debt');
+    const custDebts = allRows.filter((r) => r.rowType !== 'partner' && r.debtType === 'customer' && r.status === 'debt');
+    const supDebts = allRows.filter((r) => r.rowType !== 'partner' && r.debtType === 'supplier' && r.status === 'debt');
     const paidItems = kindRows.filter((r) => r.status === 'paid');
     const loyalItems = kindRows.filter((r) => r.status === 'loyal');
     return {
@@ -918,38 +1074,88 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
     }
   };
 
+  const handleDeletePartner = (row) => {
+    if (!row?.id) return;
+    onLocalPartnerDelete?.(row.id);
+    setMsg(`Đã xóa hồ sơ ${row.debtType === 'supplier' ? 'NCC' : 'khách hàng'} ${row.partner} (${row.id}).`);
+    setTimeout(() => setMsg(''), 3000);
+  };
+
   const handleAddDebt = async (e) => {
     e.preventDefault();
+    if (!partnerName.trim()) return;
+
     const amt = Number(String(debtAmount || '').replace(/[^\d]/g, '')) || 0;
-    if (!debtPartner.trim() || amt <= 0) return;
-    const id = `${debtKind === 'supplier' ? 'SUP' : 'DEB'}-${Date.now().toString().slice(-6)}`;
-    const entry = {
-      id,
-      type: debtKind === 'supplier' ? 'supplier_debt' : 'debt',
-      partner: debtPartner.trim(),
-      phone: debtPhone.trim(),
-      title: debtTitle.trim() || (debtKind === 'supplier' ? 'Ghi nợ nhập hàng NCC' : 'Ghi nợ khách quen'),
-      dueDate: debtDueDate,
+    const isSup = partnerKind === 'supplier';
+    const nowDate = todayDdMmYyyy();
+    const stamp = Date.now().toString().slice(-6);
+    const partnerId = editingPartnerId || `${isSup ? 'SUPP' : 'CUS'}-${stamp}`;
+    const existingPartner = editingPartnerId ? (partners || []).find((p) => p.id === editingPartnerId) : null;
+
+    const partnerRecord = {
+      id: partnerId,
+      kind: partnerKind,
+      name: partnerName.trim(),
+      phone: partnerPhone.trim(),
+      ...(isSup
+        ? {
+            supplierGroup,
+            email: partnerEmail.trim(),
+            taxId: taxId.trim(),
+            invoiceCompanyName: invoiceCompanyName.trim(),
+          }
+        : {
+            customerGroup,
+            customerType,
+            birthday: birthday.trim(),
+            socialLink: socialLink.trim(),
+          }),
+      address: address.trim(),
+      province,
+      ward: ward.trim(),
+      dueDate: debtDueDate.trim(),
       refCode: debtRefCode.trim(),
-      amount: amt,
-      date: new Date().toISOString().slice(0, 10).split('-').reverse().join('/'),
+      title: debtTitle.trim(),
+      createdAtStr: existingPartner?.createdAtStr || nowDate,
+      updatedAtStr: nowDate,
     };
-    onLocalCashbookAdd?.(entry);
-    if (!isDemoMode && wsId && user?.uid) {
-      await setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id), {
-        ...entry,
-        createdAt: serverTimestamp(),
-      }).catch(() => {});
+
+    onLocalPartnerSave?.(partnerRecord);
+
+    let createdDebtId = '';
+    if (amt > 0) {
+      createdDebtId = `${isSup ? 'SUP' : 'DEB'}-${stamp}`;
+      const entry = {
+        id: createdDebtId,
+        type: 'debt',
+        debtType: isSup ? 'supplier' : 'customer',
+        partnerId,
+        partner: partnerName.trim(),
+        phone: partnerPhone.trim(),
+        title: debtTitle.trim() || (isSup ? 'Ghi nợ nhập hàng NCC' : 'Ghi nợ khách quen'),
+        dueDate: debtDueDate.trim(),
+        refCode: debtRefCode.trim(),
+        amount: amt,
+        date: nowDate,
+      };
+      onLocalCashbookAdd?.(entry);
+      if (!isDemoMode && wsId && user?.uid) {
+        await setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', createdDebtId), {
+          ...entry,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+      }
     }
-    setDebtPartner('');
-    setDebtPhone('');
-    setDebtAmount('');
-    setDebtTitle('');
-    setDebtDueDate('');
-    setDebtRefCode('');
+
+    setLedgerKind(partnerKind);
     setDrawerOpen(false);
-    setMsg(`Đã tạo phiếu nợ ${id} cho ${entry.partner}.`);
-    setTimeout(() => setMsg(''), 3000);
+    resetForm(partnerKind);
+    setMsg(
+      createdDebtId
+        ? `Đã lưu ${partnerRecord.name} (${partnerId}) & phiếu nợ ${createdDebtId}.`
+        : `Đã lưu hồ sơ ${isSup ? 'NCC' : 'khách hàng'} ${partnerRecord.name} (${partnerId}).`
+    );
+    setTimeout(() => setMsg(''), 3500);
   };
 
   return (
@@ -957,13 +1163,23 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
+          <div className="relative w-56 max-w-full">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={preset?.customersLabel ? `Tìm ${preset.customersLabel.toLowerCase()}, SĐT, mã...` : 'Tìm tên, SĐT, mã, MST...'}
+              className="w-full h-9 pl-8 pr-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
+            />
+          </div>
           <FilterDropdown
             label="Đối tượng"
             value={ledgerKind}
             onChange={setLedgerKind}
             options={[
-              { value: 'customer', label: `Khách nợ (${stats.debtCount})` },
-              { value: 'supplier', label: `Nợ NCC (${stats.supDebtCount})` },
+              { value: 'customer', label: `Khách hàng & Nợ (${stats.debtCount})` },
+              { value: 'supplier', label: `Nhà cung cấp & Nợ (${stats.supDebtCount})` },
             ]}
           />
           <FilterDropdown
@@ -973,7 +1189,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
             options={[
               { value: 'all', label: `Tất cả (${kindRows.length})` },
               { value: 'debt', label: 'Đang nợ' },
-              { value: 'paid', label: ledgerKind === 'supplier' ? 'Đã trả NCC' : 'Đã thu / Khách quen' },
+              { value: 'paid', label: ledgerKind === 'supplier' ? 'Đã trả NCC / Hồ sơ' : 'Đã thu / Hồ sơ KH' },
             ]}
           />
           {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
@@ -989,11 +1205,11 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
           </button>
           <button
             type="button"
-            onClick={() => setDrawerOpen(true)}
+            onClick={openCreateDrawer}
             className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Ghi nợ mới</span>
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Ghi nợ / Thêm đối tác</span>
           </button>
         </div>
       </header>
@@ -1024,26 +1240,57 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã phiếu</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Khách hàng</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">
+                {ledgerKind === 'supplier' ? 'Nhà cung cấp' : 'Khách hàng'}
+              </th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày ghi</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nội dung</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Trạng thái</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số tiền</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right w-28">Thao tác</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right w-36">Thao tác</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r, idx) => (
               <tr
-                key={`${r.id}-${idx}`}
-                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                key={`${r.rowType}-${r.id}-${idx}`}
+                onClick={r.rowType === 'partner' ? () => openEditPartnerDrawer(r.raw) : undefined}
+                className={`group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${
+                  r.rowType === 'partner' ? 'cursor-pointer' : ''
+                }`}
               >
                 <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
                   {r.id}
                 </td>
                 <td className="px-4 py-3 text-xs font-semibold text-slate-900">
-                  <div>{r.partner}</div>
-                  {r.phone && <div className="text-[11px] font-normal text-slate-400">{r.phone}</div>}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span>{r.partner}</span>
+                    {r.groupBadge && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-600">
+                        {r.groupBadge}
+                      </span>
+                    )}
+                    {r.typeBadge && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border border-sky-200 bg-sky-50 text-[11px] font-medium text-sky-700">
+                        {r.typeBadge}
+                      </span>
+                    )}
+                    {r.taxId && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border border-amber-200 bg-amber-50 text-[11px] font-mono font-medium text-amber-800">
+                        MST {r.taxId}
+                      </span>
+                    )}
+                    {r.province && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border border-slate-200 bg-white text-[11px] font-normal text-slate-500">
+                        {r.province}
+                      </span>
+                    )}
+                  </div>
+                  {(r.phone || r.email) && (
+                    <div className="text-[11px] font-normal text-slate-400 mt-0.5">
+                      {[r.phone, r.email].filter(Boolean).join(' • ')}
+                    </div>
+                  )}
                 </td>
                 <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">{r.date}</td>
                 <td className="px-4 py-3 text-xs text-slate-600">{r.title}</td>
@@ -1051,36 +1298,78 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
                   <span className="inline-flex items-center gap-1.5">
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
-                        r.status === 'debt' ? 'bg-rose-500' : r.status === 'paid' ? 'bg-emerald-500' : 'bg-sky-500'
+                        r.status === 'debt'
+                          ? 'bg-rose-500'
+                          : r.status === 'paid'
+                          ? 'bg-emerald-500'
+                          : r.status === 'partner'
+                          ? r.amount > 0
+                            ? 'bg-amber-500'
+                            : 'bg-slate-400'
+                          : 'bg-sky-500'
                       }`}
                     />
                     <span className={r.status === 'debt' ? 'text-rose-700' : 'text-slate-700'}>
-                      {r.status === 'debt' ? 'Đang nợ' : r.status === 'paid' ? 'Đã thu nợ' : 'Khách quen'}
+                      {r.status === 'debt'
+                        ? 'Đang nợ'
+                        : r.status === 'paid'
+                        ? r.debtType === 'supplier'
+                          ? 'Đã trả NCC'
+                          : 'Đã thu nợ'
+                        : r.status === 'partner'
+                        ? r.amount > 0
+                          ? 'Đang có nợ'
+                          : 'Hồ sơ đối tác'
+                        : 'Khách quen'}
                     </span>
                   </span>
                 </td>
                 <td
                   className={`px-4 py-3 text-right text-xs font-bold tabular-nums whitespace-nowrap ${
-                    r.status === 'debt' ? 'text-rose-600' : 'text-emerald-700'
+                    r.status === 'debt' || (r.status === 'partner' && r.amount > 0)
+                      ? 'text-rose-600'
+                      : r.status === 'partner'
+                      ? 'text-slate-400'
+                      : 'text-emerald-700'
                   }`}
                 >
-                  {formatVnd(r.amount)}
+                  {r.status === 'partner' && r.amount === 0 ? '—' : formatVnd(r.amount)}
                 </td>
-                <td className="px-4 py-3 text-right whitespace-nowrap">
-                      {r.status === 'debt' ? (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDebtRow(r)}
-                          className={`h-7 px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 transition ${
-                            r.debtType === 'supplier'
-                              ? 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800'
-                              : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
-                          }`}
-                        >
-                          <CheckCircle2 className="w-3 h-3" />
-                          {r.debtType === 'supplier' ? 'Trả nợ NCC' : 'Thu nợ'}
-                        </button>
-                      ) : (
+                <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                  {r.status === 'debt' ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDebtRow(r)}
+                      className={`h-7 px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 transition ${
+                        r.debtType === 'supplier'
+                          ? 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800'
+                          : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      {r.debtType === 'supplier' ? 'Trả nợ NCC' : 'Thu nợ'}
+                    </button>
+                  ) : r.rowType === 'partner' ? (
+                    <div className="inline-flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditPartnerDrawer(r.raw)}
+                        className="h-7 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                        title="Chỉnh sửa hồ sơ"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>Sửa</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeletePartner(r)}
+                        className="h-7 w-7 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 inline-flex items-center justify-center transition"
+                        title="Xóa đối tác"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
                     <span className="text-[11px] text-slate-300">—</span>
                   )}
                 </td>
@@ -1089,7 +1378,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
             {rows.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-4 py-12 text-center text-xs text-slate-400">
-                  Không có dữ liệu khách quen hoặc công nợ phù hợp.
+                  Không có dữ liệu khách quen, đối tác hoặc công nợ phù hợp.
                 </td>
               </tr>
             )}
@@ -1099,15 +1388,27 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
 
       <SideDrawer
         open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        title="Ghi nhận công nợ khách hàng"
-        subtitle="Sinh mã phiếu chuẩn DEB-XXXXXX / SUP-XXXXXX"
+        onClose={() => {
+          setDrawerOpen(false);
+          resetForm(ledgerKind);
+        }}
+        title={
+          editingPartnerId
+            ? `Cập nhật ${partnerKind === 'supplier' ? 'Nhà cung cấp' : 'Khách hàng'} (${editingPartnerId})`
+            : partnerKind === 'supplier'
+            ? 'Thêm Nhà cung cấp & Ghi nợ'
+            : 'Thêm Khách hàng & Ghi nợ'
+        }
+        subtitle="Lưu hồ sơ đối tác (CUS-/SUPP-) & tùy chọn tạo phiếu nợ (DEB-/SUP-)"
         onSubmit={handleAddDebt}
         footer={
           <>
             <button
               type="button"
-              onClick={() => setDrawerOpen(false)}
+              onClick={() => {
+                setDrawerOpen(false);
+                resetForm(ledgerKind);
+              }}
               className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               Hủy
@@ -1116,94 +1417,285 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
               type="submit"
               className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
             >
-              Lưu phiếu nợ
+              {editingPartnerId ? 'Lưu cập nhật' : 'Lưu đối tác'}
             </button>
           </>
         }
       >
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Loại công nợ</label>
-                  <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-slate-100 p-0.5">
-                    {[
-                      { id: 'customer', label: 'Khách hàng còn nợ' },
-                      { id: 'supplier', label: 'Nợ nhà cung cấp' },
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setDebtKind(opt.id)}
-                        className={`h-8 rounded-md text-xs font-semibold transition ${
-                          debtKind === opt.id ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {debtKind === 'supplier' ? 'Tên Nhà cung cấp / Xưởng *' : 'Tên khách hàng *'}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={debtPartner}
-                    onChange={(e) => setDebtPartner(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">Loại đối tác</label>
+          <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-slate-100 p-0.5">
+            {[
+              { id: 'customer', label: 'Khách hàng' },
+              { id: 'supplier', label: 'Nhà cung cấp' },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={Boolean(editingPartnerId)}
+                onClick={() => setPartnerKind(opt.id)}
+                className={`h-8 rounded-md text-xs font-semibold transition ${
+                  partnerKind === opt.id ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                } ${editingPartnerId && partnerKind !== opt.id ? 'opacity-50 cursor-not-allowed' : ''}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Tier 1: Thông tin cốt lõi */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">
+            {partnerKind === 'supplier' ? 'Tên Nhà cung cấp / Xưởng *' : 'Tên khách hàng *'}
+          </label>
+          <input
+            type="text"
+            required
+            value={partnerName}
+            onChange={(e) => setPartnerName(e.target.value)}
+            placeholder={partnerKind === 'supplier' ? 'VD: Xưởng may Minh Anh' : 'VD: Chị Lan - Q.3'}
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+          />
+        </div>
+
+        {partnerKind === 'customer' ? (
+          <>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Số điện thoại</label>
+                <input
+                  type="tel"
+                  value={partnerPhone}
+                  onChange={(e) => setPartnerPhone(e.target.value)}
+                  placeholder="09xx..."
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Nhóm khách</label>
+                <SaasSelect
+                  size="md"
+                  value={customerGroup}
+                  onChange={setCustomerGroup}
+                  options={CUSTOMER_GROUPS}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Loại khách hàng</label>
+                <SaasSelect
+                  size="md"
+                  value={customerType}
+                  onChange={setCustomerType}
+                  options={CUSTOMER_TYPES}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {editingPartnerId ? 'Ghi nợ thêm (tùy chọn)' : 'Số tiền ghi nợ (tùy chọn)'}
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={debtAmount ? new Intl.NumberFormat('vi-VN').format(Number(debtAmount) || 0) : ''}
+                  onChange={(e) => setDebtAmount(e.target.value.replace(/[^\d]/g, ''))}
+                  placeholder="0 đ"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Số điện thoại</label>
+                <input
+                  type="tel"
+                  value={partnerPhone}
+                  onChange={(e) => setPartnerPhone(e.target.value)}
+                  placeholder="09xx..."
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Nhóm NCC</label>
+                <SaasSelect
+                  size="md"
+                  value={supplierGroup}
+                  onChange={setSupplierGroup}
+                  options={SUPPLIER_GROUPS}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+                <input
+                  type="email"
+                  value={partnerEmail}
+                  onChange={(e) => setPartnerEmail(e.target.value)}
+                  placeholder="ncc@congty.vn"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {editingPartnerId ? 'Ghi nợ thêm (tùy chọn)' : 'Số tiền ghi nợ NCC (tùy chọn)'}
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={debtAmount ? new Intl.NumberFormat('vi-VN').format(Number(debtAmount) || 0) : ''}
+                  onChange={(e) => setDebtAmount(e.target.value.replace(/[^\d]/g, ''))}
+                  placeholder="0 đ"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Tier 2: Thông tin mở rộng (Collapsible Accordion) */}
+        <div className="border-t border-slate-200 pt-3">
+          <button
+            type="button"
+            onClick={() => setShowExtended((v) => !v)}
+            className="w-full flex items-center justify-between text-xs font-semibold text-slate-700 hover:text-emerald-700 py-1 transition"
+          >
+            <span>Thông tin mở rộng</span>
+            {showExtended ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+          </button>
+
+          {showExtended && (
+            <div className="mt-3 space-y-3">
+              {partnerKind === 'supplier' && (
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Số điện thoại</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Mã số thuế</label>
                     <input
-                      type="tel"
-                      value={debtPhone}
-                      onChange={(e) => setDebtPhone(e.target.value)}
+                      type="text"
+                      value={taxId}
+                      onChange={(e) => setTaxId(e.target.value)}
+                      placeholder="03xxxxxxxx"
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Hạn thanh toán</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Tên công ty xuất hóa đơn</label>
                     <input
-                      type="date"
-                      value={debtDueDate}
-                      onChange={(e) => setDebtDueDate(e.target.value)}
+                      type="text"
+                      value={invoiceCompanyName}
+                      onChange={(e) => setInvoiceCompanyName(e.target.value)}
+                      placeholder="Công ty TNHH..."
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
                     />
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Số tiền ghi nợ (đ) *</label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      required
-                      value={debtAmount ? new Intl.NumberFormat('vi-VN').format(Number(debtAmount) || 0) : ''}
-                      onChange={(e) => setDebtAmount(e.target.value.replace(/[^\d]/g, ''))}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right font-bold tabular-nums focus:outline-none focus:border-emerald-600"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Mã đơn / Phiếu liên quan</label>
-                    <input
-                      type="text"
-                      value={debtRefCode}
-                      onChange={(e) => setDebtRefCode(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
-                    />
-                  </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Địa chỉ</label>
+                <input
+                  type="text"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Số nhà, tên đường..."
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tỉnh / Thành phố</label>
+                  <select
+                    value={province}
+                    onChange={(e) => setProvince(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-600"
+                  >
+                    <option value="">-- Chọn tỉnh/thành --</option>
+                    {VN_PROVINCES.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Nội dung / Ghi chú</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Phường / Xã</label>
                   <input
                     type="text"
-                    value={debtTitle}
-                    onChange={(e) => setDebtTitle(e.target.value)}
+                    value={ward}
+                    onChange={(e) => setWard(e.target.value)}
+                    placeholder="Phường / Xã"
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
                   />
                 </div>
+              </div>
+
+              {partnerKind === 'customer' && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày sinh</label>
+                    <input
+                      type="text"
+                      value={birthday}
+                      onChange={(e) => setBirthday(e.target.value)}
+                      placeholder="dd/mm/yyyy"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Zalo / Facebook</label>
+                    <input
+                      type="text"
+                      value={socialLink}
+                      onChange={(e) => setSocialLink(e.target.value)}
+                      placeholder="SĐT Zalo hoặc link FB"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Hạn thanh toán</label>
+                  <input
+                    type="text"
+                    value={debtDueDate}
+                    onChange={(e) => setDebtDueDate(e.target.value)}
+                    placeholder="dd/mm/yyyy"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Mã đơn / Phiếu liên quan</label>
+                  <input
+                    type="text"
+                    value={debtRefCode}
+                    onChange={(e) => setDebtRefCode(e.target.value)}
+                    placeholder="POS-... / STK-..."
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Nội dung / Ghi chú</label>
+                <input
+                  type="text"
+                  value={debtTitle}
+                  onChange={(e) => setDebtTitle(e.target.value)}
+                  placeholder="Ghi chú công nợ hoặc lưu ý giao hàng..."
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+            </div>
+          )}
+        </div>
       </SideDrawer>
 
       <ConfirmDialog
@@ -1221,6 +1713,22 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
         onClose={() => setConfirmDebtRow(null)}
         onConfirm={() => {
           if (confirmDebtRow) handleCollect(confirmDebtRow);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeletePartner)}
+        tone="danger"
+        title={`Xóa hồ sơ ${confirmDeletePartner?.debtType === 'supplier' ? 'Nhà cung cấp' : 'Khách hàng'}`}
+        description={
+          confirmDeletePartner
+            ? `Bạn chắc chắn muốn xóa ${confirmDeletePartner.partner} (${confirmDeletePartner.id}) khỏi danh sách đối tác? Các phiếu thu chi/công nợ đã ghi trong Sổ quỹ vẫn được giữ nguyên.`
+            : ''
+        }
+        confirmLabel="Xóa đối tác"
+        onClose={() => setConfirmDeletePartner(null)}
+        onConfirm={() => {
+          if (confirmDeletePartner) handleDeletePartner(confirmDeletePartner);
         }}
       />
     </div>
@@ -1262,6 +1770,15 @@ export function SimpleSettingsPage({
   versionInfo,
   industryName = 'Cửa hàng',
   onApplyUpdate,
+  orders = [],
+  staffList = [],
+  tier = 'free',
+  limits = null,
+  activeEntitlement = null,
+  preset = null,
+  onOpenPricing,
+  onSignInGoogle,
+  onNavigateTab,
 }) {
   const scope = brandScopeKey || wsId || industryId || 'retail_fnb';
   const sk = (k) => `${k}_${scope}`;
@@ -1702,7 +2219,10 @@ export function SimpleSettingsPage({
   const slotFamily = editingColorSlot === 2 ? activeSecondaryFamily : activeColorFamily;
   const currentFamilyObj = COLOR_FAMILIES.find((f) => f.id === slotFamily) || COLOR_FAMILIES[0];
 
-  const [settingsTab, setSettingsTab] = useState(initialTab || 'brand'); // 'brand' | 'payment' | 'photos' | 'promos' | 'menu' | 'security'
+  const [settingsTab, setSettingsTab] = useState(initialTab || 'brand'); // 'setup' | 'brand' | 'payment' | 'subscription' | 'promos' | 'catalogs' | 'menu' | 'security' | 'logs' | 'updates' | 'guide'
+  useEffect(() => {
+    if (initialTab) setSettingsTab(initialTab);
+  }, [initialTab]);
   const [dragNavId, setDragNavId] = useState('');
   const [photoQuery, setPhotoQuery] = useState('');
   const [showRawMaterials, setShowRawMaterials] = useState(false);
@@ -1787,9 +2307,82 @@ export function SimpleSettingsPage({
     }).replace('-compact2.png', '-qr_only.png');
   }, [bankBin, bankAcc, accountName]);
 
+  const storeSetup = useMemo(
+    () =>
+      evaluateStoreSetup({
+        workspace: {
+          ...(workspace || {}),
+          bankBin,
+          accountNo: bankAcc,
+          phone: shopPhone,
+          address: shopAddress,
+        },
+        shopBrand: {
+          ...initialBrand,
+          shopName,
+          phone: shopPhone,
+          address: shopAddress,
+        },
+        products,
+        staffList,
+        orders,
+        securityConfig,
+      }),
+    [
+      workspace,
+      bankBin,
+      bankAcc,
+      shopPhone,
+      shopAddress,
+      initialBrand,
+      shopName,
+      products,
+      staffList,
+      orders,
+      securityConfig,
+    ]
+  );
+
+  const warehousesCount = Math.max(1, (safeCatalogs?.warehouses || []).length || 1);
+  const normTier = String(tier || 'free').toLowerCase();
+  const currentPlanLabel =
+    limits?.label?.split(' (')[0] || (normTier === 'free' ? 'Miễn phí (0đ)' : normTier.toUpperCase());
+  const maxBranchesLabel = limits?.maxBranches === -1 ? 'Không giới hạn' : (limits?.maxBranches ?? 1);
+  const resolvedIndustryName = preset?.name || industryName || getIndustryPreset(industryId).name;
+
+  const expiryMeta = useMemo(() => {
+    if (normTier.startsWith('lifetime')) {
+      return { kind: 'lifetime', label: 'Trọn đời', dateStr: '' };
+    }
+    if (normTier === 'free' || !activeEntitlement?.expiresAt) {
+      return { kind: 'unlimited', label: 'Không giới hạn', sub: normTier === 'free' ? 'Dùng thử 0đ' : '', dateStr: '' };
+    }
+    const rawExp = activeEntitlement.expiresAt;
+    let expMs = null;
+    if (typeof rawExp?.toMillis === 'function') expMs = rawExp.toMillis();
+    else if (typeof rawExp?.seconds === 'number') expMs = rawExp.seconds * 1000;
+    else {
+      const parsed = new Date(rawExp).getTime();
+      if (!Number.isNaN(parsed)) expMs = parsed;
+    }
+    if (expMs === null) {
+      return { kind: 'unlimited', label: 'Không giới hạn', sub: '', dateStr: '' };
+    }
+    const daysLeft = Math.max(0, Math.ceil((expMs - Date.now()) / 86400000));
+    const d = new Date(expMs);
+    const dateStr = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    return {
+      kind: daysLeft <= 3 ? 'danger' : daysLeft <= 7 ? 'warn' : 'ok',
+      label: `Còn ${daysLeft} ngày`,
+      dateStr,
+    };
+  }, [normTier, activeEntitlement?.expiresAt]);
+
   const settingsNavItems = [
+    { id: 'setup', label: 'Khởi tạo', countBadge: `${storeSetup.completed}/${storeSetup.total}`, icon: ListChecks },
     { id: 'brand', label: 'Thông tin & Thương hiệu', icon: Store },
     { id: 'payment', label: 'Thanh toán & Máy in', icon: CreditCard },
+    { id: 'subscription', label: 'Gói dịch vụ & Thanh toán', icon: Sparkles },
     { id: 'promos', label: 'Chính sách Chiết khấu', count: promotions.filter((p) => p.active !== false).length, icon: Tag },
     { id: 'catalogs', label: 'Danh mục chuẩn hóa', icon: Layers },
     { id: 'menu', label: 'Bố cục thanh menu', icon: LayoutList },
@@ -1833,6 +2426,10 @@ export function SimpleSettingsPage({
                 </span>
                 {t.hasDot ? (
                   <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                ) : t.countBadge ? (
+                  <span className="rounded-md border border-emerald-200 bg-emerald-50 text-[#059669] text-[11px] font-semibold px-1.5 py-0.5 tabular-nums shrink-0">
+                    {t.countBadge}
+                  </span>
                 ) : (
                   typeof t.count === 'number' && (
                     <span className="text-[11px] font-mono opacity-75 shrink-0">{t.count}</span>
@@ -1856,12 +2453,18 @@ export function SimpleSettingsPage({
                 type="button"
                 onClick={() => setSettingsTab(t.id)}
                 style={active ? { backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
-                className={`h-8 px-2.5 rounded-lg text-xs whitespace-nowrap shrink-0 ${
+                className={`h-8 px-2.5 rounded-lg text-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
                   active ? 'font-semibold' : 'font-medium text-slate-600'
                 }`}
               >
-                {t.label}
-                {typeof t.count === 'number' ? ` (${t.count})` : ''}
+                <span>{t.label}</span>
+                {t.countBadge ? (
+                  <span className="rounded-md border border-emerald-200 bg-emerald-50 text-[#059669] text-[11px] font-semibold px-1.5 py-0.5 tabular-nums">
+                    {t.countBadge}
+                  </span>
+                ) : typeof t.count === 'number' ? (
+                  <span>({t.count})</span>
+                ) : null}
               </button>
             );
           })}
@@ -1878,8 +2481,147 @@ export function SimpleSettingsPage({
         </header>
 
       {/* Single clean Full-Bleed scroll body */}
-      <form id="fdl-settings-form" onSubmit={handleSave} className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
-        <div className="w-full space-y-5">
+      <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
+        {settingsTab === 'subscription' ? (
+          <div className="w-full space-y-5">
+            {/* 4-Metric Summary Bar */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 space-y-1">
+                <div className="text-[11px] font-medium text-slate-500">Gói hiện tại</div>
+                <div className="text-sm font-bold font-heading text-slate-900 truncate">{currentPlanLabel}</div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 space-y-1">
+                <div className="text-[11px] font-medium text-slate-500">Số chi nhánh</div>
+                <div className="text-sm font-bold font-heading text-slate-900 tabular-nums">
+                  {warehousesCount} / {maxBranchesLabel}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 space-y-1">
+                <div className="text-[11px] font-medium text-slate-500">Ngành hàng</div>
+                <div className="text-sm font-bold font-heading text-slate-900 truncate">{resolvedIndustryName}</div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 space-y-1">
+                <div className="text-[11px] font-medium text-slate-500">Hạn sử dụng</div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {expiryMeta.kind === 'lifetime' ? (
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-[#059669] text-xs font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                      <span>{expiryMeta.label}</span>
+                    </span>
+                  ) : expiryMeta.kind === 'unlimited' ? (
+                    <span className="text-sm font-bold font-heading text-slate-900">
+                      {expiryMeta.label}
+                      {expiryMeta.sub ? (
+                        <span className="ml-1.5 text-[11px] font-medium text-slate-500">({expiryMeta.sub})</span>
+                      ) : null}
+                    </span>
+                  ) : (
+                    <>
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-xs font-semibold tabular-nums ${
+                          expiryMeta.kind === 'danger'
+                            ? 'border-rose-200 bg-rose-50 text-rose-700'
+                            : expiryMeta.kind === 'warn'
+                            ? 'border-amber-200 bg-amber-50 text-amber-700'
+                            : 'border-emerald-200 bg-emerald-50 text-[#059669]'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            expiryMeta.kind === 'danger'
+                              ? 'bg-rose-600'
+                              : expiryMeta.kind === 'warn'
+                              ? 'bg-amber-500'
+                              : 'bg-[#059669]'
+                          }`}
+                        />
+                        <span>{expiryMeta.label}</span>
+                      </span>
+                      {expiryMeta.dateStr && (
+                        <span className="text-[11px] font-mono text-slate-500 tabular-nums">{expiryMeta.dateStr}</span>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <PricingSection
+              currentTier={tier}
+              industryId={industryId}
+              user={user}
+              coreVersion={versionInfo?.currentCoreVer || 'v1.2.0'}
+              industryVersion={versionInfo?.currentIndVer || preset?.version || 'v1.0.0'}
+              onSelectFree={() => setSettingsTab('brand')}
+              onRequireLogin={onSignInGoogle || onOpenPricing}
+            />
+          </div>
+        ) : (
+        <form id="fdl-settings-form" onSubmit={handleSave} className="w-full space-y-5">
+          {settingsTab === 'setup' && (
+            <div className="w-full space-y-5">
+              <GuidedSetupChecklist
+                title="Khởi tạo cửa hàng từng bước"
+                subtitle="Hoàn thành 5 bước cốt lõi để sẵn sàng bán hàng và theo dõi lãi ròng thực tế"
+                progress={storeSetup}
+                storageKey={`fdl_setup_store_${scope}`}
+                onStepAction={(step) => {
+                  if (step?.settingsSubTab) setSettingsTab(step.settingsSubTab);
+                  else if (step?.targetTab === 'hr_staff' && onGoHrStaff && !onNavigateTab) onGoHrStaff();
+                  else if (step?.targetTab && onNavigateTab) onNavigateTab(step.targetTab);
+                }}
+              />
+              {storeSetup.completed === storeSetup.total ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-[#059669] text-white flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-sm font-bold font-heading text-slate-900">
+                        Cửa hàng của bạn đã sẵn sàng vận hành 100%!
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        Bạn đã hoàn tất toàn bộ 5 bước khởi tạo cốt lõi. Có thể tinh chỉnh giao diện thương hiệu hoặc kiểm tra hạn mức gói dịch vụ bất cứ lúc nào.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setSettingsTab('brand')}
+                      className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition"
+                    >
+                      <Store className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Thông tin &amp; Thương hiệu</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSettingsTab('subscription')}
+                      className="h-9 px-3.5 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Gói dịch vụ &amp; Thanh toán</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs text-slate-600 leading-relaxed">
+                    <strong className="text-slate-800">Mẹo thiết lập nhanh:</strong> Hệ thống tự động đánh dấu hoàn thành ngay khi bạn nhập thông tin cửa hàng, số tài khoản VietQR và thêm sản phẩm hoặc đơn hàng thật đầu tiên.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSettingsTab('guide')}
+                    className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 transition"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Xem hướng dẫn chi tiết</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {settingsTab === 'brand' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Cột trái: Thông tin cửa hàng */}
@@ -3712,8 +4454,9 @@ export function SimpleSettingsPage({
               )}
             </div>
           )}
-        </div>
-      </form>
+        </form>
+        )}
+      </div>
       </div>
     </div>
   );

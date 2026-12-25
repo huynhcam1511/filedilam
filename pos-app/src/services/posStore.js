@@ -13,7 +13,16 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { APP_ID, getMonthKey, getTodayKey, getWeekKey, canCreateOrder, computeStockDeductions } from './quota';
-import { DEMO_PRODUCTS, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_SHIFTS, DEMO_STOCK_INS, getDemoDataset } from './demoData';
+import {
+  DEMO_PRODUCTS,
+  DEMO_CASHBOOK,
+  DEMO_ORDERS,
+  DEMO_SHIFTS,
+  DEMO_STOCK_INS,
+  DEMO_STAFF,
+  DEMO_ATTENDANCE,
+  getDemoDataset,
+} from './demoData';
 import { INDUSTRY_PRESETS } from './industryPresets';
 
 export function getWorkspaceId(uid, industryId = 'retail_fnb') {
@@ -32,19 +41,51 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
 
   if (!snap.exists()) {
     const presetInfo = INDUSTRY_PRESETS[ind] || INDUSTRY_PRESETS.retail_fnb;
-    await setDoc(wsRef, {
+    let trialMeta = null;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem('fdl_trial_meta');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') trialMeta = parsed;
+        }
+      }
+    } catch {
+      trialMeta = null;
+    }
+    const hasTrialMeta = Boolean(
+      trialMeta &&
+        (trialMeta.shopName ||
+          trialMeta.province ||
+          trialMeta.phone ||
+          trialMeta.shopSlug ||
+          trialMeta.fullName)
+    );
+    const defaultShopName = `Cửa hàng của ${user.displayName || 'Tôi'}`;
+    const workspaceDoc = {
       ownerUid: user.uid,
       appId: APP_ID,
       industry: ind,
-      shopName: `Cửa hàng của ${user.displayName || 'Tôi'}`,
+      shopName: (hasTrialMeta && trialMeta.shopName) || defaultShopName,
       industryTitle: presetInfo?.name || 'Bán lẻ & F&B',
       bankBin: '970422',
       accountNo: '',
       accountName: '',
       privacyLockEnabled: false,
+      ...(hasTrialMeta
+        ? {
+            trialSetup: {
+              shopSlug: trialMeta.shopSlug || '',
+              province: trialMeta.province || '',
+              phone: trialMeta.phone || '',
+              fullName: trialMeta.fullName || '',
+            },
+          }
+        : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
+    };
+    await setDoc(wsRef, workspaceDoc);
 
     const seedProducts = getDemoDataset(ind).products || DEMO_PRODUCTS;
     for (const item of seedProducts) {
@@ -116,6 +157,17 @@ export async function clearWorkspaceDemoData(wsId) {
     cashbook: new Set(DEMO_CASHBOOK.map((x) => x.id)),
     shifts: new Set(DEMO_SHIFTS.map((x) => x.id)),
     stock_ins: new Set(DEMO_STOCK_INS.map((x) => x.id)),
+    staff: new Set([
+      'EMP-100001',
+      'EMP-100002',
+      'EMP-100003',
+      'EMP-200001',
+      'EMP-200002',
+      'EMP-200003',
+      ...DEMO_STAFF.map((x) => x.id),
+    ]),
+    attendance: new Set(DEMO_ATTENDANCE.map((x) => x.id)),
+    roster: new Set(['default']),
   };
   Object.keys(INDUSTRY_PRESETS).forEach((indId) => {
     const ds = getDemoDataset(indId);
@@ -124,12 +176,18 @@ export async function clearWorkspaceDemoData(wsId) {
     (ds.cashbook || []).forEach((x) => demoSets.cashbook.add(x.id));
     (ds.shifts || []).forEach((x) => demoSets.shifts.add(x.id));
     (ds.stockIns || []).forEach((x) => demoSets.stock_ins.add(x.id));
+    (ds.staff || []).forEach((x) => demoSets.staff.add(x.id));
+    (ds.attendance || []).forEach((x) => demoSets.attendance.add(x.id));
   });
 
   for (const [subcol, idSet] of Object.entries(demoSets)) {
     const snap = await getDocs(collection(db, 'webapp_workspaces', wsId, subcol));
     if (snap.empty) continue;
-    const toDelete = snap.docs.filter((d) => idSet.has(d.id) || (subcol === 'products' && /^sp-\d+$/i.test(d.id)));
+    const toDelete = snap.docs.filter((d) =>
+      subcol === 'roster'
+        ? d.id === 'default'
+        : idSet.has(d.id) || (subcol === 'products' && /^sp-\d+$/i.test(d.id))
+    );
     for (let i = 0; i < toDelete.length; i += 400) {
       const batch = writeBatch(db);
       toDelete.slice(i, i + 400).forEach((d) => batch.delete(d.ref));

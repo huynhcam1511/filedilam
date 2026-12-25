@@ -1,14 +1,95 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
-import { MoreVertical, Plus, Search, Trash2, X } from 'lucide-react';
+import { ChevronDown, MoreVertical, Plus, Printer, Search, Trash2 } from 'lucide-react';
 import { db } from '../firebase';
-import { EXPENSE_GROUPS, classifyExpenseGroup } from './CoreOperationsPages';
+import { EXPENSE_GROUPS } from './CoreOperationsPages';
 import SaasSelect from '../components/SaaSSelect';
 import FilterDropdown from '../components/FilterDropdown';
 import SideDrawer from '../components/SideDrawer';
 import ConfirmDialog from '../components/ConfirmDialog';
 
-export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onLocalAdd, onLocalDelete }) {
+const PARTNER_TYPE_OPTIONS = [
+  { value: 'customer', label: 'Khách hàng' },
+  { value: 'supplier', label: 'Nhà cung cấp (NCC)' },
+  { value: 'staff', label: 'Nhân viên' },
+  { value: 'other', label: 'Khác' },
+];
+
+const PARTNER_TYPE_LABELS = {
+  customer: 'Khách hàng',
+  supplier: 'NCC',
+  staff: 'Nhân viên',
+  other: 'Khác',
+};
+
+const PARTNER_DEFAULT_NAMES = {
+  customer: 'Khách lẻ',
+  supplier: 'Nhà cung cấp',
+  staff: 'Nhân viên',
+  other: 'Đối tác khác',
+};
+
+function getTodayDmy() {
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+function getCurrentTimeHm() {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+function parseDmyStrict(val) {
+  const s = String(val || '').trim();
+  if (!s) return null;
+  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const month = Number(dmy[2]);
+    const year = Number(dmy[3]);
+    const d = new Date(year, month - 1, day);
+    if (d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day) {
+      return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+    }
+    return null;
+  }
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (iso) {
+    const year = Number(iso[1]);
+    const month = Number(iso[2]);
+    const day = Number(iso[3]);
+    const d = new Date(year, month - 1, day);
+    if (d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day) {
+      return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+    }
+    return null;
+  }
+  return null;
+}
+
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export default function CashbookPage({
+  wsId,
+  cashbook,
+  catalogs,
+  isDemoMode,
+  onLocalAdd,
+  onLocalDelete,
+  defaultCollectorName = '',
+}) {
+  const resolvedDefaultCollector = (defaultCollectorName || '').trim() || 'Chủ cửa hàng';
+
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -23,35 +104,61 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
   });
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
+  const [partnerType, setPartnerType] = useState('customer');
   const [partner, setPartner] = useState('');
-  const [docDate, setDocDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [includeInPnl, setIncludeInPnl] = useState(true);
+
+  const [showExtended, setShowExtended] = useState(false);
+  const [docDate, setDocDate] = useState(() => getTodayDmy());
+  const [collectorName, setCollectorName] = useState(resolvedDefaultCollector);
   const [refCode, setRefCode] = useState('');
   const [txnNote, setTxnNote] = useState('');
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!drawerOpen) {
+      setCollectorName(resolvedDefaultCollector);
+    }
+  }, [resolvedDefaultCollector, drawerOpen]);
 
   const dynamicExpenses = useMemo(() => {
     if (Array.isArray(catalogs?.expenseCategories) && catalogs.expenseCategories.length) {
       return catalogs.expenseCategories;
     }
-    return EXPENSE_GROUPS.map((g, i) => ({ id: `EXP-${i}`, name: g, kind: ['Mặt bằng', 'Nhân viên', 'Điện nước', 'Internet & POS'].includes(g) ? 'fixed' : 'variable' }));
+    return EXPENSE_GROUPS.map((g, i) => ({
+      id: `EXP-${i}`,
+      name: g,
+      kind: ['Mặt bằng', 'Nhân viên', 'Điện nước', 'Internet & POS'].includes(g) ? 'fixed' : 'variable',
+    }));
   }, [catalogs]);
 
   const fixedExpenses = useMemo(() => dynamicExpenses.filter((e) => e.kind === 'fixed'), [dynamicExpenses]);
   const variableExpenses = useMemo(() => dynamicExpenses.filter((e) => e.kind !== 'fixed'), [dynamicExpenses]);
   const incomeSources = useMemo(
-    () => (Array.isArray(catalogs?.incomeSources) && catalogs.incomeSources.length ? catalogs.incomeSources : ['Thu nợ khách', 'Thu đặt tiệc / ship', 'Hoàn tiền NCC', 'Thu khác']),
+    () =>
+      Array.isArray(catalogs?.incomeSources) && catalogs.incomeSources.length
+        ? catalogs.incomeSources
+        : ['Thu nợ khách', 'Thu đặt tiệc / ship', 'Hoàn tiền NCC', 'Thu khác'],
     [catalogs]
   );
   const paymentAccounts = useMemo(
-    () => (Array.isArray(catalogs?.paymentAccounts) && catalogs.paymentAccounts.length ? catalogs.paymentAccounts : [{ id: 'cash', label: 'Tiền mặt tại két' }, { id: 'bank', label: 'Tài khoản VietQR chính' }]),
+    () =>
+      Array.isArray(catalogs?.paymentAccounts) && catalogs.paymentAccounts.length
+        ? catalogs.paymentAccounts
+        : [
+            { id: 'cash', label: 'Tiền mặt tại két' },
+            { id: 'bank', label: 'Tài khoản VietQR chính' },
+          ],
     [catalogs]
   );
 
   const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
+
   const formatDateVN = (val) => {
+    const parsed = parseDmyStrict(val);
+    if (parsed) return parsed;
     const s = String(val || '').trim();
-    if (!s) return '';
-    const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (m) return `${m[3].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[1]}`;
     return s;
   };
 
@@ -62,8 +169,11 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
       const matchType = typeFilter === 'ALL' || c.type === typeFilter;
       const matchQ =
         !q ||
+        (c.id || '').toLowerCase().includes(q) ||
         (c.title || '').toLowerCase().includes(q) ||
-        (c.partner || '').toLowerCase().includes(q);
+        (c.partner || '').toLowerCase().includes(q) ||
+        (c.collectorName || '').toLowerCase().includes(q) ||
+        (c.refCode || '').toLowerCase().includes(q);
       return matchType && matchQ;
     });
   }, [cashbook, query, typeFilter]);
@@ -74,45 +184,168 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
     return { totalIn, totalOut, net: totalIn - totalOut };
   }, [filtered]);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!title.trim() || !amount) return;
-    const prefix = type === 'debt' ? 'DEB' : 'TXN';
-    const id = `${prefix}-${Date.now().toString().slice(-6)}`;
-    const entry = {
-      id,
-      type,
-      ...(type === 'out' ? { expenseGroup } : {}),
-      accountLabel,
-      title: title.trim(),
-      amount: Number(amount) || 0,
-      partner: partner.trim() || 'Khách lẻ',
-      refCode: refCode.trim(),
-      note: txnNote.trim(),
-      date: docDate ? docDate.split('-').reverse().join('/') : new Date().toISOString().slice(0, 10).split('-').reverse().join('/'),
-    };
-    if (isDemoMode) {
-      onLocalAdd(entry);
-    } else {
-      await setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id), {
-        ...entry,
-        createdAt: serverTimestamp(),
-      });
-    }
+  const printCashVoucher = (entry) => {
+    const win = window.open('', '_blank', 'width=460,height=680');
+    if (!win) return;
+    const isOut = entry.type === 'out';
+    const voucherHeading = isOut ? 'PHIẾU CHI TIỀN' : 'PHIẾU THU TIỀN';
+    const partnerRole = PARTNER_TYPE_LABELS[entry.partnerType] || 'Đối tượng';
+    const pnlLabel = entry.includeInPnl === false ? 'Không hạch toán Lãi / Lỗ' : 'Có hạch toán Lãi / Lỗ';
+
+    win.document.write(`<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(voucherHeading)} ${escapeHtml(entry.id)}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; padding: 24px; font-size: 12px; color: #0f172a; max-width: 420px; margin: 0 auto; }
+    .header { text-align: center; border-bottom: 1px dashed #cbd5e1; padding-bottom: 12px; margin-bottom: 12px; }
+    .header h2 { margin: 0 0 4px; font-size: 16px; letter-spacing: 0.4px; }
+    .meta { font-size: 11px; color: #475569; }
+    .row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+    .label { color: #64748b; }
+    .value { font-weight: 600; text-align: right; }
+    .amount-box { margin: 12px 0; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; }
+    .amount-val { font-size: 16px; font-weight: 700; }
+    .signs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; text-align: center; font-size: 11px; color: #475569; }
+    .sign-line { margin-top: 42px; font-weight: 600; color: #0f172a; }
+    hr { border: none; border-top: 1px dashed #cbd5e1; margin: 10px 0; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h2>${escapeHtml(voucherHeading)}</h2>
+    <div class="meta">Mã phiếu: <strong>${escapeHtml(entry.id)}</strong> • Ngày: ${escapeHtml(entry.date)}</div>
+  </div>
+  <div class="row"><span class="label">Nội dung:</span><span class="value">${escapeHtml(entry.title)}</span></div>
+  ${entry.expenseGroup ? `<div class="row"><span class="label">Nhóm chi phí:</span><span class="value">${escapeHtml(entry.expenseGroup)}</span></div>` : ''}
+  <div class="row"><span class="label">${escapeHtml(partnerRole)}:</span><span class="value">${escapeHtml(entry.partner || 'Khách lẻ')}</span></div>
+  <div class="row"><span class="label">Người lập phiếu:</span><span class="value">${escapeHtml(entry.collectorName || 'Chủ cửa hàng')}</span></div>
+  <div class="row"><span class="label">Quỹ / Tài khoản:</span><span class="value">${escapeHtml(entry.accountLabel || 'Tiền mặt tại két')}</span></div>
+  <div class="row"><span class="label">Hạch toán P&amp;L:</span><span class="value">${escapeHtml(pnlLabel)}</span></div>
+  ${entry.refCode ? `<div class="row"><span class="label">Mã tham chiếu:</span><span class="value">${escapeHtml(entry.refCode)}</span></div>` : ''}
+  ${entry.note ? `<div class="row"><span class="label">Ghi chú:</span><span class="value">${escapeHtml(entry.note)}</span></div>` : ''}
+  <div class="amount-box">
+    <span class="label">Số tiền (${isOut ? 'Chi' : 'Thu'}):</span>
+    <span class="amount-val">${escapeHtml(formatVnd(entry.amount))}</span>
+  </div>
+  <div class="signs">
+    <div>
+      <div>Người ${isOut ? 'nhận tiền' : 'nộp tiền'}</div>
+      <div class="sign-line">${escapeHtml(entry.partner || '')}</div>
+    </div>
+    <div>
+      <div>Người lập phiếu</div>
+      <div class="sign-line">${escapeHtml(entry.collectorName || 'Chủ cửa hàng')}</div>
+    </div>
+  </div>
+  <script>window.print();</script>
+</body>
+</html>`);
+    win.document.close();
+  };
+
+  const resetForm = () => {
     setTitle('');
     setAmount('');
+    setPartnerType('customer');
     setPartner('');
+    setIncludeInPnl(true);
+    setShowExtended(false);
+    setDocDate(getTodayDmy());
+    setCollectorName(resolvedDefaultCollector);
     setRefCode('');
     setTxnNote('');
-    setDrawerOpen(false);
+    setFormError('');
+  };
+
+  const openNewDrawer = () => {
+    setFormError('');
+    setDocDate((prev) => prev || getTodayDmy());
+    setCollectorName(resolvedDefaultCollector);
+    setShowExtended(false);
+    setDrawerOpen(true);
+  };
+
+  const saveEntry = async ({ shouldPrint = false } = {}) => {
+    if (saving) return;
+    const cleanTitle = title.trim();
+    const numericAmount = Number(amount);
+    if (!cleanTitle) {
+      setFormError('Vui lòng nhập nội dung giao dịch.');
+      return;
+    }
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setFormError('Vui lòng nhập số tiền hợp lệ lớn hơn 0.');
+      return;
+    }
+    const rawDate = docDate.trim();
+    const parsedDate = rawDate ? parseDmyStrict(rawDate) : getTodayDmy();
+    if (!parsedDate) {
+      setFormError('Ngày chứng từ phải đúng định dạng dd/mm/yyyy (ví dụ: 25/12/2026).');
+      setShowExtended(true);
+      return;
+    }
+
+    setFormError('');
+    setSaving(true);
+    try {
+      const id = `TXN-${Date.now().toString().slice(-6)}`;
+      const entry = {
+        id,
+        type,
+        ...(type === 'out' ? { expenseGroup } : {}),
+        accountLabel,
+        title: cleanTitle,
+        amount: numericAmount,
+        partnerType,
+        partner: partner.trim() || PARTNER_DEFAULT_NAMES[partnerType] || 'Khách lẻ',
+        collectorName: collectorName.trim() || resolvedDefaultCollector,
+        includeInPnl: Boolean(includeInPnl),
+        refCode: refCode.trim(),
+        note: txnNote.trim(),
+        date: parsedDate,
+        time: getCurrentTimeHm(),
+      };
+
+      onLocalAdd?.(entry);
+
+      if (!isDemoMode && wsId) {
+        try {
+          await setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id), {
+            ...entry,
+            createdAt: serverTimestamp(),
+          });
+        } catch {
+          // Giữ tương thích chế độ dùng thử / ngoại tuyến khi Firestore chưa khả dụng
+        }
+      }
+
+      if (shouldPrint) {
+        printCashVoucher(entry);
+      }
+
+      resetForm();
+      setDrawerOpen(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    await saveEntry({ shouldPrint: false });
   };
 
   const handleDelete = async (id) => {
     setOpenMenuId(null);
-    if (isDemoMode) {
-      onLocalDelete(id);
-    } else {
-      await deleteDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id));
+    onLocalDelete?.(id);
+    if (!isDemoMode && wsId) {
+      try {
+        await deleteDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id));
+      } catch {
+        // Giữ tương thích chế độ dùng thử / ngoại tuyến
+      }
     }
   };
 
@@ -121,6 +354,16 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="relative w-64">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm mã phiếu, nội dung, đối tượng..."
+              className="w-full h-9 pl-8 pr-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
+            />
+          </div>
           <FilterDropdown
             label="Phân loại"
             value={typeFilter}
@@ -135,7 +378,7 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
 
         <button
           type="button"
-          onClick={() => setDrawerOpen(true)}
+          onClick={openNewDrawer}
           className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0"
         >
           <Plus className="w-3.5 h-3.5" /> Ghi Thu / Chi
@@ -173,70 +416,103 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Mã phiếu</th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Ngày</th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Phân loại</th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Nội dung</th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Đối tác</th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200 text-right">Số tiền</th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200 w-10"></th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Mã phiếu</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Ngày</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Phân loại</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Nội dung</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Đối tượng</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right">Số tiền</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-10"></th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((c) => (
               <tr
                 key={c.id}
-                className="group align-middle hover:bg-slate-50/70 [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
               >
-                <td className="px-3 py-2 text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">
+                <td className="px-3.5 py-2.5 text-xs font-mono font-medium text-slate-700 tabular-nums whitespace-nowrap">
                   {c.id || '-'}
                 </td>
-                <td className="px-3 py-2 text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                <td className="px-3.5 py-2.5 text-xs text-slate-500 tabular-nums whitespace-nowrap">
                   {c.dateStr || formatDateVN(c.date) || '-'}
                 </td>
-                <td className="px-3 py-2 text-xs font-medium whitespace-nowrap">
-                  <span
-                    className={
-                      c.type === 'in'
-                        ? 'text-emerald-600'
-                        : c.type === 'out'
-                        ? 'text-rose-500'
-                        : 'text-amber-600'
-                    }
-                  >
-                    {c.type === 'in' ? 'Thu tiền' : c.type === 'out' ? 'Chi tiền' : 'Công nợ'}
+                <td className="px-3.5 py-2.5 text-xs font-medium whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        c.type === 'in'
+                          ? 'bg-emerald-600'
+                          : c.type === 'out'
+                          ? 'bg-rose-500'
+                          : 'bg-amber-500'
+                      }`}
+                    />
+                    <span
+                      className={
+                        c.type === 'in'
+                          ? 'text-emerald-700'
+                          : c.type === 'out'
+                          ? 'text-rose-600'
+                          : 'text-amber-600'
+                      }
+                    >
+                      {c.type === 'in' ? 'Thu tiền' : c.type === 'out' ? 'Chi tiền' : 'Công nợ'}
+                    </span>
                   </span>
                 </td>
-                <td className="px-3 py-2 text-xs font-normal text-slate-800">{c.title}</td>
-                <td className="px-3 py-2 text-xs font-normal text-slate-500">{c.partner || 'Khách lẻ'}</td>
+                <td className="px-3.5 py-2.5 text-xs font-normal text-slate-800">
+                  <div>{c.title}</div>
+                  {c.includeInPnl === false && (
+                    <div className="text-[11px] text-slate-400 mt-0.5">Không tính Lãi/Lỗ</div>
+                  )}
+                </td>
+                <td className="px-3.5 py-2.5 text-xs font-normal text-slate-600">
+                  <div>{c.partner || 'Khách lẻ'}</div>
+                  {c.collectorName && (
+                    <div className="text-[11px] text-slate-400 mt-0.5">Người lập: {c.collectorName}</div>
+                  )}
+                </td>
                 <td
-                  className={`px-3 py-2 text-right text-xs font-normal tabular-nums whitespace-nowrap ${
+                  className={`px-3.5 py-2.5 text-right text-xs font-medium tabular-nums whitespace-nowrap ${
                     c.type === 'in'
-                      ? 'text-emerald-600'
+                      ? 'text-emerald-700'
                       : c.type === 'out'
-                      ? 'text-rose-500'
+                      ? 'text-rose-600'
                       : 'text-amber-600'
                   }`}
                 >
                   {formatVnd(c.amount)}
                 </td>
-                <td className="px-3 py-2 text-right relative">
+                <td className="px-3.5 py-2.5 text-right relative">
                   <button
                     type="button"
                     onClick={() => setOpenMenuId(openMenuId === c.id ? null : c.id)}
                     className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    aria-label="Tùy chọn phiếu"
                   >
                     <MoreVertical className="w-4 h-4" />
                   </button>
                   {openMenuId === c.id && (
-                    <div className="absolute right-4 top-10 z-40 w-max min-w-[160px] rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left whitespace-nowrap">
+                    <div className="absolute right-4 top-10 z-40 w-max min-w-[168px] rounded-xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          printCashVoucher(c);
+                        }}
+                        className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <Printer className="w-3.5 h-3.5 text-slate-500" />
+                        <span>In phiếu Thu / Chi</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
                           setOpenMenuId(null);
                           setConfirmDeleteRow(c);
                         }}
-                        className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                        className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Xóa giao dịch</span>
@@ -248,7 +524,7 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-12 text-center text-xs text-slate-400">
+                <td colSpan={7} className="px-4 py-12 text-center text-xs text-slate-400">
                   Chưa có giao dịch thu chi nào.
                 </td>
               </tr>
@@ -261,6 +537,7 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         title="Ghi Phiếu Thu / Chi"
+        subtitle="Ghi nhận dòng tiền và hạch toán sổ quỹ"
         onSubmit={handleSubmit}
         footer={
           <>
@@ -272,14 +549,31 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
               Hủy
             </button>
             <button
+              type="button"
+              disabled={saving}
+              onClick={() => saveEntry({ shouldPrint: true })}
+              className="h-9 px-3.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Lưu &amp; In phiếu</span>
+            </button>
+            <button
               type="submit"
-              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              disabled={saving}
+              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-60"
             >
               Lưu Giao Dịch
             </button>
           </>
         }
       >
+        {formError && (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+            {formError}
+          </div>
+        )}
+
+        {/* Tier 1: Always visible */}
         <div>
           <label className="block text-xs font-semibold text-slate-700 mb-1.5">Loại giao dịch</label>
           <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-slate-100 p-0.5">
@@ -320,9 +614,9 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
 
         {type === 'in' && incomeSources.length > 0 && (
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nguồn thu</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Chọn nhanh nguồn thu</label>
             <SaasSelect
-              value={title}
+              value={incomeSources.includes(title) ? title : ''}
               size="md"
               placeholder="Chọn nguồn thu..."
               onChange={setTitle}
@@ -331,77 +625,144 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
           </div>
         )}
 
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Tài khoản / Quỹ thanh toán</label>
-          <SaasSelect
-            value={accountLabel}
-            size="md"
-            onChange={setAccountLabel}
-            options={paymentAccounts.map((acc) => ({ value: acc.label, label: acc.label }))}
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Nội dung</label>
-          <input
-            type="text"
-            required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Nội dung *</label>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={type === 'in' ? 'VD: Thu tiền đặt cọc, hoàn tiền...' : 'VD: Trả tiền điện, mua nguyên liệu...'}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+            />
+          </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Số tiền *</label>
             <input
               type="number"
               required
+              min="1"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
+              placeholder="0"
               className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs tabular-nums focus:outline-none focus:border-emerald-600"
             />
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày chứng từ</label>
-            <input
-              type="date"
-              value={docDate}
-              onChange={(e) => setDocDate(e.target.value)}
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
-            />
-          </div>
         </div>
-        <div className="grid grid-cols-2 gap-2.5">
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Mã tham chiếu / Số HĐ</label>
-            <input
-              type="text"
-              value={refCode}
-              onChange={(e) => setRefCode(e.target.value)}
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Đối tượng nộp / nhận</label>
+            <SaasSelect
+              value={partnerType}
+              size="md"
+              onChange={setPartnerType}
+              options={PARTNER_TYPE_OPTIONS}
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Ghi chú chi tiết</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Tên đối tượng</label>
             <input
               type="text"
-              value={txnNote}
-              onChange={(e) => setTxnNote(e.target.value)}
+              value={partner}
+              onChange={(e) => setPartner(e.target.value)}
+              placeholder={PARTNER_DEFAULT_NAMES[partnerType] || 'Nhập tên đối tượng'}
               className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
             />
           </div>
         </div>
 
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Đối tác / Khách hàng</label>
+        <label className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5 cursor-pointer select-none">
           <input
-            type="text"
-            value={partner}
-            onChange={(e) => setPartner(e.target.value)}
-            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+            type="checkbox"
+            checked={includeInPnl}
+            onChange={(e) => setIncludeInPnl(e.target.checked)}
+            className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600 accent-emerald-600"
           />
+          <span className="text-xs font-medium text-slate-700">Hạch toán vào Báo cáo Lãi / Lỗ</span>
+        </label>
+
+        {/* Tier 2: Collapsible Extended Info (closed by default) */}
+        <div className="border-t border-slate-200 pt-3">
+          <button
+            type="button"
+            aria-expanded={showExtended}
+            onClick={() => setShowExtended((prev) => !prev)}
+            className="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition"
+          >
+            <span>Thông tin mở rộng</span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${
+                showExtended ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {showExtended && (
+            <div className="mt-3 space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Tài khoản / Quỹ thanh toán</label>
+                <SaasSelect
+                  value={accountLabel}
+                  size="md"
+                  onChange={setAccountLabel}
+                  options={paymentAccounts.map((acc) => ({ value: acc.label, label: acc.label }))}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày chứng từ (dd/mm/yyyy)</label>
+                  <input
+                    type="text"
+                    value={docDate}
+                    maxLength={10}
+                    onChange={(e) => setDocDate(e.target.value)}
+                    onBlur={() => {
+                      const parsed = parseDmyStrict(docDate);
+                      if (parsed) setDocDate(parsed);
+                    }}
+                    placeholder="dd/mm/yyyy"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono tabular-nums focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Người lập phiếu</label>
+                  <input
+                    type="text"
+                    value={collectorName}
+                    onChange={(e) => setCollectorName(e.target.value)}
+                    placeholder="Chủ cửa hàng"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Mã tham chiếu / Số HĐ</label>
+                  <input
+                    type="text"
+                    value={refCode}
+                    onChange={(e) => setRefCode(e.target.value)}
+                    placeholder="VD: HD-0012"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Ghi chú chi tiết</label>
+                  <input
+                    type="text"
+                    value={txnNote}
+                    onChange={(e) => setTxnNote(e.target.value)}
+                    placeholder="Ghi chú thêm..."
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </SideDrawer>
 

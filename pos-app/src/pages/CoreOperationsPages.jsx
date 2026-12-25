@@ -15,13 +15,16 @@ import {
   Printer,
   ListChecks,
   MoreVertical,
+  ChevronDown,
 } from 'lucide-react';
 import { db } from '../firebase';
-import { getTodayKey, computeRecipeCost, validateProductionOrder, computeAttendanceHours } from '../services/quota';
+import { getTodayKey, computeRecipeCost, validateProductionOrder, computeAttendanceHours, computeStockInTotals } from '../services/quota';
 import { DEFAULT_SHIFT_CHECKLISTS } from '../services/masterCatalogs';
 import FilterDropdown from '../components/FilterDropdown';
 import SaaSSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
+import GuidedSetupChecklist from '../components/GuidedSetupChecklist';
+import { evaluateBomSetup } from '../services/setupProgress';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
@@ -1401,16 +1404,22 @@ export function StockInPage({
   user,
   wsId,
   products = [],
+  orders = [],
   stockIns = [],
   catalogs,
   onGoMaterials,
   onGoInventory,
+  onNavigateTab,
   onLocalStockIn,
   onLocalProductPatch,
   onLocalCashbookAdd,
   preset,
 }) {
   const isProductionMode = mode === 'production';
+  const bomSetup = useMemo(
+    () => (isProductionMode ? evaluateBomSetup({ products, orders }) : null),
+    [isProductionMode, products, orders]
+  );
   const [query, setQuery] = useState('');
   const [kindFilter, setKindFilter] = useState('all'); // 'all' | 'nhap' | 'xuat' | 'san_xuat' | 'kiem_ke' | 'mat' | 'debt'
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -1429,6 +1438,10 @@ export function StockInPage({
   const [expiryDate, setExpiryDate] = useState('');
   const [lotNote, setLotNote] = useState('');
   const [payMode, setPayMode] = useState('cash'); // 'cash' | 'transfer' | 'debt'
+  const [discount, setDiscount] = useState('');
+  const [importFee, setImportFee] = useState('');
+  const [paidAmount, setPaidAmount] = useState('');
+  const [showExtended, setShowExtended] = useState(false);
   const [msg, setMsg] = useState('');
 
   const warehouseOptions = useMemo(
@@ -1494,7 +1507,7 @@ export function StockInPage({
           ? s.slipType === 'KIEM_KE'
           : kindFilter === 'mat'
           ? pid.startsWith('MAT-')
-          : s.payMode === 'debt';
+          : (Number(s.debtAmount) > 0 || (s.debtAmount === undefined && s.payMode === 'debt'));
       const matchQ =
         !q ||
         (s.productName || '').toLowerCase().includes(q) ||
@@ -1521,15 +1534,41 @@ export function StockInPage({
     return q * c;
   }, [qty, unitCost, selectedDrawerProduct]);
 
+  const stockInTotals = useMemo(() => {
+    const q = Math.max(1, Number(qty) || 1);
+    const c = Math.max(0, Number(unitCost !== '' ? unitCost : selectedDrawerProduct?.cost || 0));
+    return computeStockInTotals({
+      qty: q,
+      unitCost: c,
+      discount,
+      importFee,
+      paidAmount,
+      payMode,
+    });
+  }, [qty, unitCost, selectedDrawerProduct, discount, importFee, paidAmount, payMode]);
+
+  const stocktakePreview = useMemo(() => {
+    const bookQty = Number(selectedDrawerProduct?.stock || 0);
+    const actualQty = Math.max(0, Number(actualStockCount !== '' ? actualStockCount : bookQty));
+    const diffQty = Number((actualQty - bookQty).toFixed(3));
+    const unitCostVal = Number(selectedDrawerProduct?.cost) || 0;
+    const diffValue = Math.round(diffQty * unitCostVal);
+    return { bookQty, actualQty, diffQty, diffValue };
+  }, [selectedDrawerProduct, actualStockCount]);
+
   const handleOpenDrawer = (defaultType = 'NHAP') => {
     setSlipType(defaultType);
     const first = products[0];
     if (first) {
       setProdId(first.id);
-      if (first.cost) setUnitCost(String(first.cost));
+      if (first.cost !== undefined) setUnitCost(String(first.cost || ''));
       if (first.unit) setUnitName(first.unit);
       setActualStockCount(String(first.stock ?? 0));
     }
+    setDiscount('');
+    setImportFee('');
+    setPaidAmount('');
+    setShowExtended(false);
     setDrawerOpen(true);
   };
 
@@ -1564,6 +1603,10 @@ export function StockInPage({
     const costVal = Math.max(0, slipType === 'SAN_XUAT' && bomCost > 0 ? bomCost : Number(unitCost !== '' ? unitCost : target.cost || 0));
     let deltaQty = 0;
     let displayQty = 0;
+    let bookQty = curStock;
+    let actualQty = curStock;
+    let diffQty = 0;
+    let diffValue = 0;
     if (slipType === 'NHAP' || slipType === 'SAN_XUAT') {
       displayQty = Math.max(1, Number(qty) || 1);
       deltaQty = displayQty;
@@ -1571,9 +1614,12 @@ export function StockInPage({
       displayQty = Math.max(1, Number(qty) || 1);
       deltaQty = -displayQty;
     } else {
-      const actual = Math.max(0, Number(actualStockCount !== '' ? actualStockCount : curStock));
-      deltaQty = actual - curStock;
-      displayQty = Math.abs(deltaQty);
+      bookQty = curStock;
+      actualQty = Math.max(0, Number(actualStockCount !== '' ? actualStockCount : curStock));
+      diffQty = Number((actualQty - bookQty).toFixed(3));
+      diffValue = Math.round(diffQty * costVal);
+      deltaQty = diffQty;
+      displayQty = Math.abs(diffQty);
     }
     if (slipType === 'SAN_XUAT') {
       const check = validateProductionOrder(target, displayQty, products);
@@ -1583,7 +1629,21 @@ export function StockInPage({
       }
     }
     const nextStock = Math.max(0, curStock + deltaQty);
-    const totalAmount = displayQty * costVal;
+    const nhapTotals = slipType === 'NHAP'
+      ? computeStockInTotals({
+          qty: displayQty,
+          unitCost: costVal,
+          discount,
+          importFee,
+          paidAmount,
+          payMode,
+        })
+      : null;
+    const totalAmount = slipType === 'NHAP'
+      ? nhapTotals.netPayable
+      : slipType === 'KIEM_KE'
+      ? Math.abs(diffValue)
+      : displayQty * costVal;
     const prefix = slipType === 'SAN_XUAT' ? 'MFG' : slipType === 'XUAT' ? 'EXP' : slipType === 'KIEM_KE' ? 'CHK' : 'STK';
     const id = `${prefix}-${Date.now().toString().slice(-6)}`;
     const whObj = warehouseOptions.find((w) => w.id === warehouseId) || warehouseOptions[0];
@@ -1600,6 +1660,24 @@ export function StockInPage({
       deltaQty,
       unitCost: costVal,
       totalAmount,
+      ...(slipType === 'NHAP'
+        ? {
+            grossAmount: nhapTotals.grossAmount,
+            discount: nhapTotals.discount,
+            importFee: nhapTotals.importFee,
+            netPayable: nhapTotals.netPayable,
+            paidAmount: nhapTotals.paidAmount,
+            debtAmount: nhapTotals.debtAmount,
+          }
+        : {}),
+      ...(slipType === 'KIEM_KE'
+        ? {
+            bookQty,
+            actualQty,
+            diffQty,
+            diffValue,
+          }
+        : {}),
       supplier: slipType === 'NHAP' ? (supplier.trim() || 'Nhà cung cấp lẻ') : slipType === 'SAN_XUAT' ? `Sản xuất từ ${(target.recipe || []).length} NL` : slipType === 'XUAT' ? exportReason : 'Kiểm kê thực tế',
       invoiceCode: invoiceCode.trim(),
       expiryDate: (expiryDate || '').trim(),
@@ -1649,24 +1727,48 @@ export function StockInPage({
         },
         { merge: true }
       ).catch(() => {});
+    }
 
-      if (slipType === 'NHAP' && totalAmount > 0) {
-        const isDebt = payMode === 'debt';
-        const cbId = `${isDebt ? 'SUP' : 'TXN'}-${Date.now().toString().slice(-6)}`;
-        const cbEntry = {
-          id: cbId,
-          type: isDebt ? 'debt' : 'out',
-          ...(isDebt ? { debtType: 'supplier' } : { expenseGroup: 'Nhập hàng' }),
+    if (slipType === 'NHAP' && nhapTotals) {
+      const actualPaid = nhapTotals.paidAmount;
+      const debtAmount = nhapTotals.debtAmount;
+      const suffix = Date.now().toString().slice(-6);
+      if (debtAmount > 0) {
+        const supId = `SUP-${suffix}`;
+        const supEntry = {
+          id: supId,
+          type: 'debt',
+          debtType: 'supplier',
           paymentMethod: payMode,
-          title: `Nhập ${displayQty} ${unitName} ${target.displayName || target.name}${isDebt ? ' (Ghi nợ NCC)' : ''}`,
+          title: `Nhập ${displayQty} ${unitName} ${target.displayName || target.name} (Còn nợ NCC)`,
           partner: record.supplier,
-          amount: totalAmount,
+          amount: debtAmount,
           date: dateFormatted,
         };
-        onLocalCashbookAdd?.(cbEntry);
+        onLocalCashbookAdd?.(supEntry);
         if (user?.uid && wsId) {
-          setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', cbId), {
-            ...cbEntry,
+          setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', supId), {
+            ...supEntry,
+            createdAt: serverTimestamp(),
+          }).catch(() => {});
+        }
+      }
+      if (actualPaid > 0) {
+        const txnId = `TXN-${suffix}`;
+        const txnEntry = {
+          id: txnId,
+          type: 'out',
+          expenseGroup: 'Nhập hàng',
+          paymentMethod: payMode,
+          title: `Thanh toán nhập ${displayQty} ${unitName} ${target.displayName || target.name}`,
+          partner: record.supplier,
+          amount: actualPaid,
+          date: dateFormatted,
+        };
+        onLocalCashbookAdd?.(txnEntry);
+        if (user?.uid && wsId) {
+          setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', txnId), {
+            ...txnEntry,
             createdAt: serverTimestamp(),
           }).catch(() => {});
         }
@@ -1679,6 +1781,10 @@ export function StockInPage({
     setInvoiceCode('');
     setExpiryDate('');
     setLotNote('');
+    setDiscount('');
+    setImportFee('');
+    setPaidAmount('');
+    setShowExtended(false);
     setDrawerOpen(false);
     setMsg(
       slipType === 'NHAP'
@@ -1756,6 +1862,24 @@ export function StockInPage({
         </div>
       </header>
 
+      {isProductionMode && bomSetup && bomSetup.completed < bomSetup.total && (
+        <div className="px-5 pt-3 flex-shrink-0">
+          <GuidedSetupChecklist
+            title="Khởi tạo Kho định lượng (BOM)"
+            progress={bomSetup}
+            storageKey={`fdl_setup_bom_${wsId || 'demo'}`}
+            hideWhenComplete
+            compact
+            onStepAction={(step) => {
+              if (step.id === 'add_material') onGoMaterials?.();
+              else if (step.id === 'attach_bom') onGoInventory?.();
+              else if (step.id === 'test_bom_sale') onNavigateTab?.('pos');
+              else if (step.targetTab && onNavigateTab) onNavigateTab(step.targetTab);
+            }}
+          />
+        </div>
+      )}
+
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
@@ -1771,13 +1895,33 @@ export function StockInPage({
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Đã thanh toán NCC</p>
           <p className="text-base font-bold font-heading text-slate-800 tabular-nums mt-0.5">
-            {formatVnd(filtered.filter((r) => r.payMode !== 'debt').reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
+            {formatVnd(
+              filtered.reduce((sum, s) => {
+                const paid =
+                  s.paidAmount !== undefined && s.paidAmount !== null
+                    ? Number(s.paidAmount) || 0
+                    : s.payMode === 'debt'
+                    ? 0
+                    : Number(s.totalAmount) || 0;
+                return sum + paid;
+              }, 0)
+            )}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Công nợ NCC</p>
           <p className="text-base font-bold font-heading text-amber-600 tabular-nums mt-0.5">
-            {formatVnd(filtered.filter((r) => r.payMode === 'debt').reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
+            {formatVnd(
+              filtered.reduce((sum, s) => {
+                const debt =
+                  s.debtAmount !== undefined && s.debtAmount !== null
+                    ? Number(s.debtAmount) || 0
+                    : s.payMode === 'debt'
+                    ? Number(s.totalAmount) || 0
+                    : 0;
+                return sum + debt;
+              }, 0)
+            )}
           </p>
         </div>
       </div>
@@ -1828,12 +1972,45 @@ export function StockInPage({
                   </span>
                 </td>
                 <td className={`px-4 py-3.5 text-xs font-bold text-right tabular-nums whitespace-nowrap ${s.slipType === 'XUAT' ? 'text-amber-700' : s.slipType === 'KIEM_KE' ? 'text-indigo-700' : 'text-emerald-700'}`}>
-                  {s.slipType === 'XUAT' ? `-${Math.abs(s.qty)}` : s.slipType === 'KIEM_KE' ? `${Number(s.qty) >= 0 ? '+' : ''}${s.qty}` : `+${s.qty}`}{s.unit ? ` ${s.unit}` : ''}
+                  {s.slipType === 'KIEM_KE' ? (
+                    <div>
+                      <div>
+                        SL lệch: {(s.diffQty ?? s.qty) > 0 ? '+' : ''}
+                        {s.diffQty ?? s.qty}
+                        {s.unit ? ` ${s.unit}` : ''}
+                      </div>
+                      {s.bookQty !== undefined && s.actualQty !== undefined && (
+                        <div className="text-[11px] font-normal text-slate-500">
+                          Tồn máy: {s.bookQty} • Thực tế: {s.actualQty}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      {s.slipType === 'XUAT' ? `-${Math.abs(s.qty)}` : `+${s.qty}`}
+                      {s.unit ? ` ${s.unit}` : ''}
+                    </>
+                  )}
                 </td>
                 <td className="px-4 py-3.5 text-xs text-right tabular-nums whitespace-nowrap">{formatVnd(s.unitCost)}</td>
                 <td className="px-4 py-3.5 text-xs font-bold text-slate-900 text-right tabular-nums whitespace-nowrap">
-                  <div>{formatVnd(s.totalAmount)}</div>
-                  {s.payMode === 'debt' && <div className="text-[11px] font-semibold text-amber-600">Ghi nợ NCC</div>}
+                  {s.slipType === 'KIEM_KE' && s.diffValue !== undefined ? (
+                    <div>
+                      <div className={s.diffValue < 0 ? 'text-rose-600' : s.diffValue > 0 ? 'text-emerald-700' : 'text-slate-700'}>
+                        {s.diffValue > 0 ? `+${formatVnd(s.diffValue)}` : formatVnd(s.diffValue)}
+                      </div>
+                      <div className="text-[11px] font-normal text-slate-500">Giá trị lệch</div>
+                    </div>
+                  ) : (
+                    <>
+                      <div>{formatVnd(s.totalAmount)}</div>
+                      {(Number(s.debtAmount) > 0 || (s.debtAmount === undefined && s.payMode === 'debt')) && (
+                        <div className="text-[11px] font-semibold text-amber-600">
+                          Còn nợ: {formatVnd(s.debtAmount ?? s.totalAmount)}
+                        </div>
+                      )}
+                    </>
+                  )}
                 </td>
                 <td className="px-4 py-3.5 text-right">
                   <button type="button" onClick={() => handlePrintStockSlip(s)} title="In phiếu kho" className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100">
@@ -1935,8 +2112,9 @@ export function StockInPage({
                   onChange={(id) => {
                     setProdId(id);
                     const found = products.find((p) => p.id === id);
-                    if (found?.cost) setUnitCost(String(found.cost));
+                    if (found?.cost !== undefined) setUnitCost(String(found.cost || ''));
                     if (found?.unit) setUnitName(found.unit);
+                    if (found) setActualStockCount(String(found.stock ?? 0));
                   }}
                   options={drawerProducts.map((p) => ({
                     value: p.id,
@@ -1946,16 +2124,64 @@ export function StockInPage({
               </div>
 
               {slipType === 'KIEM_KE' ? (
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Tồn sổ sách hiện tại</label>
-                    <input type="text" disabled value={`${selectedDrawerProduct?.stock ?? 0} ${unitName}`} className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500" />
-                  </div>
+                <>
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Tồn thực tế đếm được *</label>
-                    <input type="number" min="0" required value={actualStockCount} onChange={(e) => setActualStockCount(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-bold tabular-nums" />
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      required
+                      value={actualStockCount}
+                      onChange={(e) => setActualStockCount(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                    />
                   </div>
-                </div>
+                  <div className="grid grid-cols-2 gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Tồn máy</div>
+                      <div className="text-sm font-bold text-slate-800 tabular-nums mt-0.5">
+                        {stocktakePreview.bookQty} {unitName}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Tồn thực tế</div>
+                      <div className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">
+                        {stocktakePreview.actualQty} {unitName}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">SL lệch</div>
+                      <div
+                        className={`text-sm font-bold tabular-nums mt-0.5 ${
+                          stocktakePreview.diffQty < 0
+                            ? 'text-rose-600'
+                            : stocktakePreview.diffQty > 0
+                            ? 'text-emerald-700'
+                            : 'text-slate-700'
+                        }`}
+                      >
+                        {stocktakePreview.diffQty > 0 ? `+${stocktakePreview.diffQty}` : stocktakePreview.diffQty} {unitName}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Giá trị lệch (VNĐ)</div>
+                      <div
+                        className={`text-sm font-bold tabular-nums mt-0.5 ${
+                          stocktakePreview.diffValue < 0
+                            ? 'text-rose-600'
+                            : stocktakePreview.diffValue > 0
+                            ? 'text-emerald-700'
+                            : 'text-slate-700'
+                        }`}
+                      >
+                        {stocktakePreview.diffValue > 0
+                          ? `+${formatVnd(stocktakePreview.diffValue)}`
+                          : formatVnd(stocktakePreview.diffValue)}
+                      </div>
+                    </div>
+                  </div>
+                </>
               ) : (
                 <div className="grid grid-cols-3 gap-2.5">
                   <div>
@@ -2063,89 +2289,171 @@ export function StockInPage({
                 </div>
               )}
 
-              <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-600">Thành tiền phiếu nhập:</span>
-                <span className="text-sm font-extrabold text-emerald-700 tabular-nums">{formatVnd(previewTotal)}</span>
-              </div>
+              {slipType === 'NHAP' && (
+                <>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Nhà cung cấp / Xưởng</label>
+                    <input
+                      type="text"
+                      value={supplier}
+                      onChange={(e) => setSupplier(e.target.value)}
+                      placeholder="VD: Xưởng rang xay, Nhà cung cấp lẻ..."
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Nhà cung cấp / Xưởng</label>
-                  <input
-                    type="text"
-                    value={supplier}
-                    onChange={(e) => setSupplier(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Số hóa đơn / Phiếu giao</label>
-                  <input
-                    type="text"
-                    value={invoiceCode}
-                    onChange={(e) => setInvoiceCode(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-              </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">Thanh toán với NCC</label>
+                    <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5">
+                      {[
+                        { id: 'cash', label: 'Tiền mặt' },
+                        { id: 'transfer', label: 'Chuyển khoản' },
+                        { id: 'debt', label: 'Ghi nợ NCC' },
+                      ].map((pm) => (
+                        <button
+                          key={pm.id}
+                          type="button"
+                          onClick={() => {
+                            setPayMode(pm.id);
+                            setPaidAmount('');
+                          }}
+                          className={`h-8 rounded-md text-xs font-semibold transition ${
+                            payMode === pm.id
+                              ? pm.id === 'debt'
+                                ? 'bg-white text-amber-700 shadow-2xs'
+                                : 'bg-white text-emerald-700 shadow-2xs'
+                              : 'text-slate-500 hover:text-slate-800'
+                          }`}
+                        >
+                          {pm.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Ngày nhập kho</label>
-                  <input
-                    type="text"
-                    value={stockDate}
-                    onChange={(e) => setStockDate(e.target.value)}
-                    placeholder="dd/mm/yyyy"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Hạn sử dụng</label>
-                  <input
-                    type="text"
-                    value={expiryDate}
-                    onChange={(e) => setExpiryDate(e.target.value)}
-                    placeholder="dd/mm/yyyy"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-              </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Đã trả NCC (VNĐ)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={paidAmount}
+                      onChange={(e) => setPaidAmount(e.target.value)}
+                      placeholder={String(payMode === 'debt' ? 0 : stockInTotals.netPayable)}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Ghi chú lô hàng / Quy cách</label>
-                <input
-                  type="text"
-                  value={lotNote}
-                  onChange={(e) => setLotNote(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
-                />
-              </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-600">Phải trả NCC</span>
+                      <span className="font-bold text-emerald-700 tabular-nums">{formatVnd(stockInTotals.netPayable)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-600">Còn nợ NCC</span>
+                      <span className={`font-bold tabular-nums ${stockInTotals.debtAmount > 0 ? 'text-amber-600' : 'text-slate-700'}`}>
+                        {formatVnd(stockInTotals.debtAmount)}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1.5">Thanh toán với NCC</label>
-                <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5">
-                  {[
-                    { id: 'cash', label: 'Tiền mặt' },
-                    { id: 'transfer', label: 'Chuyển khoản' },
-                    { id: 'debt', label: 'Ghi nợ NCC' },
-                  ].map((pm) => (
-                    <button
-                      key={pm.id}
-                      type="button"
-                      onClick={() => setPayMode(pm.id)}
-                      className={`h-8 rounded-md text-xs font-semibold transition ${
-                        payMode === pm.id
-                          ? pm.id === 'debt'
-                            ? 'bg-white text-amber-700 shadow-2xs'
-                            : 'bg-white text-emerald-700 shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      {pm.label}
-                    </button>
-                  ))}
+              {(slipType === 'XUAT' || slipType === 'SAN_XUAT') && (
+                <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-600">Thành tiền phiếu:</span>
+                  <span className="text-sm font-extrabold text-emerald-700 tabular-nums">{formatVnd(previewTotal)}</span>
                 </div>
+              )}
+
+              {/* Tier 2: Thông tin mở rộng (closed by default) */}
+              <div className="border-t border-slate-200 pt-3">
+                <button
+                  type="button"
+                  aria-expanded={showExtended}
+                  onClick={() => setShowExtended((prev) => !prev)}
+                  className="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition"
+                >
+                  <span>Thông tin mở rộng</span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${
+                      showExtended ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {showExtended && (
+                  <div className="mt-3 space-y-3">
+                    {slipType === 'NHAP' && (
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">Giảm giá NCC (VNĐ)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={discount}
+                            onChange={(e) => setDiscount(e.target.value)}
+                            placeholder="0"
+                            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">Chi phí nhập (VNĐ)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={importFee}
+                            onChange={(e) => setImportFee(e.target.value)}
+                            placeholder="0"
+                            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Số hóa đơn / Phiếu giao</label>
+                      <input
+                        type="text"
+                        value={invoiceCode}
+                        onChange={(e) => setInvoiceCode(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Ngày nhập kho (dd/mm/yyyy)</label>
+                        <input
+                          type="text"
+                          value={stockDate}
+                          onChange={(e) => setStockDate(e.target.value)}
+                          placeholder="dd/mm/yyyy"
+                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Hạn sử dụng (dd/mm/yyyy)</label>
+                        <input
+                          type="text"
+                          value={expiryDate}
+                          onChange={(e) => setExpiryDate(e.target.value)}
+                          placeholder="dd/mm/yyyy"
+                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Ghi chú lô hàng / Quy cách</label>
+                      <input
+                        type="text"
+                        value={lotNote}
+                        onChange={(e) => setLotNote(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
       </SideDrawer>
     </div>

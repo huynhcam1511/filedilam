@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -31,11 +32,25 @@ import FilterDropdown from '../components/FilterDropdown';
 import SaaSSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
 import ConfirmDialog from '../components/ConfirmDialog';
+import GuidedSetupChecklist from '../components/GuidedSetupChecklist';
+import { VIETQR_BANKS } from '../components/BankPicker';
+import { evaluateHrSetup } from '../services/setupProgress';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
 const WEEK_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const SHIFT_SLOTS = ['Sáng', 'Chiều', 'Tối', 'Tăng ca OT'];
+
+const SALARY_TYPE_OPTIONS = [
+  { value: 'shift', label: 'Theo ca' },
+  { value: 'hourly', label: 'Theo giờ' },
+  { value: 'monthly', label: 'Lương cứng tháng' },
+];
+
+const STAFF_STATUS_OPTIONS = [
+  { value: 'active', label: 'Đang làm' },
+  { value: 'inactive', label: 'Đã nghỉ' },
+];
 
 function formatIsoToVn(iso) {
   const s = String(iso || '').trim();
@@ -43,6 +58,46 @@ function formatIsoToVn(iso) {
     return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
   }
   return s || '—';
+}
+
+function getTodayDmy() {
+  return formatIsoToVn(getTodayKey());
+}
+
+function parseDmyStrict(val) {
+  const s = String(val || '').trim();
+  if (!s) return null;
+  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const month = Number(dmy[2]);
+    const year = Number(dmy[3]);
+    const d = new Date(year, month - 1, day);
+    if (d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day) {
+      return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+    }
+    return null;
+  }
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (iso) {
+    const year = Number(iso[1]);
+    const month = Number(iso[2]);
+    const day = Number(iso[3]);
+    const d = new Date(year, month - 1, day);
+    if (d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day) {
+      return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+    }
+    return null;
+  }
+  return null;
+}
+
+function dmyToIso(val) {
+  const normalized = parseDmyStrict(val);
+  if (normalized) {
+    return `${normalized.slice(6, 10)}-${normalized.slice(3, 5)}-${normalized.slice(0, 2)}`;
+  }
+  return getTodayKey();
 }
 
 function getMondayOfOffset(weekOffset = 0) {
@@ -83,6 +138,8 @@ export function HrStaffPage({
   staffList = [],
   rosterByWeek = {},
   attendance = [],
+  cashbook = [],
+  onNavigateTab,
   onLocalStaffAdd,
   onLocalStaffUpdate,
   onLocalStaffDelete,
@@ -95,18 +152,33 @@ export function HrStaffPage({
   const [weekOffset, setWeekOffset] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingId, setEditingId] = useState('');
+  const [showExtended, setShowExtended] = useState(false);
   const [confirmDeleteEmp, setConfirmDeleteEmp] = useState(null);
   const [msg, setMsg] = useState('');
+
+  const hrSetup = useMemo(
+    () => evaluateHrSetup({ staffList, rosterByWeek, attendance, cashbook }),
+    [staffList, rosterByWeek, attendance, cashbook]
+  );
 
   const [form, setForm] = useState({
     name: '',
     phone: '',
     role: 'Thu ngân',
+    salaryType: 'shift',
     payPerShift: '200000',
+    hourlyRate: '30000',
+    monthlySalary: '6000000',
+    commissionRate: '0',
     otRate: '35000',
     allowance: '500000',
     bonus: '0',
     deduction: '0',
+    startDate: getTodayDmy(),
+    status: 'active',
+    idCard: '',
+    bankCode: '',
+    bankAcc: '',
     loginEnabled: false,
     loginEmail: '',
     accessRole: 'staff',
@@ -127,15 +199,25 @@ export function HrStaffPage({
 
   const openCreateDrawer = () => {
     setEditingId('');
+    setShowExtended(false);
     setForm({
       name: '',
       phone: '',
       role: 'Thu ngân',
+      salaryType: 'shift',
       payPerShift: '200000',
+      hourlyRate: '30000',
+      monthlySalary: '6000000',
+      commissionRate: '0',
       otRate: '35000',
       allowance: '500000',
       bonus: '0',
       deduction: '0',
+      startDate: getTodayDmy(),
+      status: 'active',
+      idCard: '',
+      bankCode: '',
+      bankAcc: '',
       loginEnabled: false,
       loginEmail: '',
       accessRole: 'staff',
@@ -145,15 +227,27 @@ export function HrStaffPage({
 
   const openEditDrawer = (emp) => {
     setEditingId(emp.id);
+    setShowExtended(false);
+    const resolvedSalaryType = emp.salaryType === 'hourly' || emp.salaryType === 'monthly' ? emp.salaryType : 'shift';
+    const fallbackRate = emp.payPerShift ?? emp.shiftRate ?? 200000;
     setForm({
       name: emp.name || '',
       phone: emp.phone || '',
       role: emp.role || 'Nhân viên',
-      payPerShift: String(emp.payPerShift ?? emp.shiftRate ?? 200000),
+      salaryType: resolvedSalaryType,
+      payPerShift: String(fallbackRate),
+      hourlyRate: String(emp.hourlyRate ?? fallbackRate ?? 30000),
+      monthlySalary: String(emp.monthlySalary ?? fallbackRate ?? 6000000),
+      commissionRate: String(emp.commissionRate ?? 0),
       otRate: String(emp.otRate ?? 35000),
       allowance: String(emp.allowance ?? 0),
       bonus: String(emp.bonus ?? 0),
       deduction: String(emp.deduction ?? 0),
+      startDate: emp.startDate ? (parseDmyStrict(emp.startDate) || String(emp.startDate)) : getTodayDmy(),
+      status: emp.status === 'inactive' ? 'inactive' : 'active',
+      idCard: emp.idCard || '',
+      bankCode: emp.bankCode || '',
+      bankAcc: emp.bankAcc || '',
       loginEnabled: Boolean(emp.loginEnabled && emp.loginEmail),
       loginEmail: emp.loginEmail || '',
       accessRole: emp.accessRole === 'manager' ? 'manager' : 'staff',
@@ -204,19 +298,29 @@ export function HrStaffPage({
       return;
     }
     const cleanEmail = form.loginEnabled ? form.loginEmail.trim().toLowerCase() : '';
+    const salaryType = form.salaryType === 'hourly' || form.salaryType === 'monthly' ? form.salaryType : 'shift';
+    const cleanStartDate = parseDmyStrict(form.startDate) || form.startDate.trim() || getTodayDmy();
     const payload = {
       name: form.name.trim(),
       phone: form.phone.trim(),
       role: form.role.trim() || 'Nhân viên',
+      salaryType,
       payPerShift: Math.max(0, Number(form.payPerShift) || 0),
+      hourlyRate: Math.max(0, Number(form.hourlyRate) || 0),
+      monthlySalary: Math.max(0, Number(form.monthlySalary) || 0),
+      commissionRate: Math.max(0, Math.min(100, Number(form.commissionRate) || 0)),
       otRate: Math.max(0, Number(form.otRate) || 0),
       allowance: Math.max(0, Number(form.allowance) || 0),
       bonus: Math.max(0, Number(form.bonus) || 0),
       deduction: Math.max(0, Number(form.deduction) || 0),
+      startDate: cleanStartDate,
+      status: form.status === 'inactive' ? 'inactive' : 'active',
+      idCard: form.idCard.trim(),
+      bankCode: form.bankCode.trim(),
+      bankAcc: form.bankAcc.trim(),
       loginEnabled: Boolean(form.loginEnabled && cleanEmail),
       loginEmail: cleanEmail,
       accessRole: form.accessRole === 'manager' ? 'manager' : 'staff',
-      status: 'active',
     };
 
     if (editingId) {
@@ -398,6 +502,23 @@ export function HrStaffPage({
         </button>
       </div>
 
+      {hrSetup.completed < hrSetup.total && (
+        <div className="px-5 pt-3 flex-shrink-0">
+          <GuidedSetupChecklist
+            title="Khởi tạo Nhân sự & Bảng lương"
+            progress={hrSetup}
+            storageKey={`fdl_setup_hr_${wsId || 'demo'}`}
+            hideWhenComplete
+            compact
+            onStepAction={(step) => {
+              if (step.id === 'add_staff') setSubTab('directory');
+              else if (step.id === 'week_roster') setSubTab('roster');
+              else if (step.targetTab && onNavigateTab) onNavigateTab(step.targetTab);
+            }}
+          />
+        </div>
+      )}
+
       {/* Tab 1: Danh sách Hồ sơ Nhân sự */}
       {subTab === 'directory' && (
         <div className="flex-1 min-h-0 overflow-auto">
@@ -408,7 +529,8 @@ export function HrStaffPage({
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Họ tên &amp; Liên hệ</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Vị trí công việc</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Đăng nhập phần mềm</th>
-                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Lương ca</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Trạng thái</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Lương cơ bản</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Đơn giá OT</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Phụ cấp / tháng</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Lịch tuần này</th>
@@ -418,7 +540,7 @@ export function HrStaffPage({
             <tbody>
               {filteredStaff.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-12 text-center text-xs text-slate-400">
+                  <td colSpan={10} className="px-4 py-12 text-center text-xs text-slate-400">
                     Chưa có nhân viên nào phù hợp. Bấm &ldquo;Thêm nhân viên&rdquo; để khai báo hồ sơ.
                   </td>
                 </tr>
@@ -426,6 +548,16 @@ export function HrStaffPage({
               {filteredStaff.map((emp) => {
                 const weekSlots = Object.values(activeWeekRoster || {}).filter((n) => n === emp.name).length;
                 const hasLogin = Boolean(emp.loginEnabled && emp.loginEmail);
+                const empSalaryType = emp.salaryType === 'hourly' || emp.salaryType === 'monthly' ? emp.salaryType : 'shift';
+                const primaryRate =
+                  empSalaryType === 'hourly'
+                    ? Number(emp.hourlyRate ?? emp.payPerShift ?? emp.shiftRate ?? 0)
+                    : empSalaryType === 'monthly'
+                      ? Number(emp.monthlySalary ?? emp.payPerShift ?? emp.shiftRate ?? 0)
+                      : Number(emp.payPerShift ?? emp.shiftRate ?? 0);
+                const rateSuffix = empSalaryType === 'hourly' ? '/giờ' : empSalaryType === 'monthly' ? '/tháng' : '/ca';
+                const commRate = Number(emp.commissionRate) || 0;
+                const isInactive = emp.status === 'inactive';
                 return (
                   <tr
                     key={emp.id}
@@ -456,8 +588,28 @@ export function HrStaffPage({
                         </span>
                       )}
                     </td>
-                    <td className="px-3.5 py-2.5 text-xs font-medium text-slate-800 text-right tabular-nums whitespace-nowrap">
-                      {formatVnd(emp.payPerShift ?? emp.shiftRate)}
+                    <td className="px-3.5 py-2.5 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                          isInactive ? 'text-slate-400' : 'text-emerald-700'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            isInactive ? 'bg-slate-300' : 'bg-emerald-500'
+                          }`}
+                        />
+                        <span>{isInactive ? 'Đã nghỉ' : 'Đang làm'}</span>
+                      </span>
+                    </td>
+                    <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
+                      <div className="text-xs font-medium text-slate-800">
+                        {formatVnd(primaryRate)}
+                        <span className="text-[11px] text-slate-400 font-normal">{rateSuffix}</span>
+                      </div>
+                      {commRate > 0 && (
+                        <div className="text-[11px] text-emerald-700 font-medium">+{commRate}% hoa hồng</div>
+                      )}
                     </td>
                     <td className="px-3.5 py-2.5 text-xs text-slate-600 text-right tabular-nums whitespace-nowrap">
                       {formatVnd(emp.otRate || 35000)}/h
@@ -571,6 +723,7 @@ export function HrStaffPage({
         }
       >
         <div className="space-y-4">
+          {/* Tier 1: Core info always visible */}
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2">
               <label className="block text-xs font-medium text-slate-600 mb-1">Họ và tên *</label>
@@ -606,49 +759,59 @@ export function HrStaffPage({
           </div>
 
           <div className="pt-3 border-t border-slate-100">
-            <div className="text-[13px] font-semibold font-heading text-slate-900 mb-2.5">Mức lương &amp; Phụ cấp</div>
+            <div className="text-[13px] font-semibold font-heading text-slate-900 mb-2.5">Hình thức lương &amp; Hoa hồng</div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Lương mỗi ca (đ)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="1000"
-                  value={form.payPerShift}
-                  onChange={(e) => setForm((f) => ({ ...f, payPerShift: e.target.value }))}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                <label className="block text-xs font-medium text-slate-600 mb-1">Hình thức tính lương</label>
+                <SaaSSelect
+                  size="md"
+                  value={form.salaryType}
+                  onChange={(val) => setForm((f) => ({ ...f, salaryType: val }))}
+                  options={SALARY_TYPE_OPTIONS}
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Đơn giá OT / giờ (đ)</label>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  {form.salaryType === 'hourly'
+                    ? 'Lương mỗi giờ (đ)'
+                    : form.salaryType === 'monthly'
+                      ? 'Lương cứng tháng (đ)'
+                      : 'Lương mỗi ca (đ)'}
+                </label>
                 <input
                   type="number"
                   min="0"
-                  step="1000"
-                  value={form.otRate}
-                  onChange={(e) => setForm((f) => ({ ...f, otRate: e.target.value }))}
+                  step={form.salaryType === 'monthly' ? '50000' : '1000'}
+                  value={
+                    form.salaryType === 'hourly'
+                      ? form.hourlyRate
+                      : form.salaryType === 'monthly'
+                        ? form.monthlySalary
+                        : form.payPerShift
+                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setForm((f) =>
+                      f.salaryType === 'hourly'
+                        ? { ...f, hourlyRate: val }
+                        : f.salaryType === 'monthly'
+                          ? { ...f, monthlySalary: val }
+                          : { ...f, payPerShift: val }
+                    );
+                  }}
                   className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Phụ cấp tháng (đ)</label>
+              <div className="col-span-2">
+                <label className="block text-xs font-medium text-slate-600 mb-1">% Hoa hồng doanh số</label>
                 <input
                   type="number"
                   min="0"
-                  step="10000"
-                  value={form.allowance}
-                  onChange={(e) => setForm((f) => ({ ...f, allowance: e.target.value }))}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Thưởng kỳ này (đ)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="10000"
-                  value={form.bonus}
-                  onChange={(e) => setForm((f) => ({ ...f, bonus: e.target.value }))}
+                  max="100"
+                  step="0.5"
+                  value={form.commissionRate}
+                  onChange={(e) => setForm((f) => ({ ...f, commissionRate: e.target.value }))}
+                  placeholder="0"
                   className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
                 />
               </div>
@@ -733,6 +896,137 @@ export function HrStaffPage({
               </div>
             )}
           </div>
+
+          {/* Tier 2: Collapsible Extended Info (closed by default) */}
+          <div className="pt-3 border-t border-slate-200">
+            <button
+              type="button"
+              aria-expanded={showExtended}
+              onClick={() => setShowExtended((prev) => !prev)}
+              className="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition"
+            >
+              <span>Thông tin mở rộng</span>
+              <ChevronDown
+                className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${
+                  showExtended ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {showExtended && (
+              <div className="mt-3 space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Đơn giá OT / giờ (đ)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1000"
+                      value={form.otRate}
+                      onChange={(e) => setForm((f) => ({ ...f, otRate: e.target.value }))}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Phụ cấp tháng (đ)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="10000"
+                      value={form.allowance}
+                      onChange={(e) => setForm((f) => ({ ...f, allowance: e.target.value }))}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Thưởng kỳ này (đ)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="10000"
+                      value={form.bonus}
+                      onChange={(e) => setForm((f) => ({ ...f, bonus: e.target.value }))}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Khấu trừ / Tạm ứng (đ)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="10000"
+                      value={form.deduction}
+                      onChange={(e) => setForm((f) => ({ ...f, deduction: e.target.value }))}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Ngày vào làm (dd/mm/yyyy)</label>
+                    <input
+                      type="text"
+                      maxLength={10}
+                      value={form.startDate}
+                      onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))}
+                      onBlur={() => {
+                        const parsed = parseDmyStrict(form.startDate);
+                        if (parsed) setForm((f) => ({ ...f, startDate: parsed }));
+                      }}
+                      placeholder="dd/mm/yyyy"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono tabular-nums focus:outline-none focus:border-slate-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Trạng thái làm việc</label>
+                    <SaaSSelect
+                      size="md"
+                      value={form.status}
+                      onChange={(val) => setForm((f) => ({ ...f, status: val }))}
+                      options={STAFF_STATUS_OPTIONS}
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Số CCCD</label>
+                    <input
+                      type="text"
+                      value={form.idCard}
+                      onChange={(e) => setForm((f) => ({ ...f, idCard: e.target.value }))}
+                      placeholder="079095001234"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-slate-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Ngân hàng nhận lương</label>
+                    <SaaSSelect
+                      size="md"
+                      value={form.bankCode}
+                      onChange={(val) => setForm((f) => ({ ...f, bankCode: val }))}
+                      options={[
+                        { value: '', label: '-- Chưa chọn --' },
+                        ...VIETQR_BANKS.map((b) => ({
+                          value: b.code,
+                          label: `${b.shortName} (${b.code})`,
+                        })),
+                        ...(form.bankCode &&
+                        !VIETQR_BANKS.some((b) => b.code === form.bankCode)
+                          ? [{ value: form.bankCode, label: form.bankCode }]
+                          : []),
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Số tài khoản (STK)</label>
+                    <input
+                      type="text"
+                      value={form.bankAcc}
+                      onChange={(e) => setForm((f) => ({ ...f, bankAcc: e.target.value }))}
+                      placeholder="0123456789"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-slate-400"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </SideDrawer>
 
@@ -771,8 +1065,11 @@ export function HrPayrollPage({
   wsId,
   staffList = [],
   roster = {},
+  rosterByWeek = {},
   attendance = [],
   cashbook = [],
+  orders = [],
+  onNavigateTab,
   onLocalAttendanceAdd,
   onLocalAttendanceUpdate,
   onLocalStaffUpdate,
@@ -791,9 +1088,14 @@ export function HrPayrollPage({
   const [payForm, setPayForm] = useState({ allowance: '0', bonus: '0', deduction: '0' });
   const [msg, setMsg] = useState('');
 
+  const hrSetup = useMemo(
+    () => evaluateHrSetup({ staffList, rosterByWeek, attendance, cashbook }),
+    [staffList, rosterByWeek, attendance, cashbook]
+  );
+
   const [attForm, setAttForm] = useState({
     staffName: staffList[0]?.name || '',
-    date: getTodayKey(),
+    date: getTodayDmy(),
     checkIn: '08:00',
     checkOut: '',
     otHours: '0',
@@ -841,10 +1143,10 @@ export function HrPayrollPage({
     const activeMonth = monthFilter === 'ALL' ? '' : monthFilter;
     return (staffList || []).map((emp) => ({
       emp,
-      calc: computeEmployeePayroll(emp, attendance, roster, activeMonth),
+      calc: computeEmployeePayroll(emp, attendance, roster, activeMonth, orders),
       paid: paidPayrollIds.has(emp.id),
     }));
-  }, [staffList, attendance, roster, monthFilter, paidPayrollIds]);
+  }, [staffList, attendance, roster, monthFilter, orders, paidPayrollIds]);
 
   const totalPayrollNet = useMemo(
     () => payrollRows.reduce((s, r) => s + r.calc.netPay, 0),
@@ -857,7 +1159,7 @@ export function HrPayrollPage({
     setEditingAtt(null);
     setAttForm({
       staffName: staffList[0]?.name || '',
-      date: getTodayKey(),
+      date: getTodayDmy(),
       checkIn: hhmm,
       checkOut: '',
       otHours: '0',
@@ -868,12 +1170,13 @@ export function HrPayrollPage({
 
   const openEditAtt = (att) => {
     setEditingAtt(att);
-    const isoDate = /^\d{4}-\d{2}-\d{2}/.test(String(att.date || ''))
-      ? att.date
-      : getTodayKey();
+    const dmyDate =
+      parseDmyStrict(att.dateStr) ||
+      parseDmyStrict(att.date) ||
+      getTodayDmy();
     setAttForm({
       staffName: att.staffName || '',
-      date: isoDate,
+      date: dmyDate,
       checkIn: att.checkIn || '08:00',
       checkOut: att.checkOut || '',
       otHours: String(att.otHours || 0),
@@ -887,11 +1190,12 @@ export function HrPayrollPage({
     const targetEmp = staffList.find((s) => s.name === attForm.staffName) || staffList[0];
     if (!targetEmp) return;
     const hours = computeAttendanceHours(attForm.checkIn, attForm.checkOut);
-    const dateStr = formatIsoToVn(attForm.date);
+    const dateStr = parseDmyStrict(attForm.date) || getTodayDmy();
+    const isoDate = dmyToIso(dateStr);
     const payload = {
       staffId: targetEmp.id,
       staffName: targetEmp.name,
-      date: attForm.date,
+      date: isoDate,
       dateStr,
       checkIn: attForm.checkIn,
       checkOut: attForm.checkOut,
@@ -1083,6 +1387,23 @@ export function HrPayrollPage({
         )}
       </div>
 
+      {hrSetup.completed < hrSetup.total && (
+        <div className="px-5 pt-3 flex-shrink-0">
+          <GuidedSetupChecklist
+            title="Khởi tạo Nhân sự & Bảng lương"
+            progress={hrSetup}
+            storageKey={`fdl_setup_hr_${wsId || 'demo'}`}
+            hideWhenComplete
+            compact
+            onStepAction={(step) => {
+              if (step.id === 'attendance') setSubTab('attendance');
+              else if (step.id === 'payroll') setSubTab('payroll');
+              else if (step.targetTab && onNavigateTab) onNavigateTab(step.targetTab);
+            }}
+          />
+        </div>
+      )}
+
       {/* Tab 1: Chấm công Thực tế */}
       {subTab === 'attendance' && (
         <div className="flex-1 min-h-0 overflow-auto">
@@ -1187,9 +1508,10 @@ export function HrPayrollPage({
               <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã NV</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Nhân viên</th>
-                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Lương ca</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Lương cơ bản</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Công thực tế</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Tiền OT</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Hoa hồng</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Phụ cấp &amp; Thưởng</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Thực lĩnh</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Trạng thái</th>
@@ -1198,6 +1520,12 @@ export function HrPayrollPage({
             <tbody>
               {payrollRows.map((row) => {
                 const { emp, calc, paid } = row;
+                const salaryRateLabel =
+                  calc.salaryType === 'hourly'
+                    ? `${formatVnd(calc.hourlyRate)}/giờ`
+                    : calc.salaryType === 'monthly'
+                      ? `${formatVnd(calc.monthlySalary)}/tháng`
+                      : `${formatVnd(calc.payPerShift)}/ca`;
                 return (
                   <tr
                     key={emp.id}
@@ -1211,8 +1539,9 @@ export function HrPayrollPage({
                       <div className="text-xs font-semibold text-slate-900">{emp.name}</div>
                       <div className="text-[11px] text-slate-500">{emp.role}</div>
                     </td>
-                    <td className="px-3.5 py-2.5 text-xs text-slate-700 text-right tabular-nums whitespace-nowrap">
-                      {formatVnd(calc.payPerShift)}
+                    <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
+                      <div className="text-xs font-semibold text-slate-900">{formatVnd(calc.basePay)}</div>
+                      <div className="text-[11px] text-slate-400">{salaryRateLabel}</div>
                     </td>
                     <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
                       <div className="text-xs font-semibold text-slate-900">
@@ -1223,6 +1552,10 @@ export function HrPayrollPage({
                     <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
                       <div className="text-xs font-semibold text-amber-600">{formatVnd(calc.otPay)}</div>
                       <div className="text-[11px] text-slate-400">{calc.otHours}h OT</div>
+                    </td>
+                    <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
+                      <div className="text-xs font-semibold text-emerald-700">{formatVnd(calc.commissionPay)}</div>
+                      <div className="text-[11px] text-slate-400">{calc.commissionRate}%</div>
                     </td>
                     <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
                       <div className="text-xs text-slate-800">{formatVnd(calc.allowance + calc.bonus - calc.deduction)}</div>
@@ -1294,18 +1627,20 @@ export function HrPayrollPage({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Ngày làm việc</label>
-            <div className="relative w-full h-9 px-3 rounded-lg border border-slate-200 bg-white flex items-center justify-between text-xs tabular-nums">
-              <span className="text-slate-800 font-medium">{formatIsoToVn(attForm.date)}</span>
-              <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
-              <input
-                type="date"
-                value={attForm.date}
-                onChange={(e) => setAttForm((f) => ({ ...f, date: e.target.value }))}
-                onClick={(e) => e.currentTarget.showPicker?.()}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-              />
-            </div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Ngày làm việc (dd/mm/yyyy)</label>
+            <input
+              type="text"
+              required
+              maxLength={10}
+              value={attForm.date}
+              onChange={(e) => setAttForm((f) => ({ ...f, date: e.target.value }))}
+              onBlur={() => {
+                const parsed = parseDmyStrict(attForm.date);
+                if (parsed) setAttForm((f) => ({ ...f, date: parsed }));
+              }}
+              placeholder="dd/mm/yyyy"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono tabular-nums focus:outline-none focus:border-slate-400"
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

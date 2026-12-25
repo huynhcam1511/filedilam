@@ -1,24 +1,92 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import * as echarts from 'echarts';
 import {
   AlertTriangle,
   ArrowRight,
-  ShoppingCart,
+  CalendarClock,
+  CheckCircle2,
+  ChevronRight,
+  CreditCard,
+  Package,
   Plus,
+  ShoppingCart,
+  TrendingUp,
+  Users,
 } from 'lucide-react';
-import { getProductVisual, getShopTheme } from '../services/shopTheme';
-import { getChannelBrandStyle, getCodStatusInfo } from '../services/industryPresets';
-import { buildKpiSparklines, buildTimeSeries, summarizePeriodFinancials } from '../services/quota';
+import { getShopTheme } from '../services/shopTheme';
+import { evaluateStoreSetup } from '../services/setupProgress';
+import {
+  buildTimeSeries,
+  filterByPeriod,
+  parseItemDate,
+  summarizePeriodFinancials,
+} from '../services/quota';
 import PeriodFilterBar, { formatPeriodLabel } from '../components/PeriodFilterBar';
 import { EXPENSE_GROUPS, classifyExpenseGroup } from './CoreOperationsPages';
 import EChartBox from '../components/EChartBox';
 
+const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
+const formatShort = (n) => {
+  const val = Number(n) || 0;
+  if (Math.abs(val) >= 1000000) return `${(val / 1000000).toFixed(2).replace(/\.00$/, '')}tr`;
+  if (Math.abs(val) >= 1000) return `${Math.round(val / 1000)}k`;
+  return `${val}đ`;
+};
+
+function formatDateDmy(d) {
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+function formatDateTimeDmyHm(d) {
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${formatDateDmy(d)} ${hh}:${mi}`;
+}
+
+function parseTimestampMs(item, fallbackTimeStr = '') {
+  if (!item) return 0;
+  if (typeof item.ts === 'number' && item.ts > 0) return item.ts;
+  if (item.createdAt && typeof item.createdAt.toMillis === 'function') return item.createdAt.toMillis();
+  if (item.createdAt && typeof item.createdAt.seconds === 'number') return item.createdAt.seconds * 1000;
+  const rawTime = String(item.timeStr || item.time || fallbackTimeStr || '').trim();
+  // Try full dd/mm/yyyy HH:mm(:ss)? first
+  const fullMatch = rawTime.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/);
+  if (fullMatch) {
+    const dt = new Date(
+      Number(fullMatch[3]),
+      Number(fullMatch[2]) - 1,
+      Number(fullMatch[1]),
+      Number(fullMatch[4]),
+      Number(fullMatch[5])
+    );
+    if (!Number.isNaN(dt.getTime())) return dt.getTime();
+  }
+  const baseDate = parseItemDate(item);
+  if (!baseDate) return 0;
+  const hm = rawTime.match(/(\d{1,2}):(\d{2})/);
+  if (hm) {
+    baseDate.setHours(Number(hm[1]), Number(hm[2]), 0, 0);
+  }
+  return baseDate.getTime();
+}
+
 export default function DashboardPage({
   brandScopeKey,
-  products,
-  orders,
-  cashbook,
+  products = [],
+  orders = [],
+  cashbook = [],
+  stockIns = [],
+  staffList = [],
+  auditLogs = [],
+  workspace = null,
+  wsId = '',
   shopBrand,
+  securityConfig = null,
   preset,
   period: controlledPeriod,
   isLoading = false,
@@ -27,192 +95,363 @@ export default function DashboardPage({
   onGoInventory,
   onGoCashbook,
   onGoExpenses,
+  onGoSettings,
+  onGoHrStaff,
+  onGoLowStock,
 }) {
-  const isEcom = preset?.id === 'ecom';
   const [localPeriod, setLocalPeriod] = useState('7d');
   const period = controlledPeriod || localPeriod;
   const setPeriod = onChangePeriod || setLocalPeriod;
-  const targetStorageKey = `fdl_pos_targets_v1_${brandScopeKey || preset?.id || 'retail_fnb'}`;
-  const [targets, setTargets] = useState(() => {
-    const defaults = { today: 500000, '7d': 1500000, month: 6000000, all: 15000000 };
-    try {
-      const saved = JSON.parse(localStorage.getItem(targetStorageKey) || 'null');
-      return saved && typeof saved === 'object' ? { ...defaults, ...saved } : defaults;
-    } catch {
-      return defaults;
-    }
-  });
-  const [editingTarget, setEditingTarget] = useState(false);
-  const [targetInput, setTargetInput] = useState('');
-  const activeTheme = getShopTheme(shopBrand?.themeId);
-  const secondaryTheme = getShopTheme(shopBrand?.secondaryThemeId || 'amber');
-  const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
-  const formatShort = (n) => {
-    const val = Number(n) || 0;
-    if (Math.abs(val) >= 1000000) return `${(val / 1000000).toFixed(2).replace(/\.00$/, '')}tr`;
-    if (Math.abs(val) >= 1000) return `${Math.round(val / 1000)}k`;
-    return `${val}đ`;
-  };
+  const [chartTab, setChartTab] = useState('revenue'); // 'revenue' | 'trend' | 'cashflow' | 'expenses'
+  const [topProdSort, setTopProdSort] = useState('revenue'); // 'revenue' | 'qty'
 
+  const activeTheme = useMemo(() => getShopTheme(shopBrand?.themeId), [shopBrand?.themeId]);
+  const secondaryTheme = useMemo(
+    () => getShopTheme(shopBrand?.secondaryThemeId || 'amber'),
+    [shopBrand?.secondaryThemeId]
+  );
+
+  // Anchor "Kết quả hôm nay" cleanly to today if data exists today, else latest dataset date
+  const todayStats = useMemo(() => {
+    const now = new Date();
+    const validOrders = (orders || []).filter((o) => o.status !== 'refunded');
+    const hasTodayData =
+      filterByPeriod(validOrders, 'today', now).length > 0 ||
+      filterByPeriod(cashbook, 'today', now).length > 0;
+
+    let anchorDate = now;
+    let isAnchoredToLatest = false;
+    if (!hasTodayData) {
+      let latest = null;
+      [...validOrders, ...(cashbook || [])].forEach((it) => {
+        const d = parseItemDate(it);
+        if (d && (!latest || d > latest)) latest = d;
+      });
+      if (latest) {
+        anchorDate = latest;
+        isAnchoredToLatest = true;
+      }
+    }
+
+    const todayOrders = filterByPeriod(validOrders, 'today', anchorDate);
+    const todayCashbook = filterByPeriod(cashbook, 'today', anchorDate);
+
+    const yesterday = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate() - 1);
+    const priorOrders = filterByPeriod(validOrders, 'today', yesterday);
+
+    const costMap = {};
+    (products || []).forEach((p) => {
+      const c = Number(p.cost) || 0;
+      if (p.id) costMap[p.id] = c;
+      if (p.name) costMap[p.name] = c;
+      if (p.displayName) costMap[p.displayName] = c;
+    });
+
+    let todayRevenue = 0;
+    let todayCogs = 0;
+    let todayQr = 0;
+    let todayCash = 0;
+
+    todayOrders.forEach((o) => {
+      const amt = Number(o.total) || 0;
+      todayRevenue += amt;
+      const pm = o.paymentMethod || 'cash';
+      if (pm === 'vietqr' || pm === 'qr') todayQr += amt;
+      else if (pm === 'split') {
+        todayCash += Number(o.splitCashAmount) || 0;
+        todayQr += Number(o.splitQrAmount) || 0;
+      } else if (pm !== 'debt') {
+        todayCash += amt;
+      }
+      const itemCost = (o.items || []).reduce((acc, it) => {
+        const unitCost = costMap[it.id] ?? costMap[it.name] ?? Math.round((Number(it.price) || 0) * 0.45);
+        return acc + unitCost * (Number(it.qty) || 0);
+      }, 0);
+      todayCogs += itemCost;
+    });
+
+    const todayExtraIn = todayCashbook
+      .filter((c) => c.type === 'in' && c.includeInPnl !== false)
+      .reduce((s, c) => s + (Number(c.amount) || 0), 0);
+    const todayExpenses = todayCashbook
+      .filter((c) => c.type === 'out' && c.includeInPnl !== false)
+      .reduce((s, c) => s + (Number(c.amount) || 0), 0);
+
+    const todayNetProfit = todayRevenue + todayExtraIn - todayCogs - todayExpenses;
+    const todayMarginPct = todayRevenue > 0 ? Math.round((todayNetProfit / todayRevenue) * 100) : 0;
+    const todayAvgOrder = todayOrders.length > 0 ? Math.round(todayRevenue / todayOrders.length) : 0;
+
+    const priorRevenue = priorOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    let vsPriorState = 'none'; // 'up' | 'down' | 'flat' | 'new' | 'none'
+    let vsPriorText = '—';
+    if (priorRevenue === 0) {
+      if (todayRevenue > 0) {
+        vsPriorState = 'new';
+        vsPriorText = 'Mới';
+      } else {
+        vsPriorState = 'none';
+        vsPriorText = '—';
+      }
+    } else {
+      const pct = Math.round(((todayRevenue - priorRevenue) / priorRevenue) * 100);
+      if (pct > 0) {
+        vsPriorState = 'up';
+        vsPriorText = `+${pct}%`;
+      } else if (pct < 0) {
+        vsPriorState = 'down';
+        vsPriorText = `${pct}%`;
+      } else {
+        vsPriorState = 'flat';
+        vsPriorText = '0%';
+      }
+    }
+
+    return {
+      anchorLabel: isAnchoredToLatest ? `Ngày ${formatDateDmy(anchorDate)}` : 'Hôm nay',
+      isAnchoredToLatest,
+      todayRevenue,
+      todayOrderCount: todayOrders.length,
+      todayAvgOrder,
+      todayNetProfit,
+      todayMarginPct,
+      todayQr,
+      todayCash,
+      priorRevenue,
+      vsPriorState,
+      vsPriorText,
+    };
+  }, [orders, cashbook, products]);
+
+  // Period-filtered summary & leaderboards
   const periodSummary = useMemo(
     () => summarizePeriodFinancials({ orders, cashbook, products, period }),
     [orders, cashbook, products, period]
   );
   const { filteredOrders, filteredCashbook } = periodSummary;
 
-  const kpis = useMemo(() => {
-    const {
-      orderTotal: orderRevenue,
-      extraIn,
-      totalOut,
-      totalDebt,
-      totalIn,
-      netCashflow,
-      orderCount,
-      avgOrder,
-      cashOrders: cashTotal,
-      qrOrders: qrTotal,
-      qrPct,
-    } = periodSummary;
-    const expenseByGroup = {};
-    EXPENSE_GROUPS.forEach((g) => { expenseByGroup[g] = 0; });
-    (filteredCashbook || [])
-      .filter((c) => c.type === 'out')
-      .forEach((c) => {
-        const grp = classifyExpenseGroup(c);
-        expenseByGroup[grp] = (expenseByGroup[grp] || 0) + (Number(c.amount) || 0);
-      });
-    const expenseBreakdown = Object.entries(expenseByGroup)
-      .filter(([, amt]) => amt > 0)
-      .map(([name, value]) => ({ name, value }));
-
-    const lowStockItems = (products || []).filter((p) => Number(p.stock ?? 0) <= 5);
-
-    const soldMap = {};
-    (filteredOrders || []).forEach((o) => {
-      (o.items || []).forEach((it) => {
-        const key = it.name || it.id;
-        if (!soldMap[key]) soldMap[key] = { name: key, qty: 0, revenue: 0, price: Number(it.price) || 0 };
-        soldMap[key].qty += Number(it.qty) || 0;
-        soldMap[key].revenue += (Number(it.price) || 0) * (Number(it.qty) || 0);
-      });
-    });
-    const topProducts = Object.values(soldMap).sort((a, b) => b.revenue - a.revenue).slice(0, 6);
-
-    const heatSlots = ['06–10h', '10–14h', '14–18h', '18–22h'];
-    const heatDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-    const heatMatrix = [
-      [0, 0, 0, 0, 0, 0, 0],
-      [0, 0, 0, 0, 0, 0, 0],
-      [0, 0, 0, 0, 0, 0, 0],
-      [0, 0, 0, 0, 0, 0, 0],
-    ];
-    (filteredOrders || []).forEach((o, i) => {
-      const h = parseInt(String(o.timeStr || '09:00').split(':')[0], 10) || 9;
-      const r = h < 10 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3;
-      const c = i % 7;
-      heatMatrix[r][c] += 1;
-    });
-    const heatData = [];
-    for (let r = 0; r < heatSlots.length; r++) {
-      for (let c = 0; c < heatDays.length; c++) {
-        heatData.push([c, r, heatMatrix[r][c]]);
-      }
-    }
-    const maxHeat = Math.max(...heatMatrix.flat(), 1);
-
-    const prodCostMap = {};
-    (products || []).forEach((p) => {
-      prodCostMap[p.displayName || p.name] = Number(p.cost) || Math.round((Number(p.price) || 0) * 0.45);
-    });
-    const bubbles = topProducts.map((tp, idx) => {
-      const cost = prodCostMap[tp.name] || Math.round(tp.price * 0.45);
-      const unitProfit = Math.max(2000, tp.price - cost);
-      const marginPct = tp.price > 0 ? Math.max(18, Math.min(82, Math.round(((tp.price - cost) / tp.price) * 100))) : 45;
-      // Offset nhẹ nếu trùng tọa độ để bong bóng không đè nhau
-      const jitterX = ((idx % 3) - 1) * 0.08;
-      return { ...tp, unitProfit, marginPct, plotX: Number((tp.qty + jitterX).toFixed(2)) };
-    });
-
-    const activeTarget = Math.max(10000, Number(targets[period]) || 1500000);
-    const rawTargetPct = Math.round((totalIn / activeTarget) * 100);
-    const targetPct = Math.min(100, rawTargetPct);
-
-    const channelMap = {};
-    let pendingCodAmount = 0;
-    let shippingCount = 0;
-    let platformFeeTotal = 0;
-    let codCount = 0;
-    (filteredOrders || []).forEach((o) => {
-      const ch = o.channel || 'Khác';
-      channelMap[ch] = (channelMap[ch] || 0) + (Number(o.total) || 0);
-      platformFeeTotal += Number(o.platformFee) || 0;
-      if (o.paymentMethod === 'cod') {
-        codCount += 1;
-        const codInfo = getCodStatusInfo(o);
-        if (codInfo.code === 'pending' || codInfo.code === 'overdue') {
-          pendingCodAmount += Number(o.total) || 0;
-        }
-      }
-      if (o.shippingStatus === 'shipping' || o.shippingStatus === 'new') {
-        shippingCount += 1;
-      }
-    });
-    const channelEntries = Object.entries(channelMap)
-      .filter(([, val]) => val > 0)
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value);
-    const codPct = orderCount > 0 ? Math.round((codCount / orderCount) * 100) : 0;
-
-    return {
-      totalIn,
-      extraIn,
-      totalOut,
-      expenseBreakdown,
-      netCashflow,
-      totalDebt,
-      orderCount,
-      avgOrder,
-      lowStockItems,
-      cashTotal,
-      qrTotal,
-      qrPct,
-      topProducts,
-      heatSlots,
-      heatDays,
-      heatData,
-      maxHeat,
-      weeklyTarget: activeTarget,
-      targetPct,
-      rawTargetPct,
-      channelEntries,
-      pendingCodAmount,
-      shippingCount,
-      platformFeeTotal,
-      codPct,
-    };
-  }, [products, filteredOrders, filteredCashbook, targets, period]);
-
-  const periodMeta = useMemo(() => {
-    const mm = String(period || '').match(/^(\d{4})-(\d{2})$/);
-    if (mm) return { title: `tháng ${mm[2]}/${mm[1]}`, short: `T${mm[2]}/${mm[1]}`, labels: ['Tuần 1', 'Tuần 2', 'Tuần 3', 'Tuần 4'] };
-    const cm = String(period || '').match(/^custom:(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/);
-    if (cm) return { title: formatPeriodLabel(period), short: 'Kỳ chọn', labels: ['Đầu kỳ', 'Giữa 1', 'Giữa 2', 'Cuối kỳ'] };
-    if (period === 'today') return { title: 'hôm nay', short: 'Hôm nay', labels: ['08h', '10h', '12h', '14h', '16h', '18h', '20h'] };
-    if (period === 'month') return { title: 'tháng này', short: 'Tháng', labels: ['Tuần 1', 'Tuần 2', 'Tuần 3', 'Tuần 4'] };
-    if (period === 'all') return { title: '3 tháng', short: 'Kỳ', labels: ['T12/25', 'T01/26', 'T02/26'] };
-    return { title: '7 ngày', short: 'Tuần', labels: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] };
-  }, [period]);
-
   const chartSeries = useMemo(
     () => buildTimeSeries({ filteredOrders, filteredCashbook, period }),
     [filteredOrders, filteredCashbook, period]
   );
 
-  // 1. ECharts Smooth Area Option
-  const areaOption = useMemo(() => ({
-    animationDuration: 700,
+  const expenseBreakdown = useMemo(() => {
+    const map = {};
+    EXPENSE_GROUPS.forEach((g) => {
+      map[g] = 0;
+    });
+    (filteredCashbook || [])
+      .filter((c) => c.type === 'out' && c.includeInPnl !== false)
+      .forEach((c) => {
+        const grp = classifyExpenseGroup(c);
+        map[grp] = (map[grp] || 0) + (Number(c.amount) || 0);
+      });
+    return Object.entries(map)
+      .filter(([, value]) => value > 0)
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+  }, [filteredCashbook]);
+
+  // Top 10 Best-selling Products
+  const topProducts = useMemo(() => {
+    const soldMap = new Map();
+    (filteredOrders || []).forEach((o) => {
+      (o.items || []).forEach((it) => {
+        const name = String(it.name || it.displayName || it.id || '').trim();
+        if (!name) return;
+        const key = it.id || name;
+        const cur = soldMap.get(key) || { id: it.id || '', name, qty: 0, revenue: 0 };
+        const q = Number(it.qty) || 0;
+        const p = Number(it.price) || 0;
+        cur.qty += q;
+        cur.revenue += p * q;
+        soldMap.set(key, cur);
+      });
+    });
+    const list = Array.from(soldMap.values());
+    list.sort((a, b) => (topProdSort === 'qty' ? b.qty - a.qty : b.revenue - a.revenue));
+    return list.slice(0, 10);
+  }, [filteredOrders, topProdSort]);
+
+  // Top 10 Customers (grouped by customerPhone || customerName, excluding anonymous walk-ins)
+  const { topCustomers, anonymousOrdersCount } = useMemo(() => {
+    const custMap = new Map();
+    let walkInCount = 0;
+    (filteredOrders || []).forEach((o) => {
+      const name = String(o.customerName || '').trim();
+      const phone = String(o.customerPhone || '').trim();
+      const isAnon =
+        (!name && !phone) ||
+        (!phone && /^(khách lẻ|khách vãng lai|vãng lai|lẻ)$/i.test(name));
+      if (isAnon) {
+        walkInCount += 1;
+        return;
+      }
+      const key = phone || name.toLowerCase();
+      const cur = custMap.get(key) || {
+        key,
+        name: name || phone,
+        phone,
+        orders: 0,
+        spent: 0,
+      };
+      cur.orders += 1;
+      cur.spent += Number(o.total) || 0;
+      if (name && (!cur.name || cur.name === cur.phone)) cur.name = name;
+      custMap.set(key, cur);
+    });
+    const list = Array.from(custMap.values())
+      .sort((a, b) => b.spent - a.spent)
+      .slice(0, 10);
+    return { topCustomers: list, anonymousOrdersCount: walkInCount };
+  }, [filteredOrders]);
+
+  // Low stock items
+  const lowStockItems = useMemo(
+    () =>
+      (products || []).filter(
+        (p) => !p.isMaterial && !p.isSemiFinished && Number(p.stock ?? 0) <= Number(p.minStock ?? 5)
+      ),
+    [products]
+  );
+
+  // Quick setup progress
+  const setupProgress = useMemo(
+    () => evaluateStoreSetup({ workspace, shopBrand, products, staffList, orders, securityConfig }),
+    [workspace, shopBrand, products, staffList, orders, securityConfig]
+  );
+  const nextSetupStep = useMemo(
+    () => setupProgress.steps.find((s) => !s.done) || null,
+    [setupProgress]
+  );
+
+  // Live Feed (top 12 merging auditLogs, orders, stockIns, cashbook)
+  const liveFeed = useMemo(() => {
+    const events = [];
+
+    (auditLogs || []).forEach((l) => {
+      const ts = parseTimestampMs(l, l.timeStr);
+      if (!ts) return;
+      events.push({
+        id: `log:${l.id || ts}`,
+        kind: 'audit',
+        dotColor: l.action === 'DELETE' ? 'bg-rose-500' : l.action === 'SECURITY' ? 'bg-amber-500' : 'bg-slate-400',
+        title: l.summary || l.module || 'Thao tác hệ thống',
+        meta: `${l.actorName || l.actorEmail || 'Hệ thống'} • ${l.module || 'Nhật ký'}`,
+        timeLabel: formatDateTimeDmyHm(new Date(ts)),
+        ts,
+      });
+    });
+
+    (orders || []).slice(0, 40).forEach((o) => {
+      const ts = parseTimestampMs(o, o.timeStr);
+      if (!ts) return;
+      const cust = o.customerName ? ` • ${o.customerName}` : '';
+      events.push({
+        id: `ord:${o.id}`,
+        kind: 'order',
+        dotColor: 'bg-[#059669]',
+        title: `Đơn ${o.id}${cust}`,
+        meta: `${o.paymentMethod === 'vietqr' || o.paymentMethod === 'qr' ? 'VietQR' : o.paymentMethod === 'cod' ? 'COD' : 'Tiền mặt'}`,
+        amountText: `+${formatVnd(o.total)}`,
+        amountTone: 'text-[#059669]',
+        timeLabel: formatDateTimeDmyHm(new Date(ts)),
+        ts,
+      });
+    });
+
+    (stockIns || []).slice(0, 30).forEach((s) => {
+      const ts = parseTimestampMs(s, s.timeStr);
+      if (!ts) return;
+      const isStocktake = s.slipType === 'KIEM_KE';
+      events.push({
+        id: `stk:${s.id}`,
+        kind: 'stockin',
+        dotColor: 'bg-sky-500',
+        title: `${isStocktake ? 'Kiểm kho' : 'Nhập kho'} ${s.productName || s.productId || s.id}`,
+        meta: `${s.id}${s.supplier ? ` • ${s.supplier}` : ''}`,
+        amountText: s.totalAmount ? formatVnd(s.totalAmount) : `${s.qty ?? 0} SP`,
+        amountTone: 'text-slate-700',
+        timeLabel: formatDateTimeDmyHm(new Date(ts)),
+        ts,
+      });
+    });
+
+    (cashbook || []).slice(0, 30).forEach((c) => {
+      const ts = parseTimestampMs(c, c.time);
+      if (!ts) return;
+      const isOut = c.type === 'out';
+      const isDebt = c.type === 'debt';
+      events.push({
+        id: `cb:${c.id}`,
+        kind: 'cashbook',
+        dotColor: isOut ? 'bg-rose-500' : isDebt ? 'bg-amber-500' : 'bg-emerald-500',
+        title: c.title || c.id,
+        meta: `${c.id}${c.partner ? ` • ${c.partner}` : ''}`,
+        amountText: `${isOut ? '-' : '+'}${formatVnd(c.amount)}`,
+        amountTone: isOut ? 'text-rose-600' : isDebt ? 'text-amber-600' : 'text-[#059669]',
+        timeLabel: formatDateTimeDmyHm(new Date(ts)),
+        ts,
+      });
+    });
+
+    return events.sort((a, b) => b.ts - a.ts).slice(0, 12);
+  }, [auditLogs, orders, stockIns, cashbook]);
+
+  // Primary Chart: ECharts #059669 Doanh thu thuần Bar Chart
+  const revenueBarOption = useMemo(() => ({
+    animationDuration: 550,
     animationEasing: 'cubicOut',
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      backgroundColor: '#0f172a',
+      borderWidth: 0,
+      textStyle: { color: '#fff', fontSize: 11 },
+      formatter: (params) => {
+        const idx = params?.[0]?.dataIndex ?? 0;
+        const row = chartSeries[idx];
+        if (!row) return '';
+        return [
+          `<div style="font-weight:700;margin-bottom:3px">${row.label}</div>`,
+          `<div>Doanh thu thuần: <b>${formatVnd(row.inc)}</b></div>`,
+          `<div>Chi phí: <b>${formatVnd(row.exp)}</b></div>`,
+          `<div>Lãi ròng: <b>${formatVnd(row.net)}</b></div>`,
+        ].join('');
+      },
+    },
+    grid: { top: 20, right: 16, bottom: 26, left: 52 },
+    xAxis: {
+      type: 'category',
+      data: chartSeries.map((d) => d.label),
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisTick: { show: false },
+      axisLabel: { color: '#64748b', fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+      axisLabel: { color: '#94a3b8', fontSize: 11, formatter: (v) => formatShort(v) },
+    },
+    series: [
+      {
+        name: 'Doanh thu thuần',
+        type: 'bar',
+        barMaxWidth: 36,
+        itemStyle: {
+          color: '#059669',
+          borderRadius: [4, 4, 0, 0],
+        },
+        emphasis: {
+          itemStyle: { color: '#047857' },
+        },
+        data: chartSeries.map((d) => d.inc),
+      },
+    ],
+  }), [chartSeries]);
+
+  // Secondary Chart 1: Smooth Area Thu & Lời
+  const trendAreaOption = useMemo(() => ({
+    animationDuration: 550,
     tooltip: {
       trigger: 'axis',
       backgroundColor: '#0f172a',
@@ -220,7 +459,8 @@ export default function DashboardPage({
       textStyle: { color: '#fff', fontSize: 11 },
       valueFormatter: (v) => formatVnd(v),
     },
-    grid: { top: 18, right: 16, bottom: 24, left: 48 },
+    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11, color: '#64748b' } },
+    grid: { top: 28, right: 16, bottom: 26, left: 52 },
     xAxis: {
       type: 'category',
       boundaryGap: false,
@@ -232,47 +472,39 @@ export default function DashboardPage({
     yAxis: {
       type: 'value',
       splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
-      axisLabel: { color: '#94a3b8', fontSize: 10, formatter: (v) => formatShort(v) },
+      axisLabel: { color: '#94a3b8', fontSize: 11, formatter: (v) => formatShort(v) },
     },
     series: [
       {
         name: 'Tổng Thu',
         type: 'line',
         smooth: true,
-        symbol: 'circle',
         symbolSize: 5,
         lineStyle: { width: 2, type: 'dashed', color: secondaryTheme.primary },
         itemStyle: { color: secondaryTheme.primary },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: secondaryTheme.primary + '28' },
-            { offset: 1, color: secondaryTheme.primary + '03' },
-          ]),
-        },
         data: chartSeries.map((d) => d.inc),
       },
       {
         name: 'Tiền Lời',
         type: 'line',
         smooth: true,
-        symbol: 'circle',
         symbolSize: 6,
-        lineStyle: { width: 2.5, color: activeTheme.primary },
-        itemStyle: { color: activeTheme.primary },
+        lineStyle: { width: 2.5, color: '#059669' },
+        itemStyle: { color: '#059669' },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: activeTheme.primary + '40' },
-            { offset: 1, color: activeTheme.primary + '05' },
+            { offset: 0, color: 'rgba(5, 150, 105, 0.22)' },
+            { offset: 1, color: 'rgba(5, 150, 105, 0.02)' },
           ]),
         },
         data: chartSeries.map((d) => d.net),
       },
     ],
-  }), [chartSeries, activeTheme, secondaryTheme]);
+  }), [chartSeries, secondaryTheme]);
 
-  // 2. ECharts Waterfall Option
+  // Secondary Chart 2: Waterfall Cashflow
   const waterfallOption = useMemo(() => {
-    const net = Math.max(0, kpis.netCashflow);
+    const net = Math.max(0, periodSummary.netCashflow);
     return {
       tooltip: {
         trigger: 'axis',
@@ -281,7 +513,7 @@ export default function DashboardPage({
         borderWidth: 0,
         textStyle: { color: '#fff', fontSize: 11 },
       },
-      grid: { top: 24, right: 14, bottom: 24, left: 48 },
+      grid: { top: 24, right: 16, bottom: 26, left: 52 },
       xAxis: {
         type: 'category',
         data: ['Tổng Thu', 'Chi & Nhập', 'Tiền Lời'],
@@ -292,7 +524,7 @@ export default function DashboardPage({
       yAxis: {
         type: 'value',
         splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
-        axisLabel: { color: '#94a3b8', fontSize: 10, formatter: (v) => formatShort(v) },
+        axisLabel: { color: '#94a3b8', fontSize: 11, formatter: (v) => formatShort(v) },
       },
       series: [
         {
@@ -306,7 +538,7 @@ export default function DashboardPage({
           name: 'Dòng tiền',
           type: 'bar',
           stack: 'wf',
-          barWidth: '46%',
+          barWidth: '42%',
           label: {
             show: true,
             position: 'top',
@@ -316,62 +548,17 @@ export default function DashboardPage({
             formatter: (p) => (p.dataIndex === 1 ? `-${formatShort(p.value)}` : formatShort(p.value)),
           },
           data: [
-            { value: kpis.totalIn, itemStyle: { color: activeTheme.primary, borderRadius: 0 } },
-            { value: kpis.totalOut, itemStyle: { color: secondaryTheme.primary, borderRadius: 0 } },
-            { value: net, itemStyle: { color: activeTheme.text, borderRadius: 0 } },
+            { value: periodSummary.totalIn, itemStyle: { color: '#059669', borderRadius: [4, 4, 0, 0] } },
+            { value: periodSummary.totalOut, itemStyle: { color: '#94a3b8', borderRadius: [4, 4, 0, 0] } },
+            { value: net, itemStyle: { color: '#047857', borderRadius: [4, 4, 0, 0] } },
           ],
         },
       ],
     };
-  }, [kpis, activeTheme, secondaryTheme]);
+  }, [periodSummary]);
 
-  // 3. ECharts Treemap Option
-  const treemapOption = useMemo(() => ({
-    tooltip: {
-      backgroundColor: '#0f172a',
-      borderWidth: 0,
-      textStyle: { color: '#fff', fontSize: 11 },
-      formatter: (p) => `${p.name}<br/>Doanh thu: <b>${formatVnd(p.value)}</b>`,
-    },
-    series: [
-      {
-        type: 'treemap',
-        roam: false,
-        nodeClick: false,
-        breadcrumb: { show: false },
-        left: 0,
-        right: 0,
-        top: 0,
-        bottom: 0,
-        label: {
-          show: true,
-          formatter: (p) => `${p.name}\n${formatShort(p.value)}`,
-          fontSize: 11,
-          fontWeight: 700,
-        },
-        itemStyle: { borderColor: '#ffffff', borderWidth: 2, borderRadius: 0 },
-        data: kpis.topProducts.map((tp, idx) => {
-          const shades = [
-            activeTheme.primary,
-            secondaryTheme.primary,
-            activeTheme.primary + 'cc',
-            secondaryTheme.primary + 'cc',
-            activeTheme.border,
-            secondaryTheme.border,
-          ];
-          return {
-            name: tp.name,
-            value: tp.revenue,
-            itemStyle: { color: shades[idx] || activeTheme.light },
-            label: { color: idx < 4 ? '#ffffff' : activeTheme.text },
-          };
-        }),
-      },
-    ],
-  }), [kpis.topProducts, activeTheme, secondaryTheme]);
-
-  // 4. ECharts Donut Option
-  const donutOption = useMemo(() => ({
+  // Secondary Chart 3: Expense Breakdown
+  const expenseChartOption = useMemo(() => ({
     tooltip: {
       trigger: 'item',
       backgroundColor: '#0f172a',
@@ -379,815 +566,547 @@ export default function DashboardPage({
       textStyle: { color: '#fff', fontSize: 11 },
       formatter: (p) => `${p.name}: <b>${formatVnd(p.value)}</b> (${p.percent}%)`,
     },
-    series: [
-      {
-        type: 'pie',
-        radius: ['62%', '88%'],
-        center: ['50%', '50%'],
-        label: {
-          show: true,
-          position: 'center',
-          formatter: `${kpis.qrPct}%\nQR`,
-          fontSize: 11,
-          fontWeight: 800,
-          color: '#0f172a',
-        },
-        data: [
-          { value: kpis.qrTotal, name: 'VietQR', itemStyle: { color: activeTheme.primary } },
-          { value: kpis.cashTotal, name: 'Tiền mặt', itemStyle: { color: secondaryTheme.primary } },
-        ],
-      },
-    ],
-  }), [kpis, activeTheme, secondaryTheme]);
-
-  // 5. ECharts Heatmap Option
-  const heatmapOption = useMemo(() => ({
-    tooltip: {
-      position: 'top',
-      backgroundColor: '#0f172a',
-      borderWidth: 0,
-      textStyle: { color: '#fff', fontSize: 11 },
-      formatter: (p) => `${kpis.heatDays[p.value[0]]} (${kpis.heatSlots[p.value[1]]}): <b>${p.value[2]} đơn</b>`,
-    },
-    grid: { top: 4, right: 6, bottom: 20, left: 46 },
+    grid: { top: 16, right: 24, bottom: 24, left: 110 },
     xAxis: {
-      type: 'category',
-      data: kpis.heatDays,
-      axisLine: { show: false },
-      axisTick: { show: false },
-      axisLabel: { color: '#64748b', fontSize: 10 },
+      type: 'value',
+      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+      axisLabel: { color: '#94a3b8', fontSize: 11, formatter: (v) => formatShort(v) },
     },
     yAxis: {
       type: 'category',
-      data: kpis.heatSlots,
       inverse: true,
-      axisLine: { show: false },
+      data: expenseBreakdown.length ? expenseBreakdown.map((e) => e.name) : ['Chưa có chi phí'],
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
       axisTick: { show: false },
-      axisLabel: { color: '#64748b', fontSize: 10 },
-    },
-    visualMap: {
-      show: false,
-      min: 1,
-      max: kpis.maxHeat,
-      inRange: { color: ['#f1f5f9', activeTheme.border, activeTheme.primary] },
+      axisLabel: { color: '#334155', fontSize: 11 },
     },
     series: [
       {
-        type: 'heatmap',
-        data: kpis.heatData,
-        label: { show: true, fontSize: 9, fontWeight: 700, color: '#334155' },
-        itemStyle: { borderColor: '#ffffff', borderWidth: 2, borderRadius: 0 },
+        type: 'bar',
+        barMaxWidth: 22,
+        itemStyle: { color: '#475569', borderRadius: [0, 4, 4, 0] },
+        data: expenseBreakdown.length ? expenseBreakdown.map((e) => e.value) : [0],
       },
     ],
-  }), [kpis, activeTheme]);
+  }), [expenseBreakdown]);
 
-  // 6. ECharts Sankey Option (Cân bằng 4 tầng + Bảng màu SaaS dịu mắt, không khối hồng khổng lồ)
-  const sankeyOption = useMemo(() => {
-    const expColors = {
-      'Mặt bằng': '#475569',
-      'Nhân viên': '#64748b',
-      'Nhập hàng': '#94a3b8',
-      'Điện nước': '#cbd5e1',
-      'Internet & POS': '#94a3b8',
-      'Chi khác': '#cbd5e1',
-    };
-    const rawExpenses = (kpis.expenseBreakdown || []).filter((e) => e.value > 0);
-    const expenseNodes =
-      rawExpenses.length > 0
-        ? rawExpenses
-        : kpis.totalOut > 0
-        ? [{ name: 'Chi & Nhập hàng', value: kpis.totalOut }]
-        : [];
+  const activeChartOption =
+    chartTab === 'trend'
+      ? trendAreaOption
+      : chartTab === 'cashflow'
+      ? waterfallOption
+      : chartTab === 'expenses'
+      ? expenseChartOption
+      : revenueBarOption;
 
-    const totalExp = expenseNodes.reduce((s, e) => s + e.value, 0);
-    const salesSum = (kpis.qrTotal || 0) + (kpis.cashTotal || 0);
-    const extraIn = kpis.extraIn || 0;
-    const revenueSum = salesSum + extraIn;
-    const deficit = Math.max(0, totalExp - revenueSum);
-    const profit = Math.max(0, revenueSum - totalExp);
-
-    const nodesMap = new Map();
-    const links = [];
-    const addNode = (name, color, depth) => {
-      if (!nodesMap.has(name)) {
-        nodesMap.set(name, {
-          name,
-          ...(typeof depth === 'number' ? { depth } : {}),
-          itemStyle: { color: color || activeTheme.primary, borderRadius: 0 },
-        });
-      }
-    };
-    const addLink = (source, target, value) => {
-      if (value > 0) links.push({ source, target, value });
-    };
-
-    // Cột 0 -> Cột 1 -> Cột 2
-    if (salesSum > 0) {
-      addNode('Doanh thu bán hàng', activeTheme.primary, 1);
-      if (isEcom && kpis.channelEntries?.length > 0) {
-        kpis.channelEntries.forEach((ch) => {
-          addNode(ch.name, getChannelBrandStyle(ch.name).hex, 0);
-          addLink(ch.name, 'Doanh thu bán hàng', ch.value);
-        });
-      } else {
-        if ((kpis.qrTotal || 0) > 0) {
-          addNode('VietQR', activeTheme.primary, 0);
-          addLink('VietQR', 'Doanh thu bán hàng', kpis.qrTotal);
-        }
-        if ((kpis.cashTotal || 0) > 0) {
-          addNode('Tiền mặt', activeTheme.primary + 'aa', 0);
-          addLink('Tiền mặt', 'Doanh thu bán hàng', kpis.cashTotal);
-        }
-      }
-      addNode('Tổng Nguồn Thu', activeTheme.text, 2);
-      addLink('Doanh thu bán hàng', 'Tổng Nguồn Thu', salesSum);
+  const handleSetupAction = (step) => {
+    if (!step) return;
+    if (step.targetTab === 'settings') {
+      onGoSettings?.(step.settingsSubTab || 'setup');
+    } else if (step.targetTab === 'inventory') {
+      onGoInventory?.();
+    } else if (step.targetTab === 'hr_staff') {
+      onGoHrStaff?.();
+    } else if (step.targetTab === 'pos') {
+      onGoPos?.();
+    } else {
+      onGoSettings?.('setup');
     }
-
-    if (extraIn > 0) {
-      addNode('Thu ngoài', activeTheme.border, 0);
-      addNode('Tổng Nguồn Thu', activeTheme.text, 2);
-      addLink('Thu ngoài', 'Tổng Nguồn Thu', extraIn);
-    }
-
-    if (revenueSum === 0 && totalExp === 0) {
-      addNode('Nguồn thu', activeTheme.primary, 0);
-      addNode('Tổng Nguồn Thu', activeTheme.text, 1);
-      addNode('Tiền Lời Ròng', activeTheme.primary, 2);
-      addLink('Nguồn thu', 'Tổng Nguồn Thu', 1);
-      addLink('Tổng Nguồn Thu', 'Tiền Lời Ròng', 1);
-    }
-
-    if (totalExp > 0) {
-      addNode('Tổng Nguồn Chi', '#64748b', 3);
-      if (revenueSum > 0) {
-        addLink('Tổng Nguồn Thu', 'Tổng Nguồn Chi', Math.min(revenueSum, totalExp));
-      }
-      if (deficit > 0) {
-        addNode('Quỹ / Vốn lưu động', '#cbd5e1', 2);
-        addLink('Quỹ / Vốn lưu động', 'Tổng Nguồn Chi', deficit);
-      }
-      expenseNodes.forEach((e) => {
-        addNode(e.name, expColors[e.name] || '#94a3b8', 4);
-        addLink('Tổng Nguồn Chi', e.name, e.value);
-      });
-    }
-
-    if (profit > 0) {
-      addNode('Tiền Lời Ròng', activeTheme.primary, 3);
-      addNode('Lợi nhuận giữ lại', '#059669', 4);
-      addLink('Tổng Nguồn Thu', 'Tiền Lời Ròng', profit);
-      addLink('Tiền Lời Ròng', 'Lợi nhuận giữ lại', profit);
-    }
-
-    return {
-      tooltip: {
-        trigger: 'item',
-        backgroundColor: '#0f172a',
-        borderWidth: 0,
-        textStyle: { color: '#fff', fontSize: 11 },
-        valueFormatter: (v) => formatVnd(v),
-      },
-      series: [
-        {
-          type: 'sankey',
-          left: 8,
-          right: 132,
-          top: 12,
-          bottom: 12,
-          nodeGap: 14,
-          nodeWidth: 12,
-          draggable: false,
-          emphasis: { focus: 'adjacency' },
-          lineStyle: { color: 'source', curveness: 0.45, opacity: 0.24 },
-          label: { color: '#334155', fontSize: 11, fontWeight: 600 },
-          labelLayout: { hideOverlap: true },
-          data: Array.from(nodesMap.values()),
-          links,
-        },
-      ],
-    };
-  }, [kpis, activeTheme]);
-
-  // 8. ECharts Gauge Option
-  // 8. ECharts Donut Option (Tiến độ Mục tiêu)
-  const gaugeOption = useMemo(() => {
-    const doneVal = Math.min(100, Math.max(0, Number(kpis.targetPct) || 0));
-    const remainVal = Math.max(0, 100 - doneVal);
-    return {
-      tooltip: {
-        trigger: 'item',
-        backgroundColor: '#0f172a',
-        borderWidth: 0,
-        textStyle: { color: '#fff', fontSize: 11 },
-        formatter: (p) => `${p.name}: <b>${p.value}%</b>`,
-      },
-      title: {
-        text: `${kpis.rawTargetPct ?? doneVal}%`,
-        left: 'center',
-        top: 'center',
-        textStyle: { fontSize: 26, fontWeight: 800, color: '#0f172a' },
-      },
-      series: [
-        {
-          type: 'pie',
-          radius: ['62%', '88%'],
-          center: ['50%', '50%'],
-          avoidLabelOverlap: false,
-          label: { show: false },
-          labelLine: { show: false },
-          itemStyle: { borderColor: '#ffffff', borderWidth: 2 },
-          data: [
-            { value: doneVal, name: 'Đã đạt', itemStyle: { color: activeTheme.primary } },
-            ...(remainVal > 0 ? [{ value: remainVal, name: 'Còn lại', itemStyle: { color: '#f1f5f9' } }] : []),
-          ],
-        },
-      ],
-    };
-  }, [kpis.targetPct, kpis.rawTargetPct, activeTheme]);
-
-  // 9. ECharts Radar Option
-  const radarOption = useMemo(() => ({
-    tooltip: { backgroundColor: '#0f172a', borderWidth: 0, textStyle: { color: '#fff', fontSize: 11 } },
-    legend: { bottom: 2, itemWidth: 10, itemHeight: 10, itemGap: 16, textStyle: { fontSize: 11, color: '#475569', fontWeight: 500 } },
-    radar: {
-      radius: '76%',
-      center: ['50%', '47%'],
-      nameGap: 8,
-      indicator: [
-        { name: 'Doanh thu', max: 100 },
-        { name: 'Số đơn', max: 100 },
-        { name: 'TB/Đơn', max: 100 },
-        { name: 'Tiền lời', max: 100 },
-        { name: isEcom ? 'Tỉ lệ COD' : 'Tỉ lệ QR', max: 100 },
-      ],
-      axisName: { color: '#475569', fontSize: 11, fontWeight: 500 },
-      splitArea: { areaStyle: { color: ['#ffffff', '#f8fafc'] } },
-      splitLine: { lineStyle: { color: '#e2e8f0' } },
-    },
-    series: [
-      {
-        type: 'radar',
-        data: [
-          {
-            value: [86, 78, 74, 82, Math.max(40, isEcom ? kpis.codPct : kpis.qrPct)],
-            name: 'Kỳ này',
-            itemStyle: { color: activeTheme.primary },
-            lineStyle: { width: 2, color: activeTheme.primary },
-            areaStyle: { color: activeTheme.primary + '30' },
-          },
-          {
-            value: [68, 62, 70, 58, 45],
-            name: 'Kỳ trước',
-            itemStyle: { color: secondaryTheme.primary },
-            lineStyle: { width: 2, type: 'dashed', color: secondaryTheme.primary },
-            areaStyle: { color: secondaryTheme.primary + '22' },
-          },
-        ],
-      },
-    ],
-  }), [kpis.qrPct, kpis.codPct, isEcom, activeTheme, secondaryTheme]);
-
-  // 10. ECharts Grouped + Stacked Expense Column Option
-  const columnOption = useMemo(() => {
-    const expColors = {
-      'Mặt bằng': secondaryTheme.primary,
-      'Nhân viên': activeTheme.primary,
-      'Nhập hàng': secondaryTheme.primary + 'aa',
-      'Điện nước': activeTheme.primary + '88',
-      'Chi khác': secondaryTheme.border || '#cbd5e1',
-    };
-    const totalExpSum = Math.max(kpis.totalOut, 1);
-    const activeExpGroups =
-      kpis.expenseBreakdown && kpis.expenseBreakdown.length > 0
-        ? kpis.expenseBreakdown
-        : [{ name: 'Tổng Chi', value: kpis.totalOut }];
-
-    return {
-      tooltip: {
-        trigger: 'axis',
-        axisPointer: { type: 'shadow' },
-        backgroundColor: '#0f172a',
-        borderWidth: 0,
-        textStyle: { color: '#fff', fontSize: 11 },
-        valueFormatter: (v) => formatVnd(v),
-      },
-      legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11, color: '#64748b' } },
-      grid: { top: 30, right: 10, bottom: 24, left: 46 },
-      xAxis: {
-        type: 'category',
-        data: chartSeries.map((d) => d.label),
-        axisLine: { lineStyle: { color: '#e2e8f0' } },
-        axisTick: { show: false },
-        axisLabel: { color: '#64748b', fontSize: 11 },
-      },
-      yAxis: {
-        type: 'value',
-        splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
-        axisLabel: { color: '#94a3b8', fontSize: 10, formatter: (v) => formatShort(v) },
-      },
-      series: [
-        {
-          name: 'Thu',
-          type: 'bar',
-          barWidth: 14,
-          itemStyle: { color: activeTheme.primary, borderRadius: 0 },
-          data: chartSeries.map((d) => d.inc),
-        },
-        ...activeExpGroups.map((grp, idx) => {
-          const share = grp.value / totalExpSum;
-          const isTop = idx === activeExpGroups.length - 1;
-          return {
-            name: grp.name,
-            type: 'bar',
-            stack: 'chi',
-            barWidth: 14,
-            itemStyle: {
-              color: expColors[grp.name] || '#cbd5e1',
-              borderRadius: 0,
-            },
-            data: chartSeries.map((d) => Math.round(d.exp * share)),
-          };
-        }),
-      ],
-    };
-  }, [chartSeries, kpis.expenseBreakdown, kpis.totalOut, activeTheme]);
-
-  const sparklines = useMemo(
-    () => buildKpiSparklines({ filteredOrders, filteredCashbook }),
-    [filteredOrders, filteredCashbook]
-  );
-
-  const [barsReady, setBarsReady] = useState(false);
-  useEffect(() => {
-    setBarsReady(false);
-    const id = requestAnimationFrame(() => {
-      requestAnimationFrame(() => setBarsReady(true));
-    });
-    return () => cancelAnimationFrame(id);
-  }, [period, kpis.targetPct, kpis.netCashflow, kpis.orderCount, kpis.qrPct]);
-
-  const cardCls =
-    'rounded-2xl border border-slate-200/70 bg-white transition-all duration-200 hover:-translate-y-1 hover:border-slate-300/80 hover:shadow-[0_14px_28px_-8px_rgba(15,23,42,0.14),0_4px_10px_-2px_rgba(15,23,42,0.06)]';
+  };
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-y-auto sm:overflow-hidden">
-      {/* Freeze Header trên Desktop; cuộn tự nhiên trên Mobile để không chiếm diện tích */}
-      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 sm:px-5 py-2.5 min-h-[56px] flex items-center justify-between gap-2.5 sm:gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: activeTheme.primary }} />
-          <span className="text-sm font-bold text-slate-900">Việc hôm nay</span>
-          <span className="text-xs text-slate-400">•</span>
-          <span className="text-xs font-medium text-slate-500">
-            {formatPeriodLabel(period)}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <PeriodFilterBar
-            period={period}
-            onChange={setPeriod}
-            orders={orders}
-            cashbook={cashbook}
-            activeTheme={activeTheme}
-          />
-        </div>
-      </header>
-
-      <div className="sm:flex-1 sm:min-h-0 sm:overflow-y-auto p-4 sm:p-5 space-y-3.5">
-
-      {isLoading ? (
-        <div className="space-y-3.5 animate-pulse">
-          {/* Row 1: 6 KPI Card Skeletons */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="rounded-2xl border border-slate-200/70 bg-white px-3.5 py-2.5 flex flex-col justify-between gap-2 h-[66px]">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="h-3 w-16 rounded bg-slate-100" />
-                  <div className="h-3 w-10 rounded bg-slate-100" />
-                </div>
-                <div className="h-4 w-24 rounded bg-slate-200/70" />
-              </div>
-            ))}
-          </div>
-
-          {/* Row 2: Donut + Horizontal Bars + Low Stock / Recent Orders */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-            <div className="lg:col-span-4 rounded-2xl border border-slate-200/70 bg-white p-4 flex flex-col justify-between min-h-[248px]">
-              <div className="flex items-start justify-between gap-2">
-                <div className="space-y-1.5">
-                  <div className="h-3.5 w-36 rounded bg-slate-200/70" />
-                  <div className="h-2.5 w-28 rounded bg-slate-100" />
-                </div>
-                <div className="h-3 w-16 rounded bg-slate-100" />
-              </div>
-              <div className="my-4 mx-auto w-32 h-32 rounded-full border-[14px] border-slate-100 flex items-center justify-center">
-                <div className="h-5 w-10 rounded bg-slate-100" />
-              </div>
-              <div className="h-2.5 w-40 rounded bg-slate-100 mx-auto" />
-            </div>
-
-            <div className="lg:col-span-5 rounded-2xl border border-slate-200/70 bg-white p-4 flex flex-col justify-between min-h-[248px]">
-              <div className="h-3.5 w-40 rounded bg-slate-200/70 mb-3" />
-              <div className="space-y-4 flex-1">
+    <div className="flex h-full min-h-0 w-full flex-col bg-slate-50/40 overflow-hidden">
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">
+        {isLoading ? (
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.85fr)_minmax(260px,1fr)] gap-4 animate-pulse">
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
                 {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="space-y-1.5">
-                    <div className="flex justify-between">
-                      <div className="h-3 w-20 rounded bg-slate-100" />
-                      <div className="h-3 w-12 rounded bg-slate-100" />
-                    </div>
-                    <div className="h-2.5 w-full rounded-md bg-slate-100" />
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="lg:col-span-3 flex flex-col gap-3">
-              <div className="rounded-2xl border border-slate-200/70 bg-white p-3.5 flex-1 space-y-2.5">
-                <div className="h-3.5 w-28 rounded bg-slate-200/70" />
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <div key={i} className="flex justify-between gap-2">
-                    <div className="h-3 w-32 rounded bg-slate-100" />
-                    <div className="h-3 w-6 rounded bg-slate-100" />
-                  </div>
-                ))}
-              </div>
-              <div className="rounded-2xl border border-slate-200/70 bg-white p-3.5 flex-1 space-y-2.5">
-                <div className="h-3.5 w-24 rounded bg-slate-200/70" />
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <div key={i} className="flex justify-between gap-2">
+                  <div key={i} className="h-24 rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+                    <div className="h-3 w-24 rounded bg-slate-100" />
+                    <div className="h-6 w-28 rounded bg-slate-200/70" />
                     <div className="h-3 w-20 rounded bg-slate-100" />
-                    <div className="h-3 w-12 rounded bg-slate-100" />
                   </div>
                 ))}
               </div>
-            </div>
-          </div>
-
-          {/* Row 3: Area Chart Skeleton + Waterfall Bar Chart Skeleton */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-            <div className="lg:col-span-7 rounded-2xl border border-slate-200/70 bg-white p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="h-3.5 w-48 rounded bg-slate-200/70" />
-                <div className="h-3 w-28 rounded bg-slate-100" />
-              </div>
-              <div className="h-56 w-full rounded-xl bg-slate-50/70 border border-slate-100 p-4 flex flex-col justify-between">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="w-full border-b border-dashed border-slate-200/70" />
-                ))}
-                <div className="flex items-end justify-between gap-3 pt-4">
-                  {Array.from({ length: 7 }).map((_, i) => (
-                    <div key={i} className="h-3 w-8 rounded bg-slate-100" />
-                  ))}
-                </div>
+              <div className="h-80 rounded-xl border border-slate-200 bg-white p-4" />
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <div className="h-64 rounded-xl border border-slate-200 bg-white p-4" />
+                <div className="h-64 rounded-xl border border-slate-200 bg-white p-4" />
               </div>
             </div>
-
-            <div className="lg:col-span-5 rounded-2xl border border-slate-200/70 bg-white p-4 space-y-3">
-              <div className="h-3.5 w-40 rounded bg-slate-200/70" />
-              <div className="h-56 w-full rounded-xl bg-slate-50/70 border border-slate-100 p-4 flex items-end justify-around gap-4">
-                <div className="w-12 h-24 rounded-t bg-slate-200/60" />
-                <div className="w-12 h-36 rounded-t bg-slate-200/80" />
-                <div className="w-12 h-16 rounded-t bg-slate-200/50" />
-              </div>
+            <div className="space-y-4">
+              <div className="h-44 rounded-xl border border-slate-200 bg-white p-4" />
+              <div className="h-40 rounded-xl border border-slate-200 bg-white p-4" />
+              <div className="h-72 rounded-xl border border-slate-200 bg-white p-4" />
             </div>
           </div>
-        </div>
-      ) : (
-      <>
-      {/* Hàng 1: 6 KPI gọn + Mini Sparkline */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-        {[
-          { label: 'Tổng Thu', val: formatVnd(kpis.totalIn), color: activeTheme.text, spark: sparklines[0], stroke: activeTheme.primary },
-          { label: 'Tổng Chi', val: formatVnd(kpis.totalOut), color: '#1e293b', spark: sparklines[1], stroke: '#94a3b8' },
-          {
-            label: 'Tiền Lời',
-            val: formatVnd(kpis.netCashflow),
-            color: kpis.netCashflow < 0 ? '#e11d48' : '#0f172a',
-            spark: sparklines[2],
-            stroke: kpis.netCashflow < 0 ? '#e11d48' : activeTheme.primary,
-          },
-          { label: 'Số Đơn', val: `${kpis.orderCount} đơn`, color: '#0f172a', spark: sparklines[3], stroke: '#94a3b8' },
-          { label: 'TB / Đơn', val: formatVnd(kpis.avgOrder), color: '#0f172a', spark: sparklines[4], stroke: activeTheme.primary },
-        ].map((item) => {
-          const step = item.spark.length > 1 ? 84 / (item.spark.length - 1) : 14;
-          const pts = item.spark.map((y, i) => `${Math.round(i * step)},${y}`).join(' ');
-          return (
-            <div key={item.label} className={`${cardCls} px-3.5 py-2.5 flex flex-col justify-between gap-1`}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-medium text-slate-500 truncate">{item.label}</div>
-                <svg viewBox="0 0 84 24" className="w-10 h-3.5 shrink-0">
-                  <polyline fill="none" stroke={item.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={pts} />
-                </svg>
-              </div>
-              <div className="text-sm font-bold tabular-nums whitespace-nowrap truncate" style={{ color: item.color }}>
-                {item.val}
-              </div>
-            </div>
-          );
-        })}
-
-        <div className={`${cardCls} px-3.5 py-2.5 flex flex-col justify-between gap-1`}>
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[11px] font-medium text-slate-500 truncate">
-              {isEcom ? 'COD chờ về' : 'Khách Nợ'}
-            </span>
-            {isEcom ? (
-              <span className="text-[11px] text-sky-600 font-semibold whitespace-nowrap shrink-0">
-                {kpis.shippingCount} đơn
-              </span>
-            ) : (
-              <button type="button" onClick={onGoCashbook} style={{ color: activeTheme.text }} className="text-[11px] font-semibold hover:underline whitespace-nowrap shrink-0 inline-flex items-center gap-0.5">
-                <span>Xem</span>
-                <ArrowRight className="w-3 h-3 shrink-0" />
-              </button>
-            )}
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-sm font-bold text-slate-900 tabular-nums whitespace-nowrap truncate">
-              {formatVnd(isEcom ? kpis.pendingCodAmount : kpis.totalDebt)}
-            </div>
-            <svg viewBox="0 0 84 24" className="w-10 h-3.5 shrink-0">
-              <polyline
-                fill="none"
-                stroke="#94a3b8"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={sparklines[5]
-                  .map((y, i, arr) => `${Math.round(i * (arr.length > 1 ? 84 / (arr.length - 1) : 14))},${y}`)
-                  .join(' ')}
-              />
-            </svg>
-          </div>
-        </div>
-      </div>
-
-      {/* Hàng 2 (Đưa Mục tiêu lên đầu): Mục tiêu + Đặt mục tiêu | Thực tế vs Định mức | Sắp hết & Đơn vừa bán */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-        <div className={`lg:col-span-4 ${cardCls} p-4 flex flex-col justify-between`}>
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="text-xs font-bold text-slate-900">1. Tiến độ Mục tiêu Tháng</div>
-              <div className="text-[11px] text-slate-400">Mục tiêu tháng: {formatVnd(kpis.weeklyTarget)}</div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setTargetInput(String(kpis.weeklyTarget));
-                setEditingTarget((v) => !v);
-              }}
-              style={{ color: activeTheme.text }}
-              className="text-[11px] font-semibold hover:underline shrink-0 whitespace-nowrap"
-            >
-              {editingTarget ? 'Đóng' : 'Đặt mục tiêu'}
-            </button>
-          </div>
-
-          {editingTarget && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const digits = String(targetInput || '').replace(/[^\d]/g, '');
-                const val = Math.max(10000, Number(digits) || kpis.weeklyTarget);
-                const next = { ...targets, [period]: val };
-                setTargets(next);
-                try { localStorage.setItem(targetStorageKey, JSON.stringify(next)); } catch {}
-                setEditingTarget(false);
-              }}
-              className="mt-2.5 space-y-1.5"
-            >
-              <div className="flex items-center gap-1.5">
-                <div className="relative flex-1 min-w-0">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={targetInput ? new Intl.NumberFormat('vi-VN').format(Number(String(targetInput).replace(/[^\d]/g, '')) || 0) : ''}
-                    onChange={(e) => setTargetInput(e.target.value.replace(/[^\d]/g, ''))}
-                    className="w-full h-8 pl-2.5 pr-6 rounded-lg border border-slate-200 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-600"
-                    placeholder="2.000.000"
-                  />
-                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400 pointer-events-none">đ</span>
-                </div>
-                <button
-                  type="submit"
-                  style={{ backgroundColor: activeTheme.primary }}
-                  className="h-8 px-3 rounded-lg text-white text-xs font-semibold shrink-0"
-                >
-                  Lưu
-                </button>
-              </div>
-              <div className="flex items-center gap-1 flex-wrap">
-                {[500000, 1500000, 3000000, 10000000, 20000000].map((presetAmt) => (
-                  <button
-                    key={presetAmt}
-                    type="button"
-                    onClick={() => setTargetInput(String(presetAmt))}
-                    className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200/70 text-[11px] font-semibold text-slate-600 tabular-nums transition"
-                  >
-                    {formatShort(presetAmt)}
-                  </button>
-                ))}
-              </div>
-            </form>
-          )}
-
-          <EChartBox option={gaugeOption} className="w-full h-44" />
-          <div className="text-[11px] text-slate-500 text-center tabular-nums">
-            {kpis.totalIn >= kpis.weeklyTarget
-              ? `Đạt ${kpis.rawTargetPct}% • Vượt +${formatShort(kpis.totalIn - kpis.weeklyTarget)}`
-              : `Còn ${formatShort(Math.max(0, kpis.weeklyTarget - kpis.totalIn))} để cán mốc ${periodMeta.short.toLowerCase()}`}
-          </div>
-        </div>
-
-        <div className={`lg:col-span-5 ${cardCls} p-4 flex flex-col justify-between`}>
-          <div className="mb-3">
-            <div className="text-xs font-bold text-slate-900">2. Thực tế vs Định mức {periodMeta.short}</div>
-          </div>
-          <div className="space-y-3.5 flex-1">
-            {[
-              { label: 'Tổng Thu', pct: kpis.targetPct, mark: 80, val: formatShort(kpis.totalIn) },
-              { label: 'Tiền Lời', pct: Math.min(100, Math.round((kpis.netCashflow / Math.max(kpis.weeklyTarget * 0.3, 1)) * 100)), mark: 75, val: formatShort(kpis.netCashflow) },
-              { label: 'Số Đơn', pct: Math.min(100, Math.round((kpis.orderCount / 12) * 100)), mark: 70, val: `${kpis.orderCount} đơn` },
-              isEcom
-                ? { label: 'Tỉ lệ COD', pct: kpis.codPct, mark: 60, val: `${kpis.codPct}%` }
-                : { label: 'Tỉ lệ QR', pct: kpis.qrPct, mark: 60, val: `${kpis.qrPct}%` },
-            ].map((b, idx) => (
-              <div key={b.label} className="space-y-1">
-                <div className="flex justify-between text-[11px]">
-                  <span className="font-semibold text-slate-700">{b.label}</span>
-                  <span className="font-bold text-slate-900 tabular-nums">{b.val}</span>
-                </div>
-                <div className="relative h-2.5 rounded-md bg-slate-100 overflow-hidden">
-                  <div className="absolute inset-y-0 left-0 bg-slate-200/60 rounded-md" style={{ width: `${b.mark}%` }} />
-                  <div
-                    className="absolute inset-y-0 left-0 rounded-md transition-all ease-out"
-                    style={{
-                      width: `${barsReady ? Math.max(0, b.pct) : 0}%`,
-                      transitionDuration: '1400ms',
-                      transitionDelay: `${idx * 140}ms`,
-                      backgroundColor: activeTheme.primary,
-                    }}
-                  />
-                  <div className="absolute inset-y-0 w-0.5 bg-slate-700" style={{ left: `${b.mark}%` }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="lg:col-span-3 flex flex-col gap-3.5">
-          <div className={`${cardCls} p-4 flex-1 flex flex-col justify-between`}>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-                <span>Sắp hết hàng</span>
-                <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-[11px] font-bold text-slate-600 tabular-nums">
-                  {kpis.lowStockItems.length}
-                </span>
-              </span>
-              <button type="button" onClick={onGoInventory} style={{ color: activeTheme.text }} className="text-[11px] font-semibold hover:underline inline-flex items-center gap-0.5">
-                <span>Nhập</span>
-                <ArrowRight className="w-3 h-3 shrink-0" />
-              </button>
-            </div>
-            {kpis.lowStockItems.length > 0 ? (
-              <div className="space-y-1.5">
-                {kpis.lowStockItems.slice(0, 3).map((p) => (
-                  <div key={p.id} className="flex items-center justify-between text-[11px] py-0.5">
-                    <span className="font-medium text-slate-800 truncate pr-2">
-                      {p.displayName || p.name}
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.85fr)_minmax(260px,1fr)] gap-4 items-start">
+            {/* LEFT COLUMN (~74%) */}
+            <div className="min-w-0 space-y-4">
+              {/* 1. Kết quả hôm nay */}
+              <section className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <h2 className="font-heading text-[13px] font-semibold text-slate-900">
+                      Kết quả hôm nay
+                    </h2>
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                      <span>{todayStats.anchorLabel}</span>
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold tabular-nums shrink-0">{p.stock ?? 0}</span>
                   </div>
-                ))}
+                  <div className="flex items-center gap-2">
+                    {onGoCashbook && (
+                      <button
+                        type="button"
+                        onClick={onGoCashbook}
+                        className="text-xs font-medium text-slate-600 hover:text-[#059669] inline-flex items-center gap-1 transition"
+                      >
+                        <span>Sổ Thu – Chi</span>
+                        <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                      </button>
+                    )}
+                    {onGoPos && (
+                      <button
+                        type="button"
+                        onClick={onGoPos}
+                        className="h-8 px-3 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                      >
+                        <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                        <span>Bán hàng</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                  {/* Card 1: Doanh thu hôm nay */}
+                  <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-3.5 py-3 space-y-1">
+                    <div className="text-xs font-medium text-slate-500">Doanh thu hôm nay</div>
+                    <div className="font-heading text-lg font-bold text-slate-900 tabular-nums truncate">
+                      {formatVnd(todayStats.todayRevenue)}
+                    </div>
+                    <div className="text-[11px] text-slate-500 tabular-nums truncate">
+                      QR {formatShort(todayStats.todayQr)} • Mặt {formatShort(todayStats.todayCash)}
+                    </div>
+                  </div>
+
+                  {/* Card 2: Số đơn */}
+                  <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-3.5 py-3 space-y-1">
+                    <div className="text-xs font-medium text-slate-500">Số đơn</div>
+                    <div className="font-heading text-lg font-bold text-slate-900 tabular-nums">
+                      {todayStats.todayOrderCount} đơn
+                    </div>
+                    <div className="text-[11px] text-slate-500 tabular-nums truncate">
+                      TB/đơn: {formatVnd(todayStats.todayAvgOrder)}
+                    </div>
+                  </div>
+
+                  {/* Card 3: Lãi ròng ước tính */}
+                  <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-3.5 py-3 space-y-1">
+                    <div className="text-xs font-medium text-slate-500">Lãi ròng ước tính</div>
+                    <div
+                      className={`font-heading text-lg font-bold tabular-nums truncate ${
+                        todayStats.todayNetProfit < 0 ? 'text-rose-600' : 'text-[#059669]'
+                      }`}
+                    >
+                      {formatVnd(todayStats.todayNetProfit)}
+                    </div>
+                    <div className="text-[11px] text-slate-500 tabular-nums">
+                      Biên ước tính: {todayStats.todayMarginPct}%
+                    </div>
+                  </div>
+
+                  {/* Card 4: So sánh kỳ trước */}
+                  <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-3.5 py-3 space-y-1">
+                    <div className="text-xs font-medium text-slate-500">So sánh kỳ trước</div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`font-heading text-lg font-bold tabular-nums ${
+                          todayStats.vsPriorState === 'up' || todayStats.vsPriorState === 'new'
+                            ? 'text-[#059669]'
+                            : todayStats.vsPriorState === 'down'
+                            ? 'text-rose-600'
+                            : 'text-slate-700'
+                        }`}
+                      >
+                        {todayStats.vsPriorText}
+                      </span>
+                      {todayStats.vsPriorState === 'new' && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-[#059669]">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                          <span>Phát sinh mới</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-500 tabular-nums truncate">
+                      Hôm qua: {formatVnd(todayStats.priorRevenue)}
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* 2. Biểu đồ Doanh thu thuần */}
+              <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <div>
+                      <h2 className="font-heading text-[13px] font-semibold text-slate-900">
+                        Biểu đồ Doanh thu thuần
+                      </h2>
+                      <div className="text-[11px] text-slate-500 tabular-nums">
+                        {formatPeriodLabel(period)} • Tổng thu {formatVnd(periodSummary.totalIn)} • Lãi ròng{' '}
+                        <strong className={periodSummary.netCashflow < 0 ? 'text-rose-600' : 'text-[#059669]'}>
+                          {formatVnd(periodSummary.netCashflow)}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50/70 p-0.5">
+                      {[
+                        { id: 'revenue', label: 'Doanh thu' },
+                        { id: 'trend', label: 'Thu & Lời' },
+                        { id: 'cashflow', label: 'Dòng tiền' },
+                        { id: 'expenses', label: 'Chi phí' },
+                      ].map((ct) => (
+                        <button
+                          key={ct.id}
+                          type="button"
+                          onClick={() => setChartTab(ct.id)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition whitespace-nowrap ${
+                            chartTab === ct.id
+                              ? 'bg-white text-[#059669] shadow-sm'
+                              : 'text-slate-500 hover:text-slate-800'
+                          }`}
+                        >
+                          {ct.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <PeriodFilterBar
+                    period={period}
+                    onChange={setPeriod}
+                    orders={orders}
+                    cashbook={cashbook}
+                    activeTheme={activeTheme}
+                  />
+                </div>
+
+                <EChartBox option={activeChartOption} className="w-full h-72" />
+              </section>
+
+              {/* 3. Top 10 hàng bán chạy & Top 10 khách mua nhiều nhất */}
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                {/* Top 10 hàng bán chạy */}
+                <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-heading text-[13px] font-semibold text-slate-900">
+                        Top 10 hàng bán chạy
+                      </h2>
+                      <div className="text-[11px] text-slate-500">{formatPeriodLabel(period)}</div>
+                    </div>
+                    <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setTopProdSort('revenue')}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${
+                          topProdSort === 'revenue' ? 'bg-white text-[#059669] shadow-sm' : 'text-slate-500'
+                        }`}
+                      >
+                        Doanh thu
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTopProdSort('qty')}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${
+                          topProdSort === 'qty' ? 'bg-white text-[#059669] shadow-sm' : 'text-slate-500'
+                        }`}
+                      >
+                        Số lượng
+                      </button>
+                    </div>
+                  </div>
+
+                  {topProducts.length === 0 ? (
+                    <div className="px-4 py-8 text-center text-xs text-slate-400">
+                      Chưa có dữ liệu bán hàng trong kỳ này.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {topProducts.map((item, idx) => (
+                        <div
+                          key={item.id || item.name}
+                          className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className={`w-5 h-5 rounded-md text-[11px] font-semibold flex items-center justify-center shrink-0 tabular-nums ${
+                                idx < 3
+                                  ? 'bg-emerald-50 text-[#059669] border border-emerald-200'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium text-slate-900 truncate">{item.name}</div>
+                              {item.id && (
+                                <div className="text-[11px] font-mono text-slate-400">{item.id}</div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0 tabular-nums">
+                            <div className="text-xs font-semibold text-slate-900">{formatVnd(item.revenue)}</div>
+                            <div className="text-[11px] text-slate-500">SL: {item.qty}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                {/* Top 10 khách mua nhiều nhất */}
+                <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-heading text-[13px] font-semibold text-slate-900">
+                        Top 10 khách mua nhiều nhất
+                      </h2>
+                      <div className="text-[11px] text-slate-500">{formatPeriodLabel(period)}</div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                      <Users className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{topCustomers.length} khách</span>
+                    </span>
+                  </div>
+
+                  {topCustomers.length === 0 ? (
+                    <div className="px-4 py-8 text-center text-xs text-slate-400">
+                      Chưa có đơn hàng gắn tên hoặc số điện thoại khách trong kỳ này.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {topCustomers.map((c, idx) => (
+                        <div
+                          key={c.key}
+                          className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className={`w-5 h-5 rounded-md text-[11px] font-semibold flex items-center justify-center shrink-0 tabular-nums ${
+                                idx < 3
+                                  ? 'bg-emerald-50 text-[#059669] border border-emerald-200'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium text-slate-900 truncate">{c.name}</div>
+                              <div className="text-[11px] text-slate-500 tabular-nums truncate">
+                                {c.phone ? `${c.phone} • ` : ''}
+                                {c.orders} đơn
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0 tabular-nums">
+                            <div className="text-xs font-semibold text-slate-900">{formatVnd(c.spent)}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {anonymousOrdersCount > 0 && (
+                    <div className="px-4 py-2 border-t border-slate-100 bg-slate-50/60 text-[11px] text-slate-500">
+                      Không tính {anonymousOrdersCount} đơn khách lẻ không lưu tên/SĐT.
+                    </div>
+                  )}
+                </section>
               </div>
-            ) : (
-              <div className="text-[11px] text-slate-400 py-2">Kho đang ổn định, chưa có mặt hàng sắp hết.</div>
-            )}
-          </div>
-
-          <div className={`${cardCls} p-4 flex-1 flex flex-col justify-between`}>
-            <div className="text-xs font-bold text-slate-900 mb-2">{isEcom ? 'Đơn mới lên' : 'Đơn vừa bán'}</div>
-            <div className="space-y-1.5">
-              {(orders || []).slice(0, 3).map((o) => (
-                <div key={o.id} className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-600 truncate pr-1">{o.id}</span>
-                  <span className="font-bold tabular-nums shrink-0" style={{ color: activeTheme.text }}>{formatShort(o.total)}</span>
-                </div>
-              ))}
             </div>
-          </div>
-        </div>
-      </div>
 
-      {/* Hàng 3 (7 : 5): ECharts Smooth Area theo chu kỳ | ECharts Waterfall */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-        <div className={`lg:col-span-7 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="text-xs font-bold text-slate-900">3. Xu hướng Thu &amp; Tiền Lời {periodMeta.title}</div>
-            <span className="text-[11px] text-slate-400">
-              Chu kỳ: {chartSeries[0]?.label || '—'} &rarr; {chartSeries[chartSeries.length - 1]?.label || '—'}
-            </span>
-          </div>
-          <EChartBox option={areaOption} className="w-full h-72" />
-        </div>
+            {/* RIGHT COLUMN (~26%) */}
+            <aside className="min-w-0 space-y-4">
+              {/* 1. Thẻ nhắc Khởi tạo nhanh */}
+              {setupProgress.completed < setupProgress.total && (
+                <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-heading text-[13px] font-semibold text-slate-900">
+                      Khởi tạo nhanh
+                    </h2>
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-[#059669] tabular-nums">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                      <span>
+                        {setupProgress.completed}/{setupProgress.total}
+                      </span>
+                    </span>
+                  </div>
 
-        <div className={`lg:col-span-5 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
-          <div className="mb-2">
-            <div className="text-xs font-bold text-slate-900">4. Dòng tiền Thu &rarr; Chi &rarr; Lời</div>
-          </div>
-          <EChartBox option={waterfallOption} className="w-full h-72" />
-        </div>
-      </div>
+                  <div className="h-2 w-full rounded-sm bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full rounded-sm bg-[#059669] transition-all duration-300"
+                      style={{
+                        width: `${Math.round((setupProgress.completed / setupProgress.total) * 100)}%`,
+                      }}
+                    />
+                  </div>
 
-      {/* Hàng 4 (7 : 5): ECharts Treemap | ECharts Donut + Heatmap */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-        <div className={`lg:col-span-7 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
-          <div className="mb-2">
-            <div className="text-xs font-bold text-slate-900">{isEcom ? '5. Bản đồ Top sản phẩm bán chạy' : '5. Bản đồ Top món bán chạy'}</div>
-          </div>
-          <EChartBox option={treemapOption} className="w-full h-72" />
-        </div>
+                  <div className="space-y-1.5">
+                    {setupProgress.steps.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => handleSetupAction(s)}
+                        className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50 transition"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          {s.done ? (
+                            <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
+                          ) : (
+                            <span className="w-4 h-4 rounded-full border border-slate-300 text-[11px] font-semibold text-slate-500 flex items-center justify-center shrink-0">
+                              {s.number}
+                            </span>
+                          )}
+                          <span
+                            className={`text-xs truncate ${
+                              s.done ? 'text-slate-400 line-through' : 'font-medium text-slate-700'
+                            }`}
+                          >
+                            {s.title}
+                          </span>
+                        </span>
+                        {!s.done && <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+                      </button>
+                    ))}
+                  </div>
 
-        <div className={`lg:col-span-5 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between gap-3`}>
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-            <div>
-              <div className="text-xs font-bold text-slate-900">{isEcom ? '6. COD / Mặt vs VietQR' : '6. Tiền mặt vs VietQR'}</div>
-              <div className="mt-1 flex items-center gap-4 text-[11px]">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: activeTheme.primary }} />
-                  <span className="text-slate-500">QR:</span>
-                  <strong className="text-slate-900 tabular-nums">{formatShort(kpis.qrTotal)}</strong>
+                  {nextSetupStep && (
+                    <button
+                      type="button"
+                      onClick={() => handleSetupAction(nextSetupStep)}
+                      className="w-full h-9 px-3 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                    >
+                      <span>{nextSetupStep.actionLabel}</span>
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                    </button>
+                  )}
+                </section>
+              )}
+
+              {/* 2. Tác vụ nhanh */}
+              <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200">
+                  <h2 className="font-heading text-[13px] font-semibold text-slate-900">
+                    Tác vụ nhanh
+                  </h2>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-slate-300 inline-block" />
-                  <span className="text-slate-500">{isEcom ? 'COD / Mặt:' : 'Mặt:'}</span>
-                  <strong className="text-slate-900 tabular-nums">{formatShort(kpis.cashTotal)}</strong>
+                <div className="divide-y divide-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => onGoSettings?.('payment')}
+                    className="w-full px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 text-left transition"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <CreditCard className="w-4 h-4 text-[#059669] shrink-0" />
+                      <span className="text-xs font-medium text-slate-800 truncate">Cài đặt VietQR</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => (onGoLowStock ? onGoLowStock() : onGoInventory?.())}
+                    className="w-full px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 text-left transition"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <AlertTriangle
+                        className={`w-4 h-4 shrink-0 ${
+                          lowStockItems.length > 0 ? 'text-amber-500' : 'text-slate-400'
+                        }`}
+                      />
+                      <span className="text-xs font-medium text-slate-800 truncate">Hàng sắp hết</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 shrink-0">
+                      <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 tabular-nums">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            lowStockItems.length > 0 ? 'bg-amber-500' : 'bg-[#059669]'
+                          }`}
+                        />
+                        <span>{lowStockItems.length}</span>
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onGoExpenses?.()}
+                    className="w-full px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 text-left transition"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <CalendarClock className="w-4 h-4 text-slate-500 shrink-0" />
+                      <span className="text-xs font-medium text-slate-800 truncate">Chi phí định kỳ</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  </button>
                 </div>
-              </div>
-            </div>
-            <EChartBox option={donutOption} className="w-24 h-24 shrink-0" />
-          </div>
+              </section>
 
-          <div>
-            <div className="text-xs font-bold text-slate-900 mb-1.5">{isEcom ? '7. Khung giờ chốt đơn' : '7. Giờ vàng bán chạy'}</div>
-            <EChartBox option={heatmapOption} className="w-full h-44" />
-          </div>
-        </div>
-      </div>
+              {/* 3. Hoạt động gần đây (Live Feed) */}
+              <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <h2 className="font-heading text-[13px] font-semibold text-slate-900">
+                    Hoạt động gần đây
+                  </h2>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#059669]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                    <span>Trực tiếp</span>
+                  </span>
+                </div>
 
-      {/* Hàng 5 (Full-width Sankey): Dòng chảy tài chính chi tiết */}
-      <div className={`${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
-        <div className="mb-1">
-          <div className="text-xs font-bold text-slate-900">8. Dòng chảy tài chính</div>
-          <div className="text-[11px] text-slate-400">Kênh bán &rarr; Tổng Nguồn Thu &rarr; Tổng Nguồn Chi / Tiền Lời &rarr; Chi tiết từng khoản</div>
-        </div>
-        <div className="w-full overflow-x-auto no-scrollbar">
-          <div className="min-w-[620px] sm:min-w-0">
-            <EChartBox option={sankeyOption} className="w-full h-72" />
+                {liveFeed.length === 0 ? (
+                  <div className="px-4 py-8 text-center text-xs text-slate-400">
+                    Chưa có hoạt động nào được ghi nhận.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {liveFeed.map((ev) => (
+                      <div key={ev.id} className="px-4 py-2.5 flex items-start gap-2.5">
+                        <span className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${ev.dotColor}`} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-xs font-medium text-slate-800 line-clamp-2">
+                              {ev.title}
+                            </span>
+                            {ev.amountText && (
+                              <span
+                                className={`text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+                                  ev.amountTone || 'text-slate-700'
+                                }`}
+                              >
+                                {ev.amountText}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                            {ev.timeLabel} • {ev.meta}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </aside>
           </div>
-        </div>
-      </div>
-
-      {/* Hàng 6 (7 : 5): Đối chiếu Thu – Chi theo chu kỳ | So sánh 5 chỉ số Radar */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-        <div className={`lg:col-span-7 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
-          <div className="mb-2 flex items-center justify-between gap-2 flex-wrap">
-            <div className="text-xs font-bold text-slate-900">9. Đối chiếu Thu &amp; Chi tiết Chi phí {periodMeta.title}</div>
-            {onGoExpenses && (
-              <button
-                type="button"
-                onClick={onGoExpenses}
-                style={{ color: activeTheme.text }}
-                className="text-[11px] font-semibold hover:underline"
-              >
-                + Nhập chi phí định kỳ
-              </button>
-            )}
-          </div>
-          {kpis.expenseBreakdown.length > 0 && (
-            <div className="mb-2 flex items-center gap-2 flex-wrap">
-              {kpis.expenseBreakdown.map((e) => (
-                <span key={e.name} className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 tabular-nums">
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                  <span>{e.name}: <strong className="text-slate-900">{formatShort(e.value)}</strong></span>
-                </span>
-              ))}
-            </div>
-          )}
-          <EChartBox option={columnOption} className="w-full h-64 flex-1" />
-        </div>
-
-        <div className={`lg:col-span-5 ${cardCls} p-4 min-h-[348px] flex flex-col gap-1`}>
-          <div>
-            <div className="text-xs font-bold text-slate-900">10. So sánh 5 chỉ số</div>
-            <div className="text-[11px] text-slate-400">Kỳ này vs Kỳ trước</div>
-          </div>
-          <EChartBox option={radarOption} className="w-full flex-1 min-h-[285px]" />
-        </div>
-      </div>
-      </>
-      )}
+        )}
       </div>
     </div>
   );

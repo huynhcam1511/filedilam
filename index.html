@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..800&family=Inter:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..800&family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./storefront.css?v=202612260130" />
@@ -424,92 +424,182 @@
         color: #cbd5e1;
         transition: color 0.15s ease, transform 0.15s ease;
       }
-      /* ===== KIOTVIET-STYLE SPLIT TRIAL ONBOARDING MODAL ===== */
+      /* ===== 4-STEP TRIAL ONBOARDING WIZARD (CLEAN EDITORIAL SAAS) ===== */
       .fdl-trial-modal {
         position: fixed;
         inset: 0;
-        z-index: 9999;
+        z-index: 10010;
         background: #ffffff;
+        color: #0f172a;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         display: none;
         overflow-y: auto;
       }
       .fdl-trial-modal.is-open {
-        display: block;
+        display: flex;
+        flex-direction: column;
+      }
+      .fdl-trial-topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: rgba(255, 255, 255, 0.96);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid #e2e8f0;
+      }
+      .fdl-trial-topbar-inner {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 12px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .fdl-trial-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        flex-shrink: 0;
+      }
+      .fdl-trial-stepper {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: 1;
+        max-width: 560px;
+      }
+      .fdl-trial-step-counter {
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #059669;
+        white-space: nowrap;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+      }
+      .fdl-trial-step-bars {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        flex: 1;
+      }
+      .fdl-trial-step-seg {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .fdl-trial-step-track {
+        height: 4px;
+        border-radius: 999px;
+        background: #e2e8f0;
+        transition: background-color 0.2s ease;
+      }
+      .fdl-trial-step-seg.is-done .fdl-trial-step-track,
+      .fdl-trial-step-seg.is-active .fdl-trial-step-track {
+        background: #059669;
+      }
+      .fdl-trial-step-name {
+        font-size: 11px;
+        font-weight: 600;
+        color: #94a3b8;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .fdl-trial-step-seg.is-active .fdl-trial-step-name {
+        color: #0f172a;
+      }
+      .fdl-trial-step-seg.is-done .fdl-trial-step-name {
+        color: #059669;
       }
       .fdl-trial-close {
-        position: fixed;
-        top: 22px;
-        right: 26px;
-        z-index: 10002;
-        width: 40px;
-        height: 40px;
+        width: 38px;
+        height: 38px;
         border-radius: 999px;
         border: 1px solid #e2e8f0;
-        background: rgba(255, 255, 255, 0.92);
+        background: #ffffff;
         color: #334155;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
+        flex-shrink: 0;
         transition: all 0.15s ease;
       }
       .fdl-trial-close:hover {
         background: #f1f5f9;
         color: #0f172a;
       }
+      .fdl-trial-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+      }
+      .fdl-trial-step {
+        display: none;
+        width: 100%;
+        flex: 1;
+      }
+      .fdl-trial-step.is-active {
+        display: block;
+      }
       .fdl-trial-grid {
-        max-width: 1220px;
-        min-height: 100vh;
+        max-width: 1200px;
         margin: 0 auto;
-        padding: 32px 36px;
+        padding: 28px 24px 40px;
         display: grid;
-        grid-template-columns: 0.95fr 1.05fr;
-        gap: 48px;
+        grid-template-columns: 1fr 1fr;
+        gap: 44px;
         align-items: center;
       }
       .fdl-trial-form-col {
         width: 100%;
-        max-width: 430px;
+        max-width: 460px;
         margin: 0 auto;
-      }
-      .fdl-trial-brand {
-        display: inline-flex;
-        align-items: center;
-        gap: 9px;
-        margin-bottom: 24px;
       }
       .fdl-trial-title {
         font-family: 'Google Sans Flex', 'Inter', sans-serif;
-        font-size: clamp(26px, 2.6vw, 32px);
+        font-size: clamp(24px, 2.5vw, 30px);
         font-weight: 700;
         color: #0f172a;
         letter-spacing: -0.025em;
-        line-height: 1.2;
+        line-height: 1.22;
         margin: 0 0 8px;
       }
       .fdl-trial-sub {
-        font-size: 14.5px;
+        font-size: 14px;
         color: #475569;
         line-height: 1.55;
-        margin: 0 0 26px;
+        margin: 0 0 20px;
+      }
+      .fdl-trial-field-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
       }
       .fdl-trial-field {
-        margin-bottom: 14px;
+        margin-bottom: 13px;
       }
       .fdl-trial-label {
         display: block;
         font-size: 12.5px;
         font-weight: 600;
         color: #334155;
-        margin-bottom: 6px;
+        margin-bottom: 5px;
+      }
+      .fdl-trial-req {
+        color: #dc2626;
       }
       .fdl-trial-input,
       .fdl-trial-select {
         width: 100%;
-        height: 46px;
-        padding: 0 14px;
-        border-radius: 12px;
-        border: 1.5px solid #e2e8f0;
+        height: 44px;
+        padding: 0 13px;
+        border-radius: 10px;
+        border: 1px solid #cbd5e1;
         background: #ffffff;
         font-family: 'Inter', sans-serif;
         font-size: 14px;
@@ -523,11 +613,26 @@
         border-color: #059669;
         box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
       }
+      .fdl-trial-error {
+        display: none;
+        margin: 0 0 14px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #b91c1c;
+        font-size: 12.5px;
+        font-weight: 500;
+        line-height: 1.45;
+      }
+      .fdl-trial-error.is-visible {
+        display: block;
+      }
       .fdl-trial-terms {
         display: flex;
         align-items: flex-start;
         gap: 9px;
-        margin: 16px 0 22px;
+        margin: 12px 0 18px;
         font-size: 12.5px;
         color: #475569;
         line-height: 1.5;
@@ -549,10 +654,10 @@
       .fdl-trial-terms a:hover {
         text-decoration: underline;
       }
-      .fdl-trial-btn-google {
+      .fdl-trial-btn-primary {
         width: 100%;
-        height: 48px;
-        border-radius: 999px;
+        height: 46px;
+        border-radius: 10px;
         border: none;
         background: #059669;
         color: #ffffff;
@@ -562,18 +667,22 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 10px;
+        gap: 8px;
         cursor: pointer;
-        transition: background 0.15s ease, transform 0.12s ease;
+        transition: background 0.15s ease, opacity 0.15s ease;
       }
-      .fdl-trial-btn-google:hover {
+      .fdl-trial-btn-primary:hover:not(:disabled) {
         background: #047857;
+      }
+      .fdl-trial-btn-primary:disabled {
+        opacity: 0.65;
+        cursor: not-allowed;
       }
       .fdl-trial-or {
         display: flex;
         align-items: center;
         gap: 12px;
-        margin: 14px 0;
+        margin: 13px 0;
         font-size: 12px;
         color: #94a3b8;
       }
@@ -584,11 +693,17 @@
         height: 1px;
         background: #e2e8f0;
       }
-      .fdl-trial-btn-guest {
+      .fdl-trial-alt-actions {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 9px;
+      }
+      .fdl-trial-btn-outline {
         width: 100%;
-        height: 44px;
-        border-radius: 999px;
-        border: 1.5px solid #cbd5e1;
+        height: 42px;
+        padding: 0 16px;
+        border-radius: 10px;
+        border: 1px solid #cbd5e1;
         background: #ffffff;
         color: #0f172a;
         font-family: 'Google Sans Flex', 'Inter', sans-serif;
@@ -601,12 +716,34 @@
         cursor: pointer;
         transition: all 0.15s ease;
       }
-      .fdl-trial-btn-guest:hover {
+      .fdl-trial-btn-outline:hover {
         background: #f8fafc;
         border-color: #94a3b8;
       }
+      .fdl-trial-btn-ghost {
+        width: 100%;
+        height: 40px;
+        padding: 0 14px;
+        border-radius: 10px;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        color: #334155;
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .fdl-trial-btn-ghost:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+      }
       .fdl-trial-hotline {
-        margin-top: 22px;
+        margin-top: 18px;
         text-align: center;
         font-size: 13px;
         color: #475569;
@@ -622,69 +759,313 @@
       }
       .fdl-trial-visual-col {
         position: relative;
-        height: min(680px, calc(100vh - 64px));
-        border-radius: 28px;
+        height: min(620px, calc(100vh - 130px));
+        border-radius: 22px;
         overflow: hidden;
         background: #0f172a;
-        box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.25);
+        border: 1px solid #e2e8f0;
       }
       .fdl-trial-visual-col img {
         width: 100%;
         height: 100%;
         object-fit: cover;
-        object-position: center 20%;
+        object-position: 72% 20%;
         display: block;
       }
       .fdl-trial-visual-overlay {
         position: absolute;
         inset: 0;
-        background: linear-gradient(180deg, rgba(15, 23, 42, 0.15) 0%, rgba(15, 23, 42, 0.45) 45%, rgba(2, 44, 34, 0.88) 100%);
+        background: linear-gradient(180deg, rgba(15, 23, 42, 0.12) 0%, rgba(15, 23, 42, 0.42) 45%, rgba(2, 44, 34, 0.88) 100%);
         display: flex;
         flex-direction: column;
         justify-content: flex-end;
         align-items: center;
         text-align: center;
-        padding: 44px 36px;
+        padding: 40px 32px;
         color: #ffffff;
       }
       .fdl-trial-pill-toast {
         display: inline-flex;
         align-items: center;
-        gap: 10px;
-        padding: 10px 20px;
+        gap: 9px;
+        padding: 9px 18px;
         border-radius: 999px;
         background: rgba(16, 185, 129, 0.24);
         border: 1px solid rgba(167, 243, 208, 0.45);
         backdrop-filter: blur(10px);
         font-family: 'Google Sans Flex', 'Inter', sans-serif;
-        font-size: 15px;
+        font-size: 14px;
         font-weight: 700;
         color: #ecfdf5;
-        margin-bottom: 24px;
+        margin-bottom: 20px;
       }
       .fdl-trial-visual-h {
         font-family: 'Google Sans Flex', 'Inter', sans-serif;
-        font-size: clamp(26px, 2.6vw, 34px);
+        font-size: clamp(24px, 2.4vw, 32px);
         font-weight: 700;
         line-height: 1.22;
         letter-spacing: -0.025em;
         margin: 0 0 10px;
       }
       .fdl-trial-visual-p {
-        font-size: 14.5px;
-        color: rgba(241, 245, 249, 0.88);
+        font-size: 14px;
+        color: rgba(241, 245, 249, 0.9);
         line-height: 1.55;
-        max-width: 400px;
+        max-width: 390px;
         margin: 0;
+      }
+
+      /* Step 2: 3-Column Full-Screen Industry Selector */
+      .fdl-trial-step-container {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 32px 24px 48px;
+      }
+      .fdl-trial-step-head {
+        margin-bottom: 24px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .fdl-trial-ind-cols {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+        align-items: start;
+      }
+      .fdl-trial-ind-group {
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        background: #ffffff;
+        padding: 18px;
+      }
+      .fdl-trial-ind-group-title {
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: 13px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+        margin: 0 0 12px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #f1f5f9;
+      }
+      .fdl-trial-ind-list {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+      .fdl-trial-ind-card {
+        width: 100%;
+        text-align: left;
+        padding: 12px 13px;
+        border-radius: 12px;
+        border: 1.5px solid #e2e8f0;
+        background: #ffffff;
+        cursor: pointer;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+        transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+      }
+      .fdl-trial-ind-card:hover {
+        border-color: #94a3b8;
+        background: #f8fafc;
+      }
+      .fdl-trial-ind-card.is-selected {
+        border-color: #059669;
+        background: #ecfdf5;
+        box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.12);
+      }
+      .fdl-trial-ind-card-name {
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: 14px;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.3;
+        margin-bottom: 3px;
+      }
+      .fdl-trial-ind-card-desc {
+        font-size: 12px;
+        color: #64748b;
+        line-height: 1.4;
+      }
+      .fdl-trial-ind-check {
+        width: 20px;
+        height: 20px;
+        border-radius: 999px;
+        border: 1.5px solid #cbd5e1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        margin-top: 1px;
+        color: transparent;
+        background: #ffffff;
+        transition: all 0.15s ease;
+      }
+      .fdl-trial-ind-card.is-selected .fdl-trial-ind-check {
+        border-color: #059669;
+        background: #059669;
+        color: #ffffff;
+      }
+      .fdl-trial-step-footer {
+        margin-top: 26px;
+        padding-top: 20px;
+        border-top: 1px solid #e2e8f0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .fdl-trial-step-footer .fdl-trial-btn-outline,
+      .fdl-trial-step-footer .fdl-trial-btn-primary {
+        width: auto;
+        min-width: 150px;
+        padding: 0 22px;
+      }
+
+      /* Step 3: Shop & Province Setup */
+      .fdl-trial-step3-card {
+        max-width: 620px;
+        margin: 12px auto 0;
+        border: 1px solid #e2e8f0;
+        border-radius: 18px;
+        background: #ffffff;
+        padding: 28px;
+      }
+      .fdl-trial-slug-box {
+        margin-top: 8px;
+        padding: 10px 13px;
+        border-radius: 10px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 12.5px;
+        color: #475569;
+      }
+      .fdl-trial-slug-url {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #059669;
+        word-break: break-all;
+      }
+
+      /* Step 4: Celebration + Canvas Confetti */
+      .fdl-trial-step4-card {
+        position: relative;
+        overflow: hidden;
+        max-width: 660px;
+        margin: 12px auto 0;
+        border: 1px solid #e2e8f0;
+        border-radius: 20px;
+        background: #ffffff;
+        padding: 34px 30px;
+      }
+      #fdlConfettiCanvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 1;
+      }
+      .fdl-trial-step4-inner {
+        position: relative;
+        z-index: 2;
+      }
+      .fdl-trial-success-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 13px;
+        border-radius: 999px;
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        color: #047857;
+        font-size: 12.5px;
+        font-weight: 700;
+        margin-bottom: 14px;
+      }
+      .fdl-trial-summary-box {
+        margin: 20px 0 24px;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        background: #f8fafc;
+        padding: 16px 18px;
+      }
+      .fdl-trial-summary-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 0;
+        border-bottom: 1px solid #e2e8f0;
+        font-size: 13.5px;
+      }
+      .fdl-trial-summary-row:last-child {
+        border-bottom: none;
+      }
+      .fdl-trial-summary-key {
+        color: #64748b;
+        font-weight: 500;
+        flex-shrink: 0;
+      }
+      .fdl-trial-summary-val {
+        color: #0f172a;
+        font-weight: 600;
+        text-align: right;
+        word-break: break-word;
+      }
+      .fdl-trial-summary-copy-row {
+        margin-top: 12px;
+        display: flex;
+        justify-content: flex-end;
+      }
+      .fdl-trial-final-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
       }
       @media (max-width: 920px) {
         .fdl-trial-grid {
           grid-template-columns: 1fr;
-          padding: 64px 20px 36px;
-          gap: 28px;
+          padding: 24px 20px 36px;
+          gap: 24px;
         }
         .fdl-trial-visual-col {
           display: none;
+        }
+        .fdl-trial-ind-cols {
+          grid-template-columns: 1fr;
+        }
+        .fdl-trial-step-name {
+          display: none;
+        }
+      }
+      @media (max-width: 600px) {
+        .fdl-trial-field-row,
+        .fdl-trial-final-actions {
+          grid-template-columns: 1fr;
+        }
+        .fdl-trial-step3-card,
+        .fdl-trial-step4-card {
+          padding: 22px 18px;
+        }
+        .fdl-trial-step-footer {
+          flex-direction: column-reverse;
+          align-items: stretch;
+        }
+        .fdl-trial-step-footer .fdl-trial-btn-outline,
+        .fdl-trial-step-footer .fdl-trial-btn-primary {
+          width: 100%;
         }
       }
 
@@ -2411,84 +2792,332 @@
     </footer>
     </div>
 
-    <!-- KIOTVIET-STYLE SPLIT TRIAL ONBOARDING MODAL -->
+    <!-- 4-STEP TRIAL ONBOARDING WIZARD MODAL -->
     <div id="fdlTrialModal" class="fdl-trial-modal" role="dialog" aria-modal="true" aria-labelledby="fdlTrialTitle">
-      <button type="button" id="fdlTrialCloseBtn" class="fdl-trial-close" aria-label="Đóng cửa sổ dùng thử">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-      </button>
-      <div class="fdl-trial-grid">
-        <div class="fdl-trial-form-col">
+      <div class="fdl-trial-topbar">
+        <div class="fdl-trial-topbar-inner">
           <div class="fdl-trial-brand">
-            <img src="./assets/logo.jpg" alt="File Đi Làm" style="width:32px;height:32px;border-radius:50%;object-fit:cover;border:1.5px solid #059669;" />
-            <strong style="font-family:'Google Sans Flex','Inter',sans-serif;font-size:17px;font-weight:700;color:#059669;letter-spacing:-0.02em;">File Đi Làm</strong>
-          </div>
-          <h2 id="fdlTrialTitle" class="fdl-trial-title">Tạo tài khoản dùng thử</h2>
-          <p class="fdl-trial-sub">Dùng thử miễn phí 0đ trọn đời, mở sẵn dữ liệu mẫu theo đúng ngành hàng của bạn.</p>
-
-          <div class="fdl-trial-field">
-            <label class="fdl-trial-label" for="fdlTrialIndustrySelect">Mô hình kinh doanh / Ngành hàng</label>
-            <select id="fdlTrialIndustrySelect" class="fdl-trial-select">
-              <optgroup label="Thương mại">
-                <option value="ecom">Bán hàng Online &amp; Sàn TMĐT (Shopee, TikTok, COD)</option>
-                <option value="fashion">Thời trang &amp; Mỹ phẩm (Size / Màu / Sỉ lẻ)</option>
-                <option value="grocery">Tạp hóa &amp; Siêu thị mini</option>
-              </optgroup>
-              <optgroup label="Dịch vụ">
-                <option value="retail_fnb">Bán lẻ &amp; F&amp;B (Quán ăn, Cà phê, Trà sữa)</option>
-                <option value="spa_salon">Spa / Tiệm tóc / Nail</option>
-                <option value="rental">Nhà trọ &amp; Phòng cho thuê</option>
-                <option value="garage">Gara &amp; Sửa xe</option>
-                <option value="wedding">Cưới hỏi &amp; Studio</option>
-              </optgroup>
-              <optgroup label="Sản xuất &amp; Vận hành">
-                <option value="construction">Xây dựng &amp; Vật tư công trình</option>
-                <option value="interior">Nội thất &amp; Thi công</option>
-                <option value="transport">Vận tải &amp; Chành xe</option>
-              </optgroup>
-            </select>
+            <img src="./assets/logo.jpg" alt="File Đi Làm" style="width:30px;height:30px;border-radius:50%;object-fit:cover;border:1.5px solid #059669;" />
+            <strong style="font-family:'Google Sans Flex','Inter',sans-serif;font-size:16px;font-weight:700;color:#059669;letter-spacing:-0.02em;">File Đi Làm</strong>
           </div>
 
-          <div class="fdl-trial-field">
-            <label class="fdl-trial-label" for="fdlTrialShopInput">Tên cửa hàng của bạn (tùy chọn)</label>
-            <input id="fdlTrialShopInput" type="text" class="fdl-trial-input" placeholder="Ví dụ: Tiệm Cà Phê Mộc, Shop Minh Anh..." />
-          </div>
-
-          <label class="fdl-trial-terms">
-            <input id="fdlTrialTermsChk" type="checkbox" checked />
-            <span>Tôi đồng ý với <a href="/chinh-sach.html#dieu-khoan-su-dung" target="_blank" rel="noopener">Điều khoản sử dụng</a> &amp; <a href="/chinh-sach.html#bao-mat-thong-tin" target="_blank" rel="noopener">Chính sách bảo mật</a> của File Đi Làm.</span>
-          </label>
-
-          <button type="button" id="fdlTrialGoogleBtn" class="fdl-trial-btn-google">
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="#ffffff" d="M21.35 11.1h-9.18v2.92h5.27c-.23 1.48-1.71 4.35-5.27 4.35-3.17 0-5.76-2.62-5.76-5.87s2.59-5.87 5.76-5.87c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.79 4.1 14.7 3.2 12.17 3.2 7.21 3.2 3.2 7.21 3.2 12.5s4.01 9.3 8.97 9.3c5.18 0 8.61-3.64 8.61-8.77 0-.59-.06-1.04-.14-1.93z"/>
-            </svg>
-            <span>Đăng nhập Google &amp; bắt đầu dùng thử</span>
-          </button>
-
-          <div class="fdl-trial-or">hoặc</div>
-
-          <button type="button" id="fdlTrialGuestBtn" class="fdl-trial-btn-guest">
-            <span>Vào xem thử ngay (không cần đăng nhập)</span>
-          </button>
-
-          <div class="fdl-trial-hotline">
-            <span>Hỗ trợ đăng ký</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-            <a href="tel:0938134576">0938 134 576</a>
-          </div>
-        </div>
-
-        <div class="fdl-trial-visual-col">
-          <img id="fdlTrialVisualImg" src="./assets/hero-slide-ecom.jpg" alt="Quản lý dễ dàng, bán hàng hiệu quả cùng File Đi Làm" />
-          <div class="fdl-trial-visual-overlay">
-            <div class="fdl-trial-pill-toast">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
-              <span>Thanh toán VietQR thành công</span>
+          <div class="fdl-trial-stepper" aria-label="Tiến trình thiết lập dùng thử">
+            <span id="fdlTrialStepCounter" class="fdl-trial-step-counter">Bước 1/4</span>
+            <div class="fdl-trial-step-bars">
+              <div class="fdl-trial-step-seg is-active" data-step-ind="1">
+                <div class="fdl-trial-step-track"></div>
+                <span class="fdl-trial-step-name">1. Tài khoản</span>
+              </div>
+              <div class="fdl-trial-step-seg" data-step-ind="2">
+                <div class="fdl-trial-step-track"></div>
+                <span class="fdl-trial-step-name">2. Ngành hàng</span>
+              </div>
+              <div class="fdl-trial-step-seg" data-step-ind="3">
+                <div class="fdl-trial-step-track"></div>
+                <span class="fdl-trial-step-name">3. Cửa hàng</span>
+              </div>
+              <div class="fdl-trial-step-seg" data-step-ind="4">
+                <div class="fdl-trial-step-track"></div>
+                <span class="fdl-trial-step-name">4. Hoàn tất</span>
+              </div>
             </div>
-            <div class="fdl-trial-visual-h">Quản lý dễ dàng<br/>Bán hàng hiệu quả</div>
-            <p class="fdl-trial-visual-p">Dùng thử miễn phí 0đ trên trình duyệt — tự trừ kho, đối soát COD &amp; theo dõi Lãi / Lỗ thực tế trên 1 Gmail.</p>
           </div>
+
+          <button type="button" id="fdlTrialCloseBtn" class="fdl-trial-close" aria-label="Đóng cửa sổ dùng thử">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
         </div>
+      </div>
+
+      <div class="fdl-trial-body">
+        <!-- STEP 1: ĐĂNG KÝ TÀI KHOẢN DÙNG THỬ -->
+        <section id="fdlTrialStep1" class="fdl-trial-step is-active">
+          <div class="fdl-trial-grid">
+            <div class="fdl-trial-form-col">
+              <h2 id="fdlTrialTitle" class="fdl-trial-title">Đăng ký tài khoản dùng thử</h2>
+              <p class="fdl-trial-sub">Miễn phí 0đ trọn đời gói cơ bản — tạo gian hàng riêng trong 60 giây với dữ liệu mẫu theo đúng ngành của bạn.</p>
+
+              <div id="fdlTrialError" class="fdl-trial-error" role="alert"></div>
+
+              <div class="fdl-trial-field-row">
+                <div class="fdl-trial-field">
+                  <label class="fdl-trial-label" for="fdlTrialFullName">Họ tên <span class="fdl-trial-req">*</span></label>
+                  <input id="fdlTrialFullName" type="text" class="fdl-trial-input" placeholder="Nguyễn Văn A" autocomplete="name" />
+                </div>
+                <div class="fdl-trial-field">
+                  <label class="fdl-trial-label" for="fdlTrialPhone">Số điện thoại (+84) <span class="fdl-trial-req">*</span></label>
+                  <input id="fdlTrialPhone" type="tel" class="fdl-trial-input" placeholder="0938 134 576" autocomplete="tel" />
+                </div>
+              </div>
+
+              <div class="fdl-trial-field">
+                <label class="fdl-trial-label" for="fdlTrialEmail">Email <span class="fdl-trial-req">*</span></label>
+                <input id="fdlTrialEmail" type="email" class="fdl-trial-input" placeholder="chushop@gmail.com" autocomplete="email" />
+              </div>
+
+              <div class="fdl-trial-field">
+                <label class="fdl-trial-label" for="fdlTrialPassword">Mật khẩu (tối thiểu 6 ký tự) <span class="fdl-trial-req">*</span></label>
+                <input id="fdlTrialPassword" type="password" class="fdl-trial-input" placeholder="Nhập mật khẩu bảo vệ gian hàng" autocomplete="new-password" />
+              </div>
+
+              <label class="fdl-trial-terms">
+                <input id="fdlTrialTermsChk" type="checkbox" checked />
+                <span>Tôi đồng ý với <a href="/chinh-sach.html#dieu-khoan-su-dung" target="_blank" rel="noopener">Điều khoản sử dụng</a> &amp; <a href="/chinh-sach.html#bao-mat-thong-tin" target="_blank" rel="noopener">Chính sách bảo mật</a> của File Đi Làm.</span>
+              </label>
+
+              <button type="button" id="fdlTrialCreateAccBtn" class="fdl-trial-btn-primary">
+                <span>Tạo tài khoản &amp; Tiếp tục</span>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              </button>
+
+              <div class="fdl-trial-or">hoặc</div>
+
+              <div class="fdl-trial-alt-actions">
+                <button type="button" id="fdlTrialGoogleBtn" class="fdl-trial-btn-outline">
+                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M21.35 11.1h-9.18v2.92h5.27c-.23 1.48-1.71 4.35-5.27 4.35-3.17 0-5.76-2.62-5.76-5.87s2.59-5.87 5.76-5.87c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.79 4.1 14.7 3.2 12.17 3.2 7.21 3.2 3.2 7.21 3.2 12.5s4.01 9.3 8.97 9.3c5.18 0 8.61-3.64 8.61-8.77 0-.59-.06-1.04-.14-1.93z"/>
+                  </svg>
+                  <span>Đăng nhập Google</span>
+                </button>
+                <button type="button" id="fdlTrialGuestBtn" class="fdl-trial-btn-ghost">
+                  <span>Xem thử ngay chưa cần đăng nhập</span>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                </button>
+              </div>
+
+              <div class="fdl-trial-hotline">
+                <span>Hỗ trợ đăng ký</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                <a href="tel:0938134576">0938 134 576</a>
+              </div>
+            </div>
+
+            <div class="fdl-trial-visual-col">
+              <img id="fdlTrialVisualImg" src="./assets/hero-slide-ecom.jpg" alt="Quản lý dễ dàng, bán hàng hiệu quả cùng File Đi Làm" />
+              <div class="fdl-trial-visual-overlay">
+                <div class="fdl-trial-pill-toast">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+                  <span>Thanh toán VietQR thành công</span>
+                </div>
+                <div class="fdl-trial-visual-h">Quản lý dễ dàng<br/>Bán hàng hiệu quả</div>
+                <p class="fdl-trial-visual-p">Dùng thử miễn phí 0đ trên trình duyệt — tự trừ kho, đối soát COD &amp; theo dõi Lãi / Lỗ thực tế trên 1 tài khoản.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- STEP 2: CHỌN NGÀNH HÀNG (3 CỘT) -->
+        <section id="fdlTrialStep2" class="fdl-trial-step">
+          <div class="fdl-trial-step-container">
+            <div class="fdl-trial-step-head">
+              <div>
+                <h2 class="fdl-trial-title">Chọn ngành hàng kinh doanh của bạn</h2>
+                <p class="fdl-trial-sub" style="margin-bottom:0;">Hệ thống sẽ tự động cài sẵn từ ngữ chuyên ngành, danh mục mẫu và bộ 8 phân hệ phù hợp nhất.</p>
+              </div>
+            </div>
+
+            <div class="fdl-trial-ind-cols">
+              <!-- Cột 1: Thương mại -->
+              <div class="fdl-trial-ind-group">
+                <h3 class="fdl-trial-ind-group-title">Thương mại</h3>
+                <div class="fdl-trial-ind-list">
+                  <button type="button" class="fdl-trial-ind-card" data-industry="ecom">
+                    <div>
+                      <div class="fdl-trial-ind-card-name">Bán hàng Online &amp; Sàn TMĐT</div>
+                      <div class="fdl-trial-ind-card-desc">Shopee, TikTok Shop, Zalo, đối soát COD &amp; phí sàn</div>
+                    </div>
+                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  </button>
+                  <button type="button" class="fdl-trial-ind-card" data-industry="fashion">
+                    <div>
+                      <div class="fdl-trial-ind-card-name">Thời trang &amp; Mỹ phẩm</div>
+                      <div class="fdl-trial-ind-card-desc">Quản lý biến thể Size / Màu, bán sỉ &amp; lẻ</div>
+                    </div>
+                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  </button>
+                  <button type="button" class="fdl-trial-ind-card" data-industry="grocery">
+                    <div>
+                      <div class="fdl-trial-ind-card-name">Tạp hóa &amp; Siêu thị mini</div>
+                      <div class="fdl-trial-ind-card-desc">Quét mã vạch, đơn vị thùng/lẻ, cảnh báo hết hàng</div>
+                    </div>
+                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Cột 2: Dịch vụ -->
+              <div class="fdl-trial-ind-group">
+                <h3 class="fdl-trial-ind-group-title">Dịch vụ</h3>
+                <div class="fdl-trial-ind-list">
+                  <button type="button" class="fdl-trial-ind-card" data-industry="retail_fnb">
+                    <div>
+                      <div class="fdl-trial-ind-card-name">Bán lẻ &amp; F&amp;B</div>
+                      <div class="fdl-trial-ind-card-desc">Quán ăn, Cà phê, Trà sữa — định lượng tự trừ kho</div>
+                    </div>
+                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  </button>
+                  <button type="button" class="fdl-trial-ind-card" data-industry="spa_salon">
+                    <div>
+                      <div class="fdl-trial-ind-card-name">Spa / Tiệm tóc / Nail</div>
+                      <div class="fdl-trial-ind-card-desc">Liệu trình, hoa hồng KTV &amp; vật tư tiêu hao</div>
+                    </div>
+                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  </button>
+                  <button type="button" class="fdl-trial-ind-card" data-industry="rental">
+                    <div>
+                      <div class="fdl-trial-ind-card-name">Nhà trọ &amp; Phòng cho thuê</div>
+                      <div class="fdl-trial-ind-card-desc">Thu tiền phòng, điện nước, tiền cọc &amp; công nợ</div>
+                    </div>
+                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  </button>
+                  <button type="button" class="fdl-trial-ind-card" data-industry="garage">
+                    <div>
+                      <div class="fdl-trial-ind-card-name">Gara &amp; Sửa xe</div>
+                      <div class="fdl-trial-ind-card-desc">Phiếu sửa chữa, phụ tùng thay thế &amp; công thợ</div>
+                    </div>
+                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  </button>
+                  <button type="button" class="fdl-trial-ind-card" data-industry="wedding">
+                    <div>
+                      <div class="fdl-trial-ind-card-name">Cưới hỏi &amp; Studio</div>
+                      <div class="fdl-trial-ind-card-desc">Hợp đồng gói chụp, cho thuê váy &amp; theo dõi cọc</div>
+                    </div>
+                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Cột 3: Sản xuất & Vận hành -->
+              <div class="fdl-trial-ind-group">
+                <h3 class="fdl-trial-ind-group-title">Sản xuất &amp; Vận hành</h3>
+                <div class="fdl-trial-ind-list">
+                  <button type="button" class="fdl-trial-ind-card" data-industry="construction">
+                    <div>
+                      <div class="fdl-trial-ind-card-name">Xây dựng &amp; Vật tư công trình</div>
+                      <div class="fdl-trial-ind-card-desc">Xuất vật tư theo công trình, định mức BOM &amp; công nợ thầu</div>
+                    </div>
+                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  </button>
+                  <button type="button" class="fdl-trial-ind-card" data-industry="interior">
+                    <div>
+                      <div class="fdl-trial-ind-card-name">Nội thất &amp; Thi công</div>
+                      <div class="fdl-trial-ind-card-desc">Báo giá hạng mục, tạm ứng tiến độ &amp; nhập gỗ xưởng</div>
+                    </div>
+                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  </button>
+                  <button type="button" class="fdl-trial-ind-card" data-industry="transport">
+                    <div>
+                      <div class="fdl-trial-ind-card-name">Vận tải &amp; Chành xe</div>
+                      <div class="fdl-trial-ind-card-desc">Lập vận đơn, chi phí nhiên liệu &amp; công nợ khách gửi</div>
+                    </div>
+                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="fdl-trial-step-footer">
+              <button type="button" id="fdlStep2BackBtn" class="fdl-trial-btn-outline">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+                <span>Quay lại</span>
+              </button>
+              <button type="button" id="fdlStep2NextBtn" class="fdl-trial-btn-primary">
+                <span>Tiếp tục</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- STEP 3: THIẾT LẬP CỬA HÀNG & KHU VỰC -->
+        <section id="fdlTrialStep3" class="fdl-trial-step">
+          <div class="fdl-trial-step-container">
+            <div class="fdl-trial-step3-card">
+              <h2 class="fdl-trial-title">Thiết lập Cửa hàng &amp; Khu vực</h2>
+              <p class="fdl-trial-sub">Đặt tên gian hàng để tạo đường dẫn truy cập nhanh cho nhân viên và in lên hóa đơn.</p>
+
+              <div id="fdlTrialStep3Error" class="fdl-trial-error" role="alert"></div>
+
+              <div class="fdl-trial-field">
+                <label class="fdl-trial-label" for="fdlTrialShopInput">Tên cửa hàng <span class="fdl-trial-req">*</span></label>
+                <input id="fdlTrialShopInput" type="text" class="fdl-trial-input" placeholder="Ví dụ: Tiệm Cà Phê Mộc, Shop Minh Anh..." />
+                <div class="fdl-trial-slug-box">
+                  <span>Link gian hàng:</span>
+                  <span id="fdlTrialSlugPreview" class="fdl-trial-slug-url">filedilam.web.app/?shop=cua-hang-cua-toi</span>
+                </div>
+              </div>
+
+              <div class="fdl-trial-field" style="margin-top:16px;">
+                <label class="fdl-trial-label" for="fdlTrialProvinceSelect">Tỉnh / Thành phố</label>
+                <select id="fdlTrialProvinceSelect" class="fdl-trial-select"></select>
+              </div>
+
+              <div class="fdl-trial-step-footer" style="margin-top:24px;">
+                <button type="button" id="fdlStep3BackBtn" class="fdl-trial-btn-outline">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+                  <span>Quay lại</span>
+                </button>
+                <button type="button" id="fdlStep3FinishBtn" class="fdl-trial-btn-primary">
+                  <span>Hoàn tất tạo gian hàng</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- STEP 4: CHÚC MỪNG & PHÁO BÔNG -->
+        <section id="fdlTrialStep4" class="fdl-trial-step">
+          <div class="fdl-trial-step-container">
+            <div class="fdl-trial-step4-card">
+              <canvas id="fdlConfettiCanvas" aria-hidden="true"></canvas>
+              <div class="fdl-trial-step4-inner">
+                <div class="fdl-trial-success-badge">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+                  <span>Khởi tạo gian hàng thành công</span>
+                </div>
+                <h2 class="fdl-trial-title">Chúc mừng! Gian hàng của bạn đã sẵn sàng</h2>
+                <p class="fdl-trial-sub" style="margin-bottom:0;">Bạn có thể lưu lại thông tin bên dưới để chia sẻ cho nhân viên hoặc mở ngay quầy thu ngân để dùng thử.</p>
+
+                <div class="fdl-trial-summary-box">
+                  <div class="fdl-trial-summary-row">
+                    <span class="fdl-trial-summary-key">Tên cửa hàng</span>
+                    <span id="fdlSummaryShopName" class="fdl-trial-summary-val">—</span>
+                  </div>
+                  <div class="fdl-trial-summary-row">
+                    <span class="fdl-trial-summary-key">Link gian hàng</span>
+                    <span id="fdlSummaryShopLink" class="fdl-trial-summary-val fdl-trial-slug-url">—</span>
+                  </div>
+                  <div class="fdl-trial-summary-row">
+                    <span class="fdl-trial-summary-key">Ngành hàng</span>
+                    <span id="fdlSummaryIndustry" class="fdl-trial-summary-val">—</span>
+                  </div>
+                  <div class="fdl-trial-summary-row">
+                    <span class="fdl-trial-summary-key">Tỉnh / Thành phố</span>
+                    <span id="fdlSummaryProvince" class="fdl-trial-summary-val">—</span>
+                  </div>
+                  <div class="fdl-trial-summary-copy-row">
+                    <button type="button" id="fdlCopySummaryBtn" class="fdl-trial-btn-ghost" style="width:auto;height:36px;padding:0 14px;">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      <span id="fdlCopySummaryLabel">Sao chép thông tin</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="fdl-trial-final-actions">
+                  <button type="button" id="fdlFinishDashboardBtn" class="fdl-trial-btn-outline" style="height:46px;">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+                    <span>Bắt đầu Quản lý</span>
+                  </button>
+                  <button type="button" id="fdlFinishPosBtn" class="fdl-trial-btn-primary">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+                    <span>Mở Quầy Bán hàng (POS)</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -2523,7 +3152,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798226657025';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798234285037';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -2653,16 +3282,56 @@
         if (topLoginBtn) topLoginBtn.addEventListener('click', doLogin);
         if (heroLoginBtn) heroLoginBtn.addEventListener('click', doLogin);
 
-        /* ===== TRIAL ONBOARDING MODAL CONTROLLER ===== */
+        /* ===== 4-STEP TRIAL ONBOARDING WIZARD CONTROLLER ===== */
+        window.__FDL_TRIAL_WIZARD_ACTIVE__ = false;
+
         (function () {
           var modal = document.getElementById('fdlTrialModal');
           var closeBtn = document.getElementById('fdlTrialCloseBtn');
-          var indSel = document.getElementById('fdlTrialIndustrySelect');
-          var shopInput = document.getElementById('fdlTrialShopInput');
+          var stepCounter = document.getElementById('fdlTrialStepCounter');
+          var stepSegs = document.querySelectorAll('#fdlTrialModal .fdl-trial-step-seg');
+          var stepPanels = [
+            document.getElementById('fdlTrialStep1'),
+            document.getElementById('fdlTrialStep2'),
+            document.getElementById('fdlTrialStep3'),
+            document.getElementById('fdlTrialStep4')
+          ];
+
+          // Step 1 controls
+          var fullNameInput = document.getElementById('fdlTrialFullName');
+          var phoneInput = document.getElementById('fdlTrialPhone');
+          var emailInput = document.getElementById('fdlTrialEmail');
+          var passInput = document.getElementById('fdlTrialPassword');
           var termsChk = document.getElementById('fdlTrialTermsChk');
+          var errBox1 = document.getElementById('fdlTrialError');
+          var createAccBtn = document.getElementById('fdlTrialCreateAccBtn');
           var googleBtn = document.getElementById('fdlTrialGoogleBtn');
           var guestBtn = document.getElementById('fdlTrialGuestBtn');
           var visualImg = document.getElementById('fdlTrialVisualImg');
+
+          // Step 2 controls
+          var indCards = document.querySelectorAll('#fdlTrialModal .fdl-trial-ind-card');
+          var step2BackBtn = document.getElementById('fdlStep2BackBtn');
+          var step2NextBtn = document.getElementById('fdlStep2NextBtn');
+
+          // Step 3 controls
+          var shopInput = document.getElementById('fdlTrialShopInput');
+          var slugPreview = document.getElementById('fdlTrialSlugPreview');
+          var provinceSel = document.getElementById('fdlTrialProvinceSelect');
+          var errBox3 = document.getElementById('fdlTrialStep3Error');
+          var step3BackBtn = document.getElementById('fdlStep3BackBtn');
+          var step3FinishBtn = document.getElementById('fdlStep3FinishBtn');
+
+          // Step 4 controls
+          var confettiCanvas = document.getElementById('fdlConfettiCanvas');
+          var sumShopName = document.getElementById('fdlSummaryShopName');
+          var sumShopLink = document.getElementById('fdlSummaryShopLink');
+          var sumIndustry = document.getElementById('fdlSummaryIndustry');
+          var sumProvince = document.getElementById('fdlSummaryProvince');
+          var copySummaryBtn = document.getElementById('fdlCopySummaryBtn');
+          var copySummaryLabel = document.getElementById('fdlCopySummaryLabel');
+          var finishDashboardBtn = document.getElementById('fdlFinishDashboardBtn');
+          var finishPosBtn = document.getElementById('fdlFinishPosBtn');
 
           var VISUAL_BY_IND = {
             ecom: './assets/hero-slide-ecom.jpg',
@@ -2678,28 +3347,213 @@
             transport: './assets/hero-slide-ecom.jpg'
           };
 
-          function syncVisual() {
-            if (!visualImg || !indSel) return;
-            visualImg.src = VISUAL_BY_IND[indSel.value] || './assets/hero-slide-fnb.jpg';
+          var INDUSTRY_LABELS = {
+            ecom: 'Bán hàng Online & Sàn TMĐT',
+            fashion: 'Thời trang & Mỹ phẩm',
+            grocery: 'Tạp hóa & Siêu thị mini',
+            retail_fnb: 'Bán lẻ & F&B (Quán ăn, Cà phê)',
+            spa_salon: 'Spa / Tiệm tóc / Nail',
+            rental: 'Nhà trọ & Phòng cho thuê',
+            garage: 'Gara & Sửa xe',
+            wedding: 'Cưới hỏi & Studio',
+            construction: 'Xây dựng & Vật tư công trình',
+            interior: 'Nội thất & Thi công',
+            transport: 'Vận tải & Chành xe'
+          };
+
+          var VN_PROVINCES = [
+            'TP. Hồ Chí Minh', 'Hà Nội', 'Đà Nẵng', 'Hải Phòng', 'Cần Thơ',
+            'An Giang', 'Bà Rịa - Vũng Tàu', 'Bắc Giang', 'Bắc Kạn', 'Bạc Liêu',
+            'Bắc Ninh', 'Bến Tre', 'Bình Định', 'Bình Dương', 'Bình Phước',
+            'Bình Thuận', 'Cà Mau', 'Cao Bằng', 'Đắk Lắk', 'Đắk Nông',
+            'Điện Biên', 'Đồng Nai', 'Đồng Tháp', 'Gia Lai', 'Hà Giang',
+            'Hà Nam', 'Hà Tĩnh', 'Hải Dương', 'Hậu Giang', 'Hòa Bình',
+            'Hưng Yên', 'Khánh Hòa', 'Kiên Giang', 'Kon Tum', 'Lai Châu',
+            'Lâm Đồng', 'Lạng Sơn', 'Lào Cai', 'Long An', 'Nam Định',
+            'Nghệ An', 'Ninh Bình', 'Ninh Thuận', 'Phú Thọ', 'Phú Yên',
+            'Quảng Bình', 'Quảng Nam', 'Quảng Ngãi', 'Quảng Ninh', 'Quảng Trị',
+            'Sóc Trăng', 'Sơn La', 'Tây Ninh', 'Thái Bình', 'Thái Nguyên',
+            'Thanh Hóa', 'Thừa Thiên Huế', 'Tiền Giang', 'Trà Vinh', 'Tuyên Quang',
+            'Vĩnh Long', 'Vĩnh Phúc', 'Yên Bái'
+          ];
+
+          if (provinceSel && !provinceSel.options.length) {
+            provinceSel.innerHTML = VN_PROVINCES.map(function (p) {
+              return '<option value="' + escHtml(p) + '">' + escHtml(p) + '</option>';
+            }).join('');
+          }
+
+          var wizardState = {
+            step: 1,
+            guest: false,
+            fullName: '',
+            phone: '',
+            email: '',
+            industry: 'retail_fnb',
+            shopName: '',
+            shopSlug: 'cua-hang-cua-toi',
+            province: 'TP. Hồ Chí Minh'
+          };
+
+          var confettiRaf = null;
+          var confettiStopTimer = null;
+
+          function stopConfetti() {
+            if (confettiStopTimer) {
+              clearTimeout(confettiStopTimer);
+              confettiStopTimer = null;
+            }
+            if (confettiRaf) {
+              cancelAnimationFrame(confettiRaf);
+              confettiRaf = null;
+            }
+            if (confettiCanvas) {
+              var ctx = confettiCanvas.getContext('2d');
+              if (ctx) ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            }
+          }
+
+          function startConfetti() {
+            stopConfetti();
+            if (!confettiCanvas) return;
+            var host = confettiCanvas.parentElement;
+            var w = (host && host.clientWidth) || 640;
+            var h = (host && host.clientHeight) || 440;
+            var dpr = Math.min(window.devicePixelRatio || 1, 2);
+            confettiCanvas.width = w * dpr;
+            confettiCanvas.height = h * dpr;
+            var ctx = confettiCanvas.getContext('2d');
+            if (!ctx) return;
+            ctx.scale(dpr, dpr);
+
+            var colors = ['#059669', '#10b981', '#34d399', '#f59e0b', '#3b82f6', '#ec4899'];
+            var pieces = [];
+            for (var i = 0; i < 90; i++) {
+              pieces.push({
+                x: Math.random() * w,
+                y: -12 - Math.random() * (h * 0.55),
+                vx: (Math.random() - 0.5) * 3.2,
+                vy: 2.2 + Math.random() * 3.4,
+                size: 5 + Math.random() * 6,
+                rot: Math.random() * Math.PI * 2,
+                vr: (Math.random() - 0.5) * 0.16,
+                color: colors[i % colors.length]
+              });
+            }
+
+            function tick() {
+              ctx.clearRect(0, 0, w, h);
+              for (var j = 0; j < pieces.length; j++) {
+                var p = pieces[j];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.04;
+                p.rot += p.vr;
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.rot);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.62);
+                ctx.restore();
+              }
+              confettiRaf = requestAnimationFrame(tick);
+            }
+
+            confettiRaf = requestAnimationFrame(tick);
+            confettiStopTimer = setTimeout(function () {
+              stopConfetti();
+            }, 2500);
+          }
+
+          function showBoxError(box, msg) {
+            if (!box) return;
+            if (!msg) {
+              box.textContent = '';
+              box.classList.remove('is-visible');
+            } else {
+              box.textContent = msg;
+              box.classList.add('is-visible');
+            }
+          }
+
+          function slugifyShopName(raw) {
+            var s = String(raw || '')
+              .replace(/đ/g, 'd')
+              .replace(/Đ/g, 'D')
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-+|-+$/g, '');
+            return s || 'cua-hang-cua-toi';
+          }
+
+          function syncSlugPreview() {
+            var raw = (shopInput && shopInput.value) || '';
+            var slug = slugifyShopName(raw);
+            wizardState.shopSlug = slug;
+            if (slugPreview) {
+              slugPreview.textContent = 'filedilam.web.app/?shop=' + slug;
+            }
+          }
+
+          function selectIndustry(indId) {
+            wizardState.industry = INDUSTRY_LABELS[indId] ? indId : 'retail_fnb';
+            indCards.forEach(function (card) {
+              var active = card.getAttribute('data-industry') === wizardState.industry;
+              card.classList.toggle('is-selected', active);
+              card.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            if (visualImg) {
+              visualImg.src = VISUAL_BY_IND[wizardState.industry] || './assets/hero-slide-fnb.jpg';
+            }
+          }
+
+          function goToStep(stepNum) {
+            var nextStep = Math.max(1, Math.min(4, Number(stepNum) || 1));
+            wizardState.step = nextStep;
+            if (nextStep !== 4) stopConfetti();
+
+            stepPanels.forEach(function (panel, idx) {
+              if (!panel) return;
+              panel.classList.toggle('is-active', idx + 1 === nextStep);
+            });
+            if (stepCounter) {
+              stepCounter.textContent = 'Bước ' + nextStep + '/4';
+            }
+            stepSegs.forEach(function (seg) {
+              var s = Number(seg.getAttribute('data-step-ind') || 0);
+              seg.classList.toggle('is-done', s < nextStep);
+              seg.classList.toggle('is-active', s === nextStep);
+            });
+
+            if (modal) modal.scrollTop = 0;
+            if (nextStep === 4) {
+              requestAnimationFrame(startConfetti);
+            }
           }
 
           function openTrialModal(industryId) {
             if (!modal) return;
-            if (indSel && industryId) {
-              indSel.value = industryId;
-            }
-            syncVisual();
+            window.__FDL_TRIAL_WIZARD_ACTIVE__ = true;
+            showBoxError(errBox1, '');
+            showBoxError(errBox3, '');
+            wizardState.guest = false;
+            selectIndustry(industryId || 'retail_fnb');
+            syncSlugPreview();
+            goToStep(1);
             modal.classList.add('is-open');
             document.body.style.overflow = 'hidden';
           }
 
           function closeTrialModal() {
             if (!modal) return;
+            stopConfetti();
+            window.__FDL_TRIAL_WIZARD_ACTIVE__ = false;
             modal.classList.remove('is-open');
             document.body.style.overflow = '';
           }
 
-          if (indSel) indSel.addEventListener('change', syncVisual);
           if (closeBtn) closeBtn.addEventListener('click', closeTrialModal);
           document.addEventListener('keydown', function (e) {
             if (e.key === 'Escape' && modal && modal.classList.contains('is-open')) {
@@ -2707,7 +3561,7 @@
             }
           });
 
-          // Mọi action có data-open-trial="1" đều mở màn hình Dùng thử
+          // Mọi action có data-open-trial="1" đều mở màn hình Wizard Dùng thử 4 bước
           document.addEventListener('click', function (e) {
             var trigger = e.target && e.target.closest ? e.target.closest('[data-open-trial="1"]') : null;
             if (!trigger) return;
@@ -2716,42 +3570,296 @@
             openTrialModal(ind);
           });
 
-          function prepareSelection() {
-            if (termsChk && !termsChk.checked) {
-              alert('Vui lòng đồng ý với Điều khoản sử dụng & Chính sách bảo mật trước khi tiếp tục.');
-              return null;
+          // Step 1: Tạo tài khoản Email + Mật khẩu
+          function handleCreateAccount() {
+            showBoxError(errBox1, '');
+            var fullName = (fullNameInput && fullNameInput.value || '').trim();
+            var phoneRaw = (phoneInput && phoneInput.value || '').trim();
+            var phoneClean = phoneRaw.replace(/[\s.\-()]/g, '');
+            var email = (emailInput && emailInput.value || '').trim();
+            var password = (passInput && passInput.value) || '';
+
+            if (!fullName) {
+              showBoxError(errBox1, 'Vui lòng nhập họ và tên của bạn.');
+              if (fullNameInput) fullNameInput.focus();
+              return;
             }
-            var chosenInd = (indSel && indSel.value) || 'retail_fnb';
-            var shopName = (shopInput && shopInput.value || '').trim();
-            try {
-              localStorage.setItem('fdl_launch_ctx', JSON.stringify({ appId: 'pos', industry: chosenInd }));
-              if (shopName) localStorage.setItem('fdl_trial_shop_name', shopName);
-            } catch (e) {}
-            return chosenInd;
+            if (!/^(?:0\d{8,10}|\+84\d{8,10})$/.test(phoneClean)) {
+              showBoxError(errBox1, 'Số điện thoại không hợp lệ. Vui lòng nhập số Việt Nam (bắt đầu bằng 0 hoặc +84, gồm 9–11 chữ số).');
+              if (phoneInput) phoneInput.focus();
+              return;
+            }
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+              showBoxError(errBox1, 'Địa chỉ email không đúng định dạng. Vui lòng kiểm tra lại.');
+              if (emailInput) emailInput.focus();
+              return;
+            }
+            if (password.length < 6) {
+              showBoxError(errBox1, 'Mật khẩu phải có ít nhất 6 ký tự.');
+              if (passInput) passInput.focus();
+              return;
+            }
+            if (termsChk && !termsChk.checked) {
+              showBoxError(errBox1, 'Vui lòng đồng ý với Điều khoản sử dụng & Chính sách bảo mật trước khi tiếp tục.');
+              return;
+            }
+
+            window.__FDL_TRIAL_WIZARD_ACTIVE__ = true;
+            if (createAccBtn) {
+              createAccBtn.disabled = true;
+              createAccBtn.querySelector('span').textContent = 'Đang tạo tài khoản...';
+            }
+
+            auth.createUserWithEmailAndPassword(email, password)
+              .then(function (cred) {
+                wizardState.fullName = fullName;
+                wizardState.phone = phoneClean;
+                wizardState.email = email;
+                wizardState.guest = false;
+                if (cred && cred.user && typeof cred.user.updateProfile === 'function') {
+                  return cred.user.updateProfile({ displayName: fullName }).catch(function () {});
+                }
+              })
+              .then(function () {
+                goToStep(2);
+              })
+              .catch(function (err) {
+                var code = (err && err.code) || '';
+                var msg = 'Không thể tạo tài khoản lúc này. Vui lòng thử lại.';
+                if (code === 'auth/email-already-in-use') {
+                  msg = 'Email này đã được đăng ký trước đó. Vui lòng dùng email khác hoặc bấm "Đăng nhập Google".';
+                } else if (code === 'auth/weak-password') {
+                  msg = 'Mật khẩu quá yếu. Vui lòng đặt mật khẩu tối thiểu 6 ký tự.';
+                } else if (code === 'auth/invalid-email') {
+                  msg = 'Email không hợp lệ. Vui lòng kiểm tra lại định dạng email.';
+                } else if (code === 'auth/network-request-failed') {
+                  msg = 'Kết nối mạng gián đoạn. Vui lòng kiểm tra Internet và thử lại.';
+                } else if (err && err.message) {
+                  msg = 'Lỗi đăng ký: ' + err.message;
+                }
+                showBoxError(errBox1, msg);
+              })
+              .finally(function () {
+                if (createAccBtn) {
+                  createAccBtn.disabled = false;
+                  createAccBtn.querySelector('span').textContent = 'Tạo tài khoản & Tiếp tục';
+                }
+              });
           }
 
+          if (createAccBtn) {
+            createAccBtn.addEventListener('click', handleCreateAccount);
+          }
+          [fullNameInput, phoneInput, emailInput, passInput].forEach(function (inp) {
+            if (!inp) return;
+            inp.addEventListener('keydown', function (e) {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleCreateAccount();
+              }
+            });
+          });
+
+          // Step 1: Đăng nhập nhanh Google -> sang Bước 2
           if (googleBtn) {
             googleBtn.addEventListener('click', function () {
-              var chosenInd = prepareSelection();
-              if (!chosenInd) return;
+              showBoxError(errBox1, '');
+              if (termsChk && !termsChk.checked) {
+                showBoxError(errBox1, 'Vui lòng đồng ý với Điều khoản sử dụng & Chính sách bảo mật trước khi tiếp tục.');
+                return;
+              }
+              window.__FDL_TRIAL_WIZARD_ACTIVE__ = true;
+              auth.signInWithPopup(provider)
+                .then(function (res) {
+                  var u = res && res.user;
+                  wizardState.guest = false;
+                  wizardState.fullName = (fullNameInput && fullNameInput.value.trim()) || (u && u.displayName) || '';
+                  wizardState.phone = (phoneInput && phoneInput.value.trim()) || '';
+                  wizardState.email = (u && u.email) || (emailInput && emailInput.value.trim()) || '';
+                  goToStep(2);
+                })
+                .catch(function (err) {
+                  var code = (err && err.code) || '';
+                  if (code === 'auth/popup-closed-by-user') {
+                    showBoxError(errBox1, 'Bạn đã đóng cửa sổ đăng nhập Google. Vui lòng thử lại hoặc chọn "Xem thử ngay".');
+                  } else {
+                    showBoxError(errBox1, 'Không thể đăng nhập Google: ' + (err && err.message ? err.message : 'Vui lòng thử lại.'));
+                  }
+                });
+            });
+          }
+
+          // Step 1: Xem thử ngay chưa cần đăng nhập -> sang Bước 2 với guest = true
+          if (guestBtn) {
+            guestBtn.addEventListener('click', function () {
+              showBoxError(errBox1, '');
+              if (termsChk && !termsChk.checked) {
+                showBoxError(errBox1, 'Vui lòng đồng ý với Điều khoản sử dụng & Chính sách bảo mật trước khi tiếp tục.');
+                return;
+              }
+              wizardState.guest = true;
+              wizardState.fullName = (fullNameInput && fullNameInput.value.trim()) || 'Khách dùng thử';
+              wizardState.phone = (phoneInput && phoneInput.value.trim()) || '';
+              wizardState.email = (emailInput && emailInput.value.trim()) || '';
+              goToStep(2);
+            });
+          }
+
+          // Step 2: Chọn ngành hàng
+          indCards.forEach(function (card) {
+            card.addEventListener('click', function () {
+              selectIndustry(card.getAttribute('data-industry') || 'retail_fnb');
+            });
+          });
+          if (step2BackBtn) {
+            step2BackBtn.addEventListener('click', function () {
+              goToStep(1);
+            });
+          }
+          if (step2NextBtn) {
+            step2NextBtn.addEventListener('click', function () {
+              syncSlugPreview();
+              goToStep(3);
+              if (shopInput) shopInput.focus();
+            });
+          }
+
+          // Step 3: Thiết lập Cửa hàng & Khu vực
+          if (shopInput) {
+            shopInput.addEventListener('input', function () {
+              showBoxError(errBox3, '');
+              syncSlugPreview();
+            });
+            shopInput.addEventListener('keydown', function (e) {
+              if (e.key === 'Enter' && step3FinishBtn) {
+                e.preventDefault();
+                step3FinishBtn.click();
+              }
+            });
+          }
+          if (step3BackBtn) {
+            step3BackBtn.addEventListener('click', function () {
+              goToStep(2);
+            });
+          }
+          if (step3FinishBtn) {
+            step3FinishBtn.addEventListener('click', function () {
+              showBoxError(errBox3, '');
+              var shopName = (shopInput && shopInput.value || '').trim();
+              if (!shopName) {
+                showBoxError(errBox3, 'Vui lòng nhập tên cửa hàng của bạn để tạo đường dẫn gian hàng.');
+                if (shopInput) shopInput.focus();
+                return;
+              }
+              var shopSlug = slugifyShopName(shopName);
+              var province = (provinceSel && provinceSel.value) || 'TP. Hồ Chí Minh';
+
+              wizardState.shopName = shopName;
+              wizardState.shopSlug = shopSlug;
+              wizardState.province = province;
+
+              var metaPayload = {
+                fullName: wizardState.fullName,
+                phone: wizardState.phone,
+                email: wizardState.email,
+                industry: wizardState.industry,
+                shopName: shopName,
+                shopSlug: shopSlug,
+                province: province,
+                guest: wizardState.guest
+              };
+
               try {
-                window.history.replaceState({}, '', '/?industry=' + encodeURIComponent(chosenInd));
+                localStorage.setItem('fdl_needs_onboarding', '1');
+                localStorage.setItem('fdl_trial_meta', JSON.stringify(metaPayload));
+                localStorage.setItem('fdl_trial_shop_name', shopName);
+                localStorage.setItem('fdl_launch_ctx', JSON.stringify({
+                  appId: 'pos',
+                  industry: wizardState.industry,
+                  guestTrial: wizardState.guest
+                }));
               } catch (e) {}
-              closeTrialModal();
-              if (auth.currentUser) {
-                mountWebApp({ appId: 'pos', industry: chosenInd });
+
+              if (sumShopName) sumShopName.textContent = shopName;
+              if (sumShopLink) sumShopLink.textContent = 'filedilam.web.app/?shop=' + shopSlug;
+              if (sumIndustry) sumIndustry.textContent = INDUSTRY_LABELS[wizardState.industry] || wizardState.industry;
+              if (sumProvince) sumProvince.textContent = province;
+              if (copySummaryLabel) copySummaryLabel.textContent = 'Sao chép thông tin';
+
+              goToStep(4);
+            });
+          }
+
+          // Step 4: Copy & Vào Web App
+          if (copySummaryBtn) {
+            copySummaryBtn.addEventListener('click', function () {
+              var summaryText = [
+                'Gian hàng File Đi Làm',
+                'Tên cửa hàng: ' + wizardState.shopName,
+                'Link gian hàng: https://filedilam.web.app/?shop=' + wizardState.shopSlug,
+                'Ngành hàng: ' + (INDUSTRY_LABELS[wizardState.industry] || wizardState.industry),
+                'Tỉnh / Thành phố: ' + wizardState.province
+              ].join('\n');
+
+              function markCopied() {
+                if (copySummaryLabel) copySummaryLabel.textContent = 'Đã sao chép thông tin!';
+                setTimeout(function () {
+                  if (copySummaryLabel) copySummaryLabel.textContent = 'Sao chép thông tin';
+                }, 2000);
+              }
+
+              if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                navigator.clipboard.writeText(summaryText).then(markCopied).catch(function () {});
               } else {
-                doLogin();
+                try {
+                  var ta = document.createElement('textarea');
+                  ta.value = summaryText;
+                  ta.style.position = 'fixed';
+                  ta.style.opacity = '0';
+                  document.body.appendChild(ta);
+                  ta.select();
+                  document.execCommand('copy');
+                  document.body.removeChild(ta);
+                  markCopied();
+                } catch (e) {}
               }
             });
           }
 
-          if (guestBtn) {
-            guestBtn.addEventListener('click', function () {
-              var chosenInd = prepareSelection();
-              if (!chosenInd) return;
-              closeTrialModal();
-              window.location.href = '/?industry=' + encodeURIComponent(chosenInd);
+          function finishAndMount(initialTab) {
+            stopConfetti();
+            window.__FDL_TRIAL_WIZARD_ACTIVE__ = false;
+            var ctx = {
+              appId: 'pos',
+              industry: wizardState.industry,
+              initialTab: initialTab,
+              guestTrial: wizardState.guest,
+              shopSlug: wizardState.shopSlug
+            };
+            if (modal) {
+              modal.classList.remove('is-open');
+              document.body.style.overflow = '';
+            }
+            if (wizardState.guest) {
+              try {
+                window.history.replaceState(
+                  {},
+                  '',
+                  '/?industry=' + encodeURIComponent(wizardState.industry || 'retail_fnb') + (initialTab === 'pos' ? '&mode=pos' : '')
+                );
+              } catch (e) {}
+            }
+            mountWebApp(ctx);
+          }
+
+          if (finishDashboardBtn) {
+            finishDashboardBtn.addEventListener('click', function () {
+              finishAndMount('dashboard');
+            });
+          }
+          if (finishPosBtn) {
+            finishPosBtn.addEventListener('click', function () {
+              finishAndMount('pos');
             });
           }
         })();
@@ -2818,13 +3926,32 @@
         }
 
         auth.onAuthStateChanged(function (user) {
+          if (window.__FDL_TRIAL_WIZARD_ACTIVE__) return;
+
           var params = new URLSearchParams(window.location.search || '');
           var urlIndustry = params.get('industry');
+          var shopParam = params.get('shop');
+          var modeParam = params.get('mode');
           var wantPortal = params.get('view') === 'portal';
 
           if (!user) {
+            if (shopParam && !wantPortal) {
+              mountWebApp({
+                appId: 'pos',
+                shopSlug: shopParam,
+                industry: urlIndustry || 'retail_fnb',
+                initialTab: modeParam === 'pos' ? 'pos' : 'dashboard',
+                shopLogin: true
+              });
+              return;
+            }
             if (urlIndustry && !wantPortal) {
-              mountWebApp({ appId: 'pos', industry: urlIndustry, guestTrial: true });
+              mountWebApp({
+                appId: 'pos',
+                industry: urlIndustry,
+                initialTab: modeParam === 'pos' ? 'pos' : undefined,
+                guestTrial: true
+              });
               return;
             }
             if (portalShell) portalShell.style.display = 'block';
@@ -2845,6 +3972,10 @@
           var launchCtx = urlIndustry
             ? { appId: 'pos', industry: urlIndustry }
             : savedCtx;
+
+          if (modeParam === 'pos') {
+            launchCtx = Object.assign({}, launchCtx || { appId: 'pos', industry: 'retail_fnb' }, { initialTab: 'pos' });
+          }
 
           user.getIdToken().then(function (token) {
             return fetch('/api/webapp/claim-entitlement', {

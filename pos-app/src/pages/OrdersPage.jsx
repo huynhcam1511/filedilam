@@ -5,9 +5,11 @@ import { db } from '../firebase';
 import FilterDropdown from '../components/FilterDropdown';
 import SaasSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
+import GuidedSetupChecklist from '../components/GuidedSetupChecklist';
 import { ECOM_CHANNELS, SHIPPING_CARRIERS, SHIPPING_STATUSES, getChannelBrandStyle, getChannelDefaults, getCodStatusInfo } from '../services/industryPresets';
 import { batchConfirmOrdersCod, confirmOrderCodReceived, updateOrderDetails, updateOrderShippingStatus } from '../services/posStore';
 import { computeStockDeductions, getTodayKey } from '../services/quota';
+import { evaluateCodSetup } from '../services/setupProgress';
 
 const STATUS_BADGE_MAP = {
   new: 'bg-slate-100 text-slate-700',
@@ -29,10 +31,13 @@ export default function OrdersPage({
   orders,
   products = [],
   catalogs = null,
+  workspace = null,
+  cashbook = [],
   wsId = '',
   isDemoMode = false,
   preset = null,
   isLoading,
+  onNavigateTab,
   onPrintOrder,
   onLocalOrderAdd,
   onLocalOrderPatch,
@@ -91,6 +96,11 @@ export default function OrdersPage({
   const showShipping = Boolean(preset?.enableShipping);
   const showChannel = Boolean(preset?.enableChannel);
   const todayKey = getTodayKey();
+  const isCodWorkspace = Boolean(preset?.id === 'ecom' || preset?.enableShipping);
+  const codSetup = useMemo(
+    () => evaluateCodSetup({ workspace, catalogs, orders, cashbook }),
+    [workspace, catalogs, orders, cashbook]
+  );
 
   const formatDateVN = (val) => {
     const s = String(val || '').trim();
@@ -587,6 +597,23 @@ export default function OrdersPage({
           </span>
         </div>
       </header>
+
+      {isCodWorkspace && codSetup.completed < codSetup.total && (
+        <div className="px-5 pt-3 flex-shrink-0">
+          <GuidedSetupChecklist
+            title="Khởi tạo Đơn hàng Online & Đối soát COD"
+            progress={codSetup}
+            storageKey={`fdl_setup_cod_${wsId || 'demo'}`}
+            hideWhenComplete
+            compact
+            onStepAction={(step) => {
+              if (step.id === 'online_order') openQuickCreateDrawer?.();
+              else if (step.id === 'cod_reconcile') setCodDrawerOpen(true);
+              else if (step.targetTab && onNavigateTab) onNavigateTab(step.targetTab);
+            }}
+          />
+        </div>
+      )}
 
       {showShipping && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">

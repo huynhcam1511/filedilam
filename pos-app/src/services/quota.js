@@ -99,6 +99,18 @@ export const PLAN_LIMITS = {
   },
 };
 
+export function slugifyShopName(name) {
+  const slug = String(name || '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug || 'cua-hang-cua-toi';
+}
+
 export function getWeekKey(date = new Date()) {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
   const dayNum = d.getUTCDay() || 7;
@@ -365,8 +377,8 @@ export function summarizePeriodFinancials({ orders = [], cashbook = [], products
     totalCogs += itemCost;
   });
 
-  const extraInItems = filteredCashbook.filter((c) => c.type === 'in');
-  const outItems = filteredCashbook.filter((c) => c.type === 'out');
+  const extraInItems = filteredCashbook.filter((c) => c.type === 'in' && c.includeInPnl !== false);
+  const outItems = filteredCashbook.filter((c) => c.type === 'out' && c.includeInPnl !== false);
   const debtItems = filteredCashbook.filter((c) => c.type === 'debt');
 
   const extraIn = extraInItems.reduce((s, c) => s + (Number(c.amount) || 0), 0);
@@ -705,7 +717,7 @@ export function extractMonthKeyFromRecord(rec) {
   return '';
 }
 
-export function computeEmployeePayroll(emp, attendanceList = [], roster = {}, monthKey = '') {
+export function computeEmployeePayroll(emp, attendanceList = [], roster = {}, monthKey = '', orders = []) {
   if (!emp) {
     return {
       actualShifts: 0,
@@ -713,6 +725,12 @@ export function computeEmployeePayroll(emp, attendanceList = [], roster = {}, mo
       totalHours: 0,
       otHours: 0,
       payPerShift: 0,
+      salaryType: 'shift',
+      hourlyRate: 0,
+      monthlySalary: 0,
+      commissionRate: 0,
+      attributedSales: 0,
+      commissionPay: 0,
       basePay: 0,
       otPay: 0,
       allowance: 0,
@@ -734,26 +752,84 @@ export function computeEmployeePayroll(emp, attendanceList = [], roster = {}, mo
   ) / 10;
   const otHours = Math.round(matchedAtt.reduce((sum, a) => sum + (Number(a.otHours) || 0), 0) * 10) / 10;
   const scheduledShifts = Object.values(roster || {}).filter((n) => n === emp.name).length;
+  const salaryType = emp.salaryType === 'hourly' || emp.salaryType === 'monthly' ? emp.salaryType : 'shift';
   const payPerShift = Math.max(0, Number(emp.payPerShift ?? emp.shiftRate) || 0);
+  const hourlyRate = Math.max(0, Number(emp.hourlyRate ?? emp.payPerShift ?? emp.shiftRate) || 0);
+  const monthlySalary = Math.max(0, Number(emp.monthlySalary ?? emp.payPerShift ?? emp.shiftRate) || 0);
   const otRate = Math.max(0, Number(emp.otRate) || 35000);
-  const basePay = actualShifts * payPerShift;
+  const basePay =
+    salaryType === 'hourly'
+      ? Math.round(totalHours * hourlyRate)
+      : salaryType === 'monthly'
+        ? monthlySalary
+        : actualShifts * payPerShift;
   const otPay = Math.round(otHours * otRate);
+  const commissionRate = Math.max(0, Number(emp.commissionRate) || 0);
+  let attributedSales = 0;
+  let matchedOrdersCount = 0;
+  if (Array.isArray(orders) && orders.length > 0) {
+    orders.forEach((o) => {
+      if (!o || o.status === 'refunded') return;
+      const matchesEmp =
+        (emp.id && o.staffId && o.staffId === emp.id) ||
+        (emp.name && o.cashierName && o.cashierName === emp.name);
+      if (!matchesEmp) return;
+      if (monthKey) {
+        const recMonth = extractMonthKeyFromRecord(o);
+        if (recMonth && recMonth !== monthKey) return;
+      }
+      matchedOrdersCount += 1;
+      attributedSales += Number(o.total) || 0;
+    });
+  }
+  if (matchedOrdersCount === 0 && Number(emp.salesVolume) > 0) {
+    attributedSales = Number(emp.salesVolume) || 0;
+  }
+  const commissionPay = Math.round(attributedSales * (commissionRate / 100));
   const allowance = Math.max(0, Number(emp.allowance) || 0);
   const bonus = Math.max(0, Number(emp.bonus) || 0);
   const deduction = Math.max(0, Number(emp.deduction) || 0);
-  const netPay = Math.max(0, basePay + otPay + allowance + bonus - deduction);
+  const netPay = Math.max(0, basePay + otPay + commissionPay + allowance + bonus - deduction);
   return {
     actualShifts,
     scheduledShifts,
     totalHours,
     otHours,
     payPerShift,
+    salaryType,
+    hourlyRate,
+    monthlySalary,
+    commissionRate,
+    attributedSales,
+    commissionPay,
     basePay,
     otPay,
     allowance,
     bonus,
     deduction,
     netPay,
+  };
+}
+
+export function computeStockInTotals({ qty = 0, unitCost = 0, discount = 0, importFee = 0, paidAmount, payMode = 'cash' } = {}) {
+  const grossAmount = Math.max(0, Number(qty) || 0) * Math.max(0, Number(unitCost) || 0);
+  const cleanDiscount = Math.max(0, Number(discount) || 0);
+  const cleanFee = Math.max(0, Number(importFee) || 0);
+  const netPayable = Math.max(0, grossAmount - cleanDiscount + cleanFee);
+  const actualPaid =
+    paidAmount === '' || paidAmount === undefined || paidAmount === null
+      ? payMode === 'debt'
+        ? 0
+        : netPayable
+      : Math.max(0, Math.min(netPayable, Number(paidAmount) || 0));
+  const debtAmount = Math.max(0, netPayable - actualPaid);
+  return {
+    grossAmount,
+    discount: cleanDiscount,
+    importFee: cleanFee,
+    netPayable,
+    paidAmount: actualPaid,
+    debtAmount,
   };
 }
 
