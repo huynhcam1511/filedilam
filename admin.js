@@ -11863,9 +11863,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
     const industryOrgHtml = `
       <div class="wa-org-wrap">
-        <div class="wa-org-root-wrap" style="align-items: center;">
-          <div style="display:flex; align-items:stretch; justify-content:center; width:100%; max-width:1680px; gap:0;">
-            <div style="flex:1; min-width:0; display:flex; flex-direction:column; align-items:center;">
+        <div class="wa-org-root-wrap" style="position: static; width: max-content; min-width: 100%; align-items: flex-start;">
+          <div style="display:flex; align-items:center; justify-content:flex-start; width:max-content; gap:0; margin: 0 auto;">
+            <div style="width:1180px; flex-shrink:0; display:flex; flex-direction:column; align-items:center;">
               <div class="wa-org-card is-root" style="width: 100%; display: grid; grid-template-columns: 27% 1fr; gap: 14px; align-items: stretch; padding: 14px 16px;">
                 <div style="border-right: 1px solid #f1f5f9; padding-right: 14px; display: flex; flex-direction: column; justify-content: space-between;">
                   <div>
@@ -11899,24 +11899,24 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               </div>
               <div class="wa-org-stem-down"></div>
             </div>
-            <div style="width:28px; display:flex; align-items:center; flex-shrink:0; margin-bottom:22px;">
+            <div style="width:32px; display:flex; align-items:center; flex-shrink:0; margin-bottom:22px;">
               <div style="width:100%; height:1.5px; background:#cbd5e1;"></div>
             </div>
-            <div style="width:470px; flex-shrink:0; margin-bottom:22px; border:1.5px dashed #94a3b8; border-radius:14px; padding:12px 14px; background:rgba(248,250,252,0.85);">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
-                <div>
-                  <div style="font-size:11px; font-weight:700; color:#475569; letter-spacing:0.03em;">TRỤC 2 • PHÒNG BAN CHUYÊN MÔN</div>
-                  <div style="font-size:11px; color:#64748b; margin-top:1px;">Bán theo bộ chức năng độc lập cho Công ty</div>
+            <div style="width:max-content; flex-shrink:0; margin-bottom:22px; border:1.5px dashed #94a3b8; border-radius:14px; padding:12px 14px; background:rgba(248,250,252,0.85);">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:10px;">
+                <div style="display:flex; align-items:baseline; gap:10px;">
+                  <span style="font-size:11.5px; font-weight:700; color:#475569; letter-spacing:0.03em;">TRỤC 2 • PHÒNG BAN CHUYÊN MÔN</span>
+                  <span style="font-size:11.5px; color:#64748b;">Bán theo bộ chức năng độc lập cho Công ty</span>
                 </div>
-                <span style="font-size:10.5px; font-weight:700; color:#d97706;">KẾ HOẠCH • GĐ 2</span>
+                <span style="font-size:10.5px; font-weight:700; color:#d97706;">KẾ HOẠCH • GIAI ĐOẠN 2</span>
               </div>
-              <div style="display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:8px;">
-                ${ADMIN_DEPARTMENTS.map((dept, i) => `
-                  <div class="wa-org-card" style="padding:9px 10px; border-bottom:2px solid #f59e0b; ${i === ADMIN_DEPARTMENTS.length - 1 ? 'grid-column: span 2;' : ''}">
+              <div style="display:grid; grid-template-columns: repeat(${ADMIN_DEPARTMENTS.length}, 205px); gap:10px;">
+                ${ADMIN_DEPARTMENTS.map((dept) => `
+                  <div class="wa-org-card" style="padding:10px 11px; border-bottom:2.5px solid #f59e0b;">
                     <div class="wa-org-code" style="font-size:10px;"><span>${escapeHtml(dept.code)}</span></div>
-                    <div class="wa-org-title" style="font-size:12.5px; margin-top:2px;">${escapeHtml(dept.name)}</div>
-                    <div style="margin-top:5px; display:flex; flex-direction:column; gap:2px;">
-                      ${dept.apps.map(a => `<div style="font-size:11px; color:#475569; line-height:1.35;">+ ${escapeHtml(a)}</div>`).join('')}
+                    <div class="wa-org-title" style="font-size:12.5px; margin-top:3px;">${escapeHtml(dept.name)}</div>
+                    <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px;">
+                      ${dept.apps.map(a => `<div style="font-size:11.5px; color:#475569; line-height:1.38;">+ ${escapeHtml(a)}</div>`).join('')}
                     </div>
                   </div>
                 `).join('')}
