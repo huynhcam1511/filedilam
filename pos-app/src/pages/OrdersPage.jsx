@@ -4,6 +4,7 @@ import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import FilterDropdown from '../components/FilterDropdown';
 import SaasSelect from '../components/SaaSSelect';
+import SideDrawer from '../components/SideDrawer';
 import { ECOM_CHANNELS, SHIPPING_CARRIERS, SHIPPING_STATUSES, getChannelBrandStyle, getChannelDefaults, getCodStatusInfo } from '../services/industryPresets';
 import { batchConfirmOrdersCod, confirmOrderCodReceived, updateOrderDetails, updateOrderShippingStatus } from '../services/posStore';
 import { computeStockDeductions, getTodayKey } from '../services/quota';
@@ -901,235 +902,264 @@ export default function OrdersPage({
       </div>
 
       {/* 1. Side Drawer Chi tiết & Chỉnh sửa Đơn hàng */}
-      {detailOrder && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30" onClick={() => setDetailOrder(null)}>
-          <div className="w-full max-w-lg bg-white h-full border-l border-slate-200 flex flex-col shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <form onSubmit={handleSaveDetail} className="flex flex-col h-full justify-between">
-              <div className="p-5 border-b border-slate-200 flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold font-heading text-slate-900">Chi tiết đơn {detailOrder.id}</h3>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    {detailOrder.dateStr || formatDateVN(detailOrder.date)} • {detailOrder.timeStr || ''} • {formatVnd(detailOrder.total)}
-                  </p>
-                </div>
-                <button type="button" onClick={() => setDetailOrder(null)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
-                  <X className="w-4 h-4" />
+      <SideDrawer
+        open={Boolean(detailOrder)}
+        onClose={() => setDetailOrder(null)}
+        title={detailOrder ? `Chi tiết đơn ${detailOrder.id}` : ''}
+        subtitle={
+          detailOrder
+            ? `${detailOrder.dateStr || formatDateVN(detailOrder.date)} • ${detailOrder.timeStr || ''} • ${formatVnd(detailOrder.total)}`
+            : ''
+        }
+        widthClass="max-w-lg"
+        onSubmit={handleSaveDetail}
+        footer={
+          detailOrder && (
+            <div className="w-full flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onPrintOrder?.(detailOrder)}
+                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
+                >
+                  <Printer className="w-3.5 h-3.5" /> In phiếu
+                </button>
+                {detailOrder.paymentMethod === 'cod' && detailOrder.codStatus !== 'received' && detailOrder.codStatus !== 'failed' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleConfirmCod(detailOrder);
+                      setDetailOrder(null);
+                    }}
+                    className="h-9 px-3 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800"
+                  >
+                    Nhận COD ({formatVnd(Math.max(0, Number(detailOrder.total || 0) - Number(detailOrder.platformFee || 0)))})
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => setDetailOrder(null)} className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                  Đóng
+                </button>
+                <button type="submit" disabled={savingDetail} className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50">
+                  {savingDetail ? 'Đang lưu...' : 'Lưu thay đổi'}
                 </button>
               </div>
+            </div>
+          )
+        }
+      >
+        {detailOrder && (
+          <>
+            {showShipping && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Trạng thái xử lý</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {SHIPPING_STATUSES.map((st) => {
+                    const active = (detailOrder.shippingStatus || 'completed') === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => {
+                          handleStatusChange(detailOrder, st.id);
+                          setDetailOrder((prev) => (prev ? { ...prev, shippingStatus: st.id } : null));
+                        }}
+                        className={`h-8 px-3 rounded-lg border text-xs font-semibold transition ${
+                          active
+                            ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
-              <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
-                {showShipping && (
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Trạng thái xử lý</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {SHIPPING_STATUSES.map((st) => {
-                        const active = (detailOrder.shippingStatus || 'completed') === st.id;
-                        return (
-                          <button
-                            key={st.id}
-                            type="button"
-                            onClick={() => {
-                              handleStatusChange(detailOrder, st.id);
-                              setDetailOrder((prev) => (prev ? { ...prev, shippingStatus: st.id } : null));
-                            }}
-                            className={`h-8 px-3 rounded-lg border text-xs font-semibold transition ${
-                              active
-                                ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
-                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                            }`}
-                          >
-                            {st.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Khách hàng</label>
+                <input
+                  type="text"
+                  value={detailDraft.customerName || ''}
+                  onChange={(e) => setDetailDraft((d) => ({ ...d, customerName: e.target.value }))}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Số điện thoại</label>
+                <input
+                  type="text"
+                  value={detailDraft.customerPhone || ''}
+                  onChange={(e) => setDetailDraft((d) => ({ ...d, customerPhone: e.target.value }))}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
+                />
+              </div>
+            </div>
 
+            {showShipping && (
+              <>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Địa chỉ giao hàng</label>
+                  <input
+                    type="text"
+                    value={detailDraft.shippingAddress || ''}
+                    onChange={(e) => setDetailDraft((d) => ({ ...d, shippingAddress: e.target.value }))}
+                    placeholder="Số nhà, Phường/Xã, Quận/Huyện, Tỉnh/TP..."
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Khách hàng</label>
+                    <label className="block font-semibold text-slate-700 mb-1">Kênh bán</label>
+                    <select
+                      value={detailDraft.channel || 'Shopee'}
+                      onChange={(e) => setDetailDraft((d) => ({ ...d, channel: e.target.value }))}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+                    >
+                      {ECOM_CHANNELS.map((ch) => (
+                        <option key={ch} value={ch}>{ch}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Đơn vị vận chuyển</label>
+                    <select
+                      value={detailDraft.carrier || ''}
+                      onChange={(e) => setDetailDraft((d) => ({ ...d, carrier: e.target.value }))}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+                    >
+                      <option value="">Chọn ĐVVC</option>
+                      {SHIPPING_CARRIERS.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Mã đơn sàn</label>
                     <input
                       type="text"
-                      value={detailDraft.customerName || ''}
-                      onChange={(e) => setDetailDraft((d) => ({ ...d, customerName: e.target.value }))}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                      value={detailDraft.platformOrderId || ''}
+                      onChange={(e) => setDetailDraft((d) => ({ ...d, platformOrderId: e.target.value }))}
+                      placeholder="VD: 260228ABCXYZ"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Số điện thoại</label>
+                    <label className="block font-semibold text-slate-700 mb-1">Mã vận đơn</label>
                     <input
                       type="text"
-                      value={detailDraft.customerPhone || ''}
-                      onChange={(e) => setDetailDraft((d) => ({ ...d, customerPhone: e.target.value }))}
+                      value={detailDraft.trackingCode || ''}
+                      onChange={(e) => setDetailDraft((d) => ({ ...d, trackingCode: e.target.value }))}
+                      placeholder="SPXVN..."
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
                     />
                   </div>
                 </div>
-
-                {showShipping && (
-                  <>
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Địa chỉ giao hàng</label>
-                      <input
-                        type="text"
-                        value={detailDraft.shippingAddress || ''}
-                        onChange={(e) => setDetailDraft((d) => ({ ...d, shippingAddress: e.target.value }))}
-                        placeholder="Số nhà, Phường/Xã, Quận/Huyện, Tỉnh/TP..."
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">Kênh bán</label>
-                        <select
-                          value={detailDraft.channel || 'Shopee'}
-                          onChange={(e) => setDetailDraft((d) => ({ ...d, channel: e.target.value }))}
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
-                        >
-                          {ECOM_CHANNELS.map((ch) => (
-                            <option key={ch} value={ch}>{ch}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">Đơn vị vận chuyển</label>
-                        <select
-                          value={detailDraft.carrier || ''}
-                          onChange={(e) => setDetailDraft((d) => ({ ...d, carrier: e.target.value }))}
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
-                        >
-                          <option value="">Chọn ĐVVC</option>
-                          {SHIPPING_CARRIERS.map((c) => (
-                            <option key={c} value={c}>{c}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">Mã đơn sàn</label>
-                        <input
-                          type="text"
-                          value={detailDraft.platformOrderId || ''}
-                          onChange={(e) => setDetailDraft((d) => ({ ...d, platformOrderId: e.target.value }))}
-                          placeholder="VD: 260228ABCXYZ"
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
-                        />
-                      </div>
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">Mã vận đơn</label>
-                        <input
-                          type="text"
-                          value={detailDraft.trackingCode || ''}
-                          onChange={(e) => setDetailDraft((d) => ({ ...d, trackingCode: e.target.value }))}
-                          placeholder="SPXVN..."
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
-                        />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">Ngày COD dự kiến</label>
-                        <input
-                          type="text"
-                          value={detailDraft.expectedCodDate || ''}
-                          onChange={(e) => setDetailDraft((d) => ({ ...d, expectedCodDate: e.target.value }))}
-                          placeholder="dd/mm/yyyy"
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
-                        />
-                      </div>
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">Phí sàn / Ship chịu</label>
-                        <input
-                          type="number"
-                          min="0"
-                          value={detailDraft.platformFee || ''}
-                          onChange={(e) => setDetailDraft((d) => ({ ...d, platformFee: e.target.value }))}
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums"
-                        />
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Ghi chú đóng gói</label>
-                  <input
-                    type="text"
-                    value={detailDraft.note || ''}
-                    onChange={(e) => setDetailDraft((d) => ({ ...d, note: e.target.value }))}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
-                  />
-                </div>
-
-                <div className="pt-2 border-t border-slate-100">
-                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Danh sách sản phẩm</div>
-                  <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl px-3">
-                    {(detailOrder.items || []).map((it, idx) => (
-                      <div key={idx} className="py-2 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="font-medium text-slate-800 truncate">{it.name}</div>
-                          <div className="text-[11px] text-slate-400">SL: {it.qty} × {formatVnd(it.price)}</div>
-                        </div>
-                        <div className="font-bold text-slate-900 tabular-nums shrink-0">{formatVnd((Number(it.price) || 0) * (Number(it.qty) || 0))}</div>
-                      </div>
-                    ))}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Ngày COD dự kiến</label>
+                    <input
+                      type="text"
+                      value={detailDraft.expectedCodDate || ''}
+                      onChange={(e) => setDetailDraft((d) => ({ ...d, expectedCodDate: e.target.value }))}
+                      placeholder="dd/mm/yyyy"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Phí sàn / Ship chịu</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={detailDraft.platformFee || ''}
+                      onChange={(e) => setDetailDraft((d) => ({ ...d, platformFee: e.target.value }))}
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums"
+                    />
                   </div>
                 </div>
-              </div>
+              </>
+            )}
 
-              <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onPrintOrder?.(detailOrder)}
-                    className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
-                  >
-                    <Printer className="w-3.5 h-3.5" /> In phiếu
-                  </button>
-                  {detailOrder.paymentMethod === 'cod' && detailOrder.codStatus !== 'received' && detailOrder.codStatus !== 'failed' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleConfirmCod(detailOrder);
-                        setDetailOrder(null);
-                      }}
-                      className="h-9 px-3 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800"
-                    >
-                      Nhận COD ({formatVnd(Math.max(0, Number(detailOrder.total || 0) - Number(detailOrder.platformFee || 0)))})
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => setDetailOrder(null)} className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600">
-                    Đóng
-                  </button>
-                  <button type="submit" disabled={savingDetail} className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50">
-                    {savingDetail ? 'Đang lưu...' : 'Lưu thay đổi'}
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* 2. Side Drawer Đối soát COD hàng loạt */}
-      {codDrawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30" onClick={() => setCodDrawerOpen(false)}>
-          <div className="w-full max-w-lg bg-white h-full border-l border-slate-200 flex flex-col shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="p-5 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold font-heading text-slate-900">Đối soát COD hàng loạt</h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">Chọn các đơn đã về tiền từ Sàn / ĐVVC để ghi 1 lần vào Sổ Thu–Chi</p>
-              </div>
-              <button type="button" onClick={() => setCodDrawerOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
-                <X className="w-4 h-4" />
-              </button>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Ghi chú đóng gói</label>
+              <input
+                type="text"
+                value={detailDraft.note || ''}
+                onChange={(e) => setDetailDraft((d) => ({ ...d, note: e.target.value }))}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+              />
             </div>
 
-            <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/60">
+            <div className="pt-2 border-t border-slate-100">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Danh sách sản phẩm</div>
+              <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl px-3">
+                {(detailOrder.items || []).map((it, idx) => (
+                  <div key={idx} className="py-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-medium text-slate-800 truncate">{it.name}</div>
+                      <div className="text-[11px] text-slate-400">SL: {it.qty} × {formatVnd(it.price)}</div>
+                    </div>
+                    <div className="font-bold text-slate-900 tabular-nums shrink-0">{formatVnd((Number(it.price) || 0) * (Number(it.qty) || 0))}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+      </SideDrawer>
+
+      {/* 2. Side Drawer Đối soát COD hàng loạt */}
+      {(() => {
+        const sel = pendingCodOrders.filter((o) => selectedCodIds.includes(o.id));
+        const gross = sel.reduce((s, o) => s + (Number(o.total) || 0), 0);
+        const fees = sel.reduce((s, o) => s + (Number(o.platformFee) || 0), 0);
+        const net = Math.max(0, gross - fees);
+        return (
+          <SideDrawer
+            open={codDrawerOpen}
+            onClose={() => setCodDrawerOpen(false)}
+            title="Đối soát COD hàng loạt"
+            subtitle="Chọn các đơn đã về tiền từ Sàn / ĐVVC để ghi 1 lần vào Sổ Thu–Chi"
+            widthClass="max-w-lg"
+            footer={
+              <div className="w-full space-y-3">
+                <div className="grid grid-cols-3 gap-2 text-xs">
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Tổng thu hộ ({sel.length} đơn)</span>
+                    <span className="font-bold text-slate-800 tabular-nums">{formatVnd(gross)}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Tổng phí sàn</span>
+                    <span className="font-bold text-rose-600 tabular-nums">-{formatVnd(fees)}</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-slate-500 block text-[11px]">Thực nhận vào quỹ</span>
+                    <span className="font-bold font-heading text-emerald-700 tabular-nums text-sm">{formatVnd(net)}</span>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => setCodDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                    Đóng
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sel.length === 0 || batchBusy}
+                    onClick={handleBatchConfirmCod}
+                    className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold"
+                  >
+                    {batchBusy ? 'Đang xử lý...' : `Xác nhận nhận ${sel.length} đơn COD`}
+                  </button>
+                </div>
+              </div>
+            }
+          >
+            <div className="-mx-5 -mt-5 px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/60">
               <select
                 value={codChannelFilter}
                 onChange={(e) => setCodChannelFilter(e.target.value)}
@@ -1151,13 +1181,13 @@ export default function OrdersPage({
               </select>
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 px-5">
+            <div className="divide-y divide-slate-100">
               {pendingCodOrders
                 .filter((o) => codChannelFilter === 'ALL' || o.channel === codChannelFilter)
                 .map((o) => {
                   const checked = selectedCodIds.includes(o.id);
                   const codInfo = getCodStatusInfo(o, todayKey);
-                  const net = Math.max(0, Number(o.total || 0) - Number(o.platformFee || 0));
+                  const itemNet = Math.max(0, Number(o.total || 0) - Number(o.platformFee || 0));
                   return (
                     <label key={o.id} className="py-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/60">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -1172,7 +1202,7 @@ export default function OrdersPage({
                             <span className="font-mono">{o.id}</span>
                             <span className="text-slate-400">&bull;</span>
                             <span>{o.channel}</span>
-                            {codInfo.code === 'overdue' && <span className="text-[10px] font-semibold text-amber-700">Quá hạn</span>}
+                            {codInfo.code === 'overdue' && <span className="text-[11px] font-semibold text-amber-700">Quá hạn</span>}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate">
                             {o.customerName} • {o.carrier} {o.trackingCode ? `(${o.trackingCode})` : ''}
@@ -1180,9 +1210,9 @@ export default function OrdersPage({
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="text-xs font-bold text-emerald-700 tabular-nums">{formatVnd(net)}</div>
+                        <div className="text-xs font-bold text-emerald-700 tabular-nums">{formatVnd(itemNet)}</div>
                         {Number(o.platformFee) > 0 && (
-                          <div className="text-[10px] text-slate-400 tabular-nums">Phí: -{formatVnd(o.platformFee)}</div>
+                          <div className="text-[11px] text-slate-400 tabular-nums">Phí: -{formatVnd(o.platformFee)}</div>
                         )}
                       </div>
                     </label>
@@ -1192,277 +1222,228 @@ export default function OrdersPage({
                 <div className="py-12 text-center text-xs text-slate-400">Không có đơn COD nào đang chờ đối soát.</div>
               )}
             </div>
-
-            {(() => {
-              const sel = pendingCodOrders.filter((o) => selectedCodIds.includes(o.id));
-              const gross = sel.reduce((s, o) => s + (Number(o.total) || 0), 0);
-              const fees = sel.reduce((s, o) => s + (Number(o.platformFee) || 0), 0);
-              const net = Math.max(0, gross - fees);
-              return (
-                <div className="p-4 border-t border-slate-200 bg-slate-50 space-y-3">
-                  <div className="grid grid-cols-3 gap-2 text-xs">
-                    <div>
-                      <span className="text-slate-500 block text-[11px]">Tổng thu hộ ({sel.length} đơn)</span>
-                      <span className="font-bold text-slate-800 tabular-nums">{formatVnd(gross)}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block text-[11px]">Tổng phí sàn</span>
-                      <span className="font-bold text-rose-600 tabular-nums">-{formatVnd(fees)}</span>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-slate-500 block text-[11px]">Thực nhận vào quỹ</span>
-                      <span className="font-bold font-heading text-emerald-700 tabular-nums text-sm">{formatVnd(net)}</span>
-                    </div>
-                  </div>
-                  <div className="flex justify-end gap-2">
-                    <button type="button" onClick={() => setCodDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600">
-                      Đóng
-                    </button>
-                    <button
-                      type="button"
-                      disabled={sel.length === 0 || batchBusy}
-                      onClick={handleBatchConfirmCod}
-                      className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold"
-                    >
-                      {batchBusy ? 'Đang xử lý...' : `Xác nhận nhận ${sel.length} đơn COD`}
-                    </button>
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-      )}
+          </SideDrawer>
+        );
+      })()}
 
       {/* 3. Side Drawer Tạo đơn Online nhanh */}
-      {createDrawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30" onClick={() => setCreateDrawerOpen(false)}>
-          <div className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <form onSubmit={handleQuickCreateSubmit} className="flex flex-col h-full justify-between">
-              <div className="p-5 border-b border-slate-200 flex items-center justify-between">
-                <h3 className="text-sm font-bold font-heading text-slate-900 flex items-center gap-2">
-                  <Package className="w-4 h-4 text-emerald-600" /> Tạo đơn Online nhanh
-                </h3>
-                <button type="button" onClick={() => setCreateDrawerOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-5 space-y-3 text-xs">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Chọn sản phẩm thêm vào đơn *</label>
-                  <div className="flex items-center gap-1.5">
-                    <div className="flex-1 min-w-0">
-                      <SaasSelect
-                        value={cProdId}
-                        size="md"
-                        onChange={setCProdId}
-                        options={sellableProducts.map((p) => ({
-                          value: p.id,
-                          label: `${p.displayName || p.name} • ${formatVnd(p.price)}`,
-                        }))}
-                      />
-                    </div>
-                    <input
-                      type="number"
-                      min="1"
-                      value={cQty}
-                      onChange={(e) => setCQty(e.target.value)}
-                      aria-label="Số lượng"
-                      className="w-16 h-9 px-2 rounded-lg border border-slate-200 text-xs text-center tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddQuickItem}
-                      className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0"
-                    >
-                      + Thêm
-                    </button>
-                  </div>
-                </div>
-
-                {cCart.length > 0 && (
-                  <div className="rounded-lg border border-slate-200 divide-y divide-slate-100 bg-slate-50/40">
-                    {cCart.map((it) => (
-                      <div key={it.id} className="px-3 py-2 flex items-center justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold text-slate-900 truncate">{it.name}</div>
-                          <div className="text-[11px] text-slate-500 tabular-nums">{formatVnd(it.price)}</div>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = cCart
-                                .map((x) => (x.id === it.id ? { ...x, qty: x.qty - 1 } : x))
-                                .filter((x) => x.qty > 0);
-                              setCCart(next);
-                              recalcQuickCartFee(next, cChannel);
-                            }}
-                            className="w-6 h-6 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 font-bold"
-                          >
-                            -
-                          </button>
-                          <span className="w-6 text-center font-semibold tabular-nums">{it.qty}</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = cCart.map((x) => (x.id === it.id ? { ...x, qty: x.qty + 1 } : x));
-                              setCCart(next);
-                              recalcQuickCartFee(next, cChannel);
-                            }}
-                            className="w-6 h-6 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 font-bold"
-                          >
-                            +
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = cCart.filter((x) => x.id !== it.id);
-                              setCCart(next);
-                              recalcQuickCartFee(next, cChannel);
-                            }}
-                            className="p-1 text-slate-400 hover:text-rose-600"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                    <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-700 bg-white">
-                      <span>Tạm tính ({cCart.reduce((s, x) => s + x.qty, 0)} SP)</span>
-                      <span className="tabular-nums text-emerald-700">
-                        {formatVnd(cCart.reduce((s, x) => s + (Number(x.price) || 0) * (Number(x.qty) || 1), 0))}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Kênh bán</label>
-                    <SaasSelect
-                      value={cChannel}
-                      size="md"
-                      onChange={(ch) => {
-                        setCChannel(ch);
-                        const def = getChannelDefaults(ch);
-                        if (def.carrier) setCCarrier(def.carrier);
-                        recalcQuickCartFee(cCart, ch);
-                      }}
-                      options={ECOM_CHANNELS.map((ch) => ({
-                        value: ch,
-                        label: ch,
-                        dotColor: getChannelBrandStyle(ch).hex,
-                      }))}
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">ĐVVC</label>
-                    <SaasSelect
-                      value={cCarrier}
-                      size="md"
-                      onChange={setCCarrier}
-                      options={SHIPPING_CARRIERS.map((c) => ({ value: c, label: c }))}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Trạng thái giao</label>
-                    <SaasSelect
-                      value={cShippingStatus}
-                      size="md"
-                      onChange={setCShippingStatus}
-                      options={[
-                        { value: 'new', label: 'Mới' },
-                        { value: 'shipping', label: 'Đang giao' },
-                        { value: 'completed', label: 'Hoàn thành' },
-                      ]}
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Giảm giá (đ)</label>
-                    <input type="number" min="0" value={cDiscount} onChange={(e) => setCDiscount(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Phụ thu / Ship</label>
-                    <input type="number" min="0" value={cSurcharge} onChange={(e) => setCSurcharge(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Mã đơn sàn</label>
-                    <input type="text" value={cPlatformId} onChange={(e) => setCPlatformId(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Mã vận đơn</label>
-                    <input type="text" value={cTracking} onChange={(e) => setCTracking(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Tên khách hàng</label>
-                    <input type="text" value={cCustName} onChange={(e) => setCCustName(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">SĐT</label>
-                    <input type="text" value={cCustPhone} onChange={(e) => setCCustPhone(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Địa chỉ giao hàng</label>
-                  <input type="text" value={cAddress} onChange={(e) => setCAddress(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Thanh toán</label>
-                    <SaasSelect
-                      value={cPayMethod}
-                      size="md"
-                      onChange={setCPayMethod}
-                      options={[
-                        { value: 'cod', label: 'COD' },
-                        { value: 'vietqr', label: 'VietQR' },
-                        { value: 'cash', label: 'Tiền mặt' },
-                        { value: 'split', label: 'Kết hợp' },
-                        { value: 'debt', label: 'Ghi nợ' },
-                      ]}
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Phí sàn</label>
-                    <input type="number" min="0" value={cPlatformFee} onChange={(e) => setCPlatformFee(e.target.value)} placeholder="0" className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">COD dự kiến</label>
-                    <input type="text" value={cExpectedCod} onChange={(e) => setCExpectedCod(e.target.value)} placeholder="dd/mm/yyyy" className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Ghi chú đóng gói</label>
-                  <input type="text" value={cNote} onChange={(e) => setCNote(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
-                </div>
-              </div>
-
-              <div className="p-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
-                <button type="button" onClick={() => setCreateDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600">
-                  Hủy
-                </button>
-                <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
-                  Tạo đơn hàng
-                </button>
-              </div>
-            </form>
+      <SideDrawer
+        open={createDrawerOpen}
+        onClose={() => setCreateDrawerOpen(false)}
+        title="Tạo đơn Online nhanh"
+        onSubmit={handleQuickCreateSubmit}
+        footer={
+          <>
+            <button type="button" onClick={() => setCreateDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50">
+              Hủy
+            </button>
+            <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+              Tạo đơn hàng
+            </button>
+          </>
+        }
+      >
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Chọn sản phẩm thêm vào đơn *</label>
+          <div className="flex items-center gap-1.5">
+            <div className="flex-1 min-w-0">
+              <SaasSelect
+                value={cProdId}
+                size="md"
+                onChange={setCProdId}
+                options={sellableProducts.map((p) => ({
+                  value: p.id,
+                  label: `${p.displayName || p.name} • ${formatVnd(p.price)}`,
+                }))}
+              />
+            </div>
+            <input
+              type="number"
+              min="1"
+              value={cQty}
+              onChange={(e) => setCQty(e.target.value)}
+              aria-label="Số lượng"
+              className="w-16 h-9 px-2 rounded-lg border border-slate-200 text-xs text-center tabular-nums"
+            />
+            <button
+              type="button"
+              onClick={handleAddQuickItem}
+              className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0"
+            >
+              + Thêm
+            </button>
           </div>
         </div>
-      )}
+
+        {cCart.length > 0 && (
+          <div className="rounded-lg border border-slate-200 divide-y divide-slate-100 bg-slate-50/40">
+            {cCart.map((it) => (
+              <div key={it.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-slate-900 truncate">{it.name}</div>
+                  <div className="text-[11px] text-slate-500 tabular-nums">{formatVnd(it.price)}</div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = cCart
+                        .map((x) => (x.id === it.id ? { ...x, qty: x.qty - 1 } : x))
+                        .filter((x) => x.qty > 0);
+                      setCCart(next);
+                      recalcQuickCartFee(next, cChannel);
+                    }}
+                    className="w-6 h-6 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 font-bold"
+                  >
+                    -
+                  </button>
+                  <span className="w-6 text-center font-semibold tabular-nums">{it.qty}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = cCart.map((x) => (x.id === it.id ? { ...x, qty: x.qty + 1 } : x));
+                      setCCart(next);
+                      recalcQuickCartFee(next, cChannel);
+                    }}
+                    className="w-6 h-6 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 font-bold"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = cCart.filter((x) => x.id !== it.id);
+                      setCCart(next);
+                      recalcQuickCartFee(next, cChannel);
+                    }}
+                    className="p-1 text-slate-400 hover:text-rose-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+            <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-700 bg-white">
+              <span>Tạm tính ({cCart.reduce((s, x) => s + x.qty, 0)} SP)</span>
+              <span className="tabular-nums text-emerald-700">
+                {formatVnd(cCart.reduce((s, x) => s + (Number(x.price) || 0) * (Number(x.qty) || 1), 0))}
+              </span>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Kênh bán</label>
+            <SaasSelect
+              value={cChannel}
+              size="md"
+              onChange={(ch) => {
+                setCChannel(ch);
+                const def = getChannelDefaults(ch);
+                if (def.carrier) setCCarrier(def.carrier);
+                recalcQuickCartFee(cCart, ch);
+              }}
+              options={ECOM_CHANNELS.map((ch) => ({
+                value: ch,
+                label: ch,
+                dotColor: getChannelBrandStyle(ch).hex,
+              }))}
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">ĐVVC</label>
+            <SaasSelect
+              value={cCarrier}
+              size="md"
+              onChange={setCCarrier}
+              options={SHIPPING_CARRIERS.map((c) => ({ value: c, label: c }))}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Trạng thái giao</label>
+            <SaasSelect
+              value={cShippingStatus}
+              size="md"
+              onChange={setCShippingStatus}
+              options={[
+                { value: 'new', label: 'Mới' },
+                { value: 'shipping', label: 'Đang giao' },
+                { value: 'completed', label: 'Hoàn thành' },
+              ]}
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Giảm giá (đ)</label>
+            <input type="number" min="0" value={cDiscount} onChange={(e) => setCDiscount(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Phụ thu / Ship</label>
+            <input type="number" min="0" value={cSurcharge} onChange={(e) => setCSurcharge(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Mã đơn sàn</label>
+            <input type="text" value={cPlatformId} onChange={(e) => setCPlatformId(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Mã vận đơn</label>
+            <input type="text" value={cTracking} onChange={(e) => setCTracking(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Tên khách hàng</label>
+            <input type="text" value={cCustName} onChange={(e) => setCCustName(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">SĐT</label>
+            <input type="text" value={cCustPhone} onChange={(e) => setCCustPhone(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
+          </div>
+        </div>
+
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Địa chỉ giao hàng</label>
+          <input type="text" value={cAddress} onChange={(e) => setCAddress(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Thanh toán</label>
+            <SaasSelect
+              value={cPayMethod}
+              size="md"
+              onChange={setCPayMethod}
+              options={[
+                { value: 'cod', label: 'COD' },
+                { value: 'vietqr', label: 'VietQR' },
+                { value: 'cash', label: 'Tiền mặt' },
+                { value: 'split', label: 'Kết hợp' },
+                { value: 'debt', label: 'Ghi nợ' },
+              ]}
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Phí sàn</label>
+            <input type="number" min="0" value={cPlatformFee} onChange={(e) => setCPlatformFee(e.target.value)} placeholder="0" className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">COD dự kiến</label>
+            <input type="text" value={cExpectedCod} onChange={(e) => setCExpectedCod(e.target.value)} placeholder="dd/mm/yyyy" className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
+          </div>
+        </div>
+
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Ghi chú đóng gói</label>
+          <input type="text" value={cNote} onChange={(e) => setCNote(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
+        </div>
+      </SideDrawer>
     </div>
   );
 }

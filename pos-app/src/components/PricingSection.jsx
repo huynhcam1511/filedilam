@@ -135,7 +135,7 @@ export default function PricingSection({ currentTier = '', onSelectFree }) {
                     {t.name}
                   </span>
                   <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded ${
                       isCurrent
                         ? 'bg-emerald-600 text-white'
                         : t.highlight

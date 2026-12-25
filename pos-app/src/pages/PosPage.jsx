@@ -22,6 +22,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { db } from '../firebase';
+import SideDrawer from '../components/SideDrawer';
 import { buildVietQrUrl, calculateCartTotals, canCreateOrder, loadPromotions, matchesInitials } from '../services/quota';
 import { checkoutOrderTransaction, trackQuotaHitTelemetry } from '../services/posStore';
 import { ECOM_CHANNELS, SHIPPING_CARRIERS, getChannelDefaults } from '../services/industryPresets';
@@ -653,7 +654,7 @@ export default function PosPage({
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {inCart && (
-                      <span style={{ backgroundColor: theme.primary }} className="px-2 py-0.5 rounded-full text-white text-[11px] font-bold">
+                      <span style={{ backgroundColor: theme.primary }} className="px-2 py-0.5 rounded-md text-white text-[11px] font-bold">
                         x{inCart.qty}
                       </span>
                     )}
@@ -683,7 +684,7 @@ export default function PosPage({
                   <div className="relative w-full aspect-[4/3] bg-slate-100 overflow-hidden">
                     <img src={prodImg} alt={label} className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200" />
                     {p.isOutOfStock && (
-                      <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-sm bg-slate-900/80 text-white text-[10px] font-bold">
+                      <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-sm bg-slate-900/80 text-white text-[11px] font-bold">
                         Tạm hết
                       </span>
                     )}
@@ -706,17 +707,17 @@ export default function PosPage({
                   <div className="space-y-1">
                     {!prodImg && (
                       <div className="flex items-center justify-between gap-1.5 min-h-[16px]">
-                        <span className="text-[10px] font-medium text-slate-400 truncate">
+                        <span className="text-[11px] font-medium text-slate-400 truncate">
                           {p.category || 'Sản phẩm'}
                         </span>
                         {p.isOutOfStock ? (
-                          <span className="px-1.5 py-0.5 rounded-sm bg-slate-900 text-white text-[9px] font-semibold shrink-0">
+                          <span className="px-1.5 py-0.5 rounded-sm bg-slate-900 text-white text-[11px] font-semibold shrink-0">
                             Hết hàng
                           </span>
                         ) : inCart ? (
                           <span
                             style={{ backgroundColor: theme.primary }}
-                            className="min-w-[18px] h-4 px-1 rounded-sm text-white text-[10px] font-semibold tabular-nums flex items-center justify-center shrink-0"
+                            className="min-w-[18px] h-4 px-1 rounded-sm text-white text-[11px] font-semibold tabular-nums flex items-center justify-center shrink-0"
                           >
                             {inCart.qty}
                           </span>
@@ -732,7 +733,7 @@ export default function PosPage({
                       {formatVnd(p.price)}
                     </span>
                     <span
-                      className={`text-[10px] font-normal tabular-nums ${
+                      className={`text-[11px] font-normal tabular-nums ${
                         Number(p.stock) <= 5 ? 'text-amber-600 font-medium' : 'text-slate-400'
                       }`}
                     >
@@ -793,7 +794,7 @@ export default function PosPage({
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: activeTheme.primary }} />
               <span className="text-xs font-semibold text-slate-900 tracking-tight truncate">Đơn hiện tại</span>
-              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-600 tabular-nums shrink-0">
+              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-600 tabular-nums shrink-0">
                 {cart.reduce((s, i) => s + i.qty, 0)}
               </span>
             </div>
@@ -849,7 +850,7 @@ export default function PosPage({
                     title="Bấm để mở lại đơn này"
                   >
                     <span className="font-semibold text-slate-800">{h.label}</span>
-                    <span className="text-[10px] text-slate-500 tabular-nums">
+                    <span className="text-[11px] text-slate-500 tabular-nums">
                       ({h.items.reduce((s, i) => s + i.qty, 0)} • {Math.round((h.total || 0) / 1000)}k)
                     </span>
                   </button>
@@ -1061,7 +1062,7 @@ export default function PosPage({
                                 key={tg}
                                 type="button"
                                 onClick={() => updateItemField(rowKey, { note: it.note ? `${it.note}, ${tg}` : tg })}
-                                className="px-2 py-0.5 rounded-full bg-slate-100 hover:bg-emerald-50 text-[10px] font-semibold text-slate-600 hover:text-emerald-700 transition"
+                                className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-emerald-50 text-[11px] font-semibold text-slate-600 hover:text-emerald-700 transition"
                               >
                                 + {tg}
                               </button>
@@ -1075,7 +1076,7 @@ export default function PosPage({
                                   note: !it.isFreeGift ? (it.note || 'Tặng kèm 0đ') : '',
                                 })
                               }
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition ${
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition ${
                                 it.isFreeGift
                                   ? 'bg-emerald-600 text-white'
                                   : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
@@ -1174,7 +1175,7 @@ export default function PosPage({
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-semibold text-slate-700">Thu hộ COD &amp; Phí sàn</span>
                     {getChannelDefaults(channel).feeRate > 0 && (
-                      <span className="text-[10px] font-medium text-slate-400">
+                      <span className="text-[11px] font-medium text-slate-400">
                         Gợi ý {channel}: {Math.round(getChannelDefaults(channel).feeRate * 1000) / 10}%
                       </span>
                     )}
@@ -1222,7 +1223,7 @@ export default function PosPage({
                         onChange={(e) => setCashGiven(parseDigits(e.target.value))}
                         className="w-full h-7 pl-2 pr-5 text-right rounded border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-slate-400"
                       />
-                      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-medium text-slate-400 pointer-events-none">đ</span>
+                      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-medium text-slate-400 pointer-events-none">đ</span>
                     </div>
                   </div>
                   <div className="grid grid-cols-5 gap-1">
@@ -1231,7 +1232,7 @@ export default function PosPage({
                         key={amt}
                         type="button"
                         onClick={() => setCashGiven(String(amt))}
-                        className="h-7 rounded-md bg-white border border-slate-200 hover:bg-slate-100 text-[10px] font-semibold text-slate-700 tabular-nums transition"
+                        className="h-7 rounded-md bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 tabular-nums transition"
                       >
                         {idx === 0 ? 'Đủ' : `${new Intl.NumberFormat('vi-VN').format(amt / 1000)}k`}
                       </button>
@@ -1393,7 +1394,7 @@ export default function PosPage({
                     setDiscountType((t) => (t === 'amount' ? 'percent' : 'amount'));
                   }}
                   style={{ color: activeTheme.text }}
-                  className="text-[10px] font-semibold hover:underline"
+                  className="text-[11px] font-semibold hover:underline"
                 >
                   Đổi {discountType === 'percent' ? 'đ' : '%'}
                 </button>
@@ -1521,151 +1522,135 @@ export default function PosPage({
         </div>
       </aside>
 
-      {showQuickAdd && (
-        <div className="fixed inset-0 z-50 bg-slate-900/30 flex justify-end">
-          <form
-            onSubmit={handleQuickAddProduct}
-            className="w-full max-w-sm bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col justify-between"
-          >
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-              <span className="text-sm font-bold text-slate-900">{isEcom ? 'Thêm nhanh sản phẩm' : 'Thêm món nhanh tại quầy'}</span>
-              <button
-                type="button"
-                onClick={() => setShowQuickAdd(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-4 space-y-3 flex-1 overflow-y-auto">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Tên món / sản phẩm *</label>
-                <input
-                  type="text"
-                  required
-                  value={qaName}
-                  onChange={(e) => setQaName(e.target.value)}
-                  placeholder="VD: Trà tắc mật ong"
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Danh mục</label>
-                <input
-                  type="text"
-                  value={qaCat}
-                  onChange={(e) => setQaCat(e.target.value)}
-                  placeholder="Đồ uống"
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Giá bán (đ) *</label>
-                  <input
-                    type="number"
-                    required
-                    min="0"
-                    value={qaPrice}
-                    onChange={(e) => setQaPrice(e.target.value)}
-                    placeholder="25000"
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tồn kho</label>
-                  <input
-                    type="number"
-                    value={qaStock}
-                    onChange={(e) => setQaStock(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm tabular-nums"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Ảnh món (tùy chọn)</label>
-                <div className="flex items-center gap-3">
-                  {qaImg && <img src={qaImg} alt="" className="w-12 h-12 rounded-xl object-cover border border-slate-200" />}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      try {
-                        setQaImg(await resizeImageToDataUrl(f, 320));
-                      } catch {}
-                    }}
-                    className="text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-slate-200 file:bg-slate-50 file:text-xs file:font-semibold"
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
-              <button
-                type="button"
-                onClick={() => setShowQuickAdd(false)}
-                className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-              >
-                Lưu &amp; Thêm vào đơn
-              </button>
-            </div>
-          </form>
+      <SideDrawer
+        open={showQuickAdd}
+        onClose={() => setShowQuickAdd(false)}
+        title={isEcom ? 'Thêm nhanh sản phẩm' : 'Thêm món nhanh tại quầy'}
+        widthClass="max-w-sm"
+        onSubmit={handleQuickAddProduct}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setShowQuickAdd(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+            >
+              Lưu &amp; Thêm vào đơn
+            </button>
+          </>
+        }
+      >
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Tên món / sản phẩm *</label>
+          <input
+            type="text"
+            required
+            value={qaName}
+            onChange={(e) => setQaName(e.target.value)}
+            placeholder="VD: Trà tắc mật ong"
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+          />
         </div>
-      )}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Danh mục</label>
+          <input
+            type="text"
+            value={qaCat}
+            onChange={(e) => setQaCat(e.target.value)}
+            placeholder="Đồ uống"
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Giá bán (đ) *</label>
+            <input
+              type="number"
+              required
+              min="0"
+              value={qaPrice}
+              onChange={(e) => setQaPrice(e.target.value)}
+              placeholder="25000"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Tồn kho</label>
+            <input
+              type="number"
+              value={qaStock}
+              onChange={(e) => setQaStock(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums"
+            />
+          </div>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Ảnh món (tùy chọn)</label>
+          <div className="flex items-center gap-3">
+            {qaImg && <img src={qaImg} alt="" className="w-12 h-12 rounded-xl object-cover border border-slate-200" />}
+            <input
+              type="file"
+              accept="image/*"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                try {
+                  setQaImg(await resizeImageToDataUrl(f, 320));
+                } catch {}
+              }}
+              className="text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-slate-200 file:bg-slate-50 file:text-xs file:font-semibold"
+            />
+          </div>
+        </div>
+      </SideDrawer>
 
-      {variantModalProd && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/35">
-          <div className="w-full max-w-sm bg-white h-full border-l border-slate-200 shadow-2xl flex flex-col">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <div className="text-sm font-bold text-slate-900">{variantModalProd.displayName || variantModalProd.name}</div>
-                <div className="text-xs text-slate-500">Chọn Size / Topping</div>
-              </div>
-              <button type="button" onClick={() => setVariantModalProd(null)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-4 space-y-2 overflow-y-auto flex-1">
+      <SideDrawer
+        open={Boolean(variantModalProd)}
+        onClose={() => setVariantModalProd(null)}
+        title={variantModalProd ? (variantModalProd.displayName || variantModalProd.name) : ''}
+        subtitle="Chọn Size / Topping"
+        widthClass="max-w-sm"
+      >
+        {variantModalProd && (
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                const prod = variantModalProd;
+                setVariantModalProd(null);
+                addToCart(prod, { name: 'Mặc định', extraPrice: 0 });
+              }}
+              className="w-full p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 flex items-center justify-between text-xs font-semibold text-slate-800"
+            >
+              <span>Mặc định (Tiêu chuẩn)</span>
+              <span className="font-bold tabular-nums">{formatVnd(variantModalProd.price)}</span>
+            </button>
+            {(variantModalProd.variants || []).map((v, idx) => (
               <button
+                key={idx}
                 type="button"
                 onClick={() => {
                   const prod = variantModalProd;
                   setVariantModalProd(null);
-                  addToCart(prod, { name: 'Mặc định', extraPrice: 0 });
+                  addToCart(prod, v);
                 }}
                 className="w-full p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 flex items-center justify-between text-xs font-semibold text-slate-800"
               >
-                <span>Mặc định (Tiêu chuẩn)</span>
-                <span className="font-bold tabular-nums">{formatVnd(variantModalProd.price)}</span>
+                <span>{v.name}</span>
+                <span className="font-bold text-emerald-700 tabular-nums">
+                  {formatVnd((Number(variantModalProd.price) || 0) + (Number(v.extraPrice) || 0))}
+                </span>
               </button>
-              {(variantModalProd.variants || []).map((v, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => {
-                    const prod = variantModalProd;
-                    setVariantModalProd(null);
-                    addToCart(prod, v);
-                  }}
-                  className="w-full p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 flex items-center justify-between text-xs font-semibold text-slate-800"
-                >
-                  <span>{v.name}</span>
-                  <span className="font-bold text-emerald-700 tabular-nums">
-                    {formatVnd((Number(variantModalProd.price) || 0) + (Number(v.extraPrice) || 0))}
-                  </span>
-                </button>
-              ))}
-            </div>
+            ))}
           </div>
-        </div>
-      )}
+        )}
+      </SideDrawer>
 
       {lastOrder && (
         <ReceiptModal

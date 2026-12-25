@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { db } from '../firebase';
 import BankPicker from '../components/BankPicker';
+import SideDrawer from '../components/SideDrawer';
 import SaasSelect from '../components/SaaSSelect';
 import { getDefaultCatalogs } from '../services/masterCatalogs';
 import {
@@ -463,7 +464,7 @@ export function DailyReportPage({
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[11px] font-medium text-slate-500 truncate">{item.label}</span>
                     <span
-                      className={`text-[10px] font-semibold whitespace-nowrap ${
+                      className={`text-[11px] font-semibold whitespace-nowrap ${
                         item.subHighlight ? 'px-1 rounded' : 'text-slate-400'
                       }`}
                       style={item.subHighlight ? { backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
@@ -603,9 +604,9 @@ export function DailyReportPage({
                       {formatVnd(g.amount)} <span className="text-slate-400 font-normal">({g.pct}%)</span>
                     </span>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                  <div className="h-2 w-full rounded-sm bg-slate-100 overflow-hidden">
                     <div
-                      className={`h-full rounded-full ${EXPENSE_GROUP_COLORS[g.group] || 'bg-slate-500'}`}
+                      className={`h-full rounded-sm ${EXPENSE_GROUP_COLORS[g.group] || 'bg-slate-500'}`}
                       style={{ width: `${Math.max(4, g.pct)}%` }}
                     />
                   </div>
@@ -787,14 +788,11 @@ export function LowStockPage({ products = [], onGoInventory }) {
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
-                  <span
-                    className={`inline-block px-3 py-1 rounded-full text-xs font-extrabold ${
-                      stock <= 0
-                        ? 'bg-rose-100 text-rose-700'
-                        : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    {stock <= 0 ? 'Đã hết hàng' : `Chỉ còn ${stock}`}
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                    <span className={`w-1.5 h-1.5 rounded-full ${stock <= 0 ? 'bg-rose-500' : 'bg-amber-500'}`} />
+                    <span className={stock <= 0 ? 'text-rose-700' : 'text-amber-700'}>
+                      {stock <= 0 ? 'Đã hết hàng' : `Chỉ còn ${stock}`}
+                    </span>
                   </span>
                 </div>
               </div>
@@ -1116,25 +1114,30 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
         </table>
       </div>
 
-      {/* Slide-over Drawer: Ghi nợ mới chuẩn DEB-XXXXXX */}
-      {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30 backdrop-blur-[1px]">
-          <div className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Ghi nhận công nợ khách hàng</h3>
-                <p className="text-[11px] text-slate-500">Sinh mã phiếu chuẩn DEB-XXXXXX</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleAddDebt} className="flex-1 flex flex-col justify-between overflow-hidden">
-              <div className="p-5 space-y-4 flex-1 overflow-y-auto">
+      <SideDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title="Ghi nhận công nợ khách hàng"
+        subtitle="Sinh mã phiếu chuẩn DEB-XXXXXX / SUP-XXXXXX"
+        onSubmit={handleAddDebt}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+            >
+              Lưu phiếu nợ
+            </button>
+          </>
+        }
+      >
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">Loại công nợ</label>
                   <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-slate-100 p-0.5">
@@ -1218,26 +1221,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
                   />
                 </div>
-              </div>
-              <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(false)}
-                  className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-                >
-                  Lưu phiếu nợ
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      </SideDrawer>
     </div>
   );
 }
@@ -2266,9 +2250,9 @@ export function SimpleSettingsPage({
                           { label: 'Tiền lời', h: '76%', color: activeTheme.text, val: '1.90tr' },
                         ].map((b) => (
                           <div key={b.label} className="flex flex-col items-center justify-end h-full gap-1">
-                            <span className="text-[10px] font-bold text-slate-700 tabular-nums">{b.val}</span>
+                            <span className="text-[11px] font-bold text-slate-700 tabular-nums">{b.val}</span>
                             <div className="w-full max-w-[34px] rounded-none" style={{ height: b.h, backgroundColor: b.color }} />
-                            <span className="text-[10px] text-slate-500 truncate max-w-full">{b.label}</span>
+                            <span className="text-[11px] text-slate-500 truncate max-w-full">{b.label}</span>
                           </div>
                         ))}
                       </div>
@@ -2279,9 +2263,9 @@ export function SimpleSettingsPage({
                   <div className="text-[11px] text-slate-600 space-y-2 py-5 bg-slate-50/70 px-5 border-t border-slate-200">
                     <div className="text-center space-y-0.5 pb-3 border-b border-dotted border-slate-300">
                       <div className="text-xs font-extrabold uppercase text-slate-900">{shopName || 'CỬA HÀNG CỦA TÔI'}</div>
-                      {shopPhone && <div className="text-[10px]">Hotline: {shopPhone}</div>}
-                      {shopAddress && <div className="text-[10px]">{shopAddress}</div>}
-                      <div className="text-[10px] font-mono text-slate-400 pt-1">HÓA ĐƠN BÁN LẺ • POS-910008</div>
+                      {shopPhone && <div className="text-[11px]">Hotline: {shopPhone}</div>}
+                      {shopAddress && <div className="text-[11px]">{shopAddress}</div>}
+                      <div className="text-[11px] font-mono text-slate-400 pt-1">HÓA ĐƠN BÁN LẺ • POS-910008</div>
                     </div>
                     <div className="space-y-1 py-1 text-[11px]">
                       <div className="flex justify-between"><span>2x Trà Sữa Trân Châu (Size L)</span><span className="font-mono font-semibold text-slate-800">90.000 đ</span></div>
@@ -2291,7 +2275,7 @@ export function SimpleSettingsPage({
                       <span>TỔNG THANH TOÁN</span>
                       <span className="text-sm font-mono" style={{ color: activeTheme.text }}>115.000 đ</span>
                     </div>
-                    <div className="pt-2 border-t border-dotted border-slate-300 text-center text-[10px] italic text-slate-500">
+                    <div className="pt-2 border-t border-dotted border-slate-300 text-center text-[11px] italic text-slate-500">
                       {receiptFooter || 'Cảm ơn quý khách & Hẹn gặp lại!'}
                     </div>
                   </div>
@@ -2561,7 +2545,7 @@ export function SimpleSettingsPage({
                       </td>
                       <td className="py-3 px-3">
                         <div className="font-semibold text-slate-900">{pr.label}</div>
-                        <div className="font-mono text-[10px] text-slate-400">{pr.id}</div>
+                        <div className="font-mono text-[11px] text-slate-400">{pr.id}</div>
                       </td>
                       <td className="py-3 px-3 text-slate-600">{pr.target || 'Toàn đơn hàng'}</td>
                       <td className="py-3 px-3 font-bold text-emerald-700 tabular-nums">
@@ -2573,7 +2557,7 @@ export function SimpleSettingsPage({
                       <td className="py-3 px-3 text-slate-600">
                         <div>{pr.reason || '—'}</div>
                         {(pr.startDate || pr.endDate) && (
-                          <div className="text-[10px] text-slate-400 font-mono">
+                          <div className="text-[11px] text-slate-400 font-mono">
                             {pr.startDate || '...'} → {pr.endDate || '...'}
                           </div>
                         )}
@@ -3080,7 +3064,7 @@ export function SimpleSettingsPage({
                         <div key={wh.id} className="py-2 flex items-center justify-between gap-2 text-xs">
                           <div>
                             <span className="font-semibold text-slate-900">{wh.name}</span>
-                            <span className="ml-2 font-mono text-[10px] text-slate-400">{wh.id}</span>
+                            <span className="ml-2 font-mono text-[11px] text-slate-400">{wh.id}</span>
                             {(wh.address || wh.manager) && <div className="text-[11px] text-slate-500">{[wh.address, wh.manager].filter(Boolean).join(' • ')}</div>}
                           </div>
                           {(safeCatalogs.warehouses || []).length > 1 && (
@@ -3614,7 +3598,7 @@ export function SimpleSettingsPage({
                           <td className="py-2 px-3 font-semibold text-slate-700">{log.module}</td>
                           <td className="py-2 pl-3 text-slate-800">
                             {log.summary}
-                            {log.geoNote && <span className="ml-2 text-[10px] text-slate-400 font-mono">({log.geoNote})</span>}
+                            {log.geoNote && <span className="ml-2 text-[11px] text-slate-400 font-mono">({log.geoNote})</span>}
                           </td>
                         </tr>
                       ))}
@@ -3808,30 +3792,30 @@ export function SimpleSettingsPage({
               )}
 
               {guideSection === 'roles' && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs text-slate-700 leading-relaxed">
-                  <div className="space-y-2 pb-4 border-b md:border-b-0 md:border-r border-slate-200 md:pr-4">
-                    <div className="font-bold text-slate-900">Thu ngân / Nhân viên</div>
-                    <ul className="list-disc pl-4 space-y-1.5">
-                      <li>Đăng nhập bằng Gmail riêng do Chủ tiệm cấp.</li>
-                      <li>Đầu ca: Vào <strong>Mở / Đóng Ca &amp; Checklist</strong> tích hoàn thành đầu việc đầu ca.</li>
-                      <li>Trong ca: Bán hàng ở <strong>POS</strong>, in bill K58/K80, giữ đơn tạm hoặc tách thanh toán Tiền mặt + CK.</li>
-                      <li>Cuối ca: Đối soát đơn VietQR, đếm tiền mặt thực tế trong két để bàn giao.</li>
+                <div className="divide-y divide-slate-200 text-xs text-slate-700 leading-relaxed">
+                  <div className="pb-4 space-y-1.5">
+                    <div className="font-bold text-slate-900">1. Thu ngân / Nhân viên bán hàng</div>
+                    <ul className="list-disc pl-4 space-y-1">
+                      <li>Đăng nhập bằng Gmail riêng do Chủ tiệm cấp tại tab <strong>Nhân viên &amp; Bảo mật</strong>.</li>
+                      <li>Đầu ca: Vào <strong>Mở / Đóng Ca &amp; Checklist</strong> tích hoàn thành các đầu việc đầu ca.</li>
+                      <li>Trong ca: Bán hàng ở <strong>Quầy Thu tiền (POS)</strong>, in bill K58/K80/A5, giữ đơn tạm hoặc tách thanh toán Tiền mặt + VietQR.</li>
+                      <li>Cuối ca: Đối soát đơn VietQR đã vào tiền, đếm tiền mặt thực tế trong két để bàn giao.</li>
                     </ul>
                   </div>
-                  <div className="space-y-2 pb-4 border-b md:border-b-0 md:border-r border-slate-200 md:pr-4">
-                    <div className="font-bold text-slate-900">Quản lý / Trưởng ca</div>
-                    <ul className="list-disc pl-4 space-y-1.5">
+                  <div className="py-4 space-y-1.5">
+                    <div className="font-bold text-slate-900">2. Quản lý / Trưởng ca</div>
+                    <ul className="list-disc pl-4 space-y-1">
                       <li>Mở ca đầu ngày &amp; thiết lập danh sách đầu việc <strong>Checklist</strong> cho nhân viên.</li>
-                      <li>Kiểm soát <strong>Kho hàng</strong>, lập <strong>Phiếu Nhập / Xuất / Kiểm kê</strong> khi hàng sắp hết.</li>
-                      <li>Kiểm tra <strong>Sổ Thu – Chi</strong>, thu chi lặt vặt trong ca và chốt ca đối soát lệch két.</li>
+                      <li>Kiểm soát <strong>Kho hàng</strong>, lập <strong>Phiếu Nhập (STK-) / Xuất (EXP-) / Kiểm kê (CHK-)</strong> khi hàng sắp hết hoặc lệch tồn.</li>
+                      <li>Kiểm tra <strong>Sổ Thu – Chi</strong>, thu chi lặt vặt trong ca và chốt ca đối soát lệch két, in <strong>Phiếu Kết Ca</strong>.</li>
                     </ul>
                   </div>
-                  <div className="space-y-2">
-                    <div className="font-bold text-slate-900">Chủ cửa hàng</div>
-                    <ul className="list-disc pl-4 space-y-1.5">
-                      <li>Toàn quyền xem <strong>Báo cáo Lời/Lỗ</strong>, <strong>Chi phí định kỳ &amp; Lương</strong>.</li>
-                      <li>Cấu hình tài khoản nhận tiền <strong>VietQR</strong>, chính sách <strong>Chiết khấu</strong>, và cấp/thu hồi quyền <strong>Gmail nhân viên</strong>.</li>
-                      <li>Bật khóa <strong>Tọa độ GPS cửa hàng</strong> &amp; kiểm tra <strong>Nhật ký Hệ thống (<code>LOG-XXXXXX</code>)</strong> để chống thất thoát.</li>
+                  <div className="pt-4 space-y-1.5">
+                    <div className="font-bold text-slate-900">3. Chủ cửa hàng</div>
+                    <ul className="list-disc pl-4 space-y-1">
+                      <li>Toàn quyền xem <strong>Báo cáo Lời/Lỗ</strong>, <strong>Chi phí định kỳ &amp; Lương</strong> và <strong>Công nợ KH &amp; NCC</strong>.</li>
+                      <li>Cấu hình tài khoản nhận tiền <strong>VietQR</strong> (55 ngân hàng), <strong>Danh mục chuẩn hóa</strong>, chính sách <strong>Chiết khấu</strong> và cấp/thu hồi quyền <strong>Gmail nhân viên</strong>.</li>
+                      <li>Bật khóa <strong>Tọa độ GPS cửa hàng</strong> &amp; theo dõi <strong>Nhật ký Hệ thống (<code className="font-mono">LOG-XXXXXX</code>)</strong> để chống thất thoát từ xa.</li>
                     </ul>
                   </div>
                 </div>
@@ -3848,6 +3832,8 @@ export function SimpleSettingsPage({
                     ['6. Kho hàng & Định lượng (BOM)', 'Quản lý Thành phẩm (PRD-), Bán thành phẩm (SEM-) và Nguyên liệu (MAT-). Tự động trừ nguyên liệu theo công thức khi bán.'],
                     ['7. Phiếu Nhập / Xuất & Kiểm kho', 'Lập Phiếu Nhập (STK-), Phiếu Xuất (EXP-) và Kiểm kê (CHK-). Tự động cộng/trừ tồn kho và in phiếu kho A4/A5.'],
                     ['8. Sổ Thu – Chi & Công nợ KH/NCC', 'Tách bạch dòng tiền Tiền mặt/Ngân hàng, quản lý Chi phí định kỳ & Lương nhân viên, theo dõi Phải thu KH & Phải trả NCC.'],
+                    ['9. Chính sách Chiết khấu & Danh mục', 'Thiết lập giảm giá (% hoặc đ) theo đối tượng & đơn tối thiểu; chuẩn hóa toàn bộ dropdown (HTTT, Kênh bán, Kho, ĐVT, Chi phí).'],
+                    ['10. Phân quyền Gmail, GPS & Nhật ký', 'Phân quyền theo tài khoản Gmail riêng, khóa bán kính GPS cửa hàng và lưu vết mọi thao tác vào Nhật ký (LOG-XXXXXX).'],
                   ].map(([title, desc]) => (
                     <div key={title} className="pb-3 border-b border-slate-100">
                       <div className="font-bold text-slate-900">{title}</div>

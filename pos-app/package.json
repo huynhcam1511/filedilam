@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "node build.mjs",
     "preview": "vite preview",
-    "test": "node --test src/services/quota.test.js"
+    "test": "node --test src/services/quota.test.js",
+    "audit:ui": "node scripts/audit-ui.mjs"
   },
   "dependencies": {
     "echarts": "^6.1.0",

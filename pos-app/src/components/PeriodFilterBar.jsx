@@ -172,7 +172,7 @@ export default function PeriodFilterBar({
                     T{idx + 1}
                     {hasData && !selected && (
                       <span
-                        className="w-1 h-1 rounded-full absolute bottom-1"
+                        className="w-1.5 h-1.5 rounded-full absolute bottom-1"
                         style={{ backgroundColor: activeTheme?.primary || '#059669' }}
                       />
                     )}
@@ -180,7 +180,7 @@ export default function PeriodFilterBar({
                 );
               })}
             </div>
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
               <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
                 <span
                   className="w-1.5 h-1.5 rounded-full inline-block shrink-0"

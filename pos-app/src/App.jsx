@@ -24,6 +24,7 @@ import {
   CalendarClock,
 } from 'lucide-react';
 import { auth, db } from './firebase';
+import SideDrawer from './components/SideDrawer';
 import { APP_ID, DEFAULT_NAV_ORDER, getEffectiveLimits, getMonthKey, loadNavPrefs, resolveEffectiveTier, saveNavPrefs } from './services/quota';
 import { getIndustryPreset, INDUSTRY_PRESETS } from './services/industryPresets';
 import { loadWorkspaceCatalogs, saveWorkspaceCatalogs } from './services/masterCatalogs';
@@ -1000,9 +1001,9 @@ export default function App() {
                       </span>
                     </div>
                     {limits.monthlyOrders > 0 && (
-                      <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                      <div className="h-1.5 w-full rounded-sm bg-slate-100 overflow-hidden">
                         <div
-                          className="h-full rounded-full transition-all"
+                          className="h-full rounded-sm transition-all"
                           style={{
                             width: `${Math.min(100, Math.round(((usage.ordersCount || 0) / limits.monthlyOrders) * 100))}%`,
                             backgroundColor: activeTheme.primary,
@@ -1027,7 +1028,7 @@ export default function App() {
                   <span className="text-[11px] font-semibold text-slate-400">Đổi</span>
                 </button>
                 <div className="px-2.5 py-1.5">
-                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
                     Ngành đang sử dụng
                   </label>
                   <SaaSSelect
@@ -1128,7 +1129,7 @@ export default function App() {
                 return (
                   <React.Fragment key={item.id}>
                     {showGroupHeader && (
-                      <div className={`px-1.5 pb-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase ${idx > 0 ? 'pt-3.5' : ''}`}>
+                      <div className={`px-1.5 pb-1 text-[11px] font-bold tracking-wider text-slate-400 uppercase ${idx > 0 ? 'pt-3.5' : ''}`}>
                         {item.group}
                       </div>
                     )}
@@ -1178,7 +1179,7 @@ export default function App() {
                   )}
                 </button>
               )}
-              <div className="px-2 pt-0.5 flex flex-col gap-0.5 text-[10px] text-slate-400">
+              <div className="px-2 pt-0.5 flex flex-col gap-0.5 text-[11px] text-slate-400">
                 <div className="flex items-center justify-between gap-2">
                   <span>Core Platform</span>
                   <span className="font-mono font-semibold text-slate-500">{remoteVersions.coreVersion || APP_VERSION}</span>
@@ -1493,103 +1494,77 @@ export default function App() {
         />
       )}
 
-      {showGuide && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
-          <div className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col justify-between shadow-2xl">
-            <div className="p-5 space-y-4 overflow-y-auto">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                <h3 className="font-bold text-slate-900 text-base">Hướng dẫn nhanh 3 bước</h3>
-                <button
-                  type="button"
-                  onClick={() => setShowGuide(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="space-y-3 text-xs text-slate-700 leading-relaxed">
-                <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
-                  <div className="font-bold text-slate-900 mb-1">Bước 1: Nhập món &amp; Số tài khoản VietQR</div>
-                  <div>Vào tab <strong>Kho hàng &amp; Bảo mật</strong> → bấm <strong>VietQR &amp; Bảo mật</strong> để điền tên quán và số tài khoản ngân hàng nhận tiền.</div>
-                </div>
-                <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
-                  <div className="font-bold text-slate-900 mb-1">Bước 2: Bán hàng 0 giây tại Quầy POS</div>
-                  <div>Chọn món bên trái, chọn Tiền mặt hoặc VietQR bên phải → bấm <strong>Chốt Đơn &amp; In Phiếu</strong> (hỗ trợ K58, K80, A5, A4, RawBT, ESC/POS).</div>
-                </div>
-                <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
-                  <div className="font-bold text-slate-900 mb-1">Bước 3: Khóa sổ Thu – Chi &amp; Xuất Excel</div>
-                  <div>Ghi khoản chi nhập hàng / công nợ ở tab <strong>Sổ Thu – Chi &amp; Công nợ</strong> để Tổng quan tự tính <strong>Lãi/Lỗ Dòng Tiền</strong> thật.</div>
-                </div>
-              </div>
-            </div>
-            <div className="p-4 border-t border-slate-200 flex justify-end bg-slate-50">
-              <button
-                type="button"
-                onClick={() => setShowGuide(false)}
-                className="px-4 h-9 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
-              >
-                Đã hiểu
-              </button>
-            </div>
+      <SideDrawer
+        open={showGuide}
+        onClose={() => setShowGuide(false)}
+        title="Hướng dẫn nhanh 3 bước"
+        footer={
+          <button
+            type="button"
+            onClick={() => setShowGuide(false)}
+            className="px-4 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+          >
+            Đã hiểu
+          </button>
+        }
+      >
+        <div className="divide-y divide-slate-200 text-xs text-slate-700 leading-relaxed">
+          <div className="pb-3">
+            <div className="font-bold text-slate-900 mb-1">Bước 1: Nhập món &amp; Số tài khoản VietQR</div>
+            <div>Vào <strong>Trang trí Tiệm &amp; Cài đặt</strong> → <strong>Thanh toán &amp; Máy in</strong> để điền số tài khoản ngân hàng nhận tiền.</div>
+          </div>
+          <div className="py-3">
+            <div className="font-bold text-slate-900 mb-1">Bước 2: Bán hàng 0 giây tại Quầy POS</div>
+            <div>Chọn món bên trái, chọn Tiền mặt hoặc VietQR bên phải → bấm <strong>Chốt Đơn &amp; In Phiếu</strong> (hỗ trợ K58, K80, A5, A4, RawBT, ESC/POS).</div>
+          </div>
+          <div className="pt-3">
+            <div className="font-bold text-slate-900 mb-1">Bước 3: Khóa sổ Thu – Chi &amp; Công nợ</div>
+            <div>Ghi khoản chi nhập hàng / công nợ ở mục <strong>Sổ Thu – Chi</strong> để Tổng quan tự tính <strong>Lãi/Lỗ Dòng Tiền</strong> thật.</div>
           </div>
         </div>
-      )}
+      </SideDrawer>
 
-      {showFeedback && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
-          <form
-            onSubmit={handleSendFeedback}
-            className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col justify-between shadow-2xl"
-          >
-            <div className="p-5 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                <h3 className="font-bold text-slate-900 text-base">Góp ý phát triển (Beta)</h3>
-                <button
-                  type="button"
-                  onClick={() => setShowFeedback(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <p className="text-xs text-slate-500">
-                Bạn cần thêm tính năng gì hoặc thấy chỗ nào chưa tiện, nhắn trực tiếp tại đây nhé!
-              </p>
-              {fbSent ? (
-                <div className="p-3 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold">
-                  Cảm ơn bạn! Góp ý đã được gửi tới đội ngũ File Đi Làm.
-                </div>
-              ) : (
-                <textarea
-                  rows={5}
-                  required
-                  value={fbText}
-                  onChange={(e) => setFbText(e.target.value)}
-                  placeholder="VD: Thêm chức năng quét mã vạch bằng camera điện thoại..."
-                  className="w-full p-3 rounded-lg border border-slate-200 text-sm"
-                />
-              )}
-            </div>
-            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+      <SideDrawer
+        open={showFeedback}
+        onClose={() => setShowFeedback(false)}
+        title="Góp ý phát triển (Beta)"
+        subtitle="Nhắn trực tiếp tính năng bạn cần để đội ngũ File Đi Làm cải tiến"
+        onSubmit={handleSendFeedback}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setShowFeedback(false)}
+              className="px-4 h-9 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Đóng
+            </button>
+            {!fbSent && (
               <button
-                type="button"
-                onClick={() => setShowFeedback(false)}
-                className="px-4 h-9 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+                type="submit"
+                className="px-5 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
               >
-                Đóng
+                Gửi góp ý
               </button>
-              {!fbSent && (
-                <button
-                  type="submit"
-                  className="px-5 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-                >
-                  Gửi góp ý
-                </button>
-              )}
-            </div>
-          </form>
-        </div>
-      )}
+            )}
+          </>
+        }
+      >
+        {fbSent ? (
+          <div className="p-3 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold">
+            Cảm ơn bạn! Góp ý đã được gửi tới đội ngũ File Đi Làm.
+          </div>
+        ) : (
+          <textarea
+            rows={5}
+            required
+            value={fbText}
+            onChange={(e) => setFbText(e.target.value)}
+            placeholder="VD: Thêm chức năng quét mã vạch bằng camera điện thoại..."
+            className="w-full p-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+          />
+        )}
+      </SideDrawer>
       {gpsStatus.checked && !gpsStatus.allowed && roleMode !== 'owner' && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4">
@@ -1666,7 +1641,7 @@ export default function App() {
                     }`}
                   >
                     <div className="text-xs font-bold">{r.label}</div>
-                    <div className="text-[10px] opacity-80">{r.sub}</div>
+                    <div className="text-[11px] opacity-80">{r.sub}</div>
                   </button>
                 ))}
               </div>
@@ -1716,28 +1691,15 @@ export default function App() {
         </div>
       )}
 
-      {showPricing && (
-        <div className="fixed inset-0 z-50 bg-slate-900/35 flex justify-end">
-          <div className="bg-white border-l border-slate-200 max-w-3xl w-full h-full flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Gói sử dụng &amp; Hạn mức</h3>
-                <p className="text-[11px] text-slate-500">Full 8 Core ở mọi gói • Mở khóa theo Ngành hoặc Quy mô chi nhánh</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPricing(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 overflow-y-auto flex-1">
-              <PricingSection currentTier={tier} onSelectFree={() => setShowPricing(false)} />
-            </div>
-          </div>
-        </div>
-      )}
+      <SideDrawer
+        open={showPricing}
+        onClose={() => setShowPricing(false)}
+        title="Gói sử dụng & Hạn mức"
+        subtitle="Full 8 Core ở mọi gói • Mở khóa theo Ngành hoặc Quy mô chi nhánh"
+        widthClass="max-w-3xl"
+      >
+        <PricingSection currentTier={tier} onSelectFree={() => setShowPricing(false)} />
+      </SideDrawer>
 
       {typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
         <Agentation />

@@ -4,6 +4,7 @@ import { MoreVertical, Plus, Search, Trash2, X } from 'lucide-react';
 import { db } from '../firebase';
 import { EXPENSE_GROUPS, classifyExpenseGroup } from './CoreOperationsPages';
 import SaasSelect from '../components/SaaSSelect';
+import SideDrawer from '../components/SideDrawer';
 
 export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onLocalAdd, onLocalDelete }) {
   const [query, setQuery] = useState('');
@@ -260,167 +261,153 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
         </table>
       </div>
 
-      {/* Side Drawer trượt phải chuẩn ALOCAL */}
-      {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
-          <div className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col justify-between shadow-2xl">
-            <form onSubmit={handleSubmit} className="flex flex-col h-full justify-between">
-              <div className="p-5 space-y-4 overflow-y-auto">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <h3 className="text-base font-bold text-slate-900">Ghi Phiếu Thu / Chi</h3>
-                  <button
-                    type="button"
-                    onClick={() => setDrawerOpen(false)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Loại giao dịch</label>
-                  <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-slate-100 p-0.5">
-                    {[
-                      { id: 'in', label: 'Thu tiền' },
-                      { id: 'out', label: 'Chi tiền' },
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setType(opt.id)}
-                        className={`h-8 rounded-md text-xs font-semibold transition ${
-                          type === opt.id
-                            ? 'bg-white text-emerald-700 shadow-2xs'
-                            : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                  {type === 'out' && (
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nhóm chi phí</label>
-                      <SaasSelect
-                        value={expenseGroup}
-                        size="md"
-                        onChange={setExpenseGroup}
-                        options={[
-                          ...variableExpenses.map((grp) => ({ value: grp.name, label: `Biến phí • ${grp.name}` })),
-                          ...fixedExpenses.map((grp) => ({ value: grp.name, label: `Định phí • ${grp.name}` })),
-                        ]}
-                      />
-                    </div>
-                  )}
-
-                  {type === 'in' && incomeSources.length > 0 && (
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nguồn thu</label>
-                      <SaasSelect
-                        value={title}
-                        size="md"
-                        placeholder="Chọn nguồn thu..."
-                        onChange={setTitle}
-                        options={incomeSources.map((src) => ({ value: src, label: src }))}
-                      />
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Tài khoản / Quỹ thanh toán</label>
-                    <SaasSelect
-                      value={accountLabel}
-                      size="md"
-                      onChange={setAccountLabel}
-                      options={paymentAccounts.map((acc) => ({ value: acc.label, label: acc.label }))}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Nội dung</label>
-                  <input
-                    type="text"
-                    required
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Số tiền *</label>
-                    <input
-                      type="number"
-                      required
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs tabular-nums focus:outline-none focus:border-emerald-600"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày chứng từ</label>
-                    <input
-                      type="date"
-                      value={docDate}
-                      onChange={(e) => setDocDate(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Mã tham chiếu / Số HĐ</label>
-                    <input
-                      type="text"
-                      value={refCode}
-                      onChange={(e) => setRefCode(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Ghi chú chi tiết</label>
-                    <input
-                      type="text"
-                      value={txnNote}
-                      onChange={(e) => setTxnNote(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Đối tác / Khách hàng</label>
-                  <input
-                    type="text"
-                    value={partner}
-                    onChange={(e) => setPartner(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-              </div>
-
-              <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(false)}
-                  className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-                >
-                  Lưu Giao Dịch
-                </button>
-              </div>
-            </form>
+      <SideDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title="Ghi Phiếu Thu / Chi"
+        onSubmit={handleSubmit}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+            >
+              Lưu Giao Dịch
+            </button>
+          </>
+        }
+      >
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">Loại giao dịch</label>
+          <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-slate-100 p-0.5">
+            {[
+              { id: 'in', label: 'Thu tiền' },
+              { id: 'out', label: 'Chi tiền' },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setType(opt.id)}
+                className={`h-8 rounded-md text-xs font-semibold transition ${
+                  type === opt.id
+                    ? 'bg-white text-emerald-700 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
         </div>
-      )}
+
+        {type === 'out' && (
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nhóm chi phí</label>
+            <SaasSelect
+              value={expenseGroup}
+              size="md"
+              onChange={setExpenseGroup}
+              options={[
+                ...variableExpenses.map((grp) => ({ value: grp.name, label: `Biến phí • ${grp.name}` })),
+                ...fixedExpenses.map((grp) => ({ value: grp.name, label: `Định phí • ${grp.name}` })),
+              ]}
+            />
+          </div>
+        )}
+
+        {type === 'in' && incomeSources.length > 0 && (
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nguồn thu</label>
+            <SaasSelect
+              value={title}
+              size="md"
+              placeholder="Chọn nguồn thu..."
+              onChange={setTitle}
+              options={incomeSources.map((src) => ({ value: src, label: src }))}
+            />
+          </div>
+        )}
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Tài khoản / Quỹ thanh toán</label>
+          <SaasSelect
+            value={accountLabel}
+            size="md"
+            onChange={setAccountLabel}
+            options={paymentAccounts.map((acc) => ({ value: acc.label, label: acc.label }))}
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Nội dung</label>
+          <input
+            type="text"
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Số tiền *</label>
+            <input
+              type="number"
+              required
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs tabular-nums focus:outline-none focus:border-emerald-600"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày chứng từ</label>
+            <input
+              type="date"
+              value={docDate}
+              onChange={(e) => setDocDate(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Mã tham chiếu / Số HĐ</label>
+            <input
+              type="text"
+              value={refCode}
+              onChange={(e) => setRefCode(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Ghi chú chi tiết</label>
+            <input
+              type="text"
+              value={txnNote}
+              onChange={(e) => setTxnNote(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Đối tác / Khách hàng</label>
+          <input
+            type="text"
+            value={partner}
+            onChange={(e) => setPartner(e.target.value)}
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+          />
+        </div>
+      </SideDrawer>
     </div>
   );
 }

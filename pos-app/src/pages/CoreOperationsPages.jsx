@@ -20,6 +20,7 @@ import { getTodayKey } from '../services/quota';
 import { DEFAULT_SHIFT_CHECKLISTS } from '../services/masterCatalogs';
 import FilterDropdown from '../components/FilterDropdown';
 import SaaSSelect from '../components/SaaSSelect';
+import SideDrawer from '../components/SideDrawer';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
@@ -804,7 +805,7 @@ export function ShiftsPage({
                         <tr key={p.id} className="hover:bg-slate-50">
                           <td className="py-2 px-3">
                             <div className="font-semibold text-slate-900">{p.displayName || p.name}</div>
-                            <div className="text-[10px] text-slate-400">{p.isMaterial ? 'Nguyên liệu định lượng' : p.category || 'Thành phẩm'}</div>
+                            <div className="text-[11px] text-slate-400">{p.isMaterial ? 'Nguyên liệu định lượng' : p.category || 'Thành phẩm'}</div>
                           </td>
                           <td className="py-2 px-3 text-right font-semibold text-slate-600 tabular-nums">{book}</td>
                           <td className="py-2 px-3 text-right">
@@ -998,11 +999,11 @@ export function ShiftsPage({
                   <td className="px-4 py-3 text-xs font-bold text-slate-800 text-right tabular-nums">{assignedCount} ca</td>
                   <td className="px-4 py-3 text-xs text-right tabular-nums">
                     <div className="font-semibold text-amber-600">{formatVnd(otPay)}</div>
-                    <div className="text-[10px] text-slate-400">{otHours}h OT</div>
+                    <div className="text-[11px] text-slate-400">{otHours}h OT</div>
                   </td>
                   <td className="px-4 py-3 text-xs text-right tabular-nums">
                     <div>{formatVnd(allowance + bonusNet)}</div>
-                    {Number(emp.deduction) > 0 && <div className="text-[10px] text-rose-500">Trừ {formatVnd(emp.deduction)}</div>}
+                    {Number(emp.deduction) > 0 && <div className="text-[11px] text-rose-500">Trừ {formatVnd(emp.deduction)}</div>}
                   </td>
                   <td className="px-4 py-3 text-xs font-extrabold text-emerald-700 text-right tabular-nums">{formatVnd(estPay)}</td>
                   <td className="px-4 py-3 text-right">
@@ -1023,114 +1024,121 @@ export function ShiftsPage({
       </div>
       )}
 
-      {staffDrawerOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/30 flex justify-end">
-          <form
-            onSubmit={handleAddStaff}
-            className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col justify-between"
-          >
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-              <span className="text-sm font-bold text-slate-900">Thêm nhân viên mới</span>
-              <button type="button" onClick={() => setStaffDrawerOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4 flex-1 overflow-y-auto text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Họ tên nhân viên *</label>
-                <input type="text" required value={newEmpName} onChange={(e) => setNewEmpName(e.target.value)} placeholder="VD: Nguyễn Văn B" className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm" />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Số điện thoại</label>
-                <input type="text" value={newEmpPhone} onChange={(e) => setNewEmpPhone(e.target.value)} placeholder="090..." className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm" />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Vai trò trong quán</label>
-                <select value={newEmpRole} onChange={(e) => setNewEmpRole(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white">
-                  <option value="Quản lý">Quản lý</option>
-                  <option value="Thu ngân">Thu ngân</option>
-                  <option value="Pha chế / Phục vụ">Pha chế / Phục vụ</option>
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Mức lương / Ca (VNĐ)</label>
-                  <input type="number" min="0" value={newEmpPay} onChange={(e) => setNewEmpPay(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Đơn giá OT / Giờ</label>
-                  <input type="number" min="0" value={newEmpOtRate} onChange={(e) => setNewEmpOtRate(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Phụ cấp / Trợ cấp tháng</label>
-                  <input type="number" min="0" value={newEmpAllowance} onChange={(e) => setNewEmpAllowance(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Thưởng / Trợ cấp thêm</label>
-                  <input type="number" min="0" value={newEmpBonus} onChange={(e) => setNewEmpBonus(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
-                </div>
-              </div>
-            </div>
-            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
-              <button type="button" onClick={() => setStaffDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
-              <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Lưu nhân viên</button>
-            </div>
-          </form>
+      <SideDrawer
+        open={staffDrawerOpen}
+        onClose={() => setStaffDrawerOpen(false)}
+        title="Thêm nhân viên mới"
+        onSubmit={handleAddStaff}
+        footer={
+          <>
+            <button type="button" onClick={() => setStaffDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
+            <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Lưu nhân viên</button>
+          </>
+        }
+      >
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Họ tên nhân viên *</label>
+          <input type="text" required value={newEmpName} onChange={(e) => setNewEmpName(e.target.value)} placeholder="VD: Nguyễn Văn B" className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
         </div>
-      )}
-
-      {attDrawerOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/30 flex justify-end">
-          <form onSubmit={handleCheckIn} className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col justify-between">
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-              <span className="text-sm font-bold text-slate-900">Chấm công Vào Ca &amp; Tăng ca OT</span>
-              <button type="button" onClick={() => setAttDrawerOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4 flex-1 overflow-y-auto text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Chọn nhân viên *</label>
-                <select value={attStaffName} onChange={(e) => setAttStaffName(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white">
-                  {staffList.map((s) => (
-                    <option key={s.id} value={s.name}>{s.name} ({s.role})</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Số giờ OT đăng ký thêm (nếu có)</label>
-                <input type="number" step="0.5" min="0" value={attOtHours} onChange={(e) => setAttOtHours(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold tabular-nums" />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Ghi chú ca làm</label>
-                <input type="text" value={attNote} onChange={(e) => setAttNote(e.target.value)} placeholder="VD: Trực thay ca tối..." className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm" />
-              </div>
-            </div>
-            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
-              <button type="button" onClick={() => setAttDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
-              <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Xác nhận Vào Ca</button>
-            </div>
-          </form>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Số điện thoại</label>
+          <input type="text" value={newEmpPhone} onChange={(e) => setNewEmpPhone(e.target.value)} placeholder="090..." className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
         </div>
-      )}
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Vai trò trong quán</label>
+          <SaaSSelect
+            size="md"
+            value={newEmpRole}
+            onChange={setNewEmpRole}
+            options={[
+              { value: 'Quản lý', label: 'Quản lý' },
+              { value: 'Thu ngân', label: 'Thu ngân' },
+              { value: 'Pha chế / Phục vụ', label: 'Pha chế / Phục vụ' },
+            ]}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Mức lương / Ca (VNĐ)</label>
+            <input type="number" min="0" value={newEmpPay} onChange={(e) => setNewEmpPay(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums" />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Đơn giá OT / Giờ</label>
+            <input type="number" min="0" value={newEmpOtRate} onChange={(e) => setNewEmpOtRate(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Phụ cấp / Trợ cấp tháng</label>
+            <input type="number" min="0" value={newEmpAllowance} onChange={(e) => setNewEmpAllowance(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums" />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Thưởng / Trợ cấp thêm</label>
+            <input type="number" min="0" value={newEmpBonus} onChange={(e) => setNewEmpBonus(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums" />
+          </div>
+        </div>
+      </SideDrawer>
 
-      {drawerOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/30 flex justify-end">
-          <form
-            onSubmit={activeShift ? handleCloseShift : handleOpenShift}
-            className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col justify-between"
-          >
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-              <span className="text-sm font-bold text-slate-900">
-                {activeShift ? `Chốt Ca ${activeShift.id}` : 'Mở Ca Làm Việc Mới'}
-              </span>
-              <button type="button" onClick={() => setDrawerOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
-                <X className="w-4 h-4" />
+      <SideDrawer
+        open={attDrawerOpen}
+        onClose={() => setAttDrawerOpen(false)}
+        title="Chấm công Vào Ca & Tăng ca OT"
+        onSubmit={handleCheckIn}
+        footer={
+          <>
+            <button type="button" onClick={() => setAttDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
+            <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Xác nhận Vào Ca</button>
+          </>
+        }
+      >
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Chọn nhân viên *</label>
+          <SaaSSelect
+            size="md"
+            value={attStaffName}
+            onChange={setAttStaffName}
+            options={staffList.map((s) => ({ value: s.name, label: `${s.name} (${s.role})` }))}
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Số giờ OT đăng ký thêm (nếu có)</label>
+          <input type="number" step="0.5" min="0" value={attOtHours} onChange={(e) => setAttOtHours(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums" />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Ghi chú ca làm</label>
+          <input type="text" value={attNote} onChange={(e) => setAttNote(e.target.value)} placeholder="VD: Trực thay ca tối..." className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
+        </div>
+      </SideDrawer>
+
+      <SideDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title={activeShift ? `Chốt Ca ${activeShift.id}` : 'Mở Ca Làm Việc Mới'}
+        onSubmit={activeShift ? handleCloseShift : handleOpenShift}
+        footer={
+          <div className="w-full flex items-center justify-between gap-2">
+            {activeShift ? (
+              <button
+                type="button"
+                onClick={() => handlePrintShiftSlip(activeShift)}
+                className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 hover:bg-slate-50"
+              >
+                <Printer className="w-3.5 h-3.5" /> In Kết Ca
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">
+                Hủy
+              </button>
+              <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                {activeShift ? 'Xác nhận Chốt Ca' : 'Xác nhận Mở Ca'}
               </button>
             </div>
-            <div className="p-5 space-y-4 flex-1 overflow-y-auto text-xs">
+          </div>
+        }
+      >
               {!activeShift ? (
                 <>
                   <div className="grid grid-cols-2 gap-2.5">
@@ -1297,81 +1305,60 @@ export function ShiftsPage({
                   </div>
                 </>
               )}
-            </div>
-            <div className="p-4 border-t border-slate-200 flex justify-between items-center gap-2 bg-slate-50">
-              {activeShift ? (
-                <button
-                  type="button"
-                  onClick={() => handlePrintShiftSlip(activeShift)}
-                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 hover:bg-slate-100"
-                >
-                  <Printer className="w-3.5 h-3.5" /> In Kết Ca
-                </button>
-              ) : (
-                <span />
-              )}
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">
-                  Hủy
-                </button>
-                <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
-                  {activeShift ? 'Xác nhận Chốt Ca' : 'Xác nhận Mở Ca'}
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-      )}
+      </SideDrawer>
 
-      {chkDrawerOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/30 flex justify-end">
-          <form onSubmit={handleAddChecklistItem} className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col justify-between">
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-              <span className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <ListChecks className="w-4 h-4 text-emerald-600" /> Thêm Đầu Việc Checklist Ca
-              </span>
-              <button type="button" onClick={() => setChkDrawerOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4 flex-1 overflow-y-auto text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Nội dung công việc *</label>
-                <input
-                  type="text"
-                  required
-                  value={newChkTitle}
-                  onChange={(e) => setNewChkTitle(e.target.value)}
-                  placeholder="VD: Kiểm tra hạn dùng sữa tươi trong tủ mát..."
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Giai đoạn</label>
-                  <select value={newChkStage} onChange={(e) => setNewChkStage(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white">
-                    <option value="Đầu ca">Đầu ca</option>
-                    <option value="Trong ca">Trong ca</option>
-                    <option value="Đóng ca">Đóng ca</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Người phụ trách</label>
-                  <select value={newChkRole} onChange={(e) => setNewChkRole(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white">
-                    <option value="Thu ngân">Thu ngân</option>
-                    <option value="Quản lý">Quản lý</option>
-                    <option value="Tất cả">Tất cả</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
-              <button type="button" onClick={() => setChkDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
-              <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Lưu đầu việc</button>
-            </div>
-          </form>
+      <SideDrawer
+        open={chkDrawerOpen}
+        onClose={() => setChkDrawerOpen(false)}
+        title="Thêm Đầu Việc Checklist Ca"
+        onSubmit={handleAddChecklistItem}
+        footer={
+          <>
+            <button type="button" onClick={() => setChkDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
+            <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Lưu đầu việc</button>
+          </>
+        }
+      >
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Nội dung công việc *</label>
+          <input
+            type="text"
+            required
+            value={newChkTitle}
+            onChange={(e) => setNewChkTitle(e.target.value)}
+            placeholder="VD: Kiểm tra hạn dùng sữa tươi trong tủ mát..."
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+          />
         </div>
-      )}
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Giai đoạn</label>
+            <SaaSSelect
+              size="md"
+              value={newChkStage}
+              onChange={setNewChkStage}
+              options={[
+                { value: 'Đầu ca', label: 'Đầu ca' },
+                { value: 'Trong ca', label: 'Trong ca' },
+                { value: 'Đóng ca', label: 'Đóng ca' },
+              ]}
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Người phụ trách</label>
+            <SaaSSelect
+              size="md"
+              value={newChkRole}
+              onChange={setNewChkRole}
+              options={[
+                { value: 'Thu ngân', label: 'Thu ngân' },
+                { value: 'Quản lý', label: 'Quản lý' },
+                { value: 'Tất cả', label: 'Tất cả' },
+              ]}
+            />
+          </div>
+        </div>
+      </SideDrawer>
     </div>
   );
 }
@@ -1731,14 +1718,14 @@ export function StockInPage({
                     <span className={`w-1.5 h-1.5 rounded-full ${s.slipType === 'XUAT' ? 'bg-amber-500' : s.slipType === 'KIEM_KE' ? 'bg-indigo-500' : 'bg-emerald-500'}`} />
                     <span>{s.id}</span>
                   </div>
-                  <div className="text-[10px] font-sans font-medium text-slate-400">
+                  <div className="text-[11px] font-sans font-medium text-slate-400">
                     {s.slipType === 'XUAT' ? 'Phiếu xuất kho' : s.slipType === 'KIEM_KE' ? 'Kiểm kê kho' : 'Phiếu nhập kho'}
                     {s.invoiceCode ? ` • HĐ: ${s.invoiceCode}` : ''}
                   </div>
                 </td>
                 <td className="px-4 py-3.5 font-mono text-xs text-slate-500 whitespace-nowrap">
                   <div>{s.date}</div>
-                  {s.expiryDate && <div className="text-[10px] text-amber-600">HSD: {s.expiryDate}</div>}
+                  {s.expiryDate && <div className="text-[11px] text-amber-600">HSD: {s.expiryDate}</div>}
                 </td>
                 <td className="px-4 py-3.5 text-xs">
                   <div className="font-semibold text-slate-900">{s.productName}</div>
@@ -1756,7 +1743,7 @@ export function StockInPage({
                 <td className="px-4 py-3.5 text-xs text-right tabular-nums whitespace-nowrap">{formatVnd(s.unitCost)}</td>
                 <td className="px-4 py-3.5 text-xs font-bold text-slate-900 text-right tabular-nums whitespace-nowrap">
                   <div>{formatVnd(s.totalAmount)}</div>
-                  {s.payMode === 'debt' && <div className="text-[10px] font-semibold text-amber-600">Ghi nợ NCC</div>}
+                  {s.payMode === 'debt' && <div className="text-[11px] font-semibold text-amber-600">Ghi nợ NCC</div>}
                 </td>
                 <td className="px-4 py-3.5 text-right">
                   <button type="button" onClick={() => handlePrintStockSlip(s)} title="In phiếu kho" className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100">
@@ -1776,22 +1763,22 @@ export function StockInPage({
         </table>
       </div>
 
-      {drawerOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/30 flex justify-end">
-          <form
-            onSubmit={handleSubmitStockIn}
-            className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col justify-between"
-          >
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-              <span className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <ArrowDownToLine className="w-4 h-4 text-emerald-600" />
-                {slipType === 'XUAT' ? 'Lập Phiếu Xuất Kho' : slipType === 'KIEM_KE' ? 'Lập Phiếu Kiểm Kê Kho' : 'Lập Phiếu Nhập Kho'}
-              </span>
-              <button type="button" onClick={() => setDrawerOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-3.5 flex-1 overflow-y-auto text-xs">
+      <SideDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title={slipType === 'XUAT' ? 'Lập Phiếu Xuất Kho' : slipType === 'KIEM_KE' ? 'Lập Phiếu Kiểm Kê Kho' : 'Lập Phiếu Nhập Kho'}
+        onSubmit={handleSubmitStockIn}
+        footer={
+          <>
+            <button type="button" onClick={() => setDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">
+              Hủy
+            </button>
+            <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+              {slipType === 'XUAT' ? 'Lưu & Trừ Tồn Kho' : slipType === 'KIEM_KE' ? 'Lưu & Khớp Tồn Kho' : 'Lưu & Cộng Tồn Kho'}
+            </button>
+          </>
+        }
+      >
               <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5">
                 {[
                   { id: 'NHAP', label: 'Nhập kho' },
@@ -2014,18 +2001,7 @@ export function StockInPage({
                   ))}
                 </div>
               </div>
-            </div>
-            <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
-              <button type="button" onClick={() => setDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">
-                Hủy
-              </button>
-              <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
-                {slipType === 'XUAT' ? 'Lưu & Trừ Tồn Kho' : slipType === 'KIEM_KE' ? 'Lưu & Khớp Tồn Kho' : 'Lưu & Cộng Tồn Kho'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      </SideDrawer>
     </div>
   );
 }
@@ -2565,23 +2541,29 @@ export function RecurringExpensesPage({
       </div>
 
       {/* Side Drawer trượt phải chuẩn SaaS cho Thêm / Sửa khoản chi định kỳ */}
-      {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
-          <div className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col justify-between shadow-2xl">
-            <form onSubmit={handleSaveDrawer} className="flex flex-col h-full justify-between">
-              <div className="p-5 space-y-4 overflow-y-auto">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <h3 className="text-base font-bold text-slate-900">
-                    {editingId ? 'Chỉnh sửa khoản chi định kỳ' : 'Thêm khoản chi định kỳ'}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setDrawerOpen(false)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
+      <SideDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title={editingId ? 'Chỉnh sửa khoản chi định kỳ' : 'Thêm khoản chi định kỳ'}
+        onSubmit={handleSaveDrawer}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+            >
+              {editingId ? 'Cập nhật' : 'Lưu khoản chi'}
+            </button>
+          </>
+        }
+      >
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Tên khoản chi *</label>
@@ -2673,27 +2655,7 @@ export function RecurringExpensesPage({
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
                   />
                 </div>
-              </div>
-
-              <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(false)}
-                  className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
-                >
-                  {editingId ? 'Cập nhật' : 'Lưu khoản chi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      </SideDrawer>
     </div>
   );
 }

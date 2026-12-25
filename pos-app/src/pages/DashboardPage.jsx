@@ -787,11 +787,11 @@ export default function DashboardPage({
               {isEcom ? 'COD chờ về' : 'Khách Nợ'}
             </span>
             {isEcom ? (
-              <span className="text-[10px] text-sky-600 font-semibold whitespace-nowrap shrink-0">
+              <span className="text-[11px] text-sky-600 font-semibold whitespace-nowrap shrink-0">
                 {kpis.shippingCount} đơn
               </span>
             ) : (
-              <button type="button" onClick={onGoCashbook} style={{ color: activeTheme.text }} className="text-[10px] font-semibold hover:underline whitespace-nowrap shrink-0">
+              <button type="button" onClick={onGoCashbook} style={{ color: activeTheme.text }} className="text-[11px] font-semibold hover:underline whitespace-nowrap shrink-0">
                 Xem &rarr;
               </button>
             )}
@@ -876,7 +876,7 @@ export default function DashboardPage({
                     key={presetAmt}
                     type="button"
                     onClick={() => setTargetInput(String(presetAmt))}
-                    className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200/70 text-[10px] font-semibold text-slate-600 tabular-nums transition"
+                    className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200/70 text-[11px] font-semibold text-slate-600 tabular-nums transition"
                   >
                     {formatShort(presetAmt)}
                   </button>
@@ -911,10 +911,10 @@ export default function DashboardPage({
                   <span className="font-semibold text-slate-700">{b.label}</span>
                   <span className="font-bold text-slate-900 tabular-nums">{b.val}</span>
                 </div>
-                <div className="relative h-2.5 rounded-full bg-slate-100 overflow-hidden">
-                  <div className="absolute inset-y-0 left-0 bg-slate-200/60 rounded-full" style={{ width: `${b.mark}%` }} />
+                <div className="relative h-2.5 rounded-md bg-slate-100 overflow-hidden">
+                  <div className="absolute inset-y-0 left-0 bg-slate-200/60 rounded-md" style={{ width: `${b.mark}%` }} />
                   <div
-                    className="absolute inset-y-0 left-0 rounded-full transition-all ease-out"
+                    className="absolute inset-y-0 left-0 rounded-md transition-all ease-out"
                     style={{
                       width: `${barsReady ? Math.max(0, b.pct) : 0}%`,
                       transitionDuration: '1400ms',
@@ -935,7 +935,7 @@ export default function DashboardPage({
               <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
                 <span>Sắp hết hàng</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold text-slate-600 tabular-nums">
+                <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-[11px] font-bold text-slate-600 tabular-nums">
                   {kpis.lowStockItems.length}
                 </span>
               </span>
@@ -1061,8 +1061,9 @@ export default function DashboardPage({
           {kpis.expenseBreakdown.length > 0 && (
             <div className="mb-2 flex items-center gap-2 flex-wrap">
               {kpis.expenseBreakdown.map((e) => (
-                <span key={e.name} className="px-2 py-0.5 rounded-full bg-slate-100 text-[11px] font-medium text-slate-700 tabular-nums">
-                  {e.name}: <strong className="text-slate-900">{formatShort(e.value)}</strong>
+                <span key={e.name} className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 tabular-nums">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                  <span>{e.name}: <strong className="text-slate-900">{formatShort(e.value)}</strong></span>
                 </span>
               ))}
             </div>

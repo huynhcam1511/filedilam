@@ -339,7 +339,7 @@ export default function MasterSearch({
                 {item.amount && (
                   <span className="text-xs font-bold text-slate-800 tabular-nums">{item.amount}</span>
                 )}
-                <span className="text-[10px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
                   {item.badge}
                 </span>
                 {item.type === 'order' && onInspectOrder && (
@@ -351,7 +351,7 @@ export default function MasterSearch({
                       setOpen(false);
                       setMobileOpen(false);
                     }}
-                    className="text-[10px] font-semibold text-emerald-700 hover:underline"
+                    className="text-[11px] font-semibold text-emerald-700 hover:underline"
                   >
                     In
                   </button>
@@ -412,7 +412,7 @@ export default function MasterSearch({
             <X className="w-3.5 h-3.5" />
           </button>
         ) : (
-          <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 text-[10px] font-mono font-medium text-slate-400 absolute right-2 pointer-events-none">
+          <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 text-[11px] font-mono font-medium text-slate-400 absolute right-2 pointer-events-none">
             Ctrl K
           </kbd>
         )}

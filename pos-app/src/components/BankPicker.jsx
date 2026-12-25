@@ -82,7 +82,7 @@ export function BankLogo({ bank, size = 'md' }) {
     return (
       <span
         style={{ backgroundColor: bank?.color || '#334155' }}
-        className={`${dim} rounded-md text-white text-[9px] font-extrabold tracking-tight flex items-center justify-center shrink-0 select-none`}
+        className={`${dim} rounded-md text-white text-[11px] font-extrabold tracking-tight flex items-center justify-center shrink-0 select-none`}
       >
         {code.slice(0, 4)}
       </span>
@@ -155,7 +155,7 @@ export default function BankPicker({ value, onChange, className = '' }) {
           <BankLogo bank={selected} size="sm" />
           <div className="min-w-0">
             <div className="text-xs font-semibold text-slate-900 truncate">{selected.shortName}</div>
-            <div className="text-[10px] text-slate-400 truncate">{selected.name}</div>
+            <div className="text-[11px] text-slate-400 truncate">{selected.name}</div>
           </div>
         </div>
         <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -207,7 +207,7 @@ export default function BankPicker({ value, onChange, className = '' }) {
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs font-bold text-slate-900">{bank.shortName}</span>
-                        <span className="text-[10px] font-mono text-slate-400">{bank.code}</span>
+                        <span className="text-[11px] font-mono text-slate-400">{bank.code}</span>
                       </div>
                       <div className="text-[11px] text-slate-500 truncate">{bank.name}</div>
                     </div>
