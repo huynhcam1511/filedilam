@@ -424,30 +424,436 @@
         color: #cbd5e1;
         transition: color 0.15s ease, transform 0.15s ease;
       }
-      .lux-price-card {
+      /* ===== GOOGLE WORKSPACE × MATERIAL 3 EXPRESSIVE PRICING ===== */
+      .gw-pricing-frame {
+        background: #f4f6f9;
+        border-radius: 28px;
+        padding: 18px 18px 16px;
+        margin-bottom: 44px;
+      }
+      .gw-pricing-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 14px;
+        padding: 4px 12px 18px;
+      }
+      .gw-pricing-topbar-note {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 500;
+        color: #475569;
+      }
+      .gw-suite-icons {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .gw-suite-ico {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
         background: #ffffff;
         border: 1px solid #e2e8f0;
-        border-radius: 16px;
-        padding: 26px 22px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      }
+      .gw-pricing-toggle-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #0f172a;
+        cursor: pointer;
+        user-select: none;
+      }
+      .gw-switch {
+        position: relative;
+        width: 44px;
+        height: 24px;
+        border-radius: 999px;
+        background: #cbd5e1;
+        border: none;
+        padding: 0;
+        cursor: pointer;
+        transition: background 0.18s ease;
+        flex-shrink: 0;
+      }
+      .gw-switch.is-on {
+        background: #059669;
+      }
+      .gw-switch-knob {
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #ffffff;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .gw-switch.is-on .gw-switch-knob {
+        transform: translateX(20px);
+      }
+      .pricing-unified-shell {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        background: #ffffff;
+        border-radius: 22px;
+        padding: 8px;
+        gap: 6px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      }
+      .pricing-col {
+        padding: 24px 20px 22px;
         display: flex;
         flex-direction: column;
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1.5px solid transparent;
+        position: relative;
+      }
+      .pricing-col.is-pro {
+        border-color: #059669;
+        background: #ffffff;
+        margin-top: -12px;
+        padding-top: 36px;
+        box-shadow: 0 14px 32px -16px rgba(5, 150, 105, 0.28);
+        z-index: 2;
+      }
+      .pricing-col-head {
+        display: flex;
+        flex-direction: column;
+        min-height: 228px;
+      }
+      .pricing-col.is-yearly .pricing-col-head {
+        min-height: 254px;
+      }
+      .pricing-col-title-row {
+        display: flex;
+        align-items: center;
         justify-content: space-between;
-        gap: 22px;
-        transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+        gap: 8px;
       }
-      .lux-price-card:hover {
-        border-color: #cbd5e1;
-        box-shadow: 0 14px 32px -16px rgba(15, 23, 42, 0.1);
-        transform: translateY(-2px);
+      .pricing-col-name {
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: 26px;
+        font-weight: 700;
+        color: #0f172a;
+        letter-spacing: -0.025em;
+        line-height: 1.15;
       }
-      .lux-price-card.is-pro {
-        background: radial-gradient(120% 85% at 100% 0%, rgba(16, 185, 129, 0.22) 0%, #0f172a 55%), #0f172a;
-        border: 1px solid #1e293b;
-        box-shadow: 0 24px 48px -18px rgba(15, 23, 42, 0.42);
+      .pricing-col-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: #dcfce7;
+        color: #047857;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
       }
-      .lux-price-card.is-pro:hover {
-        border-color: #334155;
-        box-shadow: 0 28px 54px -16px rgba(15, 23, 42, 0.52);
+      .pricing-col-desc {
+        margin: 8px 0 0;
+        font-size: 13px;
+        color: #475569;
+        line-height: 1.48;
+      }
+      .pricing-col-save-slot {
+        min-height: 24px;
+        margin-top: 12px;
+        display: flex;
+        align-items: center;
+      }
+      .pricing-col-save-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: #ecfdf5;
+        color: #047857;
+        font-size: 11.5px;
+        font-weight: 600;
+      }
+      .pricing-col-price-row {
+        margin-top: 14px;
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .pricing-col.is-yearly .pricing-col-price-row {
+        margin-top: 8px;
+      }
+      .pricing-col-price {
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: 29px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        color: #0f172a;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.1;
+      }
+      .pricing-col-old {
+        font-size: 13px;
+        color: #94a3b8;
+        text-decoration: line-through;
+        font-variant-numeric: tabular-nums;
+      }
+      .pricing-col-unit {
+        font-size: 12.5px;
+        color: #64748b;
+        font-weight: 500;
+        margin-top: 3px;
+      }
+      .pricing-col-cta-wrap {
+        margin-top: auto;
+        padding-top: 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 7px;
+      }
+      .pricing-col-cta {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        width: 100%;
+        height: 42px;
+        border-radius: 999px;
+        font-size: 13.5px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: all 0.15s ease;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #047857;
+      }
+      .pricing-col-cta:hover {
+        background: #f0fdf4;
+        border-color: #059669;
+      }
+      .pricing-col-cta.is-primary {
+        background: #059669;
+        border-color: #059669;
+        color: #ffffff;
+      }
+      .pricing-col-cta.is-primary:hover {
+        background: #047857;
+        border-color: #047857;
+      }
+      .pricing-col-cta-note {
+        font-size: 11.5px;
+        color: #64748b;
+        font-weight: 500;
+        text-align: center;
+      }
+      .pricing-col.is-pro .pricing-col-cta-note {
+        color: #047857;
+        font-weight: 600;
+      }
+      .pricing-col-features {
+        margin-top: 20px;
+        padding-top: 18px;
+        border-top: 1px solid #f1f5f9;
+        display: flex;
+        flex-direction: column;
+        gap: 13px;
+        flex: 1;
+      }
+      .pricing-col-lead {
+        font-size: 13px;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.4;
+        min-height: 36px;
+        display: flex;
+        align-items: flex-end;
+      }
+      .pricing-col-hero-metric {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: #f8fafc;
+        border: 1px solid #f1f5f9;
+      }
+      .pricing-col.is-pro .pricing-col-hero-metric {
+        background: #f0fdf4;
+        border-color: #dcfce7;
+      }
+      .pricing-col-hero-val {
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: 17px;
+        font-weight: 700;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+        line-height: 1.25;
+      }
+      .pricing-col-hero-sub {
+        font-size: 12px;
+        color: #475569;
+        margin-top: 2px;
+        line-height: 1.35;
+      }
+      .pricing-col-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        font-size: 13px;
+        color: #334155;
+        line-height: 1.45;
+      }
+      .pricing-col-ico {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        margin-top: 2px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .pricing-col-item-main {
+        display: block;
+        color: #0f172a;
+        font-weight: 600;
+      }
+      .pricing-col-item-sub {
+        display: block;
+        font-size: 12px;
+        color: #64748b;
+        margin-top: 1px;
+      }
+      .gw-frame-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 14px 12px 2px;
+        font-size: 12px;
+        color: #64748b;
+      }
+      /* FAQ 2 cột bất đối xứng chuẩn Google Workspace */
+      .gw-faq-band {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 24px;
+        padding: 40px 36px;
+        margin-bottom: 56px;
+        display: grid;
+        grid-template-columns: 0.9fr 1.1fr;
+        gap: 40px;
+        align-items: start;
+      }
+      .gw-faq-title {
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: clamp(22px, 2.4vw, 30px);
+        font-weight: 700;
+        color: #0f172a;
+        letter-spacing: -0.025em;
+        line-height: 1.25;
+        margin: 0 0 10px;
+      }
+      .gw-faq-sub {
+        font-size: 14px;
+        color: #475569;
+        line-height: 1.6;
+        margin: 0;
+      }
+      .gw-faq-list {
+        display: flex;
+        flex-direction: column;
+      }
+      .gw-faq-item {
+        border-bottom: 1px solid #e2e8f0;
+      }
+      .gw-faq-item:last-child {
+        border-bottom: none;
+      }
+      .gw-faq-btn {
+        width: 100%;
+        background: transparent;
+        border: none;
+        padding: 16px 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        text-align: left;
+        cursor: pointer;
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: 15px;
+        font-weight: 600;
+        color: #0f172a;
+      }
+      .gw-faq-btn:hover {
+        color: #059669;
+      }
+      .gw-faq-chev {
+        color: #64748b;
+        flex-shrink: 0;
+        transition: transform 0.2s ease;
+      }
+      .gw-faq-item.is-open .gw-faq-chev {
+        transform: rotate(180deg);
+        color: #059669;
+      }
+      .gw-faq-ans {
+        display: none;
+        padding: 0 0 16px;
+        font-size: 13.5px;
+        color: #475569;
+        line-height: 1.6;
+      }
+      .gw-faq-item.is-open .gw-faq-ans {
+        display: block;
+      }
+      @media (max-width: 1080px) {
+        .pricing-unified-shell {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 10px;
+        }
+        .pricing-col.is-pro {
+          margin-top: 0;
+          padding-top: 24px;
+        }
+        .gw-suite-icons {
+          display: none;
+        }
+      }
+      @media (max-width: 820px) {
+        .gw-faq-band {
+          grid-template-columns: 1fr;
+          gap: 24px;
+          padding: 28px 22px;
+        }
+      }
+      @media (max-width: 640px) {
+        .gw-pricing-frame {
+          padding: 12px;
+          border-radius: 20px;
+        }
+        .pricing-unified-shell {
+          grid-template-columns: 1fr;
+        }
+        .pricing-col-head,
+        .pricing-col.is-yearly .pricing-col-head {
+          min-height: auto;
+        }
+        .pricing-col-cta-wrap {
+          margin-top: 14px;
+        }
       }
       .sec-head { margin: 64px 0 24px; }
       .sec-head h2 {
@@ -828,7 +1234,7 @@
         </div>
         <nav class="nav-links">
           <a href="/" class="active">Trang chủ</a>
-          <a href="/ecom">Mẫu File Đi Làm</a>
+          <a href="/ecom">Kho Web App</a>
           <a href="/faq.html">Hỏi đáp</a>
           <a href="/custom.html" class="nav-link-custom">
             <svg class="nav-sparkle-icon" width="15" height="15" viewBox="0 0 24 24" fill="#059669">
@@ -1237,197 +1643,254 @@
         })();
       </script>
 
-      <!-- Luxury Modern SaaS Pricing Section (Linear / Stripe / Obsidian Pro) -->
-      <div id="bang-gia" class="sec-head" style="text-align:center; margin:0 auto 24px; max-width:640px;">
-        <h2 style="font-size:28px; letter-spacing:-0.025em; color:#0f172a;">Bảng giá minh bạch, nâng cấp linh hoạt</h2>
-        <p style="font-size:14.5px; color:#64748b; margin-top:8px;">Mọi gói đều mở đủ 8 phân hệ lõi. Trả theo năm để tiết kiệm trọn 2 tháng chi phí.</p>
+      <!-- Google Workspace × Material 3 Expressive Pricing Grid -->
+      <div id="bang-gia" class="sec-head" style="text-align:center; margin:0 auto 24px; max-width:680px;">
+        <h2 style="font-size:clamp(28px, 3.2vw, 38px); letter-spacing:-0.025em; color:#0f172a;">Bảng giá minh bạch, mở rộng theo đà bán</h2>
+        <p style="font-size:15px; color:#475569; margin-top:8px;">Bắt đầu miễn phí trọn đời, nâng cấp linh hoạt khi cửa hàng thêm sản phẩm và nhân sự.</p>
       </div>
-      <div style="display:flex; justify-content:center; margin-bottom:32px;">
-        <div style="display:inline-flex; align-items:center; gap:2px; padding:4px; border-radius:10px; border:1px solid #e2e8f0; background:#f8fafc;">
-          <button type="button" id="landingBillMonthlyBtn" style="padding:8px 18px; border-radius:8px; border:none; font-size:13px; font-weight:600; cursor:pointer; background:#0f172a; color:#ffffff; transition:all 0.15s;">Trả theo tháng</button>
-          <button type="button" id="landingBillYearlyBtn" style="padding:8px 18px; border-radius:8px; border:none; font-size:13px; font-weight:600; cursor:pointer; background:transparent; color:#475569; display:inline-flex; align-items:center; gap:6px; transition:all 0.15s;">
-            <span>Trả theo năm</span>
-            <span id="landingBillYearlyTag" style="font-size:11px; font-weight:600; color:#059669;">-2 tháng</span>
-          </button>
+
+      <div class="gw-pricing-frame">
+        <div class="gw-pricing-topbar">
+          <div class="gw-pricing-topbar-note">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>Trọn bộ trên 1 tài khoản Gmail</span>
+          </div>
+          <div class="gw-suite-icons" title="Bao gồm POS, Kho hàng, Sổ Thu-Chi, Nhân sự & Bảo mật">
+            <span class="gw-suite-ico" title="Quầy POS & VietQR"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg></span>
+            <span class="gw-suite-ico" title="Kho hàng & Định lượng"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></span>
+            <span class="gw-suite-ico" title="Sổ Thu – Chi & Lãi/Lỗ"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></span>
+            <span class="gw-suite-ico" title="Nhân sự, Ca làm & Lương"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            <span class="gw-suite-ico" title="GPS & Nhật ký chống thất thoát"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></span>
+          </div>
+          <label class="gw-pricing-toggle-wrap" for="landingBillSwitch">
+            <span>Trả theo năm <span style="color:#059669; font-weight:700;">(Tiết kiệm 2 tháng)</span></span>
+            <button type="button" id="landingBillSwitch" class="gw-switch" role="switch" aria-checked="false" aria-label="Chuyển đổi chu kỳ thanh toán theo năm">
+              <span class="gw-switch-knob"></span>
+            </button>
+          </label>
+        </div>
+
+        <div id="landingPricingCards" class="pricing-unified-shell"></div>
+
+        <div class="gw-frame-footer">
+          <span>Đổi gói linh hoạt bất cứ lúc nào, dữ liệu cửa hàng giữ nguyên 100%.</span>
+          <span>* Chính sách sử dụng hợp lý &bull; Đơn vị: VNĐ</span>
         </div>
       </div>
 
-      <div id="landingPricingCards" class="portal-grid-4" style="margin-bottom:26px; align-items:stretch;"></div>
-      <div style="text-align:center; margin-bottom:24px;">
-        <button type="button" id="landingToggleCompareBtn" class="fdl-btn fdl-btn-outline" style="height:36px; padding:0 18px; font-size:12.5px; border-radius:10px; color:#475569; gap:6px;"><span>Xem bảng so sánh chi tiết 4 gói</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
-      </div>
-      <div id="landingPricingTableWrap" style="display:none; overflow-x:auto; border:1px solid #e2e8f0; border-radius:16px; background:#ffffff; margin-bottom:44px;"></div>
+      <!-- Khối FAQ 2 cột bất đối xứng chuẩn Google Workspace -->
+      <section class="gw-faq-band fdl-reveal" id="pricingFaqBand">
+        <div>
+          <h3 class="gw-faq-title">Câu hỏi thường gặp về giá</h3>
+          <p class="gw-faq-sub">Mọi thông tin về dùng thử miễn phí, thanh toán VietQR tự động và quyền lợi khi mở rộng quy mô cửa hàng.</p>
+        </div>
+        <div class="gw-faq-list">
+          <div class="gw-faq-item is-open">
+            <button type="button" class="gw-faq-btn">
+              <span>Gói Miễn phí có bị giới hạn số ngày dùng thử không?</span>
+              <svg class="gw-faq-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="gw-faq-ans">Không. Gói Miễn phí 0đ sử dụng trọn đời không giới hạn thời gian và không yêu cầu thẻ tín dụng. Bạn chỉ cần nâng cấp khi số sản phẩm vượt 100 mã, trên 300 đơn/tháng hoặc cần thêm tài khoản nhân viên.</div>
+          </div>
+          <div class="gw-faq-item">
+            <button type="button" class="gw-faq-btn">
+              <span>Thanh toán xong bao lâu thì tài khoản được kích hoạt?</span>
+              <svg class="gw-faq-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="gw-faq-ans">Hệ thống quét mã VietQR đối soát tự động 24/7. Chỉ sau 3–10 giây kể từ lúc chuyển khoản thành công, gói cước sẽ tự động mở khóa trực tiếp trên Gmail của bạn mà không cần gửi ảnh biên lai.</div>
+          </div>
+          <div class="gw-faq-item">
+            <button type="button" class="gw-faq-btn">
+              <span>Đang dùng gói Miễn phí hoặc Go nâng lên Pro có mất dữ liệu cũ không?</span>
+              <svg class="gw-faq-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="gw-faq-ans">Toàn bộ đơn hàng, sản phẩm, công nợ, sổ thu chi và lịch sử ca làm của bạn được giữ nguyên 100% trên cùng một không gian làm việc, chỉ mở rộng thêm hạn mức và tính năng ngay lập tức.</div>
+          </div>
+          <div class="gw-faq-item">
+            <button type="button" class="gw-faq-btn">
+              <span>Hạn mức "Không giới hạn*" ở gói Pro được hiểu như thế nào?</span>
+              <svg class="gw-faq-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="gw-faq-ans">Cửa hàng vận hành thực tế có thể tạo sản phẩm và đơn hàng thoải mái không lo chạm trần hàng tháng. Chính sách sử dụng hợp lý chỉ nhằm ngăn hành vi spam tạo dữ liệu ảo tự động ảnh hưởng tốc độ hệ thống.</div>
+          </div>
+        </div>
+      </section>
+
       <script>
         (function () {
-          var mode = 'monthly';
-          var showCompare = false;
+          var isYear = false;
+          var ICONS = {
+            orders: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
+            users: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+            pos: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/></svg>',
+            box: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
+            wallet: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>',
+            printer: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>',
+            device: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>',
+            clock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+            layers: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>',
+            truck: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>',
+            store: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg>',
+            gps: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
+            shield: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>',
+            excel: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/></svg>',
+            check: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+          };
+
           function renderLandingPricing() {
-            var isYear = mode === 'yearly';
-            var mBtn = document.getElementById('landingBillMonthlyBtn');
-            var yBtn = document.getElementById('landingBillYearlyBtn');
-            var yTag = document.getElementById('landingBillYearlyTag');
-            var toggleBtn = document.getElementById('landingToggleCompareBtn');
-            if (mBtn && yBtn) {
-              mBtn.style.background = isYear ? 'transparent' : '#0f172a';
-              mBtn.style.color = isYear ? '#475569' : '#ffffff';
-              yBtn.style.background = isYear ? '#0f172a' : 'transparent';
-              yBtn.style.color = isYear ? '#ffffff' : '#475569';
-              if (yTag) {
-                yTag.style.color = isYear ? '#34d399' : '#059669';
-              }
-            }
-            if (toggleBtn) {
-              var chevDown = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="m6 9 6 6 6-6"/></svg>';
-              var chevUp = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="m18 15-6-6-6 6"/></svg>';
-              toggleBtn.innerHTML = showCompare ? '<span>Thu gọn bảng so sánh chi tiết</span>' + chevUp : '<span>Xem bảng so sánh chi tiết 4 gói</span>' + chevDown;
+            var sw = document.getElementById('landingBillSwitch');
+            if (sw) {
+              sw.classList.toggle('is-on', isYear);
+              sw.setAttribute('aria-checked', isYear ? 'true' : 'false');
             }
             var cardsEl = document.getElementById('landingPricingCards');
-            var tableEl = document.getElementById('landingPricingTableWrap');
-            if (cardsEl) {
-              var renderPriceCard = function (opts) {
-                var pro = Boolean(opts.highlight);
-                var titleColor = pro ? '#ffffff' : '#0f172a';
-                var priceColor = pro ? '#ffffff' : '#0f172a';
-                var unitColor = pro ? '#94a3b8' : '#64748b';
-                var descColor = pro ? '#94a3b8' : '#64748b';
-                var itemColor = pro ? '#e2e8f0' : '#334155';
-                var dividerColor = pro ? 'rgba(255,255,255,0.1)' : '#f1f5f9';
-                var chkColor = pro ? '#34d399' : '#059669';
-                var chkIcon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="' + chkColor + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:2px;"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+            if (!cardsEl) return;
 
-                return '<div class="lux-price-card' + (pro ? ' is-pro' : '') + '">' +
-                  '<div>' +
-                    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px;">' +
-                      '<span style="font-family:\'Google Sans Flex\',\'Inter\',sans-serif;font-size:15px;font-weight:700;color:' + titleColor + ';">' + opts.name + '</span>' +
-                      (opts.badge ? '<span style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:#34d399;"><span style="width:6px;height:6px;border-radius:50%;background:#34d399;"></span>' + opts.badge + '</span>' : '') +
-                    '</div>' +
-                    '<div style="margin-top:16px;display:flex;align-items:baseline;gap:5px;">' +
-                      '<span style="font-family:\'Google Sans Flex\',\'Inter\',sans-serif;font-size:34px;font-weight:800;letter-spacing:-0.035em;color:' + priceColor + ';font-variant-numeric:tabular-nums;line-height:1;">' + opts.price + '</span>' +
-                      '<span style="font-size:12.5px;color:' + unitColor + ';font-weight:500;">' + opts.unit + '</span>' +
-                    '</div>' +
-                    '<div style="min-height:18px;margin-top:6px;font-size:11.5px;color:' + (pro ? '#34d399' : '#64748b') + ';font-weight:500;">' + (opts.subPrice || '') + '</div>' +
-                    '<p style="margin:8px 0 0;font-size:12.5px;color:' + descColor + ';line-height:1.55;min-height:40px;">' + opts.desc + '</p>' +
-                    '<div style="margin-top:18px;padding-top:18px;border-top:1px solid ' + dividerColor + ';display:grid;gap:10px;font-size:12.5px;color:' + itemColor + ';">' +
-                      opts.items.map(function (t) {
-                        return '<div style="display:flex;align-items:flex-start;gap:9px;line-height:1.45;">' + chkIcon + '<span>' + t + '</span></div>';
-                      }).join('') +
+            var renderPriceCol = function (opts) {
+              var pro = Boolean(opts.highlight);
+              return '<div class="pricing-col' + (pro ? ' is-pro' : '') + (isYear ? ' is-yearly' : '') + '">' +
+                '<div class="pricing-col-head">' +
+                  '<div class="pricing-col-title-row">' +
+                    '<span class="pricing-col-name">' + opts.name + '</span>' +
+                    (opts.badge ? '<span class="pricing-col-badge">' + opts.badge + '</span>' : '') +
+                  '</div>' +
+                  '<p class="pricing-col-desc">' + opts.desc + '</p>' +
+                  (isYear
+                    ? '<div class="pricing-col-save-slot">' +
+                        (opts.savePill ? '<span class="pricing-col-save-pill">' + opts.savePill + '</span>' : '') +
+                      '</div>'
+                    : '') +
+                  '<div class="pricing-col-price-row">' +
+                    '<span class="pricing-col-price">' + opts.price + '</span>' +
+                    (opts.oldPrice ? '<span class="pricing-col-old">' + opts.oldPrice + '</span>' : '') +
+                  '</div>' +
+                  '<div class="pricing-col-unit">' + opts.unit + '</div>' +
+                  '<div class="pricing-col-cta-wrap">' +
+                    '<a href="' + opts.href + '" class="pricing-col-cta' + (pro ? ' is-primary' : '') + '">' +
+                      '<span>' + opts.ctaText + '</span>' +
+                    '</a>' +
+                    '<span class="pricing-col-cta-note">' + opts.ctaNote + '</span>' +
+                  '</div>' +
+                '</div>' +
+                '<div class="pricing-col-features">' +
+                  '<div class="pricing-col-lead">' + opts.lead + '</div>' +
+                  '<div class="pricing-col-hero-metric">' +
+                    '<span class="pricing-col-ico" style="margin-top:3px;">' + (ICONS[opts.hero.ico] || ICONS.orders) + '</span>' +
+                    '<div>' +
+                      '<div class="pricing-col-hero-val">' + opts.hero.val + '</div>' +
+                      '<div class="pricing-col-hero-sub">' + opts.hero.sub + '</div>' +
                     '</div>' +
                   '</div>' +
-                  opts.ctaHtml +
-                '</div>';
-              };
+                  opts.items.map(function (it) {
+                    var icoHtml = '<span class="pricing-col-ico">' + (ICONS[it.ico] || ICONS.check) + '</span>';
+                    if (it.sub) {
+                      return '<div class="pricing-col-item">' + icoHtml + '<div><span class="pricing-col-item-main">' + it.main + '</span><span class="pricing-col-item-sub">' + it.sub + '</span></div></div>';
+                    }
+                    return '<div class="pricing-col-item">' + icoHtml + '<span>' + it.main + '</span></div>';
+                  }).join('') +
+                '</div>' +
+              '</div>';
+            };
 
-              cardsEl.innerHTML =
-                renderPriceCard({
-                  name: 'Free',
-                  price: '0đ',
-                  unit: '/ mãi mãi',
-                  subPrice: isYear ? 'Không giới hạn thời gian' : '',
-                  desc: 'Trải nghiệm đủ 8 phân hệ lõi cho 1 chủ tiệm làm quen.',
-                  items: [
-                    'Mở Full 8 Core vận hành',
-                    '100 sản phẩm &bull; 300 đơn/tháng (80/tuần)',
-                    '1 Chủ tiệm &bull; 1 Chi nhánh &bull; 1 thiết bị',
-                    '15 lượt/tháng tiện ích mở rộng',
-                  ],
-                  ctaHtml: '<a href="/?industry=retail_fnb" class="fdl-btn fdl-btn-outline" style="width:100%;height:40px;font-size:13px;border-radius:10px;">Dùng thử miễn phí</a>',
-                }) +
-                renderPriceCard({
-                  name: 'Go',
-                  price: isYear ? '190k' : '19k',
-                  unit: isYear ? '/ năm' : '/ tháng',
-                  subPrice: isYear ? 'Tương đương ~15.800đ / tháng' : '',
-                  desc: 'Gọn nhẹ cho 1 chủ tiệm bán nhỏ, lên đơn & thu chi mỗi ngày.',
-                  items: [
-                    'Full 8 Core vận hành',
-                    '300 sản phẩm &bull; 1.500 đơn/tháng (400/tuần)',
-                    '1 Chủ + 2 Nhân viên Gmail &bull; 3 thiết bị',
-                    '10 lượt/tháng tiện ích mở rộng',
-                  ],
-                  ctaHtml: '<a href="/ecom?plan=' + (isYear ? 'go_yearly' : 'go') + '" class="fdl-btn fdl-btn-outline" style="width:100%;height:40px;font-size:13px;border-radius:10px;">Chọn gói Go</a>',
-                }) +
-                renderPriceCard({
-                  name: 'Plus',
-                  price: isYear ? '390k' : '39k',
-                  unit: isYear ? '/ năm' : '/ tháng',
-                  subPrice: isYear ? 'Tương đương ~32.500đ / tháng' : '',
-                  desc: 'Phù hợp 1 cửa hàng chạy đều, nhiều mã hàng & đối soát COD.',
-                  items: [
-                    'Full 8 Core: BOM, đối soát COD, Excel',
-                    '1.000 sản phẩm &bull; 2.500 đơn/tháng (700/tuần)',
-                    '1 Quản lý + 4 Nhân viên Gmail &bull; 6 thiết bị',
-                    '20 lượt/tháng tiện ích mở rộng',
-                  ],
-                  ctaHtml: '<a href="/ecom?plan=' + (isYear ? 'plus_yearly' : 'plus') + '" class="fdl-btn fdl-btn-outline" style="width:100%;height:40px;font-size:13px;border-radius:10px;">Chọn gói Plus</a>',
-                }) +
-                renderPriceCard({
-                  name: 'Pro',
-                  badge: isYear ? 'Tiết kiệm 2 tháng' : 'Phổ biến nhất',
-                  price: isYear ? '490k' : '49k',
-                  unit: isYear ? '/ năm' : '/ tháng',
-                  subPrice: isYear ? 'Chỉ ~40.800đ / tháng (Tiết kiệm 98k)' : 'Tối ưu nhất khi có nhân viên',
-                  desc: isYear
-                    ? 'Chỉ thêm ~8k/tháng mở toàn bộ phân quyền nhân viên & đa chi nhánh.'
-                    : 'Chỉ thêm 10k mở toàn bộ phân quyền nhân viên & đa chi nhánh.',
-                  items: [
-                    'Không giới hạn sản phẩm &amp; đơn hàng*',
-                    'Tới 5 Chi nhánh &bull; 5 Quản lý &amp; 15 Nhân viên Gmail',
-                    'Không giới hạn thiết bị &bull; Khóa GPS &amp; Nhật ký',
-                    'Không giới hạn tiện ích mở rộng',
-                  ],
-                  highlight: true,
-                  ctaHtml: '<a href="/ecom?plan=' + (isYear ? 'pro_yearly' : 'pro') + '" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;height:40px;font-size:13px;font-weight:700;border-radius:10px;background:#10b981;color:#022c22;text-decoration:none;transition:filter 0.15s;" onmouseover="this.style.filter=\'brightness(1.08)\'" onmouseout="this.style.filter=\'none\'"><span>' + (isYear ? 'Nâng cấp Pro 490k/năm' : 'Nâng cấp Pro 49k') + '</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>',
-                });
-            }
-            if (tableEl) {
-              tableEl.style.display = showCompare ? 'block' : 'none';
-              if (showCompare) {
-                var goPrice = isYear ? '190k/năm' : '19k/tháng';
-                var plusPrice = isYear ? '390k/năm' : '39k/tháng';
-                var proPrice = isYear ? '490k/năm' : '49k/tháng';
-                var okSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-                var proColBg = 'background:#f8fafc;';
-                tableEl.innerHTML =
-                  '<table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left; font-variant-numeric:tabular-nums;">' +
-                    '<thead>' +
-                      '<tr style="border-bottom:1px solid #e2e8f0; background:#ffffff;">' +
-                        '<th style="padding:18px 20px; width:36%; font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:#64748b;">Tính năng &amp; Quy mô</th>' +
-                        '<th style="padding:18px 12px; text-align:center; width:15%;"><div style="font-family:\'Google Sans Flex\',\'Inter\',sans-serif;font-size:14px;font-weight:700;color:#0f172a;">Free</div><div style="font-size:12px;font-weight:500;color:#64748b;margin-top:2px;">0đ / mãi mãi</div></th>' +
-                        '<th style="padding:18px 12px; text-align:center; width:15%;"><div style="font-family:\'Google Sans Flex\',\'Inter\',sans-serif;font-size:14px;font-weight:700;color:#0f172a;">Go</div><div style="font-size:12px;font-weight:500;color:#64748b;margin-top:2px;">' + goPrice + '</div></th>' +
-                        '<th style="padding:18px 12px; text-align:center; width:15%;"><div style="font-family:\'Google Sans Flex\',\'Inter\',sans-serif;font-size:14px;font-weight:700;color:#0f172a;">Plus</div><div style="font-size:12px;font-weight:500;color:#64748b;margin-top:2px;">' + plusPrice + '</div></th>' +
-                        '<th style="padding:18px 12px; text-align:center; width:19%; background:#0f172a;"><div style="font-family:\'Google Sans Flex\',\'Inter\',sans-serif;font-size:14px;font-weight:700;color:#ffffff;">Pro</div><div style="font-size:12px;font-weight:600;color:#34d399;margin-top:2px;">' + proPrice + '</div></th>' +
-                      '</tr>' +
-                    '</thead>' +
-                    '<tbody>' +
-                      '<tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;"><td colspan="5" style="padding:9px 20px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#475569;">1. Quy mô Đơn hàng &amp; Sản phẩm</td></tr>' +
-                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Số đơn hàng / tháng</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Hạn mức tạo đơn POS &amp; Online</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">300 đơn</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">1.500 đơn</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">2.500 đơn</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#059669; ' + proColBg + '">Không giới hạn*</td></tr>' +
-                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Sản phẩm &amp; Nguyên liệu (SKU)</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Hàng bán, combo &amp; định lượng BOM</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">100 mã</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">300 mã</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">1.000 mã</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#059669; ' + proColBg + '">Không giới hạn*</td></tr>' +
-                      '<tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;"><td colspan="5" style="padding:9px 20px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#475569;">2. Số Chi nhánh &amp; Phân quyền Nhân viên Gmail</td></tr>' +
-                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Số Chi nhánh hoạt động</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Quản lý tập trung trên 1 tài khoản Gmail</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">1 CN</td><td style="padding:14px 12px; text-align:center; color:#334155;">1 CN</td><td style="padding:14px 12px; text-align:center; color:#334155;">1 CN</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#0f172a; ' + proColBg + '">Tới 5 CN</td></tr>' +
-                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Tài khoản Gmail nhân sự</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Chủ tiệm tự phân quyền Quản lý &amp; Thu ngân</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">1 Chủ tiệm</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">+2 Nhân viên</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">+1 QL &amp; 4 NV</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#059669; ' + proColBg + '">+5 QL &amp; 15 NV</td></tr>' +
-                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Thiết bị đồng thời, GPS &amp; Nhật ký</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Chủ 2 máy • NV 1 máy/Gmail chống dùng chung</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">1 thiết bị</td><td style="padding:14px 12px; text-align:center; color:#334155;">3 thiết bị</td><td style="padding:14px 12px; text-align:center; color:#334155;">6 thiết bị</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#059669; ' + proColBg + '"><span style="display:inline-flex;align-items:center;gap:5px;">' + okSvg + '<span>Không giới hạn + GPS</span></span></td></tr>' +
-                      '<tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;"><td colspan="5" style="padding:9px 20px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#475569;">3. Bộ 8 Core &amp; Tính năng nâng cao</td></tr>' +
-                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">POS 0s, VietQR, Kho BOM, Thu–Chi &amp; Báo cáo P&amp;L</div></td><td style="padding:14px 12px; text-align:center;">' + okSvg + '</td><td style="padding:14px 12px; text-align:center;">' + okSvg + '</td><td style="padding:14px 12px; text-align:center;">' + okSvg + '</td><td style="padding:14px 12px; text-align:center; ' + proColBg + '">' + okSvg + '</td></tr>' +
-                      '<tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Tính năng nâng cao mới</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Nhập/xuất nâng cao, đối soát tự động &amp; báo cáo mở rộng</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">5 lượt/th</td><td style="padding:14px 12px; text-align:center; color:#334155;">10 lượt/th</td><td style="padding:14px 12px; text-align:center; color:#334155;">20 lượt/th</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#059669; ' + proColBg + '">Không giới hạn</td></tr>' +
-                      '<tr style="background:#ffffff;">' +
-                        '<td style="padding:16px 20px; font-size:12px; color:#64748b;">Đổi gói linh hoạt bất cứ lúc nào, dữ liệu giữ nguyên 100%.</td>' +
-                        '<td style="padding:16px 10px; text-align:center;"><a href="/?industry=retail_fnb" class="fdl-btn fdl-btn-outline" style="height:34px;padding:0 12px;font-size:12px;border-radius:8px;">Dùng thử</a></td>' +
-                        '<td style="padding:16px 10px; text-align:center;"><a href="/ecom?plan=' + (isYear ? 'go_yearly' : 'go') + '" class="fdl-btn fdl-btn-outline" style="height:34px;padding:0 12px;font-size:12px;border-radius:8px;">Chọn Go</a></td>' +
-                        '<td style="padding:16px 10px; text-align:center;"><a href="/ecom?plan=' + (isYear ? 'plus_yearly' : 'plus') + '" class="fdl-btn fdl-btn-outline" style="height:34px;padding:0 12px;font-size:12px;border-radius:8px;">Chọn Plus</a></td>' +
-                        '<td style="padding:16px 10px; text-align:center; ' + proColBg + '"><a href="/ecom?plan=' + (isYear ? 'pro_yearly' : 'pro') + '" style="display:inline-flex;align-items:center;justify-content:center;gap:5px;height:34px;padding:0 14px;font-size:12px;font-weight:700;border-radius:8px;background:#0f172a;color:#ffffff;text-decoration:none;"><span>Nâng cấp Pro</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a></td>' +
-                      '</tr>' +
-                    '</tbody>' +
-                  '</table>';
-              }
-            }
+            cardsEl.innerHTML =
+              renderPriceCol({
+                name: 'Miễn phí',
+                desc: 'Trải nghiệm trọn quy trình bán hàng hằng ngày',
+                savePill: '',
+                price: '0 đ',
+                oldPrice: '',
+                unit: '/ mãi mãi',
+                href: '/?industry=retail_fnb',
+                ctaText: 'Dùng thử miễn phí',
+                ctaNote: 'Không cần thẻ tín dụng',
+                lead: 'Gói Miễn phí bao gồm:',
+                hero: { ico: 'orders', val: '300 đơn / tháng', sub: '100 sản phẩm • Giới hạn 80 đơn/tuần' },
+                items: [
+                  { ico: 'users', main: '1 tài khoản Chủ tiệm', sub: '1 chi nhánh • 1 thiết bị hoạt động' },
+                  { ico: 'pos', main: 'Quầy bán hàng 0 giây & tạo mã VietQR tự động' },
+                  { ico: 'box', main: 'Quản lý tồn kho, nhập hàng & công nợ khách quen' },
+                  { ico: 'wallet', main: 'Sổ Thu – Chi hằng ngày & báo cáo Lãi / Lỗ thực tế' },
+                  { ico: 'printer', main: 'Mở / chốt ca, bàn giao két & in hóa đơn K58/K80/A4' },
+                  { ico: 'excel', main: '5 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+                ],
+              }) +
+              renderPriceCol({
+                name: 'Go',
+                desc: 'Mở rộng cho tiệm bán đều & có nhân viên phụ ca',
+                savePill: 'Tiết kiệm 38.000đ / năm',
+                price: isYear ? '190.000 đ' : '19.000 đ',
+                oldPrice: isYear ? '228.000 đ' : '',
+                unit: isYear ? '/ năm (~15.800đ/tháng)' : '/ tháng',
+                href: '/ecom?plan=' + (isYear ? 'go_yearly' : 'go'),
+                ctaText: 'Chọn gói Go',
+                ctaNote: 'Kích hoạt 5 giây qua VietQR',
+                lead: 'Tất cả quyền lợi của gói Miễn phí, cộng thêm:',
+                hero: { ico: 'orders', val: '1.500 đơn / tháng', sub: 'Gấp 5 lần Miễn phí • 300 sản phẩm' },
+                items: [
+                  { ico: 'users', main: 'Thêm 2 Nhân viên Gmail', sub: 'Đủ 2 ca Sáng / Chiều rõ ràng' },
+                  { ico: 'device', main: '3 thiết bị đồng thời', sub: 'Chống dùng chung tài khoản nhân viên' },
+                  { ico: 'clock', main: 'Xếp lịch ca tuần, chấm công & tính lương tự động' },
+                  { ico: 'excel', main: '10 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+                ],
+              }) +
+              renderPriceCol({
+                name: 'Plus',
+                desc: 'Cho cửa hàng nhiều mã hàng & bán đa kênh',
+                savePill: 'Tiết kiệm 78.000đ / năm',
+                price: isYear ? '390.000 đ' : '39.000 đ',
+                oldPrice: isYear ? '468.000 đ' : '',
+                unit: isYear ? '/ năm (~32.500đ/tháng)' : '/ tháng',
+                href: '/ecom?plan=' + (isYear ? 'plus_yearly' : 'plus'),
+                ctaText: 'Chọn gói Plus',
+                ctaNote: 'Kích hoạt 5 giây qua VietQR',
+                lead: 'Tất cả quyền lợi của gói Go, cộng thêm:',
+                hero: { ico: 'orders', val: '2.500 đơn / tháng', sub: '1.000 sản phẩm • 700 đơn/tuần' },
+                items: [
+                  { ico: 'users', main: '1 Quản lý & 4 Nhân viên Gmail', sub: 'Tự bật/tắt quyền theo từng màn hình' },
+                  { ico: 'device', main: '6 thiết bị đồng thời', sub: 'Vận hành song song quầy, kho & di động' },
+                  { ico: 'layers', main: 'Tự trừ kho nguyên liệu theo công thức định lượng' },
+                  { ico: 'truck', main: 'Đối soát tiền thu hộ COD đa sàn (Shopee, TikTok, Zalo)' },
+                  { ico: 'excel', main: '20 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+                ],
+              }) +
+              renderPriceCol({
+                name: 'Pro',
+                badge: 'Phổ biến nhất',
+                desc: 'Tối đa hóa kiểm soát cho đội ngũ & nhiều chi nhánh',
+                savePill: 'Tiết kiệm 98.000đ / năm',
+                price: isYear ? '490.000 đ' : '49.000 đ',
+                oldPrice: isYear ? '588.000 đ' : '',
+                unit: isYear ? '/ năm (~40.800đ/tháng)' : '/ tháng',
+                href: '/ecom?plan=' + (isYear ? 'pro_yearly' : 'pro'),
+                ctaText: 'Nâng cấp Pro',
+                ctaNote: isYear ? 'Tối ưu nhất • Tiết kiệm 2 tháng' : 'Chỉ thêm 10k so với gói Plus',
+                highlight: true,
+                lead: 'Tất cả quyền lợi của gói Plus, cộng thêm:',
+                hero: { ico: 'orders', val: 'Không giới hạn*', sub: 'Sản phẩm & đơn hàng không chạm trần' },
+                items: [
+                  { ico: 'store', main: 'Tới 5 chi nhánh tập trung', sub: 'Quản lý chung trên 1 Gmail chủ tiệm' },
+                  { ico: 'users', main: '5 Quản lý & 15 Nhân viên Gmail', sub: 'Mở rộng đội ngũ không lo thiếu tài khoản' },
+                  { ico: 'device', main: 'Không giới hạn thiết bị', sub: 'Kèm tính năng đăng xuất nhân viên từ xa' },
+                  { ico: 'gps', main: 'Khóa định vị GPS chấm công & bán hàng tại tiệm' },
+                  { ico: 'shield', main: 'Nhật ký hệ thống chống sửa, xóa đơn & gian lận két' },
+                  { ico: 'excel', main: 'Không giới hạn tiện ích mới', sub: 'Xuất Excel & mọi tính năng cập nhật mới' },
+                ],
+              });
           }
-          var mBtn = document.getElementById('landingBillMonthlyBtn');
-          var yBtn = document.getElementById('landingBillYearlyBtn');
-          var tBtn = document.getElementById('landingToggleCompareBtn');
-          if (mBtn) mBtn.addEventListener('click', function () { mode = 'monthly'; renderLandingPricing(); });
-          if (yBtn) yBtn.addEventListener('click', function () { mode = 'yearly'; renderLandingPricing(); });
-          if (tBtn) tBtn.addEventListener('click', function () { showCompare = !showCompare; renderLandingPricing(); });
+          var sw = document.getElementById('landingBillSwitch');
+          if (sw) sw.addEventListener('click', function () { isYear = !isYear; renderLandingPricing(); });
           renderLandingPricing();
+
+          var faqItems = Array.prototype.slice.call(document.querySelectorAll('#pricingFaqBand .gw-faq-item'));
+          faqItems.forEach(function (item) {
+            var btn = item.querySelector('.gw-faq-btn');
+            if (!btn) return;
+            btn.addEventListener('click', function () {
+              var wasOpen = item.classList.contains('is-open');
+              faqItems.forEach(function (x) { x.classList.remove('is-open'); });
+              if (!wasOpen) item.classList.add('is-open');
+            });
+          });
         })();
 
         /* ===== HERO IMAGE AUTO-SWITCHER + ACCORDION + SCROLL REVEAL ===== */
@@ -1629,7 +2092,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798223334912';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798224964867';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
