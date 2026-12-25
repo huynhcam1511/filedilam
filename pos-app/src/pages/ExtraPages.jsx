@@ -1787,7 +1787,7 @@ export function SimpleSettingsPage({
     { id: 'menu', label: 'Menu & Sidebar', icon: LayoutList },
     { id: 'security', label: 'Nhân viên & Bảo mật', icon: ShieldCheck },
     { id: 'logs', label: 'Nhật ký hệ thống', count: auditLogs.length || undefined, icon: Clock },
-    { id: 'updates', label: 'Cập nhật & Phiên bản', icon: RefreshCw, hasDot: Boolean(versionInfo?.hasUpdate) },
+    { id: 'updates', label: 'Phiên bản & Tính năng mới', icon: RefreshCw, hasDot: Boolean(versionInfo?.hasUpdate) },
     { id: 'guide', label: 'Hướng dẫn sử dụng', icon: BookOpen },
   ];
   const activeNavMeta = settingsNavItems.find((t) => t.id === settingsTab) || settingsNavItems[0];
@@ -3414,82 +3414,79 @@ export function SimpleSettingsPage({
             <div className="w-full space-y-5">
               <div className="pb-3 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
                 <div className="text-xs text-slate-500">
-                  Chỉ hiển thị phiên bản mới nhất. Dữ liệu kinh doanh cũ được giữ nguyên 100% khi cập nhật.
+                  Tính năng mới được tự động cập nhật mà không làm thay đổi dữ liệu cũ. Mục nào không dùng có thể ẩn trong Menu &amp; Sidebar.
                 </div>
-                {versionInfo?.hasUpdate ? (
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={async () => {
-                      await onApplyUpdate?.();
-                      window.location.reload();
-                    }}
-                    style={{ backgroundColor: activeTheme.primary }}
-                    className="h-9 px-4 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-2 hover:opacity-90 transition"
+                    onClick={() => setSettingsTab('menu')}
+                    className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>
-                      Cập nhật lên{' '}
-                      {industryId !== 'core' ? versionInfo.latestIndVer : versionInfo.latestCoreVer}
-                    </span>
+                    Ẩn mục không dùng
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => window.location.reload()}
-                    className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Kiểm tra lại</span>
-                  </button>
-                )}
+                  {versionInfo?.hasUpdate && (
+                    <button
+                      type="button"
+                      onClick={() => onApplyUpdate?.()}
+                      style={{ backgroundColor: activeTheme.primary }}
+                      className="h-9 px-4 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 transition"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Đã xem bản mới</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pb-4 border-b border-slate-200">
                 <div className="space-y-1">
-                  <div className="text-xs font-semibold text-slate-500">Đang sử dụng</div>
+                  <div className="text-xs font-semibold text-slate-500">Phiên bản đang chạy</div>
                   <div className="text-sm font-bold text-slate-900 tabular-nums">
-                    Core {versionInfo?.currentCoreVer || 'v1.2.0'}
-                    {industryId !== 'core' ? ` • ${industryName} ${versionInfo?.currentIndVer || ''}` : ''}
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {versionInfo?.updatedAtLabel ? `Cập nhật lần cuối: ${versionInfo.updatedAtLabel}` : 'Phiên bản mặc định khi khởi tạo'}
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <div className="text-xs font-semibold text-slate-500">Phiên bản mới nhất</div>
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-sm font-bold text-slate-900 tabular-nums">
-                      Core {versionInfo?.latestCoreVer || 'v1.2.0'}
-                      {industryId !== 'core' ? ` • ${industryName} ${versionInfo?.latestIndVer || ''}` : ''}
-                    </span>
-                    <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${versionInfo?.hasUpdate ? 'text-emerald-700' : 'text-slate-500'}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${versionInfo?.hasUpdate ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                      {versionInfo?.hasUpdate ? 'Có bản mới' : 'Đã mới nhất'}
-                    </span>
+                    Core {versionInfo?.latestCoreVer || 'v1.2.0'}
+                    {industryId !== 'core' ? ` • ${industryName} ${versionInfo?.latestIndVer || ''}` : ''}
                   </div>
                   <div className="text-[11px] text-slate-500">
                     {versionInfo?.latestRelease?.releasedAtLabel
                       ? `Phát hành: ${versionInfo.latestRelease.releasedAtLabel}`
-                      : 'Đồng bộ từ hệ thống quản trị trung tâm'}
+                      : 'Tự động đồng bộ mới nhất • Giữ nguyên 100% dữ liệu cũ'}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <div className="text-xs font-semibold text-slate-500">Trạng thái tính năng mới</div>
+                  <div className="flex items-center gap-2">
+                    <span className={`inline-flex items-center gap-1.5 text-sm font-bold ${versionInfo?.hasUpdate ? 'text-emerald-700' : 'text-slate-900'}`}>
+                      <span className={`w-2 h-2 rounded-full ${versionInfo?.hasUpdate ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                      {versionInfo?.hasUpdate ? 'Mới' : 'Đã xem'}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {versionInfo?.hasUpdate
+                      ? 'Có tính năng mới vừa bổ sung ở bản phát hành này'
+                      : 'Bạn đã xem qua các tính năng mới nhất'}
                   </div>
                 </div>
               </div>
 
               <div className="space-y-2 pb-4 border-b border-slate-200">
-                <div className="text-xs font-bold text-slate-900">
-                  Có gì mới ở phiên bản{' '}
-                  {versionInfo?.latestRelease?.version || (industryId !== 'core' ? versionInfo?.latestIndVer : versionInfo?.latestCoreVer)}
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-900">
+                    Có gì mới ở phiên bản{' '}
+                    {versionInfo?.latestRelease?.version || (industryId !== 'core' ? versionInfo?.latestIndVer : versionInfo?.latestCoreVer)}
+                  </span>
+                  {versionInfo?.hasUpdate && (
+                    <span className="text-[11px] font-semibold text-emerald-700">• Mới</span>
+                  )}
                 </div>
                 <div className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
                   {versionInfo?.latestRelease?.notes ||
-                    '• Chuẩn hóa toàn bộ giao diện SaaS Full-Bleed, Side Drawer và dropdown.\n• Nâng cấp tạo đơn nhiều sản phẩm, liên kết định lượng kho (BOM) tự động.\n• Bảo toàn 100% đơn hàng, sản phẩm, công nợ và sổ thu chi hiện có.'}
+                    '• Bổ sung Phiếu Sản xuất (MFG-) chuyển Nguyên liệu → Bán thành phẩm → Thành phẩm.\n• Tự động tính Giá vốn & Giá bán tham chiếu từ Định lượng BOM.\n• Tách Nhật ký hệ thống thành tab riêng, ghi nhận toàn bộ phân hệ.\n• Bảo toàn 100% đơn hàng, sản phẩm, công nợ và sổ thu chi hiện có.'}
                 </div>
               </div>
 
               <div className="flex items-start gap-2.5 text-[11px] text-slate-600">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <div>
-                  <strong className="text-slate-800">Cam kết bảo toàn dữ liệu:</strong> Mọi bản cập nhật đều giữ nguyên toàn bộ đơn hàng, tồn kho, sổ thu chi, công nợ và cấu hình shop hiện tại của bạn. Các trường dữ liệu mới được bổ sung tự động theo chế độ an toàn (<code className="font-mono">merge</code>).
+                  <strong className="text-slate-800">Không làm xáo trộn quy trình cũ:</strong> Mọi bản cập nhật đều giữ nguyên toàn bộ đơn hàng, tồn kho, sổ thu chi và cấu hình shop hiện tại. Nếu có tính năng mới bạn chưa cần dùng, chỉ cần bấm <strong>Ẩn mục không dùng</strong> để tắt khỏi Sidebar.
                 </div>
               </div>
             </div>
