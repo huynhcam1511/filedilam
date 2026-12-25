@@ -1873,10 +1873,9 @@ export function SimpleSettingsPage({
       <form id="fdl-settings-form" onSubmit={handleSave} className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
         <div className="w-full space-y-5">
           {settingsTab === 'brand' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-5 space-y-5 flex flex-col justify-between">
-                <div className="space-y-4 pb-5 border-b border-slate-200/80">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Cột trái: Thông tin cửa hàng */}
+              <div className="lg:col-span-6 space-y-4">
                   <div className="flex items-center gap-4 pb-4 border-b border-slate-100">
                     <div className="w-14 h-14 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
                       <img
@@ -1997,7 +1996,7 @@ export function SimpleSettingsPage({
                     />
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 pt-1">
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
                     <div className="text-xs font-medium text-slate-700">Hiển thị ảnh món trên POS</div>
                     <div className="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5 shrink-0">
                       <button
@@ -2020,9 +2019,11 @@ export function SimpleSettingsPage({
                       </button>
                     </div>
                   </div>
-                </div>
+              </div>
 
-                <div className="space-y-4">
+              {/* Cột phải: Bảng màu thương hiệu & Xem trước 2 màu */}
+              <div className="lg:col-span-6 lg:border-l lg:border-slate-200 lg:pl-6 space-y-5">
+                <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <label className="text-xs font-bold text-slate-800">Bảng màu thương hiệu (Phối 2 màu)</label>
                     <div className="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5">
@@ -2049,8 +2050,8 @@ export function SimpleSettingsPage({
                     </div>
                   </div>
 
-                  {/* Bộ đôi màu gợi ý 1 chạm — lưới gọn 4 cột */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {/* Bộ đôi màu gợi ý 1 chạm */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {COLOR_PAIR_PRESETS.map((pair) => {
                       const p1 = getShopTheme(pair.primary).primary;
                       const p2 = getShopTheme(pair.secondary).primary;
@@ -2060,7 +2061,7 @@ export function SimpleSettingsPage({
                           key={pair.id}
                           type="button"
                           onClick={() => handleSelectColorPair(pair)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition truncate ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-[11px] font-semibold transition ${
                             activePair
                               ? 'bg-slate-900 text-white'
                               : 'bg-slate-100/80 text-slate-700 hover:bg-slate-200/70'
@@ -2170,81 +2171,44 @@ export function SimpleSettingsPage({
                     </div>
                   )}
                 </div>
-              </div>
 
-              {/* Live Brand & Bill Header Preview */}
-              <div className="lg:col-span-7 lg:border-l lg:border-slate-200 lg:pl-6 space-y-5 flex flex-col min-h-[600px]">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-xs font-bold text-slate-800">Xem trước nhận diện 2 màu &amp; đầu bill</div>
-                  <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-500">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-none" style={{ backgroundColor: activeTheme.primary }} />
-                      Màu 1: {activeTheme.name}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-none" style={{ backgroundColor: secondaryTheme.primary }} />
-                      Màu 2: {secondaryTheme.name}
-                    </span>
+                {/* Xem trước 2 màu trên nút & biểu đồ */}
+                <div className="pt-4 border-t border-slate-200/80 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-slate-800">Xem trước 2 màu trên giao diện</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className="px-2.5 py-1 rounded-md text-[11px] font-bold text-white whitespace-nowrap"
+                        style={{ backgroundColor: activeTheme.primary }}
+                      >
+                        Nút chính (Màu 1)
+                      </span>
+                      <span
+                        className="px-2.5 py-1 rounded-md text-[11px] font-bold text-white whitespace-nowrap"
+                        style={{ backgroundColor: secondaryTheme.primary }}
+                      >
+                        Chi phí (Màu 2)
+                      </span>
+                    </div>
                   </div>
-                </div>
 
-                {/* Live Topbar & KPI 2-color preview */}
-                <div className="space-y-4 pt-1 flex-1 flex flex-col justify-between">
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <img
-                          src={logoUrl || '/assets/logo.jpg'}
-                          alt=""
-                          className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <div className="text-sm font-bold text-slate-900 truncate">{shopName || 'Cửa hàng của tôi'}</div>
-                          <div className="text-[11px] text-slate-500 truncate">{shopAddress || 'Địa chỉ cửa hàng'}</div>
-                        </div>
+                  <div className="grid grid-cols-5 gap-3 items-end h-36 pt-3 px-3 rounded-lg bg-slate-50/70 border border-slate-100">
+                    {[
+                      { label: 'Tổng thu', h: '88%', color: activeTheme.primary, val: '2.32tr' },
+                      { label: 'Chuyển khoản', h: '52%', color: activeTheme.primary, val: '800k' },
+                      { label: 'Thu khác', h: '40%', color: secondaryTheme.primary, val: '936k' },
+                      { label: 'Đã chi', h: '30%', color: secondaryTheme.primary, val: '-420k' },
+                      { label: 'Tiền lời', h: '76%', color: activeTheme.text, val: '1.90tr' },
+                    ].map((b) => (
+                      <div key={b.label} className="flex flex-col items-center justify-end h-full gap-1">
+                        <span className="text-[11px] font-bold text-slate-700 tabular-nums">{b.val}</span>
+                        <div className="w-full max-w-[32px] rounded-none" style={{ height: b.h, backgroundColor: b.color }} />
+                        <span className="text-[11px] text-slate-500 truncate max-w-full">{b.label}</span>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span
-                          className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
-                          style={{ backgroundColor: activeTheme.primary }}
-                        >
-                          Thu tiền (Màu 1)
-                        </span>
-                        <span
-                          className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
-                          style={{ backgroundColor: secondaryTheme.primary }}
-                        >
-                          Chi phí (Màu 2)
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Mini 2-color chart bar preview */}
-                    <div className="py-3 space-y-2.5">
-                      <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
-                        <span>Mô phỏng biểu đồ Thu – Chi – Lời (2 màu)</span>
-                        <span className="font-mono text-slate-400">24/02 → 28/02</span>
-                      </div>
-                      <div className="grid grid-cols-5 gap-3 items-end h-36 pt-3 px-2 bg-slate-50/70">
-                        {[
-                          { label: 'Tổng thu', h: '88%', color: activeTheme.primary, val: '2.32tr' },
-                          { label: 'Chuyển khoản', h: '52%', color: activeTheme.primary, val: '800k' },
-                          { label: 'Thu khác', h: '40%', color: secondaryTheme.primary, val: '936k' },
-                          { label: 'Đã chi', h: '30%', color: secondaryTheme.primary, val: '-420k' },
-                          { label: 'Tiền lời', h: '76%', color: activeTheme.text, val: '1.90tr' },
-                        ].map((b) => (
-                          <div key={b.label} className="flex flex-col items-center justify-end h-full gap-1">
-                            <span className="text-[11px] font-bold text-slate-700 tabular-nums">{b.val}</span>
-                            <div className="w-full max-w-[34px] rounded-none" style={{ height: b.h, backgroundColor: b.color }} />
-                            <span className="text-[11px] text-slate-500 truncate max-w-full">{b.label}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                    ))}
                   </div>
                 </div>
               </div>
-            </div>
             </div>
           )}
 

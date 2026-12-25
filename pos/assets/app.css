@@ -879,9 +879,6 @@ video {
 .min-h-\[56px\] {
   min-height: 56px;
 }
-.min-h-\[600px\] {
-  min-height: 600px;
-}
 .min-h-full {
   min-height: 100%;
 }
@@ -1049,8 +1046,8 @@ video {
 .max-w-\[310px\] {
   max-width: 310px;
 }
-.max-w-\[34px\] {
-  max-width: 34px;
+.max-w-\[32px\] {
+  max-width: 32px;
 }
 .max-w-\[420px\] {
   max-width: 420px;
@@ -2898,6 +2895,10 @@ video {
 
   .lg\:col-span-5 {
     grid-column: span 5 / span 5;
+  }
+
+  .lg\:col-span-6 {
+    grid-column: span 6 / span 6;
   }
 
   .lg\:col-span-7 {
