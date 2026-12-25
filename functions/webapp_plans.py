@@ -9,7 +9,7 @@ from datetime import datetime, timezone, timedelta
 WEBAPP_PLAN_SKUS = {
     "webapp_plan_go": {
         "name": "Gói Go — Web App File Đi Làm (1 Tháng)",
-        "price": 29000,
+        "price": 19000,
         "appId": "pos",
         "tier": "go",
         "billing_cycle": "monthly",
@@ -18,7 +18,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_go_yearly": {
         "name": "Gói Go — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
-        "price": 290000,
+        "price": 190000,
         "appId": "pos",
         "tier": "go",
         "billing_cycle": "yearly",
@@ -27,7 +27,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus": {
         "name": "Gói Plus — Web App File Đi Làm (1 Tháng)",
-        "price": 99000,
+        "price": 39000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "monthly",
@@ -36,7 +36,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus_yearly": {
         "name": "Gói Plus — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
-        "price": 990000,
+        "price": 390000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "yearly",
@@ -45,7 +45,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_pro": {
         "name": "Gói Pro — Web App File Đi Làm (1 Tháng)",
-        "price": 149000,
+        "price": 49000,
         "appId": "pos",
         "tier": "pro",
         "billing_cycle": "monthly",
@@ -54,7 +54,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_pro_yearly": {
         "name": "Gói Pro — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
-        "price": 1490000,
+        "price": 490000,
         "appId": "pos",
         "tier": "pro",
         "billing_cycle": "yearly",
@@ -78,7 +78,7 @@ _STANDARD_TIERS = {
         "monthlyProActions": 15,
     },
     "go": {
-        "label": "Go (29k/tháng • +2 Nhân viên)",
+        "label": "Go (19k/tháng • +2 Nhân viên)",
         "maxProducts": 300,
         "monthlyOrders": 1500,
         "weeklyOrders": 400,
@@ -89,7 +89,7 @@ _STANDARD_TIERS = {
         "monthlyProActions": 10,
     },
     "plus": {
-        "label": "Plus (99k/tháng • 1 QL & 4 NV)",
+        "label": "Plus (39k/tháng • 1 QL & 4 NV)",
         "maxProducts": 1000,
         "monthlyOrders": 2500,
         "weeklyOrders": 700,
@@ -100,7 +100,7 @@ _STANDARD_TIERS = {
         "monthlyProActions": 20,
     },
     "starter": {
-        "label": "Plus (99k/tháng • 1 QL & 4 NV)",
+        "label": "Plus (39k/tháng • 1 QL & 4 NV)",
         "maxProducts": 1000,
         "monthlyOrders": 2500,
         "weeklyOrders": 700,

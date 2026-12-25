@@ -50,7 +50,7 @@ export const PLAN_LIMITS = {
     monthlyProActions: -1,
   },
   go: {
-    label: 'Go (29k/tháng • +2 Nhân viên)',
+    label: 'Go (19k/tháng • +2 Nhân viên)',
     maxProducts: 300,
     monthlyOrders: 1500,
     weeklyOrders: 400,
@@ -62,7 +62,7 @@ export const PLAN_LIMITS = {
     monthlyProActions: 10,
   },
   plus: {
-    label: 'Plus (99k/tháng • 1 QL & 4 NV)',
+    label: 'Plus (39k/tháng • 1 QL & 4 NV)',
     maxProducts: 1000,
     monthlyOrders: 2500,
     weeklyOrders: 700,
@@ -74,7 +74,7 @@ export const PLAN_LIMITS = {
     monthlyProActions: 20,
   },
   starter: {
-    label: 'Plus (99k/tháng • 1 QL & 4 NV)',
+    label: 'Plus (39k/tháng • 1 QL & 4 NV)',
     maxProducts: 1000,
     monthlyOrders: 2500,
     weeklyOrders: 700,
@@ -86,7 +86,7 @@ export const PLAN_LIMITS = {
     monthlyProActions: 20,
   },
   pro: {
-    label: 'Pro (149k/tháng • 5 CN, 5 QL & 15 NV)',
+    label: 'Pro (49k/tháng • 5 CN, 5 QL & 15 NV)',
     maxProducts: 5000,
     monthlyOrders: 10000,
     weeklyOrders: 2800,
