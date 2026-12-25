@@ -11897,18 +11897,18 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                 </div>
                 <a href="/ecom" target="_blank" rel="noopener" style="font-size:10.5px; font-weight:700; color:#059669; text-decoration:none; white-space:nowrap;">ĐANG CHẠY • Mở /ecom ↗</a>
               </div>
-              <div style="display:grid; grid-template-columns: 280px; gap:10px;">
+              <div style="display:grid; grid-template-columns: 440px; gap:10px;">
                 ${ADMIN_ECOM_SATELLITE.map((sat) => {
-                  const previewList = sat.files.slice(0, 5);
+                  const previewList = sat.files.slice(0, 4);
                   const remainCount = Math.max(0, sat.files.length - previewList.length);
                   return `
-                  <div class="wa-org-card" style="padding:10px 11px; border-bottom:2.5px solid #0284c7;">
+                  <div class="wa-org-card" style="padding:10px 12px; border-bottom:2.5px solid #0284c7;">
                     <div class="wa-org-code" style="font-size:10px;"><span>${escapeHtml(sat.code)}</span></div>
                     <div class="wa-org-title" style="font-size:12.5px; margin-top:3px;">${escapeHtml(sat.name)}</div>
-                    <div style="margin-top:6px; display:flex; flex-direction:column; gap:3.5px;">
-                      ${previewList.length ? previewList.map(formatFileRow).join('') : `<div style="font-size:11px; color:#94a3b8;">${escapeHtml(sat.emptyText)}</div>`}
-                      ${remainCount > 0 ? `<div style="font-size:10.5px; font-weight:600; color:#64748b; margin-top:2px;">+ ${remainCount} file khác trong Kho →</div>` : ''}
+                    <div style="margin-top:8px; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px 14px;">
+                      ${previewList.length ? previewList.map(formatFileRow).join('') : `<div style="font-size:11px; color:#94a3b8; grid-column:span 2;">${escapeHtml(sat.emptyText)}</div>`}
                     </div>
+                    ${remainCount > 0 ? `<div style="font-size:10.5px; font-weight:600; color:#64748b; margin-top:7px;">+ ${remainCount} file khác trong Kho →</div>` : ''}
                   </div>
                 `;
                 }).join('')}
