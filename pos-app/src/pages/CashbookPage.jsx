@@ -4,6 +4,7 @@ import { MoreVertical, Plus, Search, Trash2, X } from 'lucide-react';
 import { db } from '../firebase';
 import { EXPENSE_GROUPS, classifyExpenseGroup } from './CoreOperationsPages';
 import SaasSelect from '../components/SaaSSelect';
+import FilterDropdown from '../components/FilterDropdown';
 import SideDrawer from '../components/SideDrawer';
 
 export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onLocalAdd, onLocalDelete }) {
@@ -118,26 +119,16 @@ export default function CashbookPage({ wsId, cashbook, catalogs, isDemoMode, onL
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="flex items-center gap-1.5">
-            {[
-              { id: 'ALL', label: 'Tất cả' },
-              { id: 'in', label: 'Sổ Thu' },
-              { id: 'out', label: 'Sổ Chi' },
-            ].map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setTypeFilter(f.id)}
-                className={`h-9 px-3 rounded-lg text-xs font-medium border transition ${
-                  typeFilter === f.id
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
+          <FilterDropdown
+            label="Phân loại"
+            value={typeFilter}
+            onChange={setTypeFilter}
+            options={[
+              { value: 'ALL', label: 'Tất cả' },
+              { value: 'in', label: 'Sổ Thu' },
+              { value: 'out', label: 'Sổ Chi' },
+            ]}
+          />
         </div>
 
         <button

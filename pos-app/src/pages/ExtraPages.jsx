@@ -45,6 +45,7 @@ import {
 } from '../services/shopTheme';
 import { buildVietQrUrl, DEFAULT_NAV_ORDER, filterByPeriod, loadPromotions, savePromotions, summarizePeriodFinancials } from '../services/quota';
 import EChartBox from '../components/EChartBox';
+import FilterDropdown from '../components/FilterDropdown';
 import PeriodFilterBar, { formatPeriodLabel } from '../components/PeriodFilterBar';
 import { EXPENSE_GROUP_COLORS, classifyExpenseGroup } from './CoreOperationsPages';
 
@@ -953,49 +954,27 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
-          <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50/80 p-0.5 h-9">
-            <button
-              type="button"
-              onClick={() => setLedgerKind('customer')}
-                  className={`h-7 px-2.5 rounded-md text-xs font-semibold transition ${
-                    ledgerKind === 'customer' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Khách nợ ({stats.debtCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLedgerKind('supplier')}
-                  className={`h-7 px-2.5 rounded-md text-xs font-semibold transition ${
-                    ledgerKind === 'supplier' ? 'bg-white text-amber-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Nợ NCC ({stats.supDebtCount})
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                {[
-                  { id: 'all', label: `Tất cả (${kindRows.length})` },
-                  { id: 'debt', label: 'Đang nợ' },
-                  { id: 'paid', label: ledgerKind === 'supplier' ? 'Đã trả NCC' : 'Đã thu / Khách quen' },
-                ].map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setStatusFilter(f.id)}
-                    className={`h-9 px-3 rounded-lg text-xs font-medium border transition ${
-                      statusFilter === f.id
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-              {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
+        <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
+          <FilterDropdown
+            label="Đối tượng"
+            value={ledgerKind}
+            onChange={setLedgerKind}
+            options={[
+              { value: 'customer', label: `Khách nợ (${stats.debtCount})` },
+              { value: 'supplier', label: `Nợ NCC (${stats.supDebtCount})` },
+            ]}
+          />
+          <FilterDropdown
+            label="Trạng thái"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: 'all', label: `Tất cả (${kindRows.length})` },
+              { value: 'debt', label: 'Đang nợ' },
+              { value: 'paid', label: ledgerKind === 'supplier' ? 'Đã trả NCC' : 'Đã thu / Khách quen' },
+            ]}
+          />
+          {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button

@@ -16,6 +16,7 @@ import {
 import { db } from '../firebase';
 import BankPicker from '../components/BankPicker';
 import SaasSelect from '../components/SaaSSelect';
+import FilterDropdown from '../components/FilterDropdown';
 import SideDrawer from '../components/SideDrawer';
 import { canCreateProduct, computeMaxAssemblableQty, computeRecipeCost, computeRecipeRetailValue } from '../services/quota';
 
@@ -551,34 +552,25 @@ export default function InventoryPage({
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="flex items-center gap-1">
-            {(isMaterialsMode
-              ? [
-                  { id: 'all', label: 'Tất cả NVL & BTP' },
-                  { id: 'mat', label: 'Nguyên liệu' },
-                  { id: 'sem', label: 'Bán thành phẩm' },
-                ]
-              : [
-                  { id: 'all', label: 'Tất cả' },
-                  { id: 'trade', label: 'Hàng mua bán' },
-                  { id: 'mfg', label: 'Thành phẩm SX' },
-                  { id: 'combo', label: 'Combo / Set' },
-                ]
-            ).map((k) => (
-              <button
-                key={k.id}
-                type="button"
-                onClick={() => setStockKindFilter(k.id)}
-                className={`h-9 px-3 rounded-lg text-xs font-medium border transition whitespace-nowrap ${
-                  stockKindFilter === k.id
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {k.label}
-              </button>
-            ))}
-          </div>
+          <FilterDropdown
+            label="Loại hàng"
+            value={stockKindFilter}
+            onChange={setStockKindFilter}
+            options={
+              isMaterialsMode
+                ? [
+                    { value: 'all', label: 'Tất cả NVL & BTP' },
+                    { value: 'mat', label: 'Nguyên liệu' },
+                    { value: 'sem', label: 'Bán thành phẩm' },
+                  ]
+                : [
+                    { value: 'all', label: 'Tất cả' },
+                    { value: 'trade', label: 'Hàng mua bán' },
+                    { value: 'mfg', label: 'Thành phẩm SX' },
+                    { value: 'combo', label: 'Combo / Set' },
+                  ]
+            }
+          />
           {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
         </div>
 

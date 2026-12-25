@@ -1665,32 +1665,23 @@ export function StockInPage({
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {(isProductionMode
-              ? [{ id: 'all', label: 'Lệnh Sản xuất (MFG-)' }]
-              : [
-                  { id: 'all', label: 'Tất cả' },
-                  { id: 'nhap', label: 'Phiếu Nhập' },
-                  { id: 'xuat', label: 'Phiếu Xuất' },
-                  { id: 'kiem_ke', label: 'Kiểm kê' },
-                  { id: 'mat', label: 'Nguyên liệu' },
-                  { id: 'debt', label: 'Ghi nợ NCC' },
-                ]
-            ).map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setKindFilter(f.id)}
-                className={`h-9 px-3 rounded-lg text-xs font-medium border transition whitespace-nowrap ${
-                  kindFilter === f.id
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
+          <FilterDropdown
+            label={isProductionMode ? 'Loại lệnh' : 'Loại phiếu'}
+            value={kindFilter}
+            onChange={setKindFilter}
+            options={
+              isProductionMode
+                ? [{ value: 'all', label: 'Lệnh Sản xuất (MFG-)' }]
+                : [
+                    { value: 'all', label: 'Tất cả' },
+                    { value: 'nhap', label: 'Phiếu Nhập' },
+                    { value: 'xuat', label: 'Phiếu Xuất' },
+                    { value: 'kiem_ke', label: 'Kiểm kê' },
+                    { value: 'mat', label: 'Nguyên liệu' },
+                    { value: 'debt', label: 'Ghi nợ NCC' },
+                  ]
+            }
+          />
           {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
         </div>
 
