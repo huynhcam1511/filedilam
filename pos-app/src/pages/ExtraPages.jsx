@@ -3138,7 +3138,7 @@ export function SimpleSettingsPage({
                   <div className="pb-5 border-b border-slate-200">
                     <div className="pb-2.5 border-b border-slate-200 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="text-xs font-bold font-heading text-slate-900">2. Tọa độ cửa hàng</div>
+                        <div className="text-xs font-bold font-heading text-slate-900">3. Tọa độ cửa hàng</div>
                       </div>
                       <label className="flex items-center gap-2 cursor-pointer text-[11px] font-semibold text-slate-700">
                         <input
@@ -3294,7 +3294,7 @@ export function SimpleSettingsPage({
                   <div className="pb-5 border-b border-slate-200 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-bold font-heading text-slate-900">
-                        3. Thiết bị đang đăng nhập ({(activeSessions || []).filter((s) => !s.revoked).length})
+                        4. Thiết bị đang đăng nhập ({(activeSessions || []).filter((s) => !s.revoked).length})
                       </div>
                       <span className="text-[11px] text-slate-400">Chủ tối đa 2 máy • NV 1 máy/Gmail</span>
                     </div>

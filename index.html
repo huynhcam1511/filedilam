@@ -670,9 +670,111 @@
       }
       .ind-spec-cols {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 24px;
         margin-top: 28px;
+      }
+      .nav-ind-dropdown {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+      }
+      .nav-ind-trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        background: transparent;
+        border: none;
+        padding: 8px 12px;
+        border-radius: 999px;
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        color: #1e293b;
+        cursor: pointer;
+        transition: background 0.15s, color 0.15s;
+      }
+      .nav-ind-trigger:hover,
+      .nav-ind-dropdown.open .nav-ind-trigger {
+        background: #ecfdf5;
+        color: #059669;
+      }
+      .nav-ind-mega {
+        position: fixed;
+        top: 72px;
+        left: 50%;
+        transform: translateX(-50%) translateY(6px);
+        width: min(980px, calc(100vw - 32px));
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 20px;
+        padding: 24px 28px;
+        box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.16);
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s;
+        z-index: 900;
+      }
+      .nav-ind-dropdown:hover .nav-ind-mega,
+      .nav-ind-dropdown.open .nav-ind-mega {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: translateX(-50%) translateY(0);
+      }
+      .nav-ind-mega-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .nav-ind-col-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 700;
+        color: #0f172a;
+        padding-bottom: 10px;
+        margin-bottom: 10px;
+        border-bottom: 1px solid #f1f5f9;
+      }
+      .nav-ind-col-sub {
+        display: block;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: #64748b;
+        margin-top: 2px;
+      }
+      .nav-ind-links {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 2px;
+      }
+      .nav-ind-links a {
+        display: block;
+        padding: 6px 8px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 500;
+        color: #334155;
+        text-decoration: none;
+        transition: background 0.12s, color 0.12s;
+      }
+      .nav-ind-links a:hover {
+        background: #ecfdf5;
+        color: #059669;
+      }
+      .ind-spec-list li a {
+        color: inherit;
+        text-decoration: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        transition: color 0.15s;
+      }
+      .ind-spec-list li a:hover {
+        color: #059669;
       }
       .ind-spec-list {
         list-style: none;
@@ -692,7 +794,8 @@
         .hero-visual-box { height: 240px; }
         .trust-strip { grid-template-columns: 1fr; gap: 16px; }
         .sol-grid-2, .online-acc-wrap { grid-template-columns: 1fr; }
-        .ind-spec-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .ind-spec-cols { grid-template-columns: 1fr; }
+        .nav-ind-mega-grid { grid-template-columns: 1fr; }
       }
       @media (max-width: 560px) {
         .ind-spec-cols { grid-template-columns: 1fr; }
@@ -721,6 +824,86 @@
         </div>
         <nav class="nav-links">
           <a href="#phan-he">Phân hệ Web App</a>
+          <div class="nav-ind-dropdown" id="navIndDropdown">
+            <button type="button" class="nav-ind-trigger" id="navIndTrigger" aria-expanded="false">
+              <span>Ngành hàng</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="nav-ind-mega">
+              <div class="nav-ind-mega-grid">
+                <div>
+                  <div class="nav-ind-col-title">
+                    <span style="width:28px;height:28px;border-radius:8px;background:#e0f2fe;color:#0284c7;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+                    </span>
+                    <div>
+                      <div>Thương mại</div>
+                      <span class="nav-ind-col-sub">Bán buôn, Bán lẻ &amp; TMĐT</span>
+                    </div>
+                  </div>
+                  <div class="nav-ind-links">
+                    <a href="/?industry=grocery">Tạp hóa &amp; Siêu thị mini</a>
+                    <a href="/?industry=fashion">Thời trang &amp; Phụ kiện</a>
+                    <a href="/?industry=cosmetics">Mỹ phẩm &amp; Nước hoa</a>
+                    <a href="/?industry=electronics">Điện tử &amp; Điện máy</a>
+                    <a href="/?industry=pharmacy">Nhà thuốc &amp; Quầy thuốc</a>
+                    <a href="/?industry=mom_baby">Mẹ &amp; Bé</a>
+                    <a href="/?industry=flower_gift">Hoa tươi &amp; Quà tặng</a>
+                    <a href="/?industry=stationery">Sách &amp; Văn phòng phẩm</a>
+                    <a href="/?industry=agri_food">Nông sản &amp; Thực phẩm sạch</a>
+                    <a href="/?industry=ecom">Bán hàng Online (Shopee/TikTok/Zalo)</a>
+                    <a href="/?industry=wholesale">Kho sỉ &amp; Đại lý</a>
+                  </div>
+                </div>
+                <div>
+                  <div class="nav-ind-col-title">
+                    <span style="width:28px;height:28px;border-radius:8px;background:#ecfdf5;color:#059669;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" x2="6" y1="2" y2="4"/><line x1="10" x2="10" y1="2" y2="4"/><line x1="14" x2="14" y1="2" y2="4"/></svg>
+                    </span>
+                    <div>
+                      <div>Dịch vụ</div>
+                      <span class="nav-ind-col-sub">Ăn uống, Làm đẹp, Lưu trú &amp; Sửa chữa</span>
+                    </div>
+                  </div>
+                  <div class="nav-ind-links">
+                    <a href="/?industry=retail_fnb">Quán cà phê &amp; Trà sữa</a>
+                    <a href="/?industry=restaurant">Quán ăn &amp; Nhà hàng</a>
+                    <a href="/?industry=billiards_karaoke">Karaoke, Bida &amp; Giải trí</a>
+                    <a href="/?industry=spa_salon">Spa &amp; Thẩm mỹ viện</a>
+                    <a href="/?industry=hair_nail">Hair Salon, Nail &amp; Mi</a>
+                    <a href="/?industry=clinic">Phòng khám &amp; Nha khoa</a>
+                    <a href="/?industry=gym_yoga">Gym, Yoga &amp; Pilates</a>
+                    <a href="/?industry=hotel_homestay">Khách sạn &amp; Homestay</a>
+                    <a href="/?industry=rental">Nhà trọ &amp; Phòng cho thuê</a>
+                    <a href="/?industry=garage">Gara &amp; Sửa chữa xe</a>
+                    <a href="/?industry=wedding">Studio &amp; Cưới hỏi</a>
+                  </div>
+                </div>
+                <div>
+                  <div class="nav-ind-col-title">
+                    <span style="width:28px;height:28px;border-radius:8px;background:#fef3c7;color:#d97706;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg>
+                    </span>
+                    <div>
+                      <div>Sản xuất, Xây dựng &amp; Vận hành</div>
+                      <span class="nav-ind-col-sub">Xưởng SX, Vật liệu, Nội thất &amp; Vận tải</span>
+                    </div>
+                  </div>
+                  <div class="nav-ind-links">
+                    <a href="/?industry=workshop">Xưởng sản xuất &amp; Gia công</a>
+                    <a href="/?industry=construction">Xây dựng &amp; Vật tư</a>
+                    <a href="/?industry=interior">Nội thất &amp; Thi công</a>
+                    <a href="/?industry=transport">Vận tải &amp; Chành xe</a>
+                    <a href="/?industry=central_kitchen">Xưởng bánh &amp; Bếp trung tâm</a>
+                  </div>
+                  <div style="margin-top:16px;padding:12px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
+                    <div style="font-size:12px;font-weight:700;color:#0f172a;">1 Core chung cho mọi ngành</div>
+                    <div style="font-size:11.5px;color:#64748b;margin-top:3px;line-height:1.45;">Đủ 8 phân hệ: POS, Hóa đơn, Ca, Kho BOM, Nhập/Xuất, Thu Chi &amp; Công nợ.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
           <a href="/ecom">Mẫu File Đi Làm</a>
           <a href="faq.html">Hỏi đáp</a>
           <a href="custom.html" class="nav-link-custom">
@@ -1131,43 +1314,39 @@
         </div>
         <div class="ind-spec-cols">
           <div>
-            <div style="font-size:14px; font-weight:700; color:#059669;">Bán buôn, bán lẻ</div>
+            <div style="font-size:14.5px; font-weight:700; color:#0284c7;">1. Thương mại (Bán buôn, Bán lẻ &amp; TMĐT)</div>
             <ul class="ind-spec-list">
-              <li>Tạp hóa &amp; Siêu thị mini</li>
-              <li>Thời trang &amp; Phụ kiện</li>
-              <li>Mỹ phẩm &amp; Nước hoa</li>
-              <li>Vật liệu xây dựng</li>
-              <li>Nội thất &amp; Thi công</li>
+              <li><a href="/?industry=grocery">Tạp hóa &amp; Siêu thị mini</a></li>
+              <li><a href="/?industry=fashion">Thời trang &amp; Phụ kiện</a></li>
+              <li><a href="/?industry=cosmetics">Mỹ phẩm &amp; Nước hoa</a></li>
+              <li><a href="/?industry=electronics">Điện tử &amp; Điện máy</a></li>
+              <li><a href="/?industry=pharmacy">Nhà thuốc &amp; Quầy thuốc</a></li>
+              <li><a href="/?industry=ecom">Shop Online (Shopee, TikTok, Zalo)</a></li>
+              <li><a href="/?industry=wholesale">Kho sỉ &amp; Đại lý phân phối</a></li>
             </ul>
           </div>
           <div>
-            <div style="font-size:14px; font-weight:700; color:#059669;">Ăn uống, giải trí</div>
+            <div style="font-size:14.5px; font-weight:700; color:#059669;">2. Dịch vụ (Ăn uống, Làm đẹp, Lưu trú &amp; Xe)</div>
             <ul class="ind-spec-list">
-              <li>Quán cà phê, Trà sữa</li>
-              <li>Quán ăn, Nhà hàng</li>
-              <li>Bếp bánh &amp; Đồ ăn vặt</li>
-              <li>Khu vui chơi, Bida</li>
-              <li>Mô hình Take-away</li>
+              <li><a href="/?industry=retail_fnb">Quán cà phê &amp; Trà sữa</a></li>
+              <li><a href="/?industry=restaurant">Quán ăn &amp; Nhà hàng</a></li>
+              <li><a href="/?industry=billiards_karaoke">Karaoke, Bida &amp; Giải trí</a></li>
+              <li><a href="/?industry=spa_salon">Spa, Hair Salon &amp; Nail</a></li>
+              <li><a href="/?industry=clinic">Phòng khám &amp; Gym / Yoga</a></li>
+              <li><a href="/?industry=hotel_homestay">Khách sạn, Homestay &amp; Nhà trọ</a></li>
+              <li><a href="/?industry=garage">Gara &amp; Sửa chữa xe</a></li>
             </ul>
           </div>
           <div>
-            <div style="font-size:14px; font-weight:700; color:#059669;">Sức khỏe, làm đẹp</div>
+            <div style="font-size:14.5px; font-weight:700; color:#d97706;">3. Sản xuất, Xây dựng &amp; Vận hành</div>
             <ul class="ind-spec-list">
-              <li>Spa &amp; Thẩm mỹ viện</li>
-              <li>Hair Salon, Barber</li>
-              <li>Tiệm Nail &amp; Nối mi</li>
-              <li>Phòng khám nhỏ</li>
-              <li>Studio Cưới hỏi</li>
-            </ul>
-          </div>
-          <div>
-            <div style="font-size:14px; font-weight:700; color:#059669;">Dịch vụ &amp; Vận hành</div>
-            <ul class="ind-spec-list">
-              <li>Nhà trọ &amp; Phòng cho thuê</li>
-              <li>Gara &amp; Sửa chữa xe</li>
-              <li>Vận tải &amp; Chành xe</li>
-              <li>Shop Shopee, TikTok, Zalo</li>
-              <li>Kho sỉ &amp; Đại lý</li>
+              <li><a href="/?industry=workshop">Xưởng sản xuất &amp; Gia công</a></li>
+              <li><a href="/?industry=construction">Xây dựng &amp; Vật liệu xây dựng</a></li>
+              <li><a href="/?industry=interior">Thiết kế &amp; Thi công Nội thất</a></li>
+              <li><a href="/?industry=transport">Vận tải &amp; Chành xe</a></li>
+              <li><a href="/?industry=central_kitchen">Xưởng bánh &amp; Bếp trung tâm</a></li>
+              <li><a href="/?industry=flower_gift">Hoa tươi &amp; Quà tặng (BOM bó)</a></li>
+              <li><a href="/?industry=wedding">Studio &amp; Tổ chức sự kiện</a></li>
             </ul>
           </div>
         </div>
@@ -1616,7 +1795,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798208812625';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798208913713';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {

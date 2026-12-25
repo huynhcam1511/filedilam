@@ -11747,18 +11747,24 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     { id: 'settings', group: 'Core 5 • Hệ thống & Phân quyền', name: 'Trang trí Tiệm, VietQR & 3 Cấp PIN', subfeatures: ['Logo & Theme', 'PIN Chủ/QL/NV', 'Khổ giấy in'], active: true },
   ];
 
+  const ADMIN_MACRO_PILLARS = [
+    { id: 'commerce', title: '1. Thương mại', subtitle: 'Bán buôn, Bán lẻ & TMĐT', accent: '#0284c7', bg: '#f0f9ff', border: '#bae6fd' },
+    { id: 'service', title: '2. Dịch vụ', subtitle: 'Ăn uống, Làm đẹp, Lưu trú & Sửa chữa', accent: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
+    { id: 'production', title: '3. Sản xuất, Xây dựng & Vận hành', subtitle: 'Xưởng SX, Vật liệu, Nội thất & Vận tải', accent: '#d97706', bg: '#fffbeb', border: '#fde68a' },
+  ];
+
   const DEFAULT_INDUSTRIES = [
-    { id: 'retail_fnb', name: 'Bán lẻ & F&B', version: 'v1.2.0', plusPrice: 49000, proPrice: 139000, fullPrice: 690000, stage: 'Kế hoạch', active: true, disabledModules: [], extensions: ['Sơ đồ Bàn / Mang về', 'Topping & Ghi chú nhanh', 'In tem dán ly / Bếp'] },
-    { id: 'fashion', name: 'Thời trang & Mỹ phẩm', version: 'v1.1.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Kế hoạch', active: true, disabledModules: ['expenses'], extensions: ['Biến thể Size / Màu sắc', 'In tem mã vạch quần áo', 'Đổi trả & Tích điểm'] },
-    { id: 'grocery', name: 'Tạp hóa & Siêu thị mini', version: 'v1.1.0', plusPrice: 39000, proPrice: 119000, fullPrice: 590000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'expenses'], extensions: ['Quét mã vạch (Barcode)', 'Cảnh báo Hạn sử dụng', 'Giá sỉ / Giá lẻ theo SL'] },
-    { id: 'construction', name: 'Xây dựng & Vật tư', version: 'v1.0.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Theo dõi Công trình', 'Công nợ Chủ thầu theo đợt', 'Xuất giao hàng nhiều chuyến'] },
-    { id: 'transport', name: 'Vận tải & Chành xe', version: 'v1.0.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['inventory', 'stock_in'], extensions: ['Phiếu Vận đơn & Tuyến', 'Sổ Dầu & Phí cầu đường', 'Thu hộ COD & Giao nhận'] },
-    { id: 'rental', name: 'Nhà trọ & Phòng cho thuê', version: 'v1.0.0', plusPrice: 49000, proPrice: 129000, fullPrice: 650000, stage: 'Kế hoạch', active: true, disabledModules: ['pos', 'shifts', 'stock_in', 'inventory'], extensions: ['Chốt số Điện / Nước', 'Hợp đồng & Tiền cọc', 'Nhắc tiền phòng Zalo', 'Sổ sửa chữa & Tài sản phòng'] },
-    { id: 'spa_salon', name: 'Spa / Tiệm tóc / Nail', version: 'v0.9.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Kế hoạch', active: true, disabledModules: ['stock_in'], extensions: ['Lịch hẹn & Giường/Ghế', 'Hoa hồng Kỹ thuật viên', 'Thẻ liệu trình trả trước'] },
-    { id: 'garage', name: 'Gara & Sửa xe', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Phiếu Biển số xe', 'Nhắc lịch bảo dưỡng', 'Kho phụ tùng & Công thợ'] },
-    { id: 'wedding', name: 'Cưới hỏi & Studio', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'stock_in'], extensions: ['Lịch chụp & Trả váy cưới', 'Thu cọc theo giai đoạn', 'Checklist Ekip & Trang điểm'] },
-    { id: 'interior', name: 'Nội thất & Thi công', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Báo giá & Nghiệm thu', 'Tiến độ & Bảo hành', 'Định mức Gỗ / Phụ kiện'] },
-    { id: 'ecom', name: 'Bán hàng Online & Sàn TMĐT', version: 'v1.5.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Đang chạy', active: true, disabledModules: [], extensions: ['Kênh Shopee / TikTok / Zalo', 'ĐVVC & Đối soát tiền COD', 'Hoàn kho tự động khi Hoàn/Hủy'] },
+    { id: 'retail_fnb', macroId: 'service', name: 'Bán lẻ & F&B', version: 'v1.2.0', plusPrice: 49000, proPrice: 139000, fullPrice: 690000, stage: 'Kế hoạch', active: true, disabledModules: [], extensions: ['Sơ đồ Bàn / Mang về', 'Topping & Ghi chú nhanh', 'In tem dán ly / Bếp'] },
+    { id: 'fashion', macroId: 'commerce', name: 'Thời trang & Mỹ phẩm', version: 'v1.1.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Kế hoạch', active: true, disabledModules: ['expenses'], extensions: ['Biến thể Size / Màu sắc', 'In tem mã vạch quần áo', 'Đổi trả & Tích điểm'] },
+    { id: 'grocery', macroId: 'commerce', name: 'Tạp hóa & Siêu thị mini', version: 'v1.1.0', plusPrice: 39000, proPrice: 119000, fullPrice: 590000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'expenses'], extensions: ['Quét mã vạch (Barcode)', 'Cảnh báo Hạn sử dụng', 'Giá sỉ / Giá lẻ theo SL'] },
+    { id: 'construction', macroId: 'production', name: 'Xây dựng & Vật tư', version: 'v1.0.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Theo dõi Công trình', 'Công nợ Chủ thầu theo đợt', 'Xuất giao hàng nhiều chuyến'] },
+    { id: 'transport', macroId: 'production', name: 'Vận tải & Chành xe', version: 'v1.0.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['inventory', 'stock_in'], extensions: ['Phiếu Vận đơn & Tuyến', 'Sổ Dầu & Phí cầu đường', 'Thu hộ COD & Giao nhận'] },
+    { id: 'rental', macroId: 'service', name: 'Nhà trọ & Phòng cho thuê', version: 'v1.0.0', plusPrice: 49000, proPrice: 129000, fullPrice: 650000, stage: 'Kế hoạch', active: true, disabledModules: ['pos', 'shifts', 'stock_in', 'inventory'], extensions: ['Chốt số Điện / Nước', 'Hợp đồng & Tiền cọc', 'Nhắc tiền phòng Zalo', 'Sổ sửa chữa & Tài sản phòng'] },
+    { id: 'spa_salon', macroId: 'service', name: 'Spa / Tiệm tóc / Nail', version: 'v0.9.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Kế hoạch', active: true, disabledModules: ['stock_in'], extensions: ['Lịch hẹn & Giường/Ghế', 'Hoa hồng Kỹ thuật viên', 'Thẻ liệu trình trả trước'] },
+    { id: 'garage', macroId: 'service', name: 'Gara & Sửa xe', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Phiếu Biển số xe', 'Nhắc lịch bảo dưỡng', 'Kho phụ tùng & Công thợ'] },
+    { id: 'wedding', macroId: 'service', name: 'Cưới hỏi & Studio', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'stock_in'], extensions: ['Lịch chụp & Trả váy cưới', 'Thu cọc theo giai đoạn', 'Checklist Ekip & Trang điểm'] },
+    { id: 'interior', macroId: 'production', name: 'Nội thất & Thi công', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Báo giá & Nghiệm thu', 'Tiến độ & Bảo hành', 'Định mức Gỗ / Phụ kiện'] },
+    { id: 'ecom', macroId: 'commerce', name: 'Bán hàng Online & Sàn TMĐT', version: 'v1.5.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Đang chạy', active: true, disabledModules: [], extensions: ['Kênh Shopee / TikTok / Zalo', 'ĐVVC & Đối soát tiền COD', 'Hoàn kho tự động khi Hoàn/Hủy'] },
   ];
 
   const INDUSTRY_PLAN_BLUEPRINT = [
@@ -11883,8 +11889,24 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           </div>
           <div class="wa-org-stem-down"></div>
         </div>
-        <div class="wa-org-branches">
-          ${catalogIndustries.map((ind) => {
+        <div style="display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; width: 100%; max-width: 1460px; align-items: start; margin-top: 4px;">
+          ${ADMIN_MACRO_PILLARS.map((pillar) => {
+            const pillarIndustries = catalogIndustries.filter((ind) => {
+              const def = DEFAULT_INDUSTRIES.find((d) => d.id === ind.id);
+              const mId = ind.macroId || def?.macroId || 'service';
+              return mId === pillar.id;
+            });
+            return `
+              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:12px;">
+                <div style="background:${pillar.bg}; border:1px solid ${pillar.border}; border-radius:10px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                  <div>
+                    <div style="font-size:13.5px; font-weight:800; color:#0f172a;">${escapeHtml(pillar.title)}</div>
+                    <div style="font-size:11px; color:#475569; margin-top:2px;">${escapeHtml(pillar.subtitle)}</div>
+                  </div>
+                  <span style="font-size:11px; font-weight:700; color:${pillar.accent}; white-space:nowrap;">${pillarIndustries.length} ngành</span>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:12px;">
+                  ${pillarIndustries.map((ind) => {
             const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
             const stage = ind.stage || bp.stage || 'Sẵn sàng';
             const isReady = stage === 'Sẵn sàng';
@@ -11898,8 +11920,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               .map(m => ({ mod: m, meta: getIndustryModuleMeta(ind, m) }))
               .filter(({ mod, meta }) => meta.enabled && meta.label !== mod.name);
             return `
-              <div class="wa-org-branch">
-                <div class="wa-org-card" style="border-bottom: 3px solid ${isReady ? '#059669' : '#f59e0b'};">
+              <div class="wa-org-branch" style="padding-top:0; width:100%; min-width:0;">
+                <div class="wa-org-card" style="width:100%; min-width:0; border-bottom: 3px solid ${isReady ? '#059669' : '#f59e0b'};">
                   <div class="wa-org-code">
                     <span>IND-${escapeHtml(ind.id.toUpperCase().slice(0, 6))} &bull; ${escapeHtml(ind.version || 'v1.0.0')}</span>
                     <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#64748b'}; font-weight:700; text-decoration:none;">Mở xem ↗</a>
@@ -11974,6 +11996,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               </div>
             `;
           }).join('')}
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
       </div>
     `;
@@ -11981,7 +12007,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const btnModeUnified = document.getElementById('btnOrgModeUnified');
     const btnModeCore = document.getElementById('btnOrgModeCore');
     if (btnModeUnified) {
-      btnModeUnified.textContent = `1 Core → ${catalogIndustries.length} Ngành`;
+      btnModeUnified.textContent = `1 Core → 3 Trụ cột (${catalogIndustries.length} Ngành)`;
       btnModeUnified.style.background = orgChartMode === 'unified' ? '#059669' : '#fff';
       btnModeUnified.style.color = orgChartMode === 'unified' ? '#fff' : '#475569';
       btnModeUnified.onclick = () => { orgChartMode = 'unified'; renderMatrixPlanView(); };

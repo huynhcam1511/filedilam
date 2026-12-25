@@ -23,7 +23,7 @@ import {
   evaluateDeviceSessions,
   PLAN_LIMITS,
 } from './quota.js';
-import { getIndustryPreset, getCodStatusInfo, getChannelDefaults, INDUSTRY_PRESETS } from './industryPresets.js';
+import { getIndustryPreset, getCodStatusInfo, getChannelDefaults, INDUSTRY_PRESETS, MACRO_PILLARS } from './industryPresets.js';
 import { getDefaultCatalogs, DEFAULT_SHIFT_CHECKLISTS } from './masterCatalogs.js';
 import { getDemoDataset } from './demoData.js';
 import { getBrandStorageKey } from './shopTheme.js';
@@ -371,5 +371,22 @@ describe('quota & POS calculation helpers', () => {
       evaluateDeviceSessions([{ deviceId: 'O1', email: 'chu@g.com', lastActiveMs: 3000, revoked: true }], 'O1', 'chu@g.com', 'owner', PLAN_LIMITS.pro).allowed,
       false
     );
+  });
+
+  it('organizes all industry presets under Kiềng 3 Chân macro pillars and resolves demo datasets', () => {
+    assert.deepEqual(
+      MACRO_PILLARS.map((p) => p.id),
+      ['commerce', 'service', 'production']
+    );
+    const nonCore = Object.values(INDUSTRY_PRESETS).filter((p) => p.id !== 'core');
+    assert.ok(nonCore.length >= 27);
+    nonCore.forEach((p) => {
+      assert.ok(['commerce', 'service', 'production'].includes(p.macroId), `Missing macroId on ${p.id}`);
+      const ds = getDemoDataset(p.id);
+      assert.ok(Array.isArray(ds.products) && ds.products.length > 0, `Demo products missing for ${p.id}`);
+    });
+    assert.equal(getIndustryPreset('cosmetics').enableChannel, true);
+    assert.equal(getIndustryPreset('restaurant').enableRecipe, true);
+    assert.equal(getIndustryPreset('workshop').macroId, 'production');
   });
 });

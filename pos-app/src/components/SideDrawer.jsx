@@ -31,7 +31,7 @@ export default function SideDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[1px] flex justify-end animate-fade-in"
+      className="fixed inset-0 z-[70] bg-slate-900/35 backdrop-blur-[1px] flex justify-end animate-fade-in"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
