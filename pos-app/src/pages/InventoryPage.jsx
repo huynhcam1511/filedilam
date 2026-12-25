@@ -23,7 +23,53 @@ const fmtVndInput = (val) => {
   const n = Number(String(val ?? '').replace(/[^\d]/g, ''));
   return n > 0 ? new Intl.NumberFormat('vi-VN').format(n) : '';
 };
-const parseVndInput = (val) => String(val ?? '').replace(/[^\d]/g, '');
+
+function MoneyInput({ value, onChange, readOnly = false, placeholder = '0', className = '' }) {
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [composing, setComposing] = useState(false);
+
+  const rawClean = (v) => String(v ?? '').replace(/[^\d]/g, '');
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      readOnly={readOnly}
+      value={readOnly || !focused ? fmtVndInput(value) : draft}
+      placeholder={placeholder}
+      className={className}
+      onFocus={() => {
+        if (readOnly) return;
+        setFocused(true);
+        setDraft(rawClean(value));
+      }}
+      onCompositionStart={() => setComposing(true)}
+      onCompositionEnd={(e) => {
+        setComposing(false);
+        const clean = rawClean(e.currentTarget.value);
+        setDraft(clean);
+        onChange?.(clean);
+      }}
+      onChange={(e) => {
+        if (readOnly) return;
+        const val = e.target.value;
+        setDraft(val);
+        if (!composing && !e.nativeEvent?.isComposing) {
+          onChange?.(rawClean(val));
+        }
+      }}
+      onBlur={() => {
+        if (readOnly) return;
+        setFocused(false);
+        setComposing(false);
+        const clean = rawClean(draft);
+        setDraft(clean);
+        onChange?.(clean);
+      }}
+    />
+  );
+}
 import { encryptText } from '../services/crypto';
 import { resizeImageToDataUrl } from '../services/shopTheme';
 import { deleteWorkspaceCompletely, trackQuotaHitTelemetry } from '../services/posStore';
@@ -825,11 +871,9 @@ export default function InventoryPage({
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               {itemKind === 'MAT' ? 'Giá bán (tùy chọn)' : 'Giá bán lẻ'}
             </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={fmtVndInput(price)}
-              onChange={(e) => setPrice(parseVndInput(e.target.value))}
+            <MoneyInput
+              value={price}
+              onChange={setPrice}
               placeholder="0"
               className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums"
             />
@@ -838,12 +882,10 @@ export default function InventoryPage({
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               {newRecipeRows.length > 0 ? 'Giá vốn (BOM)' : 'Giá vốn'}
             </label>
-            <input
-              type="text"
-              inputMode="numeric"
+            <MoneyInput
               readOnly={newRecipeRows.length > 0}
-              value={fmtVndInput(newRecipeRows.length > 0 ? computeRecipeCost(newRecipeRows, products) : cost)}
-              onChange={(e) => setCost(parseVndInput(e.target.value))}
+              value={newRecipeRows.length > 0 ? computeRecipeCost(newRecipeRows, products) : cost}
+              onChange={setCost}
               placeholder="0"
               className={`w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums ${
                 newRecipeRows.length > 0 ? 'bg-slate-50 text-emerald-700' : ''
@@ -876,11 +918,9 @@ export default function InventoryPage({
           {itemKind !== 'MAT' ? (
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Giá sỉ (tùy chọn)</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={fmtVndInput(wholesalePrice)}
-                onChange={(e) => setWholesalePrice(parseVndInput(e.target.value))}
+              <MoneyInput
+                value={wholesalePrice}
+                onChange={setWholesalePrice}
                 placeholder="0"
                 className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
               />
@@ -1157,22 +1197,18 @@ export default function InventoryPage({
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               {editTarget?.isMaterial || String(editTarget?.id || '').startsWith('MAT-') ? 'Giá bán (tùy chọn)' : 'Giá bán *'}
             </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={fmtVndInput(price)}
-              onChange={(e) => setPrice(parseVndInput(e.target.value))}
+            <MoneyInput
+              value={price}
+              onChange={setPrice}
               placeholder="0"
               className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums"
             />
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Giá vốn</label>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={fmtVndInput(cost)}
-              onChange={(e) => setCost(parseVndInput(e.target.value))}
+            <MoneyInput
+              value={cost}
+              onChange={setCost}
               placeholder="0"
               className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums"
             />
