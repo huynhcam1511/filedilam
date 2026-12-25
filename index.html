@@ -720,37 +720,13 @@
         margin: 12px 0 0;
       }
       .ind-spec-list li {
+        padding: 11px 0;
         border-bottom: 1px solid #f1f5f9;
-      }
-      .ind-spec-list li:last-child { border-bottom: none; }
-      .ind-spec-link {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 11px 10px;
-        margin: 0 -10px;
-        border-radius: 10px;
         font-size: 15px;
         font-weight: 500;
         color: #0a0a0a;
-        text-decoration: none;
-        cursor: pointer;
-        transition: background-color 0.15s ease, color 0.15s ease;
       }
-      .ind-spec-link:hover {
-        background-color: #f8fafc;
-        color: #059669;
-      }
-      .ind-spec-link svg {
-        color: #94a3b8;
-        transition: color 0.15s ease, transform 0.15s ease;
-        flex-shrink: 0;
-      }
-      .ind-spec-link:hover svg {
-        color: #059669;
-        transform: translateX(3px);
-      }
+      .ind-spec-list li:last-child { border-bottom: none; }
 
       @media (max-width: 900px) {
         .hero-stage { grid-template-columns: 1fr; gap: 28px; padding: 16px 0 32px; min-height: auto; }
@@ -1064,176 +1040,53 @@
         </div>
       </section>
 
-      <!-- GIẢI PHÁP BÁN HÀNG ONLINE -->
-      <section id="giai-phap-online" class="sol-section fdl-reveal">
-        <div class="sol-head">
-          <h2>Giải pháp bán hàng Online</h2>
-          <p>Quản lý đa kênh từ sàn TMĐT, mạng xã hội đến giao hàng và đối soát COD tập trung</p>
-        </div>
-        <div class="online-acc-wrap">
-          <div id="onlineAccordion">
-            <div class="acc-item is-open">
-              <button type="button" class="acc-trigger" data-acc-idx="0">
-                <span>Đồng bộ sàn TMĐT và mạng xã hội</span>
-                <span class="acc-plus">&minus;</span>
-              </button>
-              <div class="acc-body">
-                Ghi nhận và phân loại đơn hàng từ Shopee, TikTok Shop, Facebook, Zalo, Khách sỉ trên cùng một bảng điều khiển, tự động trừ tồn kho thực tế.
-              </div>
-            </div>
-            <div class="acc-item">
-              <button type="button" class="acc-trigger" data-acc-idx="1">
-                <span>Đối soát COD hàng loạt &amp; cảnh báo quá hạn</span>
-                <span class="acc-plus">+</span>
-              </button>
-              <div class="acc-body">
-                Theo dõi trạng thái Đang giao, Hoàn thành, Chờ COD và Tự động gắn cờ các đơn COD quá ngày dự kiến về tiền để không sót tiền đối soát.
-              </div>
-            </div>
-            <div class="acc-item">
-              <button type="button" class="acc-trigger" data-acc-idx="2">
-                <span>In phiếu gửi hàng A6 &amp; hóa đơn chuyên nghiệp</span>
-                <span class="acc-plus">+</span>
-              </button>
-              <div class="acc-body">
-                Chuyển đổi nhanh giữa Phiếu gửi hàng dán gói hàng và Hóa đơn bán lẻ kèm mã VietQR thanh toán cho khách nhận kiểm tra.
-              </div>
-            </div>
-            <div class="acc-item">
-              <button type="button" class="acc-trigger" data-acc-idx="3">
-                <span>Chính sách chiết khấu &amp; giá sỉ linh hoạt</span>
-                <span class="acc-plus">+</span>
-              </button>
-              <div class="acc-body">
-                Thiết lập sẵn chương trình chiết khấu theo %, theo số tiền, khách VIP hoặc đơn tối thiểu để áp dụng ngay khi chốt đơn.
-              </div>
-            </div>
-          </div>
-          <div class="hero-visual-box" style="height:380px; background:linear-gradient(135deg,#eff6ff 0%,#f8fafc 100%);">
-            <img src="./assets/hero-slide-ecom.jpg" alt="Giải pháp bán hàng Online đa sàn Shopee TikTok Zalo" style="object-position:center 18%;" />
-            <div style="position:absolute; left:18px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:14px; z-index:3;">
-              <div title="TikTok Shop" style="width:52px; height:52px; border-radius:999px; background:#ffffff; box-shadow:0 10px 24px -6px rgba(15,23,42,0.22); display:flex; align-items:center; justify-content:center; border:1px solid #f1f5f9;">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="#0f172a"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.87a8.16 8.16 0 0 0 4.76 1.52v-3.4a4.85 4.85 0 0 1-1-.3z"/></svg>
-              </div>
-              <div title="Shopee" style="width:52px; height:52px; border-radius:999px; background:#ee4d2d; box-shadow:0 10px 24px -6px rgba(238,77,45,0.42); display:flex; align-items:center; justify-content:center; border:2px solid #ffffff; color:#ffffff; font-weight:800; font-size:20px;">
-                S
-              </div>
-              <div title="Zalo &amp; Facebook" style="width:52px; height:52px; border-radius:999px; background:#0068ff; box-shadow:0 10px 24px -6px rgba(0,104,255,0.4); display:flex; align-items:center; justify-content:center; border:2px solid #ffffff; color:#ffffff; font-weight:800; font-size:13px; letter-spacing:-0.02em;">
-                Zalo
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- GIẢI PHÁP QUẢN LÝ NHÂN VIÊN (Tạm ẩn tới Giai đoạn 2 - Phòng ban) -->
-      <section id="giai-phap-nhan-su" class="sol-section fdl-reveal" style="display:none;">
-        <div class="sol-head">
-          <h2>Giải pháp quản lý nhân viên</h2>
-          <p>Chấm công, tính lương, sắp xếp ca, checklist bàn giao và phân quyền Gmail chặt chẽ</p>
-        </div>
-        <div class="portal-grid-4" style="gap:18px;">
-          <a href="/?industry=retail_fnb" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
-            <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
-              <img src="./assets/hero-merchant-vn.jpg" alt="Bảng chấm công" style="width:100%; height:100%; object-fit:cover; object-position:center 22%; display:block;" />
-            </div>
-            <div style="padding:18px 20px 20px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Bảng chấm công</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Ghi nhận giờ vào ca, ra ca, tăng ca OT và đối soát công làm việc trực tiếp trên hệ thống.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
-            </div>
-          </a>
-          <a href="/?industry=ecom" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
-            <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
-              <img src="./assets/hero-slide-fnb.jpg" alt="Bảng tính lương" style="width:100%; height:100%; object-fit:cover; object-position:center 22%; display:block;" />
-            </div>
-            <div style="padding:18px 20px 20px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Bảng tính lương</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Tự động tính lương theo số ca, giờ OT, phụ cấp và thưởng phạt, chốt chi vào Sổ Thu Chi.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
-            </div>
-          </a>
-          <a href="/?industry=fashion" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
-            <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
-              <img src="./assets/fashion-merchant-vn.jpg" alt="Lịch làm việc và ca" style="width:100%; height:100%; object-fit:cover; object-position:center 20%; display:block;" />
-            </div>
-            <div style="padding:18px 20px 20px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Lịch làm việc &amp; Ca</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Phân công ca theo tuần, tích checklist bàn giao và in Phiếu Kết Ca kiểm két cuối ngày.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
-            </div>
-          </a>
-          <a href="/?industry=spa_salon" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
-            <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
-              <img src="./assets/ecom-merchant-vn.jpg" alt="Phân quyền Gmail và GPS" style="width:100%; height:100%; object-fit:cover; object-position:center 20%; display:block;" />
-            </div>
-            <div style="padding:18px 20px 20px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Phân quyền &amp; GPS</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Mỗi nhân viên dùng Gmail riêng, khóa bán kính GPS tại cửa hàng và lưu Nhật ký hệ thống.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
-            </div>
-          </a>
-        </div>
-      </section>
-
       <!-- BẢO MẬT & HẠ TẦNG CÔNG NGHỆ -->
-      <div class="sec-banner-box fdl-reveal" style="padding:32px 28px; border:1.5px dashed #cbd5e1; border-radius:20px; margin:16px 0 64px;">
-        <div style="font-size:17px; font-weight:700; color:#0a0a0a; margin-bottom:8px;">
+      <div class="sec-banner-box fdl-reveal" style="padding:36px 32px; border:1.5px dashed #cbd5e1; border-radius:20px; margin:24px 0 64px;">
+        <div style="font-size:18px; font-weight:700; color:#0a0a0a; margin-bottom:8px;">
           Hạ tầng bảo mật chuẩn quốc tế — Bảo vệ tuyệt đối dữ liệu từng cửa hàng
         </div>
-        <p style="font-size:14.5px; font-weight:500; color:#404040; max-width:740px; margin:0 auto; line-height:1.6;">
+        <p style="font-size:15px; font-weight:500; color:#404040; max-width:740px; margin:0 auto; line-height:1.6;">
           Vận hành trên hạ tầng Google Cloud &amp; Firebase với cơ chế cô lập dữ liệu riêng biệt từng tài khoản Gmail, kết nối mã hóa SSL/TLS 256-bit, thanh toán VietQR chuẩn NAPAS về thẳng tài khoản chủ và lưu vết Nhật ký Hệ thống minh bạch.
         </p>
-        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:28px; margin-top:22px; padding-top:20px; border-top:1px solid #f1f5f9;">
-          <div style="display:inline-flex; align-items:center; gap:8px; color:#334155; font-size:13.5px; font-weight:600;">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M12.5 5.2a5.5 5.5 0 0 1 5.1 3.4A4 4 0 0 1 18 16.5H7.2a4.2 4.2 0 0 1-.8-8.3A5.5 5.5 0 0 1 12.5 5.2Z" stroke="#4285F4" stroke-width="2" fill="#eff6ff"/>
-              <path d="M7.5 16.5h10.5" stroke="#34A853" stroke-width="2" stroke-linecap="round"/>
-              <circle cx="17.5" cy="11.5" r="2" fill="#FBBC05"/>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:36px; margin-top:24px; padding-top:22px; border-top:1px solid #f1f5f9;">
+          <div style="display:inline-flex; align-items:center; gap:10px; color:#0a0a0a; font-size:14.5px; font-weight:600;">
+            <svg width="28" height="22" viewBox="0 0 36 28" fill="none" aria-hidden="true">
+              <path d="M22.6 8.3h1.5l4.3-4.3.2-1.8A13.4 13.4 0 0 0 6.1 9.5c.4-.3 1.4-.1 1.4-.1l8.6-1.4s.4-.7.7-.7a7.5 7.5 0 0 1 5.8 1Z" fill="#EA4335"/>
+              <path d="M31.6 9.5A13.4 13.4 0 0 0 28.6 2.2l-6 6a7.5 7.5 0 0 1 2.8 5.9v.7a3.7 3.7 0 0 1 0 7.4h-7.5l-.7.8v4.5l.7.7h7.5a9.7 9.7 0 0 0 6.2-18.7Z" fill="#4285F4"/>
+              <path d="M10.4 28.2h7.5v-6h-7.5a3.7 3.7 0 0 1-1.5-.3l-1.1.3-4.3 4.3-.3 1a9.6 9.6 0 0 0 7.2.7Z" fill="#34A853"/>
+              <path d="M10.4 9.5a9.7 9.7 0 0 0-7.2 17l5.7-5.7a3.7 3.7 0 1 1 4.9-4.9l5.7-5.7a9.6 9.6 0 0 0-9.1-.7Z" fill="#FBBC05"/>
             </svg>
             <span>Google Cloud</span>
           </div>
-          <div style="display:inline-flex; align-items:center; gap:8px; color:#334155; font-size:13.5px; font-weight:600;">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M5.5 17.5 8.2 4.8c.15-.7 1.1-.8 1.4-.15l2.5 4.8 2.4-2.8c.45-.5 1.25-.25 1.38.42L18.5 17.5 12 21l-6.5-3.5Z" fill="#FFCA28" stroke="#F57C00" stroke-width="1.5" stroke-linejoin="round"/>
+          <div style="display:inline-flex; align-items:center; gap:10px; color:#0a0a0a; font-size:14.5px; font-weight:600;">
+            <svg width="22" height="28" viewBox="0 0 24 32" fill="none" aria-hidden="true">
+              <path d="M4.2 22.8 7.5 2.4c.16-.96 1.44-1.18 1.9-.32L13 8.8l3.5-4.3c.56-.68 1.66-.4 1.82.46L21.8 22.8 12.8 28c-.5.28-1.1.28-1.6 0l-7-5.2Z" fill="#FFA000"/>
+              <path d="M12.8 28 21.8 22.8 18.3 5c-.16-.86-1.26-1.14-1.82-.46L4.2 22.8l7 5.2c.5.28 1.1.28 1.6 0Z" fill="#FFCA28"/>
             </svg>
-            <span>Firebase Auth &amp; Cloud</span>
+            <span>Firebase</span>
           </div>
-          <div style="display:inline-flex; align-items:center; gap:8px; color:#334155; font-size:13.5px; font-weight:600;">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect x="3" y="3" width="7" height="7" rx="1.5" stroke="#059669" stroke-width="2"/>
-              <rect x="14" y="3" width="7" height="7" rx="1.5" stroke="#059669" stroke-width="2"/>
-              <rect x="3" y="14" width="7" height="7" rx="1.5" stroke="#059669" stroke-width="2"/>
-              <path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3v2h-3zM14 19h2v2h-2z" fill="#059669"/>
-            </svg>
-            <span>VietQR NAPAS 24/7</span>
+          <div style="display:inline-flex; align-items:center; gap:10px; color:#0a0a0a; font-size:14.5px; font-weight:600;">
+            <img src="./assets/trust-cost.jpg" alt="VietQR NAPAS" style="width:32px; height:32px; object-fit:contain; border-radius:8px; display:block;" />
+            <span>VietQR NAPAS</span>
           </div>
-          <div style="display:inline-flex; align-items:center; gap:8px; color:#334155; font-size:13.5px; font-weight:600;">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M12 2.5 4.5 5.8v5.7c0 4.8 3.2 9.1 7.5 10.5 4.3-1.4 7.5-5.7 7.5-10.5V5.8L12 2.5Z" fill="#ecfdf5" stroke="#059669" stroke-width="1.8" stroke-linejoin="round"/>
-              <path d="m9 12.2 2 2 4.2-4.4" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span>Mã hóa SSL / TLS 256-bit</span>
+          <div style="display:inline-flex; align-items:center; gap:10px; color:#0a0a0a; font-size:14.5px; font-weight:600;">
+            <img src="./assets/trust-easy.jpg" alt="SSL 256-bit" style="width:32px; height:32px; object-fit:contain; border-radius:8px; display:block;" />
+            <span>SSL / TLS 256-bit</span>
           </div>
         </div>
       </div>
 
-      <!-- NGÀNH HÀNG CHUYÊN BIỆT + CTA (ẢNH 11) -->
+      <!-- NGÀNH HÀNG CHUYÊN BIỆT (Bảng liệt kê tổng đồng bộ từ Ma trận Admin) -->
       <div class="ind-spec-panel fdl-reveal">
         <div style="text-align:center; max-width:740px; margin:0 auto;">
           <h2 style="font-family:'Google Sans Flex','Inter',sans-serif; font-size:clamp(28px, 3.2vw, 40px); font-weight:700; color:#0a0a0a; letter-spacing:-0.025em; line-height:1.2; margin:0 0 10px;">
             Thiết kế quy trình chuyên biệt cho từng ngành hàng
           </h2>
           <p style="font-size:17px; font-weight:500; color:#404040; margin:0;">
-            Chọn ngành của bạn để khởi tạo ngay không gian làm việc với đầy đủ danh mục chuẩn hóa
+            Danh mục tổng hợp các mô hình kinh doanh được chuẩn hóa sẵn trên hệ thống File Đi Làm
           </p>
         </div>
         <div class="ind-spec-cols" id="landingIndSpecCols"></div>
-        <div style="text-align:center; margin-top:32px;">
-          <a href="/?industry=retail_fnb" class="fdl-btn fdl-btn-primary" style="height:44px; padding:0 26px; border-radius:999px; font-size:14.5px; box-shadow:0 8px 20px -6px rgba(5,150,105,0.4);">
-            Dùng thử miễn phí 0đ ngay
-          </a>
-        </div>
       </div>
       <script>
         (function () {
@@ -1242,25 +1095,19 @@
               id: 'commerce',
               title: 'Thương mại',
               sub: 'Bán buôn, Bán lẻ & Sàn TMĐT',
-              bg: '#eff6ff',
-              color: '#2563eb',
-              icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>'
+              img: './assets/macro-commerce.jpg'
             },
             {
               id: 'service',
               title: 'Dịch vụ',
               sub: 'Ăn uống, Làm đẹp, Lưu trú & Sửa chữa',
-              bg: '#ecfdf5',
-              color: '#059669',
-              icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg>'
+              img: './assets/macro-service.jpg'
             },
             {
               id: 'production',
               title: 'Sản xuất & Vận hành',
               sub: 'Xây dựng, Nội thất & Vận tải',
-              bg: '#fffbeb',
-              color: '#d97706',
-              icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 4.5v11L12 22l-9-4.5v-11L12 2Z"/><path d="m3 6.5 9 4.5 9-4.5"/><path d="M12 11v11"/></svg>'
+              img: './assets/trust-industry.jpg'
             }
           ];
           var FALLBACK_INDUSTRIES = [
@@ -1279,7 +1126,6 @@
           var esc = function (s) {
             return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
           };
-          var arrowSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>';
           function renderIndSpecCols(items) {
             var wrap = document.getElementById('landingIndSpecCols');
             if (!wrap) return;
@@ -1293,13 +1139,14 @@
               });
               if (!grpItems.length) return '';
               return '<div>' +
-                '<div style="width:42px;height:42px;border-radius:12px;background:' + grp.bg + ';color:' + grp.color + ';display:flex;align-items:center;justify-content:center;margin-bottom:14px;">' + grp.icon + '</div>' +
+                '<div style="width:52px;height:52px;border-radius:14px;overflow:hidden;background:#ffffff;margin-bottom:14px;">' +
+                  '<img src="' + grp.img + '" alt="' + esc(grp.title) + '" style="width:100%;height:100%;object-fit:contain;display:block;" />' +
+                '</div>' +
                 '<div style="font-size:18px;font-weight:700;color:#0a0a0a;line-height:1.3;">' + esc(grp.title) + '</div>' +
                 '<div style="font-size:13.5px;color:#64748b;margin:4px 0 12px;">' + esc(grp.sub) + '</div>' +
                 '<ul class="ind-spec-list">' +
                   grpItems.map(function (ind) {
-                    var targetHref = '/?industry=' + encodeURIComponent(ind.id);
-                    return '<li><a class="ind-spec-link" href="' + targetHref + '"><span>' + esc(ind.name) + '</span>' + arrowSvg + '</a></li>';
+                    return '<li>' + esc(ind.name) + '</li>';
                   }).join('') +
                 '</ul>' +
               '</div>';
