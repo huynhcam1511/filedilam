@@ -9,7 +9,7 @@ from datetime import datetime, timezone, timedelta
 WEBAPP_PLAN_SKUS = {
     "webapp_plan_go": {
         "name": "Gói Go — Web App File Đi Làm (1 Tháng)",
-        "price": 19000,
+        "price": 29000,
         "appId": "pos",
         "tier": "go",
         "billing_cycle": "monthly",
@@ -18,7 +18,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_go_yearly": {
         "name": "Gói Go — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
-        "price": 190000,
+        "price": 290000,
         "appId": "pos",
         "tier": "go",
         "billing_cycle": "yearly",
@@ -27,7 +27,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus": {
         "name": "Gói Plus — Web App File Đi Làm (1 Tháng)",
-        "price": 69000,
+        "price": 99000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "monthly",
@@ -36,7 +36,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus_yearly": {
         "name": "Gói Plus — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
-        "price": 690000,
+        "price": 990000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "yearly",
@@ -45,7 +45,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_pro": {
         "name": "Gói Pro — Web App File Đi Làm (1 Tháng)",
-        "price": 99000,
+        "price": 149000,
         "appId": "pos",
         "tier": "pro",
         "billing_cycle": "monthly",
@@ -54,7 +54,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_pro_yearly": {
         "name": "Gói Pro — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
-        "price": 990000,
+        "price": 1490000,
         "appId": "pos",
         "tier": "pro",
         "billing_cycle": "yearly",
@@ -68,17 +68,17 @@ WEBAPP_PLAN_SKUS = {
 _STANDARD_TIERS = {
     "free": {
         "label": "Free (0đ • Dùng thử)",
-        "maxProducts": 50,
-        "monthlyOrders": 150,
+        "maxProducts": 100,
+        "monthlyOrders": 300,
         "maxStaff": 0,
         "maxManagers": 0,
         "maxBranches": 1,
         "maxDevices": 1,
-        "monthlyProActions": 5,
+        "monthlyProActions": 15,
     },
     "go": {
-        "label": "Go (19k/tháng • +2 Nhân viên)",
-        "maxProducts": 200,
+        "label": "Go (29k/tháng • +2 Nhân viên)",
+        "maxProducts": 300,
         "monthlyOrders": 1500,
         "maxStaff": 2,
         "maxManagers": 0,
@@ -87,9 +87,9 @@ _STANDARD_TIERS = {
         "monthlyProActions": 10,
     },
     "plus": {
-        "label": "Plus (69k/tháng • 1 QL & 4 NV)",
+        "label": "Plus (99k/tháng • 1 QL & 4 NV)",
         "maxProducts": 1000,
-        "monthlyOrders": 2000,
+        "monthlyOrders": 2500,
         "maxStaff": 5,
         "maxManagers": 1,
         "maxBranches": 1,
@@ -97,9 +97,9 @@ _STANDARD_TIERS = {
         "monthlyProActions": 20,
     },
     "starter": {
-        "label": "Plus (69k/tháng • 1 QL & 4 NV)",
+        "label": "Plus (99k/tháng • 1 QL & 4 NV)",
         "maxProducts": 1000,
-        "monthlyOrders": 2000,
+        "monthlyOrders": 2500,
         "maxStaff": 5,
         "maxManagers": 1,
         "maxBranches": 1,

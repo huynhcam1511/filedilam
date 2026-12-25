@@ -3,14 +3,14 @@ export const APP_ID = 'pos';
 export const PLAN_LIMITS = {
   free: {
     label: 'Free (0đ • Dùng thử)',
-    maxProducts: 50,
-    monthlyOrders: 150,
+    maxProducts: 100,
+    monthlyOrders: 300,
     maxStaff: 0,
     maxManagers: 0,
     maxBranches: 1,
     maxDevices: 1,
     maxOwnerDevices: 1,
-    monthlyProActions: 5,
+    monthlyProActions: 15,
   },
   lifetime_plus: {
     label: 'Plus Trọn đời (249k–349k • 1 Tiệm)',
@@ -46,8 +46,8 @@ export const PLAN_LIMITS = {
     monthlyProActions: -1,
   },
   go: {
-    label: 'Go (19k/tháng • +2 Nhân viên)',
-    maxProducts: 200,
+    label: 'Go (29k/tháng • +2 Nhân viên)',
+    maxProducts: 300,
     monthlyOrders: 1500,
     maxStaff: 2,
     maxManagers: 0,
@@ -57,9 +57,9 @@ export const PLAN_LIMITS = {
     monthlyProActions: 10,
   },
   plus: {
-    label: 'Plus (69k/tháng • 1 QL & 4 NV)',
+    label: 'Plus (99k/tháng • 1 QL & 4 NV)',
     maxProducts: 1000,
-    monthlyOrders: 2000,
+    monthlyOrders: 2500,
     maxStaff: 5,
     maxManagers: 1,
     maxBranches: 1,
@@ -68,9 +68,9 @@ export const PLAN_LIMITS = {
     monthlyProActions: 20,
   },
   starter: {
-    label: 'Plus (69k/tháng • 1 QL & 4 NV)',
+    label: 'Plus (99k/tháng • 1 QL & 4 NV)',
     maxProducts: 1000,
-    monthlyOrders: 2000,
+    monthlyOrders: 2500,
     maxStaff: 5,
     maxManagers: 1,
     maxBranches: 1,
@@ -79,7 +79,7 @@ export const PLAN_LIMITS = {
     monthlyProActions: 20,
   },
   pro: {
-    label: 'Pro (99k/tháng • 5 CN, 5 QL & 15 NV)',
+    label: 'Pro (149k/tháng • 5 CN, 5 QL & 15 NV)',
     maxProducts: 5000,
     monthlyOrders: 10000,
     maxStaff: 20,

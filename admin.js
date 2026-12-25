@@ -722,8 +722,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function matchesProductLine(p, line) {
     const pr = Number(p.price) || 0;
-    if (line === 'main') return pr === 0 || pr >= 10000;
-    if (line === 'bump') return pr > 0 && pr < 10000;
+    if (line === 'webapp') return p.type === 'web_app';
+    if (line === 'main') return p.type !== 'web_app' && (pr === 0 || pr >= 10000);
+    if (line === 'bump') return p.type !== 'web_app' && pr > 0 && pr < 10000;
     return true;
   }
 
@@ -736,11 +737,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const mainCount = currentProducts.filter(p => matchesProductLine(p, 'main')).length;
     const bumpCount = currentProducts.filter(p => matchesProductLine(p, 'bump')).length;
+    const webappCount = currentProducts.filter(p => matchesProductLine(p, 'webapp')).length;
     const allCount = currentProducts.length;
 
     const linePills = [
       { id: 'main', label: 'Sản phẩm chính', count: mainCount },
       { id: 'bump', label: 'File 9K (Bump)', count: bumpCount },
+      { id: 'webapp', label: 'Web App (Industry)', count: webappCount },
       { id: 'all', label: 'Tất cả', count: allCount }
     ];
 
@@ -848,7 +851,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const catName = catMap[effectiveCatKey] || catMap[p.categoryId] || 'Kinh doanh';
       let formatHtml = '<span style="font-size:0.83rem; font-weight:500; color:#475569;">Excel (.xlsx)</span>';
       if (p.type === 'web_app') {
-        formatHtml = '<span style="font-size:0.83rem; font-weight:700; color:#059669; background:#ecfdf5; padding:2px 8px; border-radius:999px;">Web App</span>';
+        const indLabel = p.webapp_industry ? ` (${escapeHtml(p.webapp_industry)})` : '';
+        formatHtml = `<span style="font-size:0.83rem; font-weight:700; color:#059669; background:#ecfdf5; padding:2px 8px; border-radius:999px;">Web App${indLabel}</span>`;
       } else if (p.type === 'apps_script') {
         formatHtml = '<span style="font-size:0.83rem; font-weight:500; color:#7c3aed;">App Script</span>';
       } else if (p.type === 'combo') {
@@ -12021,9 +12025,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                   <div class="wa-org-title">${escapeHtml(ind.name)}</div>
                   <div style="margin-top:8px; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:6px 8px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; text-align:center; font-variant-numeric:tabular-nums;">
                     <div><div style="font-size:10px; color:#64748b; font-weight:600;">Free</div><div style="font-size:12px; font-weight:700; color:#0f172a;">0đ</div></div>
-                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Go</div><div style="font-size:12px; font-weight:700; color:#0f172a;">19k</div></div>
-                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Plus</div><div style="font-size:12px; font-weight:700; color:#0f172a;">69k</div></div>
-                    <div><div style="font-size:10px; color:#059669; font-weight:700;">Pro</div><div style="font-size:12px; font-weight:700; color:#059669;">99k</div></div>
+                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Go</div><div style="font-size:12px; font-weight:700; color:#0f172a;">29k</div></div>
+                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Plus</div><div style="font-size:12px; font-weight:700; color:#0f172a;">99k</div></div>
+                    <div><div style="font-size:10px; color:#059669; font-weight:700;">Pro</div><div style="font-size:12px; font-weight:700; color:#059669;">149k</div></div>
                   </div>
                   <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 6px;">
                     <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">

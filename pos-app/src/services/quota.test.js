@@ -36,14 +36,14 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(beta.monthlyOrders, 2000);
 
     const strictFree = getEffectiveLimits('free', false);
-    assert.equal(strictFree.maxProducts, 50);
-    assert.equal(strictFree.monthlyOrders, 150);
+    assert.equal(strictFree.maxProducts, 100);
+    assert.equal(strictFree.monthlyOrders, 300);
   });
 
   it('enforces safe cost-control caps on go, plus, lifetime & pro', () => {
     const go = getEffectiveLimits('go', false);
-    assert.equal(canCreateProduct(199, go), true);
-    assert.equal(canCreateProduct(200, go), false);
+    assert.equal(canCreateProduct(299, go), true);
+    assert.equal(canCreateProduct(300, go), false);
     assert.equal(canCreateOrder(1499, go), true);
     assert.equal(canCreateOrder(1500, go), false);
     assert.equal(go.maxStaff, 2);
@@ -53,8 +53,8 @@ describe('quota & POS calculation helpers', () => {
     const plus = getEffectiveLimits('plus', false);
     assert.equal(canCreateProduct(999, plus), true);
     assert.equal(canCreateProduct(1000, plus), false);
-    assert.equal(canCreateOrder(1999, plus), true);
-    assert.equal(canCreateOrder(2000, plus), false);
+    assert.equal(canCreateOrder(2499, plus), true);
+    assert.equal(canCreateOrder(2500, plus), false);
     assert.equal(plus.maxStaff, 5);
     assert.equal(plus.maxManagers, 1);
     assert.equal(canUseProAction(19, plus), true);
