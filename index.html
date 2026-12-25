@@ -710,9 +710,9 @@
       }
       .ind-spec-cols {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 24px;
-        margin-top: 28px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 36px;
+        margin-top: 36px;
       }
       .ind-spec-list {
         list-style: none;
@@ -720,12 +720,35 @@
         margin: 12px 0 0;
       }
       .ind-spec-list li {
-        padding: 9px 0;
         border-bottom: 1px solid #f1f5f9;
-        font-size: 13px;
-        color: #334155;
       }
       .ind-spec-list li:last-child { border-bottom: none; }
+      .ind-spec-link {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 11px 4px;
+        font-size: 15px;
+        font-weight: 500;
+        color: #0a0a0a;
+        text-decoration: none;
+        transition: color 0.15s ease, padding-left 0.15s ease;
+      }
+      .ind-spec-link:hover {
+        color: #059669;
+        padding-left: 6px;
+      }
+      .ind-spec-link svg {
+        opacity: 0;
+        transform: translateX(-4px);
+        transition: opacity 0.15s ease, transform 0.15s ease;
+        flex-shrink: 0;
+      }
+      .ind-spec-link:hover svg {
+        opacity: 1;
+        transform: translateX(0);
+      }
 
       @media (max-width: 900px) {
         .hero-stage { grid-template-columns: 1fr; gap: 28px; padding: 16px 0 32px; min-height: auto; }
@@ -1106,54 +1129,77 @@
             Chọn ngành của bạn để khởi tạo ngay không gian làm việc với đầy đủ danh mục chuẩn hóa
           </p>
         </div>
-        <div class="ind-spec-cols">
-          <div>
-            <div style="font-size:14px; font-weight:700; color:#059669;">Bán buôn, bán lẻ</div>
-            <ul class="ind-spec-list">
-              <li>Tạp hóa &amp; Siêu thị mini</li>
-              <li>Thời trang &amp; Phụ kiện</li>
-              <li>Mỹ phẩm &amp; Nước hoa</li>
-              <li>Vật liệu xây dựng</li>
-              <li>Nội thất &amp; Thi công</li>
-            </ul>
-          </div>
-          <div>
-            <div style="font-size:14px; font-weight:700; color:#059669;">Ăn uống, giải trí</div>
-            <ul class="ind-spec-list">
-              <li>Quán cà phê, Trà sữa</li>
-              <li>Quán ăn, Nhà hàng</li>
-              <li>Bếp bánh &amp; Đồ ăn vặt</li>
-              <li>Khu vui chơi, Bida</li>
-              <li>Mô hình Take-away</li>
-            </ul>
-          </div>
-          <div>
-            <div style="font-size:14px; font-weight:700; color:#059669;">Sức khỏe, làm đẹp</div>
-            <ul class="ind-spec-list">
-              <li>Spa &amp; Thẩm mỹ viện</li>
-              <li>Hair Salon, Barber</li>
-              <li>Tiệm Nail &amp; Nối mi</li>
-              <li>Phòng khám nhỏ</li>
-              <li>Studio Cưới hỏi</li>
-            </ul>
-          </div>
-          <div>
-            <div style="font-size:14px; font-weight:700; color:#059669;">Dịch vụ &amp; Vận hành</div>
-            <ul class="ind-spec-list">
-              <li>Nhà trọ &amp; Phòng cho thuê</li>
-              <li>Gara &amp; Sửa chữa xe</li>
-              <li>Vận tải &amp; Chành xe</li>
-              <li>Shop Shopee, TikTok, Zalo</li>
-              <li>Kho sỉ &amp; Đại lý</li>
-            </ul>
-          </div>
-        </div>
-        <div style="text-align:center; margin-top:28px;">
-          <a href="/?industry=retail_fnb" class="fdl-btn fdl-btn-primary" style="height:44px; padding:0 26px; border-radius:999px; font-size:14px; box-shadow:0 8px 20px -6px rgba(5,150,105,0.4);">
+        <div class="ind-spec-cols" id="landingIndSpecCols"></div>
+        <div style="text-align:center; margin-top:32px;">
+          <a href="/?industry=retail_fnb" class="fdl-btn fdl-btn-primary" style="height:44px; padding:0 26px; border-radius:999px; font-size:14.5px; box-shadow:0 8px 20px -6px rgba(5,150,105,0.4);">
             Dùng thử miễn phí 0đ ngay
           </a>
         </div>
       </div>
+      <script>
+        (function () {
+          var MACRO_GROUPS = [
+            { id: 'commerce', title: 'Thương mại', sub: 'Bán buôn, Bán lẻ & Sàn TMĐT', bg: '#eff6ff', color: '#2563eb' },
+            { id: 'service', title: 'Dịch vụ', sub: 'Ăn uống, Làm đẹp, Lưu trú & Sửa chữa', bg: '#ecfdf5', color: '#059669' },
+            { id: 'production', title: 'Sản xuất & Vận hành', sub: 'Xây dựng, Nội thất & Vận tải', bg: '#fffbeb', color: '#d97706' }
+          ];
+          var FALLBACK_INDUSTRIES = [
+            { id: 'ecom', macroId: 'commerce', name: 'Bán hàng Online & Sàn TMĐT', active: true },
+            { id: 'fashion', macroId: 'commerce', name: 'Thời trang & Mỹ phẩm', active: true },
+            { id: 'grocery', macroId: 'commerce', name: 'Tạp hóa & Siêu thị mini', active: true },
+            { id: 'retail_fnb', macroId: 'service', name: 'Bán lẻ & F&B', active: true },
+            { id: 'spa_salon', macroId: 'service', name: 'Spa / Tiệm tóc / Nail', active: true },
+            { id: 'rental', macroId: 'service', name: 'Nhà trọ & Phòng cho thuê', active: true },
+            { id: 'garage', macroId: 'service', name: 'Gara & Sửa xe', active: true },
+            { id: 'wedding', macroId: 'service', name: 'Cưới hỏi & Studio', active: true },
+            { id: 'construction', macroId: 'production', name: 'Xây dựng & Vật tư', active: true },
+            { id: 'interior', macroId: 'production', name: 'Nội thất & Thi công', active: true },
+            { id: 'transport', macroId: 'production', name: 'Vận tải & Chành xe', active: true }
+          ];
+          var esc = function (s) {
+            return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+          };
+          var arrowSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>';
+          function renderIndSpecCols(items) {
+            var wrap = document.getElementById('landingIndSpecCols');
+            if (!wrap) return;
+            var activeList = (Array.isArray(items) && items.length ? items : FALLBACK_INDUSTRIES).filter(function (x) {
+              return x && x.id && x.active !== false;
+            });
+            wrap.innerHTML = MACRO_GROUPS.map(function (grp) {
+              var grpItems = activeList.filter(function (ind) {
+                var m = ind.macroId || (ind.id === 'ecom' || ind.id === 'fashion' || ind.id === 'grocery' ? 'commerce' : (ind.id === 'construction' || ind.id === 'interior' || ind.id === 'transport' ? 'production' : 'service'));
+                return m === grp.id;
+              });
+              if (!grpItems.length) return '';
+              return '<div>' +
+                '<div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">' +
+                  '<span style="width:10px;height:10px;border-radius:999px;background:' + grp.color + ';flex-shrink:0;"></span>' +
+                  '<div style="font-size:17px;font-weight:700;color:#0a0a0a;">' + esc(grp.title) + '</div>' +
+                '</div>' +
+                '<div style="font-size:13px;color:#64748b;margin-bottom:10px;">' + esc(grp.sub) + '</div>' +
+                '<ul class="ind-spec-list">' +
+                  grpItems.map(function (ind) {
+                    return '<li><a class="ind-spec-link" href="/?industry=' + encodeURIComponent(ind.id) + '"><span>' + esc(ind.name) + '</span>' + arrowSvg + '</a></li>';
+                  }).join('') +
+                '</ul>' +
+              '</div>';
+            }).join('');
+          }
+          renderIndSpecCols(FALLBACK_INDUSTRIES);
+          window.addEventListener('load', function () {
+            try {
+              if (typeof firebase !== 'undefined' && firebase.firestore) {
+                firebase.firestore().collection('webapp_catalog').doc('industries').get().then(function (snap) {
+                  if (snap && snap.exists && Array.isArray(snap.data().items) && snap.data().items.length) {
+                    renderIndSpecCols(snap.data().items);
+                  }
+                }).catch(function () {});
+              }
+            } catch (e) {}
+          });
+        })();
+      </script>
 
       <!-- Luxury Modern SaaS Pricing Section (Linear / Stripe / Obsidian Pro) -->
       <div id="bang-gia" class="sec-head" style="text-align:center; margin:0 auto 24px; max-width:640px;">
