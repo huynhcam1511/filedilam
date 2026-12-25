@@ -11907,13 +11907,13 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       <div class="wa-org-wrap">
         <div class="wa-org-root-wrap" style="position: static; width: max-content; min-width: 100%; align-items: center;">
           <div style="display:flex; align-items:stretch; justify-content:center; width:max-content; gap:0; margin: 0 auto 22px;">
-            <div style="width:860px; flex-shrink:0; display:flex;">
+            <div style="width:1080px; flex-shrink:0; display:flex;">
               ${(() => {
                 const sat = ADMIN_ECOM_SATELLITE[0];
-                const previewList = sat.files.slice(0, 12);
+                const previewList = sat.files.slice(0, 18);
                 const remainCount = Math.max(0, sat.files.length - previewList.length);
                 return `
-                <div class="wa-org-card is-root" style="width:100%; height:100%; display:grid; grid-template-columns:28% 1fr; gap:14px; align-items:stretch; padding:14px 16px;">
+                <div class="wa-org-card is-root" style="width:100%; height:100%; display:grid; grid-template-columns:23% 1fr; gap:14px; align-items:stretch; padding:14px 16px;">
                   <div style="border-right:1px solid #f1f5f9; padding-right:14px; display:flex; flex-direction:column; justify-content:space-between;">
                     <div>
                       <div class="wa-org-code">
