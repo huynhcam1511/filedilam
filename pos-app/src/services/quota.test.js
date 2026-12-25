@@ -18,6 +18,7 @@ import {
 } from './quota.js';
 import { getIndustryPreset, getCodStatusInfo, getChannelDefaults, INDUSTRY_PRESETS } from './industryPresets.js';
 import { getDefaultCatalogs, DEFAULT_SHIFT_CHECKLISTS } from './masterCatalogs.js';
+import { getDemoDataset } from './demoData.js';
 
 describe('quota & POS calculation helpers', () => {
   it('applies Free Beta generous limits when freeBetaMode is true', () => {
@@ -240,5 +241,30 @@ describe('quota & POS calculation helpers', () => {
     const allowed = validateProductionOrder(prods[2], 8, prods);
     assert.equal(allowed.ok, true);
     assert.equal(allowed.shortages.length, 0);
+  });
+
+  it('provides industry-specific demoData, catalogs, and terminology for all 11 industries', () => {
+    const all11 = ['retail_fnb', 'ecom', 'fashion', 'grocery', 'construction', 'transport', 'rental', 'spa_salon', 'garage', 'wedding', 'interior'];
+    all11.forEach((ind) => {
+      const preset = getIndustryPreset(ind);
+      assert.ok(preset.defaultShopName, `${ind} missing defaultShopName`);
+      assert.ok(preset.orderTargetLabel, `${ind} missing orderTargetLabel`);
+
+      const cat = getDefaultCatalogs(ind, {});
+      assert.ok(cat.productCategories.length >= 4, `${ind} categories`);
+      assert.ok(cat.salesChannels.length >= 3, `${ind} channels`);
+      if (ind !== 'retail_fnb') {
+        assert.equal(cat.salesChannels.includes('GrabFood / ShopeeFood'), false, `${ind} leaked GrabFood`);
+      }
+
+      const ds = getDemoDataset(ind);
+      assert.ok(ds.products.length >= 5, `${ind} products`);
+      assert.ok(ds.orders.length >= 5, `${ind} orders`);
+      assert.ok(ds.cashbook.length >= 4, `${ind} cashbook`);
+      assert.ok(ds.staff.length >= 3, `${ind} staff`);
+      if (ind !== 'retail_fnb') {
+        assert.equal(ds.products[0].name.includes('Cà Phê Sữa Đá'), false, `${ind} leaked F&B coffee`);
+      }
+    });
   });
 });

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   Bell,
@@ -25,7 +25,7 @@ import {
   CalendarClock,
   Factory,
 } from 'lucide-react';
-import { auth, db } from './firebase';
+import { auth, db, googleProvider } from './firebase';
 import SideDrawer from './components/SideDrawer';
 import { APP_ID, DEFAULT_NAV_ORDER, getEffectiveLimits, getMonthKey, loadNavPrefs, resolveEffectiveTier, saveNavPrefs } from './services/quota';
 import { getIndustryPreset, INDUSTRY_PRESETS } from './services/industryPresets';
@@ -182,9 +182,12 @@ export default function App() {
         }
         const indParam = params.get('industry');
         if (indParam) {
-          const ctx = { appId: 'pos', industry: indParam };
+          const ctx = {
+            appId: 'pos',
+            industry: indParam,
+            guestTrial: Boolean(window.__FDL_LAUNCH_CONTEXT__?.guestTrial ?? true),
+          };
           localStorage.setItem('fdl_launch_ctx', JSON.stringify(ctx));
-          window.history.replaceState({}, '', '/');
           return ctx;
         }
         if (shopParam) {
@@ -315,6 +318,8 @@ export default function App() {
         setWsId('');
         setStaffSession(null);
         setInviteMismatch(null);
+        setIsDemoMode(true);
+        setEntitlementReady(true);
         return;
       }
       try { localStorage.setItem('fdl_last_app', 'pos'); } catch {}
@@ -360,7 +365,8 @@ export default function App() {
 
         setStaffSession(null);
         setInviteMismatch(null);
-        const id = await ensureWorkspaceAndSeed(u);
+        const targetInd = launchContext?.industry || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('industry')) || 'retail_fnb';
+        const id = await ensureWorkspaceAndSeed(u, targetInd);
         setWsId(id);
         setIsDemoMode(false);
         setEntitlementReady(false);
@@ -429,11 +435,24 @@ export default function App() {
     setCashbook(ds.cashbook);
     setShifts(ds.shifts);
     setStockIns(ds.stockIns);
+    if (Array.isArray(ds.staff) && ds.staff.length) setStaffList(ds.staff);
+    if (ds.roster) setRoster(ds.roster);
   }, [launchContext?.industry, rawProducts.length, orders.length, cashbook.length, syncedFlags.products, syncedFlags.orders, syncedFlags.cashbook]);
 
   useEffect(() => {
     if (!user || !wsId) {
-      setSyncedFlags({ products: false, orders: false, cashbook: false });
+      if (!user && (launchContext?.guestTrial || launchContext?.industry)) {
+        const ds = getDemoDataset(launchContext?.industry);
+        setRawProducts(ds.products);
+        setProducts(ds.products.map((p) => ({ ...p, displayName: p.name })));
+        setOrders(ds.orders);
+        setCashbook(ds.cashbook);
+        setShifts(ds.shifts);
+        setStockIns(ds.stockIns);
+        setSyncedFlags({ products: true, orders: true, cashbook: true });
+      } else {
+        setSyncedFlags({ products: false, orders: false, cashbook: false });
+      }
       return undefined;
     }
     setSyncedFlags({ products: false, orders: false, cashbook: false });
@@ -974,6 +993,17 @@ export default function App() {
     };
   }, [user?.uid, user?.email, tab]);
 
+  useEffect(() => {
+    if (!user || staffSession || previewTier) return;
+    const ind = launchContext?.industry || 'retail_fnb';
+    const expectedWsId = `${user.uid}_${APP_ID}${ind && ind !== 'retail_fnb' && ind !== 'core' ? `_${ind}` : ''}`;
+    if (wsId && wsId !== expectedWsId) {
+      ensureWorkspaceAndSeed(user, ind)
+        .then((nextId) => setWsId(nextId))
+        .catch(() => {});
+    }
+  }, [user, launchContext?.industry, staffSession, previewTier, wsId]);
+
   if (user === undefined) {
     return (
       <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
@@ -982,7 +1012,14 @@ export default function App() {
     );
   }
 
-  if (!user) {
+  const isGuestTrial =
+    !user &&
+    Boolean(
+      launchContext?.guestTrial ||
+        (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('industry'))
+    );
+
+  if (!user && !isGuestTrial) {
     return <LoginPage />;
   }
 
@@ -1142,7 +1179,7 @@ export default function App() {
               className="w-8 h-8 rounded-full object-cover"
             />
             <span style={{ color: activeTheme.text }} className="font-bold text-base tracking-tight whitespace-nowrap">
-              {shopBrand.shopName || 'File Đi Làm'}
+              {shopBrand.shopName && shopBrand.shopName !== 'Cửa hàng của tôi' ? shopBrand.shopName : (preset.defaultShopName || 'File Đi Làm')}
             </span>
           </button>
           {launchContext?.title && (
@@ -1176,6 +1213,25 @@ export default function App() {
             <span className="hidden sm:inline">Cần hỗ trợ Zalo</span>
           </a>
 
+          {!user ? (
+            <div className="flex items-center gap-2">
+              <a
+                href="/?view=portal"
+                className="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 text-xs font-medium transition whitespace-nowrap"
+                title="Quay về trang chủ để xem bảng giá hoặc đổi ngành nghề khác"
+              >
+                <span>← Về trang chủ</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => signInWithPopup(auth, googleProvider).catch(() => {})}
+                title="Đăng nhập Google để lưu dữ liệu gói Free riêng cho tài khoản của bạn"
+                className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+              >
+                <span>Đăng nhập Google</span>
+              </button>
+            </div>
+          ) : (
           <div ref={profileRef} className="relative">
             <button
               type="button"
@@ -1186,7 +1242,7 @@ export default function App() {
                   : 'border-transparent hover:bg-white hover:border-slate-200/80 hover:shadow-[0_2px_8px_rgba(15,23,42,0.06)]'
               }`}
             >
-              {user.photoURL && !avatarError ? (
+              {user?.photoURL && !avatarError ? (
                 <img
                   src={user.photoURL}
                   alt=""
@@ -1196,14 +1252,14 @@ export default function App() {
                 />
               ) : (
                 <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center justify-center shrink-0">
-                  {(user.displayName || user.email || 'U')[0].toUpperCase()}
+                  {(user?.displayName || user?.email || 'U')[0].toUpperCase()}
                 </div>
               )}
               <div className="hidden md:block text-left leading-tight">
                 <div className="text-xs font-semibold text-slate-900 whitespace-nowrap">
-                  {user.displayName || 'Chủ cửa hàng'}
+                  {user?.displayName || 'Chủ cửa hàng'}
                 </div>
-                <div className="text-[11px] text-slate-500 whitespace-nowrap">{user.email}</div>
+                <div className="text-[11px] text-slate-500 whitespace-nowrap">{user?.email}</div>
               </div>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden md:block shrink-0" />
             </button>
@@ -1355,6 +1411,7 @@ export default function App() {
               </div>
             )}
           </div>
+          )}
         </div>
       </header>
 

@@ -9,10 +9,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./storefront.css?v=202612190146" />
+    <link rel="stylesheet" href="./storefront.css?v=202612250610" />
     <meta
       name="description"
       content="Bán hàng 0 giây, tự tạo mã VietQR, in Phiếu tính tiền và kiểm soát Lãi/Lỗ dòng tiền chỉ với 1 tài khoản Gmail. Dùng miễn phí, mở khóa trọn đời từ 49.000đ."
@@ -273,18 +273,24 @@
       .portal-grid-3 {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 16px;
+        gap: 18px;
       }
       .portal-grid-4 {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 16px;
       }
-      @media (max-width: 1024px) {
-        .portal-grid-3, .portal-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      @media (max-width: 1120px) {
+        .portal-grid-4 { gap: 12px; }
       }
-      @media (max-width: 640px) {
-        .portal-grid-3, .portal-grid-4 { grid-template-columns: 1fr; }
+      @media (max-width: 900px) {
+        .portal-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+      }
+      @media (max-width: 768px) {
+        .portal-grid-3 { grid-template-columns: 1fr; }
+      }
+      @media (max-width: 600px) {
+        .portal-grid-4 { grid-template-columns: 1fr; }
       }
       .portal-card {
         background: #ffffff;
@@ -318,6 +324,65 @@
         color: #475569;
         display: grid;
         gap: 4px;
+      }
+      .ind-dir-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px 12px;
+      }
+      @media (max-width: 1024px) {
+        .ind-dir-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      }
+      @media (max-width: 720px) {
+        .ind-dir-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (max-width: 480px) {
+        .ind-dir-grid { grid-template-columns: 1fr; }
+      }
+      .ind-dir-item {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        text-decoration: none;
+        transition: background-color 0.15s ease;
+      }
+      .ind-dir-item:hover {
+        background-color: #f8fafc;
+      }
+      .ind-dir-item:hover .ind-dir-arrow {
+        color: #059669;
+        transform: translateX(3px);
+      }
+      .ind-dir-arrow {
+        color: #cbd5e1;
+        transition: color 0.15s ease, transform 0.15s ease;
+      }
+      .lux-price-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 26px 22px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 22px;
+        transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+      }
+      .lux-price-card:hover {
+        border-color: #cbd5e1;
+        box-shadow: 0 14px 32px -16px rgba(15, 23, 42, 0.1);
+        transform: translateY(-2px);
+      }
+      .lux-price-card.is-pro {
+        background: radial-gradient(120% 85% at 100% 0%, rgba(16, 185, 129, 0.22) 0%, #0f172a 55%), #0f172a;
+        border: 1px solid #1e293b;
+        box-shadow: 0 24px 48px -18px rgba(15, 23, 42, 0.42);
+      }
+      .lux-price-card.is-pro:hover {
+        border-color: #334155;
+        box-shadow: 0 28px 54px -16px rgba(15, 23, 42, 0.52);
       }
       .sec-head { margin: 36px 0 18px; }
       .sec-head h2 {
@@ -411,199 +476,169 @@
 
     <!-- KHU VỰC CHƯA ĐĂNG NHẬP -->
     <main id="guestSection" class="container portal-hero-wrap">
-      <div class="portal-hero-card">
-        <div>
-          <span class="fdl-badge fdl-badge-mint">MIỄN PHÍ DÙNG THỬ &bull; KHÔNG CẦN CÀI ĐẶT</span>
-          <h1 class="portal-h1">Bán hàng 0 giây, tự nhảy VietQR &amp; khóa sổ lãi lỗ trong 30 giây</h1>
-          <ul class="portal-bullets">
-            <li>
-              <span style="color:#059669; font-weight:800;">&#10003;</span>
-              <span>Giải quyết triệt để cảnh <strong>sót đơn, nhầm tiền thối, thất thoát tồn kho</strong> khi ghi sổ tay hoặc Excel rời rạc trên điện thoại.</span>
-            </li>
-            <li>
-              <span style="color:#059669; font-weight:800;">&#10003;</span>
-              <span>Mở dùng ngay bằng <strong>1 chạm Gmail</strong> trong 5 giây — dùng miễn phí <strong>Full 8 Core</strong> theo đúng ngành nghề, chỉ mở khóa trọn đời từ <strong>99.000đ / Ngành</strong>.</span>
-            </li>
-          </ul>
-          <div class="portal-cta-row">
-            <button id="heroLoginBtn" type="button" class="fdl-btn fdl-btn-primary">
-              Đăng nhập Google dùng miễn phí &rarr;
-            </button>
-            <a href="/ecom" class="fdl-btn fdl-btn-outline">
-              Xem Kho File Google Sheets (/ecom)
-            </a>
-          </div>
+      <!-- Centered Airy Hero (Luxury Modern SaaS) -->
+      <section style="text-align:center; max-width:760px; margin:20px auto 34px;">
+        <span style="display:inline-flex; align-items:center; gap:7px; padding:5px 13px; border-radius:999px; border:1px solid #e2e8f0; background:#ffffff; font-size:12px; font-weight:500; color:#334155; box-shadow:0 1px 2px rgba(15,23,42,0.03);">
+          <span style="width:6px; height:6px; border-radius:999px; background:#10b981;"></span>
+          <span>Dùng thử 0đ &bull; Không cần cài đặt</span>
+        </span>
+        <h1 class="portal-h1" style="margin:18px auto 14px; font-size:clamp(30px, 4vw, 44px); line-height:1.15; letter-spacing:-0.03em; color:#0f172a;">
+          Bán hàng 0 giây, tự nhảy VietQR &amp; khóa sổ lãi lỗ trong 30 giây
+        </h1>
+        <p style="margin:0 auto 26px; max-width:580px; font-size:15px; color:#64748b; line-height:1.65;">
+          Thay thế sổ tay và Excel rời rạc bằng 1 chạm Gmail. Mở đủ Full 8 Core theo đúng ngành nghề — từ POS quầy, kho định lượng đến đối soát COD.
+        </p>
+        <div class="portal-cta-row" style="justify-content:center; gap:10px;">
+          <button id="heroLoginBtn" type="button" class="fdl-btn fdl-btn-primary" style="height:44px; padding:0 22px; font-size:13.5px; border-radius:10px; box-shadow:0 8px 20px -6px rgba(5,150,105,0.45);">
+            Đăng nhập Google dùng miễn phí &rarr;
+          </button>
+          <a href="/ecom" class="fdl-btn fdl-btn-outline" style="height:44px; padding:0 20px; font-size:13.5px; border-radius:10px;">
+            Xem Kho File Google Sheets
+          </a>
         </div>
+      </section>
 
-        <div class="preview-box">
-          <div class="preview-top">
-            <span>FILE ĐI LÀM POS &bull; v1.0.0</span>
-            <span style="color:#059669;">&bull; Đã đồng bộ Cloud</span>
+      <!-- Wide Visual Hero Showcase (Unique Lifestyle Photo + Obsidian Glass HUD) -->
+      <div style="position:relative; border-radius:20px; overflow:hidden; border:1px solid #e2e8f0; background:#0f172a; aspect-ratio:16/8; max-height:460px; width:100%; box-shadow:0 24px 52px -18px rgba(15,23,42,0.18); margin-bottom:64px;">
+        <img src="./assets/hero-merchant-vn.jpg" alt="Chủ tiệm Việt Nam sử dụng File Đi Làm POS" style="width:100%; height:100%; object-fit:cover; object-position:center 28%; display:block;" />
+        <div style="position:absolute; inset:0; background:linear-gradient(180deg, rgba(15,23,42,0) 58%, rgba(15,23,42,0.42) 100%); pointer-events:none;"></div>
+        <div style="position:absolute; left:22px; bottom:22px; max-width:380px; background:rgba(15,23,42,0.84); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); border:1px solid rgba(255,255,255,0.14); border-radius:14px; padding:13px 18px; display:flex; align-items:center; justify-content:space-between; gap:18px; box-shadow:0 16px 32px rgba(0,0,0,0.28);">
+          <div>
+            <div style="display:flex; align-items:center; gap:6px; font-size:10.5px; font-weight:600; color:#34d399; letter-spacing:0.05em; text-transform:uppercase;">
+              <span style="width:6px; height:6px; border-radius:999px; background:#34d399;"></span>
+              <span>ĐỒNG BỘ CLOUD &bull; VIETQR 0.1S</span>
+            </div>
+            <div style="font-size:13px; font-weight:500; color:#f8fafc; margin-top:3px;">2x Cà phê Sữa Đá + 1x Bánh mì</div>
           </div>
-          <div class="preview-content">
-            <div class="kpi-3">
-              <div class="kpi-item">
-                <div class="kpi-item-l">Tổng Thu</div>
-                <div class="kpi-item-v">1.250.000đ</div>
-              </div>
-              <div class="kpi-item">
-                <div class="kpi-item-l">Tổng Chi</div>
-                <div class="kpi-item-v" style="color:#e11d48;">420.000đ</div>
-              </div>
-              <div class="kpi-item">
-                <div class="kpi-item-l">Lãi dòng tiền</div>
-                <div class="kpi-item-v" style="color:#0f172a;">830.000đ</div>
-              </div>
-            </div>
-            <div class="bill-box">
-              <div>
-                <div style="font-size:11px; font-weight:700; color:#059669;">PHIẾU TÍNH TIỀN &bull; K80</div>
-                <div style="font-size:13px; font-weight:700; margin-top:2px;">2x Cà phê Sữa Đá + 1x Bánh mì</div>
-                <div style="font-size:12px; color:#64748b; margin-top:2px;">Tự trừ kho &bull; Tự tạo mã VietQR thu tiền</div>
-              </div>
-              <div style="text-align:right; flex-shrink:0;">
-                <div style="font-size:16px; font-weight:800; color:#059669;">83.000đ</div>
-                <span class="fdl-badge fdl-badge-mint" style="margin-top:4px;">TIỀN MẶT / QR</span>
-              </div>
-            </div>
+          <div style="text-align:right; flex-shrink:0;">
+            <div style="font-family:'Montserrat','Inter',sans-serif; font-size:16px; font-weight:700; color:#34d399; font-variant-numeric:tabular-nums;">+83.000đ</div>
+            <div style="font-size:10.5px; color:#94a3b8;">Đã trừ kho BOM</div>
           </div>
         </div>
       </div>
 
-      <div id="phan-he" class="sec-head">
-        <h2>1 Cổng duy nhất &mdash; 11 Ngành nghề chuẩn thực tế (Full 8 Core)</h2>
-        <p>Luôn mở trọn bộ 8 phân hệ lõi (POS, Hóa đơn, Ca &amp; Két, Kho &amp; BOM, Nhập hàng, Sổ Thu–Chi, Định phí, Công nợ). Chọn đúng ngành của bạn để dùng thử 0đ ngay.</p>
+      <!-- 3 Featured Industry Cards (Zero Duplicate Hero Image) -->
+      <div id="phan-he" class="sec-head" style="text-align:center; margin:0 auto 28px; max-width:640px;">
+        <h2 style="font-size:26px; letter-spacing:-0.02em;">1 Cổng duy nhất &mdash; Chuẩn theo từng ngành nghề</h2>
+        <p style="font-size:14.5px; color:#64748b; margin-top:8px;">Mở trọn bộ 8 phân hệ lõi. Chọn đúng mô hình kinh doanh để vào dùng thử 0đ ngay, không cần đăng nhập.</p>
       </div>
-      <div id="landingIndustriesGrid" class="portal-grid-3">
-        <!-- Rendered synchronously & synced with webapp_catalog/industries -->
+
+      <div class="portal-grid-3" style="margin-bottom:36px;">
+        <!-- Card 1: Retail & F&B with crisp UI Preview Canvas (No Duplicate Photo) -->
+        <a href="/?industry=retail_fnb" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:16px;">
+          <div style="aspect-ratio:4/3; overflow:hidden; background:linear-gradient(145deg, #0f172a 0%, #1e293b 100%); padding:20px; display:flex; flex-direction:column; justify-content:space-between; position:relative;">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <span style="font-size:10.5px; font-weight:600; color:#94a3b8; letter-spacing:0.04em; text-transform:uppercase;">POS Quầy &bull; K80</span>
+              <span style="font-size:10.5px; font-weight:600; color:#34d399; background:rgba(16,185,129,0.14); padding:2px 8px; border-radius:999px;">BOM Tự động</span>
+            </div>
+            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:12px 14px; display:grid; gap:8px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#f8fafc;">
+                <span>Trà Đào Cam Sả (L)</span>
+                <span style="font-family:monospace; color:#34d399; font-weight:600;">35.000đ</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#f8fafc;">
+                <span>Cà phê Sữa Đá</span>
+                <span style="font-family:monospace; color:#34d399; font-weight:600;">29.000đ</span>
+              </div>
+              <div style="border-top:1px solid rgba(255,255,255,0.08); padding-top:8px; display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:11px; color:#94a3b8;">Trừ kho: 2 ly, 40ml cốt trà</span>
+                <span style="font-size:11px; font-weight:600; color:#ffffff; background:#10b981; padding:3px 9px; border-radius:6px;">VietQR 64k</span>
+              </div>
+            </div>
+            <div style="display:flex; gap:14px; font-size:11px; color:#94a3b8; font-variant-numeric:tabular-nums;">
+              <span>Ca sáng: <strong style="color:#f8fafc;">42 đơn</strong></span>
+              <span>Lãi ròng: <strong style="color:#34d399;">+1.420k</strong></span>
+            </div>
+          </div>
+          <div style="padding:18px 20px 20px;">
+            <h3 style="margin:0 0 6px;">Bán lẻ &amp; F&amp;B</h3>
+            <p style="margin:0 0 12px;">Quán cà phê, trà sữa, quán ăn — bán hàng 0 giây, định lượng BOM tự trừ ly, đá, cốt trà.</p>
+            <span style="font-size:12.5px; font-weight:600; color:#059669;">Mở dùng thử &rarr;</span>
+          </div>
+        </a>
+
+        <a href="/?industry=ecom" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:16px;">
+          <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
+            <img src="./assets/ecom-merchant-vn.jpg" alt="Bán hàng Online & Sàn TMĐT" style="width:100%; height:100%; object-fit:cover; display:block;" />
+          </div>
+          <div style="padding:18px 20px 20px;">
+            <h3 style="margin:0 0 6px;">Bán hàng Online &amp; Sàn TMĐT</h3>
+            <p style="margin:0 0 12px;">Shop Shopee, TikTok, Zalo — lên đơn sỉ/lẻ, đối soát COD hàng loạt &amp; in phiếu gửi hàng A6.</p>
+            <span style="font-size:12.5px; font-weight:600; color:#059669;">Mở dùng thử &rarr;</span>
+          </div>
+        </a>
+
+        <a href="/?industry=fashion" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:16px;">
+          <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
+            <img src="./assets/fashion-merchant-vn.jpg" alt="Thời trang & Tạp hóa" style="width:100%; height:100%; object-fit:cover; display:block;" />
+          </div>
+          <div style="padding:18px 20px 20px;">
+            <h3 style="margin:0 0 6px;">Thời trang, Mỹ phẩm &amp; Tạp hóa</h3>
+            <p style="margin:0 0 12px;">Quản lý hàng trăm mã hàng, size/màu, giá sỉ/lẻ, cảnh báo tồn kho &amp; công nợ khách quen.</p>
+            <span style="font-size:12.5px; font-weight:600; color:#059669;">Mở dùng thử &rarr;</span>
+          </div>
+        </a>
       </div>
+
+      <!-- Clean Minimal Editorial Industry Directory (Zero gray card-in-card, zero pill spam) -->
+      <div style="border-top:1px solid #e2e8f0; border-bottom:1px solid #e2e8f0; padding:28px 0 24px; margin-bottom:64px;">
+        <div style="display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:16px; padding:0 14px;">
+          <span style="font-size:12px; font-weight:600; color:#0f172a; letter-spacing:0.01em;">
+            Các mô hình kinh doanh khác hỗ trợ sẵn
+          </span>
+          <span style="font-size:12px; color:#64748b;">
+            Bấm trực tiếp để mở bản dùng thử 0đ đúng quy trình ngành
+          </span>
+        </div>
+        <div id="landingIndustryDirectory" class="ind-dir-grid"></div>
+      </div>
+
       <script>
         (function () {
-          var ITEMS = [
-            {
-              id: 'retail_fnb', name: 'Bán lẻ & F&B', version: 'v1.2.0', plusPrice: 49000, proPrice: 139000, fullPrice: 690000, badge: 'PHỔ BIẾN', primary: true,
-              desc: 'Quán cà phê, trà sữa, quán ăn, tiệm bánh — bán hàng 0 giây & tự trừ nguyên liệu.',
-              points: ['Định lượng BOM tự trừ ly, đá, sữa, cốt trà.', 'In bill 4 khổ (K58/K80/A5/A4) + VietQR 0.1s.', 'Chốt ca, kiểm đếm két & xuất hủy cuối ngày.']
-            },
-            {
-              id: 'ecom', name: 'Bán hàng Online & Sàn TMĐT', version: 'v1.5.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, badge: 'ĐANG CHẠY',
-              desc: 'Shop Shopee, TikTok, Facebook, Zalo — lên đơn sỉ/lẻ, đối soát COD & hoàn kho.',
-              points: ['Tách bạch tiền đã đối soát & tiền treo COD.', 'Combo sỉ/lẻ & phụ kiện đóng gói tự trừ kho.', 'Báo cáo Lời/Lỗ trừ phí sàn, Ads & giá vốn.']
-            },
-            {
-              id: 'grocery', name: 'Tạp hóa & Siêu thị mini', version: 'v1.1.0', plusPrice: 39000, proPrice: 119000, fullPrice: 590000, badge: 'TIẾT KIỆM',
-              desc: 'Cửa hàng tiện lợi, tạp hóa, minimart — hàng trăm mã hàng, giá sỉ/lẻ & cảnh báo tồn.',
-              points: ['Tìm viết tắt & quét mã vạch bán nhanh tại quầy.', 'Cảnh báo hàng sắp hết & hạn sử dụng.', 'Sổ nợ khách quen & công nợ nhà cung cấp.']
-            },
-            {
-              id: 'fashion', name: 'Thời trang & Mỹ phẩm', version: 'v1.1.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, badge: 'THỜI TRANG',
-              desc: 'Shop quần áo, giày dép, mỹ phẩm — biến thể size/màu, combo & khách VIP.',
-              points: ['Quản lý biến thể Size / Màu sắc & tồn kho.', 'Áp khuyến mãi %, VIP ngay trên phiếu POS.', 'Theo dõi doanh số & lịch sử mua khách quen.']
-            },
-            {
-              id: 'construction', name: 'Xây dựng & Vật tư', version: 'v1.0.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, badge: 'VẬT TƯ',
-              desc: 'Cửa hàng VLXD, điện nước — đơn vị Bao/Cây/m³, giao nhiều chuyến & nợ chủ thầu.',
-              points: ['Công nợ chủ thầu theo đợt & đại lý/xưởng.', 'Định mức vật tư công trình & chi phí bốc xếp.', 'Xuất toàn bộ sổ sách đối soát ra Excel 1 chạm.']
-            },
-            {
-              id: 'transport', name: 'Vận tải & Chành xe', version: 'v1.0.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, badge: 'VẬN TẢI',
-              desc: 'Chành xe, vận tải hàng hóa — phiếu vận đơn, thu hộ COD & sổ dầu/cầu đường.',
-              points: ['Quản lý phiếu vận đơn theo tuyến & đầu xe.', 'Sổ chi phí dầu, cầu đường, bảo dưỡng xe.', 'Theo dõi thu hộ COD & đối soát giao nhận.']
-            },
-            {
-              id: 'rental', name: 'Nhà trọ & Phòng cho thuê', version: 'v1.0.0', plusPrice: 49000, proPrice: 129000, fullPrice: 650000, badge: 'CHO THUÊ',
-              desc: 'Dãy trọ, căn hộ dịch vụ — chốt điện/nước, hợp đồng cọc & phiếu thu VietQR từng phòng.',
-              points: ['Chốt chỉ số điện/nước & tự tính tiền phòng.', 'Tạo mã VietQR đúng số tiền gửi khách qua Zalo.', 'Theo dõi tiền cọc, chi phí cố định & sửa chữa.']
-            },
-            {
-              id: 'spa_salon', name: 'Spa / Tiệm tóc / Nail', version: 'v0.9.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, badge: 'LÀM ĐẸP',
-              desc: 'Spa, salon tóc, nail — tính tiền dịch vụ/mỹ phẩm, liệu trình & hoa hồng KTV.',
-              points: ['Bảng giá dịch vụ, gói liệu trình & bán lẻ mỹ phẩm.', 'Theo dõi vật tư tiêu hao & lịch sử làm đẹp.', 'Quản lý khách hàng thân thiết & thẻ trả trước.']
-            },
-            {
-              id: 'garage', name: 'Gara & Sửa xe', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, badge: 'GARA',
-              desc: 'Gara ô tô, tiệm sửa xe máy — phiếu sửa chữa theo biển số, kho phụ tùng & công thợ.',
-              points: ['Lập phiếu sửa chữa, thay thế theo biển số xe.', 'Quản lý kho phụ tùng, combo bảo dưỡng định kỳ.', 'Theo dõi lịch sử sửa chữa & công nợ chủ xe.']
-            },
-            {
-              id: 'wedding', name: 'Cưới hỏi & Studio', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, badge: 'STUDIO',
-              desc: 'Studio chụp ảnh, áo cưới — lập hợp đồng gói chụp, thu cọc theo đợt & lịch ekip.',
-              points: ['Lập hợp đồng gói chụp, váy cưới & thu cọc nhiều đợt.', 'Theo dõi lịch chụp, ngày trả váy & checklist ekip.', 'Tính giá vốn gói cưới & hoa hồng trang điểm.']
-            },
-            {
-              id: 'interior', name: 'Nội thất & Thi công', version: 'v0.9.0', plusPrice: 69000, proPrice: 99000, fullPrice: 890000, badge: 'NỘI THẤT',
-              desc: 'Xưởng gỗ, thiết kế thi công — báo giá hạng mục m²/bộ, nghiệm thu đợt & định mức vật liệu.',
-              points: ['Lập báo giá, thu tiền theo tiến độ & nghiệm thu.', 'Định mức gỗ, phụ kiện, nhân công thợ thi công.']
-            },
-            {
-              id: 'custom', name: 'Ngành nghề khác', version: 'Tùy chỉnh', plusPrice: 69000, proPrice: 99000, fullPrice: 890000, badge: 'LINH HOẠT', isCustomLink: true,
-              desc: 'Tùy biến từ ngữ, định lượng & mẫu phiếu riêng theo quy trình thực tế của tiệm hoặc xưởng bạn.',
-              points: ['Đổi tên phân hệ, đơn vị tính & danh mục chi phí.', 'Tư vấn dựng cấu hình chuẩn miễn phí qua Zalo.']
-            }
+          var DIR_ITEMS = [
+            { id: 'grocery', name: 'Tạp hóa & Minimart', desc: 'Tìm viết tắt 0s, giá sỉ/lẻ & cảnh báo tồn' },
+            { id: 'construction', name: 'Xây dựng & Vật tư', desc: 'Đơn vị Bao/Cây/m³, giao chuyến & nợ thầu' },
+            { id: 'transport', name: 'Vận tải & Chành xe', desc: 'Phiếu vận đơn, thu hộ COD & sổ dầu' },
+            { id: 'rental', name: 'Nhà trọ & Cho thuê', desc: 'Chốt điện/nước, cọc & VietQR từng phòng' },
+            { id: 'spa_salon', name: 'Spa / Tiệm tóc / Nail', desc: 'Gói liệu trình, vật tư & hoa hồng KTV' },
+            { id: 'garage', name: 'Gara & Sửa xe', desc: 'Phiếu sửa theo biển số, phụ tùng & công thợ' },
+            { id: 'wedding', name: 'Cưới hỏi & Studio', desc: 'Hợp đồng cọc đợt, lịch trả váy & ekip' },
+            { id: 'interior', name: 'Nội thất & Thi công', desc: 'Báo giá m²/bộ, nghiệm thu & định mức gỗ' }
           ];
-          function renderGrid(list) {
-            var el = document.getElementById('landingIndustriesGrid');
-            if (!el) return;
-            el.innerHTML = list.map(function (it) {
-              var pts = (it.points || []).slice(0, 2);
-              var href = it.isCustomLink ? 'https://zalo.me/0938134576' : '/?industry=' + encodeURIComponent(it.id);
-              var targetAttr = it.isCustomLink ? ' target="_blank" rel="noopener noreferrer"' : '';
-              var ctaLabel = it.isCustomLink ? 'Liên hệ tư vấn &rarr;' : 'Mở dùng thử &rarr;';
-              return '<div class="portal-card"' + (it.primary ? ' style="border-color:#059669;"' : '') + '>' +
-                '<div>' +
-                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
-                    '<span class="fdl-badge ' + (it.primary ? 'fdl-badge-mint' : 'fdl-badge-slate') + '" style="margin:0;">' + it.badge + '</span>' +
-                    '<span style="font-size:11px;font-family:monospace;color:#94a3b8;">' + it.version + '</span>' +
-                  '</div>' +
-                  '<h3>' + it.name + '</h3>' +
-                  '<p>' + it.desc + '</p>' +
-                  '<ul>' + pts.map(function (pt) { return '<li>' + pt + '</li>'; }).join('') + '</ul>' +
-                '</div>' +
-                '<a href="' + href + '"' + targetAttr + ' class="fdl-btn ' + (it.primary ? 'fdl-btn-primary' : 'fdl-btn-outline') + '" style="width:100%;height:36px;font-size:12.5px;">' + ctaLabel + '</a>' +
-              '</div>';
-            }).join('');
-          }
-          renderGrid(ITEMS);
-          window.addEventListener('load', function () {
-            if (typeof firebase !== 'undefined' && firebase.firestore) {
-              try {
-                firebase.firestore().collection('webapp_catalog').doc('industries').get().then(function (snap) {
-                  if (!snap.exists) return;
-                  var remote = (snap.data() && snap.data().items) || [];
-                  if (!remote.length) return;
-                  var map = {};
-                  remote.forEach(function (r) { map[r.id] = r; });
-                  var merged = ITEMS.map(function (base) {
-                    var r = map[base.id];
-                    return r ? Object.assign({}, base, { version: r.version || base.version, plusPrice: r.plusPrice || base.plusPrice, proPrice: r.proPrice || base.proPrice, fullPrice: r.fullPrice || base.fullPrice, active: r.active !== false }) : base;
-                  }).filter(function (x) { return x.active !== false; });
-                  renderGrid(merged);
-                }).catch(function () {});
-              } catch (e) {}
-            }
-          });
+          var el = document.getElementById('landingIndustryDirectory');
+          if (!el) return;
+          el.innerHTML = DIR_ITEMS.map(function (it) {
+            return '<a href="/?industry=' + encodeURIComponent(it.id) + '" class="ind-dir-item">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+                '<span style="font-size:13.5px;font-weight:600;color:#0f172a;">' + it.name + '</span>' +
+                '<span class="ind-dir-arrow" style="font-size:13px;">&rarr;</span>' +
+              '</div>' +
+              '<span style="font-size:12px;color:#64748b;line-height:1.45;">' + it.desc + '</span>' +
+            '</a>';
+          }).join('');
         })();
       </script>
 
-      <div id="bang-gia" class="sec-head">
-        <h2>Bảng giá minh bạch &amp; Linh hoạt Trả tháng hoặc Năm</h2>
-        <p>Luôn mở Full 8 Core &amp; cập nhật tính năng mới tự động. Chọn trả theo tháng nhẹ nhàng hoặc trả theo năm để tiết kiệm 2 tháng.</p>
+      <!-- Luxury Modern SaaS Pricing Section (Linear / Stripe / Obsidian Pro) -->
+      <div id="bang-gia" class="sec-head" style="text-align:center; margin:0 auto 24px; max-width:640px;">
+        <h2 style="font-size:28px; letter-spacing:-0.025em; color:#0f172a;">Bảng giá minh bạch, nâng cấp linh hoạt</h2>
+        <p style="font-size:14.5px; color:#64748b; margin-top:8px;">Mọi gói đều mở đủ 8 phân hệ lõi. Trả theo năm để tiết kiệm trọn 2 tháng chi phí.</p>
       </div>
-      <div style="display:flex; justify-content:center; margin-bottom:18px;">
-        <div style="display:inline-flex; align-items:center; gap:4px; padding:4px; border-radius:10px; border:1px solid #e2e8f0; background:#f1f5f9;">
-          <button type="button" id="landingBillMonthlyBtn" style="padding:7px 14px; border-radius:7px; border:none; font-size:13px; font-weight:700; cursor:pointer; background:#ffffff; color:#0f172a; box-shadow:0 1px 2px rgba(15,23,42,0.08);">Trả theo tháng</button>
-          <button type="button" id="landingBillYearlyBtn" style="padding:7px 14px; border-radius:7px; border:none; font-size:13px; font-weight:700; cursor:pointer; background:transparent; color:#475569; display:inline-flex; align-items:center; gap:6px;">
+      <div style="display:flex; justify-content:center; margin-bottom:32px;">
+        <div style="display:inline-flex; align-items:center; gap:2px; padding:4px; border-radius:999px; border:1px solid #e2e8f0; background:#f8fafc;">
+          <button type="button" id="landingBillMonthlyBtn" style="padding:8px 18px; border-radius:999px; border:none; font-size:13px; font-weight:600; cursor:pointer; background:#0f172a; color:#ffffff; transition:all 0.15s;">Trả theo tháng</button>
+          <button type="button" id="landingBillYearlyBtn" style="padding:8px 18px; border-radius:999px; border:none; font-size:13px; font-weight:600; cursor:pointer; background:transparent; color:#475569; display:inline-flex; align-items:center; gap:6px; transition:all 0.15s;">
             <span>Trả theo năm</span>
-            <span style="font-size:11px; padding:1px 6px; border-radius:4px; background:#d1fae5; color:#065f46;">Tiết kiệm 2 tháng</span>
+            <span id="landingBillYearlyTag" style="font-size:11px; font-weight:600; color:#059669;">-2 tháng</span>
           </button>
         </div>
       </div>
 
-      <div id="landingPricingCards" class="portal-grid-4" style="margin-bottom:16px;"></div>
-      <div style="text-align:center; margin-bottom:20px;">
-        <button type="button" id="landingToggleCompareBtn" class="fdl-btn fdl-btn-outline" style="height:34px; padding:0 14px; font-size:12px;">Xem bảng so sánh chi tiết 4 gói &#9662;</button>
+      <div id="landingPricingCards" class="portal-grid-4" style="margin-bottom:26px; align-items:stretch;"></div>
+      <div style="text-align:center; margin-bottom:24px;">
+        <button type="button" id="landingToggleCompareBtn" class="fdl-btn fdl-btn-outline" style="height:36px; padding:0 18px; font-size:12.5px; border-radius:999px; color:#475569;">Xem bảng so sánh chi tiết 4 gói &#9662;</button>
       </div>
-      <div id="landingPricingTableWrap" style="display:none; overflow-x:auto; border-top:1px solid #e2e8f0; margin-bottom:28px;"></div>
+      <div id="landingPricingTableWrap" style="display:none; overflow-x:auto; border:1px solid #e2e8f0; border-radius:16px; background:#ffffff; margin-bottom:44px;"></div>
       <script>
         (function () {
           var mode = 'monthly';
@@ -612,14 +647,16 @@
             var isYear = mode === 'yearly';
             var mBtn = document.getElementById('landingBillMonthlyBtn');
             var yBtn = document.getElementById('landingBillYearlyBtn');
+            var yTag = document.getElementById('landingBillYearlyTag');
             var toggleBtn = document.getElementById('landingToggleCompareBtn');
             if (mBtn && yBtn) {
-              mBtn.style.background = isYear ? 'transparent' : '#ffffff';
-              mBtn.style.color = isYear ? '#475569' : '#0f172a';
-              mBtn.style.boxShadow = isYear ? 'none' : '0 1px 2px rgba(15,23,42,0.08)';
-              yBtn.style.background = isYear ? '#059669' : 'transparent';
+              mBtn.style.background = isYear ? 'transparent' : '#0f172a';
+              mBtn.style.color = isYear ? '#475569' : '#ffffff';
+              yBtn.style.background = isYear ? '#0f172a' : 'transparent';
               yBtn.style.color = isYear ? '#ffffff' : '#475569';
-              yBtn.style.boxShadow = isYear ? '0 1px 2px rgba(5,150,105,0.2)' : 'none';
+              if (yTag) {
+                yTag.style.color = isYear ? '#34d399' : '#059669';
+              }
             }
             if (toggleBtn) {
               toggleBtn.innerHTML = showCompare ? 'Thu gọn bảng so sánh chi tiết &#9652;' : 'Xem bảng so sánh chi tiết 4 gói &#9662;';
@@ -627,84 +664,137 @@
             var cardsEl = document.getElementById('landingPricingCards');
             var tableEl = document.getElementById('landingPricingTableWrap');
             if (cardsEl) {
-              cardsEl.innerHTML =
-                '<div class="portal-card">' +
+              var renderPriceCard = function (opts) {
+                var pro = Boolean(opts.highlight);
+                var titleColor = pro ? '#ffffff' : '#0f172a';
+                var priceColor = pro ? '#ffffff' : '#0f172a';
+                var unitColor = pro ? '#94a3b8' : '#64748b';
+                var descColor = pro ? '#94a3b8' : '#64748b';
+                var itemColor = pro ? '#e2e8f0' : '#334155';
+                var dividerColor = pro ? 'rgba(255,255,255,0.1)' : '#f1f5f9';
+                var chkColor = pro ? '#34d399' : '#059669';
+                var chkIcon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="' + chkColor + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:2px;"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+                return '<div class="lux-price-card' + (pro ? ' is-pro' : '') + '">' +
                   '<div>' +
-                    '<span class="fdl-badge fdl-badge-slate">DÙNG THỬ</span>' +
-                    '<h3>Free &mdash; 0đ</h3>' +
-                    '<ul>' +
-                      '<li><strong>Mở Full 8 Core:</strong> POS, VietQR, Kho BOM, Thu–Chi, Báo cáo P&amp;L.</li>' +
-                      '<li><strong>150 đơn/tháng &bull; 50 SP</strong>.</li>' +
-                      '<li><strong>1 Chủ tiệm &bull; 1 Chi nhánh</strong> (5 lượt nâng cao/th).</li>' +
-                    '</ul>' +
+                    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px;">' +
+                      '<span style="font-family:\'Montserrat\',\'Inter\',sans-serif;font-size:15px;font-weight:700;color:' + titleColor + ';">' + opts.name + '</span>' +
+                      (opts.badge ? '<span style="font-size:10.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:rgba(16,185,129,0.18);color:#34d399;border:1px solid rgba(52,211,153,0.3);">' + opts.badge + '</span>' : '') +
+                    '</div>' +
+                    '<div style="margin-top:16px;display:flex;align-items:baseline;gap:5px;">' +
+                      '<span style="font-family:\'Montserrat\',\'Inter\',sans-serif;font-size:34px;font-weight:800;letter-spacing:-0.035em;color:' + priceColor + ';font-variant-numeric:tabular-nums;line-height:1;">' + opts.price + '</span>' +
+                      '<span style="font-size:12.5px;color:' + unitColor + ';font-weight:500;">' + opts.unit + '</span>' +
+                    '</div>' +
+                    '<div style="min-height:18px;margin-top:6px;font-size:11.5px;color:' + (pro ? '#34d399' : '#64748b') + ';font-weight:500;">' + (opts.subPrice || '') + '</div>' +
+                    '<p style="margin:8px 0 0;font-size:12.5px;color:' + descColor + ';line-height:1.55;min-height:40px;">' + opts.desc + '</p>' +
+                    '<div style="margin-top:18px;padding-top:18px;border-top:1px solid ' + dividerColor + ';display:grid;gap:10px;font-size:12.5px;color:' + itemColor + ';">' +
+                      opts.items.map(function (t) {
+                        return '<div style="display:flex;align-items:flex-start;gap:9px;line-height:1.45;">' + chkIcon + '<span>' + t + '</span></div>';
+                      }).join('') +
+                    '</div>' +
                   '</div>' +
-                  '<button type="button" onclick="document.getElementById(\'heroLoginBtn\').click()" class="fdl-btn fdl-btn-outline" style="width:100%;height:36px;font-size:12.5px;">Dùng miễn phí</button>' +
-                '</div>' +
-                '<div class="portal-card">' +
-                  '<div>' +
-                    '<span class="fdl-badge fdl-badge-mint">KHỞI ĐẦU</span>' +
-                    '<h3>' + (isYear ? 'Go Năm &mdash; 190k' : 'Go &mdash; 19k / tháng') + '</h3>' +
-                    '<ul>' +
-                      '<li><strong>Full 8 Core</strong> cho 1 chủ tiệm bán nhỏ.</li>' +
-                      '<li><strong>Fair-use 1.500 đơn/tháng &bull; 200 SP</strong>.</li>' +
-                      '<li><strong>1 Chủ tiệm &bull; 1 Chi nhánh</strong> (10 lượt nâng cao/th).</li>' +
-                    '</ul>' +
-                  '</div>' +
-                  '<a href="/ecom?plan=' + (isYear ? 'go_yearly' : 'go') + '" class="fdl-btn fdl-btn-outline" style="width:100%;height:36px;font-size:12.5px;">Chọn gói Go</a>' +
-                '</div>' +
-                '<div class="portal-card">' +
-                  '<div>' +
-                    '<span class="fdl-badge fdl-badge-blue">1 TIỆM</span>' +
-                    '<h3>' + (isYear ? 'Plus Năm &mdash; 690k' : 'Plus &mdash; 69k / tháng') + '</h3>' +
-                    '<ul>' +
-                      '<li><strong>Full 8 Core:</strong> Đầy đủ BOM, đối soát COD, xuất Excel.</li>' +
-                      '<li><strong>Fair-use 2.000 đơn/tháng &bull; 1.000 SP</strong>.</li>' +
-                      '<li><strong>1 Chủ tiệm &bull; 1 Chi nhánh</strong> (20 lượt nâng cao/th).</li>' +
-                    '</ul>' +
-                  '</div>' +
-                  '<a href="/ecom?plan=' + (isYear ? 'plus_yearly' : 'plus') + '" class="fdl-btn fdl-btn-outline" style="width:100%;height:36px;font-size:12.5px;">Chọn gói Plus</a>' +
-                '</div>' +
-                '<div class="portal-card" style="border:2px solid #059669;">' +
-                  '<div>' +
-                    '<span class="fdl-badge fdl-badge-amber">' + (isYear ? 'TIẾT KIỆM 2 THÁNG • PHỔ BIẾN' : 'PHỔ BIẾN NHẤT') + '</span>' +
-                    '<h3 style="color:#059669;">' + (isYear ? 'Pro Năm &mdash; 990k' : 'Pro &mdash; 99k / tháng') + '</h3>' +
-                    '<ul>' +
-                      '<li><strong>Chỉ thêm 30k:</strong> Mở <strong>5 Chi nhánh &bull; 10 Nhân viên Gmail</strong>.</li>' +
-                      '<li><strong>Fair-use 10.000 đơn/tháng &bull; 5.000 SP</strong>.</li>' +
-                      '<li><strong>Khóa GPS, Audit Log</strong> &amp; Không giới hạn tính năng mới.</li>' +
-                    '</ul>' +
-                  '</div>' +
-                  '<a href="/ecom?plan=' + (isYear ? 'pro_yearly' : 'pro') + '" class="fdl-btn fdl-btn-primary" style="width:100%;height:36px;font-size:12.5px;">Nâng cấp Pro 99k &rarr;</a>' +
+                  opts.ctaHtml +
                 '</div>';
+              };
+
+              cardsEl.innerHTML =
+                renderPriceCard({
+                  name: 'Free',
+                  price: '0đ',
+                  unit: '/ mãi mãi',
+                  subPrice: isYear ? 'Không giới hạn thời gian' : '',
+                  desc: 'Trải nghiệm đủ 8 phân hệ lõi cho 1 chủ tiệm làm quen.',
+                  items: [
+                    'Mở Full 8 Core vận hành',
+                    '50 sản phẩm &bull; 150 đơn/tháng',
+                    '1 Chủ tiệm &bull; 1 Chi nhánh',
+                    '5 lượt/tháng tính năng nâng cao',
+                  ],
+                  ctaHtml: '<a href="/?industry=retail_fnb" class="fdl-btn fdl-btn-outline" style="width:100%;height:40px;font-size:13px;border-radius:10px;">Dùng thử miễn phí</a>',
+                }) +
+                renderPriceCard({
+                  name: 'Go',
+                  price: isYear ? '190k' : '19k',
+                  unit: isYear ? '/ năm' : '/ tháng',
+                  subPrice: isYear ? 'Tương đương ~15.800đ / tháng' : '',
+                  desc: 'Gọn nhẹ cho 1 chủ tiệm bán nhỏ, lên đơn & thu chi mỗi ngày.',
+                  items: [
+                    'Full 8 Core vận hành',
+                    '200 sản phẩm &bull; 1.500 đơn/tháng',
+                    '1 Chủ tiệm &bull; 1 Chi nhánh',
+                    '10 lượt/tháng tính năng nâng cao',
+                  ],
+                  ctaHtml: '<a href="/ecom?plan=' + (isYear ? 'go_yearly' : 'go') + '" class="fdl-btn fdl-btn-outline" style="width:100%;height:40px;font-size:13px;border-radius:10px;">Chọn gói Go</a>',
+                }) +
+                renderPriceCard({
+                  name: 'Plus',
+                  price: isYear ? '690k' : '69k',
+                  unit: isYear ? '/ năm' : '/ tháng',
+                  subPrice: isYear ? 'Tương đương ~57.500đ / tháng' : '',
+                  desc: 'Phù hợp 1 cửa hàng chạy đều, nhiều mã hàng & đối soát COD.',
+                  items: [
+                    'Full 8 Core: BOM, đối soát COD, Excel',
+                    '1.000 sản phẩm &bull; 2.000 đơn/tháng',
+                    '1 Chủ tiệm &bull; 1 Chi nhánh',
+                    '20 lượt/tháng tính năng nâng cao',
+                  ],
+                  ctaHtml: '<a href="/ecom?plan=' + (isYear ? 'plus_yearly' : 'plus') + '" class="fdl-btn fdl-btn-outline" style="width:100%;height:40px;font-size:13px;border-radius:10px;">Chọn gói Plus</a>',
+                }) +
+                renderPriceCard({
+                  name: 'Pro',
+                  badge: isYear ? 'Tiết kiệm 2 tháng' : 'Phổ biến nhất',
+                  price: isYear ? '990k' : '99k',
+                  unit: isYear ? '/ năm' : '/ tháng',
+                  subPrice: isYear ? 'Chỉ ~82.500đ / tháng (Tiết kiệm 198k)' : 'Tối ưu nhất khi có nhân viên',
+                  desc: isYear
+                    ? 'Chỉ thêm 25k/tháng mở toàn bộ phân quyền nhân viên & đa chi nhánh.'
+                    : 'Chỉ thêm 30k mở toàn bộ phân quyền nhân viên & đa chi nhánh.',
+                  items: [
+                    '5.000 SP &bull; 10.000 đơn/tháng',
+                    'Tới 5 Chi nhánh &bull; 10 Nhân viên Gmail',
+                    'Khóa định vị GPS &amp; Nhật ký hệ thống',
+                    'Không giới hạn tính năng nâng cao',
+                  ],
+                  highlight: true,
+                  ctaHtml: '<a href="/ecom?plan=' + (isYear ? 'pro_yearly' : 'pro') + '" style="display:inline-flex;align-items:center;justify-content:center;width:100%;height:40px;font-size:13px;font-weight:700;border-radius:10px;background:#10b981;color:#022c22;text-decoration:none;transition:filter 0.15s;" onmouseover="this.style.filter=\'brightness(1.08)\'" onmouseout="this.style.filter=\'none\'">' + (isYear ? 'Nâng cấp Pro 990k/năm &rarr;' : 'Nâng cấp Pro 99k &rarr;') + '</a>',
+                });
             }
             if (tableEl) {
               tableEl.style.display = showCompare ? 'block' : 'none';
               if (showCompare) {
-                var goHead = isYear ? 'Go (190k/năm)' : 'Go (19k/th)';
-                var plusHead = isYear ? 'Plus (690k/năm)' : 'Plus (69k/th)';
-                var proHead = isYear ? 'Pro (990k/năm)' : 'Pro (99k/th)';
-                var okPill = '<span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:999px;background:#ecfdf5;color:#059669;font-weight:700;">&#10003;</span>';
+                var goPrice = isYear ? '190k/năm' : '19k/tháng';
+                var plusPrice = isYear ? '690k/năm' : '69k/tháng';
+                var proPrice = isYear ? '990k/năm' : '99k/tháng';
+                var okSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+                var proColBg = 'background:#f8fafc;';
                 tableEl.innerHTML =
-                  '<table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left;">' +
+                  '<table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left; font-variant-numeric:tabular-nums;">' +
                     '<thead>' +
-                      '<tr style="border-bottom:1px solid #e2e8f0; font-size:11px; text-transform:uppercase; color:#64748b;">' +
-                        '<th style="padding:12px 14px; width:36%;">Tính năng &amp; Quy mô</th>' +
-                        '<th style="padding:12px 10px; text-align:center; color:#0f172a;">Free (0đ)</th>' +
-                        '<th style="padding:12px 10px; text-align:center; color:#0f172a;">' + goHead + '</th>' +
-                        '<th style="padding:12px 10px; text-align:center; color:#0f172a;">' + plusHead + '</th>' +
-                        '<th style="padding:12px 10px; text-align:center; color:#059669; background:rgba(236,253,245,0.5);">' + proHead + '</th>' +
+                      '<tr style="border-bottom:1px solid #e2e8f0; background:#ffffff;">' +
+                        '<th style="padding:18px 20px; width:36%; font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:#64748b;">Tính năng &amp; Quy mô</th>' +
+                        '<th style="padding:18px 12px; text-align:center; width:15%;"><div style="font-family:\'Montserrat\',\'Inter\',sans-serif;font-size:14px;font-weight:700;color:#0f172a;">Free</div><div style="font-size:12px;font-weight:500;color:#64748b;margin-top:2px;">0đ / mãi mãi</div></th>' +
+                        '<th style="padding:18px 12px; text-align:center; width:15%;"><div style="font-family:\'Montserrat\',\'Inter\',sans-serif;font-size:14px;font-weight:700;color:#0f172a;">Go</div><div style="font-size:12px;font-weight:500;color:#64748b;margin-top:2px;">' + goPrice + '</div></th>' +
+                        '<th style="padding:18px 12px; text-align:center; width:15%;"><div style="font-family:\'Montserrat\',\'Inter\',sans-serif;font-size:14px;font-weight:700;color:#0f172a;">Plus</div><div style="font-size:12px;font-weight:500;color:#64748b;margin-top:2px;">' + plusPrice + '</div></th>' +
+                        '<th style="padding:18px 12px; text-align:center; width:19%; background:#0f172a;"><div style="font-family:\'Montserrat\',\'Inter\',sans-serif;font-size:14px;font-weight:700;color:#ffffff;">Pro</div><div style="font-size:12px;font-weight:600;color:#34d399;margin-top:2px;">' + proPrice + '</div></th>' +
                       '</tr>' +
                     '</thead>' +
                     '<tbody>' +
-                      '<tr style="background:#f8fafc; border-bottom:1px solid #f1f5f9;"><td colspan="5" style="padding:9px 14px; font-size:11px; font-weight:700; text-transform:uppercase; color:#0f172a;">1. Quy mô Đơn hàng &amp; Sản phẩm</td></tr>' +
-                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:12px 14px;"><div style="font-weight:600;color:#0f172a;">Số đơn hàng / tháng</div><div style="font-size:11px;color:#64748b;">Hạn mức tạo đơn POS &amp; Online</div></td><td style="padding:12px 10px; text-align:center; color:#64748b;">150 đơn</td><td style="padding:12px 10px; text-align:center; font-weight:600;">1.500 đơn</td><td style="padding:12px 10px; text-align:center; font-weight:600;">2.000 đơn</td><td style="padding:12px 10px; text-align:center; font-weight:700; color:#059669; background:rgba(236,253,245,0.25);">10.000 đơn</td></tr>' +
-                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:12px 14px;"><div style="font-weight:600;color:#0f172a;">Sản phẩm &amp; Nguyên liệu (SKU)</div><div style="font-size:11px;color:#64748b;">Hàng bán, combo &amp; định lượng BOM</div></td><td style="padding:12px 10px; text-align:center; color:#64748b;">50 mã</td><td style="padding:12px 10px; text-align:center; font-weight:600;">200 mã</td><td style="padding:12px 10px; text-align:center; font-weight:600;">1.000 mã</td><td style="padding:12px 10px; text-align:center; font-weight:700; color:#059669; background:rgba(236,253,245,0.25);">5.000 mã</td></tr>' +
-                      '<tr style="background:#f8fafc; border-bottom:1px solid #f1f5f9;"><td colspan="5" style="padding:9px 14px; font-size:11px; font-weight:700; text-transform:uppercase; color:#0f172a;">2. Số Chi nhánh &amp; Phân quyền Nhân viên Gmail</td></tr>' +
-                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:12px 14px;"><div style="font-weight:600;color:#0f172a;">Số Chi nhánh hoạt động</div><div style="font-size:11px;color:#64748b;">Quản lý tập trung trên 1 tài khoản</div></td><td style="padding:12px 10px; text-align:center; color:#64748b;">1 CN</td><td style="padding:12px 10px; text-align:center;">1 CN</td><td style="padding:12px 10px; text-align:center;">1 CN</td><td style="padding:12px 10px; text-align:center; font-weight:700; color:#059669; background:rgba(236,253,245,0.25);">Tới 5 CN</td></tr>' +
-                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:12px 14px;"><div style="font-weight:600;color:#0f172a;">Phân quyền Gmail, GPS &amp; Nhật ký</div><div style="font-size:11px;color:#64748b;">Chủ xem P&amp;L; Quản lý chốt ca/kho; Thu ngân chỉ bán POS</div></td><td style="padding:12px 10px; text-align:center; color:#cbd5e1;">&mdash;</td><td style="padding:12px 10px; text-align:center; color:#cbd5e1;">&mdash;</td><td style="padding:12px 10px; text-align:center; color:#cbd5e1;">&mdash;</td><td style="padding:12px 10px; text-align:center; font-weight:700; color:#059669; background:rgba(236,253,245,0.25);">' + okPill + ' 10 NV</td></tr>' +
-                      '<tr style="background:#f8fafc; border-bottom:1px solid #f1f5f9;"><td colspan="5" style="padding:9px 14px; font-size:11px; font-weight:700; text-transform:uppercase; color:#0f172a;">3. Bộ 8 Core &amp; Tính năng nâng cao</td></tr>' +
-                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:12px 14px;"><div style="font-weight:600;color:#0f172a;">POS 0s, VietQR, Kho BOM, Thu–Chi &amp; Báo cáo P&amp;L</div></td><td style="padding:12px 10px; text-align:center;">' + okPill + '</td><td style="padding:12px 10px; text-align:center;">' + okPill + '</td><td style="padding:12px 10px; text-align:center;">' + okPill + '</td><td style="padding:12px 10px; text-align:center; background:rgba(236,253,245,0.25);">' + okPill + '</td></tr>' +
-                      '<tr><td style="padding:12px 14px;"><div style="font-weight:600;color:#0f172a;">Tính năng nâng cao mới</div></td><td style="padding:12px 10px; text-align:center; color:#64748b;">5 lượt/th</td><td style="padding:12px 10px; text-align:center;">10 lượt/th</td><td style="padding:12px 10px; text-align:center;">20 lượt/th</td><td style="padding:12px 10px; text-align:center; font-weight:700; color:#059669; background:rgba(236,253,245,0.25);">Không giới hạn</td></tr>' +
+                      '<tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;"><td colspan="5" style="padding:9px 20px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#475569;">1. Quy mô Đơn hàng &amp; Sản phẩm</td></tr>' +
+                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Số đơn hàng / tháng</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Hạn mức tạo đơn POS &amp; Online</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">150 đơn</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">1.500 đơn</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">2.000 đơn</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#0f172a; ' + proColBg + '">10.000 đơn</td></tr>' +
+                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Sản phẩm &amp; Nguyên liệu (SKU)</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Hàng bán, combo &amp; định lượng BOM</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">50 mã</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">200 mã</td><td style="padding:14px 12px; text-align:center; font-weight:600; color:#0f172a;">1.000 mã</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#0f172a; ' + proColBg + '">5.000 mã</td></tr>' +
+                      '<tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;"><td colspan="5" style="padding:9px 20px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#475569;">2. Số Chi nhánh &amp; Phân quyền Nhân viên Gmail</td></tr>' +
+                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Số Chi nhánh hoạt động</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Quản lý tập trung trên 1 tài khoản Gmail</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">1 CN</td><td style="padding:14px 12px; text-align:center; color:#334155;">1 CN</td><td style="padding:14px 12px; text-align:center; color:#334155;">1 CN</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#0f172a; ' + proColBg + '">Tới 5 CN</td></tr>' +
+                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Phân quyền Gmail, GPS &amp; Nhật ký</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Chủ xem P&amp;L; Quản lý chốt ca/kho; Thu ngân chỉ bán POS</div></td><td style="padding:14px 12px; text-align:center; color:#cbd5e1;">&mdash;</td><td style="padding:14px 12px; text-align:center; color:#cbd5e1;">&mdash;</td><td style="padding:14px 12px; text-align:center; color:#cbd5e1;">&mdash;</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#059669; ' + proColBg + '"><span style="display:inline-flex;align-items:center;gap:5px;">' + okSvg + '<span>10 NV</span></span></td></tr>' +
+                      '<tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;"><td colspan="5" style="padding:9px 20px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#475569;">3. Bộ 8 Core &amp; Tính năng nâng cao</td></tr>' +
+                      '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">POS 0s, VietQR, Kho BOM, Thu–Chi &amp; Báo cáo P&amp;L</div></td><td style="padding:14px 12px; text-align:center;">' + okSvg + '</td><td style="padding:14px 12px; text-align:center;">' + okSvg + '</td><td style="padding:14px 12px; text-align:center;">' + okSvg + '</td><td style="padding:14px 12px; text-align:center; ' + proColBg + '">' + okSvg + '</td></tr>' +
+                      '<tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:14px 20px;"><div style="font-weight:600;color:#0f172a;">Tính năng nâng cao mới</div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">Nhập/xuất nâng cao, đối soát tự động &amp; báo cáo mở rộng</div></td><td style="padding:14px 12px; text-align:center; color:#64748b;">5 lượt/th</td><td style="padding:14px 12px; text-align:center; color:#334155;">10 lượt/th</td><td style="padding:14px 12px; text-align:center; color:#334155;">20 lượt/th</td><td style="padding:14px 12px; text-align:center; font-weight:700; color:#059669; ' + proColBg + '">Không giới hạn</td></tr>' +
+                      '<tr style="background:#ffffff;">' +
+                        '<td style="padding:16px 20px; font-size:12px; color:#64748b;">Đổi gói linh hoạt bất cứ lúc nào, dữ liệu giữ nguyên 100%.</td>' +
+                        '<td style="padding:16px 10px; text-align:center;"><a href="/?industry=retail_fnb" class="fdl-btn fdl-btn-outline" style="height:34px;padding:0 12px;font-size:12px;border-radius:8px;">Dùng thử</a></td>' +
+                        '<td style="padding:16px 10px; text-align:center;"><a href="/ecom?plan=' + (isYear ? 'go_yearly' : 'go') + '" class="fdl-btn fdl-btn-outline" style="height:34px;padding:0 12px;font-size:12px;border-radius:8px;">Chọn Go</a></td>' +
+                        '<td style="padding:16px 10px; text-align:center;"><a href="/ecom?plan=' + (isYear ? 'plus_yearly' : 'plus') + '" class="fdl-btn fdl-btn-outline" style="height:34px;padding:0 12px;font-size:12px;border-radius:8px;">Chọn Plus</a></td>' +
+                        '<td style="padding:16px 10px; text-align:center; ' + proColBg + '"><a href="/ecom?plan=' + (isYear ? 'pro_yearly' : 'pro') + '" style="display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 14px;font-size:12px;font-weight:700;border-radius:8px;background:#0f172a;color:#ffffff;text-decoration:none;">Nâng cấp Pro &rarr;</a></td>' +
+                      '</tr>' +
                     '</tbody>' +
                   '</table>';
               }
@@ -869,7 +959,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798173412348';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798201423055';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -1061,7 +1151,15 @@
         }
 
         auth.onAuthStateChanged(function (user) {
+          var params = new URLSearchParams(window.location.search || '');
+          var urlIndustry = params.get('industry');
+          var wantPortal = params.get('view') === 'portal';
+
           if (!user) {
+            if (urlIndustry && !wantPortal) {
+              mountWebApp({ appId: 'pos', industry: urlIndustry, guestTrial: true });
+              return;
+            }
             if (portalShell) portalShell.style.display = 'block';
             if (rootEl) rootEl.style.display = 'none';
             guestSec.style.display = 'block';
@@ -1071,13 +1169,15 @@
             return;
           }
 
-          var params = new URLSearchParams(window.location.search || '');
-          var wantPortal = params.get('view') === 'portal';
           var savedCtx = null;
           try {
             var rawCtx = localStorage.getItem('fdl_launch_ctx');
             if (rawCtx) savedCtx = JSON.parse(rawCtx);
           } catch (e) {}
+
+          var launchCtx = urlIndustry
+            ? { appId: 'pos', industry: urlIndustry }
+            : savedCtx;
 
           user.getIdToken().then(function (token) {
             return fetch('/api/webapp/claim-entitlement', {
@@ -1088,7 +1188,7 @@
 
           // Mặc định đăng nhập Google xong vào thẳng Web App luôn (1 chạm), chỉ hiện Portal khi bấm "Đổi phần mềm" (?view=portal)
           if (!wantPortal) {
-            mountWebApp(savedCtx);
+            mountWebApp(launchCtx);
             return;
           }
 

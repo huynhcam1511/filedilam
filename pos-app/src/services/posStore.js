@@ -16,20 +16,28 @@ import { APP_ID, getMonthKey, getTodayKey, canCreateOrder, computeStockDeduction
 import { DEMO_PRODUCTS, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_SHIFTS, DEMO_STOCK_INS, getDemoDataset } from './demoData';
 import { INDUSTRY_PRESETS } from './industryPresets';
 
-export function getWorkspaceId(uid) {
-  return `${uid}_${APP_ID}`;
+export function getWorkspaceId(uid, industryId = 'retail_fnb') {
+  const ind = String(industryId || '').trim();
+  if (!ind || ind === 'retail_fnb' || ind === 'core') {
+    return `${uid}_${APP_ID}`;
+  }
+  return `${uid}_${APP_ID}_${ind}`;
 }
 
-export async function ensureWorkspaceAndSeed(user) {
-  const wsId = getWorkspaceId(user.uid);
+export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
+  const ind = String(industryId || 'retail_fnb').trim() || 'retail_fnb';
+  const wsId = getWorkspaceId(user.uid, ind);
   const wsRef = doc(db, 'webapp_workspaces', wsId);
   const snap = await getDoc(wsRef);
 
   if (!snap.exists()) {
+    const presetInfo = INDUSTRY_PRESETS[ind] || INDUSTRY_PRESETS.retail_fnb;
     await setDoc(wsRef, {
       ownerUid: user.uid,
       appId: APP_ID,
+      industry: ind,
       shopName: `Cửa hàng của ${user.displayName || 'Tôi'}`,
+      industryTitle: presetInfo?.name || 'Bán lẻ & F&B',
       bankBin: '970422',
       accountNo: '',
       accountName: '',
@@ -38,7 +46,8 @@ export async function ensureWorkspaceAndSeed(user) {
       updatedAt: serverTimestamp(),
     });
 
-    for (const item of DEMO_PRODUCTS) {
+    const seedProducts = getDemoDataset(ind).products || DEMO_PRODUCTS;
+    for (const item of seedProducts) {
       await setDoc(doc(db, 'webapp_workspaces', wsId, 'products', item.id), {
         ...item,
         createdAt: serverTimestamp(),

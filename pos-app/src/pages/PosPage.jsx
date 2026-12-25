@@ -1429,11 +1429,12 @@ export default function PosPage({
           </div>
 
           <label className="block">
-            <span className="block text-[11px] font-medium text-slate-500 mb-0.5">{isEcom ? 'Ghi chú đơn / đóng gói' : 'Ghi chú đơn / Số bàn'}</span>
+            <span className="block text-[11px] font-medium text-slate-500 mb-0.5">{preset?.orderTargetLabel || (isEcom ? 'Ghi chú đơn / đóng gói' : 'Khách hàng / Ghi chú')}</span>
             <input
               type="text"
               value={orderNote}
               onChange={(e) => setOrderNote(e.target.value)}
+              placeholder={preset?.orderTargetPlaceholder || ''}
               className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-slate-400"
             />
           </label>

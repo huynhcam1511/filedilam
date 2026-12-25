@@ -15,21 +15,25 @@ const INDUSTRY_CATALOG_OVERRIDES = {
   retail_fnb: {
     productCategories: ['Đồ uống', 'Đồ ăn', 'Đóng chai', 'Topping', 'Combo', 'Nguyên liệu'],
     units: ['Ly', 'Phần', 'Cái', 'Chai', 'Lon', 'kg', 'g', 'ml', 'Hộp'],
+    salesChannels: ['Tại quầy (POS)', 'Mang về', 'GrabFood', 'ShopeeFood', 'Facebook / Zalo', 'Khách sỉ / Đặt tiệc'],
     incomeSources: ['Thu nợ khách', 'Thu đặt tiệc / ship', 'Hoàn tiền NCC', 'Thu khác'],
   },
   fashion: {
     productCategories: ['Áo', 'Quần / Váy', 'Phụ kiện', 'Mỹ phẩm', 'Set / Combo'],
     units: ['Cái', 'Bộ', 'Đôi', 'Hộp', 'Chai', 'Túi'],
+    salesChannels: ['Tại cửa hàng (POS)', 'Facebook / Fanpage', 'Instagram', 'TikTok Shop', 'Shopee', 'Zalo', 'Khách sỉ'],
     incomeSources: ['Thu nợ khách', 'Thu cọc giữ hàng', 'Hoàn tiền xưởng / NCC', 'Thu khác'],
   },
   grocery: {
     productCategories: ['Đồ khô & Gia vị', 'Nước giải khát', 'Bánh kẹo', 'Hóa mỹ phẩm', 'Tươi sống'],
     units: ['Cái', 'Gói', 'Thùng', 'Chai', 'Lon', 'Hộp', 'kg'],
+    salesChannels: ['Tại quầy (POS)', 'Giao tận nhà (Zalo)', 'Khách sỉ / Tạp hóa con'],
     incomeSources: ['Thu nợ khách', 'Chiết khấu / Thưởng NCC', 'Thu khác'],
   },
   construction: {
     productCategories: ['Xi măng & Cát đá', 'Sắt thép', 'Gạch ốp lát', 'Sơn & Chống thấm', 'Điện nước'],
     units: ['Bao', 'Cây', 'm³', 'm²', 'Thùng', 'Cuộn', 'Kg'],
+    salesChannels: ['Tại kho / Cửa hàng', 'Chủ thầu / Công trình', 'Zalo đặt hàng', 'Đại lý'],
     extraExpenses: [
       { id: 'EXP-200006', name: 'Thuê xe & Bốc xếp', kind: 'variable', color: 'bg-amber-600' },
     ],
@@ -38,6 +42,7 @@ const INDUSTRY_CATALOG_OVERRIDES = {
   transport: {
     productCategories: ['Tuyến cố định', 'Giao hàng chành', 'Thu hộ COD', 'Phụ phí tuyến'],
     units: ['Chuyến', 'Kiện', 'Tấn', 'Km'],
+    salesChannels: ['Tại bến / Chành', 'Hotline / Zalo', 'Đối tác / Hợp đồng', 'Shop TMĐT'],
     extraExpenses: [
       { id: 'EXP-200006', name: 'Dầu & Nhiên liệu', kind: 'variable', color: 'bg-amber-600' },
       { id: 'EXP-200007', name: 'Phí cầu đường / Bến bãi', kind: 'variable', color: 'bg-orange-500' },
@@ -47,11 +52,13 @@ const INDUSTRY_CATALOG_OVERRIDES = {
   rental: {
     productCategories: ['Tiền phòng', 'Điện / Nước', 'Dịch vụ chung', 'Cọc & Phí khác'],
     units: ['Phòng', 'Tháng', 'kWh', 'm³', 'Lần'],
+    salesChannels: ['Thu trực tiếp', 'Chuyển khoản hàng tháng', 'Môi giới / Ký gửi'],
     incomeSources: ['Thu tiền phòng', 'Thu tiền cọc', 'Thu điện nước dịch vụ', 'Thu khác'],
   },
   spa_salon: {
     productCategories: ['Chăm sóc da', 'Tóc & Tạo kiểu', 'Nail & Mi', 'Liệu trình', 'Mỹ phẩm bán lẻ'],
     units: ['Lần', 'Buổi', 'Gói', 'Chai', 'Hộp'],
+    salesChannels: ['Tại tiệm (POS)', 'Đặt lịch Zalo', 'Facebook / Fanpage', 'TikTok', 'Giới thiệu'],
     extraExpenses: [
       { id: 'EXP-200006', name: 'Hoa hồng KTV', kind: 'variable', color: 'bg-emerald-600' },
     ],
@@ -60,11 +67,33 @@ const INDUSTRY_CATALOG_OVERRIDES = {
   garage: {
     productCategories: ['Bảo dưỡng', 'Phụ tùng', 'Dầu nhớt', 'Lốp & Ắc quy', 'Công thợ'],
     units: ['Lần', 'Cái', 'Bộ', 'Bình', 'Lít'],
+    salesChannels: ['Tại xưởng', 'Đặt lịch Zalo / Hotline', 'Bảo hiểm', 'Xe doanh nghiệp'],
     incomeSources: ['Thu sửa chữa bảo dưỡng', 'Thu nợ gara / bảo hiểm', 'Thu khác'],
+  },
+  wedding: {
+    productCategories: ['Váy cưới & Vest', 'Chụp ảnh Studio / Ngoại cảnh', 'Phóng sự cưới', 'Trang điểm & Hoa', 'Gói cưới trọn gói'],
+    units: ['Gói', 'Bộ', 'Lần', 'Album', 'Hợp đồng'],
+    salesChannels: ['Tại Studio', 'Facebook / Fanpage', 'TikTok', 'Zalo tư vấn', 'Giới thiệu'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Thù lao Ekip / Makeup', kind: 'variable', color: 'bg-rose-500' },
+      { id: 'EXP-200007', name: 'Giặt ủi & Bảo quản váy', kind: 'variable', color: 'bg-amber-500' },
+    ],
+    incomeSources: ['Thu cọc hợp đồng cưới', 'Thu tất toán ngày cưới', 'Thu thuê váy / vest lẻ', 'Thu khác'],
+  },
+  interior: {
+    productCategories: ['Nội thất phòng khách', 'Nội thất phòng ngủ', 'Tủ bếp & Phụ kiện', 'Thi công trọn gói', 'Vật liệu gỗ & Đá'],
+    units: ['Bộ', 'm²', 'md', 'Cái', 'Hạng mục'],
+    salesChannels: ['Showroom', 'Zalo / Hotline', 'Kiến trúc sư giới thiệu', 'Công trình dự án'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Nhân công lắp đặt / Xưởng', kind: 'variable', color: 'bg-amber-600' },
+      { id: 'EXP-200007', name: 'Vận chuyển công trình', kind: 'variable', color: 'bg-cyan-500' },
+    ],
+    incomeSources: ['Thu tạm ứng đợt 1', 'Thu nghiệm thu bàn giao', 'Thu công nợ công trình', 'Thu khác'],
   },
   ecom: {
     productCategories: ['Kẽm nhung', 'Combo Set', 'Phụ kiện', 'Giá sỉ', 'Nguyên liệu', 'Bán thành phẩm', 'Quà tặng'],
     units: ['Cái', 'Bó', 'Bộ', 'Hộp', 'Cuộn', 'Xấp', 'Thùng', 'Túi', 'Kiện'],
+    salesChannels: ['Shopee', 'TikTok Shop', 'Lazada', 'Facebook / Fanpage', 'Zalo', 'Khách sỉ / Đại lý', 'Tại kho (POS)'],
     extraExpenses: [
       { id: 'EXP-200006', name: 'Phí sàn TMĐT', kind: 'variable', color: 'bg-rose-500' },
       { id: 'EXP-200007', name: 'Quảng cáo', kind: 'variable', color: 'bg-pink-500' },
@@ -156,7 +185,7 @@ export function getDefaultCatalogs(industryId = 'retail_fnb', workspace = {}) {
     paymentAccounts,
     incomeSources: [...(ov.incomeSources || INDUSTRY_CATALOG_OVERRIDES.retail_fnb.incomeSources)],
     paymentMethods: [...DEFAULT_PAYMENT_METHODS],
-    salesChannels: [...DEFAULT_SALES_CHANNELS],
+    salesChannels: [...(ov.salesChannels || DEFAULT_SALES_CHANNELS)],
     warehouses: DEFAULT_WAREHOUSES.map((w) => ({ ...w })),
     zaloTemplates: DEFAULT_ZALO_TEMPLATES.map((z) => ({ ...z })),
   };
