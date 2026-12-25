@@ -558,17 +558,23 @@ function buildIndustryDataset(indKey, cfg) {
     stock: p.stock ?? 20,
     minStock: p.minStock ?? 5,
     ...(p.isMaterial ? { isMaterial: true } : {}),
+    ...(p.isSemiFinished ? { isSemiFinished: true } : {}),
     ...(p.recipe ? { recipe: p.recipe, deductMode: p.deductMode || 'recipe' } : {}),
   }));
-  const sellable = products.filter((p) => !p.isMaterial);
+  const sellable = products.filter((p) => !p.isMaterial && !p.isSemiFinished);
+  const materials = products.filter((p) => p.isMaterial || p.isSemiFinished);
+  const recipeProds = sellable.filter((p) => Array.isArray(p.recipe) && p.recipe.length > 0);
+
   const orders = (cfg.orders || []).map((o, idx) => {
     const dt = fmtDate(o.daysAgo ?? idx);
     const item = sellable[o.prodIdx % sellable.length] || products[0];
     const qty = o.qty || 1;
     const total = (item?.price || 100000) * qty;
+    const custName = o.customerName || o.table || 'Khách lẻ';
     return {
       id: o.id || `POS-${820001 + idx + indKey.length * 10}`,
-      table: o.table || 'Khách lẻ',
+      table: custName,
+      customerName: custName,
       channel: o.channel || cfg.defaultChannel || 'Tại quầy (POS)',
       paymentMethod: o.paymentMethod || (idx % 2 === 0 ? 'transfer' : 'cash'),
       items: [{ id: item.id, name: item.name, price: item.price, qty }],
@@ -579,6 +585,7 @@ function buildIndustryDataset(indKey, cfg) {
       createdAt: dt.ts,
     };
   });
+
   const cashbook = (cfg.cashbook || []).map((c, idx) => {
     const dt = fmtDate(c.daysAgo ?? idx);
     return {
@@ -594,6 +601,94 @@ function buildIndustryDataset(indKey, cfg) {
       createdAt: dt.ts,
     };
   });
+
+  const baseIdx = indKey.length * 100;
+  const stockIns = [];
+  const p0 = sellable[0] || products[0];
+  const m0 = materials[0] || sellable[1] || p0;
+  const m1 = materials[1] || sellable[2] || p0;
+  if (p0) {
+    const d1 = fmtDate(2);
+    stockIns.push({
+      id: `STK-${420001 + baseIdx}`,
+      slipType: 'NHAP',
+      warehouseName: 'Kho chính cửa hàng',
+      productId: p0.id,
+      productName: p0.name,
+      unit: p0.unit,
+      qty: 15,
+      deltaQty: 15,
+      unitCost: p0.cost || 50000,
+      totalAmount: (p0.cost || 50000) * 15,
+      supplier: cfg.supplier || 'Nhà cung cấp chính',
+      payMode: 'transfer',
+      date: d1.dateStr,
+      timeStr: d1.timeStr,
+      createdAt: d1.ts,
+    });
+  }
+  if (m0) {
+    const d2 = fmtDate(1);
+    stockIns.push({
+      id: `STK-${420002 + baseIdx}`,
+      slipType: 'NHAP',
+      warehouseName: 'Kho chính cửa hàng',
+      productId: m0.id,
+      productName: m0.name,
+      unit: m0.unit,
+      qty: 20,
+      deltaQty: 20,
+      unitCost: m0.cost || 25000,
+      totalAmount: (m0.cost || 25000) * 20,
+      supplier: cfg.supplier || 'Nhà cung cấp vật tư',
+      payMode: 'cash',
+      date: d2.dateStr,
+      timeStr: d2.timeStr,
+      createdAt: d2.ts,
+    });
+  }
+  if (m1) {
+    const d3 = fmtDate(1);
+    stockIns.push({
+      id: `EXP-${420003 + baseIdx}`,
+      slipType: 'XUAT',
+      warehouseName: 'Kho chính cửa hàng',
+      productId: m1.id,
+      productName: m1.name,
+      unit: m1.unit,
+      qty: 2,
+      deltaQty: -2,
+      unitCost: m1.cost || 20000,
+      totalAmount: (m1.cost || 20000) * 2,
+      supplier: 'Xuất dùng nội bộ / Mẫu thử',
+      payMode: 'internal',
+      date: d3.dateStr,
+      timeStr: d3.timeStr,
+      createdAt: d3.ts,
+    });
+  }
+  if (recipeProds[0]) {
+    const d4 = fmtDate(0);
+    const rp = recipeProds[0];
+    stockIns.push({
+      id: `MFG-${420004 + baseIdx}`,
+      slipType: 'SAN_XUAT',
+      warehouseName: 'Kho chính cửa hàng',
+      productId: rp.id,
+      productName: rp.name,
+      unit: rp.unit,
+      qty: 5,
+      deltaQty: 5,
+      unitCost: rp.cost || 100000,
+      totalAmount: (rp.cost || 100000) * 5,
+      supplier: `Sản xuất từ ${rp.recipe.length} NL`,
+      payMode: 'internal',
+      date: d4.dateStr,
+      timeStr: d4.timeStr,
+      createdAt: d4.ts,
+    });
+  }
+
   const staff = cfg.staff || DEMO_STAFF;
   const shifts = (cfg.shifts || []).map((s, idx) => {
     const dt = fmtDate(idx);
@@ -616,27 +711,35 @@ function buildIndustryDataset(indKey, cfg) {
     'Sáng_T4': staff[1]?.name || '',
     'Chiều_T4': staff[2]?.name || '',
   };
-  return { products, orders, cashbook, shifts, stockIns: [], staff, roster };
+  return { products, orders, cashbook, shifts, stockIns, staff, roster };
 }
 
 const INDUSTRY_DEMO_CONFIGS = {
   fashion: {
     defaultChannel: 'Tại cửa hàng (POS)',
+    supplier: 'Xưởng May An Đông',
     area: 'Quầy thu ngân',
     products: [
+      { id: 'MAT-201011', name: 'Vải Linen Tưng Cao Cấp (Mét)', category: 'Nguyên liệu', unit: 'Mét', price: 0, cost: 85000, stock: 45, isMaterial: true },
+      { id: 'MAT-201012', name: 'Cúc Ngọc Trai & Nhãn Dệt', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 12000, stock: 120, isMaterial: true },
+      { id: 'MAT-201013', name: 'Hộp Quà Cứng & Túi Giấy Thương Hiệu', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 18000, stock: 60, isMaterial: true },
+      { id: 'SEM-201014', name: 'Phôi Áo Sơ Mi Cắt Rập Sẵn (Size M)', category: 'Bán thành phẩm', unit: 'Cái', price: 0, cost: 115000, stock: 10, isSemiFinished: true },
       { id: 'PRD-201001', name: 'Áo Sơ Mi Linen Trắng (M)', category: 'Áo', unit: 'Cái', price: 320000, cost: 165000, stock: 18 },
       { id: 'PRD-201002', name: 'Chân Váy Midi Xếp Ly Đen', category: 'Quần / Váy', unit: 'Cái', price: 380000, cost: 195000, stock: 14 },
       { id: 'PRD-201003', name: 'Quần Jean Ống Suông Classic', category: 'Quần / Váy', unit: 'Cái', price: 450000, cost: 240000, stock: 12 },
       { id: 'PRD-201004', name: 'Son Dưỡng Có Màu Berry', category: 'Mỹ phẩm', unit: 'Cái', price: 210000, cost: 110000, stock: 25 },
       { id: 'PRD-201005', name: 'Túi Tote Canvas Cao Cấp', category: 'Phụ kiện', unit: 'Cái', price: 185000, cost: 90000, stock: 4 },
-      { id: 'PRD-201006', name: 'Set Công Sở (Áo Linen + Chân Váy)', category: 'Set / Combo', unit: 'Bộ', price: 650000, cost: 360000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'PRD-201001', qty: 1 }, { materialId: 'PRD-201002', qty: 1 }] },
+      { id: 'PRD-201007', name: 'Đầm Linen Cổ Vuông Kem (S/M)', category: 'Quần / Váy', unit: 'Cái', price: 490000, cost: 182000, stock: 10, deductMode: 'finished', recipe: [{ materialId: 'MAT-201011', qty: 2 }, { materialId: 'MAT-201012', qty: 1 }] },
+      { id: 'PRD-201008', name: 'Áo Blazer 2 Lớp Be Nhạt', category: 'Áo', unit: 'Cái', price: 620000, cost: 340000, stock: 9 },
+      { id: 'PRD-201009', name: 'Nước Hoa Mini 15ml Hương Hoa Cỏ', category: 'Mỹ phẩm', unit: 'Chai', price: 290000, cost: 145000, stock: 16 },
+      { id: 'PRD-201006', name: 'Set Công Sở (Áo Linen + Chân Váy + Hộp Quà)', category: 'Set / Combo', unit: 'Bộ', price: 680000, cost: 378000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'PRD-201001', qty: 1 }, { materialId: 'PRD-201002', qty: 1 }, { materialId: 'MAT-201013', qty: 1 }] },
     ],
     orders: [
       { prodIdx: 0, qty: 1, table: 'Chị Ngọc - 0909112233', daysAgo: 0 },
-      { prodIdx: 5, qty: 1, table: 'Chị Thảo (Facebook)', daysAgo: 0 },
+      { prodIdx: 8, qty: 1, table: 'Chị Thảo (Facebook)', daysAgo: 0 },
       { prodIdx: 2, qty: 2, table: 'Khách thử đồ 02', daysAgo: 1 },
       { prodIdx: 3, qty: 2, table: 'Bạn Linh (TikTok)', daysAgo: 2 },
-      { prodIdx: 1, qty: 1, table: 'Khách lẻ', daysAgo: 3 },
+      { prodIdx: 5, qty: 1, table: 'Chị Hương Q.3', daysAgo: 3 },
     ],
     cashbook: [
       { type: 'out', expenseGroup: 'Nhập hàng', title: 'Nhập lô Áo Linen & Váy Midi từ Xưởng', partner: 'Xưởng May An Đông', amount: 1850000, daysAgo: 2 },
@@ -653,21 +756,28 @@ const INDUSTRY_DEMO_CONFIGS = {
   },
   grocery: {
     defaultChannel: 'Tại quầy (POS)',
+    supplier: 'NPP Minh Phát',
     area: 'Quầy tính tiền',
     products: [
+      { id: 'MAT-202011', name: 'Túi Nilon Xốp 5kg (Kg)', category: 'Nguyên liệu', unit: 'kg', price: 0, cost: 38000, stock: 15, isMaterial: true },
+      { id: 'MAT-202012', name: 'Giỏ Quà Tết Rỗng + Nơ Ruy Băng', category: 'Nguyên liệu', unit: 'Cái', price: 0, cost: 45000, stock: 25, isMaterial: true },
+      { id: 'MAT-202013', name: 'Băng Keo Đóng Thùng (Cuộn)', category: 'Nguyên liệu', unit: 'Cuộn', price: 0, cost: 14000, stock: 30, isMaterial: true },
       { id: 'PRD-202001', name: 'Gạo ST25 Túi 5kg', category: 'Đồ khô & Gia vị', unit: 'Túi', price: 165000, cost: 135000, stock: 30 },
       { id: 'PRD-202002', name: 'Nước Suối Aquafina (Thùng 24)', category: 'Nước giải khát', unit: 'Thùng', price: 115000, cost: 92000, stock: 22 },
       { id: 'PRD-202003', name: 'Mì Hảo Hảo Tôm Chua Cay (Thùng)', category: 'Đồ khô & Gia vị', unit: 'Thùng', price: 128000, cost: 108000, stock: 16 },
       { id: 'PRD-202004', name: 'Dầu Ăn Neptune Light 1L', category: 'Đồ khô & Gia vị', unit: 'Chai', price: 58000, cost: 47000, stock: 4 },
       { id: 'PRD-202005', name: 'Nước Giặt OMO Matic 3.6kg', category: 'Hóa mỹ phẩm', unit: 'Túi', price: 195000, cost: 162000, stock: 12 },
       { id: 'PRD-202006', name: 'Sữa Tươi Vinamilk Ít Đường (Lốc)', category: 'Nước giải khát', unit: 'Lốc', price: 32000, cost: 26000, stock: 35 },
+      { id: 'PRD-202007', name: 'Nước Mắm Nam Ngư Đệ Nhị 900ml', category: 'Đồ khô & Gia vị', unit: 'Chai', price: 42000, cost: 34000, stock: 28 },
+      { id: 'PRD-202008', name: 'Bánh Quy Bơ Danisa Hộp 454g', category: 'Bánh kẹo', unit: 'Hộp', price: 145000, cost: 118000, stock: 14 },
+      { id: 'PRD-202009', name: 'Giỏ Quà Gia Đình (Gạo + Dầu + Bánh)', category: 'Bánh kẹo', unit: 'Giỏ', price: 420000, cost: 345000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'MAT-202012', qty: 1 }, { materialId: 'PRD-202001', qty: 1 }, { materialId: 'PRD-202004', qty: 1 }, { materialId: 'PRD-202008', qty: 1 }] },
     ],
     orders: [
       { prodIdx: 0, qty: 2, table: 'Cô Tư - Giao tận nhà', daysAgo: 0 },
       { prodIdx: 1, qty: 3, table: 'Khách lẻ', daysAgo: 0 },
       { prodIdx: 4, qty: 1, table: 'Chị Hạnh', daysAgo: 1 },
       { prodIdx: 2, qty: 2, table: 'Quán cơm kế bên', daysAgo: 2 },
-      { prodIdx: 5, qty: 4, table: 'Khách lẻ', daysAgo: 3 },
+      { prodIdx: 8, qty: 1, table: 'Anh Nam mua biếu', daysAgo: 3 },
     ],
     cashbook: [
       { type: 'out', expenseGroup: 'Nhập hàng', title: 'Nhập hàng tiêu dùng tuần này', partner: 'NPP Minh Phát', amount: 2400000, daysAgo: 2 },
@@ -684,21 +794,27 @@ const INDUSTRY_DEMO_CONFIGS = {
   },
   construction: {
     defaultChannel: 'Chủ thầu / Công trình',
+    supplier: 'Nhà máy Hà Tiên',
     area: 'Kho vật tư',
     products: [
+      { id: 'MAT-203011', name: 'Cát Vàng Bê Tông Rửa Sạch (m³)', category: 'Xi măng & Cát đá', unit: 'm³', price: 0, cost: 340000, stock: 35, isMaterial: true },
+      { id: 'MAT-203012', name: 'Đá 1x2 Xanh Đồng Nai (m³)', category: 'Xi măng & Cát đá', unit: 'm³', price: 0, cost: 360000, stock: 28, isMaterial: true },
+      { id: 'MAT-203013', name: 'Phụ Gia Chống Thấm Sika Latex (Lít)', category: 'Sơn & Chống thấm', unit: 'Lít', price: 0, cost: 115000, stock: 40, isMaterial: true },
       { id: 'PRD-203001', name: 'Xi Măng Hà Tiên PCB40 (Bao 50kg)', category: 'Xi măng & Cát đá', unit: 'Bao', price: 94000, cost: 81000, stock: 180 },
       { id: 'PRD-203002', name: 'Thép Cây Pomina Ø10 (Cây 11.7m)', category: 'Sắt thép', unit: 'Cây', price: 118000, cost: 103000, stock: 95 },
       { id: 'PRD-203003', name: 'Gạch Lát Nền Granite 60x60', category: 'Gạch ốp lát', unit: 'm²', price: 185000, cost: 145000, stock: 120 },
       { id: 'PRD-203004', name: 'Sơn Nước Nội Thất Dulux 18L', category: 'Sơn & Chống thấm', unit: 'Thùng', price: 1650000, cost: 1320000, stock: 4 },
       { id: 'PRD-203005', name: 'Cát Xây Tô Sạch (Khối)', category: 'Xi măng & Cát đá', unit: 'm³', price: 420000, cost: 340000, stock: 32 },
-      { id: 'PRD-203006', name: 'Combo Vật Tư Xây Thô (10 Bao XM + 1m³ Cát)', category: 'Xi măng & Cát đá', unit: 'Bộ', price: 1320000, cost: 1150000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'PRD-203001', qty: 10 }, { materialId: 'PRD-203005', qty: 1 }] },
+      { id: 'PRD-203007', name: 'Ống Nhựa Bình Minh Ø90 (Cây 4m)', category: 'Điện nước', unit: 'Cây', price: 165000, cost: 132000, stock: 45 },
+      { id: 'PRD-203008', name: 'Gạch Ống Tuynel Đồng Nai (Thiên)', category: 'Gạch ốp lát', unit: 'Thiên', price: 1350000, cost: 1120000, stock: 18 },
+      { id: 'PRD-203006', name: 'Combo Vật Tư Đổ Bê Tông (10 Bao XM + 1m³ Cát + 1m³ Đá)', category: 'Xi măng & Cát đá', unit: 'Bộ', price: 1750000, cost: 1510000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'PRD-203001', qty: 10 }, { materialId: 'MAT-203011', qty: 1 }, { materialId: 'MAT-203012', qty: 1 }] },
     ],
     orders: [
       { prodIdx: 0, qty: 20, table: 'Công trình Q.7 - Thầu Hùng', daysAgo: 0 },
       { prodIdx: 3, qty: 2, table: 'Nhà anh Sơn Bình Chánh', daysAgo: 0 },
       { prodIdx: 2, qty: 15, table: 'Công trình Nhà Bè', daysAgo: 1 },
       { prodIdx: 1, qty: 25, table: 'Thầu Hùng', daysAgo: 2 },
-      { prodIdx: 5, qty: 2, table: 'Công trình Q.7', daysAgo: 3 },
+      { prodIdx: 7, qty: 2, table: 'Công trình Q.7', daysAgo: 3 },
     ],
     cashbook: [
       { type: 'out', expenseGroup: 'Nhập hàng', title: 'Nhập xi măng & thép đợt 2', partner: 'Nhà máy Hà Tiên', amount: 6500000, daysAgo: 2 },
@@ -715,20 +831,26 @@ const INDUSTRY_DEMO_CONFIGS = {
   },
   transport: {
     defaultChannel: 'Tại bến / Chành',
+    supplier: 'Trạm Nhiên Liệu Petrolimex',
     area: 'Bãi xe & Kho nhận hàng',
     products: [
+      { id: 'MAT-204011', name: 'Màng PE Quấn Kiện Hàng (Cuộn)', category: 'Nguyên liệu', unit: 'Cuộn', price: 0, cost: 75000, stock: 24, isMaterial: true },
+      { id: 'MAT-204012', name: 'Thùng Carton 5 Lớp Đóng Chành', category: 'Nguyên liệu', unit: 'Thùng', price: 0, cost: 18000, stock: 80, isMaterial: true },
+      { id: 'MAT-204013', name: 'Tem Mã Vận Đơn Nhiệt (Cuộn)', category: 'Nguyên liệu', unit: 'Cuộn', price: 0, cost: 32000, stock: 18, isMaterial: true },
       { id: 'PRD-204001', name: 'Cước Chành SG – Cần Thơ (Kiện < 20kg)', category: 'Tuyến cố định', unit: 'Kiện', price: 65000, cost: 35000, stock: 999 },
       { id: 'PRD-204002', name: 'Cước Chành SG – Đà Lạt (Kiện < 20kg)', category: 'Tuyến cố định', unit: 'Kiện', price: 85000, cost: 45000, stock: 999 },
       { id: 'PRD-204003', name: 'Giao Hàng Nội Thành Hỏa Tốc', category: 'Giao hàng chành', unit: 'Chuyến', price: 120000, cost: 65000, stock: 999 },
       { id: 'PRD-204004', name: 'Bao Nguyên Xe Tải 1.5 Tấn (Nội Tỉnh)', category: 'Tuyến cố định', unit: 'Chuyến', price: 1450000, cost: 850000, stock: 999 },
       { id: 'PRD-204005', name: 'Phí Thu Hộ COD & Chuyển Hoàn', category: 'Thu hộ COD', unit: 'Kiện', price: 25000, cost: 10000, stock: 999 },
+      { id: 'PRD-204006', name: 'Cước Chành SG – Nha Trang (Kiện < 20kg)', category: 'Tuyến cố định', unit: 'Kiện', price: 95000, cost: 52000, stock: 999 },
+      { id: 'PRD-204007', name: 'Gói Đóng Kiện + Gửi Chành Cần Thơ', category: 'Giao hàng chành', unit: 'Kiện', price: 110000, cost: 53000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'MAT-204012', qty: 1 }] },
     ],
     orders: [
       { prodIdx: 0, qty: 6, table: '51C-456.78 • Shop Hoa Tươi', daysAgo: 0 },
       { prodIdx: 3, qty: 1, table: '51D-889.10 • Xưởng Gỗ', daysAgo: 0 },
       { prodIdx: 1, qty: 4, table: 'Chị Lan gửi Đà Lạt', daysAgo: 1 },
       { prodIdx: 2, qty: 3, table: 'Đối tác Nội thất', daysAgo: 2 },
-      { prodIdx: 0, qty: 5, table: 'Khách sỉ Cần Thơ', daysAgo: 3 },
+      { prodIdx: 5, qty: 5, table: 'Khách sỉ Nha Trang', daysAgo: 3 },
     ],
     cashbook: [
       { type: 'out', expenseGroup: 'Dầu & Nhiên liệu', title: 'Đổ dầu xe tải 51C-456.78', partner: 'Cây xăng Petrolimex', amount: 1350000, daysAgo: 1 },
@@ -745,13 +867,19 @@ const INDUSTRY_DEMO_CONFIGS = {
   },
   rental: {
     defaultChannel: 'Thu trực tiếp',
+    supplier: 'Vật Tư Bảo Trì Điện Nước',
     area: 'Văn phòng quản lý',
     products: [
+      { id: 'MAT-205011', name: 'Bóng Đèn LED 18W Dự Phòng', category: 'Nguyên liệu', unit: 'Cái', price: 0, cost: 45000, stock: 20, isMaterial: true },
+      { id: 'MAT-205012', name: 'Ổ Khóa Chống Cắt & Chìa Từ', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 120000, stock: 12, isMaterial: true },
+      { id: 'MAT-205013', name: 'Bộ Ga Gối Cotton Thay Mới', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 260000, stock: 8, isMaterial: true },
       { id: 'PRD-205001', name: 'Tiền Phòng Đơn Có Máy Lạnh (Tháng)', category: 'Tiền phòng', unit: 'Phòng', price: 2800000, cost: 0, stock: 12 },
       { id: 'PRD-205002', name: 'Tiền Phòng Đôi Có Gác Lửng (Tháng)', category: 'Tiền phòng', unit: 'Phòng', price: 3500000, cost: 0, stock: 8 },
       { id: 'PRD-205003', name: 'Tiền Điện Sinh Hoạt (kWh)', category: 'Điện / Nước', unit: 'kWh', price: 3800, cost: 3100, stock: 9999 },
       { id: 'PRD-205004', name: 'Tiền Nước Máy (m³)', category: 'Điện / Nước', unit: 'm³', price: 18000, cost: 14000, stock: 9999 },
       { id: 'PRD-205005', name: 'Phí Wifi, Rác & Giữ Xe (Tháng)', category: 'Dịch vụ chung', unit: 'Phòng', price: 150000, cost: 50000, stock: 20 },
+      { id: 'PRD-205006', name: 'Phí Vệ Sinh & Bàn Giao Phòng Mới', category: 'Cọc & Phí khác', unit: 'Lần', price: 350000, cost: 150000, stock: 20 },
+      { id: 'PRD-205007', name: 'Combo Nhận Phòng Mới (Khóa + Ga Gối)', category: 'Cọc & Phí khác', unit: 'Bộ', price: 550000, cost: 380000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'MAT-205012', qty: 1 }, { materialId: 'MAT-205013', qty: 1 }] },
     ],
     orders: [
       { prodIdx: 0, qty: 1, table: 'Phòng 201 - Anh Minh', daysAgo: 0 },
@@ -775,21 +903,26 @@ const INDUSTRY_DEMO_CONFIGS = {
   },
   spa_salon: {
     defaultChannel: 'Tại tiệm (POS)',
+    supplier: 'NPP Mỹ Phẩm Dermacare',
     area: 'Quầy lễ tân Spa',
     products: [
-      { id: 'MAT-206001', name: 'Tinh Chất Serum B5 Phục Hồi (Chai)', category: 'Mỹ phẩm bán lẻ', unit: 'ml', price: 0, cost: 18000, stock: 45, isMaterial: true },
-      { id: 'MAT-206002', name: 'Thảo Dược Gội Đầu (Gói)', category: 'Mỹ phẩm bán lẻ', unit: 'Gói', price: 0, cost: 22000, stock: 30, isMaterial: true },
+      { id: 'MAT-206001', name: 'Tinh Chất Serum B5 Phục Hồi (Lần dùng)', category: 'Nguyên liệu', unit: 'Lần', price: 0, cost: 18000, stock: 45, isMaterial: true },
+      { id: 'MAT-206002', name: 'Thảo Dược Gội Đầu (Gói)', category: 'Nguyên liệu', unit: 'Gói', price: 0, cost: 22000, stock: 30, isMaterial: true },
+      { id: 'MAT-206013', name: 'Mặt Nạ Dẻo Vàng 24K (Gói)', category: 'Nguyên liệu', unit: 'Gói', price: 0, cost: 28000, stock: 35, isMaterial: true },
       { id: 'PRD-206003', name: 'Gội Đầu Dưỡng Sinh 60 Phút', category: 'Tóc & Tạo kiểu', unit: 'Lần', price: 180000, cost: 22000, stock: 99, deductMode: 'recipe', recipe: [{ materialId: 'MAT-206002', qty: 1 }] },
-      { id: 'PRD-206004', name: 'Chăm Sóc Da Chuyên Sâu + B5', category: 'Chăm sóc da', unit: 'Buổi', price: 450000, cost: 36000, stock: 99, deductMode: 'recipe', recipe: [{ materialId: 'MAT-206001', qty: 2 }] },
+      { id: 'PRD-206004', name: 'Chăm Sóc Da Chuyên Sâu + B5', category: 'Chăm sóc da', unit: 'Buổi', price: 450000, cost: 64000, stock: 99, deductMode: 'recipe', recipe: [{ materialId: 'MAT-206001', qty: 2 }, { materialId: 'MAT-206013', qty: 1 }] },
       { id: 'PRD-206005', name: 'Sơn Gel Mắt Mèo + Design', category: 'Nail & Mi', unit: 'Lần', price: 220000, cost: 35000, stock: 99 },
       { id: 'PRD-206006', name: 'Kem Chống Nắng Nâng Tông 50ml', category: 'Mỹ phẩm bán lẻ', unit: 'Hộp', price: 480000, cost: 260000, stock: 4 },
+      { id: 'PRD-206007', name: 'Nối Mi Classic Tự Nhiên', category: 'Nail & Mi', unit: 'Lần', price: 280000, cost: 45000, stock: 99 },
+      { id: 'PRD-206008', name: 'Uốn / Nhuộm Phục Hồi Keratin', category: 'Tóc & Tạo kiểu', unit: 'Lần', price: 750000, cost: 190000, stock: 99 },
+      { id: 'PRD-206009', name: 'Liệu Trình 5 Buổi Trẻ Hóa Da', category: 'Liệu trình', unit: 'Gói', price: 1950000, cost: 320000, stock: 20 },
     ],
     orders: [
       { prodIdx: 0, qty: 1, table: 'Chị My (Giường 2)', daysAgo: 0 },
       { prodIdx: 1, qty: 1, table: 'Chị Hằng (Đặt lịch Zalo)', daysAgo: 0 },
       { prodIdx: 2, qty: 1, table: 'Bạn Trâm (Ghế Nail 1)', daysAgo: 1 },
-      { prodIdx: 3, qty: 1, table: 'Chị Hằng', daysAgo: 1 },
-      { prodIdx: 0, qty: 2, table: '2 khách đi chung', daysAgo: 2 },
+      { prodIdx: 5, qty: 1, table: 'Chị Thảo', daysAgo: 1 },
+      { prodIdx: 6, qty: 1, table: 'Chị Loan mua thẻ liệu trình', daysAgo: 2 },
     ],
     cashbook: [
       { type: 'out', expenseGroup: 'Hoa hồng KTV', title: 'Chi hoa hồng dịch vụ tuần cho KTV', partner: 'Team KTV Spa', amount: 1250000, daysAgo: 1 },
@@ -806,21 +939,26 @@ const INDUSTRY_DEMO_CONFIGS = {
   },
   garage: {
     defaultChannel: 'Tại xưởng',
+    supplier: 'NPP Phụ Tùng Miền Nam',
     area: 'Xưởng dịch vụ',
     products: [
-      { id: 'MAT-207001', name: 'Nhớt Tổng Hợp Castrol 5W-30 (Bình 4L)', category: 'Dầu nhớt', unit: 'Bình', price: 0, cost: 420000, stock: 16, isMaterial: true },
-      { id: 'MAT-207002', name: 'Lọc Nhớt Chính Hãng Toyota', category: 'Phụ tùng', unit: 'Cái', price: 0, cost: 95000, stock: 24, isMaterial: true },
+      { id: 'MAT-207001', name: 'Nhớt Tổng Hợp Castrol 5W-30 (Bình 4L)', category: 'Nguyên liệu', unit: 'Bình', price: 0, cost: 420000, stock: 16, isMaterial: true },
+      { id: 'MAT-207002', name: 'Lọc Nhớt Chính Hãng Toyota', category: 'Nguyên liệu', unit: 'Cái', price: 0, cost: 95000, stock: 24, isMaterial: true },
+      { id: 'MAT-207013', name: 'Nước Làm Mát Động Cơ Đỏ (Bình 4L)', category: 'Nguyên liệu', unit: 'Bình', price: 0, cost: 165000, stock: 18, isMaterial: true },
       { id: 'PRD-207003', name: 'Combo Thay Nhớt + Lọc Nhớt (Trọn Gói)', category: 'Bảo dưỡng', unit: 'Lần', price: 780000, cost: 515000, stock: 99, deductMode: 'recipe', recipe: [{ materialId: 'MAT-207001', qty: 1 }, { materialId: 'MAT-207002', qty: 1 }] },
       { id: 'PRD-207004', name: 'Vệ Sinh Kim Phun & Buồng Đốt', category: 'Bảo dưỡng', unit: 'Lần', price: 650000, cost: 180000, stock: 99 },
       { id: 'PRD-207005', name: 'Bộ Má Phanh Trước Brembo', category: 'Phụ tùng', unit: 'Bộ', price: 1350000, cost: 890000, stock: 4 },
       { id: 'PRD-207006', name: 'Lốp Michelin Primacy 205/55R16', category: 'Lốp & Ắc quy', unit: 'Cái', price: 2450000, cost: 1980000, stock: 8 },
+      { id: 'PRD-207007', name: 'Ắc Quy Varta 65Ah (Bảo hành 12T)', category: 'Lốp & Ắc quy', unit: 'Bình', price: 1750000, cost: 1380000, stock: 6 },
+      { id: 'PRD-207008', name: 'Cân Chỉnh Thước Lái & Góc Đặt Bánh Xe', category: 'Công thợ', unit: 'Lần', price: 450000, cost: 80000, stock: 99 },
+      { id: 'PRD-207009', name: 'Vệ Sinh Dàn Lạnh Nội Soi + Nạp Gas', category: 'Bảo dưỡng', unit: 'Lần', price: 850000, cost: 240000, stock: 99 },
     ],
     orders: [
       { prodIdx: 0, qty: 1, table: '51A-888.99 (Vios - Anh Tuấn)', daysAgo: 0 },
       { prodIdx: 2, qty: 1, table: '51G-234.56 (Mazda 3)', daysAgo: 0 },
       { prodIdx: 3, qty: 2, table: '51H-771.22 (Accent)', daysAgo: 1 },
-      { prodIdx: 1, qty: 1, table: '51F-556.11 (City)', daysAgo: 2 },
-      { prodIdx: 0, qty: 1, table: '51A-888.99 (Xe công ty)', daysAgo: 3 },
+      { prodIdx: 4, qty: 1, table: '51F-556.11 (City)', daysAgo: 2 },
+      { prodIdx: 6, qty: 1, table: '51K-991.02 (CX-5)', daysAgo: 3 },
     ],
     cashbook: [
       { type: 'out', expenseGroup: 'Nhập hàng', title: 'Nhập lô nhớt Castrol & lọc nhớt', partner: 'NPP Phụ Tùng Miền Nam', amount: 3800000, daysAgo: 2 },
@@ -837,20 +975,26 @@ const INDUSTRY_DEMO_CONFIGS = {
   },
   wedding: {
     defaultChannel: 'Tại Studio',
+    supplier: 'Xưởng Váy Cưới & Hoa Tươi',
     area: 'Phòng thử váy & Tư vấn',
     products: [
+      { id: 'MAT-208011', name: 'Hoa Tươi Nhập Khẩu (Bó Nguyên Liệu)', category: 'Nguyên liệu', unit: 'Bó', price: 0, cost: 320000, stock: 12, isMaterial: true },
+      { id: 'MAT-208012', name: 'Ruy Băng Lụa & Phụ Kiện Cài Tóc', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 85000, stock: 30, isMaterial: true },
+      { id: 'MAT-208013', name: 'Phôi Album Photobook Cao Cấp 30x30', category: 'Nguyên liệu', unit: 'Cuốn', price: 0, cost: 480000, stock: 15, isMaterial: true },
       { id: 'PRD-208001', name: 'Thuê Váy Cưới Đuôi Cá Luxury', category: 'Váy cưới & Vest', unit: 'Bộ', price: 4500000, cost: 450000, stock: 6 },
       { id: 'PRD-208002', name: 'Thuê Vest Chú Rể Bespoke', category: 'Váy cưới & Vest', unit: 'Bộ', price: 1500000, cost: 150000, stock: 10 },
       { id: 'PRD-208003', name: 'Gói Chụp Pre-Wedding Phim Trường', category: 'Chụp ảnh Studio / Ngoại cảnh', unit: 'Gói', price: 6800000, cost: 2100000, stock: 99 },
       { id: 'PRD-208004', name: 'Trang Điểm Cô Dâu Ngày Cưới (Tại Nhà)', category: 'Trang điểm & Hoa', unit: 'Lần', price: 2500000, cost: 900000, stock: 99 },
-      { id: 'PRD-208005', name: 'Hoa Cầm Tay Cô Dâu Tươi Nhập Khẩu', category: 'Trang điểm & Hoa', unit: 'Bó', price: 850000, cost: 420000, stock: 4 },
-      { id: 'PRD-208006', name: 'Combo Ngày Cưới (Váy + Vest + Makeup)', category: 'Gói cưới trọn gói', unit: 'Gói', price: 7900000, cost: 1500000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'PRD-208001', qty: 1 }, { materialId: 'PRD-208002', qty: 1 }] },
+      { id: 'PRD-208005', name: 'Hoa Cầm Tay Cô Dâu Tươi Nhập Khẩu', category: 'Trang điểm & Hoa', unit: 'Bó', price: 850000, cost: 405000, stock: 4, deductMode: 'recipe', recipe: [{ materialId: 'MAT-208011', qty: 1 }, { materialId: 'MAT-208012', qty: 1 }] },
+      { id: 'PRD-208007', name: 'Thuê Áo Dài Ăn Hỏi Cặp Đôi (Lụa Tơ Tằm)', category: 'Váy cưới & Vest', unit: 'Cặp', price: 2200000, cost: 250000, stock: 8 },
+      { id: 'PRD-208008', name: 'Gói Chụp Phóng Sự Cưới 2 Máy (Full Ngày)', category: 'Phóng sự cưới', unit: 'Gói', price: 8500000, cost: 3200000, stock: 99 },
+      { id: 'PRD-208006', name: 'Combo Ngày Cưới (Váy + Vest + Makeup + Hoa)', category: 'Gói cưới trọn gói', unit: 'Gói', price: 8500000, cost: 1900000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'PRD-208001', qty: 1 }, { materialId: 'PRD-208002', qty: 1 }, { materialId: 'MAT-208011', qty: 1 }] },
     ],
     orders: [
-      { prodIdx: 5, qty: 1, table: 'Anh Minh & Chị Hoa (Cưới 15/01)', daysAgo: 0 },
+      { prodIdx: 7, qty: 1, table: 'Anh Minh & Chị Hoa (Cưới 15/01)', daysAgo: 0 },
       { prodIdx: 2, qty: 1, table: 'Anh Khoa & Chị Linh', daysAgo: 0 },
       { prodIdx: 0, qty: 1, table: 'Chị Thảo - Thuê váy tiệc', daysAgo: 1 },
-      { prodIdx: 3, qty: 1, table: 'Cô dâu Ngọc (Q.3)', daysAgo: 2 },
+      { prodIdx: 6, qty: 1, table: 'Anh Duy & Chị Phương', daysAgo: 2 },
       { prodIdx: 4, qty: 2, table: 'Tiệc cưới Nhà hàng Gem', daysAgo: 3 },
     ],
     cashbook: [
@@ -868,21 +1012,26 @@ const INDUSTRY_DEMO_CONFIGS = {
   },
   interior: {
     defaultChannel: 'Showroom',
+    supplier: 'Kho Gỗ An Cường',
     area: 'Showroom & Xưởng',
     products: [
-      { id: 'MAT-209001', name: 'Ván MDF Chống Ẩm An Cường 17mm (Tấm)', category: 'Vật liệu gỗ & Đá', unit: 'Tấm', price: 0, cost: 520000, stock: 24, isMaterial: true },
-      { id: 'MAT-209002', name: 'Bộ Bản Lề Giảm Chấn Blum', category: 'Vật liệu gỗ & Đá', unit: 'Bộ', price: 0, cost: 165000, stock: 40, isMaterial: true },
-      { id: 'PRD-209003', name: 'Tủ Bếp Acrylic An Cường (md)', category: 'Tủ bếp & Phụ kiện', unit: 'md', price: 4800000, cost: 2800000, stock: 0, deductMode: 'finished', recipe: [{ materialId: 'MAT-209001', qty: 2 }, { materialId: 'MAT-209002', qty: 4 }] },
+      { id: 'MAT-209001', name: 'Ván MDF Chống Ẩm An Cường 17mm (Tấm)', category: 'Nguyên liệu', unit: 'Tấm', price: 0, cost: 520000, stock: 24, isMaterial: true },
+      { id: 'MAT-209002', name: 'Bộ Bản Lề Giảm Chấn Blum', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 165000, stock: 40, isMaterial: true },
+      { id: 'MAT-209013', name: 'Ray Trượt Bi 3 Tầng Hafele (Cặp)', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 195000, stock: 32, isMaterial: true },
+      { id: 'SEM-209014', name: 'Khung Thùng Tủ Bếp Cắt CNC Sẵn', category: 'Bán thành phẩm', unit: 'md', price: 0, cost: 1450000, stock: 6, isSemiFinished: true },
+      { id: 'PRD-209003', name: 'Tủ Bếp Acrylic An Cường (md)', category: 'Tủ bếp & Phụ kiện', unit: 'md', price: 4800000, cost: 1700000, stock: 4, deductMode: 'finished', recipe: [{ materialId: 'MAT-209001', qty: 2 }, { materialId: 'MAT-209002', qty: 4 }] },
       { id: 'PRD-209004', name: 'Giường Ngủ Gỗ Sồi 1m8x2m', category: 'Nội thất phòng ngủ', unit: 'Cái', price: 8900000, cost: 5600000, stock: 3 },
       { id: 'PRD-209005', name: 'Bộ Bàn Ăn 6 Ghế Mặt Đá Ceramic', category: 'Nội thất phòng khách', unit: 'Bộ', price: 11500000, cost: 7400000, stock: 4 },
       { id: 'PRD-209006', name: 'Thi Công Vách TV Lam Sóng (m²)', category: 'Thi công trọn gói', unit: 'm²', price: 1350000, cost: 720000, stock: 99 },
+      { id: 'PRD-209007', name: 'Tủ Quần Áo Cánh Kính Khung Nhôm (m²)', category: 'Nội thất phòng ngủ', unit: 'm²', price: 3200000, cost: 1950000, stock: 12 },
+      { id: 'PRD-209008', name: 'Sofa Băng Da Microfiber 2m4', category: 'Nội thất phòng khách', unit: 'Bộ', price: 14500000, cost: 9200000, stock: 3 },
     ],
     orders: [
       { prodIdx: 0, qty: 3, table: 'Căn hộ Vinhomes A12 - Chị Mai', daysAgo: 0 },
       { prodIdx: 1, qty: 1, table: 'Nhà phố Thảo Điền - Anh Nam', daysAgo: 0 },
       { prodIdx: 2, qty: 1, table: 'Biệt thự Sala - Anh Hải', daysAgo: 1 },
       { prodIdx: 3, qty: 6, table: 'Căn hộ Vinhomes A12', daysAgo: 2 },
-      { prodIdx: 1, qty: 1, table: 'Showroom khách lẻ', daysAgo: 3 },
+      { prodIdx: 5, qty: 1, table: 'Showroom - Chị Hạnh', daysAgo: 3 },
     ],
     cashbook: [
       { type: 'out', expenseGroup: 'Nhập hàng', title: 'Nhập ván MDF An Cường & phụ kiện Blum', partner: 'Kho Gỗ An Cường', amount: 8400000, daysAgo: 2 },

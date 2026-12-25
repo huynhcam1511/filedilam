@@ -8,6 +8,7 @@ import {
   Truck,
   X,
   ArrowDownToLine,
+  ArrowRight,
   Trash2,
   CalendarClock,
   Pencil,
@@ -1974,9 +1975,10 @@ export function StockInPage({
                             setDrawerOpen(false);
                             onGoMaterials();
                           }}
-                          className="underline text-emerald-700 whitespace-nowrap"
+                          className="underline text-emerald-700 whitespace-nowrap inline-flex items-center gap-1"
                         >
-                          Đi tới Kho NVL →
+                          <span>Đi tới Kho NVL</span>
+                          <ArrowRight className="w-3 h-3 shrink-0" />
                         </button>
                       )}
                     </div>

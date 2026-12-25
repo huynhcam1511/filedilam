@@ -258,9 +258,10 @@ describe('quota & POS calculation helpers', () => {
       }
 
       const ds = getDemoDataset(ind);
-      assert.ok(ds.products.length >= 5, `${ind} products`);
+      assert.ok(ds.products.length >= 10, `${ind} products (${ds.products.length})`);
       assert.ok(ds.orders.length >= 5, `${ind} orders`);
       assert.ok(ds.cashbook.length >= 4, `${ind} cashbook`);
+      assert.ok(ds.stockIns.length >= 3, `${ind} stockIns (${ds.stockIns.length})`);
       assert.ok(ds.staff.length >= 3, `${ind} staff`);
       if (ind !== 'retail_fnb') {
         assert.equal(ds.products[0].name.includes('Cà Phê Sữa Đá'), false, `${ind} leaked F&B coffee`);

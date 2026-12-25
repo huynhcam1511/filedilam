@@ -20,6 +20,8 @@ import {
   Wallet,
   Truck,
   Calendar,
+  ArrowLeft,
+  ArrowRight,
 } from 'lucide-react';
 import { db } from '../firebase';
 import SideDrawer from '../components/SideDrawer';
@@ -86,8 +88,8 @@ export default function PosPage({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [shippingAddress, setShippingAddress] = useState('');
-  const [channel, setChannel] = useState(() => (preset?.enableChannel ? 'Shopee' : ''));
-  const [carrier, setCarrier] = useState(() => (preset?.enableShipping ? getChannelDefaults('Shopee').carrier : ''));
+  const [channel, setChannel] = useState(() => (preset?.id === 'ecom' ? 'Shopee' : 'Tại quầy'));
+  const [carrier, setCarrier] = useState(() => (preset?.id === 'ecom' ? getChannelDefaults('Shopee').carrier : 'Nội bộ'));
   const [trackingCode, setTrackingCode] = useState('');
   const [platformOrderId, setPlatformOrderId] = useState('');
   const [shippingStatusInit, setShippingStatusInit] = useState(() => (preset?.enableShipping ? 'new' : 'completed'));
@@ -781,11 +783,12 @@ export default function PosPage({
               setMobileStep('bill');
             }}
             style={cart.length > 0 ? { backgroundColor: activeTheme.primary } : undefined}
-            className={`h-9 px-4 rounded-lg text-xs font-semibold transition shrink-0 ${
+            className={`h-9 px-4 rounded-lg text-xs font-semibold transition shrink-0 inline-flex items-center gap-1.5 ${
               cart.length > 0 ? 'text-white' : 'bg-slate-200 text-slate-400'
             }`}
           >
-            Xem đơn &amp; Thanh toán →
+            <span>Xem đơn &amp; Thanh toán</span>
+            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
           </button>
         </div>
       </div>
@@ -1444,7 +1447,7 @@ export default function PosPage({
         <div className="shrink-0 px-3.5 py-2.5 border-t border-slate-200 bg-slate-50/50 space-y-2">
           <div className="space-y-1 text-xs">
             <div className="flex items-center justify-between text-slate-500">
-              <span>Tạm tính ({cart.reduce((s, i) => s + i.qty, 0)} {isEcom ? 'sản phẩm' : 'món'})</span>
+              <span>Tạm tính ({cart.reduce((s, i) => s + i.qty, 0)} {preset?.itemNoun || 'sản phẩm'})</span>
               <span className="font-medium text-slate-700 tabular-nums">{formatVnd(totals.subtotal)}</span>
             </div>
             {totals.discount > 0 && (
@@ -1479,9 +1482,10 @@ export default function PosPage({
               <button
                 type="button"
                 onClick={() => setMobileStep('catalog')}
-                className="h-9 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                className="h-9 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5"
               >
-                ← Chọn thêm món
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                <span>Chọn thêm món</span>
               </button>
               <button
                 type="button"
@@ -1491,11 +1495,12 @@ export default function PosPage({
                   setMobileStep('pay');
                 }}
                 style={cart.length > 0 ? { backgroundColor: activeTheme.primary } : undefined}
-                className={`h-9 rounded-lg text-xs font-semibold ${
+                className={`h-9 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 ${
                   cart.length > 0 ? 'text-white' : 'bg-slate-200 text-slate-400'
                 }`}
               >
-                Thanh toán &amp; QR →
+                <span>Thanh toán &amp; QR</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </button>
             </div>
           ) : null}
@@ -1515,7 +1520,7 @@ export default function PosPage({
             <span>
               {cart.length > 0
                 ? `${isEcom ? 'Tạo đơn & Lưu' : 'Hoàn tất & Thu tiền'} • ${formatVnd(totals.total)} (F9)`
-                : isEcom ? 'Chọn sản phẩm để lên đơn' : 'Chọn món để tính tiền'}
+                : `Chọn ${preset?.itemNoun || 'sản phẩm'} để tính tiền`}
             </span>
           </button>
 

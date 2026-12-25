@@ -489,8 +489,9 @@
           Thay thế sổ tay và Excel rời rạc bằng 1 chạm Gmail. Mở đủ Full 8 Core theo đúng ngành nghề — từ POS quầy, kho định lượng đến đối soát COD.
         </p>
         <div class="portal-cta-row" style="justify-content:center; gap:10px;">
-          <button id="heroLoginBtn" type="button" class="fdl-btn fdl-btn-primary" style="height:44px; padding:0 22px; font-size:13.5px; border-radius:10px; box-shadow:0 8px 20px -6px rgba(5,150,105,0.45);">
-            Đăng nhập Google dùng miễn phí &rarr;
+          <button id="heroLoginBtn" type="button" class="fdl-btn fdl-btn-primary" style="height:44px; padding:0 22px; font-size:13.5px; border-radius:10px; box-shadow:0 8px 20px -6px rgba(5,150,105,0.45); gap:7px;">
+            <span>Đăng nhập Google dùng miễn phí</span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
           </button>
           <a href="/ecom" class="fdl-btn fdl-btn-outline" style="height:44px; padding:0 20px; font-size:13.5px; border-radius:10px;">
             Xem Kho File Google Sheets
@@ -553,7 +554,7 @@
           <div style="padding:18px 20px 20px;">
             <h3 style="margin:0 0 6px;">Bán lẻ &amp; F&amp;B</h3>
             <p style="margin:0 0 12px;">Quán cà phê, trà sữa, quán ăn — bán hàng 0 giây, định lượng BOM tự trừ ly, đá, cốt trà.</p>
-            <span style="font-size:12.5px; font-weight:600; color:#059669;">Mở dùng thử &rarr;</span>
+            <span style="display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:600; color:#059669;"><span>Mở dùng thử</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
           </div>
         </a>
 
@@ -564,7 +565,7 @@
           <div style="padding:18px 20px 20px;">
             <h3 style="margin:0 0 6px;">Bán hàng Online &amp; Sàn TMĐT</h3>
             <p style="margin:0 0 12px;">Shop Shopee, TikTok, Zalo — lên đơn sỉ/lẻ, đối soát COD hàng loạt &amp; in phiếu gửi hàng A6.</p>
-            <span style="font-size:12.5px; font-weight:600; color:#059669;">Mở dùng thử &rarr;</span>
+            <span style="display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:600; color:#059669;"><span>Mở dùng thử</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
           </div>
         </a>
 
@@ -575,7 +576,7 @@
           <div style="padding:18px 20px 20px;">
             <h3 style="margin:0 0 6px;">Thời trang, Mỹ phẩm &amp; Tạp hóa</h3>
             <p style="margin:0 0 12px;">Quản lý hàng trăm mã hàng, size/màu, giá sỉ/lẻ, cảnh báo tồn kho &amp; công nợ khách quen.</p>
-            <span style="font-size:12.5px; font-weight:600; color:#059669;">Mở dùng thử &rarr;</span>
+            <span style="display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:600; color:#059669;"><span>Mở dùng thử</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
           </div>
         </a>
       </div>
@@ -611,7 +612,7 @@
             return '<a href="/?industry=' + encodeURIComponent(it.id) + '" class="ind-dir-item">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
                 '<span style="font-size:13.5px;font-weight:600;color:#0f172a;">' + it.name + '</span>' +
-                '<span class="ind-dir-arrow" style="font-size:13px;">&rarr;</span>' +
+                '<span class="ind-dir-arrow" style="display:inline-flex;align-items:center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>' +
               '</div>' +
               '<span style="font-size:12px;color:#64748b;line-height:1.45;">' + it.desc + '</span>' +
             '</a>';
@@ -636,7 +637,7 @@
 
       <div id="landingPricingCards" class="portal-grid-4" style="margin-bottom:26px; align-items:stretch;"></div>
       <div style="text-align:center; margin-bottom:24px;">
-        <button type="button" id="landingToggleCompareBtn" class="fdl-btn fdl-btn-outline" style="height:36px; padding:0 18px; font-size:12.5px; border-radius:999px; color:#475569;">Xem bảng so sánh chi tiết 4 gói &#9662;</button>
+        <button type="button" id="landingToggleCompareBtn" class="fdl-btn fdl-btn-outline" style="height:36px; padding:0 18px; font-size:12.5px; border-radius:999px; color:#475569; gap:6px;"><span>Xem bảng so sánh chi tiết 4 gói</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
       <div id="landingPricingTableWrap" style="display:none; overflow-x:auto; border:1px solid #e2e8f0; border-radius:16px; background:#ffffff; margin-bottom:44px;"></div>
       <script>
@@ -659,7 +660,9 @@
               }
             }
             if (toggleBtn) {
-              toggleBtn.innerHTML = showCompare ? 'Thu gọn bảng so sánh chi tiết &#9652;' : 'Xem bảng so sánh chi tiết 4 gói &#9662;';
+              var chevDown = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="m6 9 6 6 6-6"/></svg>';
+              var chevUp = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="m18 15-6-6-6 6"/></svg>';
+              toggleBtn.innerHTML = showCompare ? '<span>Thu gọn bảng so sánh chi tiết</span>' + chevUp : '<span>Xem bảng so sánh chi tiết 4 gói</span>' + chevDown;
             }
             var cardsEl = document.getElementById('landingPricingCards');
             var tableEl = document.getElementById('landingPricingTableWrap');
@@ -756,7 +759,7 @@
                     'Không giới hạn tính năng nâng cao',
                   ],
                   highlight: true,
-                  ctaHtml: '<a href="/ecom?plan=' + (isYear ? 'pro_yearly' : 'pro') + '" style="display:inline-flex;align-items:center;justify-content:center;width:100%;height:40px;font-size:13px;font-weight:700;border-radius:10px;background:#10b981;color:#022c22;text-decoration:none;transition:filter 0.15s;" onmouseover="this.style.filter=\'brightness(1.08)\'" onmouseout="this.style.filter=\'none\'">' + (isYear ? 'Nâng cấp Pro 990k/năm &rarr;' : 'Nâng cấp Pro 99k &rarr;') + '</a>',
+                  ctaHtml: '<a href="/ecom?plan=' + (isYear ? 'pro_yearly' : 'pro') + '" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;height:40px;font-size:13px;font-weight:700;border-radius:10px;background:#10b981;color:#022c22;text-decoration:none;transition:filter 0.15s;" onmouseover="this.style.filter=\'brightness(1.08)\'" onmouseout="this.style.filter=\'none\'"><span>' + (isYear ? 'Nâng cấp Pro 990k/năm' : 'Nâng cấp Pro 99k') + '</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>',
                 });
             }
             if (tableEl) {
@@ -793,7 +796,7 @@
                         '<td style="padding:16px 10px; text-align:center;"><a href="/?industry=retail_fnb" class="fdl-btn fdl-btn-outline" style="height:34px;padding:0 12px;font-size:12px;border-radius:8px;">Dùng thử</a></td>' +
                         '<td style="padding:16px 10px; text-align:center;"><a href="/ecom?plan=' + (isYear ? 'go_yearly' : 'go') + '" class="fdl-btn fdl-btn-outline" style="height:34px;padding:0 12px;font-size:12px;border-radius:8px;">Chọn Go</a></td>' +
                         '<td style="padding:16px 10px; text-align:center;"><a href="/ecom?plan=' + (isYear ? 'plus_yearly' : 'plus') + '" class="fdl-btn fdl-btn-outline" style="height:34px;padding:0 12px;font-size:12px;border-radius:8px;">Chọn Plus</a></td>' +
-                        '<td style="padding:16px 10px; text-align:center; ' + proColBg + '"><a href="/ecom?plan=' + (isYear ? 'pro_yearly' : 'pro') + '" style="display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 14px;font-size:12px;font-weight:700;border-radius:8px;background:#0f172a;color:#ffffff;text-decoration:none;">Nâng cấp Pro &rarr;</a></td>' +
+                        '<td style="padding:16px 10px; text-align:center; ' + proColBg + '"><a href="/ecom?plan=' + (isYear ? 'pro_yearly' : 'pro') + '" style="display:inline-flex;align-items:center;justify-content:center;gap:5px;height:34px;padding:0 14px;font-size:12px;font-weight:700;border-radius:8px;background:#0f172a;color:#ffffff;text-decoration:none;"><span>Nâng cấp Pro</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a></td>' +
                       '</tr>' +
                     '</tbody>' +
                   '</table>';
@@ -822,7 +825,7 @@
         <div style="display:flex; flex-direction:column; align-items:flex-end; gap:8px;">
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
             <a href="/ecom" class="fdl-btn fdl-btn-outline">Kho File &amp; Nâng cấp (/ecom)</a>
-            <button id="quickLaunchPosBtn" type="button" data-open-webapp="1" class="fdl-btn fdl-btn-primary">Mở nhanh Quầy POS &rarr;</button>
+            <button id="quickLaunchPosBtn" type="button" data-open-webapp="1" class="fdl-btn fdl-btn-primary" style="gap:6px;"><span>Mở nhanh Quầy POS</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
           </div>
           <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#475569; cursor:pointer; user-select:none;">
             <input id="autoLaunchChk" type="checkbox" style="accent-color:#059669; width:14px; height:14px; cursor:pointer;" />
@@ -843,7 +846,7 @@
             <p>Quầy bán hàng 0 giây, tạo VietQR tức thì, in Phiếu tính tiền K58/K80/A4, quản lý kho &amp; sổ thu chi dòng tiền.</p>
           </div>
           <div style="display:flex; gap:8px;">
-            <button id="openPosBtn" type="button" data-open-webapp="1" class="fdl-btn fdl-btn-primary" style="flex:1;">Mở làm việc &rarr;</button>
+            <button id="openPosBtn" type="button" data-open-webapp="1" class="fdl-btn fdl-btn-primary" style="flex:1; gap:6px;"><span>Mở làm việc</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
             <a id="buyPosBtn" href="/ecom" class="fdl-btn fdl-btn-outline">Nâng cấp</a>
           </div>
         </div>
@@ -959,7 +962,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798201423055';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798202803744';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -1132,8 +1135,8 @@
                   '<h3>' + escHtml(m.name) + '</h3>' +
                   '<p>Phân hệ làm việc trên lõi Web App dùng chung 1 tài khoản Gmail.</p>' +
                 '</div>' +
-                '<button type="button" class="fdl-btn ' + (isUnlocked ? 'fdl-btn-primary' : 'fdl-btn-outline') + ' js-launch-mod" data-mod-id="' + escHtml(m.id) + '" data-mod-name="' + escHtml(m.name) + '" style="width:100%;">' +
-                  'Mở làm việc &rarr;' +
+                '<button type="button" class="fdl-btn ' + (isUnlocked ? 'fdl-btn-primary' : 'fdl-btn-outline') + ' js-launch-mod" data-mod-id="' + escHtml(m.id) + '" data-mod-name="' + escHtml(m.name) + '" style="width:100%;gap:6px;">' +
+                  '<span>Mở làm việc</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>' +
                 '</button>' +
               '</div>'
             );

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import * as echarts from 'echarts';
 import {
   AlertTriangle,
+  ArrowRight,
   ShoppingCart,
   Plus,
 } from 'lucide-react';
@@ -891,8 +892,9 @@ export default function DashboardPage({
                 {kpis.shippingCount} đơn
               </span>
             ) : (
-              <button type="button" onClick={onGoCashbook} style={{ color: activeTheme.text }} className="text-[11px] font-semibold hover:underline whitespace-nowrap shrink-0">
-                Xem &rarr;
+              <button type="button" onClick={onGoCashbook} style={{ color: activeTheme.text }} className="text-[11px] font-semibold hover:underline whitespace-nowrap shrink-0 inline-flex items-center gap-0.5">
+                <span>Xem</span>
+                <ArrowRight className="w-3 h-3 shrink-0" />
               </button>
             )}
           </div>
@@ -1039,8 +1041,9 @@ export default function DashboardPage({
                   {kpis.lowStockItems.length}
                 </span>
               </span>
-              <button type="button" onClick={onGoInventory} style={{ color: activeTheme.text }} className="text-[11px] font-semibold hover:underline">
-                Nhập &rarr;
+              <button type="button" onClick={onGoInventory} style={{ color: activeTheme.text }} className="text-[11px] font-semibold hover:underline inline-flex items-center gap-0.5">
+                <span>Nhập</span>
+                <ArrowRight className="w-3 h-3 shrink-0" />
               </button>
             </div>
             {kpis.lowStockItems.length > 0 ? (

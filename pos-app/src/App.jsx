@@ -21,6 +21,7 @@ import {
   Settings,
   Clock,
   ArrowDownToLine,
+  ArrowLeft,
   Boxes,
   CalendarClock,
   Factory,
@@ -1220,7 +1221,8 @@ export default function App() {
                 className="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 text-xs font-medium transition whitespace-nowrap"
                 title="Quay về trang chủ để xem bảng giá hoặc đổi ngành nghề khác"
               >
-                <span>← Về trang chủ</span>
+                <ArrowLeft className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span>Về trang chủ</span>
               </a>
               <button
                 type="button"

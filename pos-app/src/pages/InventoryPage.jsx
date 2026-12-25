@@ -644,30 +644,58 @@ export default function InventoryPage({
         </header>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Tổng mã hàng</p>
-          <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{products.length} mã</p>
-        </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Sản phẩm đang bán</p>
-          <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">
-            {products.filter((p) => !p.isMaterial && !p.isSemiFinished).length} SP
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Sắp hết hàng (&le; 5)</p>
-          <p className={`text-base font-bold tabular-nums mt-0.5 ${products.some((p) => Number(p.stock ?? 0) <= 5) ? 'text-amber-600' : 'text-slate-700'}`}>
-            {products.filter((p) => Number(p.stock ?? 0) <= 5).length} mã
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Giá trị tồn kho (giá vốn)</p>
-          <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
-            {formatVnd(products.reduce((s, p) => s + (Number(p.cost) || 0) * Math.max(0, Number(p.stock) || 0), 0))}
-          </p>
-        </div>
-      </div>
+      {(() => {
+        const kpiSource = products.filter((p) => {
+          const idStr = String(p.id || '').toUpperCase();
+          const catLow = String(p.category || '').toLowerCase();
+          const isMatOrSem =
+            p.isMaterial ||
+            p.isSemiFinished ||
+            idStr.startsWith('MAT-') ||
+            idStr.startsWith('SEM-') ||
+            catLow === 'nguyên liệu' ||
+            catLow === 'bán thành phẩm';
+          return isMaterialsMode ? isMatOrSem : !isMatOrSem;
+        });
+        const lowCount = kpiSource.filter((p) => Number(p.stock ?? 0) <= 5).length;
+        const totalVal = kpiSource.reduce((s, p) => s + (Number(p.cost) || 0) * Math.max(0, Number(p.stock) || 0), 0);
+        return (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
+            <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+              <p className="text-[11px] font-medium text-slate-500">
+                {isMaterialsMode ? 'Tổng mã NVL & BTP' : 'Tổng mã sản phẩm'}
+              </p>
+              <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{kpiSource.length} mã</p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+              <p className="text-[11px] font-medium text-slate-500">
+                {isMaterialsMode ? 'Nguyên liệu (MAT-)' : 'Đang bán trên POS'}
+              </p>
+              <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">
+                {isMaterialsMode
+                  ? `${kpiSource.filter((p) => p.isMaterial || String(p.id || '').startsWith('MAT-')).length} NL`
+                  : `${kpiSource.filter((p) => !p.isOutOfStock).length} SP`}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+              <p className="text-[11px] font-medium text-slate-500">
+                {isMaterialsMode ? 'NVL sắp hết (≤ 5)' : 'Sắp hết hàng (≤ 5)'}
+              </p>
+              <p className={`text-base font-bold tabular-nums mt-0.5 ${lowCount > 0 ? 'text-amber-600' : 'text-slate-700'}`}>
+                {lowCount} mã
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+              <p className="text-[11px] font-medium text-slate-500">
+                {isMaterialsMode ? 'Giá trị tồn NVL (giá vốn)' : 'Giá trị tồn kho (giá vốn)'}
+              </p>
+              <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
+                {formatVnd(totalVal)}
+              </p>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Full-Bleed Table */}
       <div className="flex-1 min-h-0 overflow-auto">
