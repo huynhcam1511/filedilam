@@ -12070,14 +12070,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               .map(m => ({ mod: m, meta: getIndustryModuleMeta(ind, m) }))
               .filter(({ mod, meta }) => meta.enabled && meta.label !== mod.name);
             return `
-              <div class="wa-org-branch">
-                <div class="wa-org-card" style="border-bottom: 3px solid ${isReady ? '#059669' : '#f59e0b'};">
+              <div class="wa-org-branch" style="display:flex; flex-direction:column;">
+                <div class="wa-org-card" style="border-bottom: 3px solid ${isReady ? '#059669' : '#f59e0b'}; flex:1; min-height:430px; display:flex; flex-direction:column;">
                   <div class="wa-org-code">
                     <span>${escapeHtml(FIXED_IND_CODES[ind.id] || 'IND-990001')} &bull; ${escapeHtml(ind.version || 'v1.0.0')}</span>
                     <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#64748b'}; font-weight:700; text-decoration:none;">Mở xem ↗</a>
                   </div>
                   <div class="wa-org-title">${escapeHtml(ind.name)}</div>
-                  <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 6px;">
+                  <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 6px; flex: 1;">
                     <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
                       <span style="color:#64748b;">Phạm vi:</span>
                       <span style="font-weight:600; color:#0f172a;">${activeForInd.length} Core &bull; ${extList.length} riêng</span>
@@ -12115,7 +12115,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                       </div>
                     ` : ''}
                     ${disabledMods.length > 0 ? `
-                      <div style="padding-top: 6px; border-top: 1px dashed #e2e8f0; font-size: 11px; color: #94a3b8; font-weight: 500; line-height: 1.4;">
+                      <div style="margin-top: auto; padding-top: 6px; border-top: 1px dashed #e2e8f0; font-size: 11px; color: #94a3b8; font-weight: 500; line-height: 1.4;">
                         Tắt Core: ${escapeHtml(disabledMods.map(d => d.name).join(', '))}
                       </div>
                     ` : ''}
@@ -12126,10 +12126,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                   };
                   return `
                     <div class="wa-org-stem-down"></div>
-                    <div class="wa-org-branches">${row1.map(renderIndBranch).join('')}</div>
+                    <div class="wa-org-branches" style="align-items:stretch;">${row1.map(renderIndBranch).join('')}</div>
                     ${row2.length ? `
                       <div class="wa-org-stem-down" style="height:14px;"></div>
-                      <div class="wa-org-branches">${row2.map(renderIndBranch).join('')}</div>
+                      <div class="wa-org-branches" style="align-items:stretch;">${row2.map(renderIndBranch).join('')}</div>
                     ` : ''}
                   `;
                 })() : ''}
