@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { db } from '../firebase';
 import SideDrawer from '../components/SideDrawer';
-import { buildVietQrUrl, calculateCartTotals, canCreateOrder, loadPromotions, matchesInitials } from '../services/quota';
+import { buildVietQrUrl, calculateCartTotals, canCreateOrder, computeMaxAssemblableQty, loadPromotions, matchesInitials } from '../services/quota';
 import { checkoutOrderTransaction, trackQuotaHitTelemetry } from '../services/posStore';
 import { ECOM_CHANNELS, SHIPPING_CARRIERS, getChannelDefaults } from '../services/industryPresets';
 import { getProductVisual, getShopTheme, resizeImageToDataUrl } from '../services/shopTheme';
@@ -733,11 +733,15 @@ export default function PosPage({
                       {formatVnd(p.price)}
                     </span>
                     <span
-                      className={`text-[11px] font-normal tabular-nums ${
-                        Number(p.stock) <= 5 ? 'text-amber-600 font-medium' : 'text-slate-400'
-                      }`}
+                      className={`text-[11px] font-normal tabular-nums ${(() => {
+                        const isCombo = Array.isArray(p.recipe) && p.recipe.length > 0 && p.deductMode !== 'finished';
+                        const avail = isCombo ? computeMaxAssemblableQty(p.recipe, products) : Number(p.stock ?? 0);
+                        return avail <= 5 ? 'text-amber-600 font-medium' : 'text-slate-400';
+                      })()}`}
                     >
-                      Còn {p.stock ?? 0}
+                      {Array.isArray(p.recipe) && p.recipe.length > 0 && p.deductMode !== 'finished'
+                        ? `Ghép ${computeMaxAssemblableQty(p.recipe, products)}`
+                        : `Còn ${p.stock ?? 0}`}
                     </span>
                   </div>
                 </div>

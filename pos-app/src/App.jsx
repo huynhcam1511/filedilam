@@ -21,7 +21,9 @@ import {
   Settings,
   Clock,
   ArrowDownToLine,
+  Boxes,
   CalendarClock,
+  Factory,
 } from 'lucide-react';
 import { auth, db } from './firebase';
 import SideDrawer from './components/SideDrawer';
@@ -910,8 +912,10 @@ export default function App() {
         { group: salesGroup, id: 'pos', label: preset.posLabel, icon: ShoppingCart, roles: ['owner', 'manager', 'staff'] },
         { group: salesGroup, id: 'orders', label: preset.ordersLabel, icon: Receipt, roles: ['owner', 'manager', 'staff'] },
         { group: salesGroup, id: 'shifts', label: preset.shiftsLabel, icon: Clock, roles: ['owner', 'manager', 'staff'] },
-        { group: 'KHO HÀNG', id: 'inventory', label: preset.id === 'ecom' ? 'Sản phẩm & Combo' : 'Sản phẩm & Định lượng', icon: Package, roles: ['owner', 'manager'] },
-        { group: 'KHO HÀNG', id: 'stock_in', label: 'Kho hàng: Nhập – Xuất – SX', icon: ArrowDownToLine, roles: ['owner', 'manager'] },
+        { group: 'THƯƠNG MẠI', id: 'inventory', label: 'Sản phẩm & Combo', icon: Package, roles: ['owner', 'manager'] },
+        { group: 'THƯƠNG MẠI', id: 'stock_in', label: 'Nhập – Xuất – Kiểm kho', icon: ArrowDownToLine, roles: ['owner', 'manager'] },
+        { group: 'SẢN XUẤT', id: 'materials', label: 'Nguyên vật liệu & Nhập NVL', icon: Boxes, roles: ['owner', 'manager'] },
+        { group: 'SẢN XUẤT', id: 'production', label: 'Công thức & Lệnh sản xuất', icon: Factory, roles: ['owner', 'manager'] },
         { group: 'TÀI CHÍNH', id: 'cashbook', label: preset.cashbookLabel, icon: Wallet, roles: ['owner', 'manager'] },
         { group: 'TÀI CHÍNH', id: 'expenses', label: 'Chi phí định kỳ & Lương', icon: CalendarClock, roles: ['owner'] },
         { group: 'TÀI CHÍNH', id: 'customers', label: preset.customersLabel || 'Công nợ & Khách quen', icon: Users, roles: ['owner', 'manager', 'staff'] },
@@ -1508,8 +1512,9 @@ export default function App() {
               }}
             />
           )}
-          {tab === 'inventory' && (
+          {(tab === 'inventory' || tab === 'materials') && (
             <InventoryPage
+              mode={tab === 'materials' ? 'materials' : 'commerce'}
               user={user}
               wsId={wsId}
               workspace={workspace}
@@ -1520,6 +1525,8 @@ export default function App() {
               setPrivacyPin={setPrivacyPin}
               preset={preset}
               catalogs={masterCatalogs}
+              onGoStockIn={() => setTab('stock_in')}
+              onGoProduction={() => setTab('production')}
               onLocalImageUpdate={handleLocalProductImage}
               onLogAudit={logAudit}
               onLocalProductPatch={(prodId, patch) => {
@@ -1632,21 +1639,24 @@ export default function App() {
               }
             />
           )}
-          {tab === 'stock_in' && (
+          {(tab === 'stock_in' || tab === 'production') && (
             <StockInPage
+              mode={tab === 'production' ? 'production' : 'commerce'}
               user={user}
               wsId={wsId}
               products={products}
               stockIns={stockIns}
               catalogs={masterCatalogs}
               preset={preset}
+              onGoMaterials={() => setTab('materials')}
+              onGoInventory={() => setTab('inventory')}
               onLocalProductPatch={(pid, patch) =>
                 setProducts((prev) => prev.map((p) => (p.id === pid ? { ...p, ...patch } : p)))
               }
               onLocalCashbookAdd={(entry) => setCashbook((prev) => [entry, ...prev])}
               onLocalStockIn={(rec, target, deltaQty, costVal) => {
                 setStockIns((prev) => [rec, ...prev]);
-                logAudit('CREATE', 'Kho hàng', `Lập phiếu ${rec.id} (${rec.slipType}): ${rec.productName} (${deltaQty >= 0 ? '+' : ''}${deltaQty})`);
+                logAudit('CREATE', tab === 'production' ? 'Sản xuất' : 'Kho hàng', `Lập phiếu ${rec.id} (${rec.slipType}): ${rec.productName} (${deltaQty >= 0 ? '+' : ''}${deltaQty})`);
                 setProducts((prev) =>
                   prev.map((p) =>
                     p.id === target.id

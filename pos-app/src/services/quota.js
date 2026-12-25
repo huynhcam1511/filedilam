@@ -532,6 +532,8 @@ export const DEFAULT_NAV_ORDER = [
   'shifts',
   'inventory',
   'stock_in',
+  'materials',
+  'production',
   'cashbook',
   'expenses',
   'customers',
@@ -574,4 +576,51 @@ export function buildVietQrUrl({ bankBin, accountNo, accountName, amount, addInf
   if (addInfo) params.set('addInfo', String(addInfo).slice(0, 50));
   if (accountName) params.set('accountName', String(accountName).slice(0, 50));
   return `https://img.vietqr.io/image/${encodeURIComponent(bankBin)}-${encodeURIComponent(accountNo)}-compact2.png?${params.toString()}`;
+}
+
+export function computeMaxAssemblableQty(recipe = [], products = []) {
+  const validRows = (Array.isArray(recipe) ? recipe : []).filter((r) => r?.materialId && Number(r.qty) > 0);
+  if (validRows.length === 0) return 0;
+  const prodMap = new Map((products || []).map((p) => [p.id, p]));
+  let minSets = Infinity;
+  for (const row of validRows) {
+    const mat = prodMap.get(row.materialId);
+    const avail = Math.max(0, Number(mat?.stock) || 0);
+    const need = Number(row.qty) || 0;
+    const possible = need > 0 ? Math.floor(avail / need) : 0;
+    if (possible < minSets) minSets = possible;
+  }
+  return Number.isFinite(minSets) ? minSets : 0;
+}
+
+export function validateProductionOrder(targetProduct, requestedQty, products = []) {
+  const qty = Math.max(0, Number(requestedQty) || 0);
+  const recipe = Array.isArray(targetProduct?.recipe) ? targetProduct.recipe.filter((r) => r?.materialId && Number(r.qty) > 0) : [];
+  if (!targetProduct || recipe.length === 0) {
+    return { ok: false, maxQty: 0, shortages: [], reason: 'Sản phẩm chưa gắn công thức nguyên vật liệu.' };
+  }
+  const prodMap = new Map((products || []).map((p) => [p.id, p]));
+  const maxQty = computeMaxAssemblableQty(recipe, products);
+  const shortages = [];
+  for (const row of recipe) {
+    const mat = prodMap.get(row.materialId);
+    const available = Math.max(0, Number(mat?.stock) || 0);
+    const needed = (Number(row.qty) || 0) * qty;
+    if (needed > available) {
+      shortages.push({
+        id: row.materialId,
+        name: mat?.name || row.materialName || row.materialId,
+        unit: mat?.unit || row.unit || 'cái',
+        needed,
+        available,
+        missing: Math.round((needed - available) * 1000) / 1000,
+      });
+    }
+  }
+  return {
+    ok: qty > 0 && shortages.length === 0,
+    maxQty,
+    shortages,
+    reason: qty <= 0 ? 'Số lượng sản xuất phải lớn hơn 0.' : shortages.length > 0 ? 'Nguyên vật liệu trong kho không đủ.' : '',
+  };
 }

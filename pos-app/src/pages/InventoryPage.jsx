@@ -17,7 +17,7 @@ import { db } from '../firebase';
 import BankPicker from '../components/BankPicker';
 import SaasSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
-import { canCreateProduct, computeRecipeCost, computeRecipeRetailValue } from '../services/quota';
+import { canCreateProduct, computeMaxAssemblableQty, computeRecipeCost, computeRecipeRetailValue } from '../services/quota';
 
 const fmtVndInput = (val) => {
   const n = Number(String(val ?? '').replace(/[^\d]/g, ''));
@@ -75,6 +75,7 @@ import { resizeImageToDataUrl } from '../services/shopTheme';
 import { deleteWorkspaceCompletely, trackQuotaHitTelemetry } from '../services/posStore';
 
 export default function InventoryPage({
+  mode = 'commerce', // 'commerce' | 'materials'
   user,
   wsId,
   workspace,
@@ -85,10 +86,13 @@ export default function InventoryPage({
   setPrivacyPin,
   preset,
   catalogs,
+  onGoStockIn,
+  onGoProduction,
   onLocalImageUpdate,
   onLocalProductPatch,
   onLogAudit,
 }) {
+  const isMaterialsMode = mode === 'materials';
   const catalogCategoryOptions = useMemo(() => {
     const base = Array.isArray(catalogs?.productCategories) && catalogs.productCategories.length
       ? catalogs.productCategories
@@ -349,19 +353,35 @@ export default function InventoryPage({
       const catLow = String(p.category || '').toLowerCase();
       const isMat = p.isMaterial || idStr.startsWith('MAT-') || catLow === 'nguyên liệu';
       const isSem = p.isSemiFinished || idStr.startsWith('SEM-') || catLow === 'bán thành phẩm';
-      const matchKind =
-        stockKindFilter === 'all' ||
-        (stockKindFilter === 'mat' && isMat) ||
-        (stockKindFilter === 'sem' && isSem) ||
-        (stockKindFilter === 'prd' && !isMat && !isSem);
+      const hasRecipe = Array.isArray(p.recipe) && p.recipe.length > 0;
+      const isCombo = !isMat && !isSem && hasRecipe && p.deductMode !== 'finished';
+      const isManufactured = !isMat && !isSem && hasRecipe && p.deductMode === 'finished';
+
+      if (isMaterialsMode) {
+        if (!isMat && !isSem) return false;
+        const matchMatTab =
+          stockKindFilter === 'all' ||
+          (stockKindFilter === 'mat' && isMat) ||
+          (stockKindFilter === 'sem' && isSem);
+        if (!matchMatTab) return false;
+      } else {
+        if (isMat || isSem) return false;
+        const matchComTab =
+          stockKindFilter === 'all' ||
+          (stockKindFilter === 'trade' && !hasRecipe) ||
+          (stockKindFilter === 'mfg' && isManufactured) ||
+          (stockKindFilter === 'combo' && isCombo);
+        if (!matchComTab) return false;
+      }
+
       const matchQ =
         !q ||
         (p.displayName || p.name || '').toLowerCase().includes(q) ||
         (p.id || '').toLowerCase().includes(q) ||
         (p.category || '').toLowerCase().includes(q);
-      return matchKind && matchQ;
+      return matchQ;
     });
-  }, [products, query, stockKindFilter]);
+  }, [products, query, stockKindFilter, isMaterialsMode]);
 
   const semiFinishedItems = useMemo(
     () =>
@@ -432,6 +452,9 @@ export default function InventoryPage({
         : [];
     const autoCost = cleanRecipe.length > 0 ? computeRecipeCost(cleanRecipe, products) : 0;
     const finalCost = cleanRecipe.length > 0 ? autoCost : (Number(cost) || 0);
+    // Thành phẩm SX & Combo không cho nhập tồn tay lúc tạo (tránh tạo tồn ảo khi NVL chưa đủ)
+    const isManufacturedOrCombo = itemKind === 'PRD' && cleanRecipe.length > 0;
+    const finalInitialStock = isManufacturedOrCombo ? 0 : (Number(stock) || 0);
     const storedName = privacyPin ? await encryptText(name.trim(), privacyPin) : name.trim();
     await setDoc(doc(db, 'webapp_workspaces', wsId, 'products', id), {
       id,
@@ -442,7 +465,7 @@ export default function InventoryPage({
       price: Number(price) || 0,
       wholesalePrice: Number(wholesalePrice) || 0,
       cost: finalCost,
-      stock: Number(stock) || 0,
+      stock: finalInitialStock,
       minStock: Math.max(0, Number(minStock) || 5),
       isMaterial: itemKind === 'MAT',
       isSemiFinished: itemKind === 'SEM',
@@ -529,12 +552,19 @@ export default function InventoryPage({
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="flex items-center gap-1">
-            {[
-              { id: 'all', label: 'Tất cả' },
-              { id: 'prd', label: 'Thành phẩm' },
-              { id: 'sem', label: 'Bán thành phẩm' },
-              { id: 'mat', label: 'Nguyên liệu' },
-            ].map((k) => (
+            {(isMaterialsMode
+              ? [
+                  { id: 'all', label: 'Tất cả NVL & BTP' },
+                  { id: 'mat', label: 'Nguyên liệu' },
+                  { id: 'sem', label: 'Bán thành phẩm' },
+                ]
+              : [
+                  { id: 'all', label: 'Tất cả' },
+                  { id: 'trade', label: 'Hàng mua bán' },
+                  { id: 'mfg', label: 'Thành phẩm SX' },
+                  { id: 'combo', label: 'Combo / Set' },
+                ]
+            ).map((k) => (
               <button
                 key={k.id}
                 type="button"
@@ -592,15 +622,31 @@ export default function InventoryPage({
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Xuất Excel
           </button>
+            {isMaterialsMode && onGoStockIn && (
+              <button
+                type="button"
+                onClick={onGoStockIn}
+                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
+              >
+                Nhập mua NVL
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
-                setCategory(catalogCategoryOptions[0] || 'Sản phẩm');
+                if (isMaterialsMode) {
+                  setItemKind('MAT');
+                  setCategory('Nguyên liệu');
+                } else {
+                  setItemKind('PRD');
+                  setDeductMode('finished');
+                  setCategory(catalogCategoryOptions[0] || 'Sản phẩm');
+                }
                 setDrawerMode('product');
               }}
-              className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition"
+              className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5" /> Thêm sản phẩm
+              <Plus className="w-3.5 h-3.5" /> {isMaterialsMode ? 'Thêm Nguyên liệu' : 'Thêm sản phẩm'}
             </button>
           </div>
         </header>
@@ -681,9 +727,22 @@ export default function InventoryPage({
                   {formatVnd(p.price)}
                 </td>
                 <td className="px-3 py-2 text-right text-xs font-medium tabular-nums whitespace-nowrap">
-                  <span className={p.isOutOfStock ? 'text-slate-400 line-through' : Number(p.stock ?? 0) <= 5 ? 'text-rose-500' : 'text-emerald-600'}>
-                    {p.isOutOfStock ? 'Tạm hết' : (p.stock ?? 0)}
-                  </span>
+                  {(() => {
+                    const isComboItem = !p.isMaterial && !p.isSemiFinished && Array.isArray(p.recipe) && p.recipe.length > 0 && p.deductMode !== 'finished';
+                    if (isComboItem) {
+                      const canMake = computeMaxAssemblableQty(p.recipe, products);
+                      return (
+                        <span className={p.isOutOfStock ? 'text-slate-400 line-through' : canMake <= 5 ? 'text-amber-600' : 'text-emerald-600'}>
+                          {p.isOutOfStock ? 'Tạm hết' : `Ghép được ${canMake}`}
+                        </span>
+                      );
+                    }
+                    return (
+                      <span className={p.isOutOfStock ? 'text-slate-400 line-through' : Number(p.stock ?? 0) <= 5 ? 'text-rose-500' : 'text-emerald-600'}>
+                        {p.isOutOfStock ? 'Tạm hết' : (p.stock ?? 0)}
+                      </span>
+                    );
+                  })()}
                 </td>
                 <td className="px-3 py-2 text-right relative">
                   <button
@@ -893,13 +952,25 @@ export default function InventoryPage({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Tồn ban đầu</label>
-            <input
-              type="number"
-              value={stock}
-              onChange={(e) => setStock(e.target.value)}
-              className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
-            />
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {itemKind === 'PRD' && newRecipeRows.length > 0
+                ? (deductMode === 'recipe' ? 'Có thể ghép' : 'Tồn ban đầu')
+                : 'Tồn ban đầu'}
+            </label>
+            {itemKind === 'PRD' && newRecipeRows.length > 0 ? (
+              <div className="h-9 px-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-end text-xs font-semibold tabular-nums text-slate-600">
+                {deductMode === 'recipe'
+                  ? `${computeMaxAssemblableQty(newRecipeRows, products)} bộ`
+                  : '0 (qua Lệnh SX)'}
+              </div>
+            ) : (
+              <input
+                type="number"
+                value={stock}
+                onChange={(e) => setStock(e.target.value)}
+                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+              />
+            )}
           </div>
           {itemKind === 'MAT' && (
             <div>

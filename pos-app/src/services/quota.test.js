@@ -13,6 +13,8 @@ import {
   computeRecipeRetailValue,
   computeStockDeductions,
   filterByPeriod,
+  computeMaxAssemblableQty,
+  validateProductionOrder,
 } from './quota.js';
 import { getIndustryPreset, getCodStatusInfo, getChannelDefaults, INDUSTRY_PRESETS } from './industryPresets.js';
 import { getDefaultCatalogs, DEFAULT_SHIFT_CHECKLISTS } from './masterCatalogs.js';
@@ -203,5 +205,32 @@ describe('quota & POS calculation helpers', () => {
     });
     assert.equal(INDUSTRY_PRESETS.retail_fnb.stockInLabel, 'Phiếu Nhập / Xuất kho');
     assert.equal(INDUSTRY_PRESETS.retail_fnb.shiftsLabel, 'Mở / Đóng Ca & Checklist');
+  });
+
+  it('computes max assemblable combo qty and blocks production when NVL is short', () => {
+    const prods = [
+      { id: 'MAT-1', name: 'Kẽm', unit: 'cây', stock: 20, isMaterial: true },
+      { id: 'MAT-2', name: 'Nhung tím', unit: 'cuộn', stock: 10, isMaterial: true },
+      {
+        id: 'PRD-1',
+        name: 'Bó hoa kẽm nhung',
+        recipe: [
+          { materialId: 'MAT-1', qty: 2 },
+          { materialId: 'MAT-2', qty: 1 },
+        ],
+      },
+    ];
+    assert.equal(computeMaxAssemblableQty(prods[2].recipe, prods), 10);
+
+    const blocked = validateProductionOrder(prods[2], 27, prods);
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.maxQty, 10);
+    assert.equal(blocked.shortages.length, 2);
+    assert.equal(blocked.shortages[0].missing, 34);
+    assert.equal(blocked.shortages[1].missing, 17);
+
+    const allowed = validateProductionOrder(prods[2], 8, prods);
+    assert.equal(allowed.ok, true);
+    assert.equal(allowed.shortages.length, 0);
   });
 });

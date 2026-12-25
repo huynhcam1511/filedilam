@@ -16,7 +16,7 @@ import {
   MoreVertical,
 } from 'lucide-react';
 import { db } from '../firebase';
-import { getTodayKey, computeRecipeCost } from '../services/quota';
+import { getTodayKey, computeRecipeCost, validateProductionOrder } from '../services/quota';
 import { DEFAULT_SHIFT_CHECKLISTS } from '../services/masterCatalogs';
 import FilterDropdown from '../components/FilterDropdown';
 import SaaSSelect from '../components/SaaSSelect';
@@ -1367,20 +1367,24 @@ export function ShiftsPage({
  * CORE 7: NHẬP HÀNG, CẬP NHẬT TỒN KHO & NHÀ CUNG CẤP
  */
 export function StockInPage({
+  mode = 'commerce', // 'commerce' | 'production'
   user,
   wsId,
   products = [],
   stockIns = [],
   catalogs,
+  onGoMaterials,
+  onGoInventory,
   onLocalStockIn,
   onLocalProductPatch,
   onLocalCashbookAdd,
   preset,
 }) {
+  const isProductionMode = mode === 'production';
   const [query, setQuery] = useState('');
   const [kindFilter, setKindFilter] = useState('all'); // 'all' | 'nhap' | 'xuat' | 'san_xuat' | 'kiem_ke' | 'mat' | 'debt'
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [slipType, setSlipType] = useState('NHAP'); // 'NHAP' | 'XUAT' | 'SAN_XUAT' | 'KIEM_KE'
+  const [slipType, setSlipType] = useState(isProductionMode ? 'SAN_XUAT' : 'NHAP'); // 'NHAP' | 'XUAT' | 'SAN_XUAT' | 'KIEM_KE'
   const [warehouseId, setWarehouseId] = useState(() => catalogs?.warehouses?.[0]?.id || 'KHO-100001');
   const [exportReason, setExportReason] = useState('Xuất bán sỉ / đại lý');
   const [actualStockCount, setActualStockCount] = useState('');
@@ -1445,6 +1449,8 @@ export function StockInPage({
     const q = query.trim().toLowerCase();
     return normalizedStockIns.filter((s) => {
       const pid = String(s.productId || '').toUpperCase();
+      if (isProductionMode && s.slipType !== 'SAN_XUAT') return false;
+      if (!isProductionMode && s.slipType === 'SAN_XUAT' && kindFilter === 'all') return false;
       const matchKind =
         kindFilter === 'all'
           ? true
@@ -1467,12 +1473,17 @@ export function StockInPage({
         (s.id || '').toLowerCase().includes(q);
       return matchKind && matchQ;
     });
-  }, [normalizedStockIns, query, kindFilter]);
+  }, [normalizedStockIns, query, kindFilter, isProductionMode]);
 
   const selectedDrawerProduct = useMemo(
     () => products.find((p) => p.id === prodId) || drawerProducts[0] || products[0],
     [products, drawerProducts, prodId]
   );
+
+  const productionValidation = useMemo(() => {
+    if (slipType !== 'SAN_XUAT') return { ok: true, maxQty: 0, shortages: [], reason: '' };
+    return validateProductionOrder(selectedDrawerProduct, Number(qty) || 0, products);
+  }, [slipType, selectedDrawerProduct, qty, products]);
 
   const previewTotal = useMemo(() => {
     const q = Math.max(1, Number(qty) || 1);
@@ -1533,6 +1544,13 @@ export function StockInPage({
       const actual = Math.max(0, Number(actualStockCount !== '' ? actualStockCount : curStock));
       deltaQty = actual - curStock;
       displayQty = Math.abs(deltaQty);
+    }
+    if (slipType === 'SAN_XUAT') {
+      const check = validateProductionOrder(target, displayQty, products);
+      if (!check.ok) {
+        setMsg(check.reason || 'Nguyên vật liệu trong kho không đủ để sản xuất.');
+        return;
+      }
     }
     const nextStock = Math.max(0, curStock + deltaQty);
     const totalAmount = displayQty * costVal;
@@ -1648,20 +1666,22 @@ export function StockInPage({
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="flex items-center gap-1.5 flex-wrap">
-            {[
-              { id: 'all', label: 'Tất cả' },
-              { id: 'nhap', label: 'Phiếu Nhập' },
-              { id: 'xuat', label: 'Phiếu Xuất' },
-              { id: 'san_xuat', label: 'Sản xuất' },
-              { id: 'kiem_ke', label: 'Kiểm kê' },
-              { id: 'mat', label: 'Nguyên liệu' },
-              { id: 'debt', label: 'Ghi nợ NCC' },
-            ].map((f) => (
+            {(isProductionMode
+              ? [{ id: 'all', label: 'Lệnh Sản xuất (MFG-)' }]
+              : [
+                  { id: 'all', label: 'Tất cả' },
+                  { id: 'nhap', label: 'Phiếu Nhập' },
+                  { id: 'xuat', label: 'Phiếu Xuất' },
+                  { id: 'kiem_ke', label: 'Kiểm kê' },
+                  { id: 'mat', label: 'Nguyên liệu' },
+                  { id: 'debt', label: 'Ghi nợ NCC' },
+                ]
+            ).map((f) => (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => setKindFilter(f.id)}
-                className={`h-9 px-3 rounded-lg text-xs font-medium border transition ${
+                className={`h-9 px-3 rounded-lg text-xs font-medium border transition whitespace-nowrap ${
                   kindFilter === f.id
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold'
                     : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -1675,27 +1695,43 @@ export function StockInPage({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => handleOpenDrawer('SAN_XUAT')}
-            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition"
-          >
-            + Sản xuất / Đóng gói
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenDrawer('XUAT')}
-            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition"
-          >
-            + Xuất / Kiểm kho
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenDrawer('NHAP')}
-            className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
-          >
-            <Plus className="w-3.5 h-3.5" /> Tạo Phiếu Nhập
-          </button>
+          {isProductionMode ? (
+            <>
+              {onGoMaterials && (
+                <button
+                  type="button"
+                  onClick={onGoMaterials}
+                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+                >
+                  Kho Nguyên liệu
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleOpenDrawer('SAN_XUAT')}
+                className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" /> Lập Lệnh Sản xuất
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => handleOpenDrawer('XUAT')}
+                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+              >
+                + Xuất / Kiểm kho
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenDrawer('NHAP')}
+                className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" /> Tạo Phiếu Nhập
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -1806,7 +1842,11 @@ export function StockInPage({
             <button type="button" onClick={() => setDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">
               Hủy
             </button>
-            <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+            <button
+              type="submit"
+              disabled={slipType === 'SAN_XUAT' && !productionValidation.ok}
+              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold"
+            >
               {slipType === 'SAN_XUAT' ? 'Xác nhận Sản xuất' : slipType === 'XUAT' ? 'Lưu & Trừ Tồn Kho' : slipType === 'KIEM_KE' ? 'Lưu & Khớp Tồn Kho' : 'Lưu & Cộng Tồn Kho'}
             </button>
           </>
@@ -1931,6 +1971,56 @@ export function StockInPage({
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                     />
                   </div>
+                </div>
+              )}
+
+              {slipType === 'SAN_XUAT' && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-slate-700">Kiểm tra tồn Nguyên vật liệu</span>
+                    <span className="font-bold text-emerald-700 tabular-nums">
+                      Tối đa làm được: {productionValidation.maxQty} {unitName}
+                    </span>
+                  </div>
+                  {Array.isArray(selectedDrawerProduct?.recipe) && selectedDrawerProduct.recipe.length > 0 ? (
+                    <div className="space-y-1 text-[11px]">
+                      {selectedDrawerProduct.recipe.map((r) => {
+                        const mat = products.find((p) => p.id === r.materialId);
+                        const avail = Math.max(0, Number(mat?.stock) || 0);
+                        const need = (Number(r.qty) || 0) * Math.max(1, Number(qty) || 1);
+                        const short = Math.max(0, need - avail);
+                        return (
+                          <div key={r.materialId} className="flex items-center justify-between gap-2 py-0.5 border-b border-slate-200/60 last:border-0">
+                            <span className="text-slate-700 truncate">{mat?.displayName || mat?.name || r.materialId}</span>
+                            <span className={`font-mono tabular-nums whitespace-nowrap ${short > 0 ? 'text-rose-600 font-semibold' : 'text-emerald-700'}`}>
+                              Cần {need} / Có {avail}{short > 0 ? ` (Thiếu ${short})` : ' (Đủ)'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-rose-600 font-medium">
+                      Sản phẩm này chưa gắn công thức nguyên liệu. Hãy gắn công thức trước khi lập lệnh sản xuất.
+                    </div>
+                  )}
+                  {!productionValidation.ok && (
+                    <div className="pt-1 flex items-center justify-between gap-2 text-[11px] text-rose-600 font-semibold">
+                      <span>{productionValidation.reason}</span>
+                      {onGoMaterials && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDrawerOpen(false);
+                            onGoMaterials();
+                          }}
+                          className="underline text-emerald-700 whitespace-nowrap"
+                        >
+                          Đi tới Kho NVL →
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
