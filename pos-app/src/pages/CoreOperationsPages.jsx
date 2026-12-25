@@ -614,46 +614,24 @@ export function ShiftsPage({
       )}
 
       {subTab === 'checklist' && (
-      <div className="flex-1 min-h-0 overflow-auto p-5 space-y-4">
-        <div className="pb-3 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            <div className="text-sm font-bold text-slate-900">
-              Checklist Công Việc Ca ({activeShift ? `${activeChecklistDoneCount}/${checklists.length} hoàn thành` : `${checklists.length} đầu việc mẫu`})
-            </div>
-            <div className="text-xs text-slate-500">
-              {activeShift
-                ? `Đang áp dụng cho Ca ${activeShift.id} (${activeShift.staffName}) — tích chọn từng việc đã làm xong.`
-                : 'Chưa có ca nào đang mở. Bấm "Mở Ca Mới" để nhân viên bắt đầu tích chọn checklist.'}
-            </div>
-          </div>
-          {activeShift && (
-            <button
-              type="button"
-              onClick={() => handlePrintShiftSlip(activeShift)}
-              className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
-            >
-              <Printer className="w-3.5 h-3.5" /> In Phiếu Kết Ca
-            </button>
-          )}
-        </div>
-
+      <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="py-2.5 px-3 w-12">Xong</th>
-              <th className="py-2.5 px-3 w-28">Mã</th>
-              <th className="py-2.5 px-3 w-28">Giai đoạn</th>
-              <th className="py-2.5 px-3 w-28">Phụ trách</th>
-              <th className="py-2.5 px-3">Nội dung công việc</th>
-              <th className="py-2.5 px-3 w-12"></th>
+            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 w-14 whitespace-nowrap">Xong</th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 w-28 whitespace-nowrap">Mã</th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 w-28 whitespace-nowrap">Giai đoạn</th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 w-28 whitespace-nowrap">Phụ trách</th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Nội dung công việc</th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 w-12"></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 text-xs">
+          <tbody className="text-xs">
             {checklists.map((chk) => {
               const isDone = (activeShift?.checklistDoneIds || []).includes(chk.id);
               return (
-                <tr key={chk.id} className="hover:bg-slate-50/70">
-                  <td className="py-3 px-3">
+                <tr key={chk.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
+                  <td className="px-4 py-3.5">
                     <input
                       type="checkbox"
                       disabled={!activeShift}
@@ -662,18 +640,18 @@ export function ShiftsPage({
                       className="w-4 h-4 accent-emerald-600 cursor-pointer disabled:opacity-40"
                     />
                   </td>
-                  <td className="py-3 px-3 font-mono text-[11px] text-slate-500">{chk.id}</td>
-                  <td className="py-3 px-3">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                  <td className="px-4 py-3.5 font-mono text-[11px] text-slate-500 whitespace-nowrap">{chk.id}</td>
+                  <td className="px-4 py-3.5 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
                       <span className={`w-1.5 h-1.5 rounded-full ${chk.stage === 'Đầu ca' ? 'bg-emerald-500' : chk.stage === 'Đóng ca' ? 'bg-indigo-500' : 'bg-amber-500'}`} />
                       {chk.stage}
                     </span>
                   </td>
-                  <td className="py-3 px-3 text-slate-600 font-medium">{chk.role}</td>
-                  <td className={`py-3 px-3 font-semibold ${isDone ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                  <td className="px-4 py-3.5 text-slate-600 font-medium whitespace-nowrap">{chk.role}</td>
+                  <td className={`px-4 py-3.5 font-medium ${isDone ? 'line-through text-slate-400' : 'text-slate-900'}`}>
                     {chk.title}
                   </td>
-                  <td className="py-3 px-3 text-right">
+                  <td className="px-4 py-3.5 text-right">
                     <button
                       type="button"
                       onClick={() => persistChecklists(checklists.filter((x) => x.id !== chk.id))}
@@ -692,29 +670,19 @@ export function ShiftsPage({
       )}
 
       {subTab === 'eod' && (
-        <form onSubmit={handleCloseEndOfDay} className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
-          <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 flex items-center justify-between gap-3 flex-wrap">
-            <div className="text-xs text-amber-900">
-              <strong className="font-bold">Nguyên tắc F&amp;B: Chốt gọn trong ngày, không dồn qua hôm sau.</strong>
-              <span className="ml-1.5 text-amber-800">
-                {activeShift
-                  ? `Đang có ca ${activeShift.id} (${activeShift.date}) chưa chốt — bấm "Chốt Kết Thúc Ngày" sẽ khóa ca, cân bằng két và khớp tồn kho ngay.`
-                  : 'Tất cả ca hôm nay đã đóng. Bạn vẫn có thể kiểm đếm & khóa sổ kho cuối ngày.'}
-              </span>
-            </div>
-            <button
-              type="submit"
-              className="h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition"
-            >
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              Chốt Kết Thúc Ngày
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <form onSubmit={handleCloseEndOfDay} className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 lg:grid-cols-12">
             {/* Cột 1: Kiểm đếm Két tiền mặt thực tế */}
-            <div className="lg:col-span-5 rounded-xl border border-slate-200 p-4 space-y-3 bg-white">
-              <div className="text-xs font-bold text-slate-900 uppercase tracking-wide">1. Kiểm đếm Két tiền thực tế</div>
+            <div className="lg:col-span-5 lg:border-r lg:border-slate-200 p-5 space-y-4 bg-white">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold text-slate-900 uppercase tracking-wide">1. Kiểm đếm Két tiền thực tế</div>
+                <button
+                  type="submit"
+                  className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition whitespace-nowrap"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  Chốt Kết Thúc Ngày
+                </button>
+              </div>
               <div className="divide-y divide-slate-100 text-xs">
                 <div className="py-2 flex justify-between">
                   <span className="text-slate-500">Tiền lẻ đầu ca</span>
@@ -737,12 +705,12 @@ export function ShiftsPage({
               <div className="space-y-1.5 pt-1">
                 <label className="block text-xs font-bold text-slate-800">Tiền mặt thực đếm được (VNĐ)</label>
                 <input
-                  type="number"
-                  min="0"
-                  value={eodCashCounted}
-                  onChange={(e) => setEodCashCounted(e.target.value)}
-                  placeholder={String(shiftStats.expectedCash)}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm font-bold text-right tabular-nums focus:outline-none focus:border-emerald-600"
+                  type="text"
+                  inputMode="numeric"
+                  value={eodCashCounted ? new Intl.NumberFormat('vi-VN').format(Number(String(eodCashCounted).replace(/[^\d]/g, '')) || 0) : ''}
+                  onChange={(e) => setEodCashCounted(e.target.value.replace(/[^\d]/g, ''))}
+                  placeholder={new Intl.NumberFormat('vi-VN').format(shiftStats.expectedCash)}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-bold text-right tabular-nums focus:outline-none focus:border-emerald-600"
                 />
                 <div className="flex items-center justify-between text-xs pt-1">
                   <span className="text-slate-500">Chênh lệch két:</span>
@@ -775,17 +743,17 @@ export function ShiftsPage({
               </div>
             </div>
 
-            {/* Cột 2: Kiểm đếm Kho & Nguyên liệu F&B cuối ngày */}
-            <div className="lg:col-span-7 rounded-xl border border-slate-200 overflow-hidden bg-white flex flex-col">
-              <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/70">
+            {/* Cột 2: Kiểm đếm Kho & Nguyên liệu cuối ngày (Full-Bleed) */}
+            <div className="lg:col-span-7 bg-white flex flex-col min-h-0">
+              <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
                 <div className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-                  2. Kiểm đếm Kho &amp; Nguyên liệu cuối ngày ({eodProducts.length} mã)
+                  2. Kiểm đếm Kho cuối ngày ({eodProducts.length} mã)
                 </div>
-                <span className="text-[11px] font-semibold text-slate-500">
-                  {eodStockDiffCount > 0 ? `${eodStockDiffCount} mã có chênh lệch sẽ tự khớp` : 'Nhập số thực đếm nếu có hao hụt'}
+                <span className="text-[11px] font-medium text-slate-500">
+                  {eodStockDiffCount > 0 ? `${eodStockDiffCount} mã có chênh lệch sẽ tự khớp` : 'Nhập số thực đếm nếu lệch'}
                 </span>
               </div>
-              <div className="overflow-x-auto max-h-[340px]">
+              <div className="overflow-auto flex-1">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-white border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
@@ -829,37 +797,36 @@ export function ShiftsPage({
                 </table>
               </div>
             </div>
-          </div>
 
           {eodHistory.length > 0 && (
-            <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
-              <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-800">
+            <div className="lg:col-span-12 border-t border-slate-200 bg-white">
+              <div className="px-5 py-2.5 border-b border-slate-100 text-xs font-bold text-slate-800 uppercase tracking-wide">
                 Lịch sử Khóa sổ Kết thúc ngày ({eodHistory.length})
               </div>
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-slate-100 text-[11px] font-semibold text-slate-500 uppercase">
-                    <th className="py-2 px-4">Mã chốt ngày</th>
-                    <th className="py-2 px-4">Ngày</th>
-                    <th className="py-2 px-4 text-right">Két sổ sách</th>
-                    <th className="py-2 px-4 text-right">Thực đếm</th>
-                    <th className="py-2 px-4 text-right">Lệch két</th>
-                    <th className="py-2 px-4 text-right">Điều chỉnh kho</th>
-                    <th className="py-2 px-4">Ghi chú</th>
+                  <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                    <th className="h-10 py-2.5 px-4">Mã chốt ngày</th>
+                    <th className="h-10 py-2.5 px-4">Ngày</th>
+                    <th className="h-10 py-2.5 px-4 text-right">Két sổ sách</th>
+                    <th className="h-10 py-2.5 px-4 text-right">Thực đếm</th>
+                    <th className="h-10 py-2.5 px-4 text-right">Lệch két</th>
+                    <th className="h-10 py-2.5 px-4 text-right">Điều chỉnh kho</th>
+                    <th className="h-10 py-2.5 px-4">Ghi chú</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {eodHistory.map((h) => (
                     <tr key={h.id}>
-                      <td className="py-2 px-4 font-mono font-bold text-slate-800">{h.id}</td>
-                      <td className="py-2 px-4">{h.date} ({h.closedAt})</td>
-                      <td className="py-2 px-4 text-right tabular-nums">{formatVnd(h.expectedCash)}</td>
-                      <td className="py-2 px-4 text-right font-bold tabular-nums">{formatVnd(h.countedCash)}</td>
-                      <td className={`py-2 px-4 text-right font-bold tabular-nums ${h.cashDiff === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      <td className="py-3 px-4 font-mono text-[11px] font-bold text-slate-800">{h.id}</td>
+                      <td className="py-3 px-4">{h.date} ({h.closedAt})</td>
+                      <td className="py-3 px-4 text-right tabular-nums">{formatVnd(h.expectedCash)}</td>
+                      <td className="py-3 px-4 text-right font-bold tabular-nums">{formatVnd(h.countedCash)}</td>
+                      <td className={`py-3 px-4 text-right font-bold tabular-nums ${h.cashDiff === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
                         {h.cashDiff === 0 ? 'Khớp' : formatVnd(h.cashDiff)}
                       </td>
-                      <td className="py-2 px-4 text-right">{h.stockAdjustedCount} mã</td>
-                      <td className="py-2 px-4 text-slate-500">{h.note}</td>
+                      <td className="py-3 px-4 text-right">{h.stockAdjustedCount} mã</td>
+                      <td className="py-3 px-4 text-slate-500">{h.note}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -874,9 +841,9 @@ export function ShiftsPage({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-32">Ca làm</th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 w-36 whitespace-nowrap">Ca làm</th>
               {weekDays.map((d) => (
-                <th key={d} className="sticky top-0 z-20 bg-white px-3 py-3 border-b border-slate-200 text-center">
+                <th key={d} className="sticky top-0 z-20 bg-white h-10 px-3 py-2.5 border-b border-slate-200 text-center whitespace-nowrap">
                   {d}
                 </th>
               ))}
@@ -884,30 +851,25 @@ export function ShiftsPage({
           </thead>
           <tbody>
             {shiftSlots.map((slot) => (
-              <tr key={slot} className="align-middle [&>td]:border-b [&>td]:border-slate-100">
-                <td className="px-4 py-3 text-xs font-bold text-slate-900 whitespace-nowrap">
-                  <span className="inline-flex items-center gap-1.5">
-                    <CalendarClock className="w-3.5 h-3.5 text-emerald-600" />
-                    Ca {slot}
-                  </span>
+              <tr key={slot} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
+                <td className="px-4 py-3.5 text-xs font-semibold text-slate-900 whitespace-nowrap">
+                  Ca {slot}
                 </td>
                 {weekDays.map((d) => {
                   const key = `${slot}_${d}`;
                   const val = roster[key] || '';
                   return (
-                    <td key={key} className="px-2 py-2.5 text-center">
-                      <select
+                    <td key={key} className="px-2 py-2.5">
+                      <SaaSSelect
                         value={val}
-                        onChange={(e) => handleAssignRoster(key, e.target.value)}
-                        className={`w-full h-8 px-2 rounded-lg border text-xs font-medium transition ${
-                          val ? 'border-emerald-200 bg-emerald-50/50 text-emerald-900' : 'border-slate-200 bg-white text-slate-400'
-                        }`}
-                      >
-                        <option value="">-- Trống --</option>
-                        {staffList.map((emp) => (
-                          <option key={emp.id} value={emp.name}>{emp.name}</option>
-                        ))}
-                      </select>
+                        size="sm"
+                        onChange={(next) => handleAssignRoster(key, next)}
+                        placeholder="-- Trống --"
+                        options={[
+                          { value: '', label: '-- Trống --' },
+                          ...staffList.map((emp) => ({ value: emp.name, label: emp.name })),
+                        ]}
+                      />
                     </td>
                   );
                 })}
@@ -923,17 +885,24 @@ export function ShiftsPage({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã CC</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Nhân viên</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Ngày</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Giờ vào / ra</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Tổng giờ</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Giờ OT</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Ghi chú</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right w-28"></th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã CC</th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Nhân viên</th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Ngày</th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Giờ vào / ra</th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Tổng giờ</th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Giờ OT</th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Ghi chú</th>
+              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 text-right w-28"></th>
             </tr>
           </thead>
           <tbody>
+            {attendance.length === 0 && (
+              <tr>
+                <td colSpan={8} className="px-4 py-12 text-center text-xs text-slate-400">
+                  Chưa có lượt chấm công nào. Bấm &ldquo;Chấm công Vào Ca&rdquo; để ghi nhận giờ làm.
+                </td>
+              </tr>
+            )}
             {attendance.map((att) => (
               <tr key={att.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
                 <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">{att.id}</td>

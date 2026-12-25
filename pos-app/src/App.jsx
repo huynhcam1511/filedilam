@@ -415,6 +415,8 @@ export default function App() {
       setShifts((prev) => prev.filter((x) => !allDemoIds.shifts.has(x.id)));
       setStockIns((prev) => prev.filter((x) => !allDemoIds.stockIns.has(x.id)));
       setAttendance((prev) => prev.filter((x) => !allDemoIds.attendance.has(x.id)));
+      setStaffList((prev) => prev.filter((x) => !/^EMP-10000[123]$/.test(String(x.id || ''))));
+      setRoster({});
     }
   }, [workspace?.demoCleared, wsId, isDemoMode, allDemoIds]);
 

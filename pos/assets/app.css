@@ -871,9 +871,6 @@ video {
 .max-h-80 {
   max-height: 20rem;
 }
-.max-h-\[340px\] {
-  max-height: 340px;
-}
 .min-h-0 {
   min-height: 0px;
 }
@@ -1514,9 +1511,6 @@ video {
 .bg-amber-50 {
   --tw-bg-opacity: 1;
   background-color: rgb(255 251 235 / var(--tw-bg-opacity, 1));
-}
-.bg-amber-50\/70 {
-  background-color: rgb(255 251 235 / 0.7);
 }
 .bg-amber-500 {
   --tw-bg-opacity: 1;
@@ -2935,6 +2929,10 @@ video {
 
 @media (min-width: 1024px) {
 
+  .lg\:col-span-12 {
+    grid-column: span 12 / span 12;
+  }
+
   .lg\:col-span-3 {
     grid-column: span 3 / span 3;
   }
@@ -3013,6 +3011,10 @@ video {
 
   .lg\:border-l {
     border-left-width: 1px;
+  }
+
+  .lg\:border-r {
+    border-right-width: 1px;
   }
 
   .lg\:border-t-0 {
