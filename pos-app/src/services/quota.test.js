@@ -30,14 +30,14 @@ import { getDemoDataset } from './demoData.js';
 import { getBrandStorageKey } from './shopTheme.js';
 
 describe('quota & POS calculation helpers', () => {
-  it('applies Free Beta generous limits when freeBetaMode is true', () => {
-    const beta = getEffectiveLimits('free', true);
-    assert.equal(beta.maxProducts, 500);
-    assert.equal(beta.monthlyOrders, 2000);
-
-    const strictFree = getEffectiveLimits('free', false);
-    assert.equal(strictFree.maxProducts, 100);
-    assert.equal(strictFree.monthlyOrders, 300);
+  it('applies unified Free limits without Beta override and enforces weekly order caps', () => {
+    const free = getEffectiveLimits('free');
+    assert.equal(free.maxProducts, 100);
+    assert.equal(free.monthlyOrders, 300);
+    assert.equal(free.weeklyOrders, 80);
+    assert.equal(canCreateOrder(10, free, 79), true);
+    assert.equal(canCreateOrder(10, free, 80), false);
+    assert.equal(canCreateOrder(300, free, 10), false);
   });
 
   it('enforces safe cost-control caps on go, plus, lifetime & pro', () => {

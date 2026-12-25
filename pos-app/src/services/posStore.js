@@ -12,7 +12,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { APP_ID, getMonthKey, getTodayKey, canCreateOrder, computeStockDeductions } from './quota';
+import { APP_ID, getMonthKey, getTodayKey, getWeekKey, canCreateOrder, computeStockDeductions } from './quota';
 import { DEMO_PRODUCTS, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_SHIFTS, DEMO_STOCK_INS, getDemoDataset } from './demoData';
 import { INDUSTRY_PRESETS } from './industryPresets';
 
@@ -307,10 +307,13 @@ export async function checkoutOrderTransaction({
 
   await runTransaction(db, async (tx) => {
     const usageSnap = await tx.get(usageRef);
-    const currentOrders = usageSnap.exists() ? usageSnap.data().ordersCount || 0 : 0;
-    const currentProActions = usageSnap.exists() ? usageSnap.data().proActionsCount || 0 : 0;
+    const currentWeekKey = getWeekKey();
+    const uData = usageSnap.exists() ? usageSnap.data() : {};
+    const currentOrders = uData.ordersCount || 0;
+    const currentWeeklyOrders = uData.weekKey === currentWeekKey ? (uData.weeklyOrdersCount || 0) : 0;
+    const currentProActions = uData.proActionsCount || 0;
 
-    if (!canCreateOrder(currentOrders, limits)) {
+    if (!canCreateOrder(currentOrders, limits, currentWeeklyOrders)) {
       throw new Error('QUOTA_EXCEEDED_ORDERS');
     }
 
@@ -417,6 +420,8 @@ export async function checkoutOrderTransaction({
     if (usageSnap.exists()) {
       tx.update(usageRef, {
         ordersCount: currentOrders + 1,
+        weekKey: currentWeekKey,
+        weeklyOrdersCount: currentWeeklyOrders + 1,
         proActionsCount: currentProActions,
         updatedAt: serverTimestamp(),
       });
@@ -425,7 +430,9 @@ export async function checkoutOrderTransaction({
         uid: user.uid,
         appId: APP_ID,
         monthKey,
+        weekKey: currentWeekKey,
         ordersCount: 1,
+        weeklyOrdersCount: 1,
         proActionsCount: 0,
         updatedAt: serverTimestamp(),
       });

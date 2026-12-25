@@ -5,6 +5,7 @@ export const PLAN_LIMITS = {
     label: 'Free (0đ • Dùng thử)',
     maxProducts: 100,
     monthlyOrders: 300,
+    weeklyOrders: 80,
     maxStaff: 0,
     maxManagers: 0,
     maxBranches: 1,
@@ -16,6 +17,7 @@ export const PLAN_LIMITS = {
     label: 'Plus Trọn đời (249k–349k • 1 Tiệm)',
     maxProducts: 1000,
     monthlyOrders: 2000,
+    weeklyOrders: 700,
     maxStaff: 5,
     maxManagers: 1,
     maxBranches: 1,
@@ -27,6 +29,7 @@ export const PLAN_LIMITS = {
     label: 'Pro Trọn đời (690k–890k • Chuỗi 5 CN)',
     maxProducts: 5000,
     monthlyOrders: 5000,
+    weeklyOrders: 1400,
     maxStaff: 20,
     maxManagers: 5,
     maxBranches: 5,
@@ -38,6 +41,7 @@ export const PLAN_LIMITS = {
     label: 'Pro Trọn đời (690k–890k • Chuỗi 5 CN)',
     maxProducts: 5000,
     monthlyOrders: 5000,
+    weeklyOrders: 1400,
     maxStaff: 20,
     maxManagers: 5,
     maxBranches: 5,
@@ -49,6 +53,7 @@ export const PLAN_LIMITS = {
     label: 'Go (29k/tháng • +2 Nhân viên)',
     maxProducts: 300,
     monthlyOrders: 1500,
+    weeklyOrders: 400,
     maxStaff: 2,
     maxManagers: 0,
     maxBranches: 1,
@@ -60,6 +65,7 @@ export const PLAN_LIMITS = {
     label: 'Plus (99k/tháng • 1 QL & 4 NV)',
     maxProducts: 1000,
     monthlyOrders: 2500,
+    weeklyOrders: 700,
     maxStaff: 5,
     maxManagers: 1,
     maxBranches: 1,
@@ -71,6 +77,7 @@ export const PLAN_LIMITS = {
     label: 'Plus (99k/tháng • 1 QL & 4 NV)',
     maxProducts: 1000,
     monthlyOrders: 2500,
+    weeklyOrders: 700,
     maxStaff: 5,
     maxManagers: 1,
     maxBranches: 1,
@@ -82,6 +89,7 @@ export const PLAN_LIMITS = {
     label: 'Pro (149k/tháng • 5 CN, 5 QL & 15 NV)',
     maxProducts: 5000,
     monthlyOrders: 10000,
+    weeklyOrders: 2800,
     maxStaff: 20,
     maxManagers: 5,
     maxBranches: 5,
@@ -90,6 +98,15 @@ export const PLAN_LIMITS = {
     monthlyProActions: -1,
   },
 };
+
+export function getWeekKey(date = new Date()) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
 
 export function getMonthKey(date = new Date()) {
   const y = date.getFullYear();
@@ -132,20 +149,7 @@ export function resolveEffectiveTier(appEntitlement, nowMs = Date.now()) {
   return tier;
 }
 
-export function getEffectiveLimits(tier = 'free', freeBetaMode = false) {
-  if (freeBetaMode && tier === 'free') {
-    return {
-      label: 'Free Beta (Mở rộng rãi)',
-      maxProducts: 500,
-      monthlyOrders: 2000,
-      maxStaff: 0,
-      maxManagers: 0,
-      maxBranches: 1,
-      maxDevices: 1,
-      maxOwnerDevices: 1,
-      monthlyProActions: 50,
-    };
-  }
+export function getEffectiveLimits(tier = 'free') {
   return PLAN_LIMITS[tier] || PLAN_LIMITS.free;
 }
 
@@ -154,9 +158,11 @@ export function canCreateProduct(currentCount, limits) {
   return currentCount < limits.maxProducts;
 }
 
-export function canCreateOrder(monthlyOrdersCount, limits) {
-  if (!limits || limits.monthlyOrders === -1) return true;
-  return monthlyOrdersCount < limits.monthlyOrders;
+export function canCreateOrder(monthlyOrdersCount, limits, weeklyOrdersCount = 0) {
+  if (!limits) return true;
+  if (limits.monthlyOrders !== -1 && monthlyOrdersCount >= limits.monthlyOrders) return false;
+  if (limits.weeklyOrders && limits.weeklyOrders !== -1 && weeklyOrdersCount >= limits.weeklyOrders) return false;
+  return true;
 }
 
 export function canUseProAction(monthlyProActionsCount, limits) {

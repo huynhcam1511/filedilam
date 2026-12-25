@@ -837,7 +837,7 @@ export default function App() {
   const planSummary = useMemo(() => {
     const cycle = activeEntitlement?.billingCycle;
     let name = limits.label;
-    if (activeTier === 'free') name = freeBetaMode ? 'Gói Dùng thử' : 'Gói Free';
+    if (activeTier === 'free') name = 'Gói Miễn phí';
     else if (activeTier === 'go') name = cycle === 'yearly' ? 'Gói Go • Năm' : 'Gói Go • Tháng';
     else if (activeTier === 'plus' || activeTier === 'starter') name = cycle === 'yearly' ? 'Gói Plus • Năm' : 'Gói Plus • Tháng';
     else if (activeTier === 'pro') name = cycle === 'yearly' ? 'Gói Pro • Năm' : 'Gói Pro • Tháng';

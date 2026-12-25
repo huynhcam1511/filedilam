@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { db } from '../firebase';
 import SideDrawer from '../components/SideDrawer';
-import { buildVietQrUrl, calculateCartTotals, canCreateOrder, computeMaxAssemblableQty, loadPromotions, matchesInitials } from '../services/quota';
+import { buildVietQrUrl, calculateCartTotals, canCreateOrder, computeMaxAssemblableQty, getWeekKey, loadPromotions, matchesInitials } from '../services/quota';
 import { checkoutOrderTransaction, trackQuotaHitTelemetry } from '../services/posStore';
 import { ECOM_CHANNELS, SHIPPING_CARRIERS, getChannelDefaults } from '../services/industryPresets';
 import { getProductVisual, getShopTheme, resizeImageToDataUrl } from '../services/shopTheme';
@@ -319,9 +319,15 @@ export default function PosPage({
       return;
     }
     const ordersCount = usage?.ordersCount || 0;
-    if (!canCreateOrder(ordersCount, limits)) {
+    const weeklyOrdersCount = usage?.weekKey === getWeekKey() ? (usage?.weeklyOrdersCount || 0) : 0;
+    if (!canCreateOrder(ordersCount, limits, weeklyOrdersCount)) {
       await trackQuotaHitTelemetry(user.uid);
-      setToast('Bạn đã dùng hết hạn mức đơn hàng tháng này. Vui lòng nâng cấp gói để tiếp tục bán hàng.');
+      const hitWeekly = limits?.weeklyOrders && limits.weeklyOrders !== -1 && weeklyOrdersCount >= limits.weeklyOrders;
+      setToast(
+        hitWeekly
+          ? `Bạn đã đạt hạn mức ${limits.weeklyOrders} đơn/tuần của gói hiện tại. Vui lòng nâng cấp gói để tiếp tục bán hàng.`
+          : 'Bạn đã dùng hết hạn mức đơn hàng tháng này. Vui lòng nâng cấp gói để tiếp tục bán hàng.'
+      );
       return;
     }
 
