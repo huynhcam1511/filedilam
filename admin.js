@@ -11853,6 +11853,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       </div>
     `;
 
+    const ADMIN_ECOM_SATELLITE = [
+      { code: 'ECOM-BUM', name: 'Dòng Bum Order (19k–49k)', items: ['Bộ Prompt AI & SOP quy trình', 'Bàn giao ca & Checklist kế toán', 'Google Sheets / Docs / PDF sạch'] },
+      { code: 'ECOM-SHEET', name: 'Google Sheets Thuần', items: ['Planner & Sổ thu chi công thức', 'QUERY / FILTER tự nhảy báo cáo', '100% không Apps Script, dùng ngay'] },
+    ];
+
     const ADMIN_DEPARTMENTS = [
       { code: 'DEPT-HR', name: 'Phòng Nhân sự (HR)', apps: ['Tuyển dụng (ATS)', 'Hồ sơ & Hợp đồng', 'Chấm công, Ca & Lương'] },
       { code: 'DEPT-SALES', name: 'Phòng Kinh doanh & CSKH', apps: ['CRM & Phễu bán hàng', 'Báo giá & Hợp đồng B2B', 'Hoa hồng & Bảo hành'] },
@@ -11863,8 +11868,31 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
     const industryOrgHtml = `
       <div class="wa-org-wrap">
-        <div class="wa-org-root-wrap" style="position: static; width: max-content; min-width: 100%; align-items: flex-start;">
-          <div style="display:flex; align-items:center; justify-content:flex-start; width:max-content; gap:0; margin: 0 auto;">
+        <div class="wa-org-root-wrap" style="position: static; width: max-content; min-width: 100%; align-items: center;">
+          <div style="display:flex; align-items:center; justify-content:center; width:max-content; gap:0; margin: 0 auto;">
+            <div style="width:max-content; flex-shrink:0; margin-bottom:22px; border:1.5px dashed #0284c7; border-radius:14px; padding:12px 14px; background:rgba(240,249,255,0.75);">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:10px;">
+                <div>
+                  <div style="font-size:11.5px; font-weight:700; color:#0369a1; letter-spacing:0.03em;">TRỤC 3 • KHO FILE &amp; TEMPLATE (/ecom)</div>
+                  <div style="font-size:11px; color:#64748b; margin-top:1px;">Phễu bán lẻ Template Google Sheets thuần</div>
+                </div>
+                <a href="/ecom" target="_blank" rel="noopener" style="font-size:10.5px; font-weight:700; color:#059669; text-decoration:none; white-space:nowrap;">ĐANG CHẠY • Mở /ecom ↗</a>
+              </div>
+              <div style="display:grid; grid-template-columns: repeat(2, 205px); gap:10px;">
+                ${ADMIN_ECOM_SATELLITE.map((sat) => `
+                  <div class="wa-org-card" style="padding:10px 11px; border-bottom:2.5px solid #0284c7;">
+                    <div class="wa-org-code" style="font-size:10px;"><span>${escapeHtml(sat.code)}</span></div>
+                    <div class="wa-org-title" style="font-size:12.5px; margin-top:3px;">${escapeHtml(sat.name)}</div>
+                    <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px;">
+                      ${sat.items.map(it => `<div style="font-size:11.5px; color:#475569; line-height:1.38;">+ ${escapeHtml(it)}</div>`).join('')}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+            <div style="width:32px; display:flex; align-items:center; flex-shrink:0; margin-bottom:22px;">
+              <div style="width:100%; height:1.5px; background:#cbd5e1;"></div>
+            </div>
             <div style="width:1180px; flex-shrink:0; display:flex; flex-direction:column; align-items:center;">
               <div class="wa-org-card is-root" style="width: 100%; display: grid; grid-template-columns: 27% 1fr; gap: 14px; align-items: stretch; padding: 14px 16px;">
                 <div style="border-right: 1px solid #f1f5f9; padding-right: 14px; display: flex; flex-direction: column; justify-content: space-between;">
