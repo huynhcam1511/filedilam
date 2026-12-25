@@ -11753,10 +11753,33 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     { id: 'settings', group: 'Core 5 • Hệ thống & Phân quyền', name: 'Trang trí Tiệm, VietQR & 3 Cấp PIN', subfeatures: ['Logo & Theme', 'PIN Chủ/QL/NV', 'Khổ giấy in'], active: true },
   ];
 
+  const FIXED_IND_CODES = {
+    retail_fnb: 'IND-482910',
+    fashion: 'IND-739204',
+    grocery: 'IND-195482',
+    construction: 'IND-604173',
+    transport: 'IND-851390',
+    rental: 'IND-274618',
+    spa_salon: 'IND-519037',
+    garage: 'IND-936284',
+    wedding: 'IND-368145',
+    interior: 'IND-742859',
+    ecom: 'IND-105726',
+    cosmetics: 'IND-629481',
+    pharmacy: 'IND-417935',
+    electronics: 'IND-883512',
+    mom_baby: 'IND-250647',
+    restaurant: 'IND-594820',
+    hotel_homestay: 'IND-716309',
+    clinic: 'IND-340916',
+    workshop: 'IND-972463',
+    central_kitchen: 'IND-681504',
+  };
+
   const ADMIN_MACRO_PILLARS = [
-    { id: 'commerce', code: 'NGANH-THUONGMAI', name: 'Thương mại', subtitle: 'Bán buôn, Bán lẻ & TMĐT', accent: '#0284c7' },
-    { id: 'service', code: 'NGANH-DICHVU', name: 'Dịch vụ', subtitle: 'Ăn uống, Làm đẹp, Lưu trú & Sửa chữa', accent: '#059669' },
-    { id: 'production', code: 'NGANH-SANXUAT', name: 'Sản xuất, Xây dựng & Vận hành', subtitle: 'Xưởng SX, Vật liệu, Nội thất & Vận tải', accent: '#d97706' },
+    { id: 'commerce', name: 'Thương mại', accent: '#0284c7' },
+    { id: 'service', name: 'Dịch vụ', accent: '#059669' },
+    { id: 'production', name: 'Sản xuất, Xây dựng & Vận hành', accent: '#d97706' },
   ];
 
   const DEFAULT_INDUSTRIES = [
@@ -12018,13 +12041,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             });
             return `
               <div class="wa-org-branch wa-org-macro-branch">
-                <div class="wa-org-card" style="width: 280px; border-bottom: 3px solid ${pillar.accent};">
-                  <div class="wa-org-code">
-                    <span>${escapeHtml(pillar.code)}</span>
-                    <span style="color:${pillar.accent}; font-weight:700;">${pillarIndustries.length} ngành</span>
-                  </div>
-                  <div class="wa-org-title">${escapeHtml(pillar.name)}</div>
-                  <div style="font-size:12px; color:#64748b; margin-top:4px; line-height:1.4;">${escapeHtml(pillar.subtitle)}</div>
+                <div class="wa-org-card" style="width: auto; min-width: 240px; padding: 10px 14px; border-bottom: 3px solid ${pillar.accent}; display:flex; align-items:center; justify-content:space-between; gap:14px;">
+                  <div class="wa-org-title" style="margin-top:0; font-size:14px;">${escapeHtml(pillar.name)}</div>
+                  <span style="font-size:11.5px; color:${pillar.accent}; font-weight:700; white-space:nowrap;">${pillarIndustries.length} ngành</span>
                 </div>
                 ${pillarIndustries.length ? `
                   <div class="wa-org-stem-down"></div>
@@ -12046,7 +12065,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               <div class="wa-org-branch">
                 <div class="wa-org-card" style="border-bottom: 3px solid ${isReady ? '#059669' : '#f59e0b'};">
                   <div class="wa-org-code">
-                    <span>IND-${escapeHtml(ind.id.toUpperCase().slice(0, 6))} &bull; ${escapeHtml(ind.version || 'v1.0.0')}</span>
+                    <span>${escapeHtml(FIXED_IND_CODES[ind.id] || 'IND-990001')} &bull; ${escapeHtml(ind.version || 'v1.0.0')}</span>
                     <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#64748b'}; font-weight:700; text-decoration:none;">Mở xem ↗</a>
                   </div>
                   <div class="wa-org-title">${escapeHtml(ind.name)}</div>
