@@ -608,10 +608,11 @@ export default function DashboardPage({
   // 9. ECharts Radar Option
   const radarOption = useMemo(() => ({
     tooltip: { backgroundColor: '#0f172a', borderWidth: 0, textStyle: { color: '#fff', fontSize: 11 } },
-    legend: { bottom: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10, color: '#64748b' } },
+    legend: { bottom: 2, itemWidth: 10, itemHeight: 10, itemGap: 16, textStyle: { fontSize: 11, color: '#475569', fontWeight: 500 } },
     radar: {
-      radius: '62%',
-      center: ['50%', '50%'],
+      radius: '76%',
+      center: ['50%', '47%'],
+      nameGap: 8,
       indicator: [
         { name: 'Doanh thu', max: 100 },
         { name: 'Số đơn', max: 100 },
@@ -619,7 +620,7 @@ export default function DashboardPage({
         { name: 'Tiền lời', max: 100 },
         { name: isEcom ? 'Tỉ lệ COD' : 'Tỉ lệ QR', max: 100 },
       ],
-      axisName: { color: '#64748b', fontSize: 10 },
+      axisName: { color: '#475569', fontSize: 11, fontWeight: 500 },
       splitArea: { areaStyle: { color: ['#ffffff', '#f8fafc'] } },
       splitLine: { lineStyle: { color: '#e2e8f0' } },
     },
@@ -629,30 +630,31 @@ export default function DashboardPage({
         data: [
           {
             value: [86, 78, 74, 82, Math.max(40, isEcom ? kpis.codPct : kpis.qrPct)],
-            name: 'Tuần này',
+            name: 'Kỳ này',
             itemStyle: { color: activeTheme.primary },
-            areaStyle: { color: activeTheme.primary + '33' },
+            lineStyle: { width: 2, color: activeTheme.primary },
+            areaStyle: { color: activeTheme.primary + '30' },
           },
           {
             value: [68, 62, 70, 58, 45],
-            name: 'Tuần trước',
-            itemStyle: { color: activeTheme.border },
-            lineStyle: { type: 'dashed' },
-            areaStyle: { color: activeTheme.primary + '1a' },
+            name: 'Kỳ trước',
+            itemStyle: { color: secondaryTheme.primary },
+            lineStyle: { width: 2, type: 'dashed', color: secondaryTheme.primary },
+            areaStyle: { color: secondaryTheme.primary + '22' },
           },
         ],
       },
     ],
-  }), [kpis.qrPct, activeTheme]);
+  }), [kpis.qrPct, kpis.codPct, isEcom, activeTheme, secondaryTheme]);
 
   // 10. ECharts Grouped + Stacked Expense Column Option
   const columnOption = useMemo(() => {
     const expColors = {
-      'Mặt bằng': activeTheme.text,
-      'Nhân viên': activeTheme.primary + 'cc',
-      'Nhập hàng': activeTheme.primary + '88',
-      'Điện nước': activeTheme.border,
-      'Chi khác': activeTheme.light,
+      'Mặt bằng': secondaryTheme.primary,
+      'Nhân viên': activeTheme.primary,
+      'Nhập hàng': secondaryTheme.primary + 'aa',
+      'Điện nước': activeTheme.primary + '88',
+      'Chi khác': secondaryTheme.border || '#cbd5e1',
     };
     const totalExpSum = Math.max(kpis.totalOut, 1);
     const activeExpGroups =
@@ -1176,12 +1178,12 @@ export default function DashboardPage({
           <EChartBox option={columnOption} className="w-full h-64 flex-1" />
         </div>
 
-        <div className={`lg:col-span-5 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
+        <div className={`lg:col-span-5 ${cardCls} p-4 min-h-[348px] flex flex-col gap-1`}>
           <div>
             <div className="text-xs font-bold text-slate-900">10. So sánh 5 chỉ số</div>
             <div className="text-[11px] text-slate-400">Kỳ này vs Kỳ trước</div>
           </div>
-          <EChartBox option={radarOption} className="w-full h-72" />
+          <EChartBox option={radarOption} className="w-full flex-1 min-h-[285px]" />
         </div>
       </div>
       </>
