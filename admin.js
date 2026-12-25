@@ -12452,15 +12452,16 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         pro_yearly: `Pro — Năm (${fmt(p.proYr)}/năm • Tiết kiệm ${fmt(p.proMo * 2)})`,
         lifetime: 'Trọn đời (Gói cũ)',
       };
-      Array.from(tierEl.options).forEach(opt => {
-        if (labelMap[opt.value]) opt.textContent = labelMap[opt.value];
-      });
-      tierEl.value = curVal;
+      const orderedKeys = ['free', 'go', 'go_yearly', 'plus', 'plus_yearly', 'pro', 'pro_yearly'];
+      tierEl.innerHTML = orderedKeys
+        .map((k) => `<option value="${k}">${escapeHtml(labelMap[k])}</option>`)
+        .join('');
+      tierEl.value = orderedKeys.includes(curVal) ? curVal : 'plus';
       syncSaasSelect(tierEl);
     }
     const hintEl = document.getElementById('waGrantPriceHint');
     if (hintEl) {
-      hintEl.innerHTML = `Đơn giá <b>${escapeHtml(p.name)}</b>: Plus <b>${fmt(p.plusMo)}</b>/th (${fmt(p.plusYr)}/năm) &bull; Pro <b>${fmt(p.proMo)}</b>/th (${fmt(p.proYr)}/năm, tiết kiệm 2 tháng).`;
+      hintEl.innerHTML = `Đơn giá <b>${escapeHtml(p.name)}</b>: Go <b>${fmt(p.goMo)}</b>/th (${fmt(p.goYr)}/năm) &bull; Plus <b>${fmt(p.plusMo)}</b>/th (${fmt(p.plusYr)}/năm) &bull; Pro <b>${fmt(p.proMo)}</b>/th (${fmt(p.proYr)}/năm).`;
     }
   }
 
