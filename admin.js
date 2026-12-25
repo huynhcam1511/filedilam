@@ -724,8 +724,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function matchesProductLine(p, line) {
+    const pr = Number(p.price) || 0;
     if (line === 'webapp') return p.type === 'web_app';
-    if (line === 'main') return p.type !== 'web_app';
+    if (line === 'main') return p.type !== 'web_app' && (pr === 0 || pr >= 10000);
     return true;
   }
 
@@ -11901,7 +11902,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     `;
 
     const allFileProds = (typeof getCurrentProducts === 'function' ? getCurrentProducts() : (typeof currentProducts !== 'undefined' ? currentProducts : []))
-      .filter((p) => p && p.type !== 'web_app');
+      .filter((p) => p && p.type !== 'web_app' && (!Number(p.price) || Number(p.price) >= 10000));
     const formatFileRow = (p) => {
       const pr = Number(p.price) || 0;
       const priceLabel = pr > 0 ? `${Math.round(pr / 1000)}k` : '0đ';
