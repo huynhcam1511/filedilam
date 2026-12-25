@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, ChevronUp, Copy, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, Copy, Loader2, ShieldCheck } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { getIndustryPreset } from '../services/industryPresets';
@@ -22,6 +22,7 @@ function formatVnd(n) {
 export default function PricingSection({
   currentTier = '',
   industryId = '',
+  initialPlanId = '',
   user = null,
   coreVersion = 'v1.2.0',
   industryVersion = 'v1.2.0',
@@ -29,9 +30,30 @@ export default function PricingSection({
   onRequireLogin,
   onUpgradeSuccess,
 }) {
-  const [billingCycle, setBillingCycle] = useState('monthly');
-  const [showCompare, setShowCompare] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState(null);
+  const [billingCycle, setBillingCycle] = useState(() => (String(initialPlanId || '').endsWith('_yearly') ? 'yearly' : 'monthly'));
+  const [selectedPlan, setSelectedPlan] = useState(() => {
+    const clean = String(initialPlanId || '').trim().toLowerCase();
+    const m = clean.match(/^(go|plus|pro)(_yearly)?$/);
+    if (!m) return null;
+    const tKey = m[1];
+    const isYr = Boolean(m[2]);
+    const labelMap = { go: 'Go', plus: 'Plus', pro: 'Pro' };
+    const bulletMap = {
+      go: ['Full 8 Core vận hành', '300 sản phẩm • 1.500 đơn/tháng', '1 Chủ + 2 Nhân viên Gmail • 3 thiết bị', '10 lượt/tháng tiện ích mở rộng'],
+      plus: ['Full 8 Core: BOM, đối soát COD, Excel', '1.000 sản phẩm • 2.500 đơn/tháng', '1 Quản lý + 4 Nhân viên Gmail • 6 thiết bị', '20 lượt/tháng tiện ích mở rộng'],
+      pro: ['Không giới hạn sản phẩm & đơn hàng*', 'Tới 5 Chi nhánh • 5 Quản lý & 15 Nhân viên Gmail', 'Không giới hạn thiết bị • Khóa GPS & Nhật ký', 'Không giới hạn tiện ích mở rộng'],
+    };
+    return {
+      sku: `webapp_plan_${clean}`,
+      tierKey: tKey,
+      name: `Gói ${labelMap[tKey]} — ${isYr ? '1 Năm (Tiết kiệm 2 tháng)' : '1 Tháng'}`,
+      shortName: labelMap[tKey],
+      cycle: isYr ? 'yearly' : 'monthly',
+      amount: PLAN_PRICES[tKey]?.[isYr ? 'yearly' : 'monthly'] || 19000,
+      bullets: bulletMap[tKey] || [],
+      highlight: tKey === 'pro',
+    };
+  });
   const [phoneInput, setPhoneInput] = useState('');
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [orderError, setOrderError] = useState('');
@@ -63,17 +85,23 @@ export default function PricingSection({
     {
       id: 'free',
       tierKey: 'free',
-      name: 'Free',
+      name: 'Miễn phí',
       badge: '',
-      price: '0đ',
+      desc: 'Trải nghiệm trọn quy trình bán hàng hằng ngày',
+      savePill: '',
+      price: '0 đ',
+      oldPrice: '',
       unit: '/ mãi mãi',
-      subPrice: '',
-      desc: 'Trải nghiệm đủ 8 phân hệ lõi cho 1 chủ tiệm làm quen.',
+      ctaNote: 'Không cần thẻ tín dụng',
+      lead: 'Gói Miễn phí bao gồm:',
+      hero: { val: '300 đơn / tháng', sub: 'Tối đa 100 sản phẩm' },
       bullets: [
-        'Mở Full 8 Core vận hành',
-        '100 sản phẩm • 300 đơn/tháng (80/tuần)',
-        '1 Chủ tiệm • 1 Chi nhánh • 1 thiết bị',
-        '15 lượt/tháng tiện ích mở rộng',
+        { main: '1 tài khoản Chủ tiệm', sub: '1 chi nhánh • 1 thiết bị hoạt động' },
+        { main: 'Quầy bán hàng 0 giây & tạo mã VietQR tự động' },
+        { main: 'Quản lý tồn kho, nhập hàng & công nợ khách quen' },
+        { main: 'Sổ Thu – Chi hằng ngày & báo cáo Lãi / Lỗ thực tế' },
+        { main: 'Mở / chốt ca, bàn giao két & in hóa đơn K58/K80/A4' },
+        { main: '5 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
       ],
       cta: 'Tiếp tục dùng 0đ',
       highlight: false,
@@ -83,17 +111,21 @@ export default function PricingSection({
       tierKey: 'go',
       name: 'Go',
       badge: '',
-      price: isYear ? '190k' : '19k',
-      unit: isYear ? '/ năm' : '/ tháng',
-      subPrice: isYear ? 'Tiết kiệm 38.000đ / năm' : '',
-      desc: 'Gọn nhẹ cho 1 chủ tiệm bán nhỏ, lên đơn & thu chi mỗi ngày.',
+      desc: 'Mở rộng cho tiệm bán đều & có nhân viên phụ ca',
+      savePill: 'Tiết kiệm 38.000đ / năm',
+      price: isYear ? '190.000 đ' : '19.000 đ',
+      oldPrice: isYear ? '228.000 đ' : '',
+      unit: isYear ? '/ năm (~15.800đ/tháng)' : '/ tháng',
+      ctaNote: 'Kích hoạt 5 giây qua VietQR',
+      lead: 'Tất cả quyền lợi của gói Miễn phí, cộng thêm:',
+      hero: { val: '1.500 đơn / tháng', sub: 'Gấp 5 lần Miễn phí • 300 sản phẩm' },
       bullets: [
-        'Full 8 Core vận hành',
-        '300 sản phẩm • 1.500 đơn/tháng (400/tuần)',
-        '1 Chủ + 2 Nhân viên Gmail • 3 thiết bị',
-        '10 lượt/tháng tiện ích mở rộng',
+        { main: 'Thêm 2 Nhân viên Gmail', sub: 'Đủ 2 ca Sáng / Chiều rõ ràng' },
+        { main: '3 thiết bị đồng thời', sub: 'Chống dùng chung tài khoản nhân viên' },
+        { main: 'Xếp lịch ca tuần, chấm công & tính lương tự động' },
+        { main: '10 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
       ],
-      cta: isYear ? 'Chọn Go 190k/năm' : 'Chọn gói Go',
+      cta: 'Chọn gói Go',
       highlight: false,
     },
     {
@@ -101,46 +133,48 @@ export default function PricingSection({
       tierKey: 'plus',
       name: 'Plus',
       badge: '',
-      price: isYear ? '390k' : '39k',
-      unit: isYear ? '/ năm' : '/ tháng',
-      subPrice: isYear ? 'Tiết kiệm 78.000đ / năm' : '',
-      desc: 'Phù hợp 1 cửa hàng chạy đều, nhiều mã hàng & đối soát COD.',
+      desc: 'Cho cửa hàng nhiều mã hàng & bán đa kênh',
+      savePill: 'Tiết kiệm 78.000đ / năm',
+      price: isYear ? '390.000 đ' : '39.000 đ',
+      oldPrice: isYear ? '468.000 đ' : '',
+      unit: isYear ? '/ năm (~32.500đ/tháng)' : '/ tháng',
+      ctaNote: 'Kích hoạt 5 giây qua VietQR',
+      lead: 'Tất cả quyền lợi của gói Go, cộng thêm:',
+      hero: { val: '2.500 đơn / tháng', sub: 'Tối đa 1.000 sản phẩm' },
       bullets: [
-        'Full 8 Core: BOM, đối soát COD, Excel',
-        '1.000 sản phẩm • 2.500 đơn/tháng (700/tuần)',
-        '1 Quản lý + 4 Nhân viên Gmail • 6 thiết bị',
-        '20 lượt/tháng tiện ích mở rộng',
+        { main: '1 Quản lý & 4 Nhân viên Gmail', sub: 'Tự bật/tắt quyền theo từng màn hình' },
+        { main: '6 thiết bị đồng thời', sub: 'Vận hành song song quầy, kho & di động' },
+        { main: 'Tự trừ kho nguyên liệu theo công thức định lượng' },
+        { main: 'Đối soát tiền thu hộ COD đa sàn (Shopee, TikTok, Zalo)' },
+        { main: '20 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
       ],
-      cta: isYear ? 'Chọn Plus 390k/năm' : 'Chọn gói Plus',
+      cta: 'Chọn gói Plus',
       highlight: false,
     },
     {
       id: isYear ? 'pro_yearly' : 'pro',
       tierKey: 'pro',
       name: 'Pro',
-      badge: isYear ? 'Tiết kiệm 98k' : 'Phổ biến nhất',
-      price: isYear ? '490k' : '49k',
-      unit: isYear ? '/ năm' : '/ tháng',
-      subPrice: isYear ? 'Chỉ ~40.800đ / tháng' : 'Tối ưu nhất khi có nhân viên',
-      desc: 'Chỉ thêm 10k mở toàn bộ phân quyền nhân viên & đa chi nhánh.',
+      badge: 'Phổ biến nhất',
+      desc: 'Tối đa hóa kiểm soát cho đội ngũ & nhiều chi nhánh',
+      savePill: 'Tiết kiệm 98.000đ / năm',
+      price: isYear ? '490.000 đ' : '49.000 đ',
+      oldPrice: isYear ? '588.000 đ' : '',
+      unit: isYear ? '/ năm (~40.800đ/tháng)' : '/ tháng',
+      ctaNote: isYear ? 'Tối ưu nhất • Tiết kiệm 2 tháng' : 'Chỉ thêm 10k so với gói Plus',
+      lead: 'Tất cả quyền lợi của gói Plus, cộng thêm:',
+      hero: { val: 'Không giới hạn*', sub: 'Sản phẩm & đơn hàng không chạm trần' },
       bullets: [
-        'Không giới hạn sản phẩm & đơn hàng*',
-        'Tới 5 Chi nhánh • 5 Quản lý & 15 Nhân viên Gmail',
-        'Không giới hạn thiết bị • Khóa GPS & Nhật ký',
-        'Không giới hạn tiện ích mở rộng',
+        { main: 'Tới 5 chi nhánh tập trung', sub: 'Quản lý chung trên 1 Gmail chủ tiệm' },
+        { main: '5 Quản lý & 15 Nhân viên Gmail', sub: 'Mở rộng đội ngũ không lo thiếu tài khoản' },
+        { main: 'Không giới hạn thiết bị', sub: 'Kèm tính năng đăng xuất nhân viên từ xa' },
+        { main: 'Khóa định vị GPS chấm công & bán hàng tại tiệm' },
+        { main: 'Nhật ký hệ thống chống sửa, xóa đơn & gian lận két' },
+        { main: 'Không giới hạn tiện ích mới', sub: 'Xuất Excel & mọi tính năng cập nhật mới' },
       ],
-      cta: isYear ? 'Nâng cấp Pro 490k/năm' : 'Nâng cấp Pro 49k',
+      cta: 'Nâng cấp Pro',
       highlight: true,
     },
-  ];
-
-  const compareRows = [
-    { label: 'Full 8 phân hệ lõi', vals: ['Đầy đủ', 'Đầy đủ', 'Đầy đủ', 'Đầy đủ'] },
-    { label: 'Số lượng sản phẩm', vals: ['100 SP', '300 SP', '1.000 SP', 'Không giới hạn*'] },
-    { label: 'Đơn hàng / tháng', vals: ['300 đơn', '1.500 đơn', '2.500 đơn', 'Không giới hạn*'] },
-    { label: 'Số chi nhánh', vals: ['1 Chi nhánh', '1 Chi nhánh', '1 Chi nhánh', 'Tới 5 Chi nhánh'] },
-    { label: 'Tài khoản Gmail nhân sự', vals: ['1 Chủ tiệm', '+2 Nhân viên', '+1 QL & 4 NV', '+5 QL & 15 NV'] },
-    { label: 'Thiết bị đồng thời & Bảo mật', vals: ['1 thiết bị', '3 thiết bị', '6 thiết bị', 'Không giới hạn • GPS'] },
   ];
 
   const handleSelectTier = (tierObj) => {
@@ -156,6 +190,7 @@ export default function PricingSection({
       shortName: tierObj.name,
       cycle: isYear ? 'yearly' : 'monthly',
       amount: rawAmount,
+      lead: tierObj.lead,
       bullets: tierObj.bullets,
       highlight: tierObj.highlight,
     });
@@ -267,47 +302,53 @@ export default function PricingSection({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
             {/* Cột trái: Modern Plan Summary Card */}
             <div
-              className={`md:col-span-5 rounded-2xl p-5 flex flex-col justify-between gap-4 ${
+              className={`md:col-span-5 rounded-2xl p-5 flex flex-col justify-between gap-4 border ${
                 selectedPlan.highlight
-                  ? 'bg-slate-950 text-white border border-slate-800'
-                  : 'bg-white text-slate-900 border border-slate-200'
+                  ? 'bg-emerald-50/40 text-slate-900 border-emerald-200'
+                  : 'bg-white text-slate-900 border-slate-200'
               }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold">{selectedPlan.shortName}</span>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-500">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span className="text-sm font-bold text-slate-900">{selectedPlan.shortName}</span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
                     {selectedPlan.cycle === 'yearly' ? 'Chu kỳ 1 năm' : 'Chu kỳ 1 tháng'}
                   </span>
                 </div>
                 <div className="mt-3 flex items-baseline gap-1.5">
-                  <span className="text-3xl font-extrabold tracking-tight tabular-nums">
+                  <span className="text-3xl font-extrabold tracking-tight tabular-nums text-slate-900">
                     {formatVnd(selectedPlan.amount)}
                   </span>
-                  <span className={`text-xs ${selectedPlan.highlight ? 'text-slate-400' : 'text-slate-500'}`}>
+                  <span className="text-xs text-slate-500">
                     {selectedPlan.cycle === 'yearly' ? '/ năm' : '/ tháng'}
                   </span>
                 </div>
                 <div
                   className={`mt-4 pt-4 border-t space-y-2.5 text-xs ${
-                    selectedPlan.highlight ? 'border-slate-800 text-slate-200' : 'border-slate-100 text-slate-700'
+                    selectedPlan.highlight ? 'border-emerald-200/70 text-slate-700' : 'border-slate-100 text-slate-700'
                   }`}
                 >
-                  {selectedPlan.bullets.map((b) => (
-                    <div key={b} className="flex items-start gap-2">
-                      <Check className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${selectedPlan.highlight ? 'text-emerald-400' : 'text-emerald-600'}`} />
-                      <span>{b}</span>
-                    </div>
-                  ))}
+                  {selectedPlan.lead && (
+                    <div className="font-semibold text-slate-900">{selectedPlan.lead}</div>
+                  )}
+                  {selectedPlan.bullets.map((b, i) => {
+                    const text = typeof b === 'string' ? b : b.sub ? `${b.main} — ${b.sub}` : b.main;
+                    return (
+                      <div key={i} className="flex items-start gap-2">
+                        <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-600" />
+                        <span>{text}</span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
               <div
                 className={`pt-3 border-t text-[11px] flex items-center gap-2 ${
-                  selectedPlan.highlight ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-500'
+                  selectedPlan.highlight ? 'border-emerald-200/70 text-slate-600' : 'border-slate-100 text-slate-500'
                 }`}
               >
-                <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>Tự động kích hoạt sau 3–10 giây khi quét VietQR thành công.</span>
               </div>
             </div>
@@ -444,169 +485,146 @@ export default function PricingSection({
     );
   }
 
-  // BƯỚC 1: MODERN 4-TIER PRICING CARDS (ĐỒNG BỘ LANDING PAGE)
+  // BƯỚC 1: GOOGLE WORKSPACE × MATERIAL 3 EXPRESSIVE PRICING SHELL (ĐỒNG BỘ LANDING PAGE)
   return (
-    <div className="w-full space-y-5">
-      <div className="flex items-center justify-center">
-        <div className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-slate-50 border border-slate-200">
-          <button
-            type="button"
-            onClick={() => setBillingCycle('monthly')}
-            className={`h-8 px-4 rounded-lg text-xs font-semibold transition ${
-              !isYear ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Trả theo tháng
-          </button>
-          <button
-            type="button"
-            onClick={() => setBillingCycle('yearly')}
-            className={`h-8 px-4 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1.5 ${
-              isYear ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <span>Trả theo năm</span>
-            <span className={`text-[11px] font-semibold ${isYear ? 'text-emerald-400' : 'text-emerald-600'}`}>
-              -2 tháng
+    <div className="w-full">
+      <div className="rounded-3xl bg-slate-100/90 p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-0.5">
+          <div className="text-xs font-medium text-slate-600">
+            Trọn bộ trên 1 tài khoản Gmail • Đổi gói giữ nguyên 100% dữ liệu
+          </div>
+          <label className="inline-flex items-center gap-2.5 text-xs font-semibold text-slate-900 cursor-pointer select-none">
+            <span>
+              Trả theo năm <span className="text-emerald-600 font-bold">(Tiết kiệm 2 tháng)</span>
             </span>
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
-        {tiers.map((t) => {
-          const isCurrent =
-            normCur === t.tierKey ||
-            (normCur === 'starter' && t.tierKey === 'plus') ||
-            (normCur.startsWith('lifetime') && t.tierKey === 'pro');
-          const pro = t.highlight;
-          return (
-            <div
-              key={t.tierKey}
-              className={`rounded-2xl p-5 flex flex-col justify-between gap-5 transition ${
-                pro
-                  ? 'bg-slate-950 text-white border border-slate-800 shadow-lg'
-                  : 'bg-white text-slate-900 border border-slate-200 hover:border-slate-300'
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isYear}
+              onClick={() => setBillingCycle((c) => (c === 'yearly' ? 'monthly' : 'yearly'))}
+              className={`relative w-10 h-5 rounded-full transition-colors ${
+                isYear ? 'bg-emerald-600' : 'bg-slate-300'
               }`}
-              style={
-                pro
-                  ? {
-                      backgroundImage:
-                        'radial-gradient(circle at 100% 0%, rgba(16, 185, 129, 0.22), transparent 55%)',
-                    }
-                  : undefined
-              }
             >
-              <div>
-                <div className="flex items-center justify-between gap-2 min-h-[20px]">
-                  <span className={`text-sm font-bold ${pro ? 'text-white' : 'text-slate-900'}`}>{t.name}</span>
-                  {isCurrent ? (
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-500">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      Đang dùng
-                    </span>
-                  ) : t.badge ? (
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                      {t.badge}
-                    </span>
-                  ) : null}
-                </div>
+              <span
+                className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                  isYear ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </label>
+        </div>
 
-                <div className="mt-3.5 flex items-baseline gap-1">
-                  <span className={`text-3xl font-extrabold tracking-tight tabular-nums leading-none ${pro ? 'text-white' : 'text-slate-900'}`}>
-                    {t.price}
-                  </span>
-                  <span className={`text-xs font-medium ${pro ? 'text-slate-400' : 'text-slate-500'}`}>{t.unit}</span>
-                </div>
-
-                <div className={`min-h-[16px] mt-1.5 text-[11px] font-medium ${pro ? 'text-emerald-400' : 'text-emerald-600'}`}>
-                  {t.subPrice}
-                </div>
-
-                <p className={`mt-2 text-xs leading-relaxed min-h-[38px] ${pro ? 'text-slate-300' : 'text-slate-500'}`}>
-                  {t.desc}
-                </p>
-
-                <ul
-                  className={`mt-4 pt-4 border-t space-y-2.5 text-xs ${
-                    pro ? 'border-white/10 text-slate-200' : 'border-slate-100 text-slate-700'
-                  }`}
-                >
-                  {t.bullets.map((b) => (
-                    <li key={b} className="flex items-start gap-2 leading-snug">
-                      <Check className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${pro ? 'text-emerald-400' : 'text-emerald-600'}`} />
-                      <span>{b}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <button
-                type="button"
-                disabled={isCurrent}
-                onClick={() => handleSelectTier(t)}
-                className={`w-full h-10 rounded-xl text-xs font-semibold transition inline-flex items-center justify-center gap-1.5 ${
-                  isCurrent
-                    ? pro
-                      ? 'bg-white/10 text-slate-400 cursor-default'
-                      : 'bg-slate-100 text-slate-400 cursor-default'
-                    : pro
-                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold'
-                    : 'bg-white hover:bg-slate-50 text-slate-900 border border-slate-200'
+        <div className="rounded-2xl bg-white p-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-1.5 shadow-sm">
+          {tiers.map((t) => {
+            const isCurrent =
+              normCur === t.tierKey ||
+              (normCur === 'starter' && t.tierKey === 'plus') ||
+              (normCur.startsWith('lifetime') && t.tierKey === 'pro');
+            const pro = t.highlight;
+            return (
+              <div
+                key={t.tierKey}
+                className={`p-4 rounded-2xl flex flex-col bg-white border-[1.5px] ${
+                  pro
+                    ? 'border-emerald-600 lg:-mt-2.5 lg:pt-6 shadow-[0_14px_32px_-16px_rgba(5,150,105,0.28)] z-10'
+                    : 'border-transparent'
                 }`}
               >
-                <span>{isCurrent ? 'Gói hiện tại' : t.cta}</span>
-                {!isCurrent && pro && <ArrowRight className="w-3.5 h-3.5" />}
-              </button>
-            </div>
-          );
-        })}
-      </div>
+                <div className={`flex flex-col ${isYear ? 'md:min-h-[244px]' : 'md:min-h-[222px]'}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xl font-bold text-slate-900 font-heading tracking-tight">
+                      {t.name}
+                    </span>
+                    {isCurrent ? (
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                        Đang dùng
+                      </span>
+                    ) : t.badge ? (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                        {t.badge}
+                      </span>
+                    ) : null}
+                  </div>
 
-      <div className="flex justify-center">
-        <button
-          type="button"
-          onClick={() => setShowCompare((v) => !v)}
-          className="h-9 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 inline-flex items-center gap-1.5"
-        >
-          <span>{showCompare ? 'Thu gọn bảng so sánh chi tiết' : 'Xem bảng so sánh chi tiết 4 gói'}</span>
-          {showCompare ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-        </button>
-      </div>
+                  <p className="mt-1.5 text-xs leading-snug text-slate-600">{t.desc}</p>
 
-      {showCompare && (
-        <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200 bg-slate-50/60">
-                <th className="py-2.5 px-3.5">So sánh quyền lợi</th>
-                <th className="py-2.5 px-3 text-center">Free</th>
-                <th className="py-2.5 px-3 text-center">Go {isYear ? '190k/năm' : '19k'}</th>
-                <th className="py-2.5 px-3 text-center">Plus {isYear ? '390k/năm' : '39k'}</th>
-                <th className="py-2.5 px-3 text-center text-emerald-700">Pro {isYear ? '490k/năm' : '49k'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {compareRows.map((row) => (
-                <tr key={row.label}>
-                  <td className="py-2.5 px-3.5 font-medium text-slate-800">{row.label}</td>
-                  {row.vals.map((v, idx) => (
-                    <td
-                      key={idx}
-                      className={`py-2.5 px-3 text-center tabular-nums ${
-                        idx === 3 ? 'font-semibold text-emerald-700' : 'text-slate-600'
+                  {isYear && (
+                    <div className="min-h-[22px] mt-2.5 flex items-center">
+                      {t.savePill ? (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
+                          {t.savePill}
+                        </span>
+                      ) : null}
+                    </div>
+                  )}
+
+                  <div className={`${isYear ? 'mt-1.5' : 'mt-3'} flex items-baseline flex-wrap gap-1.5`}>
+                    <span className="text-2xl font-bold tracking-tight tabular-nums leading-none text-slate-900 font-heading">
+                      {t.price}
+                    </span>
+                    {t.oldPrice ? (
+                      <span className="text-xs text-slate-400 line-through tabular-nums">{t.oldPrice}</span>
+                    ) : null}
+                  </div>
+                  <div className="mt-0.5 text-[11.5px] font-medium text-slate-500">{t.unit}</div>
+
+                  <div className="mt-4 md:mt-auto pt-3 flex flex-col items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={isCurrent}
+                      onClick={() => handleSelectTier(t)}
+                      className={`w-full h-10 rounded-full text-xs font-semibold transition inline-flex items-center justify-center gap-1.5 ${
+                        isCurrent
+                          ? 'bg-slate-100 text-slate-400 cursor-default'
+                          : pro
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                          : 'bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-300 hover:border-emerald-600'
                       }`}
                     >
-                      {v}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      <span>{isCurrent ? 'Gói hiện tại' : t.cta}</span>
+                    </button>
+                    <span className={`text-[11px] ${pro ? 'text-emerald-700 font-semibold' : 'text-slate-500'}`}>
+                      {t.ctaNote}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-4 border-t border-slate-100 flex-1 space-y-2.5 text-xs">
+                  <div className="font-bold text-slate-900 leading-snug md:min-h-[34px] flex items-end">{t.lead}</div>
+                  <div className="pt-0.5 pb-1.5">
+                    <div className={`text-lg font-bold font-heading leading-tight tracking-tight ${pro ? 'text-emerald-600' : 'text-slate-900'}`}>
+                      {t.hero.val}
+                    </div>
+                    <div className="text-[11.5px] text-slate-500 mt-0.5">{t.hero.sub}</div>
+                  </div>
+                  <ul className="space-y-2.5 text-slate-700">
+                    {t.bullets.map((b, idx) => (
+                      <li key={idx} className="flex items-start gap-2 leading-snug">
+                        <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-600" />
+                        {b.sub ? (
+                          <div>
+                            <span className="block font-semibold text-slate-900">{b.main}</span>
+                            <span className="block text-[11px] text-slate-500 mt-0.5">{b.sub}</span>
+                          </div>
+                        ) : (
+                          <span>{b.main}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            );
+          })}
         </div>
-      )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-0.5 text-[11.5px] text-slate-500">
+          <span>Đổi gói linh hoạt bất cứ lúc nào, dữ liệu cửa hàng giữ nguyên 100%.</span>
+          <span>* Chính sách sử dụng hợp lý • Đơn vị: VNĐ</span>
+        </div>
+      </div>
     </div>
   );
 }

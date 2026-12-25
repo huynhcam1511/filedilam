@@ -424,6 +424,311 @@
         color: #cbd5e1;
         transition: color 0.15s ease, transform 0.15s ease;
       }
+      /* ===== KIOTVIET-STYLE SPLIT TRIAL ONBOARDING MODAL ===== */
+      .fdl-trial-modal {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: #ffffff;
+        display: none;
+        overflow-y: auto;
+      }
+      .fdl-trial-modal.is-open {
+        display: block;
+      }
+      .fdl-trial-close {
+        position: fixed;
+        top: 22px;
+        right: 26px;
+        z-index: 10002;
+        width: 40px;
+        height: 40px;
+        border-radius: 999px;
+        border: 1px solid #e2e8f0;
+        background: rgba(255, 255, 255, 0.92);
+        color: #334155;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .fdl-trial-close:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+      }
+      .fdl-trial-grid {
+        max-width: 1220px;
+        min-height: 100vh;
+        margin: 0 auto;
+        padding: 32px 36px;
+        display: grid;
+        grid-template-columns: 0.95fr 1.05fr;
+        gap: 48px;
+        align-items: center;
+      }
+      .fdl-trial-form-col {
+        width: 100%;
+        max-width: 430px;
+        margin: 0 auto;
+      }
+      .fdl-trial-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        margin-bottom: 24px;
+      }
+      .fdl-trial-title {
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: clamp(26px, 2.6vw, 32px);
+        font-weight: 700;
+        color: #0f172a;
+        letter-spacing: -0.025em;
+        line-height: 1.2;
+        margin: 0 0 8px;
+      }
+      .fdl-trial-sub {
+        font-size: 14.5px;
+        color: #475569;
+        line-height: 1.55;
+        margin: 0 0 26px;
+      }
+      .fdl-trial-field {
+        margin-bottom: 14px;
+      }
+      .fdl-trial-label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #334155;
+        margin-bottom: 6px;
+      }
+      .fdl-trial-input,
+      .fdl-trial-select {
+        width: 100%;
+        height: 46px;
+        padding: 0 14px;
+        border-radius: 12px;
+        border: 1.5px solid #e2e8f0;
+        background: #ffffff;
+        font-family: 'Inter', sans-serif;
+        font-size: 14px;
+        color: #0f172a;
+        outline: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        box-sizing: border-box;
+      }
+      .fdl-trial-input:focus,
+      .fdl-trial-select:focus {
+        border-color: #059669;
+        box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
+      }
+      .fdl-trial-terms {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        margin: 16px 0 22px;
+        font-size: 12.5px;
+        color: #475569;
+        line-height: 1.5;
+        cursor: pointer;
+      }
+      .fdl-trial-terms input {
+        margin-top: 3px;
+        width: 15px;
+        height: 15px;
+        accent-color: #059669;
+        flex-shrink: 0;
+        cursor: pointer;
+      }
+      .fdl-trial-terms a {
+        color: #059669;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .fdl-trial-terms a:hover {
+        text-decoration: underline;
+      }
+      .fdl-trial-btn-google {
+        width: 100%;
+        height: 48px;
+        border-radius: 999px;
+        border: none;
+        background: #059669;
+        color: #ffffff;
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: 14.5px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        cursor: pointer;
+        transition: background 0.15s ease, transform 0.12s ease;
+      }
+      .fdl-trial-btn-google:hover {
+        background: #047857;
+      }
+      .fdl-trial-or {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 14px 0;
+        font-size: 12px;
+        color: #94a3b8;
+      }
+      .fdl-trial-or::before,
+      .fdl-trial-or::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: #e2e8f0;
+      }
+      .fdl-trial-btn-guest {
+        width: 100%;
+        height: 44px;
+        border-radius: 999px;
+        border: 1.5px solid #cbd5e1;
+        background: #ffffff;
+        color: #0f172a;
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: 13.5px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .fdl-trial-btn-guest:hover {
+        background: #f8fafc;
+        border-color: #94a3b8;
+      }
+      .fdl-trial-hotline {
+        margin-top: 22px;
+        text-align: center;
+        font-size: 13px;
+        color: #475569;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      .fdl-trial-hotline a {
+        color: #059669;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      .fdl-trial-visual-col {
+        position: relative;
+        height: min(680px, calc(100vh - 64px));
+        border-radius: 28px;
+        overflow: hidden;
+        background: #0f172a;
+        box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.25);
+      }
+      .fdl-trial-visual-col img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center 20%;
+        display: block;
+      }
+      .fdl-trial-visual-overlay {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, rgba(15, 23, 42, 0.15) 0%, rgba(15, 23, 42, 0.45) 45%, rgba(2, 44, 34, 0.88) 100%);
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: center;
+        text-align: center;
+        padding: 44px 36px;
+        color: #ffffff;
+      }
+      .fdl-trial-pill-toast {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 20px;
+        border-radius: 999px;
+        background: rgba(16, 185, 129, 0.24);
+        border: 1px solid rgba(167, 243, 208, 0.45);
+        backdrop-filter: blur(10px);
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: 15px;
+        font-weight: 700;
+        color: #ecfdf5;
+        margin-bottom: 24px;
+      }
+      .fdl-trial-visual-h {
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: clamp(26px, 2.6vw, 34px);
+        font-weight: 700;
+        line-height: 1.22;
+        letter-spacing: -0.025em;
+        margin: 0 0 10px;
+      }
+      .fdl-trial-visual-p {
+        font-size: 14.5px;
+        color: rgba(241, 245, 249, 0.88);
+        line-height: 1.55;
+        max-width: 400px;
+        margin: 0;
+      }
+      @media (max-width: 920px) {
+        .fdl-trial-grid {
+          grid-template-columns: 1fr;
+          padding: 64px 20px 36px;
+          gap: 28px;
+        }
+        .fdl-trial-visual-col {
+          display: none;
+        }
+      }
+
+      /* ===== MACRO INDUSTRY SWITCHER (KIOTVIET-STYLE PILL BAR) ===== */
+      .gw-ind-tabs-wrap {
+        display: flex;
+        justify-content: center;
+        margin: 0 auto 22px;
+      }
+      .gw-ind-tabs {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        padding: 5px;
+        border-radius: 999px;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+      }
+      .gw-ind-tab {
+        appearance: none;
+        border: 1.5px solid transparent;
+        background: transparent;
+        color: #475569;
+        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-size: 13.5px;
+        font-weight: 600;
+        padding: 8px 20px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: all 0.16s ease;
+        white-space: nowrap;
+      }
+      .gw-ind-tab:hover {
+        color: #0f172a;
+      }
+      .gw-ind-tab.is-active {
+        background: #ffffff;
+        border-color: #059669;
+        color: #047857;
+        box-shadow: 0 2px 8px -2px rgba(5, 150, 105, 0.16);
+      }
+
       /* ===== GOOGLE WORKSPACE × MATERIAL 3 EXPRESSIVE PRICING ===== */
       .gw-pricing-frame {
         background: #f4f6f9;
@@ -680,48 +985,40 @@
         align-items: flex-end;
       }
       .pricing-col-hero-metric {
-        display: flex;
-        align-items: flex-start;
-        gap: 10px;
-        padding: 10px 12px;
-        border-radius: 12px;
-        background: #f8fafc;
-        border: 1px solid #f1f5f9;
-      }
-      .pricing-col.is-pro .pricing-col-hero-metric {
-        background: #f0fdf4;
-        border-color: #dcfce7;
+        display: block;
+        padding: 2px 0 6px;
       }
       .pricing-col-hero-val {
         font-family: 'Google Sans Flex', 'Inter', sans-serif;
-        font-size: 17px;
+        font-size: 20px;
         font-weight: 700;
         color: #0f172a;
-        letter-spacing: -0.02em;
-        line-height: 1.25;
+        letter-spacing: -0.025em;
+        line-height: 1.2;
+      }
+      .pricing-col.is-pro .pricing-col-hero-val {
+        color: #059669;
       }
       .pricing-col-hero-sub {
-        font-size: 12px;
-        color: #475569;
-        margin-top: 2px;
-        line-height: 1.35;
+        font-size: 12.5px;
+        color: #64748b;
+        margin-top: 3px;
+        line-height: 1.4;
       }
       .pricing-col-item {
         display: flex;
         align-items: flex-start;
-        gap: 10px;
+        gap: 9px;
         font-size: 13px;
         color: #334155;
         line-height: 1.45;
       }
-      .pricing-col-ico {
-        width: 18px;
-        height: 18px;
+      .pricing-col-chk {
+        width: 15px;
+        height: 15px;
         flex-shrink: 0;
-        margin-top: 2px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
+        margin-top: 3px;
+        color: #059669;
       }
       .pricing-col-item-main {
         display: block;
@@ -1234,14 +1531,15 @@
         </div>
         <nav class="nav-links">
           <a href="/" class="active">Trang chủ</a>
-          <a href="/ecom">Kho Web App</a>
+          <a href="#phan-he">Giải pháp</a>
+          <a href="#bang-gia">Bảng giá</a>
           <a href="/faq.html">Hỏi đáp</a>
           <a href="/custom.html" class="nav-link-custom">
             <svg class="nav-sparkle-icon" width="15" height="15" viewBox="0 0 24 24" fill="#059669">
               <path d="M10 2C10 6.418 6.418 10 2 10C6.418 10 10 13.582 10 18C10 13.582 13.582 10 18 10C13.582 10 10 6.418 10 2Z" />
               <path d="M18 14C18 16.209 16.209 18 14 18C16.209 18 18 19.791 18 22C18 19.791 19.791 18 22 18C19.791 18 18 16.209 18 14Z" />
             </svg>
-            <span>Thiết kế file riêng</span>
+            <span>Thiết kế riêng</span>
           </a>
         </nav>
         <div class="nav-actions" style="display: flex; align-items: center; gap: 10px;">
@@ -1272,7 +1570,7 @@
             Quản lý trọn gói Quầy thu ngân, đơn Online đa kênh, đối soát COD, kho nguyên liệu và sổ thu chi ngay trên trình duyệt bằng 1 tài khoản Gmail.
           </p>
           <div style="display:flex; flex-wrap:wrap; gap:12px;">
-            <a href="/?industry=retail_fnb" class="fdl-btn fdl-btn-primary" style="height:46px; padding:0 24px; font-size:14.5px; border-radius:12px;">Dùng thử miễn phí 0đ</a>
+            <a href="/?industry=retail_fnb" data-open-trial="1" data-trial-industry="retail_fnb" class="fdl-btn fdl-btn-primary" style="height:46px; padding:0 24px; font-size:14.5px; border-radius:12px;">Dùng thử miễn phí 0đ</a>
             <a href="#bang-gia" class="fdl-btn fdl-btn-outline" style="height:46px; padding:0 22px; font-size:14.5px; border-radius:12px;">Xem bảng giá</a>
           </div>
         </div>
@@ -1644,23 +1942,23 @@
       </script>
 
       <!-- Google Workspace × Material 3 Expressive Pricing Grid -->
-      <div id="bang-gia" class="sec-head" style="text-align:center; margin:0 auto 24px; max-width:680px;">
-        <h2 style="font-size:clamp(28px, 3.2vw, 38px); letter-spacing:-0.025em; color:#0f172a;">Bảng giá minh bạch, mở rộng theo đà bán</h2>
-        <p style="font-size:15px; color:#475569; margin-top:8px;">Bắt đầu miễn phí trọn đời, nâng cấp linh hoạt khi cửa hàng thêm sản phẩm và nhân sự.</p>
+      <div id="bang-gia" class="sec-head" style="text-align:center; margin:0 auto 20px; max-width:700px;">
+        <h2 id="pricingMacroHeading" style="font-size:clamp(28px, 3.2vw, 38px); letter-spacing:-0.025em; color:#0f172a;">Bảng giá dịch vụ nhóm Thương mại</h2>
+        <p id="pricingMacroSub" style="font-size:15px; color:#475569; margin-top:8px;">Dành cho bán lẻ, bán hàng Online đa sàn, thời trang &amp; tạp hóa. Bắt đầu miễn phí trọn đời.</p>
+      </div>
+
+      <div class="gw-ind-tabs-wrap">
+        <div class="gw-ind-tabs" role="tablist" aria-label="Chọn nhóm ngành hàng">
+          <button type="button" class="gw-ind-tab is-active" role="tab" aria-selected="true" data-macro-tab="commerce">Thương mại</button>
+          <button type="button" class="gw-ind-tab" role="tab" aria-selected="false" data-macro-tab="service">Dịch vụ</button>
+          <button type="button" class="gw-ind-tab" role="tab" aria-selected="false" data-macro-tab="production">Sản xuất &amp; Vận hành</button>
+        </div>
       </div>
 
       <div class="gw-pricing-frame">
         <div class="gw-pricing-topbar">
           <div class="gw-pricing-topbar-note">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
-            <span>Trọn bộ trên 1 tài khoản Gmail</span>
-          </div>
-          <div class="gw-suite-icons" title="Bao gồm POS, Kho hàng, Sổ Thu-Chi, Nhân sự & Bảo mật">
-            <span class="gw-suite-ico" title="Quầy POS & VietQR"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg></span>
-            <span class="gw-suite-ico" title="Kho hàng & Định lượng"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></span>
-            <span class="gw-suite-ico" title="Sổ Thu – Chi & Lãi/Lỗ"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></span>
-            <span class="gw-suite-ico" title="Nhân sự, Ca làm & Lương"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
-            <span class="gw-suite-ico" title="GPS & Nhật ký chống thất thoát"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></span>
+            <span>Trọn bộ trên 1 tài khoản Gmail &bull; Đổi gói giữ nguyên 100% dữ liệu</span>
           </div>
           <label class="gw-pricing-toggle-wrap" for="landingBillSwitch">
             <span>Trả theo năm <span style="color:#059669; font-weight:700;">(Tiết kiệm 2 tháng)</span></span>
@@ -1719,25 +2017,80 @@
       <script>
         (function () {
           var isYear = false;
-          var ICONS = {
-            orders: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
-            users: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
-            pos: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/></svg>',
-            box: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
-            wallet: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>',
-            printer: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>',
-            device: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>',
-            clock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
-            layers: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>',
-            truck: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>',
-            store: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg>',
-            gps: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
-            shield: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>',
-            excel: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/></svg>',
-            check: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+          var activeMacro = 'commerce';
+          var CHK_SVG = '<svg class="pricing-col-chk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+          var MACRO_PRICING = {
+            commerce: {
+              heading: 'Bảng giá dịch vụ nhóm Thương mại',
+              sub: 'Dành cho bán lẻ, bán hàng Online đa sàn, thời trang & tạp hóa. Bắt đầu miễn phí trọn đời.',
+              defaultIndustry: 'ecom',
+              freeItems: [
+                { main: '1 tài khoản Chủ tiệm', sub: '1 chi nhánh • 1 thiết bị hoạt động' },
+                { main: 'Quầy bán hàng 0 giây & tạo mã VietQR tự động' },
+                { main: 'Quản lý mã hàng, size/màu, tồn kho & công nợ sỉ/lẻ' },
+                { main: 'Sổ Thu – Chi hằng ngày & báo cáo Lãi / Lỗ thực tế' },
+                { main: 'Mở / chốt ca, bàn giao két & in hóa đơn K58/K80/A4' },
+                { main: '5 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+              ],
+              plusSpecial: [
+                { main: 'Quản lý combo, giá sỉ/lẻ & chiết khấu khách VIP' },
+                { main: 'Đối soát tiền thu hộ COD đa sàn (Shopee, TikTok, Zalo)' },
+              ],
+              proBranch: { main: 'Tới 5 chi nhánh / kho hàng tập trung', sub: 'Quản lý chung trên 1 Gmail chủ shop' },
+            },
+            service: {
+              heading: 'Bảng giá dịch vụ nhóm Dịch vụ',
+              sub: 'Dành cho F&B, Spa/Salon, nhà trọ, gara & studio. Bắt đầu miễn phí trọn đời.',
+              defaultIndustry: 'retail_fnb',
+              freeItems: [
+                { main: '1 tài khoản Chủ tiệm', sub: '1 chi nhánh • 1 thiết bị hoạt động' },
+                { main: 'Order nhanh tại quầy, tạo mã VietQR & in bill K58/K80' },
+                { main: 'Quản lý món/dịch vụ, phòng trọ hoặc phiếu sửa chữa' },
+                { main: 'Sổ Thu – Chi hằng ngày & báo cáo Lãi / Lỗ thực tế' },
+                { main: 'Mở / chốt ca, bàn giao két & theo dõi khách quen' },
+                { main: '5 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+              ],
+              plusSpecial: [
+                { main: 'Tự trừ kho nguyên liệu / vật tư tiêu hao theo định lượng' },
+                { main: 'Quản lý gói liệu trình, chốt điện nước, cọc & hoa hồng thợ' },
+              ],
+              proBranch: { main: 'Tới 5 cơ sở / chi nhánh tập trung', sub: 'Quản lý chung trên 1 Gmail chủ cơ sở' },
+            },
+            production: {
+              heading: 'Bảng giá nhóm Sản xuất & Vận hành',
+              sub: 'Dành cho vật tư xây dựng, nội thất thi công & vận tải chành xe. Bắt đầu miễn phí trọn đời.',
+              defaultIndustry: 'construction',
+              freeItems: [
+                { main: '1 tài khoản Chủ cơ sở', sub: '1 kho bãi • 1 thiết bị hoạt động' },
+                { main: 'Lập phiếu xuất vật tư, báo giá m² hoặc vận đơn tuyến xe' },
+                { main: 'Quản lý tồn kho theo Bao/Cây/m³ & công nợ chủ thầu' },
+                { main: 'Sổ Thu – Chi, chi phí dầu/nhân công & báo cáo Lãi / Lỗ' },
+                { main: 'In phiếu giao hàng A4/A5 & tạo mã VietQR thu tiền' },
+                { main: '5 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+              ],
+              plusSpecial: [
+                { main: 'Quản lý định mức vật tư thi công & lệnh lắp ráp sản xuất' },
+                { main: 'Theo dõi thu hộ COD tuyến xe, tạm ứng & thu theo đợt' },
+              ],
+              proBranch: { main: 'Tới 5 kho bãi / chi nhánh tập trung', sub: 'Quản lý chung trên 1 Gmail điều hành' },
+            },
           };
 
           function renderLandingPricing() {
+            var cfg = MACRO_PRICING[activeMacro] || MACRO_PRICING.commerce;
+            var headingEl = document.getElementById('pricingMacroHeading');
+            var subEl = document.getElementById('pricingMacroSub');
+            if (headingEl) headingEl.textContent = cfg.heading;
+            if (subEl) subEl.textContent = cfg.sub;
+
+            var macroTabs = Array.prototype.slice.call(document.querySelectorAll('[data-macro-tab]'));
+            macroTabs.forEach(function (btn) {
+              var on = btn.getAttribute('data-macro-tab') === activeMacro;
+              btn.classList.toggle('is-active', on);
+              btn.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+
             var sw = document.getElementById('landingBillSwitch');
             if (sw) {
               sw.classList.toggle('is-on', isYear);
@@ -1745,6 +2098,8 @@
             }
             var cardsEl = document.getElementById('landingPricingCards');
             if (!cardsEl) return;
+
+            var indParam = '&industry=' + encodeURIComponent(cfg.defaultIndustry);
 
             var renderPriceCol = function (opts) {
               var pro = Boolean(opts.highlight);
@@ -1766,7 +2121,7 @@
                   '</div>' +
                   '<div class="pricing-col-unit">' + opts.unit + '</div>' +
                   '<div class="pricing-col-cta-wrap">' +
-                    '<a href="' + opts.href + '" class="pricing-col-cta' + (pro ? ' is-primary' : '') + '">' +
+                    '<a href="' + opts.href + '" ' + (opts.isTrial ? 'data-open-trial="1" data-trial-industry="' + cfg.defaultIndustry + '" ' : '') + 'class="pricing-col-cta' + (pro ? ' is-primary' : '') + '">' +
                       '<span>' + opts.ctaText + '</span>' +
                     '</a>' +
                     '<span class="pricing-col-cta-note">' + opts.ctaNote + '</span>' +
@@ -1775,18 +2130,14 @@
                 '<div class="pricing-col-features">' +
                   '<div class="pricing-col-lead">' + opts.lead + '</div>' +
                   '<div class="pricing-col-hero-metric">' +
-                    '<span class="pricing-col-ico" style="margin-top:3px;">' + (ICONS[opts.hero.ico] || ICONS.orders) + '</span>' +
-                    '<div>' +
-                      '<div class="pricing-col-hero-val">' + opts.hero.val + '</div>' +
-                      '<div class="pricing-col-hero-sub">' + opts.hero.sub + '</div>' +
-                    '</div>' +
+                    '<div class="pricing-col-hero-val">' + opts.hero.val + '</div>' +
+                    '<div class="pricing-col-hero-sub">' + opts.hero.sub + '</div>' +
                   '</div>' +
                   opts.items.map(function (it) {
-                    var icoHtml = '<span class="pricing-col-ico">' + (ICONS[it.ico] || ICONS.check) + '</span>';
                     if (it.sub) {
-                      return '<div class="pricing-col-item">' + icoHtml + '<div><span class="pricing-col-item-main">' + it.main + '</span><span class="pricing-col-item-sub">' + it.sub + '</span></div></div>';
+                      return '<div class="pricing-col-item">' + CHK_SVG + '<div><span class="pricing-col-item-main">' + it.main + '</span><span class="pricing-col-item-sub">' + it.sub + '</span></div></div>';
                     }
-                    return '<div class="pricing-col-item">' + icoHtml + '<span>' + it.main + '</span></div>';
+                    return '<div class="pricing-col-item">' + CHK_SVG + '<span>' + it.main + '</span></div>';
                   }).join('') +
                 '</div>' +
               '</div>';
@@ -1800,19 +2151,13 @@
                 price: '0 đ',
                 oldPrice: '',
                 unit: '/ mãi mãi',
-                href: '/?industry=retail_fnb',
+                href: '/?industry=' + encodeURIComponent(cfg.defaultIndustry),
+                isTrial: true,
                 ctaText: 'Dùng thử miễn phí',
                 ctaNote: 'Không cần thẻ tín dụng',
                 lead: 'Gói Miễn phí bao gồm:',
-                hero: { ico: 'orders', val: '300 đơn / tháng', sub: '100 sản phẩm • Giới hạn 80 đơn/tuần' },
-                items: [
-                  { ico: 'users', main: '1 tài khoản Chủ tiệm', sub: '1 chi nhánh • 1 thiết bị hoạt động' },
-                  { ico: 'pos', main: 'Quầy bán hàng 0 giây & tạo mã VietQR tự động' },
-                  { ico: 'box', main: 'Quản lý tồn kho, nhập hàng & công nợ khách quen' },
-                  { ico: 'wallet', main: 'Sổ Thu – Chi hằng ngày & báo cáo Lãi / Lỗ thực tế' },
-                  { ico: 'printer', main: 'Mở / chốt ca, bàn giao két & in hóa đơn K58/K80/A4' },
-                  { ico: 'excel', main: '5 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
-                ],
+                hero: { val: '300 đơn / tháng', sub: 'Tối đa 100 sản phẩm' },
+                items: cfg.freeItems,
               }) +
               renderPriceCol({
                 name: 'Go',
@@ -1821,37 +2166,36 @@
                 price: isYear ? '190.000 đ' : '19.000 đ',
                 oldPrice: isYear ? '228.000 đ' : '',
                 unit: isYear ? '/ năm (~15.800đ/tháng)' : '/ tháng',
-                href: '/ecom?plan=' + (isYear ? 'go_yearly' : 'go'),
+                href: '/?industry=' + encodeURIComponent(cfg.defaultIndustry) + '&upgrade=' + (isYear ? 'go_yearly' : 'go'),
                 ctaText: 'Chọn gói Go',
                 ctaNote: 'Kích hoạt 5 giây qua VietQR',
                 lead: 'Tất cả quyền lợi của gói Miễn phí, cộng thêm:',
-                hero: { ico: 'orders', val: '1.500 đơn / tháng', sub: 'Gấp 5 lần Miễn phí • 300 sản phẩm' },
+                hero: { val: '1.500 đơn / tháng', sub: 'Gấp 5 lần Miễn phí • 300 sản phẩm' },
                 items: [
-                  { ico: 'users', main: 'Thêm 2 Nhân viên Gmail', sub: 'Đủ 2 ca Sáng / Chiều rõ ràng' },
-                  { ico: 'device', main: '3 thiết bị đồng thời', sub: 'Chống dùng chung tài khoản nhân viên' },
-                  { ico: 'clock', main: 'Xếp lịch ca tuần, chấm công & tính lương tự động' },
-                  { ico: 'excel', main: '10 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+                  { main: 'Thêm 2 Nhân viên Gmail', sub: 'Đủ 2 ca Sáng / Chiều rõ ràng' },
+                  { main: '3 thiết bị đồng thời', sub: 'Chống dùng chung tài khoản nhân viên' },
+                  { main: 'Xếp lịch ca tuần, chấm công & tính lương tự động' },
+                  { main: '10 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
                 ],
               }) +
               renderPriceCol({
                 name: 'Plus',
-                desc: 'Cho cửa hàng nhiều mã hàng & bán đa kênh',
+                desc: 'Cho cửa hàng nhiều mã hàng & vận hành chuyên sâu',
                 savePill: 'Tiết kiệm 78.000đ / năm',
                 price: isYear ? '390.000 đ' : '39.000 đ',
                 oldPrice: isYear ? '468.000 đ' : '',
                 unit: isYear ? '/ năm (~32.500đ/tháng)' : '/ tháng',
-                href: '/ecom?plan=' + (isYear ? 'plus_yearly' : 'plus'),
+                href: '/?industry=' + encodeURIComponent(cfg.defaultIndustry) + '&upgrade=' + (isYear ? 'plus_yearly' : 'plus'),
                 ctaText: 'Chọn gói Plus',
                 ctaNote: 'Kích hoạt 5 giây qua VietQR',
                 lead: 'Tất cả quyền lợi của gói Go, cộng thêm:',
-                hero: { ico: 'orders', val: '2.500 đơn / tháng', sub: '1.000 sản phẩm • 700 đơn/tuần' },
+                hero: { val: '2.500 đơn / tháng', sub: 'Tối đa 1.000 sản phẩm' },
                 items: [
-                  { ico: 'users', main: '1 Quản lý & 4 Nhân viên Gmail', sub: 'Tự bật/tắt quyền theo từng màn hình' },
-                  { ico: 'device', main: '6 thiết bị đồng thời', sub: 'Vận hành song song quầy, kho & di động' },
-                  { ico: 'layers', main: 'Tự trừ kho nguyên liệu theo công thức định lượng' },
-                  { ico: 'truck', main: 'Đối soát tiền thu hộ COD đa sàn (Shopee, TikTok, Zalo)' },
-                  { ico: 'excel', main: '20 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
-                ],
+                  { main: '1 Quản lý & 4 Nhân viên Gmail', sub: 'Tự bật/tắt quyền theo từng màn hình' },
+                  { main: '6 thiết bị đồng thời', sub: 'Vận hành song song quầy, kho & di động' },
+                ].concat(cfg.plusSpecial, [
+                  { main: '20 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+                ]),
               }) +
               renderPriceCol({
                 name: 'Pro',
@@ -1861,24 +2205,30 @@
                 price: isYear ? '490.000 đ' : '49.000 đ',
                 oldPrice: isYear ? '588.000 đ' : '',
                 unit: isYear ? '/ năm (~40.800đ/tháng)' : '/ tháng',
-                href: '/ecom?plan=' + (isYear ? 'pro_yearly' : 'pro'),
+                href: '/?industry=' + encodeURIComponent(cfg.defaultIndustry) + '&upgrade=' + (isYear ? 'pro_yearly' : 'pro'),
                 ctaText: 'Nâng cấp Pro',
                 ctaNote: isYear ? 'Tối ưu nhất • Tiết kiệm 2 tháng' : 'Chỉ thêm 10k so với gói Plus',
                 highlight: true,
                 lead: 'Tất cả quyền lợi của gói Plus, cộng thêm:',
-                hero: { ico: 'orders', val: 'Không giới hạn*', sub: 'Sản phẩm & đơn hàng không chạm trần' },
+                hero: { val: 'Không giới hạn*', sub: 'Sản phẩm & đơn hàng không chạm trần' },
                 items: [
-                  { ico: 'store', main: 'Tới 5 chi nhánh tập trung', sub: 'Quản lý chung trên 1 Gmail chủ tiệm' },
-                  { ico: 'users', main: '5 Quản lý & 15 Nhân viên Gmail', sub: 'Mở rộng đội ngũ không lo thiếu tài khoản' },
-                  { ico: 'device', main: 'Không giới hạn thiết bị', sub: 'Kèm tính năng đăng xuất nhân viên từ xa' },
-                  { ico: 'gps', main: 'Khóa định vị GPS chấm công & bán hàng tại tiệm' },
-                  { ico: 'shield', main: 'Nhật ký hệ thống chống sửa, xóa đơn & gian lận két' },
-                  { ico: 'excel', main: 'Không giới hạn tiện ích mới', sub: 'Xuất Excel & mọi tính năng cập nhật mới' },
+                  cfg.proBranch,
+                  { main: '5 Quản lý & 15 Nhân viên Gmail', sub: 'Mở rộng đội ngũ không lo thiếu tài khoản' },
+                  { main: 'Không giới hạn thiết bị', sub: 'Kèm tính năng đăng xuất nhân viên từ xa' },
+                  { main: 'Khóa định vị GPS chấm công & bán hàng tại tiệm' },
+                  { main: 'Nhật ký hệ thống chống sửa, xóa đơn & gian lận két' },
+                  { main: 'Không giới hạn tiện ích mới', sub: 'Xuất Excel & mọi tính năng cập nhật mới' },
                 ],
               });
           }
           var sw = document.getElementById('landingBillSwitch');
           if (sw) sw.addEventListener('click', function () { isYear = !isYear; renderLandingPricing(); });
+          Array.prototype.slice.call(document.querySelectorAll('[data-macro-tab]')).forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              activeMacro = btn.getAttribute('data-macro-tab') || 'commerce';
+              renderLandingPricing();
+            });
+          });
           renderLandingPricing();
 
           var faqItems = Array.prototype.slice.call(document.querySelectorAll('#pricingFaqBand .gw-faq-item'));
@@ -2061,6 +2411,87 @@
     </footer>
     </div>
 
+    <!-- KIOTVIET-STYLE SPLIT TRIAL ONBOARDING MODAL -->
+    <div id="fdlTrialModal" class="fdl-trial-modal" role="dialog" aria-modal="true" aria-labelledby="fdlTrialTitle">
+      <button type="button" id="fdlTrialCloseBtn" class="fdl-trial-close" aria-label="Đóng cửa sổ dùng thử">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+      <div class="fdl-trial-grid">
+        <div class="fdl-trial-form-col">
+          <div class="fdl-trial-brand">
+            <img src="./assets/logo.jpg" alt="File Đi Làm" style="width:32px;height:32px;border-radius:50%;object-fit:cover;border:1.5px solid #059669;" />
+            <strong style="font-family:'Google Sans Flex','Inter',sans-serif;font-size:17px;font-weight:700;color:#059669;letter-spacing:-0.02em;">File Đi Làm</strong>
+          </div>
+          <h2 id="fdlTrialTitle" class="fdl-trial-title">Tạo tài khoản dùng thử</h2>
+          <p class="fdl-trial-sub">Dùng thử miễn phí 0đ trọn đời, mở sẵn dữ liệu mẫu theo đúng ngành hàng của bạn.</p>
+
+          <div class="fdl-trial-field">
+            <label class="fdl-trial-label" for="fdlTrialIndustrySelect">Mô hình kinh doanh / Ngành hàng</label>
+            <select id="fdlTrialIndustrySelect" class="fdl-trial-select">
+              <optgroup label="Thương mại">
+                <option value="ecom">Bán hàng Online &amp; Sàn TMĐT (Shopee, TikTok, COD)</option>
+                <option value="fashion">Thời trang &amp; Mỹ phẩm (Size / Màu / Sỉ lẻ)</option>
+                <option value="grocery">Tạp hóa &amp; Siêu thị mini</option>
+              </optgroup>
+              <optgroup label="Dịch vụ">
+                <option value="retail_fnb">Bán lẻ &amp; F&amp;B (Quán ăn, Cà phê, Trà sữa)</option>
+                <option value="spa_salon">Spa / Tiệm tóc / Nail</option>
+                <option value="rental">Nhà trọ &amp; Phòng cho thuê</option>
+                <option value="garage">Gara &amp; Sửa xe</option>
+                <option value="wedding">Cưới hỏi &amp; Studio</option>
+              </optgroup>
+              <optgroup label="Sản xuất &amp; Vận hành">
+                <option value="construction">Xây dựng &amp; Vật tư công trình</option>
+                <option value="interior">Nội thất &amp; Thi công</option>
+                <option value="transport">Vận tải &amp; Chành xe</option>
+              </optgroup>
+            </select>
+          </div>
+
+          <div class="fdl-trial-field">
+            <label class="fdl-trial-label" for="fdlTrialShopInput">Tên cửa hàng của bạn (tùy chọn)</label>
+            <input id="fdlTrialShopInput" type="text" class="fdl-trial-input" placeholder="Ví dụ: Tiệm Cà Phê Mộc, Shop Minh Anh..." />
+          </div>
+
+          <label class="fdl-trial-terms">
+            <input id="fdlTrialTermsChk" type="checkbox" checked />
+            <span>Tôi đồng ý với <a href="/chinh-sach.html#dieu-khoan-su-dung" target="_blank" rel="noopener">Điều khoản sử dụng</a> &amp; <a href="/chinh-sach.html#bao-mat-thong-tin" target="_blank" rel="noopener">Chính sách bảo mật</a> của File Đi Làm.</span>
+          </label>
+
+          <button type="button" id="fdlTrialGoogleBtn" class="fdl-trial-btn-google">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#ffffff" d="M21.35 11.1h-9.18v2.92h5.27c-.23 1.48-1.71 4.35-5.27 4.35-3.17 0-5.76-2.62-5.76-5.87s2.59-5.87 5.76-5.87c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.79 4.1 14.7 3.2 12.17 3.2 7.21 3.2 3.2 7.21 3.2 12.5s4.01 9.3 8.97 9.3c5.18 0 8.61-3.64 8.61-8.77 0-.59-.06-1.04-.14-1.93z"/>
+            </svg>
+            <span>Đăng nhập Google &amp; bắt đầu dùng thử</span>
+          </button>
+
+          <div class="fdl-trial-or">hoặc</div>
+
+          <button type="button" id="fdlTrialGuestBtn" class="fdl-trial-btn-guest">
+            <span>Vào xem thử ngay (không cần đăng nhập)</span>
+          </button>
+
+          <div class="fdl-trial-hotline">
+            <span>Hỗ trợ đăng ký</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            <a href="tel:0938134576">0938 134 576</a>
+          </div>
+        </div>
+
+        <div class="fdl-trial-visual-col">
+          <img id="fdlTrialVisualImg" src="./assets/hero-slide-ecom.jpg" alt="Quản lý dễ dàng, bán hàng hiệu quả cùng File Đi Làm" />
+          <div class="fdl-trial-visual-overlay">
+            <div class="fdl-trial-pill-toast">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+              <span>Thanh toán VietQR thành công</span>
+            </div>
+            <div class="fdl-trial-visual-h">Quản lý dễ dàng<br/>Bán hàng hiệu quả</div>
+            <p class="fdl-trial-visual-p">Dùng thử miễn phí 0đ trên trình duyệt — tự trừ kho, đối soát COD &amp; theo dõi Lãi / Lỗ thực tế trên 1 Gmail.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
@@ -2092,7 +2523,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798224964867';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798226657025';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -2221,6 +2652,109 @@
         }
         if (topLoginBtn) topLoginBtn.addEventListener('click', doLogin);
         if (heroLoginBtn) heroLoginBtn.addEventListener('click', doLogin);
+
+        /* ===== TRIAL ONBOARDING MODAL CONTROLLER ===== */
+        (function () {
+          var modal = document.getElementById('fdlTrialModal');
+          var closeBtn = document.getElementById('fdlTrialCloseBtn');
+          var indSel = document.getElementById('fdlTrialIndustrySelect');
+          var shopInput = document.getElementById('fdlTrialShopInput');
+          var termsChk = document.getElementById('fdlTrialTermsChk');
+          var googleBtn = document.getElementById('fdlTrialGoogleBtn');
+          var guestBtn = document.getElementById('fdlTrialGuestBtn');
+          var visualImg = document.getElementById('fdlTrialVisualImg');
+
+          var VISUAL_BY_IND = {
+            ecom: './assets/hero-slide-ecom.jpg',
+            fashion: './assets/hero-slide-fashion.jpg',
+            grocery: './assets/grocery-merchant-vn.jpg',
+            retail_fnb: './assets/hero-slide-fnb.jpg',
+            spa_salon: './assets/spa-merchant-vn.jpg',
+            rental: './assets/hero-merchant-vn.jpg',
+            garage: './assets/hero-slide-fashion.jpg',
+            wedding: './assets/fashion-merchant-vn.jpg',
+            construction: './assets/hero-merchant-vn.jpg',
+            interior: './assets/hero-slide-fnb.jpg',
+            transport: './assets/hero-slide-ecom.jpg'
+          };
+
+          function syncVisual() {
+            if (!visualImg || !indSel) return;
+            visualImg.src = VISUAL_BY_IND[indSel.value] || './assets/hero-slide-fnb.jpg';
+          }
+
+          function openTrialModal(industryId) {
+            if (!modal) return;
+            if (indSel && industryId) {
+              indSel.value = industryId;
+            }
+            syncVisual();
+            modal.classList.add('is-open');
+            document.body.style.overflow = 'hidden';
+          }
+
+          function closeTrialModal() {
+            if (!modal) return;
+            modal.classList.remove('is-open');
+            document.body.style.overflow = '';
+          }
+
+          if (indSel) indSel.addEventListener('change', syncVisual);
+          if (closeBtn) closeBtn.addEventListener('click', closeTrialModal);
+          document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && modal && modal.classList.contains('is-open')) {
+              closeTrialModal();
+            }
+          });
+
+          // Mọi action có data-open-trial="1" đều mở màn hình Dùng thử
+          document.addEventListener('click', function (e) {
+            var trigger = e.target && e.target.closest ? e.target.closest('[data-open-trial="1"]') : null;
+            if (!trigger) return;
+            e.preventDefault();
+            var ind = trigger.getAttribute('data-trial-industry') || 'retail_fnb';
+            openTrialModal(ind);
+          });
+
+          function prepareSelection() {
+            if (termsChk && !termsChk.checked) {
+              alert('Vui lòng đồng ý với Điều khoản sử dụng & Chính sách bảo mật trước khi tiếp tục.');
+              return null;
+            }
+            var chosenInd = (indSel && indSel.value) || 'retail_fnb';
+            var shopName = (shopInput && shopInput.value || '').trim();
+            try {
+              localStorage.setItem('fdl_launch_ctx', JSON.stringify({ appId: 'pos', industry: chosenInd }));
+              if (shopName) localStorage.setItem('fdl_trial_shop_name', shopName);
+            } catch (e) {}
+            return chosenInd;
+          }
+
+          if (googleBtn) {
+            googleBtn.addEventListener('click', function () {
+              var chosenInd = prepareSelection();
+              if (!chosenInd) return;
+              try {
+                window.history.replaceState({}, '', '/?industry=' + encodeURIComponent(chosenInd));
+              } catch (e) {}
+              closeTrialModal();
+              if (auth.currentUser) {
+                mountWebApp({ appId: 'pos', industry: chosenInd });
+              } else {
+                doLogin();
+              }
+            });
+          }
+
+          if (guestBtn) {
+            guestBtn.addEventListener('click', function () {
+              var chosenInd = prepareSelection();
+              if (!chosenInd) return;
+              closeTrialModal();
+              window.location.href = '/?industry=' + encodeURIComponent(chosenInd);
+            });
+          }
+        })();
         document.querySelectorAll('[data-login-trigger="1"]').forEach(function (el) {
           el.addEventListener('click', function (e) {
             e.preventDefault();

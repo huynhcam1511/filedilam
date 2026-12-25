@@ -201,7 +201,16 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
-  const [showPricing, setShowPricing] = useState(false);
+  const [initialUpgradePlan, setInitialUpgradePlan] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const up = new URLSearchParams(window.location.search).get('upgrade') || '';
+      return /^(go|plus|pro)(_yearly)?$/i.test(up.trim()) ? up.trim().toLowerCase() : '';
+    } catch {
+      return '';
+    }
+  });
+  const [showPricing, setShowPricing] = useState(() => Boolean(initialUpgradePlan));
   const [privacyPin, setPrivacyPin] = useState('');
   const [showFeedback, setShowFeedback] = useState(false);
   const [fbText, setFbText] = useState('');
@@ -1508,13 +1517,6 @@ export default function App() {
                     <span>Bảng giá &amp; Nâng cấp gói</span>
                   </button>
                 )}
-                <a
-                  href="/ecom"
-                  className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
-                >
-                  <Store className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span>Cửa hàng File (/ecom)</span>
-                </a>
                 <button
                   type="button"
                   onClick={() => {
@@ -2284,7 +2286,10 @@ export default function App() {
 
       <SideDrawer
         open={showPricing}
-        onClose={() => setShowPricing(false)}
+        onClose={() => {
+          setShowPricing(false);
+          setInitialUpgradePlan('');
+        }}
         title="Gói sử dụng & Nâng cấp"
         subtitle="Mở đủ 8 phân hệ lõi ở mọi gói • Thanh toán VietQR kích hoạt tức thì"
         widthClass="max-w-5xl"
@@ -2292,10 +2297,14 @@ export default function App() {
         <PricingSection
           currentTier={tier}
           industryId={industryId}
+          initialPlanId={initialUpgradePlan}
           user={user}
           coreVersion={remoteVersions?.coreVersion || 'v1.2.0'}
           industryVersion={remoteVersions?.industryVersions?.[industryId] || 'v1.2.0'}
-          onSelectFree={() => setShowPricing(false)}
+          onSelectFree={() => {
+            setShowPricing(false);
+            setInitialUpgradePlan('');
+          }}
           onRequireLogin={() => signInWithPopup(auth, googleProvider).catch(() => {})}
           onUpgradeSuccess={() => showToast?.('Đã kích hoạt gói mới thành công!', 'success')}
         />
