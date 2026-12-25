@@ -12046,10 +12046,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                   <div class="wa-org-title" style="margin-top:0; font-size:14px;">${escapeHtml(pillar.name)}</div>
                   <span style="font-size:11.5px; color:${pillar.accent}; font-weight:700; white-space:nowrap;">${pillarIndustries.length} ngành</span>
                 </div>
-                ${pillarIndustries.length ? `
-                  <div class="wa-org-stem-down"></div>
-                  <div class="wa-org-branches">
-                    ${pillarIndustries.map((ind) => {
+                ${pillarIndustries.length ? (() => {
+                  const splitAt = pillarIndustries.length > 4 ? Math.ceil(pillarIndustries.length / 2) : pillarIndustries.length;
+                  const row1 = pillarIndustries.slice(0, splitAt);
+                  const row2 = pillarIndustries.slice(splitAt);
+                  const renderIndBranch = (ind) => {
             const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
             const stage = ind.stage || bp.stage || 'Sẵn sàng';
             const isReady = stage === 'Sẵn sàng';
@@ -12116,9 +12117,16 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                 </div>
               </div>
             `;
-          }).join('')}
-                  </div>
-                ` : ''}
+                  };
+                  return `
+                    <div class="wa-org-stem-down"></div>
+                    <div class="wa-org-branches">${row1.map(renderIndBranch).join('')}</div>
+                    ${row2.length ? `
+                      <div class="wa-org-stem-down" style="height:14px;"></div>
+                      <div class="wa-org-branches">${row2.map(renderIndBranch).join('')}</div>
+                    ` : ''}
+                  `;
+                })() : ''}
               </div>
             `;
           }).join('')}
