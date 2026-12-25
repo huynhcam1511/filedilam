@@ -2773,6 +2773,16 @@ video {
   cursor: not-allowed;
 }
 
+.disabled\:bg-slate-200:disabled {
+  --tw-bg-opacity: 1;
+  background-color: rgb(226 232 240 / var(--tw-bg-opacity, 1));
+}
+
+.disabled\:text-slate-400:disabled {
+  --tw-text-opacity: 1;
+  color: rgb(148 163 184 / var(--tw-text-opacity, 1));
+}
+
 .disabled\:opacity-35:disabled {
   opacity: 0.35;
 }

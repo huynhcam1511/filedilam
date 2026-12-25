@@ -86,9 +86,9 @@ export const DEMO_PRODUCTS = [
 ];
 
 export const DEMO_STAFF = [
-  { id: 'EMP-100001', name: 'Nguyễn Minh Anh', phone: '0909111222', role: 'Thu ngân', payPerShift: 180000, otRate: 35000, allowance: 400000, bonus: 200000, shiftsWorked: 24, otHours: 4, status: 'active' },
-  { id: 'EMP-100002', name: 'Trần Quốc Bảo', phone: '0918333444', role: 'Pha chế', payPerShift: 210000, otRate: 40000, allowance: 500000, bonus: 350000, shiftsWorked: 26, otHours: 6, status: 'active' },
-  { id: 'EMP-100003', name: 'Lê Thảo Vy', phone: '0938555666', role: 'Phục vụ', payPerShift: 160000, otRate: 30000, allowance: 300000, bonus: 150000, shiftsWorked: 22, otHours: 2, status: 'active' },
+  { id: 'EMP-100001', name: 'Nguyễn Minh Anh', phone: '0909111222', role: 'Thu ngân', payPerShift: 180000, otRate: 35000, allowance: 400000, bonus: 200000, deduction: 0, loginEnabled: true, loginEmail: 'minhanh.thungan@gmail.com', accessRole: 'staff', status: 'active' },
+  { id: 'EMP-100002', name: 'Trần Quốc Bảo', phone: '0918333444', role: 'Pha chế trưởng', payPerShift: 210000, otRate: 40000, allowance: 500000, bonus: 350000, deduction: 0, loginEnabled: true, loginEmail: 'quocbao.ql@gmail.com', accessRole: 'manager', status: 'active' },
+  { id: 'EMP-100003', name: 'Lê Thảo Vy', phone: '0938555666', role: 'Phục vụ (Không cần app)', payPerShift: 160000, otRate: 30000, allowance: 300000, bonus: 150000, deduction: 0, loginEnabled: false, loginEmail: '', accessRole: 'staff', status: 'active' },
 ];
 
 export const DEMO_ROSTER = {
@@ -275,11 +275,11 @@ export const DEMO_CASHBOOK = SIM_DATA.cashbook;
 export const DEMO_SHIFTS = SIM_DATA.shifts;
 export const DEMO_STOCK_INS = SIM_DATA.stockIns;
 export const DEMO_ATTENDANCE = [
-  { id: 'ATD-600101', staffId: 'EMP-100001', staffName: 'Nguyễn Minh Anh', dateStr: '28/02/2026', shiftName: 'Sáng (07:00-14:00)', checkIn: '06:54', checkOut: '14:05', otHours: 0.5, status: 'checked_out' },
-  { id: 'ATD-600102', staffId: 'EMP-100002', staffName: 'Trần Quốc Bảo', dateStr: '28/02/2026', shiftName: 'Chiều (14:00-22:00)', checkIn: '13:55', checkOut: '', otHours: 0, status: 'working' },
-  { id: 'ATD-600103', staffId: 'EMP-100003', staffName: 'Lê Thảo Vy', dateStr: '27/02/2026', shiftName: 'Tối (17:00-22:30)', checkIn: '16:58', checkOut: '22:35', otHours: 0.5, status: 'checked_out' },
-  { id: 'ATD-600104', staffId: 'EMP-100001', staffName: 'Nguyễn Minh Anh', dateStr: '27/02/2026', shiftName: 'Sáng (07:00-14:00)', checkIn: '06:56', checkOut: '14:02', otHours: 0, status: 'checked_out' },
-  { id: 'ATD-600105', staffId: 'EMP-100002', staffName: 'Trần Quốc Bảo', dateStr: '26/02/2026', shiftName: 'Chiều (14:00-22:00)', checkIn: '13:59', checkOut: '23:00', otHours: 1, status: 'checked_out' },
+  { id: 'ATD-600101', staffId: 'EMP-100001', staffName: 'Nguyễn Minh Anh', date: '2026-02-28', dateStr: '28/02/2026', shiftName: 'Sáng (07:00-14:00)', checkIn: '06:54', checkOut: '14:05', hours: 7.2, otHours: 0.5, note: 'Đứng quầy thu ngân', status: 'checked_out' },
+  { id: 'ATD-600102', staffId: 'EMP-100002', staffName: 'Trần Quốc Bảo', date: '2026-02-28', dateStr: '28/02/2026', shiftName: 'Chiều (14:00-22:00)', checkIn: '13:55', checkOut: '', hours: 0, otHours: 0, note: 'Đang trực ca chiều', status: 'working' },
+  { id: 'ATD-600103', staffId: 'EMP-100003', staffName: 'Lê Thảo Vy', date: '2026-02-27', dateStr: '27/02/2026', shiftName: 'Tối (17:00-22:30)', checkIn: '16:58', checkOut: '22:35', hours: 5.6, otHours: 0.5, note: 'Phục vụ bàn tối', status: 'checked_out' },
+  { id: 'ATD-600104', staffId: 'EMP-100001', staffName: 'Nguyễn Minh Anh', date: '2026-02-27', dateStr: '27/02/2026', shiftName: 'Sáng (07:00-14:00)', checkIn: '06:56', checkOut: '14:02', hours: 7.1, otHours: 0, note: 'Khớp két ca sáng', status: 'checked_out' },
+  { id: 'ATD-600105', staffId: 'EMP-100002', staffName: 'Trần Quốc Bảo', date: '2026-02-26', dateStr: '26/02/2026', shiftName: 'Chiều (14:00-22:00)', checkIn: '13:59', checkOut: '23:00', hours: 9.0, otHours: 1, note: 'Tăng ca dọn quầy', status: 'checked_out' },
 ];
 
 export const ECOM_DEMO_PRODUCTS = [
@@ -689,20 +689,73 @@ function buildIndustryDataset(indKey, cfg) {
     });
   }
 
-  const staff = cfg.staff || DEMO_STAFF;
-  const shifts = (cfg.shifts || []).map((s, idx) => {
+  const rawStaff = cfg.staff || DEMO_STAFF;
+  const staff = rawStaff.map((s, idx) => ({
+    id: s.id || `EMP-${200001 + idx}`,
+    name: s.name,
+    phone: s.phone || '',
+    role: s.role || 'Nhân viên',
+    payPerShift: Number(s.payPerShift ?? s.shiftRate) || 200000,
+    otRate: Number(s.otRate) || 35000,
+    allowance: Number(s.allowance) || 500000,
+    bonus: Number(s.bonus) || 0,
+    deduction: Number(s.deduction) || 0,
+    loginEnabled: s.loginEnabled !== undefined ? Boolean(s.loginEnabled) : idx < 2,
+    loginEmail: s.loginEmail !== undefined ? s.loginEmail : (idx === 0 ? `${indKey}.thungan@gmail.com` : idx === 1 ? `${indKey}.quanly@gmail.com` : ''),
+    accessRole: s.accessRole || (idx === 1 ? 'manager' : 'staff'),
+    status: s.status || 'active',
+  }));
+
+  const isoFromDaysAgo = (daysAgo) => {
+    const d = new Date(now - daysAgo * 86400000);
+    return d.toISOString().slice(0, 10);
+  };
+
+  const shifts = (cfg.shifts && cfg.shifts.length ? cfg.shifts : [{ slot: 'Sáng', openCash: 500000 }, { slot: 'Chiều', openCash: 500000 }]).map((s, idx) => {
     const dt = fmtDate(idx);
+    const isoDate = isoFromDaysAgo(idx);
+    const openAmt = Number(s.openingCash ?? s.openCash) || 500000;
+    const dayOrds = orders.filter((o) => o.dateStr === dt.dateStr);
+    const dayCash = dayOrds.filter((o) => o.paymentMethod === 'cash').reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const dayQr = dayOrds.filter((o) => o.paymentMethod !== 'cash' && o.paymentMethod !== 'debt').reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const isClosed = idx > 0;
+    const cashSales = isClosed ? (dayCash || 850000) : dayCash;
+    const qrSales = isClosed ? (dayQr || 640000) : dayQr;
+    const expectedCash = openAmt + cashSales;
+    const emp = staff[idx % staff.length];
     return {
       id: `SHF-${310001 + idx}`,
-      staffName: staff[idx % staff.length]?.name || 'Nhân viên ca',
+      staffId: emp?.id || '',
+      staffName: emp?.name || 'Nhân viên ca',
+      shiftSlot: s.slot === 'Chiều' ? 'Ca Chiều (14:00–22:00)' : 'Ca Sáng (08:00–14:00)',
       slot: s.slot || (idx === 0 ? 'Sáng' : 'Chiều'),
       area: s.area || cfg.area || 'Quầy chính',
-      openCash: s.openCash ?? 500000,
-      status: idx === 0 ? 'open' : 'closed',
-      date: dt.dateStr,
+      openingCash: openAmt,
+      openCash: openAmt,
+      cashSales,
+      qrSales,
+      expectedCash,
+      closingCash: isClosed ? expectedCash : undefined,
+      diff: isClosed ? 0 : undefined,
+      checklistDoneIds: isClosed ? ['CHKL-100001', 'CHKL-100002', 'CHKL-100003', 'CHKL-100004', 'CHKL-100005'] : ['CHKL-100001', 'CHKL-100002'],
+      status: isClosed ? 'closed' : 'open',
+      date: isoDate,
+      dateStr: dt.dateStr,
+      openedAtStr: `${dt.dateStr} ${idx === 0 ? '08:00' : '14:00'}`,
+      closedAtStr: isClosed ? `${dt.dateStr} 21:30` : '',
       createdAt: dt.ts,
     };
   });
+
+  const attendance = [
+    { id: `ATD-${610001 + baseIdx}`, staffId: staff[0]?.id, staffName: staff[0]?.name, shiftId: shifts[0]?.id, date: isoFromDaysAgo(0), dateStr: fmtDate(0).dateStr, shiftName: 'Ca Sáng (08:00–14:00)', checkIn: '07:55', checkOut: '', hours: 0, otHours: 0, note: 'Đang trực ca hiện tại', status: 'working' },
+    { id: `ATD-${610002 + baseIdx}`, staffId: staff[1]?.id || staff[0]?.id, staffName: staff[1]?.name || staff[0]?.name, shiftId: shifts[1]?.id, date: isoFromDaysAgo(1), dateStr: fmtDate(1).dateStr, shiftName: 'Ca Chiều (14:00–22:00)', checkIn: '13:56', checkOut: '22:10', hours: 8.2, otHours: 0.5, note: 'Hoàn tất bàn giao ca', status: 'checked_out' },
+    { id: `ATD-${610003 + baseIdx}`, staffId: staff[0]?.id, staffName: staff[0]?.name, date: isoFromDaysAgo(1), dateStr: fmtDate(1).dateStr, shiftName: 'Ca Sáng (08:00–14:00)', checkIn: '07:58', checkOut: '14:05', hours: 6.1, otHours: 0, note: 'Đúng giờ', status: 'checked_out' },
+    { id: `ATD-${610004 + baseIdx}`, staffId: staff[2]?.id || staff[0]?.id, staffName: staff[2]?.name || staff[0]?.name, date: isoFromDaysAgo(2), dateStr: fmtDate(2).dateStr, shiftName: 'Ca Chiều (14:00–22:00)', checkIn: '14:00', checkOut: '22:30', hours: 8.5, otHours: 0.5, note: 'Hỗ trợ kiểm kho cuối ngày', status: 'checked_out' },
+    { id: `ATD-${610005 + baseIdx}`, staffId: staff[1]?.id || staff[0]?.id, staffName: staff[1]?.name || staff[0]?.name, date: isoFromDaysAgo(2), dateStr: fmtDate(2).dateStr, shiftName: 'Ca Sáng (08:00–14:00)', checkIn: '08:00', checkOut: '17:00', hours: 9.0, otHours: 1, note: 'Tăng ca 1h', status: 'checked_out' },
+    { id: `ATD-${610006 + baseIdx}`, staffId: staff[0]?.id, staffName: staff[0]?.name, date: isoFromDaysAgo(3), dateStr: fmtDate(3).dateStr, shiftName: 'Ca Sáng (08:00–14:00)', checkIn: '07:52', checkOut: '14:00', hours: 6.1, otHours: 0, note: 'Đúng giờ', status: 'checked_out' },
+  ];
+
   const roster = {
     'Sáng_T2': staff[0]?.name || '',
     'Chiều_T2': staff[1]?.name || '',
@@ -710,8 +763,12 @@ function buildIndustryDataset(indKey, cfg) {
     'Chiều_T3': staff[2]?.name || '',
     'Sáng_T4': staff[1]?.name || '',
     'Chiều_T4': staff[2]?.name || '',
+    'Sáng_T5': staff[0]?.name || '',
+    'Chiều_T5': staff[1]?.name || '',
+    'Sáng_T6': staff[0]?.name || '',
+    'Chiều_T6': staff[2]?.name || '',
   };
-  return { products, orders, cashbook, shifts, stockIns, staff, roster };
+  return { products, orders, cashbook, shifts, stockIns, staff, roster, attendance };
 }
 
 const INDUSTRY_DEMO_CONFIGS = {
@@ -1050,14 +1107,34 @@ const INDUSTRY_DEMO_CONFIGS = {
 
 export function getDemoDataset(industryId) {
   if (industryId === 'ecom') {
+    const ecomStaff = [
+      { id: 'EMP-200001', name: 'Nguyễn Ngọc Trâm', phone: '0909111222', role: 'Trực Live & Chốt đơn', payPerShift: 240000, otRate: 45000, allowance: 600000, bonus: 300000, deduction: 0, loginEnabled: true, loginEmail: 'ngoctram.sale@gmail.com', accessRole: 'staff', status: 'active' },
+      { id: 'EMP-200002', name: 'Phạm Hoàng Nam', phone: '0918333444', role: 'Quản lý Kho & Đối soát COD', payPerShift: 260000, otRate: 50000, allowance: 700000, bonus: 400000, deduction: 0, loginEnabled: true, loginEmail: 'hoangnam.kho@gmail.com', accessRole: 'manager', status: 'active' },
+      { id: 'EMP-200003', name: 'Lê Văn Tùng', phone: '0938555666', role: 'Đóng gói & Bàn giao ĐVVC', payPerShift: 190000, otRate: 35000, allowance: 400000, bonus: 150000, deduction: 0, loginEnabled: false, loginEmail: '', accessRole: 'staff', status: 'active' },
+    ];
+    const ecomShifts = [
+      { id: 'SHF-910001', staffId: 'EMP-200001', staffName: 'Nguyễn Ngọc Trâm', shiftSlot: 'Ca Sáng (08:00–14:00)', slot: 'Sáng', area: 'Kho đóng hàng & Live', openingCash: 500000, openCash: 500000, cashSales: 485000, qrSales: 1240000, expectedCash: 985000, checklistDoneIds: ['CHKL-100001', 'CHKL-100002'], status: 'open', date: '2026-02-28', dateStr: '28/02/2026', openedAtStr: '28/02/2026 08:00' },
+      { id: 'SHF-910002', staffId: 'EMP-200002', staffName: 'Phạm Hoàng Nam', shiftSlot: 'Ca Chiều (14:00–21:00)', slot: 'Chiều', area: 'Kho đóng hàng & Live', openingCash: 500000, openCash: 500000, cashSales: 720000, qrSales: 1950000, expectedCash: 1220000, closingCash: 1220000, diff: 0, checklistDoneIds: ['CHKL-100001', 'CHKL-100002', 'CHKL-100003', 'CHKL-100004', 'CHKL-100005'], status: 'closed', date: '2026-02-27', dateStr: '27/02/2026', openedAtStr: '27/02/2026 14:00', closedAtStr: '27/02/2026 21:05' },
+    ];
+    const ecomAttendance = [
+      { id: 'ATD-910001', staffId: 'EMP-200001', staffName: 'Nguyễn Ngọc Trâm', shiftId: 'SHF-910001', date: '2026-02-28', dateStr: '28/02/2026', shiftName: 'Ca Sáng (08:00–14:00)', checkIn: '07:56', checkOut: '', hours: 0, otHours: 0, note: 'Đang trực ca live sáng', status: 'working' },
+      { id: 'ATD-910002', staffId: 'EMP-200002', staffName: 'Phạm Hoàng Nam', shiftId: 'SHF-910002', date: '2026-02-27', dateStr: '27/02/2026', shiftName: 'Ca Chiều (14:00–21:00)', checkIn: '13:55', checkOut: '21:10', hours: 7.3, otHours: 0.5, note: 'Đối soát COD & bàn giao SPX', status: 'checked_out' },
+      { id: 'ATD-910003', staffId: 'EMP-200003', staffName: 'Lê Văn Tùng', date: '2026-02-27', dateStr: '27/02/2026', shiftName: 'Ca Sáng (08:00–17:00)', checkIn: '08:00', checkOut: '18:00', hours: 10.0, otHours: 1, note: 'Đóng gói đơn sale ngày đôi', status: 'checked_out' },
+      { id: 'ATD-910004', staffId: 'EMP-200001', staffName: 'Nguyễn Ngọc Trâm', date: '2026-02-26', dateStr: '26/02/2026', shiftName: 'Ca Sáng (08:00–14:00)', checkIn: '07:58', checkOut: '14:15', hours: 6.3, otHours: 0, note: 'Chốt đơn TikTok', status: 'checked_out' },
+    ];
+    const ecomRoster = {
+      'Sáng_T2': 'Nguyễn Ngọc Trâm', 'Chiều_T2': 'Phạm Hoàng Nam', 'Sáng_T3': 'Nguyễn Ngọc Trâm', 'Chiều_T3': 'Lê Văn Tùng',
+      'Sáng_T4': 'Phạm Hoàng Nam', 'Chiều_T4': 'Lê Văn Tùng', 'Sáng_T5': 'Nguyễn Ngọc Trâm', 'Chiều_T5': 'Phạm Hoàng Nam',
+    };
     return {
       products: ECOM_DEMO_PRODUCTS,
       orders: ECOM_DEMO_ORDERS,
       cashbook: ECOM_DEMO_CASHBOOK,
-      shifts: [],
+      shifts: ecomShifts,
       stockIns: ECOM_DEMO_STOCK_INS,
-      staff: DEMO_STAFF,
-      roster: DEMO_ROSTER,
+      staff: ecomStaff,
+      roster: ecomRoster,
+      attendance: ecomAttendance,
     };
   }
   const cfg = INDUSTRY_DEMO_CONFIGS[industryId];
@@ -1072,5 +1149,6 @@ export function getDemoDataset(industryId) {
     stockIns: DEMO_STOCK_INS,
     staff: DEMO_STAFF,
     roster: DEMO_ROSTER,
+    attendance: DEMO_ATTENDANCE,
   };
 }

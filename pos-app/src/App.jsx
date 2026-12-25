@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { auth, db, googleProvider } from './firebase';
 import SideDrawer from './components/SideDrawer';
-import { APP_ID, DEFAULT_NAV_ORDER, getEffectiveLimits, getMonthKey, loadNavPrefs, resolveEffectiveTier, saveNavPrefs } from './services/quota';
+import { APP_ID, DEFAULT_NAV_ORDER, getEffectiveLimits, getMonthKey, loadNavPrefs, resolveEffectiveTier, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
 import { getIndustryPreset, INDUSTRY_PRESETS } from './services/industryPresets';
 import { loadWorkspaceCatalogs, saveWorkspaceCatalogs } from './services/masterCatalogs';
 import {
@@ -67,6 +67,7 @@ import {
   SimpleSettingsPage,
 } from './pages/ExtraPages';
 import { ShiftsPage, StockInPage, RecurringExpensesPage } from './pages/CoreOperationsPages';
+import { HrStaffPage, HrPayrollPage } from './pages/HrPages';
 import ReceiptModal from './components/ReceiptModal';
 import SaaSSelect from './components/SaaSSelect';
 import PricingSection from './components/PricingSection';
@@ -211,7 +212,8 @@ export default function App() {
   });
   const profileRef = useRef(null);
   const [remoteVersions, setRemoteVersions] = useState({ coreVersion: '', industryVersions: {}, releaseHistory: [] });
-  const [shopBrand, setShopBrand] = useState(() => loadShopBrand());
+  const brandScopeKey = wsId || launchContext?.industry || 'retail_fnb';
+  const [shopBrand, setShopBrand] = useState(() => loadShopBrand(launchContext?.industry || 'retail_fnb'));
   const [reportPeriod, setReportPeriod] = useState('7d');
   const [roleMode, setRoleMode] = useState(() => {
     try {
@@ -281,10 +283,18 @@ export default function App() {
   };
 
   useEffect(() => {
-    const onBrandUpdate = (e) => setShopBrand(e.detail || loadShopBrand());
+    setShopBrand(loadShopBrand(brandScopeKey));
+  }, [brandScopeKey]);
+
+  useEffect(() => {
+    const onBrandUpdate = (e) => {
+      const d = e.detail;
+      if (d && d._scopeKey && d._scopeKey !== brandScopeKey) return;
+      setShopBrand(d || loadShopBrand(brandScopeKey));
+    };
     window.addEventListener('fdl-brand-updated', onBrandUpdate);
     return () => window.removeEventListener('fdl-brand-updated', onBrandUpdate);
-  }, []);
+  }, [brandScopeKey]);
 
   const activeTheme = useMemo(() => getShopTheme(shopBrand.themeId), [shopBrand.themeId]);
 
@@ -450,6 +460,9 @@ export default function App() {
         setCashbook(ds.cashbook);
         setShifts(ds.shifts);
         setStockIns(ds.stockIns);
+        if (ds.staff) setStaffList(ds.staff);
+        if (ds.roster) setRoster(ds.roster);
+        if (ds.attendance) setAttendance(ds.attendance);
         setSyncedFlags({ products: true, orders: true, cashbook: true });
       } else {
         setSyncedFlags({ products: false, orders: false, cashbook: false });
@@ -484,13 +497,13 @@ export default function App() {
           accountName: remote.accountName || local.accountName || '',
           shopName: remote.shopName || remote.name || local.shopName || '',
         });
-        if (staffSession && remote.shopName) {
+        if (remote.shopName || remote.themeId || remote.logoUrl) {
           saveShopBrand({
-            shopName: remote.shopName || remote.name || 'Cửa hàng',
-            logoUrl: remote.logoUrl || '',
-            themeId: remote.themeId || shopBrand.themeId,
-            secondaryThemeId: remote.secondaryThemeId || shopBrand.secondaryThemeId,
-          });
+            ...(remote.shopName || remote.name ? { shopName: remote.shopName || remote.name } : {}),
+            ...(remote.logoUrl !== undefined ? { logoUrl: remote.logoUrl || '' } : {}),
+            ...(remote.themeId ? { themeId: remote.themeId } : {}),
+            ...(remote.secondaryThemeId ? { secondaryThemeId: remote.secondaryThemeId } : {}),
+          }, wsId);
         }
         if (staffSession && remote.industry) {
           setLaunchContext({ appId: APP_ID, industry: remote.industry });
@@ -951,6 +964,8 @@ export default function App() {
         { group: 'TÀI CHÍNH', id: 'cashbook', label: preset.cashbookLabel, icon: Wallet, roles: ['owner', 'manager'] },
         { group: 'TÀI CHÍNH', id: 'expenses', label: 'Chi phí định kỳ & Lương', icon: CalendarClock, roles: ['owner'] },
         { group: 'TÀI CHÍNH', id: 'customers', label: preset.customersLabel || 'Công nợ & Khách quen', icon: Users, roles: ['owner', 'manager', 'staff'] },
+        { group: 'NHÂN SỰ', id: 'hr_staff', label: 'Nhân viên & Lịch ca', icon: Users, roles: ['owner', 'manager'] },
+        { group: 'NHÂN SỰ', id: 'hr_payroll', label: 'Chấm công & Bảng lương', icon: Clock, roles: ['owner', 'manager'] },
       ];
     },
     [preset]
@@ -1510,6 +1525,8 @@ export default function App() {
           <TabErrorBoundary tabKey={tab} onReset={() => setTab('dashboard')}>
           {tab === 'dashboard' && (
             <DashboardPage
+              key={`dash_${brandScopeKey}`}
+              brandScopeKey={brandScopeKey}
               products={products}
               orders={orders}
               cashbook={cashbook}
@@ -1710,6 +1727,83 @@ export default function App() {
               }
             />
           )}
+          {tab === 'hr_staff' && (
+            <HrStaffPage
+              user={user}
+              wsId={wsId}
+              staffList={staffList}
+              roster={roster}
+              attendance={attendance}
+              onLocalStaffAdd={(emp) => {
+                setStaffList((prev) => {
+                  const next = [emp, ...prev];
+                  const nextMembers = syncStaffToSecurityMembers(next, securityConfig?.staffMembers || []);
+                  const nextSec = { ...securityConfig, staffMembers: nextMembers };
+                  setSecurityConfig(nextSec);
+                  saveSecurityConfig(wsId, nextSec);
+                  if (!isDemoMode && wsId && user?.uid) {
+                    syncWorkspaceStaffInvites(wsId, shopBrand.shopName || 'Cửa hàng', industryId, nextMembers).catch(() => {});
+                  }
+                  return next;
+                });
+                logAudit('CREATE', 'Nhân sự', `Thêm nhân viên ${emp.name} (${emp.id})${emp.loginEnabled ? ` • Cấp Gmail ${emp.loginEmail}` : ''}`);
+              }}
+              onLocalStaffUpdate={(id, patch) => {
+                setStaffList((prev) => {
+                  const next = prev.map((e) => (e.id === id ? { ...e, ...patch } : e));
+                  const nextMembers = syncStaffToSecurityMembers(next, securityConfig?.staffMembers || []);
+                  const nextSec = { ...securityConfig, staffMembers: nextMembers };
+                  setSecurityConfig(nextSec);
+                  saveSecurityConfig(wsId, nextSec);
+                  if (!isDemoMode && wsId && user?.uid) {
+                    syncWorkspaceStaffInvites(wsId, shopBrand.shopName || 'Cửa hàng', industryId, nextMembers).catch(() => {});
+                  }
+                  return next;
+                });
+                logAudit('UPDATE', 'Nhân sự', `Cập nhật hồ sơ nhân viên ${patch?.name || id}`);
+              }}
+              onLocalStaffDelete={(id) => {
+                setStaffList((prev) => {
+                  const next = prev.filter((e) => e.id !== id);
+                  const nextMembers = syncStaffToSecurityMembers(next, securityConfig?.staffMembers || []);
+                  const nextSec = { ...securityConfig, staffMembers: nextMembers };
+                  setSecurityConfig(nextSec);
+                  saveSecurityConfig(wsId, nextSec);
+                  if (!isDemoMode && wsId && user?.uid) {
+                    syncWorkspaceStaffInvites(wsId, shopBrand.shopName || 'Cửa hàng', industryId, nextMembers).catch(() => {});
+                  }
+                  return next;
+                });
+                logAudit('DELETE', 'Nhân sự', `Xóa nhân viên ${id}`);
+              }}
+              onLocalRosterChange={(k, v) => setRoster((prev) => ({ ...prev, [k]: v }))}
+            />
+          )}
+          {tab === 'hr_payroll' && (
+            <HrPayrollPage
+              user={user}
+              wsId={wsId}
+              staffList={staffList}
+              roster={roster}
+              attendance={attendance}
+              cashbook={cashbook}
+              onLocalAttendanceAdd={(rec) => {
+                setAttendance((prev) => [rec, ...prev]);
+                logAudit('CREATE', 'Chấm công', `Chấm công ${rec.staffName} (${rec.dateStr} • ${rec.checkIn})`);
+              }}
+              onLocalAttendanceUpdate={(id, patch) => {
+                setAttendance((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+                logAudit('UPDATE', 'Chấm công', `Cập nhật chấm công ${id}${patch.hours ? ` (${patch.hours}h)` : ''}`);
+              }}
+              onLocalStaffUpdate={(id, patch) => {
+                setStaffList((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)));
+              }}
+              onLocalCashbookAdd={(entry) => {
+                setCashbook((prev) => [entry, ...prev]);
+                logAudit('CREATE', 'Bảng lương', `${entry.title} (${new Intl.NumberFormat('vi-VN').format(Number(entry.amount) || 0)} đ)`);
+              }}
+            />
+          )}
           {(tab === 'stock_in' || tab === 'production') && (
             <StockInPage
               mode={tab === 'production' ? 'production' : 'commerce'}
@@ -1758,6 +1852,8 @@ export default function App() {
           )}
           {tab === 'settings' && (
             <SimpleSettingsPage
+              key={`settings_${brandScopeKey}`}
+              brandScopeKey={brandScopeKey}
               user={user}
               workspace={workspace}
               wsId={wsId}

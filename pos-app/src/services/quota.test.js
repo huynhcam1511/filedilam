@@ -15,10 +15,14 @@ import {
   filterByPeriod,
   computeMaxAssemblableQty,
   validateProductionOrder,
+  computeAttendanceHours,
+  computeEmployeePayroll,
+  syncStaffToSecurityMembers,
 } from './quota.js';
 import { getIndustryPreset, getCodStatusInfo, getChannelDefaults, INDUSTRY_PRESETS } from './industryPresets.js';
 import { getDefaultCatalogs, DEFAULT_SHIFT_CHECKLISTS } from './masterCatalogs.js';
 import { getDemoDataset } from './demoData.js';
+import { getBrandStorageKey } from './shopTheme.js';
 
 describe('quota & POS calculation helpers', () => {
   it('applies Free Beta generous limits when freeBetaMode is true', () => {
@@ -266,6 +270,53 @@ describe('quota & POS calculation helpers', () => {
       if (ind !== 'retail_fnb') {
         assert.equal(ds.products[0].name.includes('Cà Phê Sữa Đá'), false, `${ind} leaked F&B coffee`);
       }
+      assert.ok(Array.isArray(ds.attendance) && ds.attendance.length >= 4, `${ind} attendance`);
     });
+  });
+
+  it('isolates shop brand storage keys per workspace/industry scope', () => {
+    assert.notEqual(getBrandStorageKey('uid1_pos_ecom'), getBrandStorageKey('uid1_pos_fashion'));
+    assert.equal(getBrandStorageKey('fashion'), 'fdl_shop_brand_v1_fashion');
+  });
+
+  it('computes real attendance hours, actual payroll from attendance, and syncs Gmail login staff', () => {
+    assert.equal(computeAttendanceHours('06:54', '14:05'), 7.2);
+    assert.equal(computeAttendanceHours('22:00', '02:30'), 4.5);
+    assert.equal(computeAttendanceHours('08:00', ''), 0);
+
+    const emp = {
+      id: 'EMP-1',
+      name: 'Nguyễn Thảo Vy',
+      payPerShift: 200000,
+      otRate: 40000,
+      allowance: 500000,
+      bonus: 100000,
+      deduction: 50000,
+      loginEnabled: true,
+      loginEmail: 'Vy.Sale@gmail.com',
+      accessRole: 'manager',
+    };
+    const att = [
+      { id: 'ATD-1', staffId: 'EMP-1', staffName: 'Nguyễn Thảo Vy', date: '2026-02-26', checkIn: '08:00', checkOut: '14:00', hours: 6, otHours: 0 },
+      { id: 'ATD-2', staffId: 'EMP-1', staffName: 'Nguyễn Thảo Vy', date: '2026-02-27', checkIn: '08:00', checkOut: '17:00', hours: 9, otHours: 1 },
+      { id: 'ATD-3', staffId: 'EMP-1', staffName: 'Nguyễn Thảo Vy', date: '2026-01-15', checkIn: '08:00', checkOut: '14:00', hours: 6, otHours: 0 },
+    ];
+    const pay = computeEmployeePayroll(emp, att, { 'Sáng_T2': 'Nguyễn Thảo Vy' }, '2026-02');
+    assert.equal(pay.actualShifts, 2);
+    assert.equal(pay.scheduledShifts, 1);
+    assert.equal(pay.totalHours, 15);
+    assert.equal(pay.otHours, 1);
+    assert.equal(pay.basePay, 400000);
+    assert.equal(pay.otPay, 40000);
+    assert.equal(pay.netPay, 990000);
+
+    const synced = syncStaffToSecurityMembers(
+      [emp, { id: 'EMP-2', name: 'Kho', loginEnabled: false, loginEmail: '' }],
+      []
+    );
+    assert.equal(synced.length, 1);
+    assert.equal(synced[0].email, 'vy.sale@gmail.com');
+    assert.equal(synced[0].role, 'manager');
+    assert.equal(synced[0].empId, 'EMP-1');
   });
 });

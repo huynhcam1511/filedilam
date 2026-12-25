@@ -17,7 +17,7 @@ import {
   MoreVertical,
 } from 'lucide-react';
 import { db } from '../firebase';
-import { getTodayKey, computeRecipeCost, validateProductionOrder } from '../services/quota';
+import { getTodayKey, computeRecipeCost, validateProductionOrder, computeAttendanceHours } from '../services/quota';
 import { DEFAULT_SHIFT_CHECKLISTS } from '../services/masterCatalogs';
 import FilterDropdown from '../components/FilterDropdown';
 import SaaSSelect from '../components/SaaSSelect';
@@ -73,6 +73,7 @@ export function ShiftsPage({
   const [shiftArea, setShiftArea] = useState('Quầy chính');
   const [openNote, setOpenNote] = useState('');
   const [openChecklistDoneIds, setOpenChecklistDoneIds] = useState([]);
+  const [autoCheckIn, setAutoCheckIn] = useState(true);
   const [closingCash, setClosingCash] = useState('');
   const [closeNote, setCloseNote] = useState('');
   const [newEmpName, setNewEmpName] = useState('');
@@ -152,17 +153,25 @@ export function ShiftsPage({
   const handleOpenShift = async (e) => {
     e.preventDefault();
     const id = `SHF-${Date.now().toString().slice(-6)}`;
+    const now = new Date();
+    const todayIso = getTodayKey(now);
+    const todayVn = todayIso.split('-').reverse().join('/');
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const matchedEmp = (staffList || []).find((s) => s.name === staffName) || staffList[0] || null;
     const record = {
       id,
       status: 'open',
-      staffName: staffName.trim() || 'Thu ngân',
+      staffId: matchedEmp?.id || '',
+      staffName: staffName.trim() || matchedEmp?.name || 'Thu ngân',
       shiftSlot,
       area: shiftArea,
       openingCash: Number(openingCash) || 0,
+      openCash: Number(openingCash) || 0,
       checklistDoneIds: openChecklistDoneIds,
       note: openNote.trim(),
-      openedAtStr: new Date().toLocaleString('vi-VN'),
-      date: getTodayKey(),
+      openedAtStr: `${todayVn} ${hhmm}`,
+      date: todayIso,
+      dateStr: todayVn,
     };
     if (typeof onLocalShiftAdd === 'function') onLocalShiftAdd(record);
     if (user?.uid && wsId) {
@@ -172,16 +181,44 @@ export function ShiftsPage({
         updatedAt: serverTimestamp(),
       }).catch(() => {});
     }
+    if (autoCheckIn && typeof onLocalAttendanceAdd === 'function') {
+      const attId = `ATD-${Date.now().toString().slice(-6)}`;
+      const attRec = {
+        id: attId,
+        staffId: matchedEmp?.id || '',
+        staffName: record.staffName,
+        shiftId: id,
+        date: todayIso,
+        dateStr: todayVn,
+        shiftName: shiftSlot,
+        checkIn: hhmm,
+        checkOut: '',
+        hours: 0,
+        otHours: 0,
+        note: `Tự động chấm công khi mở ca ${id}`,
+        status: 'working',
+      };
+      onLocalAttendanceAdd(attRec);
+      if (user?.uid && wsId) {
+        setDoc(doc(db, 'webapp_workspaces', wsId, 'attendance', attId), {
+          ...attRec,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+    }
     setOpenNote('');
     setOpenChecklistDoneIds([]);
     setDrawerOpen(false);
-    setMsg(`Đã mở ca ${id} (${shiftSlot}) thành công.`);
-    setTimeout(() => setMsg(''), 2500);
+    setMsg(`Đã mở ca ${id}${autoCheckIn ? ' & chấm công Vào Ca' : ''}.`);
+    setTimeout(() => setMsg(''), 2800);
   };
 
   const handleCloseShift = async (e) => {
     e.preventDefault();
     if (!activeShift) return;
+    const now = new Date();
+    const todayVn = getTodayKey(now).split('-').reverse().join('/');
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const actual = Number(closingCash || shiftStats.expectedCash) || 0;
     const diff = actual - shiftStats.expectedCash;
     const patch = {
@@ -194,7 +231,7 @@ export function ShiftsPage({
       diff,
       checklistDoneIds: activeShift.checklistDoneIds || [],
       note: closeNote.trim(),
-      closedAtStr: new Date().toLocaleString('vi-VN'),
+      closedAtStr: `${todayVn} ${hhmm}`,
     };
     if (typeof onLocalShiftUpdate === 'function') {
       onLocalShiftUpdate(activeShift.id, patch);
@@ -206,10 +243,27 @@ export function ShiftsPage({
         { merge: true }
       ).catch(() => {});
     }
+    // Tự động ghi nhận Ra Ca cho bản ghi chấm công đang mở của ca này
+    const openAtt = (attendance || []).find(
+      (a) => !a.checkOut && (a.shiftId === activeShift.id || a.staffName === activeShift.staffName)
+    );
+    if (openAtt && typeof onLocalAttendanceUpdate === 'function') {
+      const hours = Math.max(0.5, computeAttendanceHours(openAtt.checkIn, hhmm));
+      const autoOt = hours > 8 ? Math.round((hours - 8) * 10) / 10 : Number(openAtt.otHours) || 0;
+      const attPatch = { checkOut: hhmm, hours, otHours: autoOt, status: 'checked_out' };
+      onLocalAttendanceUpdate(openAtt.id, attPatch);
+      if (user?.uid && wsId) {
+        setDoc(
+          doc(db, 'webapp_workspaces', wsId, 'attendance', openAtt.id),
+          { ...attPatch, updatedAt: serverTimestamp() },
+          { merge: true }
+        ).catch(() => {});
+      }
+    }
     setClosingCash('');
     setCloseNote('');
     setDrawerOpen(false);
-    setMsg(`Đã chốt ca ${activeShift.id} & lưu biên bản bàn giao.`);
+    setMsg(`Đã chốt ca ${activeShift.id}${openAtt ? ' & ghi nhận Ra Ca chấm công' : ''}.`);
     setTimeout(() => setMsg(''), 3000);
   };
 
@@ -475,9 +529,6 @@ export function ShiftsPage({
             { id: 'cashier', label: 'Bàn giao Két Ca' },
             { id: 'checklist', label: `Checklist Ca (${activeShift ? `${activeChecklistDoneCount}/${checklists.length}` : checklists.length})` },
             { id: 'eod', label: 'Chốt ngày & Kiểm đếm' },
-            { id: 'roster', label: 'Lịch Ca & OT Tuần' },
-            { id: 'attendance', label: `Chấm công (${attendance.length})` },
-            { id: 'staff', label: `Lương & Phụ cấp (${staffList.length})` },
           ].map((t) => (
             <button
               key={t.id}
@@ -577,7 +628,7 @@ export function ShiftsPage({
                     <span>{s.status === 'open' ? 'Đang mở' : 'Đã chốt'}</span>
                   </span>
                 </td>
-                <td className="px-4 py-3 text-xs text-right tabular-nums">{formatVnd(s.openingCash)}</td>
+                <td className="px-4 py-3 text-xs text-right tabular-nums">{formatVnd(s.openingCash ?? s.openCash ?? 0)}</td>
                 <td className="px-4 py-3 text-xs text-right tabular-nums">
                   {s.status === 'open' ? formatVnd(shiftStats.cashSales) : formatVnd(s.cashSales)}
                 </td>
@@ -1170,6 +1221,15 @@ export function ShiftsPage({
                       />
                     </div>
                   </div>
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none pt-1">
+                    <input
+                      type="checkbox"
+                      checked={autoCheckIn}
+                      onChange={(e) => setAutoCheckIn(e.target.checked)}
+                      className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                    />
+                    <span>Tự động chấm công Vào Ca cho nhân viên nhận ca</span>
+                  </label>
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Bàn giao thiết bị &amp; Ghi chú đầu ca</label>
                     <input

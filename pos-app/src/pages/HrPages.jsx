@@ -1,0 +1,1205 @@
+import React, { useMemo, useState } from 'react';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import {
+  ArrowRight,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  KeyRound,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  UserPlus,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { db } from '../firebase';
+import {
+  computeAttendanceHours,
+  computeEmployeePayroll,
+  extractMonthKeyFromRecord,
+  getMonthKey,
+  getTodayKey,
+} from '../services/quota';
+import FilterDropdown from '../components/FilterDropdown';
+import SaaSSelect from '../components/SaaSSelect';
+import SideDrawer from '../components/SideDrawer';
+
+const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
+
+const WEEK_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+const SHIFT_SLOTS = ['Sáng', 'Chiều', 'Tối', 'Tăng ca OT'];
+
+function formatIsoToVn(iso) {
+  const s = String(iso || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
+  }
+  return s || '—';
+}
+
+/**
+ * NHÓM NHÂN SỰ 1: HỒ SƠ NHÂN VIÊN (EMP- + CẤP QUYỀN GMAIL TÙY CHỌN) & LỊCH CA TUẦN
+ */
+export function HrStaffPage({
+  user,
+  wsId,
+  staffList = [],
+  roster = {},
+  attendance = [],
+  onLocalStaffAdd,
+  onLocalStaffUpdate,
+  onLocalStaffDelete,
+  onLocalRosterChange,
+}) {
+  const [subTab, setSubTab] = useState('directory'); // 'directory' | 'roster'
+  const [query, setQuery] = useState('');
+  const [loginFilter, setLoginFilter] = useState('ALL');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingId, setEditingId] = useState('');
+  const [msg, setMsg] = useState('');
+
+  const [form, setForm] = useState({
+    name: '',
+    phone: '',
+    role: 'Thu ngân',
+    payPerShift: '200000',
+    otRate: '35000',
+    allowance: '500000',
+    bonus: '0',
+    deduction: '0',
+    loginEnabled: false,
+    loginEmail: '',
+    accessRole: 'staff',
+  });
+
+  const openCreateDrawer = () => {
+    setEditingId('');
+    setForm({
+      name: '',
+      phone: '',
+      role: 'Thu ngân',
+      payPerShift: '200000',
+      otRate: '35000',
+      allowance: '500000',
+      bonus: '0',
+      deduction: '0',
+      loginEnabled: false,
+      loginEmail: '',
+      accessRole: 'staff',
+    });
+    setDrawerOpen(true);
+  };
+
+  const openEditDrawer = (emp) => {
+    setEditingId(emp.id);
+    setForm({
+      name: emp.name || '',
+      phone: emp.phone || '',
+      role: emp.role || 'Nhân viên',
+      payPerShift: String(emp.payPerShift ?? emp.shiftRate ?? 200000),
+      otRate: String(emp.otRate ?? 35000),
+      allowance: String(emp.allowance ?? 0),
+      bonus: String(emp.bonus ?? 0),
+      deduction: String(emp.deduction ?? 0),
+      loginEnabled: Boolean(emp.loginEnabled && emp.loginEmail),
+      loginEmail: emp.loginEmail || '',
+      accessRole: emp.accessRole === 'manager' ? 'manager' : 'staff',
+    });
+    setDrawerOpen(true);
+  };
+
+  const filteredStaff = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (staffList || []).filter((emp) => {
+      if (loginFilter === 'has_login' && !(emp.loginEnabled && emp.loginEmail)) return false;
+      if (loginFilter === 'no_login' && emp.loginEnabled && emp.loginEmail) return false;
+      if (!q) return true;
+      return (
+        String(emp.id || '').toLowerCase().includes(q) ||
+        String(emp.name || '').toLowerCase().includes(q) ||
+        String(emp.phone || '').toLowerCase().includes(q) ||
+        String(emp.role || '').toLowerCase().includes(q) ||
+        String(emp.loginEmail || '').toLowerCase().includes(q)
+      );
+    });
+  }, [staffList, query, loginFilter]);
+
+  const handleSaveStaff = (e) => {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    const cleanEmail = form.loginEnabled ? form.loginEmail.trim().toLowerCase() : '';
+    const payload = {
+      name: form.name.trim(),
+      phone: form.phone.trim(),
+      role: form.role.trim() || 'Nhân viên',
+      payPerShift: Math.max(0, Number(form.payPerShift) || 0),
+      otRate: Math.max(0, Number(form.otRate) || 0),
+      allowance: Math.max(0, Number(form.allowance) || 0),
+      bonus: Math.max(0, Number(form.bonus) || 0),
+      deduction: Math.max(0, Number(form.deduction) || 0),
+      loginEnabled: Boolean(form.loginEnabled && cleanEmail),
+      loginEmail: cleanEmail,
+      accessRole: form.accessRole === 'manager' ? 'manager' : 'staff',
+      status: 'active',
+    };
+
+    if (editingId) {
+      onLocalStaffUpdate?.(editingId, payload);
+      if (user?.uid && wsId) {
+        setDoc(
+          doc(db, 'webapp_workspaces', wsId, 'staff', editingId),
+          { ...payload, updatedAt: serverTimestamp() },
+          { merge: true }
+        ).catch(() => {});
+      }
+      setMsg(`Đã cập nhật hồ sơ ${payload.name} (${editingId}).`);
+    } else {
+      const id = `EMP-${Date.now().toString().slice(-6)}`;
+      const emp = { id, ...payload };
+      onLocalStaffAdd?.(emp);
+      if (user?.uid && wsId) {
+        setDoc(doc(db, 'webapp_workspaces', wsId, 'staff', id), {
+          ...emp,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+      setMsg(`Đã thêm nhân viên ${emp.name} (${id}).`);
+    }
+    setDrawerOpen(false);
+    setTimeout(() => setMsg(''), 2800);
+  };
+
+  const handleAssignRoster = (slotKey, empName) => {
+    onLocalRosterChange?.(slotKey, empName);
+    if (user?.uid && wsId) {
+      setDoc(
+        doc(db, 'webapp_workspaces', wsId, 'roster', 'week'),
+        { ...roster, [slotKey]: empName, updatedAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+    }
+  };
+
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
+      {/* Toolbar 1 hàng chuẩn SaaS */}
+      <div className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-4 flex-wrap">
+          <div className="inline-flex items-center gap-1 border-b border-transparent">
+            <button
+              type="button"
+              onClick={() => setSubTab('directory')}
+              className={`h-8 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition ${
+                subTab === 'directory'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Hồ sơ Nhân sự ({staffList.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('roster')}
+              className={`h-8 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition ${
+                subTab === 'roster'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span>Lịch Ca &amp; OT Tuần</span>
+            </button>
+          </div>
+
+          {subTab === 'directory' && (
+            <>
+              <div className="relative w-56">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Tìm tên, SĐT, Gmail..."
+                  className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-slate-400"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <FilterDropdown
+                label="Tài khoản app"
+                value={loginFilter}
+                onChange={setLoginFilter}
+                options={[
+                  { value: 'ALL', label: 'Tất cả nhân sự' },
+                  { value: 'has_login', label: 'Có Gmail đăng nhập' },
+                  { value: 'no_login', label: 'Không cần đăng nhập' },
+                ]}
+              />
+            </>
+          )}
+          {msg && <span className="text-xs font-medium text-emerald-700">{msg}</span>}
+        </div>
+
+        <button
+          type="button"
+          onClick={openCreateDrawer}
+          className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+        >
+          <UserPlus className="w-3.5 h-3.5" />
+          <span>Thêm nhân viên</span>
+        </button>
+      </div>
+
+      {/* Tab 1: Danh sách Hồ sơ Nhân sự */}
+      {subTab === 'directory' && (
+        <div className="flex-1 min-h-0 overflow-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã NV</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Họ tên &amp; Liên hệ</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Vị trí công việc</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Đăng nhập phần mềm</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Lương ca</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Đơn giá OT</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Phụ cấp / tháng</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Lịch tuần</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 w-20"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredStaff.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="px-4 py-12 text-center text-xs text-slate-400">
+                    Chưa có nhân viên nào phù hợp. Bấm &ldquo;Thêm nhân viên&rdquo; để khai báo hồ sơ.
+                  </td>
+                </tr>
+              )}
+              {filteredStaff.map((emp) => {
+                const weekSlots = Object.values(roster || {}).filter((n) => n === emp.name).length;
+                const hasLogin = Boolean(emp.loginEnabled && emp.loginEmail);
+                return (
+                  <tr
+                    key={emp.id}
+                    onClick={() => openEditDrawer(emp)}
+                    className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                  >
+                    <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                      {emp.id}
+                    </td>
+                    <td className="px-3.5 py-2.5">
+                      <div className="text-xs font-semibold text-slate-900">{emp.name}</div>
+                      <div className="text-[11px] text-slate-500 font-mono">{emp.phone || 'Chưa có SĐT'}</div>
+                    </td>
+                    <td className="px-3.5 py-2.5 text-xs text-slate-700">{emp.role}</td>
+                    <td className="px-3.5 py-2.5">
+                      {hasLogin ? (
+                        <div>
+                          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-800">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                            <span>{emp.accessRole === 'manager' ? 'Quản lý' : 'Thu ngân'}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-mono">{emp.loginEmail}</div>
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+                          <span className="w-1.5 h-1.5 rounded-full bg-slate-300 shrink-0" />
+                          <span>Chỉ chấm công &amp; lương</span>
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-xs font-medium text-slate-800 text-right tabular-nums whitespace-nowrap">
+                      {formatVnd(emp.payPerShift ?? emp.shiftRate)}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-xs text-slate-600 text-right tabular-nums whitespace-nowrap">
+                      {formatVnd(emp.otRate || 35000)}/h
+                    </td>
+                    <td className="px-3.5 py-2.5 text-xs text-slate-600 text-right tabular-nums whitespace-nowrap">
+                      {formatVnd(emp.allowance || 0)}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-xs text-slate-700 text-right tabular-nums whitespace-nowrap">
+                      {weekSlots} ca/tuần
+                    </td>
+                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditDrawer(emp)}
+                          title="Chỉnh sửa hồ sơ"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onLocalStaffDelete?.(emp.id)}
+                          title="Xóa nhân viên"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Tab 2: Lịch Ca & OT Tuần */}
+      {subTab === 'roster' && (
+        <div className="flex-1 min-h-0 overflow-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 w-36 whitespace-nowrap">Ca làm</th>
+                {WEEK_DAYS.map((d) => (
+                  <th key={d} className="sticky top-0 z-20 bg-white h-10 px-2.5 py-2.5 border-b border-slate-200 text-center whitespace-nowrap">
+                    {d}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {SHIFT_SLOTS.map((slot) => (
+                <tr key={slot} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
+                  <td className="px-3.5 py-3 text-xs font-semibold text-slate-900 whitespace-nowrap">
+                    Ca {slot}
+                  </td>
+                  {WEEK_DAYS.map((d) => {
+                    const key = `${slot}_${d}`;
+                    const val = roster[key] || '';
+                    return (
+                      <td key={key} className="px-2 py-2.5">
+                        <SaaSSelect
+                          value={val}
+                          size="xs"
+                          onChange={(next) => handleAssignRoster(key, next)}
+                          placeholder="-- Trống --"
+                          options={[
+                            { value: '', label: '-- Trống --' },
+                            ...staffList.map((emp) => ({ value: emp.name, label: emp.name })),
+                          ]}
+                        />
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Side Drawer Thêm / Sửa Hồ sơ Nhân sự */}
+      <SideDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title={editingId ? `Cập nhật nhân sự ${editingId}` : 'Thêm nhân viên mới'}
+      >
+        <form onSubmit={handleSaveStaff} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="col-span-2">
+              <label className="block text-xs font-medium text-slate-600 mb-1">Họ và tên</label>
+              <input
+                type="text"
+                required
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                placeholder="Nguyễn Minh Anh"
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-slate-400"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Số điện thoại</label>
+              <input
+                type="text"
+                value={form.phone}
+                onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                placeholder="0909123456"
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-slate-400"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Vị trí công việc</label>
+              <input
+                type="text"
+                value={form.role}
+                onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}
+                placeholder="Thu ngân / Kho / Thợ"
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-slate-400"
+              />
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-slate-100">
+            <div className="text-[13px] font-semibold font-heading text-slate-900 mb-2.5">Mức lương &amp; Phụ cấp</div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Lương mỗi ca (đ)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1000"
+                  value={form.payPerShift}
+                  onChange={(e) => setForm((f) => ({ ...f, payPerShift: e.target.value }))}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Đơn giá OT / giờ (đ)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1000"
+                  value={form.otRate}
+                  onChange={(e) => setForm((f) => ({ ...f, otRate: e.target.value }))}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Phụ cấp tháng (đ)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="10000"
+                  value={form.allowance}
+                  onChange={(e) => setForm((f) => ({ ...f, allowance: e.target.value }))}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Thưởng kỳ này (đ)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="10000"
+                  value={form.bonus}
+                  onChange={(e) => setForm((f) => ({ ...f, bonus: e.target.value }))}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 space-y-3">
+            <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900">
+                <KeyRound className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Cấp quyền đăng nhập phần mềm (Gmail)</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={form.loginEnabled}
+                onChange={(e) => setForm((f) => ({ ...f, loginEnabled: e.target.checked }))}
+                className="w-4 h-4 accent-emerald-600 cursor-pointer"
+              />
+            </label>
+
+            {form.loginEnabled && (
+              <div className="grid grid-cols-1 gap-3 pl-0.5">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Gmail đăng nhập</label>
+                  <input
+                    type="email"
+                    required
+                    value={form.loginEmail}
+                    onChange={(e) => setForm((f) => ({ ...f, loginEmail: e.target.value }))}
+                    placeholder="nhanvien@gmail.com"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-slate-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Quyền truy cập</label>
+                  <SaaSSelect
+                    size="md"
+                    value={form.accessRole}
+                    onChange={(val) => setForm((f) => ({ ...f, accessRole: val }))}
+                    options={[
+                      { value: 'staff', label: 'Thu ngân (Chỉ bán hàng & mở ca)' },
+                      { value: 'manager', label: 'Quản lý (Kho, đơn, ca & nhân sự)' },
+                    ]}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+            >
+              {editingId ? 'Lưu thay đổi' : 'Thêm nhân viên'}
+            </button>
+          </div>
+        </form>
+      </SideDrawer>
+    </div>
+  );
+}
+
+/**
+ * NHÓM NHÂN SỰ 2: CHẤM CÔNG THỰC TẾ (ATD-) & BẢNG LƯƠNG THÁNG LIÊN KẾT SỔ THU CHI
+ */
+export function HrPayrollPage({
+  user,
+  wsId,
+  staffList = [],
+  roster = {},
+  attendance = [],
+  cashbook = [],
+  onLocalAttendanceAdd,
+  onLocalAttendanceUpdate,
+  onLocalStaffUpdate,
+  onLocalCashbookAdd,
+}) {
+  const [subTab, setSubTab] = useState('attendance'); // 'attendance' | 'payroll'
+  const [staffFilter, setStaffFilter] = useState('ALL');
+  const [monthFilter, setMonthFilter] = useState(() => {
+    const months = (attendance || []).map(extractMonthKeyFromRecord).filter(Boolean).sort();
+    return months.length ? months[months.length - 1] : getMonthKey();
+  });
+  const [attDrawerOpen, setAttDrawerOpen] = useState(false);
+  const [editingAtt, setEditingAtt] = useState(null);
+  const [payDrawerEmp, setPayDrawerEmp] = useState(null);
+  const [payForm, setPayForm] = useState({ allowance: '0', bonus: '0', deduction: '0' });
+  const [msg, setMsg] = useState('');
+
+  const [attForm, setAttForm] = useState({
+    staffName: staffList[0]?.name || '',
+    date: getTodayKey(),
+    checkIn: '08:00',
+    checkOut: '',
+    otHours: '0',
+    note: '',
+  });
+
+  const availableMonths = useMemo(() => {
+    const set = new Set([getMonthKey()]);
+    (attendance || []).forEach((a) => {
+      const m = extractMonthKeyFromRecord(a);
+      if (m) set.add(m);
+    });
+    return Array.from(set).sort().reverse();
+  }, [attendance]);
+
+  const filteredAttendance = useMemo(() => {
+    return (attendance || []).filter((a) => {
+      if (staffFilter !== 'ALL' && a.staffName !== staffFilter) return false;
+      if (monthFilter !== 'ALL') {
+        const m = extractMonthKeyFromRecord(a);
+        if (m && m !== monthFilter) return false;
+      }
+      return true;
+    });
+  }, [attendance, staffFilter, monthFilter]);
+
+  const paidPayrollIds = useMemo(() => {
+    const set = new Set();
+    const targetMonthLabel = monthFilter !== 'ALL' ? `${monthFilter.slice(5, 7)}/${monthFilter.slice(0, 4)}` : '';
+    (cashbook || []).forEach((c) => {
+      if (c.payrollEmpId && (!c.payrollMonth || c.payrollMonth === monthFilter)) {
+        set.add(c.payrollEmpId);
+      } else if (targetMonthLabel && c.type === 'out' && String(c.title || '').includes(targetMonthLabel)) {
+        (staffList || []).forEach((emp) => {
+          if (String(c.partner || '') === emp.name && String(c.title || '').toLowerCase().includes('lương')) {
+            set.add(emp.id);
+          }
+        });
+      }
+    });
+    return set;
+  }, [cashbook, monthFilter, staffList]);
+
+  const payrollRows = useMemo(() => {
+    const activeMonth = monthFilter === 'ALL' ? '' : monthFilter;
+    return (staffList || []).map((emp) => ({
+      emp,
+      calc: computeEmployeePayroll(emp, attendance, roster, activeMonth),
+      paid: paidPayrollIds.has(emp.id),
+    }));
+  }, [staffList, attendance, roster, monthFilter, paidPayrollIds]);
+
+  const totalPayrollNet = useMemo(
+    () => payrollRows.reduce((s, r) => s + r.calc.netPay, 0),
+    [payrollRows]
+  );
+
+  const openNewCheckIn = () => {
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    setEditingAtt(null);
+    setAttForm({
+      staffName: staffList[0]?.name || '',
+      date: getTodayKey(),
+      checkIn: hhmm,
+      checkOut: '',
+      otHours: '0',
+      note: '',
+    });
+    setAttDrawerOpen(true);
+  };
+
+  const openEditAtt = (att) => {
+    setEditingAtt(att);
+    const isoDate = /^\d{4}-\d{2}-\d{2}/.test(String(att.date || ''))
+      ? att.date
+      : getTodayKey();
+    setAttForm({
+      staffName: att.staffName || '',
+      date: isoDate,
+      checkIn: att.checkIn || '08:00',
+      checkOut: att.checkOut || '',
+      otHours: String(att.otHours || 0),
+      note: att.note || '',
+    });
+    setAttDrawerOpen(true);
+  };
+
+  const handleSaveAttendance = (e) => {
+    e.preventDefault();
+    const targetEmp = staffList.find((s) => s.name === attForm.staffName) || staffList[0];
+    if (!targetEmp) return;
+    const hours = computeAttendanceHours(attForm.checkIn, attForm.checkOut);
+    const dateStr = formatIsoToVn(attForm.date);
+    const payload = {
+      staffId: targetEmp.id,
+      staffName: targetEmp.name,
+      date: attForm.date,
+      dateStr,
+      checkIn: attForm.checkIn,
+      checkOut: attForm.checkOut,
+      hours,
+      otHours: Math.max(0, Number(attForm.otHours) || 0),
+      note: attForm.note.trim() || 'Chấm công trên app',
+      status: attForm.checkOut ? 'checked_out' : 'working',
+    };
+
+    if (editingAtt) {
+      onLocalAttendanceUpdate?.(editingAtt.id, payload);
+      if (user?.uid && wsId) {
+        setDoc(
+          doc(db, 'webapp_workspaces', wsId, 'attendance', editingAtt.id),
+          { ...payload, updatedAt: serverTimestamp() },
+          { merge: true }
+        ).catch(() => {});
+      }
+      setMsg(`Đã cập nhật chấm công ${editingAtt.id} (${hours}h).`);
+    } else {
+      const id = `ATD-${Date.now().toString().slice(-6)}`;
+      const rec = { id, ...payload };
+      onLocalAttendanceAdd?.(rec);
+      if (user?.uid && wsId) {
+        setDoc(doc(db, 'webapp_workspaces', wsId, 'attendance', id), {
+          ...rec,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+      setMsg(`Đã chấm công cho ${targetEmp.name} lúc ${attForm.checkIn}.`);
+    }
+    setAttDrawerOpen(false);
+    setTimeout(() => setMsg(''), 2800);
+  };
+
+  const handleQuickCheckOut = (att) => {
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const hours = Math.max(0.5, computeAttendanceHours(att.checkIn, hhmm));
+    const autoOt = hours > 8 ? Math.round((hours - 8) * 10) / 10 : Number(att.otHours) || 0;
+    const patch = { checkOut: hhmm, hours, otHours: autoOt, status: 'checked_out' };
+    onLocalAttendanceUpdate?.(att.id, patch);
+    if (user?.uid && wsId) {
+      setDoc(
+        doc(db, 'webapp_workspaces', wsId, 'attendance', att.id),
+        { ...patch, updatedAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+    }
+    setMsg(`Đã ghi nhận Ra Ca cho ${att.staffName} (${hours}h${autoOt > 0 ? `, OT +${autoOt}h` : ''}).`);
+    setTimeout(() => setMsg(''), 2800);
+  };
+
+  const handleSettlePayroll = (row) => {
+    if (row.paid || row.calc.netPay <= 0) return;
+    const todayVn = formatIsoToVn(getTodayKey());
+    const periodLabel = monthFilter !== 'ALL' ? `${monthFilter.slice(5, 7)}/${monthFilter.slice(0, 4)}` : todayVn.slice(3);
+    const txnId = `TXN-${Date.now().toString().slice(-6)}`;
+    const entry = {
+      id: txnId,
+      type: 'out',
+      expenseGroup: 'Nhân viên',
+      category: 'Nhân viên',
+      title: `Chi lương kỳ ${periodLabel} — ${row.emp.name} (${row.calc.actualShifts} ca, ${row.calc.otHours}h OT)`,
+      partner: row.emp.name,
+      phone: row.emp.phone || '',
+      amount: row.calc.netPay,
+      date: todayVn,
+      dateStr: todayVn,
+      payrollEmpId: row.emp.id,
+      payrollMonth: monthFilter,
+    };
+    onLocalCashbookAdd?.(entry);
+    if (user?.uid && wsId) {
+      setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', txnId), {
+        ...entry,
+        createdAt: serverTimestamp(),
+      }).catch(() => {});
+    }
+    setMsg(`Đã tạo phiếu chi lương ${txnId} (${formatVnd(row.calc.netPay)}) trong Sổ Thu – Chi.`);
+    setTimeout(() => setMsg(''), 3500);
+  };
+
+  const openPayAdjustDrawer = (emp) => {
+    setPayDrawerEmp(emp);
+    setPayForm({
+      allowance: String(emp.allowance || 0),
+      bonus: String(emp.bonus || 0),
+      deduction: String(emp.deduction || 0),
+    });
+  };
+
+  const handleSavePayAdjust = (e) => {
+    e.preventDefault();
+    if (!payDrawerEmp) return;
+    const patch = {
+      allowance: Math.max(0, Number(payForm.allowance) || 0),
+      bonus: Math.max(0, Number(payForm.bonus) || 0),
+      deduction: Math.max(0, Number(payForm.deduction) || 0),
+    };
+    onLocalStaffUpdate?.(payDrawerEmp.id, patch);
+    if (user?.uid && wsId) {
+      setDoc(
+        doc(db, 'webapp_workspaces', wsId, 'staff', payDrawerEmp.id),
+        { ...patch, updatedAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+    }
+    setPayDrawerEmp(null);
+    setMsg(`Đã cập nhật phụ cấp & thưởng cho ${payDrawerEmp.name}.`);
+    setTimeout(() => setMsg(''), 2500);
+  };
+
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
+      {/* Toolbar 1 hàng chuẩn SaaS */}
+      <div className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setSubTab('attendance')}
+              className={`h-8 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition ${
+                subTab === 'attendance'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>Chấm công ({filteredAttendance.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('payroll')}
+              className={`h-8 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition ${
+                subTab === 'payroll'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Wallet className="w-3.5 h-3.5" />
+              <span>Bảng lương tháng ({staffList.length})</span>
+            </button>
+          </div>
+
+          <FilterDropdown
+            label="Kỳ tháng"
+            value={monthFilter}
+            onChange={setMonthFilter}
+            options={[
+              { value: 'ALL', label: 'Tất cả tháng' },
+              ...availableMonths.map((m) => ({
+                value: m,
+                label: `Tháng ${m.slice(5, 7)}/${m.slice(0, 4)}`,
+              })),
+            ]}
+          />
+
+          {subTab === 'attendance' && (
+            <FilterDropdown
+              label="Nhân viên"
+              value={staffFilter}
+              onChange={setStaffFilter}
+              options={[
+                { value: 'ALL', label: 'Tất cả nhân viên' },
+                ...staffList.map((e) => ({ value: e.name, label: e.name })),
+              ]}
+            />
+          )}
+
+          {subTab === 'payroll' && (
+            <div className="text-xs text-slate-600 tabular-nums">
+              Tổng quỹ lương kỳ này: <strong className="text-slate-900">{formatVnd(totalPayrollNet)}</strong>
+            </div>
+          )}
+
+          {msg && <span className="text-xs font-medium text-emerald-700">{msg}</span>}
+        </div>
+
+        {subTab === 'attendance' && (
+          <button
+            type="button"
+            onClick={openNewCheckIn}
+            className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Chấm công Vào Ca</span>
+          </button>
+        )}
+      </div>
+
+      {/* Tab 1: Chấm công Thực tế */}
+      {subTab === 'attendance' && (
+        <div className="flex-1 min-h-0 overflow-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã CC</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Nhân viên</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Ngày</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Giờ vào / ra</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Tổng giờ</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Giờ OT</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Liên kết Ca / Ghi chú</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right w-28"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredAttendance.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="px-4 py-12 text-center text-xs text-slate-400">
+                    Chưa có lượt chấm công nào trong kỳ này.
+                  </td>
+                </tr>
+              )}
+              {filteredAttendance.map((att) => {
+                const displayDate = att.dateStr || formatIsoToVn(att.date);
+                const computedHours = Number(att.hours) || computeAttendanceHours(att.checkIn, att.checkOut);
+                return (
+                  <tr
+                    key={att.id}
+                    onClick={() => openEditAtt(att)}
+                    className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                  >
+                    <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                      {att.id}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-xs font-semibold text-slate-900 whitespace-nowrap">
+                      {att.staffName}
+                    </td>
+                    <td className="px-3.5 py-2.5 font-mono text-xs text-slate-600 whitespace-nowrap">
+                      {displayDate}
+                    </td>
+                    <td className="px-3.5 py-2.5 font-mono text-xs text-slate-700 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>{att.checkIn || '—'}</span>
+                        <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
+                        {att.checkOut ? (
+                          <span>{att.checkOut}</span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-emerald-700 font-sans font-semibold">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            <span>Đang làm</span>
+                          </span>
+                        )}
+                      </span>
+                    </td>
+                    <td className="px-3.5 py-2.5 text-xs font-semibold text-slate-900 text-right tabular-nums whitespace-nowrap">
+                      {computedHours > 0 ? `${computedHours}h` : '—'}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-xs font-semibold text-amber-600 text-right tabular-nums whitespace-nowrap">
+                      {Number(att.otHours) > 0 ? `+${att.otHours}h` : '0h'}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-xs text-slate-500">
+                      {att.shiftId && (
+                        <span className="font-mono text-[11px] font-semibold text-slate-700 mr-1.5">{att.shiftId}</span>
+                      )}
+                      <span>{att.note || att.shiftName || '—'}</span>
+                    </td>
+                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      {!att.checkOut ? (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickCheckOut(att)}
+                          className="h-7 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold"
+                        >
+                          Ra Ca
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openEditAtt(att)}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                          title="Chỉnh sửa giờ công"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Tab 2: Bảng Lương Tháng (Tính từ Chấm công Thực tế) */}
+      {subTab === 'payroll' && (
+        <div className="flex-1 min-h-0 overflow-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã NV</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Nhân viên</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Lương ca</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Công thực tế</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Tiền OT</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Phụ cấp &amp; Thưởng</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Thực lĩnh</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payrollRows.map((row) => {
+                const { emp, calc, paid } = row;
+                return (
+                  <tr
+                    key={emp.id}
+                    onClick={() => openPayAdjustDrawer(emp)}
+                    className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                  >
+                    <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                      {emp.id}
+                    </td>
+                    <td className="px-3.5 py-2.5">
+                      <div className="text-xs font-semibold text-slate-900">{emp.name}</div>
+                      <div className="text-[11px] text-slate-500">{emp.role}</div>
+                    </td>
+                    <td className="px-3.5 py-2.5 text-xs text-slate-700 text-right tabular-nums whitespace-nowrap">
+                      {formatVnd(calc.payPerShift)}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
+                      <div className="text-xs font-semibold text-slate-900">
+                        {calc.actualShifts} ca ({calc.totalHours}h)
+                      </div>
+                      <div className="text-[11px] text-slate-400">Lịch tuần: {calc.scheduledShifts} ca</div>
+                    </td>
+                    <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
+                      <div className="text-xs font-semibold text-amber-600">{formatVnd(calc.otPay)}</div>
+                      <div className="text-[11px] text-slate-400">{calc.otHours}h OT</div>
+                    </td>
+                    <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
+                      <div className="text-xs text-slate-800">{formatVnd(calc.allowance + calc.bonus - calc.deduction)}</div>
+                      {calc.deduction > 0 && (
+                        <div className="text-[11px] text-rose-600">Khấu trừ {formatVnd(calc.deduction)}</div>
+                      )}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-xs font-bold text-emerald-700 text-right tabular-nums whitespace-nowrap">
+                      {formatVnd(calc.netPay)}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      {paid ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Đã chi lương</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={calc.netPay <= 0}
+                          onClick={() => handleSettlePayroll(row)}
+                          className="h-7 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 text-white text-[11px] font-semibold transition"
+                        >
+                          Chốt &amp; Chi lương
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Side Drawer Chấm công Vào / Sửa giờ công */}
+      <SideDrawer
+        open={attDrawerOpen}
+        onClose={() => setAttDrawerOpen(false)}
+        title={editingAtt ? `Chỉnh sửa chấm công ${editingAtt.id}` : 'Chấm công Vào Ca'}
+      >
+        <form onSubmit={handleSaveAttendance} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Nhân viên</label>
+            <SaaSSelect
+              size="md"
+              value={attForm.staffName}
+              onChange={(val) => setAttForm((f) => ({ ...f, staffName: val }))}
+              options={staffList.map((e) => ({ value: e.name, label: `${e.name} — ${e.role}` }))}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Ngày làm việc</label>
+            <div className="relative w-full h-9 px-3 rounded-lg border border-slate-200 bg-white flex items-center justify-between text-xs tabular-nums">
+              <span className="text-slate-800 font-medium">{formatIsoToVn(attForm.date)}</span>
+              <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
+              <input
+                type="date"
+                value={attForm.date}
+                onChange={(e) => setAttForm((f) => ({ ...f, date: e.target.value }))}
+                onClick={(e) => e.currentTarget.showPicker?.()}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Giờ vào (24h)</label>
+              <input
+                type="time"
+                required
+                value={attForm.checkIn}
+                onChange={(e) => setAttForm((f) => ({ ...f, checkIn: e.target.value }))}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-slate-400"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Giờ ra (để trống nếu đang làm)</label>
+              <input
+                type="time"
+                value={attForm.checkOut}
+                onChange={(e) => setAttForm((f) => ({ ...f, checkOut: e.target.value }))}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-slate-400"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Giờ tăng ca OT duyệt thêm</label>
+            <input
+              type="number"
+              min="0"
+              step="0.5"
+              value={attForm.otHours}
+              onChange={(e) => setAttForm((f) => ({ ...f, otHours: e.target.value }))}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Ghi chú</label>
+            <input
+              type="text"
+              value={attForm.note}
+              onChange={(e) => setAttForm((f) => ({ ...f, note: e.target.value }))}
+              placeholder="Đứng ca sáng / Hỗ trợ kiểm kho"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-slate-400"
+            />
+          </div>
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setAttDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+            >
+              {editingAtt ? 'Lưu chấm công' : 'Xác nhận Vào Ca'}
+            </button>
+          </div>
+        </form>
+      </SideDrawer>
+
+      {/* Side Drawer Điều chỉnh Phụ cấp / Thưởng / Khấu trừ */}
+      <SideDrawer
+        open={Boolean(payDrawerEmp)}
+        onClose={() => setPayDrawerEmp(null)}
+        title={payDrawerEmp ? `Điều chỉnh lương — ${payDrawerEmp.name}` : ''}
+      >
+        <form onSubmit={handleSavePayAdjust} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Phụ cấp tháng (đ)</label>
+            <input
+              type="number"
+              min="0"
+              step="10000"
+              value={payForm.allowance}
+              onChange={(e) => setPayForm((f) => ({ ...f, allowance: e.target.value }))}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Thưởng doanh số / Chuyên cần (đ)</label>
+            <input
+              type="number"
+              min="0"
+              step="10000"
+              value={payForm.bonus}
+              onChange={(e) => setPayForm((f) => ({ ...f, bonus: e.target.value }))}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Khấu trừ / Tạm ứng (đ)</label>
+            <input
+              type="number"
+              min="0"
+              step="10000"
+              value={payForm.deduction}
+              onChange={(e) => setPayForm((f) => ({ ...f, deduction: e.target.value }))}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+            />
+          </div>
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setPayDrawerEmp(null)}
+              className="h-9 px-4 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+            >
+              Lưu điều chỉnh
+            </button>
+          </div>
+        </form>
+      </SideDrawer>
+    </div>
+  );
+}

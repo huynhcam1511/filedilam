@@ -1211,6 +1211,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
  * 4. TÙY BIẾN GIAO DIỆN (LOGO, MÀU CHỦ ĐẠO), NGÂN HÀNG & MÁY IN
  */
 export function SimpleSettingsPage({
+  brandScopeKey,
   user,
   workspace,
   wsId,
@@ -1236,7 +1237,9 @@ export function SimpleSettingsPage({
   industryName = 'Cửa hàng',
   onApplyUpdate,
 }) {
-  const initialBrand = useMemo(() => loadShopBrand(), []);
+  const scope = brandScopeKey || wsId || industryId || 'retail_fnb';
+  const sk = (k) => `${k}_${scope}`;
+  const initialBrand = useMemo(() => loadShopBrand(scope), [scope]);
   const [shopName, setShopName] = useState(initialBrand.shopName || workspace?.name || 'Cửa hàng của tôi');
   const [shopTagline, setShopTagline] = useState(initialBrand.tagline || workspace?.tagline || '');
   const [ownerName, setOwnerName] = useState(initialBrand.ownerName || workspace?.ownerName || '');
@@ -1247,11 +1250,11 @@ export function SimpleSettingsPage({
   const [receiptFooter, setReceiptFooter] = useState(initialBrand.receiptFooter || workspace?.receiptFooter || 'Cảm ơn quý khách & Hẹn gặp lại!');
   const [momoPhone, setMomoPhone] = useState(() => {
     if (workspace?.momoPhone) return workspace.momoPhone;
-    try { return localStorage.getItem('fdl_pos_momo_phone') || ''; } catch { return ''; }
+    try { return localStorage.getItem(sk('fdl_pos_momo_phone')) || ''; } catch { return ''; }
   });
   const [openingCashBalance, setOpeningCashBalance] = useState(() => {
     if (workspace?.openingCashBalance !== undefined) return String(workspace.openingCashBalance);
-    try { return localStorage.getItem('fdl_pos_opening_cash_bal') || '0'; } catch { return '0'; }
+    try { return localStorage.getItem(sk('fdl_pos_opening_cash_bal')) || '0'; } catch { return '0'; }
   });
   const [logoUrl, setLogoUrl] = useState(initialBrand.logoUrl || '');
   const [themeId, setThemeId] = useState(initialBrand.themeId || 'mint');
@@ -1393,7 +1396,7 @@ export function SimpleSettingsPage({
   const [bankBin, setBankBin] = useState(() => {
     if (workspace?.bankBin) return workspace.bankBin;
     try {
-      return localStorage.getItem('fdl_pos_bank_bin') || '970422';
+      return localStorage.getItem(sk('fdl_pos_bank_bin')) || '970422';
     } catch {
       return '970422';
     }
@@ -1401,7 +1404,7 @@ export function SimpleSettingsPage({
   const [bankAcc, setBankAcc] = useState(() => {
     if (workspace?.accountNo) return workspace.accountNo;
     try {
-      return localStorage.getItem('fdl_pos_bank_acc') || '';
+      return localStorage.getItem(sk('fdl_pos_bank_acc')) || '';
     } catch {
       return '';
     }
@@ -1409,42 +1412,42 @@ export function SimpleSettingsPage({
   const [accountName, setAccountName] = useState(() => {
     if (workspace?.accountName) return workspace.accountName;
     try {
-      return localStorage.getItem('fdl_pos_bank_name') || '';
+      return localStorage.getItem(sk('fdl_pos_bank_name')) || '';
     } catch {
       return '';
     }
   });
   const [paperSize, setPaperSize] = useState(() => {
     try {
-      return localStorage.getItem('fdl_pos_paper_size') || 'K80';
+      return localStorage.getItem(sk('fdl_pos_paper_size')) || 'K80';
     } catch {
       return 'K80';
     }
   });
   const [thermalBold, setThermalBold] = useState(() => {
     try {
-      const v = localStorage.getItem('fdl_pos_thermal_bw');
+      const v = localStorage.getItem(sk('fdl_pos_thermal_bw'));
       return v === null ? true : v === '1';
     } catch {
       return true;
     }
   });
   const [showColorCustom, setShowColorCustom] = useState(false);
-  const [posShowImages, setPosShowImages] = useState(() => loadShopBrand().posShowImages !== false);
+  const [posShowImages, setPosShowImages] = useState(() => loadShopBrand(scope).posShowImages !== false);
   const [ownerPin, setOwnerPin] = useState(() => {
-    try { return localStorage.getItem('fdl_pos_owner_pin') || '1234'; } catch { return '1234'; }
+    try { return localStorage.getItem(sk('fdl_pos_owner_pin')) || '1234'; } catch { return '1234'; }
   });
   const [managerPin, setManagerPin] = useState(() => {
-    try { return localStorage.getItem('fdl_pos_manager_pin') || '2222'; } catch { return '2222'; }
+    try { return localStorage.getItem(sk('fdl_pos_manager_pin')) || '2222'; } catch { return '2222'; }
   });
   const [staffPin, setStaffPin] = useState(() => {
-    try { return localStorage.getItem('fdl_pos_staff_pin') || '0000'; } catch { return '0000'; }
+    try { return localStorage.getItem(sk('fdl_pos_staff_pin')) || '0000'; } catch { return '0000'; }
   });
   const [defaultRole, setDefaultRole] = useState(() => {
-    try { return localStorage.getItem('fdl_pos_default_role') || 'owner'; } catch { return 'owner'; }
+    try { return localStorage.getItem(sk('fdl_pos_default_role')) || 'owner'; } catch { return 'owner'; }
   });
   const [requirePinOnOpen, setRequirePinOnOpen] = useState(() => {
-    try { return localStorage.getItem('fdl_pos_require_pin_on_open') === '1'; } catch { return false; }
+    try { return localStorage.getItem(sk('fdl_pos_require_pin_on_open')) === '1'; } catch { return false; }
   });
   const [saved, setSaved] = useState(false);
 
@@ -1454,7 +1457,7 @@ export function SimpleSettingsPage({
     try {
       const dataUrl = await resizeImageToDataUrl(file, 180);
       setLogoUrl(dataUrl);
-      saveShopBrand({ shopName: shopName.trim(), logoUrl: dataUrl, themeId });
+      saveShopBrand({ shopName: shopName.trim(), logoUrl: dataUrl, themeId }, scope);
     } catch {}
   };
 
@@ -1470,7 +1473,7 @@ export function SimpleSettingsPage({
         receiptFooter: receiptFooter.trim(),
         themeId,
         secondaryThemeId: nextThemeId,
-      });
+      }, scope);
       return;
     }
     setThemeId(nextThemeId);
@@ -1483,7 +1486,7 @@ export function SimpleSettingsPage({
       receiptFooter: receiptFooter.trim(),
       themeId: nextThemeId,
       secondaryThemeId,
-    });
+    }, scope);
   };
 
   const handleSelectColorPair = (pair) => {
@@ -1503,7 +1506,7 @@ export function SimpleSettingsPage({
       receiptFooter: receiptFooter.trim(),
       themeId: pair.primary,
       secondaryThemeId: pair.secondary,
-    });
+    }, scope);
   };
 
   const handleHexChange = (val) => {
@@ -1522,7 +1525,7 @@ export function SimpleSettingsPage({
           receiptFooter: receiptFooter.trim(),
           themeId,
           secondaryThemeId: nextId,
-        });
+        }, scope);
       }
       return;
     }
@@ -1538,7 +1541,7 @@ export function SimpleSettingsPage({
         receiptFooter: receiptFooter.trim(),
         themeId: nextId,
         secondaryThemeId,
-      });
+      }, scope);
     }
   };
 
@@ -1563,20 +1566,20 @@ export function SimpleSettingsPage({
       themeId,
       secondaryThemeId,
       posShowImages,
-    });
+    }, scope);
     try {
-      localStorage.setItem('fdl_pos_shop_name', cleanShop);
-      localStorage.setItem('fdl_pos_bank_bin', cleanBin);
-      localStorage.setItem('fdl_pos_bank_acc', cleanAcc);
-      localStorage.setItem('fdl_pos_bank_name', cleanAccName);
-      localStorage.setItem('fdl_pos_momo_phone', momoPhone.trim());
-      localStorage.setItem('fdl_pos_opening_cash_bal', String(Number(openingCashBalance) || 0));
-      localStorage.setItem('fdl_pos_paper_size', paperSize);
-      localStorage.setItem('fdl_pos_owner_pin', ownerPin.trim() || '1234');
-      localStorage.setItem('fdl_pos_manager_pin', managerPin.trim() || '2222');
-      localStorage.setItem('fdl_pos_staff_pin', staffPin.trim() || '0000');
-      localStorage.setItem('fdl_pos_default_role', defaultRole);
-      localStorage.setItem('fdl_pos_require_pin_on_open', requirePinOnOpen ? '1' : '0');
+      localStorage.setItem(sk('fdl_pos_shop_name'), cleanShop);
+      localStorage.setItem(sk('fdl_pos_bank_bin'), cleanBin);
+      localStorage.setItem(sk('fdl_pos_bank_acc'), cleanAcc);
+      localStorage.setItem(sk('fdl_pos_bank_name'), cleanAccName);
+      localStorage.setItem(sk('fdl_pos_momo_phone'), momoPhone.trim());
+      localStorage.setItem(sk('fdl_pos_opening_cash_bal'), String(Number(openingCashBalance) || 0));
+      localStorage.setItem(sk('fdl_pos_paper_size'), paperSize);
+      localStorage.setItem(sk('fdl_pos_owner_pin'), ownerPin.trim() || '1234');
+      localStorage.setItem(sk('fdl_pos_manager_pin'), managerPin.trim() || '2222');
+      localStorage.setItem(sk('fdl_pos_staff_pin'), staffPin.trim() || '0000');
+      localStorage.setItem(sk('fdl_pos_default_role'), defaultRole);
+      localStorage.setItem(sk('fdl_pos_require_pin_on_open'), requirePinOnOpen ? '1' : '0');
     } catch {}
 
     if (typeof onWorkspaceUpdate === 'function') {
@@ -1876,7 +1879,7 @@ export function SimpleSettingsPage({
                             type="button"
                             onClick={() => {
                               setLogoUrl('');
-                              saveShopBrand({ shopName: shopName.trim(), logoUrl: '', themeId });
+                              saveShopBrand({ shopName: shopName.trim(), logoUrl: '', themeId }, scope);
                             }}
                             className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50"
                           >
@@ -1897,7 +1900,7 @@ export function SimpleSettingsPage({
                         onChange={(e) => {
                           const v = e.target.value;
                           setShopName(v);
-                          try { localStorage.setItem('fdl_pos_shop_name', v.trim()); } catch {}
+                          try { localStorage.setItem(sk('fdl_pos_shop_name'), v.trim()); } catch {}
                           if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ shopName: v.trim() || 'Cửa hàng của tôi', name: v.trim() || 'Cửa hàng của tôi' });
                         }}
                         className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
@@ -2203,7 +2206,7 @@ export function SimpleSettingsPage({
                         value={bankBin}
                         onChange={(bin) => {
                           setBankBin(bin);
-                          try { localStorage.setItem('fdl_pos_bank_bin', bin); } catch {}
+                          try { localStorage.setItem(sk('fdl_pos_bank_bin'), bin); } catch {}
                           if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ bankBin: bin });
                         }}
                       />
@@ -2216,7 +2219,7 @@ export function SimpleSettingsPage({
                         onChange={(e) => {
                           const v = e.target.value;
                           setBankAcc(v);
-                          try { localStorage.setItem('fdl_pos_bank_acc', v.trim()); } catch {}
+                          try { localStorage.setItem(sk('fdl_pos_bank_acc'), v.trim()); } catch {}
                           if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountNo: v.trim() });
                         }}
                         className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] font-mono focus:outline-none focus:border-emerald-600"
@@ -2232,7 +2235,7 @@ export function SimpleSettingsPage({
                         const v = e.target.value;
                         setAccountName(v);
                         const upper = v.trim().toUpperCase();
-                        try { localStorage.setItem('fdl_pos_bank_name', upper); } catch {}
+                        try { localStorage.setItem(sk('fdl_pos_bank_name'), upper); } catch {}
                         if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountName: upper });
                       }}
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[13px] uppercase focus:outline-none focus:border-emerald-600"
@@ -2271,7 +2274,7 @@ export function SimpleSettingsPage({
                         onChange={(e) => {
                           const checked = e.target.checked;
                           setThermalBold(checked);
-                          try { localStorage.setItem('fdl_pos_thermal_bw', checked ? '1' : '0'); } catch {}
+                          try { localStorage.setItem(sk('fdl_pos_thermal_bw'), checked ? '1' : '0'); } catch {}
                         }}
                         className="accent-emerald-600"
                       />
@@ -2285,7 +2288,7 @@ export function SimpleSettingsPage({
                         type="button"
                         onClick={() => {
                           setPaperSize(sz);
-                          try { localStorage.setItem('fdl_pos_paper_size', sz); } catch {}
+                          try { localStorage.setItem(sk('fdl_pos_paper_size'), sz); } catch {}
                         }}
                         className={`h-8 rounded-md text-xs font-bold transition ${
                           paperSize === sz ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'

@@ -14,6 +14,7 @@ import { EXPENSE_GROUPS, classifyExpenseGroup } from './CoreOperationsPages';
 import EChartBox from '../components/EChartBox';
 
 export default function DashboardPage({
+  brandScopeKey,
   products,
   orders,
   cashbook,
@@ -31,10 +32,11 @@ export default function DashboardPage({
   const [localPeriod, setLocalPeriod] = useState('7d');
   const period = controlledPeriod || localPeriod;
   const setPeriod = onChangePeriod || setLocalPeriod;
+  const targetStorageKey = `fdl_pos_targets_v1_${brandScopeKey || preset?.id || 'retail_fnb'}`;
   const [targets, setTargets] = useState(() => {
     const defaults = { today: 500000, '7d': 1500000, month: 6000000, all: 15000000 };
     try {
-      const saved = JSON.parse(localStorage.getItem('fdl_pos_targets_v1') || 'null');
+      const saved = JSON.parse(localStorage.getItem(targetStorageKey) || 'null');
       return saved && typeof saved === 'object' ? { ...defaults, ...saved } : defaults;
     } catch {
       return defaults;
@@ -947,7 +949,7 @@ export default function DashboardPage({
                 const val = Math.max(10000, Number(digits) || kpis.weeklyTarget);
                 const next = { ...targets, [period]: val };
                 setTargets(next);
-                try { localStorage.setItem('fdl_pos_targets_v1', JSON.stringify(next)); } catch {}
+                try { localStorage.setItem(targetStorageKey, JSON.stringify(next)); } catch {}
                 setEditingTarget(false);
               }}
               className="mt-2.5 space-y-1.5"

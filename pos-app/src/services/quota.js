@@ -545,6 +545,8 @@ export const DEFAULT_NAV_ORDER = [
   'cashbook',
   'expenses',
   'customers',
+  'hr_staff',
+  'hr_payroll',
 ];
 
 export function loadNavPrefs(wsId, workspace) {
@@ -631,4 +633,99 @@ export function validateProductionOrder(targetProduct, requestedQty, products = 
     shortages,
     reason: qty <= 0 ? 'Số lượng sản xuất phải lớn hơn 0.' : shortages.length > 0 ? 'Nguyên vật liệu trong kho không đủ.' : '',
   };
+}
+
+export function computeAttendanceHours(checkIn, checkOut) {
+  const ci = String(checkIn || '').trim();
+  const co = String(checkOut || '').trim();
+  if (!ci || !co) return 0;
+  const [inH, inM] = ci.split(':').map((x) => Number(x));
+  const [outH, outM] = co.split(':').map((x) => Number(x));
+  if ([inH, inM, outH, outM].some((n) => Number.isNaN(n))) return 0;
+  let diffMins = outH * 60 + outM - (inH * 60 + inM);
+  if (diffMins < 0) diffMins += 24 * 60;
+  return Math.round((diffMins / 60) * 10) / 10;
+}
+
+export function extractMonthKeyFromRecord(rec) {
+  const iso = String(rec?.date || '').trim();
+  if (/^\d{4}-\d{2}/.test(iso)) return iso.slice(0, 7);
+  const dmy = String(rec?.dateStr || rec?.date || '').trim();
+  const m = dmy.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (m) return `${m[3]}-${m[2]}`;
+  return '';
+}
+
+export function computeEmployeePayroll(emp, attendanceList = [], roster = {}, monthKey = '') {
+  if (!emp) {
+    return {
+      actualShifts: 0,
+      scheduledShifts: 0,
+      totalHours: 0,
+      otHours: 0,
+      payPerShift: 0,
+      basePay: 0,
+      otPay: 0,
+      allowance: 0,
+      bonus: 0,
+      deduction: 0,
+      netPay: 0,
+    };
+  }
+  const matchedAtt = (attendanceList || []).filter((a) => {
+    const sameEmp = (emp.id && a.staffId && a.staffId === emp.id) || a.staffName === emp.name;
+    if (!sameEmp) return false;
+    if (!monthKey) return true;
+    const recMonth = extractMonthKeyFromRecord(a);
+    return !recMonth || recMonth === monthKey;
+  });
+  const actualShifts = matchedAtt.length;
+  const totalHours = Math.round(
+    matchedAtt.reduce((sum, a) => sum + (Number(a.hours) || computeAttendanceHours(a.checkIn, a.checkOut)), 0) * 10
+  ) / 10;
+  const otHours = Math.round(matchedAtt.reduce((sum, a) => sum + (Number(a.otHours) || 0), 0) * 10) / 10;
+  const scheduledShifts = Object.values(roster || {}).filter((n) => n === emp.name).length;
+  const payPerShift = Math.max(0, Number(emp.payPerShift ?? emp.shiftRate) || 0);
+  const otRate = Math.max(0, Number(emp.otRate) || 35000);
+  const basePay = actualShifts * payPerShift;
+  const otPay = Math.round(otHours * otRate);
+  const allowance = Math.max(0, Number(emp.allowance) || 0);
+  const bonus = Math.max(0, Number(emp.bonus) || 0);
+  const deduction = Math.max(0, Number(emp.deduction) || 0);
+  const netPay = Math.max(0, basePay + otPay + allowance + bonus - deduction);
+  return {
+    actualShifts,
+    scheduledShifts,
+    totalHours,
+    otHours,
+    payPerShift,
+    basePay,
+    otPay,
+    allowance,
+    bonus,
+    deduction,
+    netPay,
+  };
+}
+
+export function syncStaffToSecurityMembers(staffList = [], existingMembers = []) {
+  const byEmail = new Map();
+  const manualOnly = (existingMembers || []).filter((m) => !m.empId);
+  manualOnly.forEach((m) => {
+    const em = String(m.email || '').trim().toLowerCase();
+    if (em) byEmail.set(em, m);
+  });
+  (staffList || []).forEach((emp) => {
+    const email = String(emp.loginEmail || '').trim().toLowerCase();
+    if (!emp.loginEnabled || !email || !email.includes('@')) return;
+    byEmail.set(email, {
+      id: `STF-${emp.id || Date.now()}`,
+      empId: emp.id,
+      name: emp.name || email.split('@')[0],
+      email,
+      role: emp.accessRole === 'manager' ? 'manager' : 'staff',
+      active: emp.status !== 'inactive',
+    });
+  });
+  return Array.from(byEmail.values());
 }

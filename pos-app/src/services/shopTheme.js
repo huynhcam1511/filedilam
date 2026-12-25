@@ -340,9 +340,15 @@ export const COLOR_PAIR_PRESETS = [
 
 const STORAGE_KEY = 'fdl_shop_brand_v1';
 
-export function loadShopBrand() {
+export function getBrandStorageKey(scopeKey = '') {
+  const clean = String(scopeKey || '').trim();
+  return clean ? `${STORAGE_KEY}_${clean}` : STORAGE_KEY;
+}
+
+export function loadShopBrand(scopeKey = '') {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const key = getBrandStorageKey(scopeKey);
+    const raw = localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
       const tid = parsed.themeId || 'mint';
@@ -351,6 +357,10 @@ export function loadShopBrand() {
       const isSecValid = Boolean(SHOP_THEMES[stid]) || String(stid).startsWith('custom:#');
       return {
         shopName: parsed.shopName || '',
+        tagline: parsed.tagline || '',
+        ownerName: parsed.ownerName || '',
+        taxCode: parsed.taxCode || '',
+        fiscalYear: parsed.fiscalYear || '',
         logoUrl: parsed.logoUrl || '',
         phone: parsed.phone || '',
         address: parsed.address || '',
@@ -361,14 +371,17 @@ export function loadShopBrand() {
       };
     }
   } catch {}
-  return { shopName: '', logoUrl: '', phone: '', address: '', receiptFooter: '', themeId: 'mint', secondaryThemeId: 'amber', posShowImages: true };
+  return { shopName: '', tagline: '', ownerName: '', taxCode: '', fiscalYear: '', logoUrl: '', phone: '', address: '', receiptFooter: '', themeId: 'mint', secondaryThemeId: 'amber', posShowImages: true };
 }
 
-export function saveShopBrand(brand) {
+export function saveShopBrand(brand, scopeKey = '') {
   try {
-    const merged = { ...loadShopBrand(), ...(brand || {}) };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-    window.dispatchEvent(new CustomEvent('fdl-brand-updated', { detail: merged }));
+    const key = getBrandStorageKey(scopeKey);
+    const merged = { ...loadShopBrand(scopeKey), ...(brand || {}) };
+    localStorage.setItem(key, JSON.stringify(merged));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('fdl-brand-updated', { detail: { ...merged, _scopeKey: scopeKey || '' } }));
+    }
   } catch {}
 }
 
