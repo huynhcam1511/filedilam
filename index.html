@@ -38,6 +38,7 @@
         font-family: 'Google Sans Flex', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         color: #0a0a0a;
         background: #ffffff;
+        overflow-x: clip;
       }
       #portalShell .container {
         max-width: 1200px !important;
@@ -334,12 +335,25 @@
         flex-direction: column;
         justify-content: space-between;
         gap: 14px;
-        transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -4px rgba(15, 23, 42, 0.04);
+        transition:
+          transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+          box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+          border-color 0.25s ease;
       }
       .portal-card:hover {
-        border-color: #cbd5e1;
-        box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.08);
-        transform: translateY(-2px);
+        border-color: rgba(16, 185, 129, 0.42);
+        box-shadow:
+          0 18px 38px -12px rgba(5, 150, 105, 0.14),
+          0 8px 20px -6px rgba(15, 23, 42, 0.08);
+        transform: translateY(-6px);
+      }
+      .portal-card img {
+        transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        will-change: transform;
+      }
+      .portal-card:hover img {
+        transform: scale(1.04);
       }
       .portal-try-cta {
         display: inline-flex;
@@ -348,10 +362,16 @@
         font-size: 12.5px;
         font-weight: 600;
         color: #404040;
-        transition: color 0.15s ease;
+        transition: color 0.2s ease;
+      }
+      .portal-try-cta svg {
+        transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
       }
       .portal-card:hover .portal-try-cta {
         color: #059669;
+      }
+      .portal-card:hover .portal-try-cta svg {
+        transform: translateX(4px);
       }
       .portal-card h3 {
         font-family: 'Google Sans Flex', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -602,6 +622,36 @@
         height: 100%;
         object-fit: contain;
         display: block;
+      }
+
+      /* Dải nền Gradient full-bleed cho cụm 3 nhóm ngành hàng */
+      .industry-band-bg {
+        position: relative;
+        width: 100vw;
+        left: 50%;
+        margin-left: -50vw;
+        padding: 20px 0 36px;
+        margin-top: 8px;
+        margin-bottom: 24px;
+        background: linear-gradient(
+          180deg,
+          #ffffff 0%,
+          #ecfdf5 8%,
+          #f0fdf9 38%,
+          #f8fafc 78%,
+          #f8fafc 92%,
+          #ffffff 100%
+        );
+      }
+      .industry-band-inner {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+      @media (max-width: 768px) {
+        .industry-band-inner {
+          padding: 0 16px;
+        }
       }
 
       /* Khối giải pháp */
@@ -875,6 +925,9 @@
         <h2 style="font-size:26px; letter-spacing:-0.02em;">1 Cổng duy nhất, Chuẩn theo từng ngành nghề</h2>
       </div>
 
+      <!-- DẢI NỀN GRADIENT FULL-BLEED CHO CỤM 3 NHÓM NGÀNH HÀNG -->
+      <div class="industry-band-bg">
+        <div class="industry-band-inner">
       <!-- NHÓM NGÀNH 1: THƯƠNG MẠI -->
       <section id="phan-he" class="sol-section fdl-reveal">
         <div class="sol-head">
@@ -1014,6 +1067,8 @@
           </a>
         </div>
       </section>
+        </div>
+      </div>
 
       <!-- GIẢI PHÁP KẾ TOÁN, SỔ SÁCH & TÀI CHÍNH (Tạm ẩn tới Giai đoạn 2 - Phòng ban) -->
       <section id="giai-phap-ke-toan" class="sol-section fdl-reveal" style="display:none;">
