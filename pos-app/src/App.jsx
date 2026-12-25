@@ -1253,7 +1253,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setProfileOpen((o) => !o)}
-              className={`h-9 flex items-center gap-2 px-2 rounded-lg border transition whitespace-nowrap ${
+              className={`h-11 flex items-center gap-2.5 px-2.5 rounded-xl border transition whitespace-nowrap ${
                 profileOpen
                   ? 'bg-white border-slate-200 shadow-[0_2px_8px_rgba(15,23,42,0.08)]'
                   : 'border-transparent hover:bg-white hover:border-slate-200/80 hover:shadow-[0_2px_8px_rgba(15,23,42,0.06)]'
@@ -1265,14 +1265,14 @@ export default function App() {
                   alt=""
                   referrerPolicy="no-referrer"
                   onError={() => setAvatarError(true)}
-                  className="w-7 h-7 rounded-full border border-slate-200 object-cover shrink-0"
+                  className="w-8 h-8 rounded-full object-cover shrink-0"
                 />
               ) : (
-                <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center justify-center shrink-0">
                   {(user?.displayName || user?.email || 'U')[0].toUpperCase()}
                 </div>
               )}
-              <div className="hidden md:block text-left leading-tight">
+              <div className="hidden md:block text-left leading-snug">
                 <div className="text-xs font-semibold text-slate-900 whitespace-nowrap">
                   {user?.displayName || 'Chủ cửa hàng'}
                 </div>
@@ -1282,7 +1282,7 @@ export default function App() {
             </button>
 
             {profileOpen && (
-              <div className="absolute right-0 top-11 z-50 w-72 rounded-xl border border-slate-200/90 bg-white shadow-xl p-1.5">
+              <div className="absolute right-0 top-[50px] z-50 w-72 rounded-xl border border-slate-200/90 bg-white shadow-xl p-1.5">
                 <div className="px-2.5 py-2 border-b border-slate-100 mb-1 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-900 whitespace-nowrap">{planSummary.name}</span>
@@ -1312,29 +1312,8 @@ export default function App() {
                   </div>
                 </div>
                 {!staffSession ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProfileOpen(false);
-                      handleToggleRole();
-                    }}
-                    className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
-                  >
-                    <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
-                      <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span>Vai trò: {roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'}</span>
-                    </span>
-                    <span className="text-[11px] font-semibold text-slate-400">Đổi</span>
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium text-slate-700">
-                    <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>Vai trò: {roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'} (Đã khóa)</span>
-                  </div>
-                )}
-                {!staffSession ? (
                   <div className="px-2.5 py-1.5">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
                       Ngành đang sử dụng
                     </label>
                     <SaaSSelect
@@ -1361,28 +1340,40 @@ export default function App() {
                     Ngành shop: <strong className="text-slate-700">{preset.name}</strong>
                   </div>
                 )}
+                {!staffSession ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      handleToggleRole();
+                    }}
+                    className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
+                  >
+                    <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
+                      <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>Vai trò: {roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'}</span>
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-400">Đổi</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium text-slate-700">
+                    <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>Vai trò: {roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'} (Đã khóa)</span>
+                  </div>
+                )}
+                <div className="my-1 border-t border-slate-100" />
                 {!staffSession && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={handleBackToPortal}
-                      className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span>Về Cổng chọn phần mềm</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        setShowPricing(true);
-                      }}
-                      className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>Bảng giá &amp; Nâng cấp gói</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      setShowPricing(true);
+                    }}
+                    className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>Bảng giá &amp; Nâng cấp gói</span>
+                  </button>
                 )}
                 <a
                   href="/ecom"
@@ -1395,23 +1386,12 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setProfileOpen(false);
-                    setShowGuide(true);
-                  }}
-                  className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
-                >
-                  <LayoutDashboard className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span>Hướng dẫn nhanh 3 bước</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProfileOpen(false);
                     setShowFeedback(true);
                   }}
                   className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
                 >
                   <MessageSquarePlus className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span>Gửi góp ý Beta</span>
+                  <span>Gửi góp ý</span>
                 </button>
                 <div className="my-1 border-t border-slate-100" />
                 <button
