@@ -4820,6 +4820,13 @@
           .wa-org-stem-down { width: 1.5px; height: 22px; background: #cbd5e1; }
           .wa-org-branches { display: flex; justify-content: center; align-items: flex-start; gap: 14px; position: relative; padding-top: 20px; padding-bottom: 10px; width: max-content; margin: 0 auto; }
           .wa-org-branches::before { content: ""; position: absolute; top: 0; left: 134px; right: 134px; height: 1.5px; background: #cbd5e1; }
+          .wa-org-branches.wa-org-macro-row { gap: 28px; }
+          .wa-org-branches.wa-org-macro-row::before { display: none; }
+          .wa-org-branch.wa-org-macro-branch { width: auto; }
+          .wa-org-branch.wa-org-macro-branch::after { content: ""; position: absolute; top: -20px; left: -14px; right: -14px; height: 1.5px; background: #cbd5e1; }
+          .wa-org-branch.wa-org-macro-branch:first-child::after { left: 50%; }
+          .wa-org-branch.wa-org-macro-branch:last-child::after { right: 50%; }
+          html.admin-dark .wa-org-branch.wa-org-macro-branch::after { background: #3f3f46; }
           .wa-org-branch { position: relative; display: flex; flex-direction: column; align-items: center; width: 268px; flex-shrink: 0; }
           .wa-org-branch::before { content: ""; position: absolute; top: -20px; left: 50%; transform: translateX(-50%); width: 1.5px; height: 20px; background: #cbd5e1; }
           .wa-org-card { width: 100%; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03); text-align: left; overflow: hidden; transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease; }
