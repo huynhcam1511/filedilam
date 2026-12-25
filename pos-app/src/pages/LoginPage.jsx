@@ -30,8 +30,8 @@ export default function LoginPage() {
               className="w-11 h-11 rounded-xl object-cover border border-slate-200 shadow-sm"
             />
             <div>
-              <h1 className="text-xl font-extrabold text-slate-900">File Đi Làm POS</h1>
-              <p className="text-xs text-slate-500">Bán hàng 0 giây &amp; Quản lý Kho tối giản</p>
+              <h1 className="text-xl font-extrabold text-slate-900">File Đi Làm</h1>
+              <p className="text-xs text-slate-500">Quản lý bán hàng, kho &amp; dòng tiền gọn nhẹ</p>
             </div>
           </div>
 
@@ -77,10 +77,10 @@ export default function LoginPage() {
         <section className="space-y-4">
           <div className="text-center space-y-1">
             <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-              Bảng giá minh bạch — Mở Full 8 Core ngay từ gói 0đ
+              Bảng giá minh bạch — Đầy đủ tính năng ngay từ gói 0đ
             </h2>
             <p className="text-xs text-slate-500">
-              Rẻ hơn 3–6 lần phần mềm truyền thống • Dùng thử miễn phí, chỉ nâng cấp khi quán đông đơn hoặc thêm nhân viên.
+              Rẻ hơn 3–6 lần phần mềm truyền thống • Dùng thử miễn phí, chỉ nâng cấp khi cửa hàng đông đơn hoặc thêm nhân viên.
             </p>
           </div>
           <PricingSection onSelectFree={handleGoogleLogin} compact />

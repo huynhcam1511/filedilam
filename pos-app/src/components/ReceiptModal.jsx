@@ -71,7 +71,7 @@ function buildEscPosText(order, workspace, shopName, widthChars = 32) {
   return rows.join('\n');
 }
 
-export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
+export default function ReceiptModal({ order, workspace, shopBrand, preset, onClose }) {
   const [paperSize] = useState(() => {
     try {
       const saved = localStorage.getItem('fdl_pos_paper_size');
@@ -93,7 +93,13 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
   const [printMode, setPrintMode] = useState(() => (hasShippingInfo ? 'shipping' : 'receipt'));
 
   const brand = useMemo(() => shopBrand || loadShopBrand(), [shopBrand]);
-  const shopName = brand?.shopName || workspace?.shopName || 'CỬA HÀNG';
+  const rawShopName = brand?.shopName || workspace?.shopName || workspace?.name || '';
+  const shopName =
+    rawShopName && rawShopName.trim() !== 'Cửa hàng của tôi'
+      ? rawShopName.trim()
+      : preset?.defaultShopName || rawShopName || 'CỬA HÀNG';
+  const ownerTitle = preset?.ownerTitle || 'Chủ cửa hàng';
+  const itemUnit = preset?.itemUnit || 'sản phẩm';
   const shopLogo = brand?.logoUrl || workspace?.logoUrl || '';
   const shopPhone = brand?.phone || workspace?.phone || '';
   const shopAddress = brand?.address || workspace?.address || '';
@@ -181,15 +187,16 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
               className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Copy className="w-3.5 h-3.5 text-slate-400" />
-              <span>{copied ? 'Đã chép' : 'ESC/POS'}</span>
+              <span>{copied ? 'Đã chép' : 'Chép mẫu in'}</span>
             </button>
             <button
               type="button"
               onClick={handleRawBt}
+              title="In nhanh qua máy in nhiệt Bluetooth (RawBT)"
               className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Bluetooth className="w-3.5 h-3.5 text-blue-600" />
-              <span>RawBT</span>
+              <span>In Bluetooth</span>
             </button>
             <button
               type="button"
@@ -206,7 +213,7 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
             className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>In Phiếu</span>
+            <span>In phiếu</span>
           </button>
         </div>
       }
@@ -281,7 +288,7 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
 
                 <div className="pb-2.5 border-b border-dashed border-slate-300">
                   <div className="text-[11px] font-bold uppercase text-slate-500 mb-1">
-                    Sản phẩm cần nhặt ({(order.items || []).reduce((s, it) => s + (Number(it.qty) || 0), 0)} món):
+                    Danh sách đóng gói ({(order.items || []).reduce((s, it) => s + (Number(it.qty) || 0), 0)} {itemUnit}):
                   </div>
                   <div className="space-y-1">
                     {(order.items || []).map((it, idx) => (
@@ -382,7 +389,7 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-slate-500">Thu ngân:</span>
-                    <span className="font-semibold">{order.cashierName || 'Chủ tiệm'}</span>
+                    <span className="font-semibold">{order.cashierName || ownerTitle}</span>
                   </div>
                 </div>
               </div>
@@ -426,7 +433,7 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
                           <div className="font-semibold text-slate-900">{it.name}</div>
                           {it.note && <div className="text-[11px] text-slate-500 italic">* {it.note}</div>}
                           {Number(it.itemDiscount) > 0 && (
-                            <div className="text-[11px] text-rose-600">Giảm món: -{formatVnd(it.itemDiscount)}</div>
+                            <div className="text-[11px] text-rose-600">Giảm giá: -{formatVnd(it.itemDiscount)}</div>
                           )}
                         </td>
                         <td className="py-2 px-2 text-right tabular-nums">{it.qty}</td>
@@ -470,7 +477,7 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
               <div className="flex justify-between text-[11px] text-slate-600 tabular-nums">
                 <span>Tổng số lượng:</span>
                 <span className="font-semibold">
-                  {order.items.reduce((s, it) => s + (Number(it.qty) || 0), 0)} món
+                  {order.items.reduce((s, it) => s + (Number(it.qty) || 0), 0)} {itemUnit}
                 </span>
               </div>
               {(order.discount > 0 || order.surcharge > 0) && order.subtotal !== undefined && (
@@ -542,7 +549,7 @@ export default function ReceiptModal({ order, workspace, shopBrand, onClose }) {
 
             <div className="text-center text-[11px] text-slate-500 border-t border-dashed border-slate-300 pt-2.5 mt-2.5 space-y-0.5">
               <div className="font-bold text-slate-800 text-[11px]">{receiptFooter}</div>
-              <div>Phiếu tính tiền nội bộ — Không thay thế hóa đơn điện tử</div>
+              <div>Phiếu tính tiền nội bộ • Không thay thế HĐ điện tử</div>
             </div>
             </>
             )}

@@ -879,7 +879,7 @@ export default function OrdersPage({
                                   className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50 whitespace-nowrap text-left"
                                 >
                                   <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                                  <span>Hoàn / Bom hàng (Hoàn kho)</span>
+                                  <span>Hoàn hàng / Giao thất bại (Hoàn kho)</span>
                                 </button>
                               )}
                             </>

@@ -204,6 +204,7 @@ export default function MasterSearch({
   shifts = [],
   auditLogs = [],
   navItems = [],
+  preset = null,
   onSelectTab,
   onInspectOrder,
 }) {
@@ -397,7 +398,7 @@ export default function MasterSearch({
             setOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          placeholder="Tìm nhanh đơn hàng, mã vận đơn, SP, khách, thu chi..."
+          placeholder={preset?.enableShipping ? 'Tìm đơn hàng, vận đơn, sản phẩm...' : 'Tìm đơn hàng, sản phẩm, khách hàng...'}
           className="w-full h-9 pl-8 pr-14 rounded-lg border border-slate-200/90 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 transition"
         />
         {query ? (

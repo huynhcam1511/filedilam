@@ -12,3 +12,8 @@ var firebaseConfig = {
 if (typeof firebase !== 'undefined' && (!firebase.apps || !firebase.apps.length)) {
   firebase.initializeApp(firebaseConfig);
 }
+if (typeof firebase !== 'undefined' && firebase.firestore) {
+  try {
+    firebase.firestore().settings({ experimentalAutoDetectLongPolling: true, merge: true });
+  } catch (e) {}
+}

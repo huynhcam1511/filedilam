@@ -88,14 +88,30 @@ Mọi sản phẩm Google Sheets / Tài liệu bán kèm trên `/ecom` thuộc �
    - **Trục Ngang (Ngành nghề / `industryPresets.js`):** Mỗi ngành chỉ là bộ cấu hình từ ngữ, bật/tắt BOM, dữ liệu mẫu riêng và mức giá riêng gắn vào cùng 1 bộ 8 Core (`retail_fnb`, `fashion`, `construction`, `transport`, `rental`, mở rộng `grocery`, `spa_salon`, `garage`).
    - **Mã định danh bắt buộc (`XXX-XXXXXX`):** Mọi bản ghi sinh mới trong Web App phải dùng tiền tố 3 chữ in hoa + 6 chữ số (`PRD-`, `MAT-`, `POS-`, `SHF-`, `STK-`, `TXN-`, `DEB-`).
 
-3. **Quy chuẩn Pricing & Quota (Core bán FULL — Pricing chỉ theo Ngành & Quota):**
-   - **Dùng thử (`Free Beta` — 0đ):** Mở **Full 8 Core**, 1 Chủ – 1 Chi nhánh, giới hạn rộng số đơn/sản phẩm & 5 lượt/tháng tính năng nâng cao mới.
-   - **1 Mình làm 1 Tiệm (Mua 1 lần dùng trọn đời theo Ngành):** `99k – 149k / Ngành` (mở **Full 8 Core** không giới hạn đơn/sản phẩm của ngành đó, 1 Chủ – 1 Chi nhánh, 20 lượt/tháng tính năng nâng cao mới).
-   - **Mở rộng Quy mô (`Pro / Scale` — Thu tháng/năm):** Mở từ **2 Chi nhánh** trở lên, **2+ Nhân viên** phân quyền theo Gmail (`OWNER / MANAGER / STAFF`) dùng chung, và **Không giới hạn** tính năng nâng cao.
+3. **Quy chuẩn Pricing, Tài khoản Gmail & Thiết bị Đồng thời (Core bán FULL — Pricing chỉ theo Quy mô):**
+   - **Free (`0đ`):** Full 8 Core • 50 SP • 150 đơn/tháng • 1 Chủ tiệm • 1 Chi nhánh • **1 thiết bị**.
+   - **Go (`19k/tháng`):** Full 8 Core • 200 SP • 1.500 đơn/tháng • 1 Chủ + **2 Nhân viên Gmail** • 1 Chi nhánh • **3 thiết bị**.
+   - **Plus (`69k/tháng`):** Full 8 Core • 1.000 SP • 2.000 đơn/tháng • 1 Chủ + **1 Quản lý & 4 Nhân viên Gmail** • 1 Chi nhánh • **6 thiết bị**.
+   - **Pro (`99k/tháng` — Decoy Pricing chủ lực):** Full 8 Core • 5.000 SP • 10.000 đơn/tháng • **Tới 5 Chi nhánh** • **5 Quản lý & 15 Nhân viên Gmail** • **Không giới hạn thiết bị** • **Khóa GPS & Nhật ký thao tác**.
+   - **Chống xài chung Gmail:** Chủ tiệm tối đa 2 thiết bị cùng lúc (Free: 1); mỗi Gmail nhân viên chỉ hoạt động trên **1 thiết bị tại 1 thời điểm** (*Single Active Session*) + Chủ tiệm có quyền **Đăng xuất từ xa**.
 
-4. **Quy chuẩn UI/UX & Bảo mật SaaS (Bắt buộc — Cấm giao diện kiểu Apps Script):**
-   - Áp dụng triệt để `.agents/rules/saas-webapp-ui-standards.md`: **Full-Bleed** trên nền trắng (`bg-white`), không card lồng card, không `max-w-* mx-auto` bóp hẹp để thừa khoảng trắng, không kẻ dọc trong bảng, chống lạm dụng pill (`XXX-XXXXXX` dùng `font-mono` sạch), nhập liệu qua **Side Drawer** thay cho modal căn giữa.
-   - **Auto-save mặc định:** Mọi cấu hình trong Cài đặt đều tự động lưu (`debounce` + đồng bộ Firestore), không bắt bấm nút `Lưu cài đặt` thủ công.
-   - **Bảo mật SaaS hiện đại:** Phân quyền nhân sự theo **Tài khoản Gmail**, hỗ trợ khóa **Tọa độ GPS cửa hàng** chống chỉnh sửa từ xa, và ghi nhận mọi thao tác Thêm/Sửa/Xóa/Thiết lập vào **Nhật ký Hệ thống (`LOG-XXXXXX`)**.
-   - **Danh mục Hệ thống linh hoạt:** Danh mục sản phẩm, đơn vị tính, chi phí (Định phí / Biến phí), tài khoản thu/chi và nguồn thu đều khai báo động trong Cài đặt theo ngành nghề, tuyệt đối không hardcode cứng.
+4. **QUY CHUẨN UI/UX & KỸ THUẬT SAAS WEB APP (HỢP NHẤT — BẮT BUỘC TUÂN THỦ 100%):**
+   - **Bố cục Full-Bleed & Điều hướng:**
+     - Màn hình danh sách/bảng dùng `flex h-full min-h-0 w-full flex-col bg-white overflow-hidden` + vùng cuộn `flex-1 min-h-0 overflow-auto`; **không** bọc bảng vào card nổi trên nền xám, **không** `max-w-* mx-auto` bóp hẹp.
+     - Trang nhiều mục con (như Cài đặt) bắt buộc dùng **Secondary Sidebar dọc (`w-56`)**, không dàn tab ngang.
+     - Topbar có **Master Search (`Ctrl+K`)** ở giữa; Toolbar module gọn **1 hàng** (`sticky top-0 z-30 border-b border-slate-200 bg-white px-5 py-3`).
+   - **Bảng dữ liệu & Side Drawer:**
+     - `<th>` sticky (`sticky top-0 z-20 bg-white`), **tuyệt đối không dùng viền dọc** (`border-r`/`border-l`), chỉ dùng viền ngang mảnh + `hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981]`, padding `px-3.5 py-2.5`.
+     - Mọi thao tác Thêm / Sửa / Chi tiết đi qua **`SideDrawer` trượt phải** và **BẮT BUỘC dùng prop `onSubmit` + `footer`** để nút `Hủy / Lưu` ghim cố định ở thanh đáy (cấm để nút trôi lơ lửng giữa thân drawer).
+   - **Chống thao tác nhầm (ConfirmDialog bắt buộc):**
+     - Tuyệt đối **cấm** xóa dữ liệu (nhân viên, sản phẩm, giao dịch thu–chi) hoặc chốt/tạo phiếu tiền (Thu nợ, Trả nợ NCC, Chốt & Chi lương) chỉ bằng 1 cú bấm không hỏi lại — bắt buộc qua `ConfirmDialog`.
+   - **Lưu dữ liệu thật 100% (Zero Fake Save):**
+     - Mọi phân hệ (`products`, `orders`, `cashbook`, `shifts`, `stock_ins`, `staff`, `roster`, `attendance`, `sessions`, `rolePermissions`) **BẮT BUỘC** vừa ghi (`setDoc` / `deleteDoc`) vừa lắng nghe real-time (`onSnapshot`) từ Firestore `webapp_workspaces/{wsId}/...` (và có `localStorage` fallback khi Dùng thử chưa đăng nhập) — tuyệt đối không chỉ `setState` trên RAM để F5 là mất dữ liệu.
+   - **Typography, Icon & Ngày giờ:**
+     - Nội dung/bảng/input dùng `Inter` (`13px` base), tiêu đề & chỉ số KPI dùng `Montserrat` (`font-heading`), mã định danh `XXX-XXXXXX` dùng `font-mono` sạch không đóng pill sặc sỡ; trạng thái dùng chấm tròn `w-1.5 h-1.5 rounded-full`.
+     - **Cấm dùng mũi tên Unicode (`←`, `→`) trong nút bấm** (lệch baseline trên Windows/Inter) — luôn dùng icon SVG (`lucide-react`).
+     - Ngày giờ thống nhất `dd/mm/yyyy` & `HH:mm` (24h). Không chèn hint dài dòng `Tác dụng:...`.
+   - **Bảo mật SaaS thuần Gmail (Bỏ hẳn Mã PIN 4 số):**
+     - Phân quyền nhân sự 100% theo **Tài khoản Gmail** (khai báo 1 nguồn duy nhất trong `Hồ sơ Nhân sự EMP-` với công tắc cấp Gmail tùy chọn), Chủ tiệm tự bật/tắt **Ma trận Phân quyền chi tiết**, kết hợp **Khóa tọa độ GPS cửa hàng** và **Nhật ký Hệ thống (`LOG-XXXXXX`)**.
+   - **Auto-save & Danh mục động:** Cấu hình trong Cài đặt tự động lưu; danh mục sản phẩm, đơn vị, chi phí, tài khoản thu/chi và kênh bán khai báo động theo từng ngành nghề.
 

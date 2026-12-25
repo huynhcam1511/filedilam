@@ -321,7 +321,7 @@ export default function PosPage({
     const ordersCount = usage?.ordersCount || 0;
     if (!canCreateOrder(ordersCount, limits)) {
       await trackQuotaHitTelemetry(user.uid);
-      setToast('Bạn đã chạm hạn mức đơn tháng này. Vui lòng nâng cấp gói hoặc bật Free Beta!');
+      setToast('Bạn đã dùng hết hạn mức đơn hàng tháng này. Vui lòng nâng cấp gói để tiếp tục bán hàng.');
       return;
     }
 
@@ -584,7 +584,7 @@ export default function PosPage({
       {/* Thanh chuyển 3 màn hình trên Mobile (< lg) */}
       <div className="lg:hidden grid grid-cols-3 border-b border-slate-200 bg-slate-50/70 px-2 py-1.5 gap-1 shrink-0">
         {[
-          { id: 'catalog', label: '1. Chọn món' },
+          { id: 'catalog', label: `1. Chọn ${preset?.itemUnit || 'sản phẩm'}` },
           { id: 'bill', label: `2. Đơn (${cart.reduce((s, i) => s + i.qty, 0)})` },
           { id: 'pay', label: '3. Thanh toán & QR' },
         ].map((st) => {
@@ -830,7 +830,7 @@ export default function PosPage({
                 <button
                   type="button"
                   onClick={() => setCart([])}
-                  title="Xóa hết món trong đơn"
+                  title="Xóa toàn bộ giỏ hàng"
                   className="h-7 w-7 p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center transition"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -1030,7 +1030,7 @@ export default function PosPage({
                           <button
                             type="button"
                             onClick={() => setEditingItemId(isEditing ? '' : rowKey)}
-                            title="Ghi chú / Giảm giá riêng món"
+                            title="Ghi chú / Giảm giá riêng"
                             className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
                               isEditing || it.note || it.itemDiscount > 0
                                 ? 'bg-emerald-50 text-emerald-700'
@@ -1089,7 +1089,7 @@ export default function PosPage({
                                   : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
                               }`}
                             >
-                              {it.isFreeGift ? '✓ Món 0đ' : 'Tặng kèm 0đ'}
+                              {it.isFreeGift ? '✓ Đã tặng 0đ' : 'Tặng kèm 0đ'}
                             </button>
                           </div>
                           <div className="grid grid-cols-2 gap-1.5">
@@ -1097,7 +1097,7 @@ export default function PosPage({
                               type="text"
                               value={it.note || ''}
                               onChange={(e) => updateItemField(rowKey, { note: e.target.value })}
-                              placeholder="Ghi chú món..."
+                              placeholder="Ghi chú..."
                               className="h-7 px-2 rounded-lg bg-slate-100/80 text-[11px] focus:outline-none focus:bg-white focus:ring-1 focus:ring-slate-300"
                             />
                             <input
@@ -1105,7 +1105,7 @@ export default function PosPage({
                               min="0"
                               value={it.itemDiscount || ''}
                               onChange={(e) => updateItemField(rowKey, { itemDiscount: Number(e.target.value) || 0 })}
-                              placeholder="Giảm món (đ)"
+                              placeholder="Giảm riêng (đ)"
                               className="h-7 px-2 rounded-lg bg-slate-100/80 text-[11px] text-right tabular-nums focus:outline-none focus:bg-white focus:ring-1 focus:ring-slate-300 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                             />
                           </div>
@@ -1432,7 +1432,7 @@ export default function PosPage({
           </div>
 
           <label className="block">
-            <span className="block text-[11px] font-medium text-slate-500 mb-0.5">{preset?.orderTargetLabel || (isEcom ? 'Ghi chú đơn / đóng gói' : 'Khách hàng / Ghi chú')}</span>
+            <span className="block text-[11px] font-medium text-slate-500 mb-0.5">{preset?.orderTargetLabel || 'Ghi chú đơn hàng'}</span>
             <input
               type="text"
               value={orderNote}
@@ -1485,7 +1485,7 @@ export default function PosPage({
                 className="h-9 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-                <span>Chọn thêm món</span>
+                <span>Chọn thêm {preset?.itemUnit || 'sản phẩm'}</span>
               </button>
               <button
                 type="button"
@@ -1535,7 +1535,7 @@ export default function PosPage({
       <SideDrawer
         open={showQuickAdd}
         onClose={() => setShowQuickAdd(false)}
-        title={isEcom ? 'Thêm nhanh sản phẩm' : 'Thêm món nhanh tại quầy'}
+        title={`Thêm nhanh ${preset?.itemUnit || 'sản phẩm'}`}
         widthClass="max-w-sm"
         onSubmit={handleQuickAddProduct}
         footer={
@@ -1557,13 +1557,13 @@ export default function PosPage({
         }
       >
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Tên món / sản phẩm *</label>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Tên {preset?.itemUnit || 'sản phẩm'} *</label>
           <input
             type="text"
             required
             value={qaName}
             onChange={(e) => setQaName(e.target.value)}
-            placeholder="VD: Trà tắc mật ong"
+            placeholder={preset?.itemPlaceholder || 'VD: Sản phẩm mẫu'}
             className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
           />
         </div>
@@ -1573,7 +1573,7 @@ export default function PosPage({
             type="text"
             value={qaCat}
             onChange={(e) => setQaCat(e.target.value)}
-            placeholder="Đồ uống"
+            placeholder={categories.filter((c) => c !== 'Tất cả')[0] || 'Danh mục'}
             className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
           />
         </div>
@@ -1601,7 +1601,7 @@ export default function PosPage({
           </div>
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Ảnh món (tùy chọn)</label>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Hình ảnh (tùy chọn)</label>
           <div className="flex items-center gap-3">
             {qaImg && <img src={qaImg} alt="" className="w-12 h-12 rounded-xl object-cover border border-slate-200" />}
             <input
@@ -1624,7 +1624,7 @@ export default function PosPage({
         open={Boolean(variantModalProd)}
         onClose={() => setVariantModalProd(null)}
         title={variantModalProd ? (variantModalProd.displayName || variantModalProd.name) : ''}
-        subtitle="Chọn Size / Topping"
+        subtitle="Chọn phân loại"
         widthClass="max-w-sm"
       >
         {variantModalProd && (
@@ -1667,6 +1667,7 @@ export default function PosPage({
           order={lastOrder}
           workspace={workspace}
           shopBrand={shopBrand}
+          preset={preset}
           onClose={() => setLastOrder(null)}
         />
       )}

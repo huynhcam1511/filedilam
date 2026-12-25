@@ -1893,8 +1893,27 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         }
       }
 
+      // Nếu có ?plan=... (nâng gói Web App SaaS từ / hoặc bảng giá) -> mở thẳng Thanh toán VietQR tự kích hoạt gói
+      var autoPlan = urlP.get("plan");
+      var autoIndustry = urlP.get("industry") || "all_industries";
+      if (autoPlan && String(autoPlan).trim()) {
+        var normPlanKey = String(autoPlan).trim().toLowerCase().replace(/^webapp_plan_/, "");
+        var planSkuId = "webapp_plan_" + normPlanKey;
+        var planProd = getWebAppPlanProduct(planSkuId, autoIndustry);
+        if (planProd) {
+          hasAutoAddParam = true;
+          state.cart = [{ productId: planProd.id, quantity: 1 }];
+          persistCart();
+          renderCart();
+          setTimeout(function () {
+            openCheckout(true);
+            showToast("Đã chọn " + planProd.name + ". Quét VietQR để kích hoạt tự động!");
+          }, 120);
+        }
+      }
+
       // Nếu có ?add=... -> Chờ dữ liệu sản phẩm sẵn sàng, thêm vào giỏ, áp mã và mở thẳng màn hình thanh toán!
-      if (autoAdd && String(autoAdd).trim()) {
+      if (!hasAutoAddParam && autoAdd && String(autoAdd).trim()) {
         hasAutoAddParam = true;
         initAutoAddCheckout(String(autoAdd).trim(), autoCoupon ? String(autoCoupon).trim().toUpperCase() : "");
       }
@@ -3019,7 +3038,8 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     if (!product) return '';
     var isCombo = product.categoryId === "combo" || product.type === "combo";
     var isHot = Number(product.price || 0) >= 80000;
-    var inlineTag = product.tag || (isCombo ? "Combo" : (isHot ? "Bán chạy" : ""));
+    var rawTag = String(product.tag || (isCombo ? "TIẾT KIỆM" : (isHot ? "BÁN CHẠY" : ""))).replace(/^\[+|\]+$/g, "").trim();
+    var inlineTag = rawTag;
     if (!inlineTag) return '';
     var tagUpper = String(inlineTag).toUpperCase();
     var isBestSeller = tagUpper === "BÁN CHẠY" || tagUpper === "BEST SELLER" || tagUpper === "HOT";
@@ -4056,7 +4076,10 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       value: Number(product.price) || 0,
       currency: "VND"
     });
-    if (detailTitle) detailTitle.innerHTML = '<h1 class="detail-h1-title">' + ((product.tag || isCombo || product.price >= 80000) ? '<span class="product-badge-inline' + (isCombo ? ' is-combo' : '') + '" style="vertical-align:middle;margin-right:6px;">' + escapeHtml(product.tag || (isCombo ? 'TIẾT KIỆM' : 'BÁN CHẠY')) + '</span>' : '') + escapeHtml(product.name) + '</h1>';
+    if (detailTitle) {
+      var cleanDetailTag = String(product.tag || (isCombo ? 'TIẾT KIỆM' : 'BÁN CHẠY')).replace(/^\[+|\]+$/g, '').trim();
+      detailTitle.innerHTML = '<h1 class="detail-h1-title">' + ((product.tag || isCombo || product.price >= 80000) ? '<span class="product-badge-inline' + (isCombo ? ' is-combo' : '') + '" style="vertical-align:middle;margin-right:6px;">' + escapeHtml(cleanDetailTag) + '</span>' : '') + escapeHtml(product.name) + '</h1>';
+    }
 
     // Update cart badge in detail topbar if present
     var cartBadgeDetail = document.getElementById("cartCountDetail");
@@ -4498,7 +4521,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
               '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">' +
                 (discountPercent > 0 ? '<span style="background:#ffffff;color:#ea580c;font-weight:800;font-size:0.74rem;padding:2px 6px;border-radius:5px;line-height:1.2;">-' + discountPercent + '%</span>' : '') +
                 '<span style="font-size:1.55rem;font-weight:800;color:#ffffff;line-height:1.05;letter-spacing:-0.01em;">' + priceFormatted + '</span>' +
-                (hasDiscount ? '<span style="font-size:0.78rem;color:rgba(255,255,255,0.82);text-decoration:line-through;">' + formatCurrency(product.originalPrice) + '</span>' : '') +
+                (hasDiscount ? '<span style="font-size:0.78rem;color:rgba(255,255,255,0.82);text-decoration:line-through;">' + formatCurrency(effectiveOriginal) + '</span>' : '') +
               '</div>' +
               (isCombo && childSavings > 0 ? '<div style="font-size:0.68rem;color:#ffedd5;margin-top:3px;">Tiết kiệm thêm <strong>' + ((childSavings >= 1000 && childSavings % 1000 === 0) ? (Math.round(childSavings / 1000) + 'k') : formatCurrency(childSavings)) + '</strong> so với mua file lẻ</div>' : '') +
             '</div>' +
@@ -4509,8 +4532,12 @@ async function identifyTikTokCustomer(email, phone, externalId) {
           '</div>' +
           detailPromoHtml +
           '<div class="detail-action-row">' +
-            '<div class="detail-btn-group">' +
-              '<button class="detail-btn-buy" id="detailBuyNow" type="button" style="width:100%;flex:1;" title="Mua ngay & nhận file qua Gmail">' +
+            '<div class="detail-btn-group" style="display:flex;gap:8px;width:100%;">' +
+              '<button class="detail-btn-cart" id="detailAddToCart" type="button" style="flex:0 0 auto;padding:0 14px;height:44px;border-radius:10px;border:1.5px solid #059669;background:#ffffff;color:#059669;font-weight:700;font-size:0.86rem;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;" title="Thêm vào giỏ hàng">' +
+                '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
+                '<span>Thêm vào giỏ</span>' +
+              '</button>' +
+              '<button class="detail-btn-buy" id="detailBuyNow" type="button" style="flex:1;" title="Mua ngay & nhận file qua Gmail">' +
                 '<span>Mua ngay</span>' +
               '</button>' +
             '</div>' +
@@ -6229,9 +6256,11 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         product_file_url: isWebAppItem ? (p.webapp_url || p.appUrl || pRawUrl || "/") : getSafeDeliveryUrl(pRawUrl, pFormat === "excel" ? "excel" : "google_sheets", p.id),
         product_type: pFormat,
         webapp_app_id: isWebAppItem ? (p.webapp_app_id || p.appId || "pos") : null,
-        webapp_tier: isWebAppItem ? (p.webapp_tier || p.tier || "starter") : null,
+        webapp_tier: isWebAppItem ? (p.webapp_tier || p.tier || "plus") : null,
+        webapp_billing_cycle: isWebAppItem ? (p.webapp_billing_cycle || "monthly") : null,
+        webapp_duration_days: isWebAppItem ? (p.webapp_duration_days || 30) : null,
         webapp_url: isWebAppItem ? (p.webapp_url || p.appUrl || "/") : null,
-        webapp_industry: isWebAppItem ? (p.webapp_industry || "retail_fnb") : null,
+        webapp_industry: isWebAppItem ? (p.webapp_industry || "all_industries") : null,
         webapp_modules: isWebAppItem ? (Array.isArray(p.webapp_modules) ? p.webapp_modules : []) : null,
         webapp_version: isWebAppItem ? (p.webapp_version || "v1.0.0") : null,
         quantity: e.quantity,
@@ -6745,8 +6774,31 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     checkoutFooterMount.appendChild(checkoutFooter);
   }
 
+  function removeComboCoveredChildrenFromCart(addedProduct) {
+    if (!addedProduct || !isComboProduct(addedProduct)) return 0;
+    var childIds = {};
+    if (Array.isArray(addedProduct.combo_items)) {
+      addedProduct.combo_items.forEach(function (c) {
+        var cid = typeof c === "string" ? c : (c && (c.product_id || c.productId || c.id));
+        if (cid) childIds[cid] = true;
+      });
+    }
+    var resolved = resolveComboItems(addedProduct);
+    if (Array.isArray(resolved)) {
+      resolved.forEach(function (r) {
+        if (r && r.product_id) childIds[r.product_id] = true;
+      });
+    }
+    var beforeLen = state.cart.length;
+    state.cart = state.cart.filter(function (entry) {
+      return entry && (entry.productId === addedProduct.id || !childIds[entry.productId]);
+    });
+    return Math.max(0, beforeLen - state.cart.length);
+  }
+
   function addToCart(productId, options) {
     options = options || {};
+    var addedProduct = getProductById(productId);
     var existingIdx = state.cart.findIndex(function (entry) {
       return entry.productId === productId;
     });
@@ -6762,6 +6814,8 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       state.cart.unshift(item);
     }
 
+    var dedupedCount = removeComboCoveredChildrenFromCart(addedProduct);
+
     var actionSource = (options && options.actionSource) || "home";
     var flowType = actionSource === "detail" ? "flow_2" : "flow_1";
     setUserFlow(flowType);
@@ -6773,7 +6827,6 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     renderCart();
     window.__allowFloatingConfetti = false;
     trackCartEvent("add_to_cart", productId, { action_source: actionSource, flow_type: flowType });
-    var addedProduct = getProductById(productId);
     trackTikTokEvent("AddToCart", {
       contents: [{
         content_id: productId,
@@ -6808,7 +6861,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
           delete sourceEl.dataset.addingFlash;
         }, 1100);
       }
-      showToast("Đã thêm vào giỏ hàng.");
+      showToast(dedupedCount > 0 ? ("Đã thêm Combo & tự gộp " + dedupedCount + " file lẻ trùng để tránh tính đúp.") : "Đã thêm vào giỏ hàng.");
     }
   }
 
@@ -6827,6 +6880,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       var item = state.cart.splice(existingIdx, 1)[0];
       state.cart.unshift(item);
     }
+    removeComboCoveredChildrenFromCart(getProductById(productId));
     persistCart();
     renderCart();
     if (typeof autoApplyBestCouponIfEligible === "function") {
@@ -8115,8 +8169,118 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     });
   }
 
+  var WEBAPP_PLAN_CATALOG = {
+    webapp_plan_go: {
+      id: "webapp_plan_go",
+      name: "Gói Go — Web App File Đi Làm (1 Tháng)",
+      price: 19000,
+      originalPrice: 29000,
+      type: "web_app",
+      categoryId: "webapp",
+      tag: "TIẾT KIỆM",
+      webapp_app_id: "pos",
+      webapp_tier: "go",
+      webapp_billing_cycle: "monthly",
+      webapp_duration_days: 30,
+      webapp_url: "/",
+      previewImageUrl: "./assets/logo.jpg",
+      delivery: "Tự động kích hoạt gói Go ngay cho Gmail của bạn sau khi chuyển khoản VietQR."
+    },
+    webapp_plan_go_yearly: {
+      id: "webapp_plan_go_yearly",
+      name: "Gói Go — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
+      price: 190000,
+      originalPrice: 228000,
+      type: "web_app",
+      categoryId: "webapp",
+      tag: "TIẾT KIỆM",
+      webapp_app_id: "pos",
+      webapp_tier: "go",
+      webapp_billing_cycle: "yearly",
+      webapp_duration_days: 365,
+      webapp_url: "/",
+      previewImageUrl: "./assets/logo.jpg",
+      delivery: "Tự động kích hoạt gói Go (1 năm) ngay cho Gmail của bạn sau khi chuyển khoản VietQR."
+    },
+    webapp_plan_plus: {
+      id: "webapp_plan_plus",
+      name: "Gói Plus — Web App File Đi Làm (1 Tháng)",
+      price: 69000,
+      originalPrice: 89000,
+      type: "web_app",
+      categoryId: "webapp",
+      tag: "PHỔ BIẾN",
+      webapp_app_id: "pos",
+      webapp_tier: "plus",
+      webapp_billing_cycle: "monthly",
+      webapp_duration_days: 30,
+      webapp_url: "/",
+      previewImageUrl: "./assets/logo.jpg",
+      delivery: "Tự động kích hoạt gói Plus ngay cho Gmail của bạn sau khi chuyển khoản VietQR."
+    },
+    webapp_plan_plus_yearly: {
+      id: "webapp_plan_plus_yearly",
+      name: "Gói Plus — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
+      price: 690000,
+      originalPrice: 828000,
+      type: "web_app",
+      categoryId: "webapp",
+      tag: "TIẾT KIỆM",
+      webapp_app_id: "pos",
+      webapp_tier: "plus",
+      webapp_billing_cycle: "yearly",
+      webapp_duration_days: 365,
+      webapp_url: "/",
+      previewImageUrl: "./assets/logo.jpg",
+      delivery: "Tự động kích hoạt gói Plus (1 năm) ngay cho Gmail của bạn sau khi chuyển khoản VietQR."
+    },
+    webapp_plan_pro: {
+      id: "webapp_plan_pro",
+      name: "Gói Pro — Web App File Đi Làm (1 Tháng)",
+      price: 99000,
+      originalPrice: 149000,
+      type: "web_app",
+      categoryId: "webapp",
+      tag: "BEST SELLER",
+      webapp_app_id: "pos",
+      webapp_tier: "pro",
+      webapp_billing_cycle: "monthly",
+      webapp_duration_days: 30,
+      webapp_url: "/",
+      previewImageUrl: "./assets/logo.jpg",
+      delivery: "Tự động kích hoạt gói Pro ngay cho Gmail của bạn sau khi chuyển khoản VietQR."
+    },
+    webapp_plan_pro_yearly: {
+      id: "webapp_plan_pro_yearly",
+      name: "Gói Pro — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
+      price: 990000,
+      originalPrice: 1188000,
+      type: "web_app",
+      categoryId: "webapp",
+      tag: "BEST SELLER",
+      webapp_app_id: "pos",
+      webapp_tier: "pro",
+      webapp_billing_cycle: "yearly",
+      webapp_duration_days: 365,
+      webapp_url: "/",
+      previewImageUrl: "./assets/logo.jpg",
+      delivery: "Tự động kích hoạt gói Pro (1 năm) ngay cho Gmail của bạn sau khi chuyển khoản VietQR."
+    }
+  };
+
+  function getWebAppPlanProduct(skuId, industryId) {
+    var base = WEBAPP_PLAN_CATALOG[String(skuId || "").toLowerCase()];
+    if (!base) return null;
+    return Object.assign({}, base, {
+      webapp_industry: industryId || "all_industries"
+    });
+  }
+
   function getProductById(productId) {
-    if (!productId || !data || !data.products) return null;
+    if (!productId) return null;
+    var planItem = WEBAPP_PLAN_CATALOG[String(productId).toLowerCase()];
+    if (planItem) return planItem;
+    if (!data || !data.products) return null;
     return findProductByIdOrSlug(data.products, productId);
   }
 
@@ -9389,7 +9553,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
             '<span class="voucher-ticket-title">' + escapeHtml(titleText) + ' <span class="font-mono" style="font-size:0.74rem;color:#059669;">(' + escapeHtml(coupon.code) + ')</span></span>' +
             '<span class="voucher-ticket-sub' + (!isEligible && minOrder > currentSubtotal ? ' is-hint' : '') + '">' + escapeHtml(subText) + '</span>' +
             (!isPreview ? '<div class="voucher-usage-bar"><div class="voucher-usage-fill" style="width:' + usedPct + '%;"></div></div>' : '') +
-            (!isPreview ? '<div class="voucher-ticket-footer-line"><span>Đã dùng ' + usedPct + '% • ' + hsdDisplay + '</span><span class="voucher-cond-link" data-voucher-cond="' + escapeHtml(coupon.code) + '">Điều kiện</span></div>' : '') +
+            (!isPreview ? '<div class="voucher-ticket-footer-line" style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-top:3px;"><span>Đã dùng ' + usedPct + '% • ' + hsdDisplay + '</span><span class="voucher-cond-link" data-voucher-cond="' + escapeHtml(coupon.code) + '" style="flex-shrink:0;">Điều kiện</span></div>' : '') +
           '</div>' +
           '<span class="checkout-coupon-option-selected">' + (selected ? 'Đã chọn' : 'Chọn mã') + '</span>' +
         '</div>' +

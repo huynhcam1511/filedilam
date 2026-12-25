@@ -559,14 +559,14 @@ export default function InventoryPage({
             options={
               isMaterialsMode
                 ? [
-                    { value: 'all', label: 'Tất cả NVL & BTP' },
+                    { value: 'all', label: 'Tất cả nguyên liệu & bán thành phẩm' },
                     { value: 'mat', label: 'Nguyên liệu' },
                     { value: 'sem', label: 'Bán thành phẩm' },
                   ]
                 : [
                     { value: 'all', label: 'Tất cả' },
                     { value: 'trade', label: 'Hàng mua bán' },
-                    { value: 'mfg', label: 'Thành phẩm SX' },
+                    { value: 'mfg', label: 'Hàng tự sản xuất' },
                     { value: 'combo', label: 'Combo / Set' },
                   ]
             }
@@ -780,7 +780,7 @@ export default function InventoryPage({
                         className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
                       >
                         <Settings className="w-3.5 h-3.5 text-slate-400" />
-                        <span>Sửa món &amp; Size/Topping</span>
+                        <span>Chỉnh sửa &amp; Phân loại</span>
                       </button>
                       <button
                         type="button"
@@ -796,7 +796,7 @@ export default function InventoryPage({
                         className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50"
                       >
                         <AlertTriangle className="w-3.5 h-3.5" />
-                        <span>{p.isOutOfStock ? 'Mở bán lại món' : 'Báo tạm hết món'}</span>
+                        <span>{p.isOutOfStock ? 'Mở bán lại' : 'Tạm ngưng bán'}</span>
                       </button>
                       {preset?.enableRecipe && (
                         <button
@@ -821,7 +821,7 @@ export default function InventoryPage({
                         className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
                       >
                         <Camera className="w-3.5 h-3.5 text-slate-400" />
-                        <span>Đổi ảnh món</span>
+                        <span>Đổi hình ảnh</span>
                       </button>
                       <button
                         type="button"
@@ -1257,7 +1257,7 @@ export default function InventoryPage({
       <SideDrawer
         open={drawerMode === 'edit' && Boolean(editTarget)}
         onClose={() => setDrawerMode(null)}
-        title="Sửa thông tin món"
+        title="Chỉnh sửa thông tin"
         subtitle={editTarget?.id}
         onSubmit={handleSaveEditProduct}
         footer={
@@ -1331,7 +1331,7 @@ export default function InventoryPage({
                 type="text"
                 value={v.name}
                 onChange={(e) => setEditVariants((prev) => prev.map((it, idx) => (idx === i ? { ...it, name: e.target.value } : it)))}
-                placeholder="VD: Size L / Trân châu"
+                placeholder={preset?.variantPlaceholder || 'VD: Phân loại 1 / Size M'}
                 className="col-span-6 h-8 px-2 rounded-lg border border-slate-200 text-xs"
               />
               <input
@@ -1451,7 +1451,7 @@ export default function InventoryPage({
 
             {recipeRows.length === 0 && (
               <div className="p-4 rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-400">
-                Chưa gắn công thức. Khi bán món này, hệ thống sẽ trừ tồn kho của chính nó.
+                Chưa gắn công thức. Khi bán mặt hàng này, hệ thống sẽ trừ tồn kho trực tiếp.
               </div>
             )}
 
@@ -1538,7 +1538,7 @@ export default function InventoryPage({
             type="text"
             value={wasteNote}
             onChange={(e) => setWasteNote(e.target.value)}
-            placeholder="VD: Bánh mì tồn cuối ca tối..."
+            placeholder="VD: Hàng lỗi, hư hỏng hoặc hết hạn..."
             className="w-full h-9 px-3 rounded-lg border border-slate-200"
           />
         </div>
@@ -1550,8 +1550,8 @@ export default function InventoryPage({
       <SideDrawer
         open={drawerMode === 'prep'}
         onClose={() => setDrawerMode(null)}
-        title="Phiếu Sơ chế Bán thành phẩm (SEM-)"
-        subtitle="Xuất nguyên liệu (MAT-) theo định lượng để cộng tồn Bán thành phẩm."
+        title="Phiếu sơ chế bán thành phẩm"
+        subtitle="Xuất nguyên liệu theo công thức để cộng tồn bán thành phẩm."
         onSubmit={handleConfirmPrep}
         footer={
           <>

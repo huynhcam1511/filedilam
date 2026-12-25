@@ -742,7 +742,7 @@ export function LowStockPage({ products = [], onGoInventory }) {
             <span>Hàng sắp hết cần nhập thêm ({lowItems.length})</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Tự động lọc những món chỉ còn từ 5 cái trở xuống để cô/chú gọi lấy hàng kịp thời.
+            Tự động lọc các mặt hàng chỉ còn từ 5 đơn vị trở xuống để bạn nhập bổ sung kịp thời.
           </p>
         </div>
         <button
@@ -761,7 +761,7 @@ export function LowStockPage({ products = [], onGoInventory }) {
           <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
           <div>
             <div className="font-bold text-sm">Kho hàng vẫn còn đầy đủ!</div>
-            <div className="text-xs text-emerald-700 mt-0.5">Chưa có món nào dưới 5 sản phẩm.</div>
+            <div className="text-xs text-emerald-700 mt-0.5">Kho hàng đang ổn định, chưa có mặt hàng nào dưới 5 đơn vị.</div>
           </div>
         </div>
       ) : (
@@ -857,7 +857,7 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
         debtType: 'customer',
         partner: o.customerName || o.customerPhone || 'Khách quen',
         phone: o.customerPhone || '',
-        title: `Mua ${(o.items || []).length} món tại quầy`,
+        title: `Mua ${(o.items || []).length} sản phẩm tại quầy`,
         date: o.dateStr || '-',
         amount: Number(o.total) || 0,
         status: o.paymentMethod === 'debt' ? 'debt' : 'loyal',
@@ -1125,8 +1125,8 @@ export function CustomersPage({ user, wsId, isDemoMode, cashbook = [], orders = 
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">Loại công nợ</label>
                   <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-slate-100 p-0.5">
                     {[
-                      { id: 'customer', label: 'Phải thu khách (DEB-)' },
-                      { id: 'supplier', label: 'Phải trả NCC (SUP-)' },
+                      { id: 'customer', label: 'Khách hàng còn nợ' },
+                      { id: 'supplier', label: 'Nợ nhà cung cấp' },
                     ].map((opt) => (
                       <button
                         key={opt.id}
@@ -1792,7 +1792,7 @@ export function SimpleSettingsPage({
     { id: 'payment', label: 'Thanh toán & Máy in', icon: CreditCard },
     { id: 'promos', label: 'Chính sách Chiết khấu', count: promotions.filter((p) => p.active !== false).length, icon: Tag },
     { id: 'catalogs', label: 'Danh mục chuẩn hóa', icon: Layers },
-    { id: 'menu', label: 'Menu & Sidebar', icon: LayoutList },
+    { id: 'menu', label: 'Bố cục thanh menu', icon: LayoutList },
     { id: 'security', label: 'Nhân viên & Bảo mật', icon: ShieldCheck },
     { id: 'logs', label: 'Nhật ký hệ thống', count: auditLogs.length || undefined, icon: Clock },
     { id: 'updates', label: 'Phiên bản & Tính năng mới', icon: RefreshCw, hasDot: Boolean(versionInfo?.hasUpdate) },
@@ -2005,7 +2005,7 @@ export function SimpleSettingsPage({
                   </div>
 
                   <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                    <div className="text-xs font-medium text-slate-700">Hiển thị ảnh món trên POS</div>
+                    <div className="text-xs font-medium text-slate-700">Hiển thị ảnh sản phẩm khi bán hàng</div>
                     <div className="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5 shrink-0">
                       <button
                         type="button"
@@ -2528,7 +2528,7 @@ export function SimpleSettingsPage({
                 <div className="flex items-center gap-5 flex-wrap">
                   {[
                     { id: 'finance', label: 'Chi phí & Nguồn thu' },
-                    { id: 'accounts', label: 'Tài khoản & HTTT' },
+                    { id: 'accounts', label: 'Tài khoản & Thanh toán' },
                     { id: 'products', label: 'Nhóm SP & Đơn vị tính' },
                     { id: 'channels', label: 'Kênh bán & Kho hàng' },
                   ].map((st) => (

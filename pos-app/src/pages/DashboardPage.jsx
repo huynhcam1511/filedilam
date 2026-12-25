@@ -1062,7 +1062,7 @@ export default function DashboardPage({
                 ))}
               </div>
             ) : (
-              <div className="text-[11px] text-slate-400 py-2">Kho đang ổn định, chưa có món sắp hết.</div>
+              <div className="text-[11px] text-slate-400 py-2">Kho đang ổn định, chưa có mặt hàng sắp hết.</div>
             )}
           </div>
 

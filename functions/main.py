@@ -4,7 +4,7 @@ import random
 import string
 from datetime import datetime, timezone, timedelta
 from promotions import build_promotion_order
-from webapp_plans import unlock_webapp_entitlements, get_plan_limits, should_upgrade_tier
+from webapp_plans import unlock_webapp_entitlements, get_plan_limits, should_upgrade_tier, WEBAPP_PLAN_SKUS
 from html import escape
 import json
 import re
@@ -2693,8 +2693,14 @@ def api(req: https_fn.Request) -> https_fn.Response:
                         it_qty = 0
                     if it_qty <= 0:
                         return json_response({"error": "INVALID_QUANTITY"}, 400)
-                    p_snap = db.collection("products").document(it_pid).get() if it_pid else None
-                    if p_snap and p_snap.exists:
+                    sku_cfg = WEBAPP_PLAN_SKUS.get(it_pid.lower())
+                    p_snap = None if sku_cfg else (db.collection("products").document(it_pid).get() if it_pid else None)
+                    if sku_cfg:
+                        base_price = int(sku_cfg["price"])
+                        resolved_url = sku_cfg["appUrl"]
+                        resolved_name = sku_cfg["name"]
+                        resolved_type = "web_app"
+                    elif p_snap and p_snap.exists:
                         p_data = p_snap.to_dict() or {}
                         base_price = int(p_data.get("price") or 0)
                         if req_package_type == "coaching" and int(p_data.get("coachingPrice") or 0) > 0:
@@ -2716,6 +2722,20 @@ def api(req: https_fn.Request) -> https_fn.Response:
                         "qty": it_qty,
                         "price": base_price
                     }
+                    if sku_cfg:
+                        item_dict["webapp_app_id"] = sku_cfg["appId"]
+                        item_dict["webapp_tier"] = sku_cfg["tier"]
+                        item_dict["webapp_billing_cycle"] = sku_cfg["billing_cycle"]
+                        item_dict["webapp_duration_days"] = sku_cfg["duration_days"]
+                        item_dict["webapp_url"] = sku_cfg["appUrl"]
+                        item_dict["webapp_industry"] = str(it.get("webapp_industry") or "all_industries")
+                    elif resolved_type == "web_app":
+                        item_dict["webapp_app_id"] = str(it.get("webapp_app_id") or "pos")
+                        item_dict["webapp_tier"] = str(it.get("webapp_tier") or "plus")
+                        item_dict["webapp_billing_cycle"] = str(it.get("webapp_billing_cycle") or "monthly")
+                        item_dict["webapp_duration_days"] = int(it.get("webapp_duration_days") or 30)
+                        item_dict["webapp_url"] = str(it.get("webapp_url") or "/")
+                        item_dict["webapp_industry"] = str(it.get("webapp_industry") or "all_industries")
                     if it.get("combo_items"):
                         item_dict["combo_items"] = it.get("combo_items")
                     if it.get("is_combo"):
@@ -2732,15 +2752,20 @@ def api(req: https_fn.Request) -> https_fn.Response:
         elif items and server_items_total > 0:
             verified_amount = server_items_total
         elif req_product_id:
-            sp_snap = db.collection("products").document(req_product_id).get()
-            if sp_snap.exists:
-                sp_data = sp_snap.to_dict() or {}
-                sp_price = int(sp_data.get("price") or 0)
-                if req_package_type == "coaching" and int(sp_data.get("coachingPrice") or 0) > 0:
-                    sp_price = int(sp_data.get("coachingPrice") or 0)
-                if sp_price > 0:
-                    verified_amount = sp_price
-                resolved_single_url = get_product_delivery_url(db, req_product_id, sp_data) or resolved_single_url
+            single_sku_cfg = WEBAPP_PLAN_SKUS.get(req_product_id.lower())
+            if single_sku_cfg:
+                verified_amount = int(single_sku_cfg["price"])
+                resolved_single_url = single_sku_cfg["appUrl"]
+            else:
+                sp_snap = db.collection("products").document(req_product_id).get()
+                if sp_snap.exists:
+                    sp_data = sp_snap.to_dict() or {}
+                    sp_price = int(sp_data.get("price") or 0)
+                    if req_package_type == "coaching" and int(sp_data.get("coachingPrice") or 0) > 0:
+                        sp_price = int(sp_data.get("coachingPrice") or 0)
+                    if sp_price > 0:
+                        verified_amount = sp_price
+                    resolved_single_url = get_product_delivery_url(db, req_product_id, sp_data) or resolved_single_url
 
         if verified_amount <= 0:
             return json_response({"error": "INVALID_ORDER_AMOUNT"}, 400)
@@ -2785,6 +2810,17 @@ def api(req: https_fn.Request) -> https_fn.Response:
                                   coupon_codes=codes, coupon_code=codes[0] if codes else None)
         elif items:
             order_doc_data["items"] = items
+
+        top_sku = WEBAPP_PLAN_SKUS.get(req_product_id.lower())
+        if top_sku:
+            order_doc_data["product_type"] = "web_app"
+            order_doc_data["product_name"] = top_sku["name"]
+            order_doc_data["webapp_app_id"] = top_sku["appId"]
+            order_doc_data["webapp_tier"] = top_sku["tier"]
+            order_doc_data["webapp_billing_cycle"] = top_sku["billing_cycle"]
+            order_doc_data["webapp_duration_days"] = top_sku["duration_days"]
+            order_doc_data["webapp_url"] = top_sku["appUrl"]
+            order_doc_data["webapp_industry"] = str(data.get("webapp_industry") or "all_industries")
 
         doc_ref.set(order_doc_data)
 

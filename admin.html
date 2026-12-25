@@ -5065,10 +5065,12 @@
                 <label class="wa-drawer-label" for="waGrantTier">Gói cước</label>
                 <select id="waGrantTier" class="wa-drawer-select">
                   <option value="free">Free — 0đ (Dùng thử)</option>
-                  <option value="plus">Plus — Tháng (39k–59k)</option>
-                  <option value="plus_yearly">Plus — Năm (Tiết kiệm 2 tháng)</option>
-                  <option value="pro">Pro — Tháng (119k–169k)</option>
-                  <option value="pro_yearly">Pro — Năm (Tiết kiệm 2 tháng)</option>
+                  <option value="go">Go — Tháng (19k)</option>
+                  <option value="go_yearly">Go — Năm (190k • Tiết kiệm 2 tháng)</option>
+                  <option value="plus">Plus — Tháng (69k)</option>
+                  <option value="plus_yearly">Plus — Năm (690k • Tiết kiệm 2 tháng)</option>
+                  <option value="pro">Pro — Tháng (99k)</option>
+                  <option value="pro_yearly">Pro — Năm (990k • Tiết kiệm 2 tháng)</option>
                 </select>
               </div>
               <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
@@ -5157,7 +5159,7 @@
         <div id="webappPricingTab" class="tab-pane" style="padding: 14px 24px 28px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;">
           <div class="tab-header-bar" style="position: sticky; top: 0; z-index: 25; background: #fff; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
             <div style="display: inline-flex; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #f8fafc; padding: 2px; gap: 2px;">
-              <button type="button" id="btnPricingViewOverview" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 600; border: none; border-radius: 6px; background: #0f172a; color: #fff; cursor: pointer;">Tương quan 3 Gói</button>
+              <button type="button" id="btnPricingViewOverview" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 600; border: none; border-radius: 6px; background: #0f172a; color: #fff; cursor: pointer;">Tương quan 4 Gói</button>
               <button type="button" id="btnPricingViewIndustries" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 600; border: none; border-radius: 6px; background: transparent; color: #475569; cursor: pointer;">Bảng giá 11 Ngành</button>
             </div>
             <div style="display: inline-flex; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #f1f5f9; padding: 2px; gap: 2px;">
@@ -5170,7 +5172,7 @@
           </div>
 
           <div id="waPricingOverviewWrap" style="margin-top: 16px; display: flex; flex-direction: column; gap: 20px;">
-            <div id="waPricingCardsGrid" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;"></div>
+            <div id="waPricingCardsGrid" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;"></div>
             <div id="waPricingMatrixWrap" class="table-responsive" style="border: none; border-radius: 0; background: transparent; border-top: 1px solid #e2e8f0;"></div>
           </div>
 
@@ -5328,7 +5330,7 @@
   
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="./storefront-products.generated.js?v=20261209_02"></script>
-  <script src="./admin.js?v=20261224_01"></script>
+  <script src="./admin.js?v=20261225_01"></script>
   <!-- Agentation: Visual Feedback & Annotation for AI agents -->
   <script src="./agentation-vanilla.js"></script>
 

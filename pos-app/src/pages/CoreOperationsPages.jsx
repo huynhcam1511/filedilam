@@ -582,7 +582,7 @@ export function ShiftsPage({
               }}
               className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
-              <CheckCircle2 className="w-3.5 h-3.5" /> Chốt Ca &amp; Bàn giao
+              <CheckCircle2 className="w-3.5 h-3.5" /> Chốt ca &amp; Bàn giao
             </button>
           ) : (
             <button
@@ -789,7 +789,7 @@ export function ShiftsPage({
                   type="text"
                   value={eodNote}
                   onChange={(e) => setEodNote(e.target.value)}
-                  placeholder="VD: Đã đếm tiền + kiểm tra nguyên liệu tủ mát..."
+                  placeholder="VD: Đã đếm tiền két và kiểm tra tồn kho cuối ca..."
                   className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
                 />
               </div>
@@ -809,7 +809,7 @@ export function ShiftsPage({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-white border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
-                      <th className="py-2 px-3">Nguyên liệu / Món</th>
+                      <th className="py-2 px-3">Mặt hàng / Nguyên liệu</th>
                       <th className="py-2 px-3 text-right">Tồn sổ sách</th>
                       <th className="py-2 px-3 text-right w-32">Thực đếm</th>
                       <th className="py-2 px-3 text-right">Lệch</th>
@@ -1134,7 +1134,7 @@ export function ShiftsPage({
       <SideDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title={activeShift ? `Chốt Ca ${activeShift.id}` : 'Mở Ca Làm Việc Mới'}
+        title={activeShift ? `Chốt ca ${activeShift.id}` : 'Mở ca làm việc mới'}
         onSubmit={activeShift ? handleCloseShift : handleOpenShift}
         footer={
           <div className="w-full flex items-center justify-between gap-2">
@@ -1340,7 +1340,7 @@ export function ShiftsPage({
       <SideDrawer
         open={chkDrawerOpen}
         onClose={() => setChkDrawerOpen(false)}
-        title="Thêm Đầu Việc Checklist Ca"
+        title="Thêm đầu việc ca"
         onSubmit={handleAddChecklistItem}
         footer={
           <>
@@ -1356,7 +1356,7 @@ export function ShiftsPage({
             required
             value={newChkTitle}
             onChange={(e) => setNewChkTitle(e.target.value)}
-            placeholder="VD: Kiểm tra hạn dùng sữa tươi trong tủ mát..."
+            placeholder="VD: Kiểm tra hàng hóa trưng bày và vệ sinh khu vực quầy..."
             className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
           />
         </div>
@@ -2037,7 +2037,7 @@ export function StockInPage({
                           }}
                           className="underline text-emerald-700 whitespace-nowrap inline-flex items-center gap-1"
                         >
-                          <span>Đi tới Kho NVL</span>
+                          <span>Đi tới Kho nguyên liệu</span>
                           <ArrowRight className="w-3 h-3 shrink-0" />
                         </button>
                       )}

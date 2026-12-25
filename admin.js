@@ -12380,7 +12380,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
     if (modalEl) {
       const curM = modalEl.value || 'all_industries';
-      modalEl.innerHTML = `<option value="all_industries">Tất cả ngành (Full) — Plus 59k/th • Pro 169k/th</option>${modalOpts}`;
+      modalEl.innerHTML = `<option value="all_industries">Tất cả ngành (Full) — Go 19k • Plus 69k • Pro 99k</option>${modalOpts}`;
       modalEl.value = curM;
       syncSaasSelect(modalEl);
     }
@@ -12403,17 +12403,20 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
   function getIndustryPricing(industryId) {
     if (industryId === 'all_industries') {
-      return { name: 'Tất cả ngành (Full)', plusMo: 59000, proMo: 169000, plusYr: 590000, proYr: 1690000 };
+      return { name: 'Tất cả ngành (Full)', goMo: 19000, goYr: 190000, plusMo: 69000, proMo: 99000, plusYr: 690000, proYr: 990000 };
     }
     const ind = catalogIndustries.find(c => c.id === industryId) || catalogIndustries[0] || {};
-    const plusMo = Number(ind.plusPrice) || 49000;
-    const proMo = Number(ind.proPrice) || 139000;
+    const goMo = 19000;
+    const plusMo = 69000;
+    const proMo = 99000;
     return {
       name: ind.name || 'Mặc định',
+      goMo,
+      goYr: 190000,
       plusMo,
       proMo,
-      plusYr: Math.round((plusMo * 10) / 10000) * 10000,
-      proYr: Math.round((proMo * 10) / 10000) * 10000,
+      plusYr: 690000,
+      proYr: 990000,
     };
   }
 
@@ -12421,6 +12424,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const p = getIndustryPricing(industryId);
     const t = String(tier || 'free').toLowerCase();
     if (t === 'free') return 0;
+    if (t === 'go') return p.goMo;
+    if (t === 'go_yearly') return p.goYr;
     if (t === 'plus') return p.plusMo;
     if (t === 'plus_yearly') return p.plusYr;
     if (t === 'pro') return p.proMo;
@@ -12439,6 +12444,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const curVal = selectedTier || tierEl.value || 'plus';
       const labelMap = {
         free: 'Free — 0đ (Dùng thử)',
+        go: `Go — Tháng (${fmt(p.goMo)}/th)`,
+        go_yearly: `Go — Năm (${fmt(p.goYr)}/năm • Tiết kiệm ${fmt(p.goMo * 2)})`,
         plus: `Plus — Tháng (${fmt(p.plusMo)}/th)`,
         plus_yearly: `Plus — Năm (${fmt(p.plusYr)}/năm • Tiết kiệm ${fmt(p.plusMo * 2)})`,
         pro: `Pro — Tháng (${fmt(p.proMo)}/th)`,
@@ -12873,8 +12880,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       setEl('waMetricDau', String(dau));
       setEl('waMetricQuotaHits', String(quotaHits));
     } catch (err) {
-      console.error('[WebApp Telemetry Tab]', err);
-      if (typeof showToast === 'function') showToast('Lỗi tải Đo lường Web App: ' + (err.message || err), true);
+      console.warn('[WebApp Telemetry Tab] Mạng chậm/offline:', err?.message || err);
+      const telBody = document.getElementById('waTelemetryBody');
+      if (telBody) {
+        telBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:36px; color:#64748b;">Chưa thể kết nối máy chủ đo lường (mạng chậm). Vui lòng bấm <b>Làm mới</b> để thử lại.</td></tr>';
+      }
     }
   }
 
@@ -13146,8 +13156,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       ['waAuditActionFilter'].forEach(id => syncSaasSelect(document.getElementById(id)));
       renderWebAppAuditLogTable();
     } catch (err) {
-      console.error('[WebApp Audit Log Tab]', err);
-      if (typeof showToast === 'function') showToast('Lỗi tải Nhật ký Admin: ' + (err.message || err), true);
+      console.warn('[WebApp Audit Log Tab] Mạng chậm/offline:', err?.message || err);
+      if (body) {
+        body.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:36px; color:#64748b;">Chưa thể tải Nhật ký Admin do kết nối Firestore chậm. Vui lòng bấm <b>Làm mới</b>.</td></tr>';
+      }
     }
   }
 
@@ -13892,56 +13904,73 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       return mn === mx ? fmtK(mn) : `${fmtK(mn)}–${fmtK(mx)}`;
     };
 
-    const plusPriceStr = isYear ? rangeStr(yearPlusArr) : rangeStr(plusArr);
-    const proPriceStr = isYear ? rangeStr(yearProArr) : rangeStr(proArr);
+    const goPriceStr = isYear ? '190k' : '19k';
+    const plusPriceStr = isYear ? '690k' : '69k';
+    const proPriceStr = isYear ? '990k' : '99k';
 
     if (cardsGrid) {
       cardsGrid.innerHTML = `
-        <div style="border:1px solid #e2e8f0; border-radius:10px; padding:18px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+        <div style="border:1px solid #e2e8f0; border-radius:10px; padding:16px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
               <span style="font-size:0.72rem; font-weight:700; color:#64748b; text-transform:uppercase;">Free</span>
               <span style="font-size:0.68rem; font-weight:600; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#475569;">Dùng thử 0đ</span>
             </div>
-            <div style="margin-top:8px;"><span style="font-size:1.55rem; font-weight:800; color:#0f172a;">0đ</span> <span style="font-size:0.76rem; color:#64748b;">/ dùng thử</span></div>
-            <div style="margin-top:6px; font-size:0.77rem; color:#64748b;">Trải nghiệm ngay không rào cản để test vận hành.</div>
+            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">0đ</span> <span style="font-size:0.74rem; color:#64748b;">/ tháng</span></div>
+            <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">Trải nghiệm đầy đủ công cụ cho 1 chủ cửa hàng.</div>
           </div>
-          <div style="border-top:1px solid #f1f5f9; padding-top:12px; display:flex; flex-direction:column; gap:6px; font-size:0.77rem; color:#334155;">
+          <div style="border-top:1px solid #f1f5f9; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem; color:#334155;">
             <div>✓ Full 8 Core vận hành</div>
-            <div>✓ 150 đơn/tháng • 50 SP</div>
-            <div>✓ 1 Chi nhánh • 1 Chủ</div>
+            <div>✓ 50 SP • 150 đơn/tháng</div>
+            <div>✓ 1 Chủ • 1 CN • 1 thiết bị</div>
           </div>
         </div>
 
-        <div style="border:1px solid #e2e8f0; border-radius:10px; padding:18px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+        <div style="border:1px solid #e2e8f0; border-radius:10px; padding:16px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+          <div>
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">${isYear ? 'Go (Năm)' : 'Go'}</span>
+              <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#334155;">${isYear ? 'Tiết kiệm 2 tháng' : 'Khởi đầu'}</span>
+            </div>
+            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">${goPriceStr}</span> <span style="font-size:0.74rem; color:#64748b;">${isYear ? '/ năm' : '/ tháng'}</span></div>
+            <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">Gọn nhẹ cho tiệm nhỏ bán hằng ngày.</div>
+          </div>
+          <div style="border-top:1px solid #f1f5f9; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem; color:#334155;">
+            <div>✓ 200 SP • 1.500 đơn/tháng</div>
+            <div>✓ 1 Chủ + 2 NV Gmail • 3 thiết bị</div>
+            <div>✓ 10 lượt tiện ích mở rộng/th</div>
+          </div>
+        </div>
+
+        <div style="border:1px solid #e2e8f0; border-radius:10px; padding:16px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
               <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">${isYear ? 'Plus (Năm)' : 'Plus'}</span>
-              <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#334155;">${isYear ? 'Tiết kiệm 2 tháng' : '1 Tiệm nhỏ'}</span>
+              <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#334155;">${isYear ? 'Tiết kiệm 2 tháng' : '1 Cửa hàng'}</span>
             </div>
-            <div style="margin-top:8px;"><span style="font-size:1.55rem; font-weight:800; color:#0f172a;">${plusPriceStr}</span> <span style="font-size:0.76rem; color:#64748b;">${isYear ? '/ năm' : '/ tháng'}</span></div>
-            <div style="margin-top:6px; font-size:0.77rem; color:#64748b;">${isYear ? 'Trả 1 lần dùng cả năm cho 1 tiệm, luôn nhận bản v2.0.' : 'Cho tiệm làm 1 mình, chi phí vài chục nghìn/tháng.'}</div>
+            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">${plusPriceStr}</span> <span style="font-size:0.74rem; color:#64748b;">${isYear ? '/ năm' : '/ tháng'}</span></div>
+            <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">Cho 1 cửa hàng chạy đều, nhiều mã &amp; COD.</div>
           </div>
-          <div style="border-top:1px solid #f1f5f9; padding-top:12px; display:flex; flex-direction:column; gap:6px; font-size:0.77rem; color:#334155;">
-            <div>✓ 2.000 đơn/tháng • 1.000 SP</div>
-            <div>✓ Mở đủ phân hệ 1 Ngành</div>
-            <div>✓ 20 lượt AI/Báo cáo mới/th</div>
+          <div style="border-top:1px solid #f1f5f9; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem; color:#334155;">
+            <div>✓ 1.000 SP • 2.000 đơn/tháng</div>
+            <div>✓ 1 QL + 4 NV Gmail • 6 thiết bị</div>
+            <div>✓ 20 lượt tiện ích mở rộng/th</div>
           </div>
         </div>
 
-        <div style="border:1.5px solid #059669; border-radius:10px; padding:18px; background:#fff; color:#0f172a; display:flex; flex-direction:column; justify-content:space-between; gap:14px; box-shadow:0 4px 16px rgba(5,150,105,0.08);">
+        <div style="border:1.5px solid #059669; border-radius:10px; padding:16px; background:#fff; color:#0f172a; display:flex; flex-direction:column; justify-content:space-between; gap:12px; box-shadow:0 4px 16px rgba(5,150,105,0.08);">
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
               <span style="font-size:0.72rem; font-weight:700; color:#059669; text-transform:uppercase;">${isYear ? 'Pro (Năm)' : 'Pro'}</span>
-              <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:4px; background:#ecfdf5; color:#065f46;">${isYear ? 'Tiết kiệm 2 tháng' : 'Phổ biến nhất'}</span>
+              <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:4px; background:#ecfdf5; color:#065f46;">${isYear ? 'Tiết kiệm 198k' : 'Phổ biến nhất'}</span>
             </div>
-            <div style="margin-top:8px;"><span style="font-size:1.55rem; font-weight:800; color:#059669;">${proPriceStr}</span> <span style="font-size:0.76rem; color:#64748b;">${isYear ? '/ năm' : '/ tháng'}</span></div>
-            <div style="margin-top:6px; font-size:0.77rem; color:#475569;">Cho tiệm có nhân viên, nhiều chi nhánh (rẻ hơn 1/2–1/3 KiotViet).</div>
+            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#059669;">${proPriceStr}</span> <span style="font-size:0.74rem; color:#64748b;">${isYear ? '/ năm' : '/ tháng'}</span></div>
+            <div style="margin-top:6px; font-size:0.76rem; color:#475569;">Đa chi nhánh, phân quyền Gmail &amp; khóa GPS.</div>
           </div>
-          <div style="border-top:1px solid #e2e8f0; padding-top:12px; display:flex; flex-direction:column; gap:6px; font-size:0.77rem;">
-            <div><span style="color:#059669; font-weight:700;">✓</span> 10.000 đơn/tháng • 5.000 SP</div>
-            <div><span style="color:#059669; font-weight:700;">✓</span> 2–5 Chi nhánh • 10 NV (3 cấp PIN)</div>
-            <div><span style="color:#059669; font-weight:700;">✓</span> Không giới hạn AI &amp; Cập nhật v2.0+</div>
+          <div style="border-top:1px solid #e2e8f0; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem;">
+            <div><span style="color:#059669; font-weight:700;">✓</span> 5.000 SP • 10.000 đơn/tháng</div>
+            <div><span style="color:#059669; font-weight:700;">✓</span> Tới 5 CN • 5 QL &amp; 15 NV Gmail</div>
+            <div><span style="color:#059669; font-weight:700;">✓</span> Không giới hạn thiết bị • Khóa GPS</div>
           </div>
         </div>
       `;
@@ -13952,23 +13981,24 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         <table class="alocal-table" style="margin:0; font-size:0.81rem; border-collapse:collapse;">
           <thead>
             <tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;">
-              <th style="width:40%; padding:12px 16px; text-align:left; font-size:0.74rem; color:#64748b;">Chi tiết Quy mô, Phân quyền &amp; Hạn mức</th>
-              <th style="width:20%; padding:12px 14px; text-align:center;">Free <span style="display:block; font-weight:500; font-size:0.72rem; color:#64748b;">0đ</span></th>
-              <th style="width:20%; padding:12px 14px; text-align:center; color:#0f172a;">${isYear ? 'Plus (Năm)' : 'Plus'} <span style="display:block; font-weight:500; font-size:0.72rem;">${plusPriceStr}${isYear ? '/năm' : '/th'}</span></th>
-              <th style="width:20%; padding:12px 14px; text-align:center; color:#059669;">${isYear ? 'Pro (Năm)' : 'Pro'} <span style="display:block; font-weight:500; font-size:0.72rem;">${proPriceStr}${isYear ? '/năm' : '/th'}</span></th>
+              <th style="width:36%; padding:12px 16px; text-align:left; font-size:0.74rem; color:#64748b;">Chi tiết Quy mô, Phân quyền &amp; Hạn mức</th>
+              <th style="width:16%; padding:12px 10px; text-align:center;">Free <span style="display:block; font-weight:500; font-size:0.72rem; color:#64748b;">0đ</span></th>
+              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">${isYear ? 'Go (Năm)' : 'Go'} <span style="display:block; font-weight:500; font-size:0.72rem;">${goPriceStr}${isYear ? '/năm' : '/th'}</span></th>
+              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">${isYear ? 'Plus (Năm)' : 'Plus'} <span style="display:block; font-weight:500; font-size:0.72rem;">${plusPriceStr}${isYear ? '/năm' : '/th'}</span></th>
+              <th style="width:16%; padding:12px 10px; text-align:center; color:#059669;">${isYear ? 'Pro (Năm)' : 'Pro'} <span style="display:block; font-weight:500; font-size:0.72rem;">${proPriceStr}${isYear ? '/năm' : '/th'}</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr style="background:#f8fafc;"><td colspan="4" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">1. Hạn mức Đơn hàng &amp; Sản phẩm</td></tr>
-            <tr><td style="padding:10px 16px;">Số đơn hàng / tháng</td><td style="text-align:center;">150 đơn</td><td style="text-align:center; font-weight:600;">2.000 đơn</td><td style="text-align:center; font-weight:700; color:#059669;">10.000 đơn</td></tr>
-            <tr><td style="padding:10px 16px;">Số Sản phẩm / Nguyên liệu</td><td style="text-align:center;">50 mã</td><td style="text-align:center; font-weight:600;">1.000 mã</td><td style="text-align:center; font-weight:700; color:#059669;">5.000 mã</td></tr>
-            <tr style="background:#f8fafc;"><td colspan="4" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">2. Số Chi nhánh &amp; Phân quyền 3 cấp (Chủ / Quản lý / Nhân viên)</td></tr>
-            <tr><td style="padding:10px 16px;">Số Chi nhánh hoạt động</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center; font-weight:700; color:#059669;">2–5 CN</td></tr>
-            <tr><td style="padding:10px 16px;">Số tài khoản Nhân viên (3 cấp PIN)</td><td style="text-align:center; color:#cbd5e1;">—</td><td style="text-align:center; color:#cbd5e1;">—</td><td style="text-align:center; font-weight:700; color:#059669;">✓ 10 NV</td></tr>
-            <tr><td style="padding:10px 16px;">Quyền Chủ (OWNER) / Quản lý (MANAGER) / Thu ngân (STAFF)</td><td style="text-align:center;">Chỉ Chủ</td><td style="text-align:center;">Chỉ Chủ</td><td style="text-align:center; font-weight:700; color:#059669;">✓ Đủ 3 cấp PIN</td></tr>
-            <tr style="background:#f8fafc;"><td colspan="4" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">3. Bộ 8 Core, AI &amp; Cập nhật phiên bản</td></tr>
-            <tr><td style="padding:10px 16px;">POS 0s, VietQR, Kho BOM, Thu–Chi &amp; Báo cáo P&amp;L</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td></tr>
-            <tr><td style="padding:10px 16px;">Tính năng nâng cao AI &amp; Cập nhật bản v2.0+ tự động</td><td style="text-align:center;">5 lượt/th</td><td style="text-align:center;">20 lượt/th • ✓ v2.0</td><td style="text-align:center; font-weight:700; color:#059669;">Không giới hạn • ✓ v2.0+</td></tr>
+            <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">1. Hạn mức Đơn hàng &amp; Sản phẩm</td></tr>
+            <tr><td style="padding:10px 16px;">Số đơn hàng / tháng</td><td style="text-align:center;">150 đơn</td><td style="text-align:center; font-weight:600;">1.500 đơn</td><td style="text-align:center; font-weight:600;">2.000 đơn</td><td style="text-align:center; font-weight:700; color:#059669;">10.000 đơn</td></tr>
+            <tr><td style="padding:10px 16px;">Số Sản phẩm / Nguyên liệu</td><td style="text-align:center;">50 SP</td><td style="text-align:center; font-weight:600;">200 SP</td><td style="text-align:center; font-weight:600;">1.000 SP</td><td style="text-align:center; font-weight:700; color:#059669;">5.000 SP</td></tr>
+            <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">2. Số Chi nhánh &amp; Tài khoản Gmail nhân sự</td></tr>
+            <tr><td style="padding:10px 16px;">Số Chi nhánh hoạt động</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center; font-weight:700; color:#059669;">Tới 5 CN</td></tr>
+            <tr><td style="padding:10px 16px;">Tài khoản Gmail nhân sự</td><td style="text-align:center;">1 Chủ</td><td style="text-align:center;">+2 NV</td><td style="text-align:center;">+1 QL &amp; 4 NV</td><td style="text-align:center; font-weight:700; color:#059669;">+5 QL &amp; 15 NV</td></tr>
+            <tr><td style="padding:10px 16px;">Thiết bị đồng thời &amp; Khóa GPS</td><td style="text-align:center;">1 thiết bị</td><td style="text-align:center;">3 thiết bị</td><td style="text-align:center;">6 thiết bị</td><td style="text-align:center; font-weight:700; color:#059669;">Không giới hạn • GPS</td></tr>
+            <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">3. Bộ công cụ vận hành &amp; Tiện ích mở rộng</td></tr>
+            <tr><td style="padding:10px 16px;">Bán hàng, VietQR, Kho định lượng, Thu–Chi &amp; Báo cáo</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td></tr>
+            <tr><td style="padding:10px 16px;">Tiện ích mở rộng &amp; Cập nhật tự động</td><td style="text-align:center;">5 lượt/th</td><td style="text-align:center;">10 lượt/th</td><td style="text-align:center;">20 lượt/th</td><td style="text-align:center; font-weight:700; color:#059669;">Không giới hạn</td></tr>
           </tbody>
         </table>
       `;

@@ -823,7 +823,7 @@ export default function App() {
   const planSummary = useMemo(() => {
     const cycle = appEntitlement?.billingCycle;
     let name = limits.label;
-    if (tier === 'free') name = freeBetaMode ? 'Free Beta' : 'Gói Free';
+    if (tier === 'free') name = freeBetaMode ? 'Gói Dùng thử' : 'Gói Free';
     else if (tier === 'plus' || tier === 'starter') name = cycle === 'yearly' ? 'Gói Plus • Năm' : 'Gói Plus • Tháng';
     else if (tier === 'pro') name = cycle === 'yearly' ? 'Gói Pro • Năm' : 'Gói Pro • Tháng';
     else if (tier === 'lifetime_plus') name = 'Plus Trọn đời';
@@ -937,7 +937,7 @@ export default function App() {
   const logAudit = (action, module, summary) => {
     const { entry, next } = recordAuditLog(wsId, {
       actorEmail: user?.email || securityConfig?.ownerEmail || 'chu-tiem@filedilam.vn',
-      actorName: user?.displayName || (roleMode === 'owner' ? 'Chủ tiệm' : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'),
+      actorName: user?.displayName || (roleMode === 'owner' ? (preset.ownerTitle || 'Chủ cửa hàng') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'),
       actorRole: roleMode,
       action,
       module,
@@ -1117,7 +1117,7 @@ export default function App() {
   if (user === undefined) {
     return (
       <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
-        Đang khởi động File Đi Làm POS...
+        Đang tải không gian làm việc...
       </div>
     );
   }
@@ -1312,6 +1312,7 @@ export default function App() {
           shifts={shifts}
           auditLogs={auditLogs}
           navItems={navItems}
+          preset={preset}
           onSelectTab={(nextTab) => setTab(nextTab)}
           onInspectOrder={(order) => setReprintOrder(order)}
         />
@@ -1442,7 +1443,7 @@ export default function App() {
                 <div className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs font-medium text-slate-700">
                   <span className="inline-flex items-center gap-2 whitespace-nowrap">
                     <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>Vai trò: {roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'}</span>
+                    <span>Vai trò: {roleMode === 'owner' ? (preset.ownerTitle || 'Chủ cửa hàng') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'}</span>
                   </span>
                   <span className="text-[11px] font-medium text-emerald-700">Gmail</span>
                 </div>
@@ -1551,7 +1552,7 @@ export default function App() {
                     style={tab === 'settings' ? { color: activeTheme.primary } : undefined}
                     className={`w-4 h-4 shrink-0 ${tab === 'settings' ? '' : 'text-slate-400'}`}
                   />
-                  <span className="truncate flex-1 text-left">{preset.id === 'ecom' ? 'Cài đặt Shop & Thương hiệu' : 'Trang trí Tiệm & Cài đặt'}</span>
+                  <span className="truncate flex-1 text-left">Cài đặt &amp; Thương hiệu</span>
                   {versionInfo.hasUpdate && (
                     <span
                       title="Có phiên bản mới"
@@ -1562,7 +1563,7 @@ export default function App() {
               )}
               <div className="px-2 pt-0.5 flex flex-col gap-0.5 text-[11px] font-normal text-slate-400 tabular-nums">
                 <div className="flex items-center justify-between gap-2">
-                  <span>Core Platform</span>
+                  <span>Hệ thống</span>
                   <span className="text-slate-400">{remoteVersions.coreVersion || APP_VERSION}</span>
                 </div>
                 {preset.id !== 'core' && (
@@ -2072,6 +2073,7 @@ export default function App() {
           order={reprintOrder}
           workspace={workspace}
           shopBrand={shopBrand}
+          preset={preset}
           onClose={() => setReprintOrder(null)}
         />
       )}
@@ -2092,16 +2094,16 @@ export default function App() {
       >
         <div className="divide-y divide-slate-200 text-xs text-slate-700 leading-relaxed">
           <div className="pb-3">
-            <div className="font-bold text-slate-900 mb-1">Bước 1: Nhập món &amp; Số tài khoản VietQR</div>
-            <div>Vào <strong>Trang trí Tiệm &amp; Cài đặt</strong> → <strong>Thanh toán &amp; Máy in</strong> để điền số tài khoản ngân hàng nhận tiền.</div>
+            <div className="font-bold text-slate-900 mb-1">Bước 1: Thêm sản phẩm &amp; Số tài khoản VietQR</div>
+            <div>Vào <strong>Cài đặt &amp; Thương hiệu</strong> → <strong>Thanh toán &amp; Máy in</strong> để điền số tài khoản ngân hàng nhận tiền.</div>
           </div>
           <div className="py-3">
-            <div className="font-bold text-slate-900 mb-1">Bước 2: Bán hàng 0 giây tại Quầy POS</div>
-            <div>Chọn món bên trái, chọn Tiền mặt hoặc VietQR bên phải → bấm <strong>Chốt Đơn &amp; In Phiếu</strong> (hỗ trợ K58, K80, A5, A4, RawBT, ESC/POS).</div>
+            <div className="font-bold text-slate-900 mb-1">Bước 2: Bán hàng nhanh &amp; in phiếu</div>
+            <div>Chọn mặt hàng bên trái, chọn Tiền mặt hoặc VietQR bên phải → bấm <strong>Chốt đơn &amp; In phiếu</strong> (hỗ trợ khổ K58, K80, A5, A4 và máy in Bluetooth).</div>
           </div>
           <div className="pt-3">
-            <div className="font-bold text-slate-900 mb-1">Bước 3: Khóa sổ Thu – Chi &amp; Công nợ</div>
-            <div>Ghi khoản chi nhập hàng / công nợ ở mục <strong>Sổ Thu – Chi</strong> để Tổng quan tự tính <strong>Lãi/Lỗ Dòng Tiền</strong> thật.</div>
+            <div className="font-bold text-slate-900 mb-1">Bước 3: Theo dõi Sổ Thu – Chi &amp; Công nợ</div>
+            <div>Ghi khoản chi nhập hàng hoặc công nợ ở mục <strong>Sổ Thu – Chi</strong> để Tổng quan tự tính <strong>Lãi/Lỗ dòng tiền</strong> thật.</div>
           </div>
         </div>
       </SideDrawer>
@@ -2109,7 +2111,7 @@ export default function App() {
       <SideDrawer
         open={showFeedback}
         onClose={() => setShowFeedback(false)}
-        title="Góp ý phát triển (Beta)"
+        title="Gửi góp ý cải tiến"
         subtitle="Nhắn trực tiếp tính năng bạn cần để đội ngũ File Đi Làm cải tiến"
         onSubmit={handleSendFeedback}
         footer={
@@ -2205,10 +2207,10 @@ export default function App() {
         open={showPricing}
         onClose={() => setShowPricing(false)}
         title="Gói sử dụng & Hạn mức"
-        subtitle="Full 8 Core ở mọi gói • Mở khóa theo Ngành hoặc Quy mô chi nhánh"
+        subtitle="Đầy đủ tính năng ở mọi gói • Linh hoạt mở rộng theo quy mô"
         widthClass="max-w-3xl"
       >
-        <PricingSection currentTier={tier} onSelectFree={() => setShowPricing(false)} />
+        <PricingSection currentTier={tier} industryId={industryId} onSelectFree={() => setShowPricing(false)} />
       </SideDrawer>
 
       {typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
