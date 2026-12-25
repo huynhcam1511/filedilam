@@ -26,9 +26,11 @@
     font-size: 12px;
     line-height: 1.25rem;
   }
+}
 
+@layer utilities {
   .font-mono {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
     font-variant-numeric: tabular-nums;
     font-feature-settings: "zero" 0;
   }

@@ -1421,15 +1421,15 @@ export default function App() {
                   )}
                 </button>
               )}
-              <div className="px-2 pt-0.5 flex flex-col gap-0.5 text-[11px] text-slate-400">
+              <div className="px-2 pt-0.5 flex flex-col gap-0.5 text-[10px] font-normal text-slate-400 tabular-nums">
                 <div className="flex items-center justify-between gap-2">
                   <span>Core Platform</span>
-                  <span className="font-mono font-semibold text-slate-500">{remoteVersions.coreVersion || APP_VERSION}</span>
+                  <span className="text-slate-400">{remoteVersions.coreVersion || APP_VERSION}</span>
                 </div>
                 {preset.id !== 'core' && (
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate">{preset.name}</span>
-                    <span className="font-mono font-semibold shrink-0" style={{ color: activeTheme.text }}>
+                    <span className="text-slate-400 shrink-0">
                       {remoteVersions.industryVersions?.[preset.id] || preset.version || 'v1.0.0'}
                     </span>
                   </div>

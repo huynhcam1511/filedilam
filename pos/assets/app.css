@@ -522,12 +522,6 @@ video {
     font-size: 12px;
     line-height: 1.25rem;
   }
-
-  .font-mono {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: "zero" 0;
-  }
 .pointer-events-none {
   pointer-events: none;
 }
@@ -2023,6 +2017,9 @@ video {
   font-size: 1.5rem;
   line-height: 2rem;
 }
+.text-\[10px\] {
+  font-size: 10px;
+}
 .text-\[11px\] {
   font-size: 11px;
 }
@@ -2377,6 +2374,11 @@ video {
 .ease-out {
   transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
 }
+  .font-mono {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "zero" 0;
+  }
 .\[appearance\:textfield\] {
   -webkit-appearance: textfield;
      -moz-appearance: textfield;
