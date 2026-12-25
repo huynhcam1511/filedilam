@@ -3446,7 +3446,7 @@ export function SimpleSettingsPage({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pb-4 border-b border-slate-200">
                 <div className="space-y-1">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Đang sử dụng</div>
+                  <div className="text-xs font-semibold text-slate-500">Đang sử dụng</div>
                   <div className="text-sm font-bold text-slate-900 tabular-nums">
                     Core {versionInfo?.currentCoreVer || 'v1.2.0'}
                     {industryId !== 'core' ? ` • ${industryName} ${versionInfo?.currentIndVer || ''}` : ''}
@@ -3456,7 +3456,7 @@ export function SimpleSettingsPage({
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Phiên bản mới nhất</div>
+                  <div className="text-xs font-semibold text-slate-500">Phiên bản mới nhất</div>
                   <div className="flex items-center gap-2.5">
                     <span className="text-sm font-bold text-slate-900 tabular-nums">
                       Core {versionInfo?.latestCoreVer || 'v1.2.0'}
