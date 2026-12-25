@@ -613,6 +613,72 @@ export async function batchConfirmOrdersCod(wsId, ordersList = [], accountLabel 
   return { txnId, count: eligible.length, netAmount, grossTotal, totalFees };
 }
 
+export async function resolveStaffInvite(email) {
+  const emailLower = String(email || '').trim().toLowerCase();
+  if (!emailLower || !emailLower.includes('@')) return null;
+  const snap = await getDoc(doc(db, 'webapp_staff_invites', emailLower));
+  if (!snap.exists()) return null;
+  const data = snap.data() || {};
+  if (data.active === false || !data.workspaceId) return null;
+  return { ...data, id: snap.id };
+}
+
+export async function syncWorkspaceStaffInvites({
+  ownerUid,
+  wsId,
+  shopName = '',
+  industryId = 'core',
+  staffMembers = [],
+  prevMembers = [],
+}) {
+  if (!ownerUid || !wsId) return;
+  const activeMembers = (staffMembers || []).filter((m) => m && m.active !== false && String(m.email || '').includes('@'));
+  const staffEmails = activeMembers.map((m) => String(m.email).trim().toLowerCase());
+  const staffRoles = {};
+  activeMembers.forEach((m) => {
+    staffRoles[String(m.email).trim().toLowerCase()] = m.role === 'manager' ? 'manager' : 'staff';
+  });
+
+  await setDoc(
+    doc(db, 'webapp_workspaces', wsId),
+    {
+      staffEmails,
+      staffRoles,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  const nextSet = new Set(staffEmails);
+  const tasks = activeMembers.map((m) => {
+    const emailLower = String(m.email).trim().toLowerCase();
+    return setDoc(
+      doc(db, 'webapp_staff_invites', emailLower),
+      {
+        ownerUid,
+        workspaceId: wsId,
+        email: emailLower,
+        name: String(m.name || emailLower.split('@')[0]).trim(),
+        role: m.role === 'manager' ? 'manager' : 'staff',
+        industryId: industryId || 'core',
+        shopName: shopName || 'Cửa hàng',
+        active: true,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  });
+
+  (prevMembers || []).forEach((prev) => {
+    const prevEmail = String(prev?.email || '').trim().toLowerCase();
+    if (prevEmail && !nextSet.has(prevEmail)) {
+      tasks.push(deleteDoc(doc(db, 'webapp_staff_invites', prevEmail)).catch(() => {}));
+    }
+  });
+
+  await Promise.all(tasks);
+}
+
 export async function deleteWorkspaceCompletely(user) {
   const wsId = getWorkspaceId(user.uid);
   const prodsSnap = await getDocs(collection(db, 'webapp_workspaces', wsId, 'products'));

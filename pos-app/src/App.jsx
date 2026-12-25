@@ -35,14 +35,16 @@ import {
   recordAuditLog,
   saveSecurityConfig,
 } from './services/auditLog';
-import { getShopTheme, loadShopBrand } from './services/shopTheme';
+import { getShopTheme, loadShopBrand, saveShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
 import { DEMO_ATTENDANCE, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_ROSTER, DEMO_SHIFTS, DEMO_STAFF, DEMO_STOCK_INS, getDemoDataset } from './services/demoData';
 import {
   claimPendingEntitlement,
   ensureWorkspaceAndSeed,
   reportClientError,
+  resolveStaffInvite,
   submitBetaFeedback,
+  syncWorkspaceStaffInvites,
   trackSignInTelemetry,
   upgradeLegacySeedProducts,
   upgradeLegacySeedCashbook,
@@ -138,6 +140,8 @@ export default function App() {
   const [isDemoMode, setIsDemoMode] = useState(true);
   const [tier, setTier] = useState('free');
   const [appEntitlement, setAppEntitlement] = useState(null);
+  const [staffSession, setStaffSession] = useState(null);
+  const [inviteMismatch, setInviteMismatch] = useState(null);
   const [blockedInfo, setBlockedInfo] = useState(null);
   const [previewTier, setPreviewTier] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -172,12 +176,19 @@ export default function App() {
     if (typeof window !== 'undefined') {
       try {
         const params = new URLSearchParams(window.location.search);
+        const shopParam = params.get('shop');
+        if (shopParam) {
+          sessionStorage.setItem('fdl_target_shop_ws', shopParam.trim());
+        }
         const indParam = params.get('industry');
         if (indParam) {
           const ctx = { appId: 'pos', industry: indParam };
           localStorage.setItem('fdl_launch_ctx', JSON.stringify(ctx));
           window.history.replaceState({}, '', '/');
           return ctx;
+        }
+        if (shopParam) {
+          window.history.replaceState({}, '', '/');
         }
         if (window.location.hash === '#phan-he') {
           window.history.replaceState({}, '', '/');
@@ -302,6 +313,8 @@ export default function App() {
       setUser(u || null);
       if (!u) {
         setWsId('');
+        setStaffSession(null);
+        setInviteMismatch(null);
         return;
       }
       try { localStorage.setItem('fdl_last_app', 'pos'); } catch {}
@@ -315,6 +328,38 @@ export default function App() {
         return;
       }
       try {
+        const invite = await resolveStaffInvite(u.email).catch(() => null);
+        if (invite && invite.workspaceId) {
+          const staffRole = invite.role === 'manager' ? 'manager' : 'staff';
+          const staffInd = invite.industryId || 'core';
+          setStaffSession(invite);
+          setInviteMismatch(null);
+          setWsId(invite.workspaceId);
+          setIsDemoMode(false);
+          setEntitlementReady(true);
+          setRoleMode(staffRole);
+          setTab(staffRole === 'manager' ? 'dashboard' : 'pos');
+          try {
+            localStorage.setItem('fdl_pos_role_mode', staffRole);
+            const ctx = { appId: APP_ID, industry: staffInd, title: getIndustryPreset(staffInd).name };
+            localStorage.setItem('fdl_launch_ctx', JSON.stringify(ctx));
+            setLaunchContext(ctx);
+          } catch {}
+          return;
+        }
+
+        let targetShopWs = '';
+        try {
+          targetShopWs = sessionStorage.getItem('fdl_target_shop_ws') || '';
+        } catch {}
+        if (targetShopWs && targetShopWs !== `${u.uid}_${APP_ID}`) {
+          setInviteMismatch({ shopWs: targetShopWs, email: u.email });
+          setEntitlementReady(true);
+          return;
+        }
+
+        setStaffSession(null);
+        setInviteMismatch(null);
         const id = await ensureWorkspaceAndSeed(u);
         setWsId(id);
         setIsDemoMode(false);
@@ -411,6 +456,17 @@ export default function App() {
           accountName: remote.accountName || local.accountName || '',
           shopName: remote.shopName || remote.name || local.shopName || '',
         });
+        if (staffSession && remote.shopName) {
+          saveShopBrand({
+            shopName: remote.shopName || remote.name || 'Cửa hàng',
+            logoUrl: remote.logoUrl || '',
+            themeId: remote.themeId || shopBrand.themeId,
+            secondaryThemeId: remote.secondaryThemeId || shopBrand.secondaryThemeId,
+          });
+        }
+        if (staffSession && remote.industry) {
+          setLaunchContext({ appId: APP_ID, industry: remote.industry });
+        }
       }
     }, onErr);
     const unsubProds = onSnapshot(
@@ -554,7 +610,7 @@ export default function App() {
       },
       onErr
     );
-    const unsubEnt = onSnapshot(doc(db, 'webapp_entitlements', user.uid), (snap) => {
+    const unsubEnt = onSnapshot(doc(db, 'webapp_entitlements', staffSession?.ownerUid || user.uid), (snap) => {
       const rootData = snap.exists() ? snap.data() : null;
       const appInfo = rootData?.apps?.[APP_ID] || null;
       const isBlocked = Boolean(rootData?.blocked === true || appInfo?.blocked === true);
@@ -897,6 +953,39 @@ export default function App() {
     return <LoginPage />;
   }
 
+  if (inviteMismatch) {
+    return (
+      <div className="min-h-screen w-full bg-white flex flex-col items-center justify-center p-6 text-center">
+        <div className="max-w-md w-full border border-slate-200 rounded-xl p-6 bg-white space-y-3">
+          <div className="w-10 h-10 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto font-bold text-base">!</div>
+          <h2 className="text-base font-bold text-slate-900">Tài khoản chưa được cấp quyền vào shop này</h2>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Gmail <strong className="text-slate-900">{inviteMismatch.email}</strong> chưa có trong danh sách nhân viên của shop này. Vui lòng nhờ Chủ shop thêm Gmail của bạn tại mục <strong>Nhân viên &amp; Bảo mật</strong>, hoặc mở dùng thử cửa hàng mới của riêng bạn.
+          </p>
+          <div className="pt-2 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                try { sessionStorage.removeItem('fdl_target_shop_ws'); } catch {}
+                window.location.href = '/';
+              }}
+              className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+            >
+              Mở không gian dùng thử riêng
+            </button>
+            <button
+              type="button"
+              onClick={() => signOut(auth)}
+              className="h-9 px-4 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Đổi Gmail khác
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (blockedInfo && !previewTier) {
     return (
       <div className="min-h-screen w-full bg-white flex flex-col items-center justify-center p-6 text-center">
@@ -1117,51 +1206,79 @@ export default function App() {
                     )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProfileOpen(false);
-                    handleToggleRole();
-                  }}
-                  className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
-                >
-                  <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
-                    <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>Vai trò: {roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'}</span>
-                  </span>
-                  <span className="text-[11px] font-semibold text-slate-400">Đổi</span>
-                </button>
-                <div className="px-2.5 py-1.5">
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
-                    Ngành đang sử dụng
-                  </label>
-                  <SaaSSelect
-                    size="md"
-                    value={industryId}
-                    align="right"
-                    accentColor={activeTheme.primary}
-                    ariaLabel="Chuyển nhanh ngành"
-                    onChange={(nextInd) => {
-                      const nextPreset = getIndustryPreset(nextInd);
-                      const nextCtx = { appId: 'pos', industry: nextInd, title: nextPreset.name };
-                      try { localStorage.setItem('fdl_launch_ctx', JSON.stringify(nextCtx)); } catch {}
-                      setLaunchContext(nextCtx);
+                {!staffSession ? (
+                  <button
+                    type="button"
+                    onClick={() => {
                       setProfileOpen(false);
+                      handleToggleRole();
                     }}
-                    options={planSummary.allowedIndustries.map((ind) => ({
-                      value: ind.id,
-                      label: ind.name,
-                    }))}
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleBackToPortal}
-                  className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span>Về Cổng chọn phần mềm</span>
-                </button>
+                    className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
+                  >
+                    <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
+                      <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>Vai trò: {roleMode === 'owner' ? (preset.id === 'ecom' ? 'Chủ shop' : 'Chủ tiệm') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'}</span>
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-400">Đổi</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium text-slate-700">
+                    <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>Vai trò: {roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'} (Đã khóa)</span>
+                  </div>
+                )}
+                {!staffSession ? (
+                  <div className="px-2.5 py-1.5">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
+                      Ngành đang sử dụng
+                    </label>
+                    <SaaSSelect
+                      size="md"
+                      value={industryId}
+                      align="right"
+                      accentColor={activeTheme.primary}
+                      ariaLabel="Chuyển nhanh ngành"
+                      onChange={(nextInd) => {
+                        const nextPreset = getIndustryPreset(nextInd);
+                        const nextCtx = { appId: 'pos', industry: nextInd, title: nextPreset.name };
+                        try { localStorage.setItem('fdl_launch_ctx', JSON.stringify(nextCtx)); } catch {}
+                        setLaunchContext(nextCtx);
+                        setProfileOpen(false);
+                      }}
+                      options={planSummary.allowedIndustries.map((ind) => ({
+                        value: ind.id,
+                        label: ind.name,
+                      }))}
+                    />
+                  </div>
+                ) : (
+                  <div className="px-2.5 py-1.5 text-[11px] text-slate-500">
+                    Ngành shop: <strong className="text-slate-700">{preset.name}</strong>
+                  </div>
+                )}
+                {!staffSession && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleBackToPortal}
+                      className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>Về Cổng chọn phần mềm</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        setShowPricing(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>Bảng giá &amp; Nâng cấp gói</span>
+                    </button>
+                  </>
+                )}
                 <a
                   href="/ecom"
                   className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
@@ -1169,17 +1286,6 @@ export default function App() {
                   <Store className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <span>Cửa hàng File (/ecom)</span>
                 </a>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProfileOpen(false);
-                    setShowPricing(true);
-                  }}
-                  className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>Bảng giá &amp; Nâng cấp gói</span>
-                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -1538,10 +1644,21 @@ export default function App() {
               securityConfig={securityConfig}
               auditLogs={auditLogs}
               onUpdateSecurityConfig={(nextCfg, auditSummary) => {
+                const prevMembers = securityConfig?.staffMembers || [];
                 setSecurityConfig(nextCfg);
                 saveSecurityConfig(wsId, nextCfg);
                 if (!isDemoMode && wsId) {
                   setDoc(doc(db, 'webapp_workspaces', wsId), { securityConfig: nextCfg }, { merge: true }).catch(() => {});
+                  if (!staffSession && user?.uid) {
+                    syncWorkspaceStaffInvites({
+                      ownerUid: user.uid,
+                      wsId,
+                      shopName: shopBrand?.shopName || workspace?.shopName || 'Cửa hàng',
+                      industryId,
+                      staffMembers: nextCfg.staffMembers || [],
+                      prevMembers,
+                    }).catch(() => {});
+                  }
                 }
                 logAudit('SECURITY', 'Bảo mật & GPS', auditSummary || 'Cập nhật phân quyền Gmail / Tọa độ cửa hàng');
               }}

@@ -768,9 +768,6 @@ video {
 .aspect-\[4\/3\] {
   aspect-ratio: 4/3;
 }
-.aspect-square {
-  aspect-ratio: 1 / 1;
-}
 .h-1 {
   height: 0.25rem;
 }
@@ -798,9 +795,6 @@ video {
 .h-24 {
   height: 6rem;
 }
-.h-28 {
-  height: 7rem;
-}
 .h-3 {
   height: 0.75rem;
 }
@@ -812,6 +806,9 @@ video {
 }
 .h-4 {
   height: 1rem;
+}
+.h-40 {
+  height: 10rem;
 }
 .h-44 {
   height: 11rem;
@@ -857,9 +854,6 @@ video {
 }
 .max-h-64 {
   max-height: 16rem;
-}
-.max-h-72 {
-  max-height: 18rem;
 }
 .max-h-80 {
   max-height: 20rem;
@@ -944,6 +938,9 @@ video {
 }
 .w-4 {
   width: 1rem;
+}
+.w-40 {
+  width: 10rem;
 }
 .w-44 {
   width: 11rem;
@@ -1912,9 +1909,6 @@ video {
 .pb-5 {
   padding-bottom: 1.25rem;
 }
-.pb-6 {
-  padding-bottom: 1.5rem;
-}
 .pl-0\.5 {
   padding-left: 0.125rem;
 }
@@ -1984,9 +1978,6 @@ video {
 .pt-4 {
   padding-top: 1rem;
 }
-.pt-5 {
-  padding-top: 1.25rem;
-}
 .text-left {
   text-align: left;
 }
@@ -2008,10 +1999,6 @@ video {
 .text-2xl {
   font-size: 1.5rem;
   line-height: 2rem;
-}
-.text-3xl {
-  font-size: 1.875rem;
-  line-height: 2.25rem;
 }
 .text-\[11px\] {
   font-size: 11px;
@@ -2953,6 +2940,10 @@ video {
 
   .lg\:grid-cols-12 {
     grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .lg\:grid-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .lg\:grid-cols-3 {

@@ -25,6 +25,8 @@ import {
   ShieldCheck,
   BookOpen,
   RefreshCw,
+  Clock,
+  Copy,
 } from 'lucide-react';
 import { db } from '../firebase';
 import BankPicker from '../components/BankPicker';
@@ -1334,6 +1336,7 @@ export function SimpleSettingsPage({
   const [gpsMsg, setGpsMsg] = useState('');
   const [auditRoleFilter, setAuditRoleFilter] = useState('all');
   const [auditQuery, setAuditQuery] = useState('');
+  const [inviteCopied, setInviteCopied] = useState(false);
   const [showLegacyPin, setShowLegacyPin] = useState(false);
 
   const filteredAuditLogs = useMemo(() => {
@@ -1779,11 +1782,11 @@ export function SimpleSettingsPage({
   const settingsNavItems = [
     { id: 'brand', label: 'Thông tin & Thương hiệu', icon: Store },
     { id: 'payment', label: 'Thanh toán & Máy in', icon: CreditCard },
-    { id: 'photos', label: 'Ảnh món', count: sellableProducts.length, icon: ImagePlus },
     { id: 'promos', label: 'Chính sách Chiết khấu', count: promotions.filter((p) => p.active !== false).length, icon: Tag },
     { id: 'catalogs', label: 'Danh mục chuẩn hóa', icon: Layers },
     { id: 'menu', label: 'Menu & Sidebar', icon: LayoutList },
     { id: 'security', label: 'Nhân viên & Bảo mật', icon: ShieldCheck },
+    { id: 'logs', label: 'Nhật ký hệ thống', count: auditLogs.length || undefined, icon: Clock },
     { id: 'updates', label: 'Cập nhật & Phiên bản', icon: RefreshCw, hasDot: Boolean(versionInfo?.hasUpdate) },
     { id: 'guide', label: 'Hướng dẫn sử dụng', icon: BookOpen },
   ];
@@ -2236,12 +2239,12 @@ export function SimpleSettingsPage({
                     </div>
 
                     {/* Mini 2-color chart bar preview */}
-                    <div className="py-3 border-b border-slate-100 space-y-2.5">
+                    <div className="py-3 space-y-2.5">
                       <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
                         <span>Mô phỏng biểu đồ Thu – Chi – Lời (2 màu)</span>
                         <span className="font-mono text-slate-400">24/02 → 28/02</span>
                       </div>
-                      <div className="grid grid-cols-5 gap-3 items-end h-28 pt-3 px-2 bg-slate-50/70">
+                      <div className="grid grid-cols-5 gap-3 items-end h-36 pt-3 px-2 bg-slate-50/70">
                         {[
                           { label: 'Tổng thu', h: '88%', color: activeTheme.primary, val: '2.32tr' },
                           { label: 'Chuyển khoản', h: '52%', color: activeTheme.primary, val: '800k' },
@@ -2256,27 +2259,6 @@ export function SimpleSettingsPage({
                           </div>
                         ))}
                       </div>
-                    </div>
-                  </div>
-
-                  {/* Live Receipt Preview */}
-                  <div className="text-[11px] text-slate-600 space-y-2 py-5 bg-slate-50/70 px-5 border-t border-slate-200">
-                    <div className="text-center space-y-0.5 pb-3 border-b border-dotted border-slate-300">
-                      <div className="text-xs font-extrabold uppercase text-slate-900">{shopName || 'CỬA HÀNG CỦA TÔI'}</div>
-                      {shopPhone && <div className="text-[11px]">Hotline: {shopPhone}</div>}
-                      {shopAddress && <div className="text-[11px]">{shopAddress}</div>}
-                      <div className="text-[11px] font-mono text-slate-400 pt-1">HÓA ĐƠN BÁN LẺ • POS-910008</div>
-                    </div>
-                    <div className="space-y-1 py-1 text-[11px]">
-                      <div className="flex justify-between"><span>2x Trà Sữa Trân Châu (Size L)</span><span className="font-mono font-semibold text-slate-800">90.000 đ</span></div>
-                      <div className="flex justify-between"><span>1x Bánh Mì Que Bơ Tỏi</span><span className="font-mono font-semibold text-slate-800">25.000 đ</span></div>
-                    </div>
-                    <div className="flex justify-between items-center pt-2 border-t border-slate-200 font-bold text-slate-900">
-                      <span>TỔNG THANH TOÁN</span>
-                      <span className="text-sm font-mono" style={{ color: activeTheme.text }}>115.000 đ</span>
-                    </div>
-                    <div className="pt-2 border-t border-dotted border-slate-300 text-center text-[11px] italic text-slate-500">
-                      {receiptFooter || 'Cảm ơn quý khách & Hẹn gặp lại!'}
                     </div>
                   </div>
                 </div>
@@ -2393,127 +2375,59 @@ export function SimpleSettingsPage({
                 </div>
               </div>
 
-              <div className="lg:col-span-5 lg:border-l lg:border-slate-200 lg:pl-6 text-center space-y-3">
-                <div className="text-xs font-bold text-slate-800">Xem trước mã VietQR</div>
-                {previewQrUrl ? (
-                  <div className="p-4 rounded-lg bg-slate-50/70 space-y-2">
-                    <div className="mx-auto w-fit p-2 rounded-lg bg-white">
-                      <img src={previewQrUrl} alt="VietQR Preview" className="w-44 h-44 object-contain" />
+              <div className="lg:col-span-5 lg:border-l lg:border-slate-200 lg:pl-6 space-y-4">
+                <div className="text-center space-y-2.5">
+                  <div className="text-xs font-bold text-slate-800">Xem trước mã VietQR</div>
+                  {previewQrUrl ? (
+                    <div className="p-4 rounded-lg bg-slate-50/70 space-y-2">
+                      <div className="mx-auto w-fit p-2 rounded-lg bg-white">
+                        <img src={previewQrUrl} alt="VietQR Preview" className="w-40 h-40 object-contain" />
+                      </div>
+                      <div className="text-xs font-bold text-slate-900 font-mono">{bankAcc}</div>
+                      <div className="text-[11px] text-slate-500">{accountName || 'Chưa nhập tên chủ tài khoản'}</div>
                     </div>
-                    <div className="text-xs font-bold text-slate-900 font-mono">{bankAcc}</div>
-                    <div className="text-[11px] text-slate-500">{accountName || 'Chưa nhập tên chủ tài khoản'}</div>
-                  </div>
-                ) : (
-                  <div className="py-12 rounded-lg bg-slate-50/70 text-xs text-slate-400">
-                    Nhập số tài khoản để xem trước mã VietQR
-                  </div>
-                )}
-              </div>
-            </div>
-            </div>
-          )}
-
-          {settingsTab === 'photos' && (
-            <div className="w-full space-y-4">
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div className="relative w-72">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={photoQuery}
-                    onChange={(e) => setPhotoQuery(e.target.value)}
-                    placeholder="Tìm tên món, mã PRD-..."
-                    className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
-                  />
-                  {photoQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setPhotoQuery('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                  ) : (
+                    <div className="py-10 rounded-lg bg-slate-50/70 text-xs text-slate-400">
+                      Nhập số tài khoản để xem trước mã VietQR
+                    </div>
                   )}
                 </div>
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showRawMaterials}
-                    onChange={(e) => setShowRawMaterials(e.target.checked)}
-                    className="accent-emerald-600"
-                  />
-                  <span>Hiện cả nguyên liệu (MAT-)</span>
-                </label>
-              </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
-                {sellableProducts.map((p) => {
-                  const visual = getProductVisual(p);
-                  const img = p.imageUrl || p.image || '';
-                  return (
-                    <div
-                      key={p.id}
-                      className="rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col hover:border-slate-300 transition"
-                    >
-                      <div className={`aspect-square bg-gradient-to-br ${visual.bg} flex items-center justify-center relative overflow-hidden`}>
-                        {img ? (
-                          <img src={img} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                          <span className="text-3xl">{visual.emoji}</span>
-                        )}
-                      </div>
-                      <div className="p-2.5 space-y-2 flex-1 flex flex-col justify-between">
-                        <div>
-                          <div className="text-xs font-semibold text-slate-900 line-clamp-2 leading-snug">
-                            {p.displayName || p.name}
-                          </div>
-                          <div className="text-[11px] font-bold text-emerald-700 tabular-nums mt-0.5">
-                            {formatVnd(p.price)}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <label className="flex-1 inline-flex items-center justify-center gap-1 h-7 px-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer">
-                            <ImagePlus className="w-3 h-3 text-slate-500" />
-                            <span>{photoBusyId === p.id ? 'Đang lưu...' : img ? 'Đổi ảnh' : 'Tải ảnh'}</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                if (f) handleUpdateProductImage(p, f);
-                                e.target.value = '';
-                              }}
-                            />
-                          </label>
-                          {img && (
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateProductImage(p, null)}
-                              className="h-7 px-2 rounded-lg text-rose-600 hover:bg-rose-50"
-                              title="Gỡ ảnh"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
+                {/* Live Receipt Preview moved here from Brand tab */}
+                <div className="pt-3 border-t border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-800">Xem trước mẫu hóa đơn ({paperSize})</span>
+                    <span className="text-[11px] text-slate-400">{thermalBold ? 'Nét đậm' : 'Chuẩn'}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-600 space-y-2 py-4 bg-slate-50/70 px-4 border-t border-b border-slate-200">
+                    <div className="text-center space-y-0.5 pb-2.5 border-b border-dotted border-slate-300">
+                      <div className="text-xs font-extrabold uppercase text-slate-900">{shopName || 'CỬA HÀNG CỦA TÔI'}</div>
+                      {shopPhone && <div className="text-[11px]">Hotline: {shopPhone}</div>}
+                      {shopAddress && <div className="text-[11px]">{shopAddress}</div>}
+                      <div className="text-[11px] font-mono text-slate-400 pt-0.5">HÓA ĐƠN BÁN LẺ • POS-910008</div>
                     </div>
-                  );
-                })}
-              </div>
-              {sellableProducts.length === 0 && (
-                <div className="py-12 text-center text-xs text-slate-400">
-                  Không có sản phẩm nào phù hợp.
+                    <div className="space-y-1 py-1 text-[11px]">
+                      <div className="flex justify-between"><span>2x Sản phẩm mẫu A</span><span className="font-mono font-semibold text-slate-800">90.000 đ</span></div>
+                      <div className="flex justify-between"><span>1x Sản phẩm mẫu B</span><span className="font-mono font-semibold text-slate-800">25.000 đ</span></div>
+                    </div>
+                    <div className="flex justify-between items-center pt-2 border-t border-slate-200 font-bold text-slate-900">
+                      <span>TỔNG THANH TOÁN</span>
+                      <span className="text-sm font-mono" style={{ color: activeTheme.text }}>115.000 đ</span>
+                    </div>
+                    <div className="pt-2 border-t border-dotted border-slate-300 text-center text-[11px] italic text-slate-500">
+                      {receiptFooter || 'Cảm ơn quý khách & Hẹn gặp lại!'}
+                    </div>
+                  </div>
                 </div>
-              )}
+              </div>
+            </div>
             </div>
           )}
 
           {settingsTab === 'promos' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
-                <div className="text-[13px] font-semibold font-heading text-slate-900">Chính sách Chiết khấu &amp; Khuyến mãi</div>
+                <div className="text-xs text-slate-500">Bật/tắt các mức giảm giá cố định hiển thị ngoài quầy POS &amp; Lên đơn</div>
                 <span className="text-[11px] font-mono text-slate-400">DSC-XXXXXX</span>
               </div>
               <table className="w-full text-left border-collapse">
@@ -2544,7 +2458,9 @@ export function SimpleSettingsPage({
                         />
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-semibold text-slate-900">{pr.label}</div>
+                        <div className="font-semibold text-slate-900">
+                          {String(pr.label || '').replace(/\s*\(-[\d.,]+[%đd]\)\s*$/i, '').trim() || pr.label}
+                        </div>
                         <div className="font-mono text-[11px] text-slate-400">{pr.id}</div>
                       </td>
                       <td className="py-3 px-3 text-slate-600">{pr.target || 'Toàn đơn hàng'}</td>
@@ -2656,25 +2572,41 @@ export function SimpleSettingsPage({
 
           {settingsTab === 'catalogs' && (
             <div className="w-full space-y-5">
-              <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-200/80">
-                <div className="text-[13px] font-semibold font-heading text-slate-900">Danh mục Chuẩn hóa</div>
+              <div className="border-b border-slate-200 flex items-center justify-between gap-4 flex-wrap">
+                <div className="flex items-center gap-5 flex-wrap">
+                  {[
+                    { id: 'finance', label: 'Chi phí & Nguồn thu' },
+                    { id: 'accounts', label: 'Tài khoản & HTTT' },
+                    { id: 'products', label: 'Nhóm SP & Đơn vị tính' },
+                    { id: 'channels', label: 'Kênh bán & Kho hàng' },
+                  ].map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setCatalogSubTab(st.id)}
+                      style={catalogSubTab === st.id ? { borderColor: activeTheme.primary, color: activeTheme.text } : undefined}
+                      className={`pb-2.5 text-xs font-semibold border-b-2 transition whitespace-nowrap ${
+                        catalogSubTab === st.id ? '' : 'border-transparent text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
                   onClick={() => onUpdateCatalogs?.(getDefaultCatalogs(industryId, workspace))}
-                  className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
+                  className="mb-2 h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
                 >
                   Khôi phục mặc định
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                {/* Cột trái: Danh mục Chi phí + Tài khoản Thu / Quỹ */}
-                <div className="lg:col-span-7 space-y-6">
-                  <div className="pb-6 border-b border-slate-200">
-                    <div className="pb-2 border-b border-slate-200 flex items-center justify-between gap-2">
-                      <div className="text-xs font-bold font-heading text-slate-900">1. Danh mục Chi phí</div>
-                    </div>
-                    <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+              {catalogSubTab === 'finance' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                  <div className="lg:col-span-7 space-y-3">
+                    <div className="text-xs font-bold font-heading text-slate-900 pb-2 border-b border-slate-200">1. Danh mục Chi phí (Định phí / Biến phí)</div>
+                    <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
                       {safeCatalogs.expenseCategories.map((exp) => (
                         <div key={exp.id} className="py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/60">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -2752,11 +2684,31 @@ export function SimpleSettingsPage({
                       </button>
                     </div>
                   </div>
-
-                  <div>
-                    <div className="pb-2 border-b border-slate-200">
-                      <div className="text-xs font-bold font-heading text-slate-900">2. Tài khoản &amp; Quỹ nhận tiền</div>
+                  <div className="lg:col-span-5 space-y-3">
+                    <div className="text-xs font-bold font-heading text-slate-900 pb-2 border-b border-slate-200">2. Nguồn thu khác</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {safeCatalogs.incomeSources.map((src) => (
+                        <span key={src} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100/80 text-xs font-medium text-slate-700">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          <span>{src}</span>
+                          {safeCatalogs.incomeSources.length > 1 && (
+                            <button type="button" onClick={() => onUpdateCatalogs?.({ ...safeCatalogs, incomeSources: safeCatalogs.incomeSources.filter((x) => x !== src) })} className="text-slate-400 hover:text-rose-600"><X className="w-3 h-3" /></button>
+                          )}
+                        </span>
+                      ))}
                     </div>
+                    <div className="flex items-center gap-2 pt-2">
+                      <input type="text" value={newIncomeSrc} onChange={(e) => setNewIncomeSrc(e.target.value)} placeholder="Thêm nguồn thu" className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
+                      <button type="button" onClick={() => { const v = newIncomeSrc.trim(); if (!v || safeCatalogs.incomeSources.includes(v)) return; onUpdateCatalogs?.({ ...safeCatalogs, incomeSources: [...safeCatalogs.incomeSources, v] }); setNewIncomeSrc(''); }} className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm</button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {catalogSubTab === 'accounts' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                  <div className="lg:col-span-7 space-y-3">
+                    <div className="text-xs font-bold font-heading text-slate-900 pb-2 border-b border-slate-200">1. Tài khoản &amp; Quỹ nhận tiền</div>
                     <div className="divide-y divide-slate-100">
                       {safeCatalogs.paymentAccounts.map((acc) => (
                         <div key={acc.id} className="py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/60">
@@ -2780,10 +2732,7 @@ export function SimpleSettingsPage({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const next = safeCatalogs.paymentAccounts.map((a) => ({
-                                    ...a,
-                                    isDefault: a.id === acc.id,
-                                  }));
+                                  const next = safeCatalogs.paymentAccounts.map((a) => ({ ...a, isDefault: a.id === acc.id }));
                                   onUpdateCatalogs?.({ ...safeCatalogs, paymentAccounts: next });
                                 }}
                                 className="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
@@ -2792,237 +2741,21 @@ export function SimpleSettingsPage({
                               </button>
                             )}
                             {safeCatalogs.paymentAccounts.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const next = safeCatalogs.paymentAccounts.filter((a) => a.id !== acc.id);
-                                  onUpdateCatalogs?.({ ...safeCatalogs, paymentAccounts: next });
-                                }}
-                                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              <button type="button" onClick={() => onUpdateCatalogs?.({ ...safeCatalogs, paymentAccounts: safeCatalogs.paymentAccounts.filter((a) => a.id !== acc.id) })} className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"><Trash2 className="w-3.5 h-3.5" /></button>
                             )}
                           </div>
                         </div>
                       ))}
                     </div>
                     <div className="pt-3 border-t border-slate-100 flex items-center gap-2 flex-wrap">
-                      <input
-                        type="text"
-                        value={newAccLabel}
-                        onChange={(e) => setNewAccLabel(e.target.value)}
-                        placeholder="Tên TK / Ví"
-                        className="flex-1 min-w-[150px] h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
-                      />
-                      <SaasSelect
-                        size="md"
-                        accentColor={activeTheme.primary}
-                        value={newAccType}
-                        onChange={setNewAccType}
-                        options={[
-                          { value: 'bank', label: 'Ngân hàng' },
-                          { value: 'ewallet', label: 'Ví điện tử' },
-                          { value: 'cash', label: 'Tiền mặt' },
-                        ]}
-                        className="w-32"
-                      />
-                      <input
-                        type="text"
-                        value={newAccNo}
-                        onChange={(e) => setNewAccNo(e.target.value)}
-                        placeholder="Số TK"
-                        className="w-36 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!newAccLabel.trim()) return;
-                          const item = {
-                            id: `ACC-${Date.now().toString().slice(-6)}`,
-                            label: newAccLabel.trim(),
-                            type: newAccType,
-                            accountNo: newAccNo.trim(),
-                            active: true,
-                            isDefault: false,
-                          };
-                          onUpdateCatalogs?.({
-                            ...safeCatalogs,
-                            paymentAccounts: [...safeCatalogs.paymentAccounts, item],
-                          });
-                          setNewAccLabel('');
-                          setNewAccNo('');
-                        }}
-                        style={{ backgroundColor: activeTheme.primary }}
-                        className="h-9 px-3 rounded-lg text-white text-xs font-semibold hover:opacity-90"
-                      >
-                        + Thêm TK
-                      </button>
+                      <input type="text" value={newAccLabel} onChange={(e) => setNewAccLabel(e.target.value)} placeholder="Tên TK / Ví" className="flex-1 min-w-[150px] h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600" />
+                      <SaasSelect size="md" accentColor={activeTheme.primary} value={newAccType} onChange={setNewAccType} options={[{ value: 'bank', label: 'Ngân hàng' }, { value: 'ewallet', label: 'Ví điện tử' }, { value: 'cash', label: 'Tiền mặt' }]} className="w-32" />
+                      <input type="text" value={newAccNo} onChange={(e) => setNewAccNo(e.target.value)} placeholder="Số TK" className="w-36 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600" />
+                      <button type="button" onClick={() => { if (!newAccLabel.trim()) return; const item = { id: `ACC-${Date.now().toString().slice(-6)}`, label: newAccLabel.trim(), type: newAccType, accountNo: newAccNo.trim(), active: true, isDefault: false }; onUpdateCatalogs?.({ ...safeCatalogs, paymentAccounts: [...safeCatalogs.paymentAccounts, item] }); setNewAccLabel(''); setNewAccNo(''); }} style={{ backgroundColor: activeTheme.primary }} className="h-9 px-3 rounded-lg text-white text-xs font-semibold hover:opacity-90">+ Thêm TK</button>
                     </div>
                   </div>
-                </div>
-
-                {/* Cột phải: Danh mục Sản phẩm, Đơn vị tính, Nguồn thu khác */}
-                <div className="lg:col-span-5 space-y-6">
-                  <div className="pb-5 border-b border-slate-200 space-y-3">
-                    <div className="text-xs font-bold font-heading text-slate-900">3. Danh mục Sản phẩm</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {safeCatalogs.productCategories.map((cat) => (
-                        <span
-                          key={cat}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100/80 text-xs font-medium text-slate-700"
-                        >
-                          <span>{cat}</span>
-                          {safeCatalogs.productCategories.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onUpdateCatalogs?.({
-                                  ...safeCatalogs,
-                                  productCategories: safeCatalogs.productCategories.filter((x) => x !== cat),
-                                })
-                              }
-                              className="text-slate-400 hover:text-rose-600"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          )}
-                        </span>
-                      ))}
-                    </div>
-                    <div className="flex items-center gap-2 pt-1">
-                      <input
-                        type="text"
-                        value={newProdCat}
-                        onChange={(e) => setNewProdCat(e.target.value)}
-                        placeholder="Thêm danh mục SP"
-                        className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const v = newProdCat.trim();
-                          if (!v || safeCatalogs.productCategories.includes(v)) return;
-                          onUpdateCatalogs?.({
-                            ...safeCatalogs,
-                            productCategories: [...safeCatalogs.productCategories, v],
-                          });
-                          setNewProdCat('');
-                        }}
-                        className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
-                      >
-                        + Thêm
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="pb-5 border-b border-slate-200 space-y-3">
-                    <div className="text-xs font-bold font-heading text-slate-900">4. Đơn vị tính</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {safeCatalogs.units.map((u) => (
-                        <span
-                          key={u}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100/80 text-xs font-medium text-slate-700"
-                        >
-                          <span>{u}</span>
-                          {safeCatalogs.units.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onUpdateCatalogs?.({
-                                  ...safeCatalogs,
-                                  units: safeCatalogs.units.filter((x) => x !== u),
-                                })
-                              }
-                              className="text-slate-400 hover:text-rose-600"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          )}
-                        </span>
-                      ))}
-                    </div>
-                    <div className="flex items-center gap-2 pt-1">
-                      <input
-                        type="text"
-                        value={newUnit}
-                        onChange={(e) => setNewUnit(e.target.value)}
-                        placeholder="Thêm đơn vị tính"
-                        className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const v = newUnit.trim();
-                          if (!v || safeCatalogs.units.includes(v)) return;
-                          onUpdateCatalogs?.({
-                            ...safeCatalogs,
-                            units: [...safeCatalogs.units, v],
-                          });
-                          setNewUnit('');
-                        }}
-                        className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
-                      >
-                        + Thêm
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3">
-                    <div className="text-xs font-bold font-heading text-slate-900">5. Nguồn thu khác</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {safeCatalogs.incomeSources.map((src) => (
-                        <span
-                          key={src}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100/80 text-xs font-medium text-slate-700"
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          <span>{src}</span>
-                          {safeCatalogs.incomeSources.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onUpdateCatalogs?.({
-                                  ...safeCatalogs,
-                                  incomeSources: safeCatalogs.incomeSources.filter((x) => x !== src),
-                                })
-                              }
-                              className="text-slate-400 hover:text-rose-600"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          )}
-                        </span>
-                      ))}
-                    </div>
-                    <div className="flex items-center gap-2 pt-1">
-                      <input
-                        type="text"
-                        value={newIncomeSrc}
-                        onChange={(e) => setNewIncomeSrc(e.target.value)}
-                        placeholder="Thêm nguồn thu"
-                        className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const v = newIncomeSrc.trim();
-                          if (!v || safeCatalogs.incomeSources.includes(v)) return;
-                          onUpdateCatalogs?.({
-                            ...safeCatalogs,
-                            incomeSources: [...safeCatalogs.incomeSources, v],
-                          });
-                          setNewIncomeSrc('');
-                        }}
-                        className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
-                      >
-                        + Thêm
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="pt-5 border-t border-slate-200 space-y-3">
-                    <div className="text-xs font-bold font-heading text-slate-900">6. Hình thức Thanh toán (HTTT)</div>
+                  <div className="lg:col-span-5 space-y-3">
+                    <div className="text-xs font-bold font-heading text-slate-900 pb-2 border-b border-slate-200">2. Hình thức Thanh toán (HTTT)</div>
                     <div className="flex flex-wrap gap-1.5">
                       {(safeCatalogs.paymentMethods || []).map((pm) => (
                         <span key={pm} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100/80 text-xs font-medium text-slate-700">
@@ -3033,14 +2766,57 @@ export function SimpleSettingsPage({
                         </span>
                       ))}
                     </div>
-                    <div className="flex items-center gap-2 pt-1">
+                    <div className="flex items-center gap-2 pt-2">
                       <input type="text" value={newPayMethod} onChange={(e) => setNewPayMethod(e.target.value)} placeholder="Thêm hình thức thanh toán" className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
                       <button type="button" onClick={() => { const v = newPayMethod.trim(); if (!v) return; onUpdateCatalogs?.({ ...safeCatalogs, paymentMethods: [...(safeCatalogs.paymentMethods || []), v] }); setNewPayMethod(''); }} className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm</button>
                     </div>
                   </div>
+                </div>
+              )}
 
-                  <div className="pt-5 border-t border-slate-200 space-y-3">
-                    <div className="text-xs font-bold font-heading text-slate-900">7. Kênh Bán hàng (POS &amp; Online)</div>
+              {catalogSubTab === 'products' && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+                  <div className="space-y-3">
+                    <div className="text-xs font-bold font-heading text-slate-900 pb-2 border-b border-slate-200">1. Nhóm / Danh mục Sản phẩm</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {safeCatalogs.productCategories.map((cat) => (
+                        <span key={cat} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100/80 text-xs font-medium text-slate-700">
+                          <span>{cat}</span>
+                          {safeCatalogs.productCategories.length > 1 && (
+                            <button type="button" onClick={() => onUpdateCatalogs?.({ ...safeCatalogs, productCategories: safeCatalogs.productCategories.filter((x) => x !== cat) })} className="text-slate-400 hover:text-rose-600"><X className="w-3 h-3" /></button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2 pt-2">
+                      <input type="text" value={newProdCat} onChange={(e) => setNewProdCat(e.target.value)} placeholder="Thêm nhóm sản phẩm" className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
+                      <button type="button" onClick={() => { const v = newProdCat.trim(); if (!v || safeCatalogs.productCategories.includes(v)) return; onUpdateCatalogs?.({ ...safeCatalogs, productCategories: [...safeCatalogs.productCategories, v] }); setNewProdCat(''); }} className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm</button>
+                    </div>
+                  </div>
+                  <div className="space-y-3">
+                    <div className="text-xs font-bold font-heading text-slate-900 pb-2 border-b border-slate-200">2. Đơn vị tính (ĐVT)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {safeCatalogs.units.map((u) => (
+                        <span key={u} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100/80 text-xs font-medium text-slate-700">
+                          <span>{u}</span>
+                          {safeCatalogs.units.length > 1 && (
+                            <button type="button" onClick={() => onUpdateCatalogs?.({ ...safeCatalogs, units: safeCatalogs.units.filter((x) => x !== u) })} className="text-slate-400 hover:text-rose-600"><X className="w-3 h-3" /></button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2 pt-2">
+                      <input type="text" value={newUnit} onChange={(e) => setNewUnit(e.target.value)} placeholder="Thêm đơn vị tính" className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
+                      <button type="button" onClick={() => { const v = newUnit.trim(); if (!v || safeCatalogs.units.includes(v)) return; onUpdateCatalogs?.({ ...safeCatalogs, units: [...safeCatalogs.units, v] }); setNewUnit(''); }} className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm</button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {catalogSubTab === 'channels' && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+                  <div className="space-y-3">
+                    <div className="text-xs font-bold font-heading text-slate-900 pb-2 border-b border-slate-200">1. Kênh Bán hàng (POS &amp; Online)</div>
                     <div className="flex flex-wrap gap-1.5">
                       {(safeCatalogs.salesChannels || []).map((ch) => (
                         <span key={ch} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100/80 text-xs font-medium text-slate-700">
@@ -3051,14 +2827,13 @@ export function SimpleSettingsPage({
                         </span>
                       ))}
                     </div>
-                    <div className="flex items-center gap-2 pt-1">
+                    <div className="flex items-center gap-2 pt-2">
                       <input type="text" value={newChannel} onChange={(e) => setNewChannel(e.target.value)} placeholder="Thêm kênh bán hàng" className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
                       <button type="button" onClick={() => { const v = newChannel.trim(); if (!v) return; onUpdateCatalogs?.({ ...safeCatalogs, salesChannels: [...(safeCatalogs.salesChannels || []), v] }); setNewChannel(''); }} className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm</button>
                     </div>
                   </div>
-
-                  <div className="pt-5 border-t border-slate-200 space-y-3">
-                    <div className="text-xs font-bold font-heading text-slate-900">8. Kho hàng / Chi nhánh lưu kho</div>
+                  <div className="space-y-3">
+                    <div className="text-xs font-bold font-heading text-slate-900 pb-2 border-b border-slate-200">2. Kho hàng / Chi nhánh lưu kho</div>
                     <div className="divide-y divide-slate-100">
                       {(safeCatalogs.warehouses || []).map((wh) => (
                         <div key={wh.id} className="py-2 flex items-center justify-between gap-2 text-xs">
@@ -3073,14 +2848,14 @@ export function SimpleSettingsPage({
                         </div>
                       ))}
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                       <input type="text" value={newWhName} onChange={(e) => setNewWhName(e.target.value)} placeholder="Tên kho mới" className="h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
                       <input type="text" value={newWhMgr} onChange={(e) => setNewWhMgr(e.target.value)} placeholder="Người phụ trách" className="h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
                       <button type="button" onClick={() => { if (!newWhName.trim()) return; const wh = { id: `KHO-${Date.now().toString().slice(-6)}`, code: `KHO-${(safeCatalogs.warehouses || []).length + 1}`, name: newWhName.trim(), address: newWhAddr.trim(), manager: newWhMgr.trim() }; onUpdateCatalogs?.({ ...safeCatalogs, warehouses: [...(safeCatalogs.warehouses || []), wh] }); setNewWhName(''); setNewWhAddr(''); setNewWhMgr(''); }} className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm Kho</button>
                     </div>
                   </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
@@ -3209,10 +2984,28 @@ export function SimpleSettingsPage({
                   <div>
                     <div className="pb-2 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
                       <div className="text-xs font-bold font-heading text-slate-900">1. Phân quyền Gmail</div>
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        Chủ tiệm: <span className="font-mono text-slate-900">{safeSec.ownerEmail || user?.email || 'Chưa gắn email'}</span>
-                      </span>
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          Chủ shop: <span className="font-mono text-slate-900">{safeSec.ownerEmail || user?.email || 'Chưa gắn email'}</span>
+                        </span>
+                        {wsId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const inviteUrl = `${window.location.origin}/?shop=${encodeURIComponent(wsId)}&industry=${encodeURIComponent(industryId)}`;
+                              navigator.clipboard?.writeText(inviteUrl).then(() => {
+                                setInviteCopied(true);
+                                setTimeout(() => setInviteCopied(false), 2000);
+                              }).catch(() => {});
+                            }}
+                            className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1"
+                          >
+                            <Copy className="w-3 h-3 text-slate-400" />
+                            <span>{inviteCopied ? 'Đã chép link shop!' : 'Copy link mời NV'}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <div className="divide-y divide-slate-100">
@@ -3535,95 +3328,93 @@ export function SimpleSettingsPage({
                   </div>
                 </div>
               </div>
+            </div>
+          )}
 
-              {/* Hàng 2 Full-width: Nhật ký Hệ thống (Audit Log) */}
-              <div className="pt-4 border-t border-slate-200">
-                <div className="pb-3 flex items-center justify-between gap-3 flex-wrap">
-                  <div className="text-xs font-bold font-heading text-slate-900">3. Nhật ký hệ thống</div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <input
-                      type="search"
-                      value={auditQuery}
-                      onChange={(e) => setAuditQuery(e.target.value)}
-                      placeholder="Tìm email, hành động"
-                      className="h-9 w-48 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
-                    />
-                    <SaasSelect
-                      size="md"
-                      accentColor={activeTheme.primary}
-                      value={auditRoleFilter}
-                      onChange={setAuditRoleFilter}
-                      options={[
-                        { value: 'all', label: 'Tất cả vai trò' },
-                        { value: 'owner', label: 'Chủ tiệm' },
-                        { value: 'manager', label: 'Quản lý' },
-                        { value: 'staff', label: 'Thu ngân' },
-                      ]}
-                      className="w-36"
-                    />
-                  </div>
+          {settingsTab === 'logs' && (
+            <div className="w-full space-y-4">
+              <div className="pb-3 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+                <div className="text-xs text-slate-500">Ghi nhận tự động mọi thao tác Thêm / Sửa / Xóa / Thiết lập bảo mật</div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input
+                    type="search"
+                    value={auditQuery}
+                    onChange={(e) => setAuditQuery(e.target.value)}
+                    placeholder="Tìm email, hành động"
+                    className="h-9 w-48 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                  <SaasSelect
+                    size="md"
+                    accentColor={activeTheme.primary}
+                    value={auditRoleFilter}
+                    onChange={setAuditRoleFilter}
+                    options={[
+                      { value: 'all', label: 'Tất cả vai trò' },
+                      { value: 'owner', label: 'Chủ shop' },
+                      { value: 'manager', label: 'Quản lý' },
+                      { value: 'staff', label: 'Thu ngân' },
+                    ]}
+                    className="w-36"
+                  />
                 </div>
-                <div className="max-h-72 overflow-auto border-t border-slate-200">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-white border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider sticky top-0">
-                        <th className="py-2 pr-3 w-28">Mã Log</th>
-                        <th className="py-2 px-3 w-36">Thời gian</th>
-                        <th className="py-2 px-3 w-48">Tài khoản Gmail</th>
-                        <th className="py-2 px-3 w-28">Vai trò</th>
-                        <th className="py-2 px-3 w-36">Phân hệ</th>
-                        <th className="py-2 pl-3">Chi tiết thao tác</th>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-white border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                      <th className="py-2.5 pr-3 w-28">Mã Log</th>
+                      <th className="py-2.5 px-3 w-36">Thời gian</th>
+                      <th className="py-2.5 px-3 w-48">Tài khoản Gmail</th>
+                      <th className="py-2.5 px-3 w-28">Vai trò</th>
+                      <th className="py-2.5 px-3 w-36">Phân hệ</th>
+                      <th className="py-2.5 pl-3">Chi tiết thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {filteredAuditLogs.slice(0, 80).map((log) => (
+                      <tr key={log.id} className="hover:bg-slate-50/70">
+                        <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">{log.id}</td>
+                        <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">{log.timeStr}</td>
+                        <td className="py-2.5 px-3 text-[11px] font-medium text-slate-800 truncate max-w-[190px]">{log.actorEmail}</td>
+                        <td className="py-2.5 px-3">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                log.actorRole === 'owner'
+                                  ? 'bg-emerald-500'
+                                  : log.actorRole === 'manager'
+                                  ? 'bg-indigo-500'
+                                  : 'bg-slate-400'
+                              }`}
+                            />
+                            {log.actorRole === 'owner' ? 'Chủ shop' : log.actorRole === 'manager' ? 'Quản lý' : 'Thu ngân'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 font-semibold text-slate-700">{log.module}</td>
+                        <td className="py-2.5 pl-3 text-slate-800">
+                          {log.summary}
+                          {log.geoNote && <span className="ml-2 text-[11px] text-slate-400 font-mono">({log.geoNote})</span>}
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs">
-                      {filteredAuditLogs.slice(0, 50).map((log) => (
-                        <tr key={log.id} className="hover:bg-slate-50/70">
-                          <td className="py-2 pr-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">{log.id}</td>
-                          <td className="py-2 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">{log.timeStr}</td>
-                          <td className="py-2 px-3 text-[11px] font-medium text-slate-800 truncate max-w-[190px]">{log.actorEmail}</td>
-                          <td className="py-2 px-3">
-                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${
-                                  log.actorRole === 'owner'
-                                    ? 'bg-emerald-500'
-                                    : log.actorRole === 'manager'
-                                    ? 'bg-indigo-500'
-                                    : 'bg-slate-400'
-                                }`}
-                              />
-                              {log.actorRole === 'owner' ? 'Chủ tiệm' : log.actorRole === 'manager' ? 'Quản lý' : 'Thu ngân'}
-                            </span>
-                          </td>
-                          <td className="py-2 px-3 font-semibold text-slate-700">{log.module}</td>
-                          <td className="py-2 pl-3 text-slate-800">
-                            {log.summary}
-                            {log.geoNote && <span className="ml-2 text-[11px] text-slate-400 font-mono">({log.geoNote})</span>}
-                          </td>
-                        </tr>
-                      ))}
-                      {filteredAuditLogs.length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
-                            Chưa có nhật ký thao tác nào. Mọi chỉnh sửa, thêm/xóa từ lúc này sẽ tự động được ghi lại tại đây.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                    {filteredAuditLogs.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="py-10 text-center text-xs text-slate-400">
+                          Chưa có nhật ký thao tác nào. Mọi chỉnh sửa, thêm/xóa từ lúc này sẽ tự động được ghi lại tại đây.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}
 
           {settingsTab === 'updates' && (
-            <div className="w-full max-w-3xl space-y-6">
+            <div className="w-full space-y-5">
               <div className="pb-3 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-                <div>
-                  <div className="text-[13px] font-semibold font-heading text-slate-900">Cập nhật &amp; Phiên bản</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    Chỉ hiển thị phiên bản mới nhất. Dữ liệu kinh doanh cũ được giữ nguyên 100% khi cập nhật.
-                  </div>
+                <div className="text-xs text-slate-500">
+                  Chỉ hiển thị phiên bản mới nhất. Dữ liệu kinh doanh cũ được giữ nguyên 100% khi cập nhật.
                 </div>
                 {versionInfo?.hasUpdate ? (
                   <button
@@ -3653,11 +3444,9 @@ export function SimpleSettingsPage({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/40 space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Đang sử dụng
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pb-4 border-b border-slate-200">
+                <div className="space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Đang sử dụng</div>
                   <div className="text-sm font-bold text-slate-900 tabular-nums">
                     Core {versionInfo?.currentCoreVer || 'v1.2.0'}
                     {industryId !== 'core' ? ` • ${industryName} ${versionInfo?.currentIndVer || ''}` : ''}
@@ -3666,11 +3455,9 @@ export function SimpleSettingsPage({
                     {versionInfo?.updatedAtLabel ? `Cập nhật lần cuối: ${versionInfo.updatedAtLabel}` : 'Phiên bản mặc định khi khởi tạo'}
                   </div>
                 </div>
-                <div className="p-4 rounded-lg border border-slate-200 bg-white space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Phiên bản mới nhất
-                  </div>
-                  <div className="flex items-center gap-2">
+                <div className="space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Phiên bản mới nhất</div>
+                  <div className="flex items-center gap-2.5">
                     <span className="text-sm font-bold text-slate-900 tabular-nums">
                       Core {versionInfo?.latestCoreVer || 'v1.2.0'}
                       {industryId !== 'core' ? ` • ${industryName} ${versionInfo?.latestIndVer || ''}` : ''}
@@ -3688,18 +3475,18 @@ export function SimpleSettingsPage({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-200 space-y-2.5">
+              <div className="space-y-2 pb-4 border-b border-slate-200">
                 <div className="text-xs font-bold text-slate-900">
                   Có gì mới ở phiên bản{' '}
                   {versionInfo?.latestRelease?.version || (industryId !== 'core' ? versionInfo?.latestIndVer : versionInfo?.latestCoreVer)}
                 </div>
-                <div className="text-xs text-slate-700 leading-relaxed whitespace-pre-line bg-slate-50/70 p-4 rounded-lg border border-slate-200/80">
+                <div className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
                   {versionInfo?.latestRelease?.notes ||
                     '• Chuẩn hóa toàn bộ giao diện SaaS Full-Bleed, Side Drawer và dropdown.\n• Nâng cấp tạo đơn nhiều sản phẩm, liên kết định lượng kho (BOM) tự động.\n• Bảo toàn 100% đơn hàng, sản phẩm, công nợ và sổ thu chi hiện có.'}
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 flex items-start gap-2.5 text-[11px] text-slate-600">
+              <div className="flex items-start gap-2.5 text-[11px] text-slate-600">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <div>
                   <strong className="text-slate-800">Cam kết bảo toàn dữ liệu:</strong> Mọi bản cập nhật đều giữ nguyên toàn bộ đơn hàng, tồn kho, sổ thu chi, công nợ và cấu hình shop hiện tại của bạn. Các trường dữ liệu mới được bổ sung tự động theo chế độ an toàn (<code className="font-mono">merge</code>).

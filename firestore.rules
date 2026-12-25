@@ -26,10 +26,20 @@ rules_version = '2';
 //               createdAt (timestamp, optional, immutable), updatedAt (timestamp, optional).
 //   - webapp_workspaces/{workspaceId}: Multi-tenant workspace doc.
 //       Fields: ownerUid (string, required, immutable), appId (string, optional),
-//               name (string <= 200, optional), createdAt/updatedAt (timestamp, optional).
-//       Zero-snooping: ONLY ownerUid can read/write (no admin bypass).
+//               name (string <= 200, optional), staffEmails (list <= 50, optional),
+//               staffRoles (map <= 50 keys, optional),
+//               acknowledgedVersions (map <= 20 keys, optional),
+//               createdAt/updatedAt (timestamp, optional).
+//       Zero-snooping: ONLY ownerUid (read/write) or invited staffEmails (get only) can access (no admin bypass).
 //   - webapp_workspaces/{workspaceId}/{subcol}/{docId}: Workspace business data.
-//       Zero-snooping: ONLY parent workspace's ownerUid can read/write.
+//       Zero-snooping: ONLY parent workspace's ownerUid (full CRUD) or staffEmails
+//       (read/create/update on products, orders, shifts, cashbook, stock_ins, audit_logs; no delete).
+//   - webapp_staff_invites/{inviteEmail}: Staff/Manager invite doc (ID = lowercase staff Gmail).
+//       Fields: ownerUid (string, required, immutable), workspaceId (string, required),
+//               email (string, required, matches inviteEmail), role ('staff' | 'manager', required),
+//               createdAt/updatedAt (timestamp, optional).
+//       Get: invited email, ownerUid, or admin. List: ownerUid or admin.
+//       Create/Update/Delete: ownerUid (or admin for delete).
 //   - webapp_telemetry/{telemetryId}: Doc ID {uid}_{appId}.
 //       Fields: uid (string, immutable), appId (string, immutable),
 //               optional bounded telemetry fields (event, platform, version,
@@ -92,6 +102,16 @@ service cloud.firestore {
              get(wsPath).data.ownerUid == request.auth.uid;
     }
 
+    function isWorkspaceStaff(workspaceId) {
+      let wsPath = /databases/$(database)/documents/webapp_workspaces/$(workspaceId);
+      return isAuthenticated() &&
+             request.auth.token.email != null &&
+             exists(wsPath) &&
+             ('staffEmails' in get(wsPath).data) &&
+             get(wsPath).data.staffEmails is list &&
+             (request.auth.token.email.lower() in get(wsPath).data.staffEmails);
+    }
+
     // ===============================================================
     // Domain Validators (Web App Platform Net)
     // ===============================================================
@@ -130,6 +150,22 @@ service cloud.firestore {
              data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
              (!('appId' in data) || (data.appId is string && data.appId.size() > 0 && data.appId.size() <= 64)) &&
              (!('name' in data) || (data.name is string && data.name.size() <= 200)) &&
+             (!('staffEmails' in data) || (data.staffEmails is list && data.staffEmails.size() <= 50)) &&
+             (!('staffRoles' in data) || (data.staffRoles is map && data.staffRoles.keys().size() <= 50)) &&
+             (!('acknowledgedVersions' in data) || (data.acknowledgedVersions is map && data.acknowledgedVersions.keys().size() <= 20)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidStaffInvite(inviteEmail, data) {
+      return hasRequiredFields(['ownerUid', 'workspaceId', 'email', 'role']) &&
+             data.keys().size() <= 15 &&
+             data.ownerUid is string && data.ownerUid == request.auth.uid &&
+             data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+             data.workspaceId is string && data.workspaceId.size() > 0 && data.workspaceId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+             data.email.lower() == inviteEmail.lower() &&
+             data.role in ['staff', 'manager'] &&
              (!('createdAt' in data) || data.createdAt is timestamp) &&
              (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
@@ -292,7 +328,16 @@ service cloud.firestore {
 
     // 4. Multi-tenant workspaces (Zero-snooping: NO admin access)
     match /webapp_workspaces/{workspaceId} {
-      allow get: if isAuthenticated() && (resource == null || resource.data.ownerUid == request.auth.uid);
+      allow get: if isAuthenticated() && (
+        resource == null ||
+        resource.data.ownerUid == request.auth.uid ||
+        (
+          request.auth.token.email != null &&
+          ('staffEmails' in resource.data) &&
+          resource.data.staffEmails is list &&
+          (request.auth.token.email.lower() in resource.data.staffEmails)
+        )
+      );
       allow list: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
       allow create: if isAuthenticated() &&
                        isValidWorkspace(request.resource.data) &&
@@ -305,16 +350,41 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
 
       match /{subcol}/{docId} {
-        allow read: if isWorkspaceOwner(workspaceId);
-        allow create: if isWorkspaceOwner(workspaceId) &&
+        allow read: if isWorkspaceOwner(workspaceId) ||
+                       (isWorkspaceStaff(workspaceId) &&
+                        subcol in ['products', 'orders', 'shifts', 'cashbook', 'stock_ins', 'audit_logs']);
+        allow create: if (isWorkspaceOwner(workspaceId) ||
+                          (isWorkspaceStaff(workspaceId) &&
+                           subcol in ['orders', 'shifts', 'cashbook', 'products', 'stock_ins', 'audit_logs'])) &&
                          subcol.size() <= 64 &&
                          isValidWorkspaceSubdoc(request.resource.data);
-        allow update: if isWorkspaceOwner(workspaceId) &&
+        allow update: if (isWorkspaceOwner(workspaceId) ||
+                          (isWorkspaceStaff(workspaceId) &&
+                           subcol in ['orders', 'shifts', 'cashbook', 'products', 'stock_ins', 'audit_logs'])) &&
                          subcol.size() <= 64 &&
                          isValidWorkspaceSubdoc(request.resource.data) &&
                          (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
         allow delete: if isWorkspaceOwner(workspaceId);
       }
+    }
+
+    // 4b. Staff/Manager invites ({inviteEmail} = lowercase staff Gmail)
+    match /webapp_staff_invites/{inviteEmail} {
+      allow get: if isAdmin() || (
+        isAuthenticated() && (
+          (request.auth.token.email != null && request.auth.token.email.lower() == inviteEmail.lower()) ||
+          (resource != null && resource.data.ownerUid == request.auth.uid)
+        )
+      );
+      allow list: if isAdmin() || (isAuthenticated() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isAuthenticated() &&
+                       isValidStaffInvite(inviteEmail, request.resource.data);
+      allow update: if isAuthenticated() &&
+                       resource.data.ownerUid == request.auth.uid &&
+                       isValidStaffInvite(inviteEmail, request.resource.data) &&
+                       request.resource.data.ownerUid == resource.data.ownerUid &&
+                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.ownerUid == request.auth.uid);
     }
 
     // 5. Anonymous retention/activation telemetry ({uid}_{appId})
