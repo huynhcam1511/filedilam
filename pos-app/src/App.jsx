@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { auth, db, googleProvider } from './firebase';
 import SideDrawer from './components/SideDrawer';
-import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, getEffectiveLimits, getMonthKey, hasPermission, loadNavPrefs, resolveEffectiveTier, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
+import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, getEffectiveLimits, getMonthKey, hasPermission, loadNavPrefs, resolveEffectiveTier, resolveIndustryEntitlement, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
 import { getIndustryPreset, INDUSTRY_PRESETS } from './services/industryPresets';
 import { loadWorkspaceCatalogs, saveWorkspaceCatalogs } from './services/masterCatalogs';
 import {
@@ -823,23 +823,32 @@ export default function App() {
     } catch {}
   }, [wsId, rawProducts.length]);
 
-  const effectiveTier = previewTier || tier;
+  const activeEntitlement = useMemo(
+    () => resolveIndustryEntitlement(appEntitlement, launchContext?.industry),
+    [appEntitlement, launchContext?.industry]
+  );
+  const activeTier = useMemo(
+    () => (activeEntitlement ? resolveEffectiveTier(activeEntitlement) : tier),
+    [activeEntitlement, tier]
+  );
+  const effectiveTier = previewTier || activeTier;
   const limits = useMemo(() => getEffectiveLimits(effectiveTier, freeBetaMode), [effectiveTier, freeBetaMode]);
 
   const planSummary = useMemo(() => {
-    const cycle = appEntitlement?.billingCycle;
+    const cycle = activeEntitlement?.billingCycle;
     let name = limits.label;
-    if (tier === 'free') name = freeBetaMode ? 'Gói Dùng thử' : 'Gói Free';
-    else if (tier === 'plus' || tier === 'starter') name = cycle === 'yearly' ? 'Gói Plus • Năm' : 'Gói Plus • Tháng';
-    else if (tier === 'pro') name = cycle === 'yearly' ? 'Gói Pro • Năm' : 'Gói Pro • Tháng';
-    else if (tier === 'lifetime_plus') name = 'Plus Trọn đời';
-    else if (tier === 'lifetime_pro' || tier === 'lifetime') name = 'Pro Trọn đời';
+    if (activeTier === 'free') name = freeBetaMode ? 'Gói Dùng thử' : 'Gói Free';
+    else if (activeTier === 'go') name = cycle === 'yearly' ? 'Gói Go • Năm' : 'Gói Go • Tháng';
+    else if (activeTier === 'plus' || activeTier === 'starter') name = cycle === 'yearly' ? 'Gói Plus • Năm' : 'Gói Plus • Tháng';
+    else if (activeTier === 'pro') name = cycle === 'yearly' ? 'Gói Pro • Năm' : 'Gói Pro • Tháng';
+    else if (activeTier === 'lifetime_plus') name = 'Plus Trọn đời';
+    else if (activeTier === 'lifetime_pro' || activeTier === 'lifetime') name = 'Pro Trọn đời';
 
     let expiryLabel = '';
-    if (tier.startsWith('lifetime')) {
+    if (activeTier.startsWith('lifetime')) {
       expiryLabel = 'Vĩnh viễn';
-    } else if (appEntitlement?.expiresAt) {
-      const raw = appEntitlement.expiresAt;
+    } else if (activeEntitlement?.expiresAt) {
+      const raw = activeEntitlement.expiresAt;
       const d = typeof raw?.toDate === 'function' ? raw.toDate() : new Date(raw);
       if (!Number.isNaN(d.getTime())) {
         const dd = String(d.getDate()).padStart(2, '0');
@@ -847,14 +856,14 @@ export default function App() {
         expiryLabel = `HSD ${dd}/${mm}/${d.getFullYear()}`;
       }
     }
-    const rawInds = Array.isArray(appEntitlement?.industries) ? appEntitlement.industries.filter(Boolean) : [];
+    const rawInds = Array.isArray(activeEntitlement?.industries) ? activeEntitlement.industries.filter(Boolean) : [];
     const allowedIndustries =
-      tier !== 'free' && rawInds.length > 0 && !rawInds.includes('all_industries')
+      activeTier !== 'free' && rawInds.length > 0 && !rawInds.includes('all_industries')
         ? Object.values(INDUSTRY_PRESETS).filter((ind) => rawInds.includes(ind.id))
         : Object.values(INDUSTRY_PRESETS);
 
     return { name, expiryLabel, allowedIndustries };
-  }, [tier, freeBetaMode, limits.label, appEntitlement]);
+  }, [activeTier, freeBetaMode, limits.label, activeEntitlement]);
 
   const preset = getIndustryPreset(launchContext?.industry);
   const industryId = preset.id || launchContext?.industry || 'core';

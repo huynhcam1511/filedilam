@@ -101,6 +101,21 @@ export function getTodayKey(date = new Date()) {
   return date.toISOString().slice(0, 10);
 }
 
+export function resolveIndustryEntitlement(appEntitlement, industryId) {
+  if (!appEntitlement || typeof appEntitlement !== 'object') return appEntitlement;
+  const ind = String(industryId || '').trim().toLowerCase();
+  const indPlan = ind && ind !== 'core' && ind !== 'all_industries'
+    ? appEntitlement?.industryPlans?.[ind]
+    : null;
+  if (!indPlan || typeof indPlan !== 'object') return appEntitlement;
+  return {
+    ...appEntitlement,
+    ...indPlan,
+    industries: appEntitlement.industries,
+    industryPlans: appEntitlement.industryPlans,
+  };
+}
+
 export function resolveEffectiveTier(appEntitlement, nowMs = Date.now()) {
   const tier = String(appEntitlement?.tier || 'free').toLowerCase();
   if (tier === 'free' || tier.startsWith('lifetime')) return tier;

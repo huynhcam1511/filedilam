@@ -244,16 +244,37 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
     return webapp_items
 
 
-def _merge_app_entitlement(prev_data: dict, new_payload: dict, now_dt) -> dict:
-    """Cộng dồn industries & modules đã mua, giữ tier cao nhất và gia hạn Pro nếu cần."""
-    prev = prev_data if isinstance(prev_data, dict) else {}
+def _merge_tier_and_expiry(prev_plan: dict, new_payload: dict, now_dt) -> dict:
+    """Merge tier, limits, billingCycle và cộng dồn expiresAt cho 1 gói (app hoặc từng ngành)."""
+    prev = prev_plan if isinstance(prev_plan, dict) else {}
     prev_tier = str(prev.get("tier") or "free").lower()
     new_tier = str(new_payload.get("tier") or "starter").lower()
+
+    merged = dict(prev)
+    merged.update(new_payload)
+
+    duration_days = max(1, int(new_payload.get("duration_days") or 30))
+    if not should_upgrade_tier(prev_tier, new_tier):
+        merged["tier"] = prev_tier
+        merged["limits"] = prev.get("limits") or new_payload.get("limits")
+        merged["expiresAt"] = prev.get("expiresAt")
+        merged["billingCycle"] = prev.get("billingCycle") or new_payload.get("billingCycle")
+    elif new_tier in ("go", "plus", "pro") and prev_tier == new_tier:
+        prev_exp = prev.get("expiresAt")
+        base_dt = prev_exp if isinstance(prev_exp, datetime) and prev_exp > now_dt else now_dt
+        merged["expiresAt"] = base_dt + timedelta(days=duration_days)
+
+    return merged
+
+
+def _merge_app_entitlement(prev_data: dict, new_payload: dict, now_dt) -> dict:
+    """Cộng dồn industries, industryPlans (tách từng ngành) & modules đã mua."""
+    prev = prev_data if isinstance(prev_data, dict) else {}
 
     prev_inds = list(prev.get("industries") or [])
     if prev.get("industry") and prev["industry"] not in prev_inds:
         prev_inds.append(prev["industry"])
-    new_ind = new_payload.get("industry")
+    new_ind = str(new_payload.get("industry") or "").strip().lower()
     if new_ind and new_ind not in prev_inds:
         prev_inds.append(new_ind)
 
@@ -263,20 +284,25 @@ def _merge_app_entitlement(prev_data: dict, new_payload: dict, now_dt) -> dict:
         if ms and ms not in prev_mods:
             prev_mods.append(ms)
 
-    merged = dict(prev)
-    merged.update(new_payload)
+    merged = _merge_tier_and_expiry(prev, new_payload, now_dt)
     merged["industries"] = prev_inds
     merged["modules"] = prev_mods
 
-    duration_days = max(1, int(new_payload.get("duration_days") or 30))
-    if not should_upgrade_tier(prev_tier, new_tier):
-        merged["tier"] = prev_tier
-        merged["limits"] = prev.get("limits") or new_payload.get("limits")
-        merged["expiresAt"] = prev.get("expiresAt")
-    elif new_tier in ("go", "plus", "pro") and prev_tier == new_tier:
-        prev_exp = prev.get("expiresAt")
-        base_dt = prev_exp if isinstance(prev_exp, datetime) and prev_exp > now_dt else now_dt
-        merged["expiresAt"] = base_dt + timedelta(days=duration_days)
+    # Tách hạn & tier độc lập cho từng ngành cụ thể khi khách mua nhiều ngành khác nhau trên 1 Gmail
+    ind_plans = dict(prev.get("industryPlans") or {})
+    if new_ind and new_ind != "all_industries":
+        ind_payload = {
+            "tier": new_payload.get("tier"),
+            "billingCycle": new_payload.get("billingCycle"),
+            "duration_days": new_payload.get("duration_days"),
+            "limits": new_payload.get("limits"),
+            "version": new_payload.get("version"),
+            "lastOrderId": new_payload.get("lastOrderId"),
+            "updatedAt": new_payload.get("updatedAt"),
+            "expiresAt": new_payload.get("expiresAt"),
+        }
+        ind_plans[new_ind] = _merge_tier_and_expiry(ind_plans.get(new_ind), ind_payload, now_dt)
+    merged["industryPlans"] = ind_plans
 
     return merged
 

@@ -21,6 +21,7 @@ import {
   hasPermission,
   canAssignStaffLogin,
   evaluateDeviceSessions,
+  resolveIndustryEntitlement,
   PLAN_LIMITS,
 } from './quota.js';
 import { getIndustryPreset, getCodStatusInfo, getChannelDefaults, INDUSTRY_PRESETS } from './industryPresets.js';
@@ -371,5 +372,26 @@ describe('quota & POS calculation helpers', () => {
       evaluateDeviceSessions([{ deviceId: 'O1', email: 'chu@g.com', lastActiveMs: 3000, revoked: true }], 'O1', 'chu@g.com', 'owner', PLAN_LIMITS.pro).allowed,
       false
     );
+  });
+
+  it('resolves independent per-industry tier & expiry when 1 Gmail owns multiple industries', () => {
+    const multiEnt = {
+      tier: 'pro',
+      expiresAt: '2026-12-30T00:00:00Z',
+      industries: ['retail_fnb', 'rental'],
+      industryPlans: {
+        retail_fnb: { tier: 'pro', billingCycle: 'yearly', expiresAt: '2027-06-01T00:00:00Z' },
+        rental: { tier: 'go', billingCycle: 'monthly', expiresAt: '2026-12-20T00:00:00Z' },
+      },
+    };
+    const now = new Date('2026-12-25T00:00:00Z').getTime();
+    const fnbEnt = resolveIndustryEntitlement(multiEnt, 'retail_fnb');
+    const rentalEnt = resolveIndustryEntitlement(multiEnt, 'rental');
+    const fallbackEnt = resolveIndustryEntitlement(multiEnt, 'core');
+
+    assert.equal(resolveEffectiveTier(fnbEnt, now), 'pro');
+    assert.equal(fnbEnt.billingCycle, 'yearly');
+    assert.equal(resolveEffectiveTier(rentalEnt, now), 'free'); // rental expired on Dec 20
+    assert.equal(resolveEffectiveTier(fallbackEnt, now), 'pro');
   });
 });
