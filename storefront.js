@@ -667,7 +667,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         name: "Web App Bán Hàng Online & Sàn TMĐT",
         type: "web_app",
         categoryId: "ban-hang",
-        categoryName: "Thương mại",
+        categoryName: "Bán hàng & Kho",
         tag: "WEB APP",
         price: 0,
         originalPrice: 0,
@@ -688,74 +688,12 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         delivery: "Truy cập trực tiếp bằng tài khoản Gmail ngay lập tức — không cần cài đặt hay sao chép Google Sheets.",
         usageGuide: "Bước 1: Bấm Dùng thử miễn phí 0đ để trải nghiệm ngay với dữ liệu mẫu ngành Online.\nBước 2: Đăng nhập Gmail để lưu dữ liệu riêng của shop bạn.\nBước 3: Nâng cấp gói Go/Plus/Pro ngay trong Web App khi cần thêm đơn hàng hoặc phân quyền nhân viên.",
         featuresDetail: "<h3>Vấn đề shop bán Online đang gặp phải?</h3><ul><li><strong>Thất lạc đơn &amp; lệch tiền COD:</strong> Đơn từ Shopee, TikTok, Facebook, Zalo nằm rải rác khiến cuối tháng đối soát mất cả ngày.</li><li><strong>Tồn kho thực tế sai lệch:</strong> Bán hàng lẻ lẫn combo/set nhưng không trừ tự động nguyên vật liệu &amp; hộp đóng gói.</li><li><strong>Khó phân quyền nhân viên chốt đơn:</strong> Giao file chung dễ bị xóa nhầm công thức hoặc lộ toàn bộ doanh thu &amp; lãi ròng.</li></ul><h3>Web App Bán Hàng Online giải quyết thế nào?</h3><ul><li><strong>Lên đơn Online &amp; Sỉ 0 giây:</strong> Tự động ghi nhận kênh bán, đơn vị vận chuyển, phí ship, tiền thu hộ COD và in phiếu gửi hàng A6.</li><li><strong>Kho hàng &amp; Combo tự trừ:</strong> Bán 1 set quà tặng hoặc combo tự động trừ từng sản phẩm/vật tư thành phần và tính giá vốn thực.</li><li><strong>Đối soát COD &amp; Báo cáo Lãi/Lỗ thực:</strong> Tách bạch doanh thu, giá vốn, chi phí quảng cáo/đóng gói, tiền đang chờ ĐVVC chuyển về.</li><li><strong>Phân quyền nhân viên theo Gmail:</strong> Mỗi nhân viên dùng Gmail riêng, khóa 1 thiết bị/Gmail và ghi nhận toàn bộ lịch sử thao tác.</li></ul><h3>Lý do nên dùng ngay hôm nay</h3><ul><li>Mở đủ <strong>8 phân hệ lõi</strong> ngay từ gói <strong>Miễn phí 0đ</strong>.</li><li>Không cần cài phần mềm, dùng mượt trên máy tính, máy tính bảng và điện thoại.</li><li>Hỗ trợ 1-1 qua Zalo <strong>0938.134.576</strong>.</li></ul>"
-      },
-      {
-        id: "webapp_fnb",
-        slug: "webapp-ban-le-fnb",
-        name: "Web App Bán Lẻ & F&B (Quán Cà Phê / Ăn Uống)",
-        type: "web_app",
-        categoryId: "ban-hang",
-        categoryName: "Dịch vụ",
-        tag: "WEB APP",
-        price: 0,
-        originalPrice: 0,
-        webapp_app_id: "pos",
-        webapp_industry: "retail_fnb",
-        webapp_url: "/?industry=retail_fnb",
-        previewImageUrl: "assets/hero-merchant-vn.jpg",
-        thumbnailUrl: "assets/hero-merchant-vn.jpg",
-        gallery: [
-          "assets/hero-merchant-vn.jpg",
-          "assets/hero-slide-fnb.jpg"
-        ],
-        ratingScore: 4.96,
-        salesCount: 518,
-        description: "✓ Order nhanh 0 giây tại quầy, tự tạo mã VietQR, in bill K58/K80 và tự trừ định lượng nguyên liệu (BOM) ngay khi bán.\n✓ Chốt ca bàn giao két minh bạch, xem Báo cáo Lãi/Lỗ dòng tiền theo ngày ngay trên điện thoại — Miễn phí 0đ trọn đời gói Free.",
-        suitableFor: "Chủ quán cà phê, trà sữa, quán ăn uống, tiệm bánh, ki-ốt take-away cần order nhanh, kiểm soát định lượng nguyên liệu và chống thất thoát thu ngân.",
-        delivery: "Truy cập trực tiếp bằng tài khoản Gmail ngay lập tức — không cần cài đặt hay mua máy POS đắt tiền.",
-        usageGuide: "Bước 1: Bấm Dùng thử miễn phí 0đ để trải nghiệm ngay menu & dữ liệu mẫu ngành F&B.\nBước 2: Đăng nhập Gmail để lưu thực đơn, công thức định lượng và tài khoản VietQR của quán.\nBước 3: Nâng cấp gói Go/Plus/Pro ngay trong Web App khi cần thêm thu ngân & đa chi nhánh.",
-        featuresDetail: "<h3>Vấn đề chủ quán F&amp;B hay gặp phải?</h3><ul><li><strong>Hao hụt nguyên liệu không rõ nguyên nhân:</strong> Cuối tháng bán nhiều nhưng không biết lời thực bao nhiêu vì chưa trừ định lượng pha chế.</li><li><strong>Lệch két tiền khi đổi ca:</strong> Thu ngân ghi sổ tay rời rạc, khó đối soát tiền mặt và tiền chuyển khoản VietQR.</li><li><strong>Mất thời gian tính công &amp; lương nhân viên:</strong> Chấm công rời rạc, cuối tháng ngồi cộng tay dễ nhầm lẫn.</li></ul><h3>Web App Bán Lẻ &amp; F&amp;B giải quyết thế nào?</h3><ul><li><strong>Quầy Thu Ngân 0 giây + VietQR:</strong> Tìm món bằng chữ viết tắt, giữ đơn bàn đang ngồi, tạo QR động tự điền số tiền &amp; in bill K58/K80.</li><li><strong>Kho Nguyên Liệu &amp; Định lượng (BOM):</strong> Bán 1 ly tự động trừ cà phê, sữa, ly, ống hút và tự tính giá vốn từng món.</li><li><strong>Mở / Chốt Ca &amp; Bàn giao két:</strong> Kiểm đếm tiền mặt, đối chiếu chuyển khoản, in phiếu kết ca và tích checklist giao ca.</li><li><strong>Sổ Thu – Chi &amp; Lãi/Lỗ thực tế:</strong> Tự tổng hợp doanh thu, giá vốn, chi phí mặt bằng/lương để ra lãi ròng thực mỗi ngày.</li></ul><h3>Lý do nên dùng ngay hôm nay</h3><ul><li>Mở đủ <strong>8 phân hệ lõi</strong> ngay từ gói <strong>Miễn phí 0đ</strong>.</li><li>Chạy mượt trên điện thoại, iPad, laptop — không tốn phí cài đặt.</li><li>Hỗ trợ 1-1 qua Zalo <strong>0938.134.576</strong>.</li></ul>"
-      },
-      {
-        id: "webapp_fashion",
-        slug: "webapp-thoi-trang-my-pham",
-        name: "Web App Thời Trang & Mỹ Phẩm",
-        type: "web_app",
-        categoryId: "ban-hang",
-        categoryName: "Thương mại",
-        tag: "WEB APP",
-        price: 0,
-        originalPrice: 0,
-        webapp_app_id: "pos",
-        webapp_industry: "fashion",
-        webapp_url: "/?industry=fashion",
-        previewImageUrl: "assets/fashion-merchant-vn.jpg",
-        thumbnailUrl: "assets/fashion-merchant-vn.jpg",
-        gallery: [
-          "assets/fashion-merchant-vn.jpg",
-          "assets/hero-slide-fashion.jpg"
-        ],
-        ratingScore: 4.97,
-        salesCount: 405,
-        description: "✓ Quản lý hàng trăm mã size, màu sắc, set combo, bảng giá sỉ/lẻ và chiết khấu khách VIP tự động ngay tại quầy.\n✓ Kiểm soát tồn kho thực tế, công nợ xưởng may & báo cáo doanh thu tức thì bằng 1 tài khoản Gmail — Miễn phí 0đ gói Free.",
-        suitableFor: "Chủ shop quần áo thời trang, cửa hàng mỹ phẩm, phụ kiện, kho sỉ lẻ cần quản lý biến thể sản phẩm, combo set và chăm sóc khách quen.",
-        delivery: "Truy cập trực tiếp bằng tài khoản Gmail ngay lập tức — đồng bộ dữ liệu real-time trên mọi thiết bị.",
-        usageGuide: "Bước 1: Bấm Dùng thử miễn phí 0đ để trải nghiệm ngay với bộ dữ liệu mẫu ngành Thời trang.\nBước 2: Đăng nhập Gmail để lưu danh mục sản phẩm, giá sỉ/lẻ và chính sách chiết khấu shop bạn.\nBước 3: Nâng cấp gói Go/Plus/Pro ngay trong Web App khi mở rộng nhân viên bán hàng & chi nhánh.",
-        featuresDetail: "<h3>Vấn đề shop Thời trang &amp; Mỹ phẩm đang gặp phải?</h3><ul><li><strong>Nhầm lẫn size, màu &amp; tồn kho:</strong> Khách hỏi size nhưng phải chạy ra kho kiểm tay, dễ báo nhầm hết hàng hoặc còn hàng ảo.</li><li><strong>Khó quản lý set combo &amp; chiết khấu VIP:</strong> Áp giá sỉ, giảm % khách quen thủ công dễ sai sót khi đông khách.</li><li><strong>Không nắm rõ dòng tiền nhập hàng xưởng:</strong> Công nợ xưởng may/nhà cung cấp lẫn lộn với tiền bán hàng hằng ngày.</li></ul><h3>Web App Thời Trang &amp; Mỹ Phẩm giải quyết thế nào?</h3><ul><li><strong>Bán hàng &amp; Thu ngân nhanh:</strong> Tìm nhanh theo tên/mã hàng, tự áp chiết khấu khách VIP, xuất hóa đơn K58/K80/A5 và mã VietQR.</li><li><strong>Kho hàng &amp; Set Combo tự trừ:</strong> Quản lý tồn kho chính xác từng mẫu, bán set quà tặng tự động trừ tồn kho thành phần.</li><li><strong>Nhập hàng Xưởng &amp; Công nợ NCC:</strong> Lưu phiếu nhập, theo dõi hạn thanh toán xưởng may và lịch sử nhập giá vốn.</li><li><strong>Báo cáo Lãi/Lỗ &amp; Top hàng bán chạy:</strong> Biết ngay mẫu nào bán chạy, mẫu nào tồn lâu để xả kho kịp thời.</li></ul><h3>Lý do nên dùng ngay hôm nay</h3><ul><li>Mở đủ <strong>8 phân hệ lõi</strong> ngay từ gói <strong>Miễn phí 0đ</strong>.</li><li>Giao diện phẳng chuẩn SaaS, nhân viên mới chỉ mất 15 phút làm quen.</li><li>Hỗ trợ 1-1 qua Zalo <strong>0938.134.576</strong>.</li></ul>"
       }
     ];
   }
 
   function injectBuiltinWebAppProducts(list) {
-    var base = Array.isArray(list) ? list.slice() : [];
-    var builtins = getBuiltinWebAppProducts();
-    builtins.forEach(function (wa) {
-      var exists = base.some(function (p) { return p && p.id === wa.id; });
-      if (!exists) {
-        base.unshift(normalizeProductImages(wa));
-      }
-    });
-    return base;
+    return Array.isArray(list) ? list.slice() : [];
   }
 
   function isWebAppCart() {
@@ -3052,15 +2990,6 @@ async function identifyTikTokCustomer(email, phone, externalId) {
   }
 
   function renderFolders() {
-    // Ẩn thanh danh mục file Google Sheets cũ khi /ecom tập trung trưng bày 3 Web App chủ lực
-    if (folderGrid) {
-      folderGrid.innerHTML = "";
-      folderGrid.style.display = "none";
-      if (folderGrid.parentElement && folderGrid.parentElement.classList.contains("folder-bar")) {
-        folderGrid.parentElement.style.display = "none";
-      }
-    }
-    return;
     var categoryOptions = (data.categories || []).slice();
     categoryOptions.push({
       id: "file-9k",
@@ -3314,25 +3243,25 @@ async function identifyTikTokCustomer(email, phone, externalId) {
 
     var ratingInfo = getProductRatingDisplay(product);
     var flameSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block;" aria-hidden="true"><path d="M12.5 2C12.5 2 18.5 6.8 18.5 13.5C18.5 17.6 15.6 21 12 21C8.4 21 5.5 17.6 5.5 13.5C5.5 10.6 7.1 8.1 8.4 6.7C8.4 6.7 8.2 9.4 9.8 10.5C9.5 7.4 12.5 2 12.5 2Z" fill="#dc2626"/><path d="M12.2 12.5C12.2 12.5 14.8 14.5 14.8 17.1C14.8 18.9 13.5 20.2 12 20.2C10.5 20.2 9.2 18.9 9.2 17.1C9.2 15.8 10 14.7 10.6 14.1C10.6 14.1 10.6 15.2 11.4 15.7C11.3 14.4 12.2 12.5 12.2 12.5Z" fill="#fde047"/></svg>';
-    var isWebAppCard = product.type === "web_app";
-    var isFreeWebApp = isWebAppCard && Number(product.price || 0) === 0;
     var socialProofHtml = '<div class="product-social-proof">' +
       '<span class="star-rating">' + renderStarRatingSvg(ratingInfo.score, 11) + '<span>' + ratingInfo.score + '</span></span>' +
       '<span class="rating-sep" aria-hidden="true">|</span>' +
-      '<span class="download-count" style="display:inline-flex;align-items:center;gap:3px;">' + flameSvg + '<span>' + (isFreeWebApp ? (ratingInfo.sales + '+ shop đang dùng') : ('Đã bán online ' + ratingInfo.sales)) + '</span></span>' +
+      '<span class="download-count" style="display:inline-flex;align-items:center;gap:3px;">' + flameSvg + '<span>Đã bán online ' + ratingInfo.sales + '</span></span>' +
     '</div>';
 
     var cartStatus = options.showAddToCart ? getCartCoverageStatus(product.id) : null;
     var btnTitle = cartStatus && cartStatus.inCart
       ? (cartStatus.direct ? "Đã có trong giỏ • Bấm để bỏ chọn" : ("Đã nằm trong " + cartStatus.viaComboName))
       : "Thêm vào giỏ hàng";
+    var isWebAppCard = product.type === "web_app";
+    var isFreeWebApp = isWebAppCard && Number(product.price || 0) === 0;
     var overlayAddCartHtml = (options.showAddToCart && !isFreeWebApp)
       ? '<button class="btn-card-add-cart btn-checkout-related-add' + (cartStatus.inCart ? ' is-in-cart' : '') + '" type="button" data-cart-id="' + escapeHtml(product.id) + '" aria-pressed="' + (cartStatus.inCart ? 'true' : 'false') + '" title="' + escapeHtml(btnTitle) + '" aria-label="' + escapeHtml(btnTitle) + '">' +
           (cartStatus.inCart ? CARD_ADD_CHECK_SVG : CARD_ADD_PLUS_SVG) +
         '</button>'
       : '';
 
-    var inlineTagHtml = isWebAppCard ? '' : buildInlineProductBadgeHtml(product);
+    var inlineTagHtml = buildInlineProductBadgeHtml(product);
     var cardVoucherHtml = isWebAppCard ? '' : getBestProductCardVoucherHtml(product);
 
     return (
@@ -3354,11 +3283,6 @@ async function identifyTikTokCustomer(email, phone, externalId) {
           '<div class="product-card-footer">' +
             socialProofHtml +
           '</div>' +
-          (isFreeWebApp
-            ? '<div style="margin-top:8px;">' +
-                '<a href="/?industry=' + encodeURIComponent(product.webapp_industry || 'ecom') + '" onclick="event.stopPropagation()" style="width:100%;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:36px;padding:0 10px;border-radius:8px;background:#059669;color:#ffffff;font-size:0.8rem;font-weight:700;text-decoration:none;white-space:nowrap;">Dùng thử 0đ</a>' +
-              '</div>'
-            : '') +
         '</div>' +
       '</div>'
     );
@@ -3369,10 +3293,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       try { renderCheckoutSummary(); } catch (e) {}
     }
     var category = getActiveCategory();
-    // Lưới công khai /ecom chỉ hiển thị 3 Web App chủ lực (Google Sheets & Apps Script vẫn giữ nguyên link trực tiếp /ecom?product=... và /admin)
-    var items = (data.products || []).filter(function (p) {
-      return p && p.type === "web_app" && ["webapp_ecom", "webapp_fnb", "webapp_fashion"].indexOf(p.id) !== -1;
-    }).filter(matchesSearch);
+    var items = getFilteredProducts().filter(matchesSearch);
     
     // SẮP XẾP ƯU TIÊN HIỂN THỊ TRANG CHỦ:
     // 1. Combo tiết kiệm (is_combo: true hoặc type: 'combo') luôn ưu tiên lên vị trí đầu tiên
@@ -3666,25 +3587,40 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     var floatingProgressWrap = document.getElementById("floatingCartProgressWrap");
     var floatingProgressFill = document.getElementById("floatingCartProgressFill");
     if (floatingBar) {
+      floatingBar.classList.add("is-visible");
+      floatingBar.classList.toggle("has-items", totalCount >= 1);
       if (totalCount >= 1) {
-        floatingBar.classList.add("is-visible");
-        floatingBar.classList.add("has-items");
         var totalVal = getCartTotal();
         var subVal = typeof getCartSubtotal === "function" ? getCartSubtotal() : totalVal;
         var discountVal = Math.max(0, subVal - totalVal);
-        if (saasCheckoutMode) {
-          if (floatingMain) floatingMain.textContent = "Thanh toán gói Web App";
-          if (floatingPrice) floatingPrice.textContent = formatCurrency(totalVal);
-          if (floatingProgressWrap) floatingProgressWrap.style.display = "none";
-          floatingBar.classList.remove("is-unlocked");
-        } else {
-          if (floatingMain) floatingMain.textContent = "Thanh toán • " + totalCount + " file";
-          if (floatingPrice) floatingPrice.textContent = formatCurrency(totalVal);
-          updateFloatingCartProgressUi(totalCount, subVal, totalVal, discountVal, detailedCart, floatingProgressWrap, floatingSub, floatingProgressFill);
-        }
+        if (floatingMain) floatingMain.textContent = "Thanh toán • " + totalCount + " file";
+        if (floatingPrice) floatingPrice.textContent = formatCurrency(totalVal);
+        updateFloatingCartProgressUi(totalCount, subVal, totalVal, discountVal, detailedCart, floatingProgressWrap, floatingSub, floatingProgressFill);
       } else {
-        floatingBar.classList.remove("is-visible");
-        floatingBar.classList.remove("has-items");
+        if (floatingMain) floatingMain.textContent = "Chạm + trên sản phẩm để thêm vào giỏ";
+        if (floatingPrice) floatingPrice.textContent = "";
+        floatingBar.classList.remove("is-unlocked");
+        window.__lastFloatingUnlockedKey = "";
+        window.__lastFloatingDiscountVal = 0;
+        window.__cartInitialRenderDone = true;
+        var liveCoupons = (typeof cachedActiveCoupons !== "undefined" && Array.isArray(cachedActiveCoupons) && cachedActiveCoupons.length)
+          ? cachedActiveCoupons
+          : [];
+        var firstCoupon = findNextHigherCouponForProgress(liveCoupons, 0);
+        if (floatingProgressWrap && floatingSub && floatingProgressFill) {
+          if (firstCoupon && Number(firstCoupon.min_order || 0) > 0) {
+            var firstReward = firstCoupon.type === "fixed"
+              ? formatCurrency(firstCoupon.value || 0)
+              : (Number(firstCoupon.value || 0) + "%");
+            floatingProgressWrap.style.display = "flex";
+            floatingSub.innerHTML = 'Đặt <strong>' + formatCurrency(firstCoupon.min_order) + '</strong>, mở khoá ưu đãi <strong>' + firstReward + '</strong>';
+            floatingProgressFill.style.width = "0%";
+          } else {
+            floatingProgressWrap.style.display = "flex";
+            floatingSub.innerHTML = 'Đang cập nhật <strong>ưu đãi hôm nay</strong>...';
+            floatingProgressFill.style.width = "0%";
+          }
+        }
       }
     }
 
@@ -4654,7 +4590,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       '<div class="detail-col-info">' +
         '<div class="detail-header-group">' +
           '<div class="detail-title-copy-row">' +
-            '<h1 class="detail-product-title" style="flex:1;">' + (isWebApp ? '' : buildInlineProductBadgeHtml(product)) + escapeHtml(product.name) + '</h1>' +
+            '<h1 class="detail-product-title" style="flex:1;">' + buildInlineProductBadgeHtml(product) + escapeHtml(product.name) + '</h1>' +
           '</div>' +
           heading2Html +
           '<div class="detail-rating-row" style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">' +
@@ -4675,7 +4611,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
                 '<div style="font-size:1.55rem;font-weight:800;color:#059669;line-height:1.1;">Miễn phí 0đ</div>' +
                 '<div style="font-size:0.8rem;color:#64748b;margin-top:3px;">Mở đủ 8 phân hệ lõi • Nâng cấp linh hoạt từ 19k/tháng</div>' +
               '</div>' +
-              '<a href="/?industry=' + encodeURIComponent(product.webapp_industry || 'ecom') + '" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;height:42px;padding:0 20px;border-radius:10px;background:#059669;color:#ffffff;font-size:0.88rem;font-weight:700;text-decoration:none;white-space:nowrap;">Dùng thử 0đ ngay</a>' +
+              '<a href="/?industry=' + encodeURIComponent(product.webapp_industry || 'ecom') + '" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;height:42px;padding:0 20px;border-radius:10px;background:#059669;color:#ffffff;font-size:0.88rem;font-weight:700;text-decoration:none;white-space:nowrap;">Dùng thử 0đ ngay →</a>' +
             '</div>' +
             '<div style="padding-top:12px;border-top:1px solid #f1f5f9;">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
@@ -4791,16 +4727,14 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         '</div>' +
       '</div>';
 
-    // RELATED PRODUCTS BUILDER (Nếu là Web App chỉ gợi ý 2 Web App chủ lực còn lại, không lộ file Google Sheets)
-    var otherProducts = isWebApp
-      ? (data.products || []).filter(function(p) { return p && p.type === "web_app" && p.id !== product.id && ["webapp_ecom", "webapp_fnb", "webapp_fashion"].indexOf(p.id) !== -1; })
-      : (data.products || []).filter(function(p) { return p.id !== product.id && p.type !== "web_app" && Number(p.price || 0) > 9000 && !p.is_order_bump; });
+    // RELATED PRODUCTS BUILDER (Optimate style, clean card without button)
+    var otherProducts = (data.products || []).filter(function(p) { return p.id !== product.id && Number(p.price || 0) > 9000 && !p.is_order_bump; });
     var relatedItems = otherProducts.slice(0, 4);
     var relatedHtml = "";
     if (relatedItems.length > 0) {
       relatedHtml +=
         '<div class="detail-related-section">' +
-          '<h3 class="detail-related-title">' + (isWebApp ? 'Các Web App ngành khác' : 'Các file template liên quan khác') + '</h3>' +
+          '<h3 class="detail-related-title">Các file template liên quan khác</h3>' +
           '<div class="detail-related-grid">' +
             relatedItems.map(function(item) {
               return buildStorefrontProductCardHtml(item, { eager: true });
@@ -4871,22 +4805,13 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       var stickyBuyTitle = stickySave > 0 ? "Mua với voucher" : "Mua ngay";
 
       detailFooter.style.display = "";
-      if (isWebApp) {
-        detailFooter.innerHTML =
-          '<div class="detail-mobile-bottom-bar">' +
-            '<a href="/?industry=' + encodeURIComponent(product.webapp_industry || 'ecom') + '" class="detail-bottom-buy-btn" style="width:100%;flex:1;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">' +
-              '<span class="detail-bottom-buy-label">Dùng thử miễn phí 0đ ngay</span>' +
-            '</a>' +
-          '</div>';
-      } else {
-        detailFooter.innerHTML =
-          '<div class="detail-mobile-bottom-bar">' +
-            '<button type="button" class="detail-bottom-buy-btn" id="detailStickyBuyNow" style="width:100%;flex:1;">' +
-              '<span class="detail-bottom-buy-label">' + stickyBuyTitle + '</span>' +
-              '<span class="detail-bottom-buy-price">' + formatCurrencyHtml(stickyFinalPrice) + '</span>' +
-            '</button>' +
-          '</div>';
-      }
+      detailFooter.innerHTML =
+        '<div class="detail-mobile-bottom-bar">' +
+          '<button type="button" class="detail-bottom-buy-btn" id="detailStickyBuyNow" style="width:100%;flex:1;">' +
+            '<span class="detail-bottom-buy-label">' + stickyBuyTitle + '</span>' +
+            '<span class="detail-bottom-buy-price">' + formatCurrencyHtml(stickyFinalPrice) + '</span>' +
+          '</button>' +
+        '</div>';
 
       var stickyAddBtn = document.getElementById("detailStickyAddToCart");
       if (stickyAddBtn) {
