@@ -3461,10 +3461,14 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     try {
       var formTitleEl = document.querySelector(".checkout-form-card-title");
       if (formTitleEl) formTitleEl.textContent = saasCheckoutMode ? "Thông tin kích hoạt gói" : "Thông tin nhận file";
-      var addMoreLink = document.getElementById("btnCheckoutAddMore");
+      var addMoreLink = document.getElementById("checkoutAddMoreBtn");
       if (addMoreLink) addMoreLink.style.display = saasCheckoutMode ? "none" : "";
-      var voucherRow = document.getElementById("checkoutCouponTriggerRow") || document.querySelector(".checkout-coupon-trigger-row");
-      if (voucherRow) voucherRow.style.display = saasCheckoutMode ? "none" : "";
+      var voucherBox = document.getElementById("checkoutCouponBox");
+      if (voucherBox) voucherBox.style.display = saasCheckoutMode ? "none" : "";
+      var discLabelEl = document.getElementById("checkoutDiscountLabel");
+      if (discLabelEl && discLabelEl.parentElement) discLabelEl.parentElement.style.display = saasCheckoutMode ? "none" : "";
+      var savingsEl = document.getElementById("checkoutSavingsVal");
+      if (savingsEl && savingsEl.parentElement) savingsEl.parentElement.style.display = saasCheckoutMode ? "none" : "";
       var step3Span = document.querySelector('.checkout-progress-step[data-checkout-step="3"] span:last-child');
       if (step3Span) step3Span.textContent = saasCheckoutMode ? "Kích hoạt" : "Nhận file";
     } catch (e) {}
@@ -8350,7 +8354,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         id: "webapp_plan_go",
         name: "Gói Go — Web App File Đi Làm (1 Tháng)",
         price: 19000,
-        originalPrice: 29000,
+        originalPrice: 0,
         type: "web_app",
         categoryId: "webapp",
         tag: "TIẾT KIỆM",
@@ -8366,7 +8370,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         id: "webapp_plan_go_yearly",
         name: "Gói Go — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
         price: 190000,
-        originalPrice: 228000,
+        originalPrice: 0,
         type: "web_app",
         categoryId: "webapp",
         tag: "TIẾT KIỆM",
@@ -8382,7 +8386,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         id: "webapp_plan_plus",
         name: "Gói Plus — Web App File Đi Làm (1 Tháng)",
         price: 39000,
-        originalPrice: 59000,
+        originalPrice: 0,
         type: "web_app",
         categoryId: "webapp",
         tag: "PHỔ BIẾN",
@@ -8398,7 +8402,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         id: "webapp_plan_plus_yearly",
         name: "Gói Plus — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
         price: 390000,
-        originalPrice: 468000,
+        originalPrice: 0,
         type: "web_app",
         categoryId: "webapp",
         tag: "TIẾT KIỆM",
@@ -8414,7 +8418,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         id: "webapp_plan_pro",
         name: "Gói Pro — Web App File Đi Làm (1 Tháng)",
         price: 49000,
-        originalPrice: 79000,
+        originalPrice: 0,
         type: "web_app",
         categoryId: "webapp",
         tag: "BEST SELLER",
@@ -8430,7 +8434,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         id: "webapp_plan_pro_yearly",
         name: "Gói Pro — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
         price: 490000,
-        originalPrice: 588000,
+        originalPrice: 0,
         type: "web_app",
         categoryId: "webapp",
         tag: "BEST SELLER",
