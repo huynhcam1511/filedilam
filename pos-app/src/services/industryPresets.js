@@ -1,30 +1,6 @@
-export const MACRO_PILLARS = [
-  {
-    id: 'commerce',
-    name: 'Thương mại',
-    subtitle: 'Bán buôn, Bán lẻ & TMĐT',
-    description: 'Tạp hóa, Thời trang, Mỹ phẩm, Điện máy, Nhà thuốc, Mẹ & Bé, Kho sỉ và Bán hàng Online đa sàn.',
-  },
-  {
-    id: 'service',
-    name: 'Dịch vụ',
-    subtitle: 'Ăn uống, Làm đẹp, Lưu trú & Sửa chữa',
-    description: 'Cà phê, Trà sữa, Nhà hàng, Karaoke/Bida, Spa/Salon, Phòng khám, Gym, Khách sạn, Nhà trọ & Gara.',
-  },
-  {
-    id: 'production',
-    name: 'Sản xuất, Xây dựng & Vận hành',
-    subtitle: 'Xưởng SX, Vật liệu, Nội thất & Vận tải',
-    description: 'Xưởng sản xuất gia công, Vật liệu xây dựng, Thi công nội thất, Vận tải chành xe & Bếp trung tâm.',
-  },
-];
-
-export const MACRO_PILLAR_MAP = Object.fromEntries(MACRO_PILLARS.map((p) => [p.id, p]));
-
 export const INDUSTRY_PRESETS = {
   core: {
     id: 'core',
-    macroId: null,
     name: 'Trục Lõi Chung (Core)',
     version: 'v1.0.0',
     unitDefault: 'Cái / Phần',
@@ -49,7 +25,6 @@ export const INDUSTRY_PRESETS = {
   },
   retail_fnb: {
     id: 'retail_fnb',
-    macroId: 'service',
     name: 'Bán lẻ & F&B',
     version: 'v1.2.0',
     unitDefault: 'Ly / Phần',
@@ -73,7 +48,6 @@ export const INDUSTRY_PRESETS = {
   },
   fashion: {
     id: 'fashion',
-    macroId: 'commerce',
     name: 'Thời trang & Mỹ phẩm',
     version: 'v1.1.0',
     unitDefault: 'Cái / Bộ',
@@ -97,7 +71,6 @@ export const INDUSTRY_PRESETS = {
   },
   construction: {
     id: 'construction',
-    macroId: 'production',
     name: 'Xây dựng & Vật tư',
     version: 'v1.0.0',
     unitDefault: 'Bao / Cây / m³',
@@ -121,7 +94,6 @@ export const INDUSTRY_PRESETS = {
   },
   transport: {
     id: 'transport',
-    macroId: 'production',
     name: 'Vận tải & Chành xe',
     version: 'v1.0.0',
     unitDefault: 'Chuyến / Kiện',
@@ -145,7 +117,6 @@ export const INDUSTRY_PRESETS = {
   },
   rental: {
     id: 'rental',
-    macroId: 'service',
     name: 'Nhà trọ & Phòng cho thuê',
     version: 'v1.0.0',
     unitDefault: 'Phòng / Tháng',
@@ -169,7 +140,6 @@ export const INDUSTRY_PRESETS = {
   },
   grocery: {
     id: 'grocery',
-    macroId: 'commerce',
     name: 'Tạp hóa & Siêu thị mini',
     version: 'v1.1.0',
     unitDefault: 'Cái / Thùng / Gói',
@@ -193,7 +163,6 @@ export const INDUSTRY_PRESETS = {
   },
   spa_salon: {
     id: 'spa_salon',
-    macroId: 'service',
     name: 'Spa / Tiệm tóc / Nail',
     version: 'v0.9.0',
     unitDefault: 'Lượt / Gói / Liệu trình',
@@ -217,7 +186,6 @@ export const INDUSTRY_PRESETS = {
   },
   garage: {
     id: 'garage',
-    macroId: 'service',
     name: 'Gara & Sửa xe',
     version: 'v0.9.0',
     unitDefault: 'Lần / Cái / Bộ',
@@ -241,7 +209,6 @@ export const INDUSTRY_PRESETS = {
   },
   wedding: {
     id: 'wedding',
-    macroId: 'service',
     name: 'Cưới hỏi & Studio',
     version: 'v0.9.0',
     unitDefault: 'Gói / Bộ / Hợp đồng',
@@ -265,7 +232,6 @@ export const INDUSTRY_PRESETS = {
   },
   interior: {
     id: 'interior',
-    macroId: 'production',
     name: 'Nội thất & Thi công',
     version: 'v0.9.0',
     unitDefault: 'Bộ / m² / Hạng mục',
@@ -289,7 +255,6 @@ export const INDUSTRY_PRESETS = {
   },
   ecom: {
     id: 'ecom',
-    macroId: 'commerce',
     name: 'Bán hàng Online & Sàn TMĐT',
     version: 'v1.6.0',
     unitDefault: 'Cái / Bó / Kiện',
@@ -315,33 +280,6 @@ export const INDUSTRY_PRESETS = {
     enableShipping: true,
   },
 };
-
-const SUB_INDUSTRY_SPECS = [
-  { id: 'cosmetics', macroId: 'commerce', demoBaseId: 'fashion', name: 'Mỹ phẩm & Nước hoa', defaultShopName: 'Shop Mỹ Phẩm & Nước Hoa', itemPlaceholder: 'VD: Serum Vitamin C 30ml', variantPlaceholder: 'VD: Chai 30ml / Chính hãng' },
-  { id: 'electronics', macroId: 'commerce', demoBaseId: 'grocery', name: 'Điện tử & Điện máy', defaultShopName: 'Cửa Hàng Điện Tử & Điện Máy', itemPlaceholder: 'VD: Tai nghe Bluetooth TWS', variantPlaceholder: 'VD: Bảo hành 12 tháng / IMEI' },
-  { id: 'pharmacy', macroId: 'commerce', demoBaseId: 'grocery', name: 'Nhà thuốc & Quầy thuốc', defaultShopName: 'Nhà Thuốc & Quầy Thuốc', itemPlaceholder: 'VD: Vitamin C 500mg Hộp 100v', variantPlaceholder: 'VD: Vỉ 10 viên / Hộp 10 vỉ' },
-  { id: 'mom_baby', macroId: 'commerce', demoBaseId: 'fashion', name: 'Mẹ & Bé', defaultShopName: 'Shop Mẹ & Bé', itemPlaceholder: 'VD: Sữa bột công thức 800g', variantPlaceholder: 'VD: Số 1 (0–6 tháng) / Lon 800g' },
-  { id: 'flower_gift', macroId: 'commerce', demoBaseId: 'fashion', name: 'Hoa tươi & Quà tặng', defaultShopName: 'Shop Hoa Tươi & Quà Tặng', itemPlaceholder: 'VD: Bó hoa hồng Ecuador 12 bông', variantPlaceholder: 'VD: Gói giấy lụa + Thiệp chúc mừng' },
-  { id: 'stationery', macroId: 'commerce', demoBaseId: 'grocery', name: 'Sách & Văn phòng phẩm', defaultShopName: 'Nhà Sách & Văn Phòng Phẩm', itemPlaceholder: 'VD: Giấy in A4 Double A 80gsm', variantPlaceholder: 'VD: Ram 500 tờ / Thùng 5 ram' },
-  { id: 'agri_food', macroId: 'commerce', demoBaseId: 'grocery', name: 'Nông sản & Thực phẩm sạch', defaultShopName: 'Cửa Hàng Thực Phẩm Sạch', itemPlaceholder: 'VD: Táo Envy New Zealand', variantPlaceholder: 'VD: Túi 1kg / Thùng 5kg' },
-  { id: 'wholesale', macroId: 'commerce', demoBaseId: 'grocery', name: 'Kho sỉ & Đại lý', defaultShopName: 'Kho Sỉ & Đại Lý Phân Phối', itemPlaceholder: 'VD: Nước suối thùng 24 chai', variantPlaceholder: 'VD: Giá sỉ từ 10 thùng' },
-  { id: 'restaurant', macroId: 'service', demoBaseId: 'retail_fnb', name: 'Quán ăn & Nhà hàng', defaultShopName: 'Quán Ăn & Nhà Hàng', itemPlaceholder: 'VD: Lẩu thái hải sản (Nồi lớn)', variantPlaceholder: 'VD: Kèm bún + rau tươi' },
-  { id: 'billiards_karaoke', macroId: 'service', demoBaseId: 'retail_fnb', name: 'Karaoke, Bida & Giải trí', defaultShopName: 'CLB Bida & Karaoke', orderTargetLabel: 'Số bàn / Phòng hát', orderTargetPlaceholder: 'VD: Bàn VIP 03 / Phòng 201', itemPlaceholder: 'VD: Tiền giờ bàn Pool VIP', variantPlaceholder: 'VD: Tính theo giờ + Nước uống' },
-  { id: 'hair_nail', macroId: 'service', demoBaseId: 'spa_salon', name: 'Hair Salon, Nail & Mi', defaultShopName: 'Hair Salon & Nail Studio', itemPlaceholder: 'VD: Cắt gội tạo kiểu + Uốn phồng', variantPlaceholder: 'VD: Tóc ngang vai / Thuốc Loreal' },
-  { id: 'clinic', macroId: 'service', demoBaseId: 'spa_salon', name: 'Phòng khám & Nha khoa', defaultShopName: 'Phòng Khám & Nha Khoa', orderTargetLabel: 'Bệnh nhân / Phòng khám', orderTargetPlaceholder: 'VD: Anh Minh - Phòng 01', itemPlaceholder: 'VD: Khám tổng quát & Cạo vôi răng', variantPlaceholder: 'VD: Gói chăm sóc định kỳ' },
-  { id: 'gym_yoga', macroId: 'service', demoBaseId: 'spa_salon', name: 'Gym, Yoga & Pilates', defaultShopName: 'Phòng Tập Gym & Yoga', orderTargetLabel: 'Hội viên / Lớp tập', orderTargetPlaceholder: 'VD: Chị Lan - Gói 3 tháng', itemPlaceholder: 'VD: Gói hội viên Full 3 tháng', variantPlaceholder: 'VD: Kèm khăn & Tủ đồ' },
-  { id: 'hotel_homestay', macroId: 'service', demoBaseId: 'rental', name: 'Khách sạn & Homestay', defaultShopName: 'Khách Sạn & Homestay', orderTargetLabel: 'Số phòng / Khách lưu trú', orderTargetPlaceholder: 'VD: Phòng 302 - Anh Tuấn', itemPlaceholder: 'VD: Phòng Deluxe Ban Công (1 đêm)', variantPlaceholder: 'VD: 2 người lớn / Bao ăn sáng' },
-  { id: 'workshop', macroId: 'production', demoBaseId: 'construction', name: 'Xưởng sản xuất & Gia công', defaultShopName: 'Xưởng Sản Xuất & Gia Công', orderTargetLabel: 'Lệnh SX / Khách đặt', orderTargetPlaceholder: 'VD: Lệnh SX-018 • Đại lý Bình Dương', itemPlaceholder: 'VD: Gia công lô sản phẩm theo đơn', variantPlaceholder: 'VD: Định mức BOM tự trừ nguyên liệu' },
-  { id: 'central_kitchen', macroId: 'production', demoBaseId: 'retail_fnb', name: 'Xưởng bánh & Bếp trung tâm', defaultShopName: 'Xưởng Bánh & Bếp Trung Tâm', itemPlaceholder: 'VD: Bánh kem Bắp size 20cm', variantPlaceholder: 'VD: Mẻ 10 ổ / Giao chi nhánh' },
-];
-
-SUB_INDUSTRY_SPECS.forEach((spec) => {
-  const parent = INDUSTRY_PRESETS[spec.demoBaseId] || INDUSTRY_PRESETS.retail_fnb;
-  INDUSTRY_PRESETS[spec.id] = {
-    ...parent,
-    ...spec,
-  };
-});
 
 export const ECOM_CHANNELS = [
   'Shopee',
@@ -419,11 +357,10 @@ export function getCodStatusInfo(order, todayKey = new Date().toISOString().slic
 
 export function getIndustryPreset(industryId) {
   const base = INDUSTRY_PRESETS[industryId] || INDUSTRY_PRESETS.core;
-  const resolvedBase = base.demoBaseId || industryId;
   return {
     enableShifts: true,
-    enableChannel: resolvedBase === 'fashion' || resolvedBase === 'ecom',
-    enableShipping: resolvedBase === 'fashion' || resolvedBase === 'ecom',
+    enableChannel: industryId === 'fashion' || industryId === 'ecom',
+    enableShipping: industryId === 'fashion' || industryId === 'ecom',
     ...base,
   };
 }

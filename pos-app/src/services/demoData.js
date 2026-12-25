@@ -1105,8 +1105,6 @@ const INDUSTRY_DEMO_CONFIGS = {
   },
 };
 
-import { getIndustryPreset } from './industryPresets.js';
-
 export function getDemoDataset(industryId) {
   if (industryId === 'ecom') {
     const ecomStaff = [
@@ -1139,12 +1137,9 @@ export function getDemoDataset(industryId) {
       attendance: ecomAttendance,
     };
   }
-  const resolvedId = INDUSTRY_DEMO_CONFIGS[industryId]
-    ? industryId
-    : (getIndustryPreset(industryId)?.demoBaseId || industryId);
-  const cfg = INDUSTRY_DEMO_CONFIGS[resolvedId];
+  const cfg = INDUSTRY_DEMO_CONFIGS[industryId];
   if (cfg) {
-    return buildIndustryDataset(resolvedId, cfg);
+    return buildIndustryDataset(industryId, cfg);
   }
   return {
     products: DEMO_PRODUCTS,
