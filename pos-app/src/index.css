@@ -3,37 +3,14 @@
 @tailwind utilities;
 
 @layer base {
-  *,
-  html,
-  body,
-  button,
-  input,
-  select,
-  textarea,
-  code,
-  pre {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  }
-
-  html,
-  body,
-  button,
-  input,
-  select,
-  textarea {
+  #root,
+  #root button,
+  #root input,
+  #root textarea {
     font-size: 13px;
   }
 
-  h1,
-  h2,
-  h3,
-  h4,
-  .font-heading,
-  .font-display {
-    font-family: 'Montserrat', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  }
-
-  select {
+  #root select {
     font-size: 12px;
     line-height: 1.25rem;
   }
@@ -47,12 +24,45 @@
   }
 }
 
+html.fdl-app-locked,
+body.fdl-app-locked,
+#root,
+#root *,
+#root button,
+#root input,
+#root select,
+#root textarea,
+#root h1,
+#root h2,
+#root h3,
+#root h4 {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+
+#root h1,
+#root h2,
+#root h3,
+#root h4 {
+  letter-spacing: normal !important;
+}
+
+#root .font-normal { font-weight: 400 !important; }
+#root .font-medium { font-weight: 500 !important; }
+#root .font-semibold { font-weight: 600 !important; }
+#root .font-bold { font-weight: 700 !important; }
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+html.fdl-app-locked,
+body.fdl-app-locked {
+  height: 100%;
+  overflow: hidden;
 }
 
 @keyframes fdlFadeIn {

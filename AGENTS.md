@@ -96,10 +96,11 @@ Mọi sản phẩm Google Sheets / Tài liệu bán kèm trên `/ecom` thuộc �
    - **Chống xài chung Gmail:** Chủ tiệm tối đa 2 thiết bị cùng lúc (Free: 1); mỗi Gmail nhân viên chỉ hoạt động trên **1 thiết bị tại 1 thời điểm** (*Single Active Session*) + Chủ tiệm có quyền **Đăng xuất từ xa**.
 
 4. **QUY CHUẨN UI/UX & KỸ THUẬT SAAS WEB APP (HỢP NHẤT — BẮT BUỘC TUÂN THỦ 100%):**
-   - **Bố cục Full-Bleed & Điều hướng:**
-     - Màn hình danh sách/bảng dùng `flex h-full min-h-0 w-full flex-col bg-white overflow-hidden` + vùng cuộn `flex-1 min-h-0 overflow-auto`; **không** bọc bảng vào card nổi trên nền xám, **không** `max-w-* mx-auto` bóp hẹp.
-     - Trang nhiều mục con (như Cài đặt) bắt buộc dùng **Secondary Sidebar dọc (`w-56`)**, không dàn tab ngang.
-     - Topbar có **Master Search (`Ctrl+K`)** ở giữa; Toolbar module gọn **1 hàng** (`sticky top-0 z-30 border-b border-slate-200 bg-white px-5 py-3`).
+   - **Bố cục Full-Bleed, Điều hướng & 5 Page Archetypes:**
+     - Màn hình Onboarding/Wizard dùng **Full-Bleed Canvas (`100dvh`, `overflow: hidden`)** khóa đồng thời `html` & `body` (qua `.fdl-app-locked` trong shell) để không lộ thanh scroll thừa; tuyệt đối cấm **nested cards**, **floating form boxes**, **thanh nhấn sáng mép trái trên card chọn**, **pill báo lỗi/trạng thái**, và trùng lặp label–placeholder *(chi tiết xem `.agents/rules/saas-webapp-ui-standards.md` §6)*.
+     - Điều hướng dùng **Left Sidebar Accordion (`w-56` mở rộng / `w-16` icon rail thu gọn, 7 nhóm mở đơn + nút `Bán hàng (POS)` ghim đầu)** kết hợp **Topbar 1 Tầng (`h-12`)** (bỏ Topbar 2 tầng & hover mega-menu; giữ **Master Search `Ctrl+K`** ở giữa, `Hỗ trợ` và Avatar 2 dòng mở 4 mục; mobile `< lg` dùng Drawer; chế độ `PosPage` ẩn Sidebar + Topbar để Focus Fullscreen).
+     - Mọi màn hình trong `pos-app/src/pages/` bắt buộc tuân thủ đúng 1 trong **5 Page Archetypes**: *(1) Master List* (`flex h-full min-h-0 w-full flex-col bg-white overflow-hidden` + `flex-1 min-h-0 overflow-auto`, không card nổi, không `max-w-* mx-auto`), *(2) Detail & Form* (`SideDrawer` ghim đáy hoặc Split-View 80/20), *(3) Settings & Profile Hub 3 cột* (`Secondary Sidebar w-56` + giữa Hidden Grid + phải Bookmark TOC `w-52`), *(4) Analytics & Reports Hub* (`ReportsCatalogPage` 3 cột Hidden Grid `xl:grid-cols-3`, `DashboardPage`), *(5) Focus Fullscreen Workspace* (`PosPage`).
+     - Toolbar module gọn **1 hàng** (`sticky top-0 z-30 border-b border-slate-200 bg-white px-5 py-3`, tìm kiếm `w-56` + `<FilterDropdown>` + 1 CTA).
    - **Bảng dữ liệu & Side Drawer:**
      - `<th>` sticky (`sticky top-0 z-20 bg-white`), **tuyệt đối không dùng viền dọc** (`border-r`/`border-l`), chỉ dùng viền ngang mảnh + `hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981]`, padding `px-3.5 py-2.5`.
      - Mọi thao tác Thêm / Sửa / Chi tiết đi qua **`SideDrawer` trượt phải** và **BẮT BUỘC dùng prop `onSubmit` + `footer`** để nút `Hủy / Lưu` ghim cố định ở thanh đáy (cấm để nút trôi lơ lửng giữa thân drawer).
@@ -107,11 +108,11 @@ Mọi sản phẩm Google Sheets / Tài liệu bán kèm trên `/ecom` thuộc �
      - Tuyệt đối **cấm** xóa dữ liệu (nhân viên, sản phẩm, giao dịch thu–chi) hoặc chốt/tạo phiếu tiền (Thu nợ, Trả nợ NCC, Chốt & Chi lương) chỉ bằng 1 cú bấm không hỏi lại — bắt buộc qua `ConfirmDialog`.
    - **Lưu dữ liệu thật 100% (Zero Fake Save):**
      - Mọi phân hệ (`products`, `orders`, `cashbook`, `shifts`, `stock_ins`, `staff`, `roster`, `attendance`, `sessions`, `rolePermissions`) **BẮT BUỘC** vừa ghi (`setDoc` / `deleteDoc`) vừa lắng nghe real-time (`onSnapshot`) từ Firestore `webapp_workspaces/{wsId}/...` (và có `localStorage` fallback khi Dùng thử chưa đăng nhập) — tuyệt đối không chỉ `setState` trên RAM để F5 là mất dữ liệu.
-   - **Typography, Icon & Ngày giờ:**
-     - Nội dung/bảng/input dùng `Inter` (`13px` base), tiêu đề & chỉ số KPI dùng `Montserrat` (`font-heading`), mã định danh `XXX-XXXXXX` dùng `font-mono` sạch không đóng pill sặc sỡ; trạng thái dùng chấm tròn `w-1.5 h-1.5 rounded-full`.
+   - **Typography (Single `Inter` Scale), Icon & Ngày giờ:**
+     - Dùng **duy nhất font `Inter`** xuyên suốt `sans`, `heading`, `mono`, `serif` (`13px` base, `<select>` `12px`, bỏ hoàn toàn `Montserrat` và `Google Sans Flex` trong app); mã định danh `XXX-XXXXXX` dùng `font-mono` (`tabular-nums`) sạch không đóng pill sặc sỡ; trạng thái dùng chấm tròn `w-1.5 h-1.5 rounded-full`; ảnh sản phẩm dùng ảnh thật `w-9 h-9` hoặc chữ cái đầu/màu trung tính (cấm emoji túi xách `🛍️`).
      - **Cấm dùng mũi tên Unicode (`←`, `→`) trong nút bấm** (lệch baseline trên Windows/Inter) — luôn dùng icon SVG (`lucide-react`).
      - Ngày giờ thống nhất `dd/mm/yyyy` & `HH:mm` (24h). Không chèn hint dài dòng `Tác dụng:...`.
-   - **Bảo mật SaaS thuần Gmail (Bỏ hẳn Mã PIN 4 số):**
-     - Phân quyền nhân sự 100% theo **Tài khoản Gmail** (khai báo 1 nguồn duy nhất trong `Hồ sơ Nhân sự EMP-` với công tắc cấp Gmail tùy chọn), Chủ tiệm tự bật/tắt **Ma trận Phân quyền chi tiết**, kết hợp **Khóa tọa độ GPS cửa hàng** và **Nhật ký Hệ thống (`LOG-XXXXXX`)**.
+   - **Bảo mật Hybrid Auth (SĐT + Gmail, bỏ hẳn Mã PIN 4 số):**
+     - Hỗ trợ đăng nhập **Hybrid Auth (Số điện thoại hoặc Gmail liên kết + Mật khẩu, và Google 1 chạm)**; hiển thị định danh qua `formatUserIdentity()` (ẩn đuôi kỹ thuật `@phone.filedilam.vn`). Phân quyền nhân sự 1 nguồn duy nhất trong `Hồ sơ Nhân sự EMP-` (cấp tài khoản SĐT + mật khẩu khởi tạo qua Cloud Function / `staffWorkspaceMap`, không dùng mã PIN 4 số), Chủ tiệm tự bật/tắt **Ma trận Phân quyền chi tiết**, kết hợp **Khóa tọa độ GPS cửa hàng**, **Single Active Session** và **Nhật ký Hệ thống (`LOG-XXXXXX`)**.
    - **Auto-save & Danh mục động:** Cấu hình trong Cài đặt tự động lưu; danh mục sản phẩm, đơn vị, chi phí, tài khoản thu/chi và kênh bán khai báo động theo từng ngành nghề.
 

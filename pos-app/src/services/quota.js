@@ -1,5 +1,30 @@
 export const APP_ID = 'pos';
 
+export function formatUserIdentity(rawValue) {
+  if (rawValue === null || rawValue === undefined) return '';
+  const trimmed = String(rawValue).trim();
+  if (!trimmed) return '';
+  if (/@phone\.filedilam\.vn$/i.test(trimmed)) {
+    return trimmed.replace(/@phone\.filedilam\.vn$/i, '').trim();
+  }
+  return trimmed;
+}
+
+export function getTierDisplayName(tier = 'free') {
+  const key = String(tier || 'free').trim().toLowerCase();
+  const displayMap = {
+    free: 'Miễn phí',
+    go: 'Cơ bản',
+    plus: 'Nâng cao',
+    starter: 'Nâng cao',
+    pro: 'Chuyên nghiệp',
+    lifetime_plus: 'Nâng cao Trọn đời',
+    lifetime_pro: 'Chuyên nghiệp Trọn đời',
+    lifetime: 'Chuyên nghiệp Trọn đời',
+  };
+  return displayMap[key] || 'Miễn phí';
+}
+
 export const PLAN_LIMITS = {
   free: {
     label: 'Free (0đ • Dùng thử)',
@@ -62,7 +87,7 @@ export const PLAN_LIMITS = {
     monthlyProActions: 10,
   },
   plus: {
-    label: 'Plus (39k/tháng • 1 QL & 4 NV)',
+    label: 'Plus (49k/tháng • 1 QL & 4 NV)',
     maxProducts: 1000,
     monthlyOrders: 2500,
     weeklyOrders: 700,
@@ -74,7 +99,7 @@ export const PLAN_LIMITS = {
     monthlyProActions: 20,
   },
   starter: {
-    label: 'Plus (39k/tháng • 1 QL & 4 NV)',
+    label: 'Plus (49k/tháng • 1 QL & 4 NV)',
     maxProducts: 1000,
     monthlyOrders: 2500,
     weeklyOrders: 700,
@@ -86,7 +111,7 @@ export const PLAN_LIMITS = {
     monthlyProActions: 20,
   },
   pro: {
-    label: 'Pro (49k/tháng • 5 CN, 5 QL & 15 NV)',
+    label: 'Pro (99k/tháng • 5 CN, 5 QL & 15 NV)',
     maxProducts: 5000,
     monthlyOrders: 10000,
     weeklyOrders: 2800,
@@ -98,6 +123,13 @@ export const PLAN_LIMITS = {
     monthlyProActions: -1,
   },
 };
+
+export function getEffectiveMaxBranches(tier = 'free', extraBranches = 0) {
+  const key = String(tier || 'free').toLowerCase();
+  const base = (PLAN_LIMITS[key] || PLAN_LIMITS.free).maxBranches ?? 1;
+  if (base === -1) return -1;
+  return Math.max(1, Number(base) + Math.max(0, Number(extraBranches) || 0));
+}
 
 export function slugifyShopName(name) {
   const slug = String(name || '')
@@ -161,8 +193,49 @@ export function resolveEffectiveTier(appEntitlement, nowMs = Date.now()) {
   return tier;
 }
 
-export function getEffectiveLimits(tier = 'free') {
-  return PLAN_LIMITS[tier] || PLAN_LIMITS.free;
+export function applyAddonsToLimits(baseLimits = PLAN_LIMITS.free, entitlement = null) {
+  const base = baseLimits && typeof baseLimits === 'object' ? baseLimits : PLAN_LIMITS.free;
+  const extraBranches = Math.max(0, Number(entitlement?.extraBranches || 0) || 0);
+  const extraStaff = Math.max(0, Number(entitlement?.extraStaff || 0) || 0);
+
+  const nextBranches =
+    base.maxBranches === -1
+      ? -1
+      : Math.max(1, Number(base.maxBranches ?? 1) + extraBranches);
+  const nextStaff =
+    base.maxStaff === -1
+      ? -1
+      : Math.max(0, Number(base.maxStaff ?? 0) + extraStaff);
+
+  return {
+    ...base,
+    maxBranches: nextBranches,
+    maxStaff: nextStaff,
+  };
+}
+
+export function getEffectiveLimits(tier = 'free', freeBetaMode = false, entitlement = null) {
+  const key = String(tier || 'free').trim().toLowerCase();
+  const standardBase = PLAN_LIMITS[key] || PLAN_LIMITS.free;
+  const entTier = String(entitlement?.tier || '').trim().toLowerCase();
+  const hasTierMismatch =
+    Boolean(entTier) &&
+    entTier !== key &&
+    !(entTier === 'lifetime' && key === 'lifetime_pro') &&
+    !(entTier === 'starter' && key === 'plus');
+  const shouldApplyGrandfathering =
+    entitlement?.grandfathering === true &&
+    entitlement?.lockedLimits &&
+    typeof entitlement.lockedLimits === 'object' &&
+    key !== 'free' &&
+    !hasTierMismatch;
+  const baseLimits = shouldApplyGrandfathering
+    ? { ...standardBase, ...entitlement.lockedLimits }
+    : standardBase;
+  if (key === 'free' && hasTierMismatch) {
+    return { ...baseLimits };
+  }
+  return applyAddonsToLimits(baseLimits, entitlement);
 }
 
 export function canCreateProduct(currentCount, limits) {
@@ -897,36 +970,39 @@ export function canAssignStaffLogin(staffList = [], editingEmpId = '', accessRol
   const maxStaff = Number(limits?.maxStaff ?? 0);
   const maxManagers = Number(limits?.maxManagers ?? 0);
   const activeLogins = (staffList || []).filter(
-    (e) => e.id !== editingEmpId && e.loginEnabled && String(e.loginEmail || '').trim().includes('@')
+    (e) =>
+      e.id !== editingEmpId &&
+      e.loginEnabled &&
+      (String(e.loginEmail || '').trim().includes('@') || Boolean(e.loginPhone) || Boolean(e.authUid))
   );
   const usedTotal = activeLogins.length;
   const usedManagers = activeLogins.filter((e) => e.accessRole === 'manager').length;
 
-  if (maxStaff <= 0) {
+  if (maxStaff !== -1 && maxStaff <= 0) {
     return {
       ok: false,
       usedTotal,
       usedManagers,
-      reason: 'Gói Free dành cho 1 Chủ tiệm. Nâng cấp Go (2 NV), Plus (1 QL + 4 NV) hoặc Pro (5 QL + 15 NV) để cấp Gmail nhân viên.',
+      reason: 'Gói Miễn phí dành cho 1 Chủ tiệm. Nâng cấp Cơ bản (2 NV), Nâng cao (1 QL + 4 NV) hoặc Chuyên nghiệp (5 QL + 15 NV) để cấp tài khoản nhân viên.',
     };
   }
-  if (usedTotal >= maxStaff) {
+  if (maxStaff !== -1 && usedTotal >= maxStaff) {
     return {
       ok: false,
       usedTotal,
       usedManagers,
-      reason: `Đã đạt tối đa ${maxStaff} tài khoản Gmail nhân sự của gói hiện tại. Nâng cấp gói cao hơn để thêm tài khoản.`,
+      reason: `Đã đạt tối đa ${maxStaff} tài khoản nhân sự của gói hiện tại. Nâng cấp gói hoặc mua thêm Add-on nhân viên để mở rộng.`,
     };
   }
-  if (accessRole === 'manager' && usedManagers >= maxManagers) {
+  if (accessRole === 'manager' && maxManagers !== -1 && usedManagers >= maxManagers) {
     return {
       ok: false,
       usedTotal,
       usedManagers,
       reason:
         maxManagers <= 0
-          ? 'Gói Go chỉ hỗ trợ tài khoản Thu ngân (tối đa 2 NV). Nâng cấp Plus (1 Quản lý) hoặc Pro (5 Quản lý) để cấp quyền Quản lý.'
-          : `Đã đạt tối đa ${maxManagers} tài khoản Quản lý của gói hiện tại. Nâng cấp Pro để mở tới 5 Quản lý.`,
+          ? 'Gói Cơ bản chỉ hỗ trợ tài khoản Thu ngân (tối đa 2 NV). Nâng cấp Nâng cao (1 Quản lý) hoặc Chuyên nghiệp (5 Quản lý) để cấp quyền Quản lý.'
+          : `Đã đạt tối đa ${maxManagers} tài khoản Quản lý của gói hiện tại. Nâng cấp Chuyên nghiệp để mở tới 5 Quản lý.`,
     };
   }
   return { ok: true, usedTotal, usedManagers, reason: '' };

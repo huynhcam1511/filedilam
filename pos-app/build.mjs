@@ -3,7 +3,13 @@ import path from 'node:path';
 import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
 import autoprefixer from 'autoprefixer';
-import * as esbuild from 'esbuild-wasm';
+let esbuild;
+try {
+  esbuild = await import('esbuild');
+} catch (err) {
+  console.warn('Native esbuild unavailable, falling back to esbuild-wasm:', err?.message || err);
+  esbuild = await import('esbuild-wasm');
+}
 
 const rootDir = process.cwd();
 const outDir = path.resolve(rootDir, '../pos');
@@ -20,7 +26,7 @@ const cssResult = await postcss([
 console.log('Compiled Tailwind CSS bytes:', cssResult.css.length);
 fs.writeFileSync(path.join(assetsDir, 'app.css'), cssResult.css, 'utf8');
 
-// 2. Bundle & minify React + Firebase app via pure-WASM esbuild
+// 2. Bundle & minify React + Firebase app via native esbuild (with esbuild-wasm fallback)
 await esbuild.build({
   entryPoints: [path.join(rootDir, 'src/main.jsx')],
   bundle: true,
@@ -57,7 +63,7 @@ const rootIndexPath = path.resolve(rootDir, '../index.html');
 if (fs.existsSync(rootIndexPath)) {
   let rootIndex = fs.readFileSync(rootIndexPath, 'utf8');
   rootIndex = rootIndex.replace(
-    /\/\*__POS_APP_VER__\*\/\s*'[^']*'/,
+    /\/\*__POS_APP_VER__\*\/\s*['"][^'"]*['"]/,
     `/*__POS_APP_VER__*/ '${ver}'`
   );
   fs.writeFileSync(rootIndexPath, rootIndex, 'utf8');

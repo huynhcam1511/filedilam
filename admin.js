@@ -11978,10 +11978,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     <div><div class="wa-org-stat-lbl">Ngành áp dụng</div><div class="wa-org-stat-val">${catalogIndustries.length} ngành</div></div>
                   </div>
                   <div style="margin-top: 10px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center;">
-                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Free</div><div style="font-size:11.5px; font-weight:700; color:#0f172a;">0đ</div></div>
-                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Go</div><div style="font-size:11.5px; font-weight:700; color:#0f172a;">19k</div></div>
-                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Plus</div><div style="font-size:11.5px; font-weight:700; color:#0f172a;">39k</div></div>
-                    <div><div style="font-size:10px; color:#059669; font-weight:700;">Pro</div><div style="font-size:11.5px; font-weight:800; color:#059669;">49k</div></div>
+                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Miễn phí</div><div style="font-size:11.5px; font-weight:700; color:#0f172a;">0đ</div></div>
+                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Cơ bản</div><div style="font-size:11.5px; font-weight:700; color:#0f172a;">19k</div></div>
+                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Nâng cao</div><div style="font-size:11.5px; font-weight:700; color:#0f172a;">49k</div></div>
+                    <div><div style="font-size:10px; color:#059669; font-weight:700;">Chuyên nghiệp</div><div style="font-size:11.5px; font-weight:800; color:#059669;">99k</div></div>
                   </div>
                 </div>
                 <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns: repeat(${groupEntries.length}, minmax(120px, 1fr)); gap:0; align-items:start;">
@@ -12402,10 +12402,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           </div>
         </div>
         <div style="display:flex; gap:16px; flex-wrap:wrap;">
-          <div><div style="font-size:11px; color:#64748b; font-weight:600;">FREE</div><div style="font-size:15px; font-weight:700; color:#0f172a;">0đ</div></div>
-          <div><div style="font-size:11px; color:#64748b; font-weight:600;">GO</div><div style="font-size:15px; font-weight:700; color:#0f172a;">19.000đ/th</div></div>
-          <div><div style="font-size:11px; color:#64748b; font-weight:600;">PLUS</div><div style="font-size:15px; font-weight:700; color:#0f172a;">69.000đ/th</div></div>
-          <div><div style="font-size:11px; color:#059669; font-weight:600;">PRO</div><div style="font-size:15px; font-weight:700; color:#059669;">99.000đ/th</div></div>
+          <div><div style="font-size:11px; color:#64748b; font-weight:600;">MIỄN PHÍ</div><div style="font-size:15px; font-weight:700; color:#0f172a;">0đ</div></div>
+          <div><div style="font-size:11px; color:#64748b; font-weight:600;">CƠ BẢN</div><div style="font-size:15px; font-weight:700; color:#0f172a;">19.000đ/th</div></div>
+          <div><div style="font-size:11px; color:#64748b; font-weight:600;">NÂNG CAO</div><div style="font-size:15px; font-weight:700; color:#0f172a;">49.000đ/th</div></div>
+          <div><div style="font-size:11px; color:#059669; font-weight:600;">CHUYÊN NGHIỆP</div><div style="font-size:15px; font-weight:700; color:#059669;">99.000đ/th</div></div>
         </div>
       </div>
     `;
@@ -12605,7 +12605,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const modalOpts = catalogIndustries.map((ind) => {
       const pMo = Number(ind.plusPrice) || 49000;
       const rMo = Number(ind.proPrice) || 139000;
-      return `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)} — Plus ${fmtKShort(pMo)}/th • Pro ${fmtKShort(rMo)}/th</option>`;
+      return `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)} — Nâng cao ${fmtKShort(pMo)}/th • Chuyên nghiệp ${fmtKShort(rMo)}/th</option>`;
     }).join('');
     if (filterEl) {
       const cur = filterEl.value || 'all';
@@ -12615,7 +12615,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
     if (modalEl) {
       const curM = modalEl.value || 'all_industries';
-      modalEl.innerHTML = `<option value="all_industries">Tất cả ngành (Full) — Go 19k • Plus 69k • Pro 99k</option>${modalOpts}`;
+      modalEl.innerHTML = `<option value="all_industries">Tất cả ngành (Full) — Cơ bản 19k • Nâng cao 49k • Chuyên nghiệp 99k</option>${modalOpts}`;
       modalEl.value = curM;
       syncSaasSelect(modalEl);
     }
@@ -12638,11 +12638,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
   function getIndustryPricing(industryId) {
     if (industryId === 'all_industries') {
-      return { name: 'Tất cả ngành (Full)', goMo: 19000, goYr: 190000, plusMo: 69000, proMo: 99000, plusYr: 690000, proYr: 990000 };
+      return { name: 'Tất cả ngành (Full)', goMo: 19000, goYr: 190000, plusMo: 49000, proMo: 99000, plusYr: 490000, proYr: 990000 };
     }
     const ind = catalogIndustries.find(c => c.id === industryId) || catalogIndustries[0] || {};
     const goMo = 19000;
-    const plusMo = 69000;
+    const plusMo = 49000;
     const proMo = 99000;
     return {
       name: ind.name || 'Mặc định',
@@ -12650,7 +12650,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       goYr: 190000,
       plusMo,
       proMo,
-      plusYr: 690000,
+      plusYr: 490000,
       proYr: 990000,
     };
   }
@@ -12671,6 +12671,21 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     return 0;
   }
 
+  function getAdminTierDisplayName(tier) {
+    const key = String(tier || 'free').trim().toLowerCase().replace(/_yearly$/, '');
+    const map = {
+      free: 'Miễn phí',
+      go: 'Cơ bản',
+      plus: 'Nâng cao',
+      starter: 'Nâng cao',
+      pro: 'Chuyên nghiệp',
+      lifetime_plus: 'Nâng cao Trọn đời',
+      lifetime_pro: 'Chuyên nghiệp Trọn đời',
+      lifetime: 'Chuyên nghiệp Trọn đời',
+    };
+    return map[key] || 'Miễn phí';
+  }
+
   function updateGrantTierLabelsAndHint(industryId, selectedTier) {
     const p = getIndustryPricing(industryId);
     const fmt = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + 'đ';
@@ -12678,14 +12693,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     if (tierEl) {
       const curVal = selectedTier || tierEl.value || 'plus';
       const labelMap = {
-        free: 'Free — 0đ (Dùng thử)',
-        go: `Go — Tháng (${fmt(p.goMo)}/th)`,
-        go_yearly: `Go — Năm (${fmt(p.goYr)}/năm • Tiết kiệm ${fmt(p.goMo * 2)})`,
-        plus: `Plus — Tháng (${fmt(p.plusMo)}/th)`,
-        plus_yearly: `Plus — Năm (${fmt(p.plusYr)}/năm • Tiết kiệm ${fmt(p.plusMo * 2)})`,
-        pro: `Pro — Tháng (${fmt(p.proMo)}/th)`,
-        pro_yearly: `Pro — Năm (${fmt(p.proYr)}/năm • Tiết kiệm ${fmt(p.proMo * 2)})`,
-        lifetime: 'Trọn đời (Gói cũ)',
+        free: 'Miễn phí — 0đ (Dùng thử)',
+        go: `Cơ bản — Tháng (${fmt(p.goMo)}/th)`,
+        go_yearly: `Cơ bản — Năm (${fmt(p.goYr)}/năm • Tiết kiệm ${fmt(p.goMo * 2)})`,
+        plus: `Nâng cao — Tháng (${fmt(p.plusMo)}/th)`,
+        plus_yearly: `Nâng cao — Năm (${fmt(p.plusYr)}/năm • Tiết kiệm ${fmt(p.plusMo * 2)})`,
+        pro: `Chuyên nghiệp — Tháng (${fmt(p.proMo)}/th)`,
+        pro_yearly: `Chuyên nghiệp — Năm (${fmt(p.proYr)}/năm • Tiết kiệm ${fmt(p.proMo * 2)})`,
+        lifetime: 'Chuyên nghiệp Trọn đời (Gói cũ)',
       };
       const orderedKeys = ['free', 'go', 'go_yearly', 'plus', 'plus_yearly', 'pro', 'pro_yearly'];
       tierEl.innerHTML = orderedKeys
@@ -12696,7 +12711,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
     const hintEl = document.getElementById('waGrantPriceHint');
     if (hintEl) {
-      hintEl.innerHTML = `Đơn giá <b>${escapeHtml(p.name)}</b>: Go <b>${fmt(p.goMo)}</b>/th (${fmt(p.goYr)}/năm) &bull; Plus <b>${fmt(p.plusMo)}</b>/th (${fmt(p.plusYr)}/năm) &bull; Pro <b>${fmt(p.proMo)}</b>/th (${fmt(p.proYr)}/năm).`;
+      hintEl.innerHTML = `Đơn giá <b>${escapeHtml(p.name)}</b>: Cơ bản <b>${fmt(p.goMo)}</b>/th (${fmt(p.goYr)}/năm) &bull; Nâng cao <b>${fmt(p.plusMo)}</b>/th (${fmt(p.plusYr)}/năm) &bull; Chuyên nghiệp <b>${fmt(p.proMo)}</b>/th (${fmt(p.proYr)}/năm).`;
     }
   }
 
@@ -12725,14 +12740,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     emailEl.readOnly = Boolean(item && item.email);
     const tierSelectEl = document.getElementById('waGrantTier');
     const rawTier = (appInfo.tier || 'plus').toLowerCase();
-    const resolvedTier = (appInfo.billingCycle === 'yearly' && (rawTier === 'plus' || rawTier === 'pro'))
+    const resolvedTier = (appInfo.billingCycle === 'yearly' && (rawTier === 'go' || rawTier === 'plus' || rawTier === 'pro'))
       ? `${rawTier}_yearly`
       : rawTier;
     if (tierSelectEl) {
       if (!Array.from(tierSelectEl.options).some(o => o.value === resolvedTier)) {
         const opt = document.createElement('option');
         opt.value = resolvedTier;
-        opt.textContent = resolvedTier === 'lifetime' ? 'Trọn đời (Gói cũ)' : resolvedTier;
+        opt.textContent = getAdminTierDisplayName(resolvedTier);
         tierSelectEl.appendChild(opt);
       }
       tierSelectEl.value = resolvedTier;
@@ -12778,7 +12793,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const appInfo = (item.apps && item.apps[appId]) || { tier: 'free' };
       const itemTier = (appInfo.tier || 'free').toLowerCase();
       const itemCycle = (appInfo.billingCycle || '').toLowerCase();
-      const effectiveFilterTier = (itemCycle === 'yearly' && (itemTier === 'plus' || itemTier === 'pro'))
+      const effectiveFilterTier = (itemCycle === 'yearly' && (itemTier === 'go' || itemTier === 'plus' || itemTier === 'pro'))
         ? `${itemTier}_yearly`
         : itemTier;
       const expMs = parseExpMs(appInfo.expiresAt);
@@ -12865,14 +12880,17 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
       const pStatus = payStatusLabel[appInfo.paymentStatus] || (Number(appInfo.amountPaid) > 0 ? 'Đã thanh toán' : '-');
       const tierDisplayMap = {
-        free: 'Free Beta',
-        plus: appInfo.billingCycle === 'yearly' ? 'Plus (Năm)' : 'Plus (Tháng)',
-        plus_yearly: 'Plus (Năm)',
-        lifetime: 'Trọn đời (1 lần)',
-        lifetime_plus: 'Plus Trọn đời',
-        pro: appInfo.billingCycle === 'yearly' ? 'Pro (Năm)' : 'Pro (Tháng)',
-        pro_yearly: 'Pro (Năm)',
-        lifetime_pro: 'Pro Trọn đời',
+        free: 'Miễn phí',
+        go: appInfo.billingCycle === 'yearly' ? 'Cơ bản (Năm)' : 'Cơ bản (Tháng)',
+        go_yearly: 'Cơ bản (Năm)',
+        plus: appInfo.billingCycle === 'yearly' ? 'Nâng cao (Năm)' : 'Nâng cao (Tháng)',
+        starter: appInfo.billingCycle === 'yearly' ? 'Nâng cao (Năm)' : 'Nâng cao (Tháng)',
+        plus_yearly: 'Nâng cao (Năm)',
+        lifetime: 'Chuyên nghiệp Trọn đời',
+        lifetime_plus: 'Nâng cao Trọn đời',
+        pro: appInfo.billingCycle === 'yearly' ? 'Chuyên nghiệp (Năm)' : 'Chuyên nghiệp (Tháng)',
+        pro_yearly: 'Chuyên nghiệp (Năm)',
+        lifetime_pro: 'Chuyên nghiệp Trọn đời',
       };
       const tierLabel = tierDisplayMap[itemTier] || itemTier;
       const rawUid = String(item.uid || '');
@@ -12950,7 +12968,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                 </button>` : ''}
                 ${itemTier !== 'free' ? `<button type="button" class="wa-row-menu-item btn-wa-grant" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-tier="free">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-                  <span>Chuyển về Free</span>
+                  <span>Chuyển về Miễn phí</span>
                 </button>` : ''}
                 <button type="button" class="wa-row-menu-item btn-wa-block" data-uid="${escapeHtml(item.uid)}" data-email="${escapeHtml(item.email || '')}" data-blocked="${item.blocked ? '1' : '0'}" style="color:${item.blocked ? '#059669' : '#dc2626'};">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>
@@ -13529,7 +13547,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         action: 'PREVIEW_VIEW',
         targetUid: uid,
         targetEmail: email,
-        summary: `Mô phỏng góc nhìn gói ${tier.toUpperCase()} • ngành ${ind} (dữ liệu mẫu)`,
+        summary: `Mô phỏng góc nhìn gói ${getAdminTierDisplayName(tier)} • ngành ${ind} (dữ liệu mẫu)`,
       });
       window.open(`/?industry=${encodeURIComponent(ind)}&previewTier=${encodeURIComponent(tier)}`, '_blank', 'noopener');
       return;
@@ -13651,7 +13669,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const email = btn.dataset.email || '';
     const tier = btn.dataset.tier || 'free';
     const appId = (appFilter && appFilter.value) || 'pos';
-    if (!uid || !confirm(`Chuyển gói ${tier.toUpperCase()} cho ${email || uid} trên phân hệ ${appId}?`)) return;
+    const tierName = getAdminTierDisplayName(tier);
+    if (!uid || !confirm(`Chuyển gói ${tierName} cho ${email || uid} trên phân hệ ${appId}?`)) return;
     try {
       const db = firebase.firestore();
       const docRef = db.collection('webapp_entitlements').doc(uid);
@@ -13666,7 +13685,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       };
       await docRef.set({ uid, email, apps, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
-      if (typeof showToast === 'function') showToast(`Đã chuyển gói ${tier.toUpperCase()} cho ${email || uid}`);
+      if (typeof showToast === 'function') showToast(`Đã chuyển gói ${tierName} cho ${email || uid}`);
       loadWebAppEntitlementsTab();
     } catch (err) {
       if (typeof showToast === 'function') showToast('Lỗi cấp gói: ' + err.message, true);
@@ -13759,14 +13778,15 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
         };
         await docRef.set({ uid: docId, email, apps, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        const tierLabelVi = `${getAdminTierDisplayName(tier)}${isYearly ? ' (Năm)' : ''}`;
         logAdminAction({
           action: 'GRANT_PLAN',
           targetUid: docId,
           targetEmail: email,
-          summary: `Cấp gói ${selectedTier.toUpperCase()} • Ngành ${indId} • ${formatVndDigits(amountPaid) || '0'}đ`,
+          summary: `Cấp gói ${tierLabelVi} • Ngành ${indId} • ${formatVndDigits(amountPaid) || '0'}đ`,
         });
         closeWaGrantModal();
-        if (typeof showToast === 'function') showToast(`Đã lưu quyền ${tier.toUpperCase()} cho ${email}`);
+        if (typeof showToast === 'function') showToast(`Đã lưu quyền ${getAdminTierDisplayName(tier)} cho ${email}`);
         loadWebAppEntitlementsTab();
       } catch (err) {
         if (typeof showToast === 'function') showToast('Lỗi lưu quyền: ' + err.message, true);
@@ -14136,7 +14156,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           summary: `Hoàn ${formatVndDigits(refundAmount) || '0'}đ • Lý do: ${reason}`,
         });
         closeWaRefundDrawer();
-        if (typeof showToast === 'function') showToast(`Đã hoàn tiền và chuyển ${email || uid} về Free`);
+        if (typeof showToast === 'function') showToast(`Đã hoàn tiền và chuyển ${email || uid} về Miễn phí`);
         loadWebAppEntitlementsTab();
       } catch (err) {
         if (typeof showToast === 'function') showToast('Lỗi hoàn tiền: ' + err.message, true);
@@ -14178,7 +14198,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     };
 
     const goPriceStr = isYear ? '190k' : '19k';
-    const plusPriceStr = isYear ? '690k' : '69k';
+    const plusPriceStr = isYear ? '490k' : '49k';
     const proPriceStr = isYear ? '990k' : '99k';
 
     if (cardsGrid) {
@@ -14186,7 +14206,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         <div style="border:1px solid #e2e8f0; border-radius:10px; padding:16px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
-              <span style="font-size:0.72rem; font-weight:700; color:#64748b; text-transform:uppercase;">Free</span>
+              <span style="font-size:0.72rem; font-weight:700; color:#64748b; text-transform:uppercase;">Miễn phí</span>
               <span style="font-size:0.68rem; font-weight:600; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#475569;">Dùng thử 0đ</span>
             </div>
             <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">0đ</span> <span style="font-size:0.74rem; color:#64748b;">/ tháng</span></div>
@@ -14194,7 +14214,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           </div>
           <div style="border-top:1px solid #f1f5f9; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem; color:#334155;">
             <div>✓ Full 8 Core vận hành</div>
-            <div>✓ 50 SP • 150 đơn/tháng</div>
+            <div>✓ 100 SP • 300 đơn/tháng</div>
             <div>✓ 1 Chủ • 1 CN • 1 thiết bị</div>
           </div>
         </div>
@@ -14202,15 +14222,15 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         <div style="border:1px solid #e2e8f0; border-radius:10px; padding:16px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
-              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">${isYear ? 'Go (Năm)' : 'Go'}</span>
+              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">${isYear ? 'Cơ bản (Năm)' : 'Cơ bản'}</span>
               <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#334155;">${isYear ? 'Tiết kiệm 2 tháng' : 'Khởi đầu'}</span>
             </div>
             <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">${goPriceStr}</span> <span style="font-size:0.74rem; color:#64748b;">${isYear ? '/ năm' : '/ tháng'}</span></div>
             <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">Gọn nhẹ cho tiệm nhỏ bán hằng ngày.</div>
           </div>
           <div style="border-top:1px solid #f1f5f9; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem; color:#334155;">
-            <div>✓ 200 SP • 1.500 đơn/tháng</div>
-            <div>✓ 1 Chủ + 2 NV Gmail • 3 thiết bị</div>
+            <div>✓ 300 SP • 1.500 đơn/tháng</div>
+            <div>✓ 1 Chủ + 2 Nhân viên • 3 thiết bị</div>
             <div>✓ 10 lượt tiện ích mở rộng/th</div>
           </div>
         </div>
@@ -14218,15 +14238,15 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         <div style="border:1px solid #e2e8f0; border-radius:10px; padding:16px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
-              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">${isYear ? 'Plus (Năm)' : 'Plus'}</span>
-              <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#334155;">${isYear ? 'Tiết kiệm 2 tháng' : '1 Cửa hàng'}</span>
+              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">${isYear ? 'Nâng cao (Năm)' : 'Nâng cao'}</span>
+              <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#ecfdf5; color:#065f46;">${isYear ? 'Tiết kiệm 2 tháng' : 'Phổ biến nhất'}</span>
             </div>
             <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">${plusPriceStr}</span> <span style="font-size:0.74rem; color:#64748b;">${isYear ? '/ năm' : '/ tháng'}</span></div>
             <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">Cho 1 cửa hàng chạy đều, nhiều mã &amp; COD.</div>
           </div>
           <div style="border-top:1px solid #f1f5f9; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem; color:#334155;">
-            <div>✓ 1.000 SP • 2.000 đơn/tháng</div>
-            <div>✓ 1 QL + 4 NV Gmail • 6 thiết bị</div>
+            <div>✓ 1.000 SP • 2.500 đơn/tháng</div>
+            <div>✓ 1 QL + 4 NV • 6 thiết bị</div>
             <div>✓ 20 lượt tiện ích mở rộng/th</div>
           </div>
         </div>
@@ -14234,15 +14254,15 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         <div style="border:1.5px solid #059669; border-radius:10px; padding:16px; background:#fff; color:#0f172a; display:flex; flex-direction:column; justify-content:space-between; gap:12px; box-shadow:0 4px 16px rgba(5,150,105,0.08);">
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
-              <span style="font-size:0.72rem; font-weight:700; color:#059669; text-transform:uppercase;">${isYear ? 'Pro (Năm)' : 'Pro'}</span>
-              <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:4px; background:#ecfdf5; color:#065f46;">${isYear ? 'Tiết kiệm 198k' : 'Phổ biến nhất'}</span>
+              <span style="font-size:0.72rem; font-weight:700; color:#059669; text-transform:uppercase;">${isYear ? 'Chuyên nghiệp (Năm)' : 'Chuyên nghiệp'}</span>
+              <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:4px; background:#ecfdf5; color:#065f46;">${isYear ? 'Tiết kiệm 198k' : 'Đa chi nhánh'}</span>
             </div>
             <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#059669;">${proPriceStr}</span> <span style="font-size:0.74rem; color:#64748b;">${isYear ? '/ năm' : '/ tháng'}</span></div>
-            <div style="margin-top:6px; font-size:0.76rem; color:#475569;">Đa chi nhánh, phân quyền Gmail &amp; khóa GPS.</div>
+            <div style="margin-top:6px; font-size:0.76rem; color:#475569;">Đa chi nhánh, phân quyền nhân sự &amp; khóa GPS.</div>
           </div>
           <div style="border-top:1px solid #e2e8f0; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem;">
             <div><span style="color:#059669; font-weight:700;">✓</span> 5.000 SP • 10.000 đơn/tháng</div>
-            <div><span style="color:#059669; font-weight:700;">✓</span> Tới 5 CN • 5 QL &amp; 15 NV Gmail</div>
+            <div><span style="color:#059669; font-weight:700;">✓</span> Tới 5 CN • 5 QL &amp; 15 NV</div>
             <div><span style="color:#059669; font-weight:700;">✓</span> Không giới hạn thiết bị • Khóa GPS</div>
           </div>
         </div>
@@ -14255,19 +14275,19 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           <thead>
             <tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;">
               <th style="width:36%; padding:12px 16px; text-align:left; font-size:0.74rem; color:#64748b;">Chi tiết Quy mô, Phân quyền &amp; Hạn mức</th>
-              <th style="width:16%; padding:12px 10px; text-align:center;">Free <span style="display:block; font-weight:500; font-size:0.72rem; color:#64748b;">0đ</span></th>
-              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">${isYear ? 'Go (Năm)' : 'Go'} <span style="display:block; font-weight:500; font-size:0.72rem;">${goPriceStr}${isYear ? '/năm' : '/th'}</span></th>
-              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">${isYear ? 'Plus (Năm)' : 'Plus'} <span style="display:block; font-weight:500; font-size:0.72rem;">${plusPriceStr}${isYear ? '/năm' : '/th'}</span></th>
-              <th style="width:16%; padding:12px 10px; text-align:center; color:#059669;">${isYear ? 'Pro (Năm)' : 'Pro'} <span style="display:block; font-weight:500; font-size:0.72rem;">${proPriceStr}${isYear ? '/năm' : '/th'}</span></th>
+              <th style="width:16%; padding:12px 10px; text-align:center;">Miễn phí <span style="display:block; font-weight:500; font-size:0.72rem; color:#64748b;">0đ</span></th>
+              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">${isYear ? 'Cơ bản (Năm)' : 'Cơ bản'} <span style="display:block; font-weight:500; font-size:0.72rem;">${goPriceStr}${isYear ? '/năm' : '/th'}</span></th>
+              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">${isYear ? 'Nâng cao (Năm)' : 'Nâng cao'} <span style="display:block; font-weight:500; font-size:0.72rem;">${plusPriceStr}${isYear ? '/năm' : '/th'}</span></th>
+              <th style="width:16%; padding:12px 10px; text-align:center; color:#059669;">${isYear ? 'Chuyên nghiệp (Năm)' : 'Chuyên nghiệp'} <span style="display:block; font-weight:500; font-size:0.72rem;">${proPriceStr}${isYear ? '/năm' : '/th'}</span></th>
             </tr>
           </thead>
           <tbody>
             <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">1. Hạn mức Đơn hàng &amp; Sản phẩm</td></tr>
-            <tr><td style="padding:10px 16px;">Số đơn hàng / tháng</td><td style="text-align:center;">150 đơn</td><td style="text-align:center; font-weight:600;">1.500 đơn</td><td style="text-align:center; font-weight:600;">2.000 đơn</td><td style="text-align:center; font-weight:700; color:#059669;">10.000 đơn</td></tr>
-            <tr><td style="padding:10px 16px;">Số Sản phẩm / Nguyên liệu</td><td style="text-align:center;">50 SP</td><td style="text-align:center; font-weight:600;">200 SP</td><td style="text-align:center; font-weight:600;">1.000 SP</td><td style="text-align:center; font-weight:700; color:#059669;">5.000 SP</td></tr>
-            <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">2. Số Chi nhánh &amp; Tài khoản Gmail nhân sự</td></tr>
+            <tr><td style="padding:10px 16px;">Số đơn hàng / tháng</td><td style="text-align:center;">300 đơn</td><td style="text-align:center; font-weight:600;">1.500 đơn</td><td style="text-align:center; font-weight:600;">2.500 đơn</td><td style="text-align:center; font-weight:700; color:#059669;">10.000 đơn</td></tr>
+            <tr><td style="padding:10px 16px;">Số Sản phẩm / Nguyên liệu</td><td style="text-align:center;">100 SP</td><td style="text-align:center; font-weight:600;">300 SP</td><td style="text-align:center; font-weight:600;">1.000 SP</td><td style="text-align:center; font-weight:700; color:#059669;">5.000 SP</td></tr>
+            <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">2. Số Chi nhánh &amp; Tài khoản nhân sự</td></tr>
             <tr><td style="padding:10px 16px;">Số Chi nhánh hoạt động</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center; font-weight:700; color:#059669;">Tới 5 CN</td></tr>
-            <tr><td style="padding:10px 16px;">Tài khoản Gmail nhân sự</td><td style="text-align:center;">1 Chủ</td><td style="text-align:center;">+2 NV</td><td style="text-align:center;">+1 QL &amp; 4 NV</td><td style="text-align:center; font-weight:700; color:#059669;">+5 QL &amp; 15 NV</td></tr>
+            <tr><td style="padding:10px 16px;">Tài khoản nhân sự</td><td style="text-align:center;">1 Chủ</td><td style="text-align:center;">+2 NV</td><td style="text-align:center;">+1 QL &amp; 4 NV</td><td style="text-align:center; font-weight:700; color:#059669;">+5 QL &amp; 15 NV</td></tr>
             <tr><td style="padding:10px 16px;">Thiết bị đồng thời &amp; Khóa GPS</td><td style="text-align:center;">1 thiết bị</td><td style="text-align:center;">3 thiết bị</td><td style="text-align:center;">6 thiết bị</td><td style="text-align:center; font-weight:700; color:#059669;">Không giới hạn • GPS</td></tr>
             <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">3. Bộ công cụ vận hành &amp; Tiện ích mở rộng</td></tr>
             <tr><td style="padding:10px 16px;">Bán hàng, VietQR, Kho định lượng, Thu–Chi &amp; Báo cáo</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td></tr>

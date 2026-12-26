@@ -5,10 +5,13 @@ Tách biệt hoàn toàn với luồng Google Sheets / App Script (/copy).
 
 from datetime import datetime, timezone, timedelta
 
+# Phiên bản bảng giá dùng cho Price Snapshot & Grandfathering
+PLAN_VERSION = "2026-12-v1"
+
 # Bảng SKU gói cước SaaS chính thức (Authoritative Server-Side Pricing)
 WEBAPP_PLAN_SKUS = {
     "webapp_plan_go": {
-        "name": "Gói Go — Web App File Đi Làm (1 Tháng)",
+        "name": "Gói Cơ bản — Web App File Đi Làm (1 Tháng)",
         "price": 19000,
         "appId": "pos",
         "tier": "go",
@@ -17,7 +20,7 @@ WEBAPP_PLAN_SKUS = {
         "appUrl": "/",
     },
     "webapp_plan_go_yearly": {
-        "name": "Gói Go — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
+        "name": "Gói Cơ bản — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
         "price": 190000,
         "appId": "pos",
         "tier": "go",
@@ -25,9 +28,18 @@ WEBAPP_PLAN_SKUS = {
         "duration_days": 365,
         "appUrl": "/",
     },
+    "webapp_plan_go_2year": {
+        "name": "Gói Cơ bản — Web App File Đi Làm (2 Năm • Tiết kiệm 5 tháng)",
+        "price": 360000,
+        "appId": "pos",
+        "tier": "go",
+        "billing_cycle": "biennial",
+        "duration_days": 730,
+        "appUrl": "/",
+    },
     "webapp_plan_plus": {
-        "name": "Gói Plus — Web App File Đi Làm (1 Tháng)",
-        "price": 39000,
+        "name": "Gói Nâng cao — Web App File Đi Làm (1 Tháng)",
+        "price": 49000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "monthly",
@@ -35,17 +47,26 @@ WEBAPP_PLAN_SKUS = {
         "appUrl": "/",
     },
     "webapp_plan_plus_yearly": {
-        "name": "Gói Plus — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
-        "price": 390000,
+        "name": "Gói Nâng cao — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
+        "price": 490000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "yearly",
         "duration_days": 365,
         "appUrl": "/",
     },
+    "webapp_plan_plus_2year": {
+        "name": "Gói Nâng cao — Web App File Đi Làm (2 Năm • Tiết kiệm 5 tháng)",
+        "price": 890000,
+        "appId": "pos",
+        "tier": "plus",
+        "billing_cycle": "biennial",
+        "duration_days": 730,
+        "appUrl": "/",
+    },
     "webapp_plan_pro": {
-        "name": "Gói Pro — Web App File Đi Làm (1 Tháng)",
-        "price": 49000,
+        "name": "Gói Chuyên nghiệp — Web App File Đi Làm (1 Tháng)",
+        "price": 99000,
         "appId": "pos",
         "tier": "pro",
         "billing_cycle": "monthly",
@@ -53,12 +74,61 @@ WEBAPP_PLAN_SKUS = {
         "appUrl": "/",
     },
     "webapp_plan_pro_yearly": {
-        "name": "Gói Pro — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
-        "price": 490000,
+        "name": "Gói Chuyên nghiệp — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
+        "price": 990000,
         "appId": "pos",
         "tier": "pro",
         "billing_cycle": "yearly",
         "duration_days": 365,
+        "appUrl": "/",
+    },
+    "webapp_plan_pro_2year": {
+        "name": "Gói Chuyên nghiệp — Web App File Đi Làm (2 Năm • Tiết kiệm 5 tháng)",
+        "price": 1890000,
+        "appId": "pos",
+        "tier": "pro",
+        "billing_cycle": "biennial",
+        "duration_days": 730,
+        "appUrl": "/",
+    },
+    "webapp_addon_branch_monthly": {
+        "name": "Mở thêm 1 Chi nhánh phụ (1 Tháng)",
+        "price": 25000,
+        "appId": "pos",
+        "tier": "addon_branch",
+        "billing_cycle": "monthly",
+        "duration_days": 30,
+        "extra_branches": 1,
+        "appUrl": "/",
+    },
+    "webapp_addon_branch_yearly": {
+        "name": "Mở thêm 1 Chi nhánh phụ (1 Năm)",
+        "price": 250000,
+        "appId": "pos",
+        "tier": "addon_branch",
+        "billing_cycle": "yearly",
+        "duration_days": 365,
+        "extra_branches": 1,
+        "appUrl": "/",
+    },
+    "webapp_addon_staff_monthly": {
+        "name": "Mở thêm 1 Nhân viên (1 Tháng)",
+        "price": 15000,
+        "appId": "pos",
+        "tier": "addon_staff",
+        "billing_cycle": "monthly",
+        "duration_days": 30,
+        "extra_staff": 1,
+        "appUrl": "/",
+    },
+    "webapp_addon_staff_yearly": {
+        "name": "Mở thêm 1 Nhân viên (1 Năm)",
+        "price": 150000,
+        "appId": "pos",
+        "tier": "addon_staff",
+        "billing_cycle": "yearly",
+        "duration_days": 365,
+        "extra_staff": 1,
         "appUrl": "/",
     },
 }
@@ -75,7 +145,7 @@ _STANDARD_TIERS = {
         "maxManagers": 0,
         "maxBranches": 1,
         "maxDevices": 1,
-        "monthlyProActions": 15,
+        "monthlyProActions": 5,
     },
     "go": {
         "label": "Go (19k/tháng • +2 Nhân viên)",
@@ -89,7 +159,7 @@ _STANDARD_TIERS = {
         "monthlyProActions": 10,
     },
     "plus": {
-        "label": "Plus (39k/tháng • 1 QL & 4 NV)",
+        "label": "Plus (49k/tháng • 1 QL & 4 NV)",
         "maxProducts": 1000,
         "monthlyOrders": 2500,
         "weeklyOrders": 700,
@@ -100,7 +170,7 @@ _STANDARD_TIERS = {
         "monthlyProActions": 20,
     },
     "starter": {
-        "label": "Plus (39k/tháng • 1 QL & 4 NV)",
+        "label": "Plus (49k/tháng • 1 QL & 4 NV)",
         "maxProducts": 1000,
         "monthlyOrders": 2500,
         "weeklyOrders": 700,
@@ -137,16 +207,59 @@ WEBAPP_PLAN_CONFIG = {
     "pos": _STANDARD_TIERS,
 }
 
-TIER_RANK = {"free": 0, "go": 1, "plus": 2, "starter": 2, "lifetime": 3, "pro": 3}
+TIER_RANK = {
+    "free": 0,
+    "go": 1,
+    "plus": 2,
+    "starter": 2,
+    "lifetime_plus": 2,
+    "lifetime": 3,
+    "lifetime_pro": 3,
+    "pro": 3,
+}
+
+BASE_PLAN_TIERS = ("free", "go", "starter", "plus", "pro", "lifetime", "lifetime_plus", "lifetime_pro")
+ADDON_PLAN_TIERS = ("addon_branch", "addon_staff")
 
 
 def get_plan_limits(app_id: str, tier: str) -> dict:
     """Trả về bản sao cấu hình hạn mức cho (app_id, tier)."""
     clean_app = str(app_id or "default").strip().lower()
     clean_tier = str(tier or "free").strip().lower()
+    if clean_tier == "lifetime_plus":
+        clean_tier = "plus"
+    elif clean_tier == "lifetime_pro":
+        clean_tier = "pro"
     app_cfg = WEBAPP_PLAN_CONFIG.get(clean_app) or WEBAPP_PLAN_CONFIG["default"]
     limits = app_cfg.get(clean_tier) or app_cfg["free"]
     return dict(limits)
+
+
+def build_plan_snapshot(app_id: str, tier: str, billing_cycle: str, paid_amount: int, duration_days: int) -> dict:
+    """Tạo snapshot giá & hạn mức tại thời điểm mua để bảo toàn quyền lợi (Grandfathering)."""
+    clean_cycle = str(billing_cycle or "monthly").strip().lower()
+    amt = max(0, int(paid_amount or 0))
+    days = max(1, int(duration_days or 30))
+    if clean_cycle in ("yearly", "annual", "year"):
+        months = 12
+    elif clean_cycle in ("biennial", "2year", "2_year", "2years"):
+        months = 24
+    elif clean_cycle == "monthly":
+        months = 1
+    else:
+        months = 24 if days >= 700 else (12 if days >= 300 else max(1, round(days / 30)))
+    monthly_equiv = round(amt / months) if months > 0 else amt
+    return {
+        "planVersion": PLAN_VERSION,
+        "lockedPrice": {
+            "amount": amt,
+            "billingCycle": clean_cycle,
+            "monthlyEquivalent": monthly_equiv,
+            "currency": "VND",
+        },
+        "lockedLimits": get_plan_limits(app_id, tier),
+        "grandfathering": True,
+    }
 
 
 def should_upgrade_tier(current_tier: str, new_tier: str) -> bool:
@@ -181,6 +294,10 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
                 "webapp_industry": order_data.get("webapp_industry") or "",
                 "webapp_modules": order_data.get("webapp_modules") or [],
                 "webapp_version": order_data.get("webapp_version") or "",
+                "extra_branches": order_data.get("extra_branches") or order_data.get("extraBranches") or 0,
+                "extra_staff": order_data.get("extra_staff") or order_data.get("extraStaff") or 0,
+                "qty": order_data.get("qty") or order_data.get("quantity") or 1,
+                "price": order_data.get("amount") or 0,
             }
         ]
 
@@ -230,8 +347,43 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
 
         if ptype == "web_app":
             clean_app = app_id or "pos"
-            clean_tier = tier if tier in ("free", "go", "starter", "plus", "pro", "lifetime") else "plus"
+            if tier in BASE_PLAN_TIERS or tier in ADDON_PLAN_TIERS:
+                clean_tier = tier
+            else:
+                clean_tier = "plus"
             clean_url = app_url or "/"
+            try:
+                qty = max(1, int(item.get("qty") or item.get("quantity") or 1))
+            except (ValueError, TypeError):
+                qty = 1
+            try:
+                item_price = max(0, int(item.get("price") or (sku_cfg["price"] if sku_cfg else 0) or 0))
+            except (ValueError, TypeError):
+                item_price = int(sku_cfg["price"]) if sku_cfg else 0
+            try:
+                extra_branches = max(
+                    0,
+                    int(
+                        item.get("extra_branches")
+                        or item.get("extraBranches")
+                        or (sku_cfg.get("extra_branches") if sku_cfg else 0)
+                        or (1 if clean_tier == "addon_branch" else 0)
+                    ),
+                )
+            except (ValueError, TypeError):
+                extra_branches = 1 if clean_tier == "addon_branch" else 0
+            try:
+                extra_staff = max(
+                    0,
+                    int(
+                        item.get("extra_staff")
+                        or item.get("extraStaff")
+                        or (sku_cfg.get("extra_staff") if sku_cfg else 0)
+                        or (1 if clean_tier == "addon_staff" else 0)
+                    ),
+                )
+            except (ValueError, TypeError):
+                extra_staff = 1 if clean_tier == "addon_staff" else 0
             webapp_items.append({
                 "product_id": pid,
                 "product_name": pname,
@@ -243,6 +395,10 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
                 "industry": industry or "all_industries",
                 "modules": [str(m).strip() for m in modules if str(m).strip()],
                 "version": version or "v1.2.0",
+                "qty": qty,
+                "price": item_price,
+                "extra_branches": extra_branches,
+                "extra_staff": extra_staff,
             })
 
     return webapp_items
@@ -260,7 +416,19 @@ def _merge_tier_and_expiry(prev_plan: dict, new_payload: dict, now_dt) -> dict:
     duration_days = max(1, int(new_payload.get("duration_days") or 30))
     if not should_upgrade_tier(prev_tier, new_tier):
         merged["tier"] = prev_tier
-        merged["limits"] = prev.get("limits") or new_payload.get("limits")
+        if prev.get("grandfathering") is True and isinstance(prev.get("lockedLimits"), dict):
+            merged["limits"] = dict(prev["lockedLimits"])
+            merged["lockedLimits"] = dict(prev["lockedLimits"])
+        else:
+            merged["limits"] = prev.get("limits") or new_payload.get("limits")
+            if prev.get("lockedLimits"):
+                merged["lockedLimits"] = prev.get("lockedLimits")
+        if prev.get("planVersion"):
+            merged["planVersion"] = prev.get("planVersion")
+        if prev.get("lockedPrice"):
+            merged["lockedPrice"] = prev.get("lockedPrice")
+        if "grandfathering" in prev:
+            merged["grandfathering"] = prev.get("grandfathering")
         merged["expiresAt"] = prev.get("expiresAt")
         merged["billingCycle"] = prev.get("billingCycle") or new_payload.get("billingCycle")
     elif new_tier in ("go", "plus", "pro") and prev_tier == new_tier:
@@ -300,6 +468,10 @@ def _merge_app_entitlement(prev_data: dict, new_payload: dict, now_dt) -> dict:
             "billingCycle": new_payload.get("billingCycle"),
             "duration_days": new_payload.get("duration_days"),
             "limits": new_payload.get("limits"),
+            "planVersion": new_payload.get("planVersion"),
+            "lockedPrice": new_payload.get("lockedPrice"),
+            "lockedLimits": new_payload.get("lockedLimits"),
+            "grandfathering": new_payload.get("grandfathering"),
             "version": new_payload.get("version"),
             "lastOrderId": new_payload.get("lastOrderId"),
             "updatedAt": new_payload.get("updatedAt"),
@@ -315,6 +487,8 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
     """
     Mở khóa gói Web App tự động sau khi đơn hàng thanh toán thành công (PAID).
     - Cộng dồn industries & modules vào webapp_entitlements/{uid} (hoặc webapp_pending_entitlements/{email}).
+    - Hỗ trợ add-on (addon_branch, addon_staff) cộng dồn vào extraBranches / extraStaff (idempotent theo orderId).
+    - Ghi snapshot (planVersion, lockedPrice, lockedLimits, grandfathering) cho gói chính.
     """
     if db is None or not isinstance(order_data, dict):
         return []
@@ -330,29 +504,39 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
     order_ref_id = str(order_id or order_data.get("id") or "").strip()
     paid_amount = int(order_data.get("amount") or 0)
 
+    target_ref = None
+    is_uid_target = False
+    if uid:
+        target_ref = db.collection("webapp_entitlements").document(uid)
+        is_uid_target = True
+    elif email and "@" in email:
+        target_ref = db.collection("webapp_pending_entitlements").document(email)
+
+    already_processed_before_call = False
+    if target_ref is not None and order_ref_id:
+        try:
+            snap_initial = target_ref.get()
+            if snap_initial.exists:
+                init_hist = (snap_initial.to_dict() or {}).get("paymentHistory") or []
+                already_processed_before_call = any(
+                    str(h.get("orderId") or "") == order_ref_id
+                    for h in init_hist
+                    if isinstance(h, dict)
+                )
+        except Exception:
+            already_processed_before_call = False
+
     unlocked = []
     for item in webapp_items:
         app_id = item["appId"]
         new_tier = item["tier"]
+        qty = max(1, int(item.get("qty") or 1))
         duration_days = max(1, int(item.get("duration_days") or 30))
         billing_cycle = str(item.get("billing_cycle") or ("yearly" if duration_days >= 300 else "monthly")).lower()
-        limits = get_plan_limits(app_id, new_tier)
-        expires_at = (now_dt + timedelta(days=duration_days)) if new_tier in ("go", "plus", "pro") else None
         item_industry = str(item.get("industry") or order_data.get("webapp_industry") or "all_industries").strip().lower()
         item_version = str(item.get("version") or order_data.get("webapp_version") or "v1.2.0").strip()
-
-        app_payload = {
-            "tier": new_tier,
-            "billingCycle": billing_cycle,
-            "duration_days": duration_days,
-            "limits": limits,
-            "industry": item_industry,
-            "modules": item.get("modules") or [],
-            "version": item_version,
-            "lastOrderId": order_ref_id,
-            "updatedAt": now_dt,
-            "expiresAt": expires_at,
-        }
+        item_price = max(0, int(item.get("price") or 0))
+        snapshot_amount = (item_price * qty) if item_price > 0 else paid_amount
 
         history_entry = {
             "orderId": order_ref_id,
@@ -372,46 +556,80 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
             new_total = int(prev_doc.get("totalSpent") or 0) + max(0, paid_amount)
             return prev_hist[:50], new_total
 
-        if uid:
-            ent_ref = db.collection("webapp_entitlements").document(uid)
-            ent_doc = ent_ref.get()
+        if target_ref is not None:
+            ent_doc = target_ref.get()
             existing = ent_doc.to_dict() if ent_doc.exists else {}
             apps_map = dict(existing.get("apps") or {})
-            apps_map[app_id] = _merge_app_entitlement(apps_map.get(app_id), app_payload, now_dt)
-            new_hist, new_total = _append_history(existing)
 
-            update_doc = {
-                "uid": uid,
-                "email": email or str(existing.get("email") or ""),
-                "apps": apps_map,
-                "paymentHistory": new_hist,
-                "totalSpent": new_total,
-                "lastOrderId": order_ref_id,
-                "lastPaidAt": now_dt,
-                "lastIndustry": item_industry,
-                "updatedAt": now_dt,
-            }
-            if phone:
-                update_doc["phone"] = phone
-            ent_ref.set(update_doc, merge=True)
-        elif email and "@" in email:
-            pend_ref = db.collection("webapp_pending_entitlements").document(email)
-            pend_doc = pend_ref.get()
-            existing = pend_doc.to_dict() if pend_doc.exists else {}
-            apps_map = dict(existing.get("apps") or {})
-            apps_map[app_id] = _merge_app_entitlement(apps_map.get(app_id), app_payload, now_dt)
-            new_hist, new_total = _append_history(existing)
+            if new_tier in ADDON_PLAN_TIERS:
+                if not already_processed_before_call:
+                    prev_app = dict(apps_map.get(app_id) or {})
+                    if not prev_app:
+                        prev_app = {
+                            "tier": "free",
+                            "limits": get_plan_limits(app_id, "free"),
+                            "industry": item_industry,
+                            "industries": [item_industry] if item_industry else [],
+                            "modules": [],
+                        }
+                    if new_tier == "addon_branch":
+                        inc_branches = max(1, int(item.get("extra_branches") or 1)) * qty
+                        prev_app["extraBranches"] = max(0, int(prev_app.get("extraBranches") or 0)) + inc_branches
+                    elif new_tier == "addon_staff":
+                        inc_staff = max(1, int(item.get("extra_staff") or 1)) * qty
+                        prev_app["extraStaff"] = max(0, int(prev_app.get("extraStaff") or 0)) + inc_staff
+                    prev_app["lastOrderId"] = order_ref_id
+                    prev_app["updatedAt"] = now_dt
+                    apps_map[app_id] = prev_app
+            else:
+                limits = get_plan_limits(app_id, new_tier)
+                expires_at = (now_dt + timedelta(days=duration_days)) if new_tier in ("go", "plus", "pro") else None
+                snapshot = build_plan_snapshot(app_id, new_tier, billing_cycle, snapshot_amount, duration_days)
+                app_payload = {
+                    "tier": new_tier,
+                    "billingCycle": billing_cycle,
+                    "duration_days": duration_days,
+                    "limits": limits,
+                    "planVersion": snapshot["planVersion"],
+                    "lockedPrice": snapshot["lockedPrice"],
+                    "lockedLimits": snapshot["lockedLimits"],
+                    "grandfathering": True,
+                    "industry": item_industry,
+                    "modules": item.get("modules") or [],
+                    "version": item_version,
+                    "lastOrderId": order_ref_id,
+                    "updatedAt": now_dt,
+                    "expiresAt": expires_at,
+                }
+                apps_map[app_id] = _merge_app_entitlement(apps_map.get(app_id), app_payload, now_dt)
 
-            pend_ref.set({
-                "email": email,
-                "apps": apps_map,
-                "paymentHistory": new_hist,
-                "totalSpent": new_total,
-                "lastOrderId": order_ref_id,
-                "lastPaidAt": now_dt,
-                "lastIndustry": item_industry,
-                "updatedAt": now_dt,
-            }, merge=True)
+            new_hist, new_total = _append_history(existing)
+            if is_uid_target:
+                update_doc = {
+                    "uid": uid,
+                    "email": email or str(existing.get("email") or ""),
+                    "apps": apps_map,
+                    "paymentHistory": new_hist,
+                    "totalSpent": new_total,
+                    "lastOrderId": order_ref_id,
+                    "lastPaidAt": now_dt,
+                    "lastIndustry": item_industry,
+                    "updatedAt": now_dt,
+                }
+                if phone:
+                    update_doc["phone"] = phone
+            else:
+                update_doc = {
+                    "email": email,
+                    "apps": apps_map,
+                    "paymentHistory": new_hist,
+                    "totalSpent": new_total,
+                    "lastOrderId": order_ref_id,
+                    "lastPaidAt": now_dt,
+                    "lastIndustry": item_industry,
+                    "updatedAt": now_dt,
+                }
+            target_ref.set(update_doc, merge=True)
 
         unlocked.append(item)
 

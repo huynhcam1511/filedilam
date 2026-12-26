@@ -7,10 +7,12 @@ import {
   CheckCircle2,
   ChevronRight,
   CreditCard,
-  Package,
-  Plus,
+  MessageCircle,
+  PhoneCall,
+  Receipt,
   ShoppingCart,
-  TrendingUp,
+  Sparkles,
+  Truck,
   Users,
 } from 'lucide-react';
 import { getShopTheme } from '../services/shopTheme';
@@ -18,6 +20,7 @@ import { evaluateStoreSetup } from '../services/setupProgress';
 import {
   buildTimeSeries,
   filterByPeriod,
+  formatUserIdentity,
   parseItemDate,
   summarizePeriodFinancials,
 } from '../services/quota';
@@ -46,6 +49,15 @@ function formatDateTimeDmyHm(d) {
   const hh = String(d.getHours()).padStart(2, '0');
   const mi = String(d.getMinutes()).padStart(2, '0');
   return `${formatDateDmy(d)} ${hh}:${mi}`;
+}
+
+function formatTimelineHmDm(d) {
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${hh}:${mi} • ${dd}/${mm}`;
 }
 
 function parseTimestampMs(item, fallbackTimeStr = '') {
@@ -77,10 +89,12 @@ function parseTimestampMs(item, fallbackTimeStr = '') {
 
 export default function DashboardPage({
   brandScopeKey,
+  tier = 'free',
   products = [],
   orders = [],
   cashbook = [],
   stockIns = [],
+  shifts = [],
   staffList = [],
   auditLogs = [],
   workspace = null,
@@ -91,6 +105,8 @@ export default function DashboardPage({
   period: controlledPeriod,
   isLoading = false,
   onChangePeriod,
+  onOpenPricing,
+  onGoOrders,
   onGoPos,
   onGoInventory,
   onGoCashbook,
@@ -229,10 +245,38 @@ export default function DashboardPage({
   );
   const { filteredOrders, filteredCashbook } = periodSummary;
 
-  const chartSeries = useMemo(
-    () => buildTimeSeries({ filteredOrders, filteredCashbook, period }),
-    [filteredOrders, filteredCashbook, period]
+  const pnlCashbookForChart = useMemo(
+    () => (filteredCashbook || []).filter((c) => c.includeInPnl !== false && c.source !== 'pos_order'),
+    [filteredCashbook]
   );
+
+  const chartSeries = useMemo(
+    () => buildTimeSeries({ filteredOrders, filteredCashbook: pnlCashbookForChart, period }),
+    [filteredOrders, pnlCashbookForChart, period]
+  );
+
+  const actionQueue = useMemo(() => {
+    const valid = (orders || []).filter((o) => o && o.status !== 'refunded');
+    const debtOrders = valid.filter(
+      (o) =>
+        o.status !== 'paid' &&
+        (Number(o.debtAmount) > 0 || o.status === 'unpaid' || o.paymentMethod === 'debt')
+    );
+    const debtTotal = debtOrders.reduce(
+      (sum, o) => sum + (Number(o.debtAmount) > 0 ? Number(o.debtAmount) : Number(o.total) || 0),
+      0
+    );
+    const pendingOrders = valid.filter(
+      (o) => o.shippingStatus === 'new' || o.shippingStatus === 'shipping' || o.codStatus === 'pending'
+    );
+    const pendingTotal = pendingOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    return {
+      debtCount: debtOrders.length,
+      debtTotal,
+      pendingCount: pendingOrders.length,
+      pendingTotal,
+    };
+  }, [orders]);
 
   const expenseBreakdown = useMemo(() => {
     const map = {};
@@ -324,20 +368,21 @@ export default function DashboardPage({
     [setupProgress]
   );
 
-  // Live Feed (top 12 merging auditLogs, orders, stockIns, cashbook)
+  // Live Feed (top 12 merging auditLogs, orders, stockIns, shifts, cashbook)
   const liveFeed = useMemo(() => {
     const events = [];
 
     (auditLogs || []).forEach((l) => {
       const ts = parseTimestampMs(l, l.timeStr);
       if (!ts) return;
+      const actor = formatUserIdentity(l.actorName || l.actorEmail) || 'Hệ thống';
       events.push({
         id: `log:${l.id || ts}`,
         kind: 'audit',
-        dotColor: l.action === 'DELETE' ? 'bg-rose-500' : l.action === 'SECURITY' ? 'bg-amber-500' : 'bg-slate-400',
+        dotColor: 'bg-emerald-500',
         title: l.summary || l.module || 'Thao tác hệ thống',
-        meta: `${l.actorName || l.actorEmail || 'Hệ thống'} • ${l.module || 'Nhật ký'}`,
-        timeLabel: formatDateTimeDmyHm(new Date(ts)),
+        meta: `${actor} • ${l.module || 'Nhật ký'}`,
+        timeLabel: formatTimelineHmDm(new Date(ts)),
         ts,
       });
     });
@@ -346,15 +391,26 @@ export default function DashboardPage({
       const ts = parseTimestampMs(o, o.timeStr);
       if (!ts) return;
       const cust = o.customerName ? ` • ${o.customerName}` : '';
+      const pmLabel =
+        o.paymentMethod === 'vietqr' || o.paymentMethod === 'qr'
+          ? 'VietQR'
+          : o.paymentMethod === 'card'
+          ? 'Thẻ'
+          : o.paymentMethod === 'cod'
+          ? 'COD'
+          : o.paymentMethod === 'debt'
+          ? 'Ghi nợ'
+          : 'Tiền mặt';
+      const actor = formatUserIdentity(o.cashierName) || 'Thu ngân';
       events.push({
         id: `ord:${o.id}`,
         kind: 'order',
-        dotColor: 'bg-[#059669]',
+        dotColor: 'bg-emerald-500',
         title: `Đơn ${o.id}${cust}`,
-        meta: `${o.paymentMethod === 'vietqr' || o.paymentMethod === 'qr' ? 'VietQR' : o.paymentMethod === 'cod' ? 'COD' : 'Tiền mặt'}`,
+        meta: `${actor} • ${pmLabel}`,
         amountText: `+${formatVnd(o.total)}`,
         amountTone: 'text-[#059669]',
-        timeLabel: formatDateTimeDmyHm(new Date(ts)),
+        timeLabel: formatTimelineHmDm(new Date(ts)),
         ts,
       });
     });
@@ -366,36 +422,57 @@ export default function DashboardPage({
       events.push({
         id: `stk:${s.id}`,
         kind: 'stockin',
-        dotColor: 'bg-sky-500',
+        dotColor: 'bg-emerald-500',
         title: `${isStocktake ? 'Kiểm kho' : 'Nhập kho'} ${s.productName || s.productId || s.id}`,
         meta: `${s.id}${s.supplier ? ` • ${s.supplier}` : ''}`,
         amountText: s.totalAmount ? formatVnd(s.totalAmount) : `${s.qty ?? 0} SP`,
         amountTone: 'text-slate-700',
-        timeLabel: formatDateTimeDmyHm(new Date(ts)),
+        timeLabel: formatTimelineHmDm(new Date(ts)),
         ts,
       });
     });
 
-    (cashbook || []).slice(0, 30).forEach((c) => {
-      const ts = parseTimestampMs(c, c.time);
+    (shifts || []).slice(0, 20).forEach((sh) => {
+      const ts = parseTimestampMs(sh, sh.closedAtStr || sh.openedAtStr);
       if (!ts) return;
-      const isOut = c.type === 'out';
-      const isDebt = c.type === 'debt';
+      const actor = formatUserIdentity(sh.staffName) || 'Thu ngân';
       events.push({
-        id: `cb:${c.id}`,
-        kind: 'cashbook',
-        dotColor: isOut ? 'bg-rose-500' : isDebt ? 'bg-amber-500' : 'bg-emerald-500',
-        title: c.title || c.id,
-        meta: `${c.id}${c.partner ? ` • ${c.partner}` : ''}`,
-        amountText: `${isOut ? '-' : '+'}${formatVnd(c.amount)}`,
-        amountTone: isOut ? 'text-rose-600' : isDebt ? 'text-amber-600' : 'text-[#059669]',
-        timeLabel: formatDateTimeDmyHm(new Date(ts)),
+        id: `shf:${sh.id}`,
+        kind: 'shift',
+        dotColor: 'bg-emerald-500',
+        title: `${sh.status === 'closed' ? 'Chốt ca' : 'Mở ca'} ${sh.id}`,
+        meta: `${actor} • ${sh.shiftSlot || 'Ca làm việc'}`,
+        amountText: sh.status === 'closed' ? formatVnd(sh.closingCash) : formatVnd(sh.openingCash),
+        amountTone: 'text-slate-700',
+        timeLabel: formatTimelineHmDm(new Date(ts)),
         ts,
       });
     });
+
+    (cashbook || [])
+      .filter((c) => c.source !== 'pos_order')
+      .slice(0, 30)
+      .forEach((c) => {
+        const ts = parseTimestampMs(c, c.time);
+        if (!ts) return;
+        const isOut = c.type === 'out';
+        const isDebt = c.type === 'debt';
+        const actor = formatUserIdentity(c.collectorName || c.partner) || 'Sổ quỹ';
+        events.push({
+          id: `cb:${c.id}`,
+          kind: 'cashbook',
+          dotColor: 'bg-emerald-500',
+          title: c.title || c.id,
+          meta: `${actor} • ${c.id}`,
+          amountText: `${isOut ? '-' : '+'}${formatVnd(c.amount)}`,
+          amountTone: isOut ? 'text-rose-600' : isDebt ? 'text-amber-600' : 'text-[#059669]',
+          timeLabel: formatTimelineHmDm(new Date(ts)),
+          ts,
+        });
+      });
 
     return events.sort((a, b) => b.ts - a.ts).slice(0, 12);
-  }, [auditLogs, orders, stockIns, cashbook]);
+  }, [auditLogs, orders, stockIns, shifts, cashbook]);
 
   // Primary Chart: ECharts #059669 Doanh thu thuần Bar Chart
   const revenueBarOption = useMemo(() => ({
@@ -748,6 +825,61 @@ export default function DashboardPage({
                 </div>
               </section>
 
+              {/* 1.5. Cần xử lý (Clickable Action Blocks) */}
+              <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-heading text-[13px] font-semibold text-slate-900">
+                    Cần xử lý
+                  </h2>
+                  <span className="text-[11px] text-slate-500">Bấm vào từng mục để mở danh sách lọc sẵn</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onGoOrders?.('debt')}
+                    className="rounded-lg border border-slate-200 bg-slate-50/40 hover:bg-amber-50/40 hover:border-amber-300 px-3.5 py-3 text-left flex items-center justify-between gap-3 transition"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                        <Receipt className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-900 truncate">
+                          Hóa đơn / Công nợ cần xử lý
+                        </div>
+                        <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                          {actionQueue.debtCount} hóa đơn •{' '}
+                          <strong className="text-amber-700">{formatVnd(actionQueue.debtTotal)}</strong>
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onGoOrders?.('pending')}
+                    className="rounded-lg border border-slate-200 bg-slate-50/40 hover:bg-emerald-50/40 hover:border-emerald-300 px-3.5 py-3 text-left flex items-center justify-between gap-3 transition"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                        <Truck className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-900 truncate">
+                          Đơn hàng cần xử lý
+                        </div>
+                        <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                          {actionQueue.pendingCount} đơn chờ giao / COD •{' '}
+                          <strong className="text-emerald-700">{formatVnd(actionQueue.pendingTotal)}</strong>
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                </div>
+              </section>
+
               {/* 2. Biểu đồ Doanh thu thuần */}
               <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                 <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -933,6 +1065,61 @@ export default function DashboardPage({
 
             {/* RIGHT COLUMN (~26%) */}
             <aside className="min-w-0 space-y-4">
+              {/* 0. Banner "Có người thật hỗ trợ" */}
+              <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span>Có người thật hỗ trợ</span>
+                  </span>
+                  <span className="text-[11px] font-medium text-emerald-700">Hỗ trợ 1-1</span>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-xs flex items-center justify-center shrink-0">
+                    HC
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-900 truncate">
+                      Chuyên viên hỗ trợ: Huỳnh Cẩm
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      Cài đặt menu, máy in &amp; sổ sách cửa hàng
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <a
+                    href="https://zalo.me/0938134576"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 text-xs font-medium text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+                    <span>Chat Zalo</span>
+                  </a>
+                  <a
+                    href="tel:0938134576"
+                    className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center justify-center gap-1.5 tabular-nums transition"
+                  >
+                    <PhoneCall className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span>0938.134.576</span>
+                  </a>
+                </div>
+
+                {String(tier || 'free').toLowerCase() === 'free' && typeof onOpenPricing === 'function' && (
+                  <button
+                    type="button"
+                    onClick={onOpenPricing}
+                    className="w-full h-9 px-3 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>Kích hoạt gói dịch vụ</span>
+                  </button>
+                )}
+              </section>
+
               {/* 1. Thẻ nhắc Khởi tạo nhanh */}
               {setupProgress.completed < setupProgress.total && (
                 <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
@@ -1076,11 +1263,15 @@ export default function DashboardPage({
                     Chưa có hoạt động nào được ghi nhận.
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-100">
-                    {liveFeed.map((ev) => (
-                      <div key={ev.id} className="px-4 py-2.5 flex items-start gap-2.5">
-                        <span className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${ev.dotColor}`} />
-                        <div className="min-w-0 flex-1">
+                  <div className="p-4">
+                    <div className="relative pl-4 space-y-3.5 before:content-[''] before:absolute before:left-[3px] before:top-1.5 before:bottom-1.5 before:w-px before:bg-slate-200">
+                      {liveFeed.map((ev) => (
+                        <div key={ev.id} className="relative">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full absolute -left-4 top-1.5 ${
+                              ev.dotColor || 'bg-emerald-500'
+                            }`}
+                          />
                           <div className="flex items-start justify-between gap-2">
                             <span className="text-xs font-medium text-slate-800 line-clamp-2">
                               {ev.title}
@@ -1099,8 +1290,8 @@ export default function DashboardPage({
                             {ev.timeLabel} • {ev.meta}
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 )}
               </section>

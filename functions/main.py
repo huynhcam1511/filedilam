@@ -4,7 +4,14 @@ import random
 import string
 from datetime import datetime, timezone, timedelta
 from promotions import build_promotion_order
-from webapp_plans import unlock_webapp_entitlements, get_plan_limits, should_upgrade_tier, WEBAPP_PLAN_SKUS
+from webapp_plans import (
+    unlock_webapp_entitlements,
+    get_plan_limits,
+    should_upgrade_tier,
+    build_plan_snapshot,
+    WEBAPP_PLAN_SKUS,
+    BASE_PLAN_TIERS,
+)
 from html import escape
 import json
 import re
@@ -2134,8 +2141,177 @@ def cors_headers():
     return {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Headers": "Content-Type, Authorization",
-        "Access-Control-Allow-Methods": "POST, GET, PUT, OPTIONS",
+        "Access-Control-Allow-Methods": "POST, GET, PUT, PATCH, DELETE, OPTIONS",
     }
+
+_EMAIL_RE = re.compile(r"^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$")
+
+def _is_synthetic_email(email_str: str) -> bool:
+    em = str(email_str or "").strip().lower()
+    return em.endswith("@phone.filedilam.vn") or em.endswith("@khachhang.filedilam.vn")
+
+def _is_valid_real_email(email_str: str) -> bool:
+    em = str(email_str or "").strip().lower()
+    if not em or len(em) > 150 or _is_synthetic_email(em):
+        return False
+    return bool(_EMAIL_RE.match(em))
+
+def _alias_key_email(email_lower: str) -> str:
+    digest = hashlib.sha256(str(email_lower or "").strip().lower().encode("utf-8")).hexdigest()
+    return f"email:{digest}"
+
+def _alias_key_phone(phone_digits: str) -> str:
+    return f"phone:{str(phone_digits or '').strip()}"
+
+def _mask_email(email_str: str) -> str:
+    em = str(email_str or "").strip().lower()
+    local, sep, domain = em.partition("@")
+    if not sep or not domain:
+        return em
+    if len(local) <= 1:
+        masked_local = "*"
+    elif len(local) == 2:
+        masked_local = f"{local[0]}*"
+    else:
+        masked_local = f"{local[0]}***"
+    return f"{masked_local}@{domain}"
+
+def _send_password_reset_email(to_email: str, reset_link: str, display_name: str = "") -> bool:
+    if not _is_valid_real_email(to_email) or not reset_link:
+        return False
+    try:
+        greeting = escape(display_name.strip() or "bạn")
+        safe_link = escape(reset_link, quote=True)
+        html_content = f"""<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:16px 8px;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;line-height:1.6;">
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+    <div style="padding:20px 24px;border-bottom:1px solid #f1f5f9;">
+      <div style="font-size:17px;font-weight:700;color:#0f172a;">File Đi Làm</div>
+      <div style="font-size:13px;color:#64748b;margin-top:2px;">Khôi phục mật khẩu đăng nhập</div>
+    </div>
+    <div style="padding:24px;">
+      <p style="font-size:14.5px;margin:0 0 14px 0;color:#334155;">Xin chào <strong>{greeting}</strong>,</p>
+      <p style="font-size:14px;margin:0 0 20px 0;color:#334155;">
+        Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản File Đi Làm của bạn. Vui lòng bấm nút bên dưới để tạo mật khẩu mới:
+      </p>
+      <div style="text-align:center;margin:22px 0;">
+        <a href="{safe_link}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:12px 24px;border-radius:8px;">
+          Đặt lại mật khẩu ngay
+        </a>
+      </div>
+      <div style="font-size:12px;color:#64748b;line-height:1.5;word-break:break-all;margin-bottom:18px;">
+        Hoặc copy đường dẫn sau vào trình duyệt:<br>
+        <a href="{safe_link}" target="_blank" style="color:#059669;">{safe_link}</a>
+      </div>
+      <div style="padding-top:14px;border-top:1px solid #f1f5f9;font-size:12.5px;color:#64748b;">
+        Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này. Cần hỗ trợ gấp? Nhắn Zalo/Hotline: <strong style="color:#0f172a;">0938 134 576</strong>.
+      </div>
+    </div>
+  </div>
+</body>
+</html>"""
+        plain_text = (
+            f"Xin chao {display_name.strip() or 'ban'},\n\n"
+            "Ban da yeu cau dat lai mat khau tai khoan File Di Lam.\n"
+            f"Vui long mo link sau de dat mat khau moi:\n{reset_link}\n\n"
+            "Neu ban khong thuc hien yeu cau nay, hay bo qua email nay.\n"
+            "Ho tro Zalo/Hotline: 0938 134 576\n"
+        )
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = "[File Đi Làm] Khôi phục mật khẩu tài khoản"
+        msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
+        msg["To"] = to_email
+        msg["Reply-To"] = SMTP_USER
+        msg["Date"] = email.utils.formatdate(localtime=True)
+        msg["Message-ID"] = email.utils.make_msgid(domain="gmail.com")
+        msg.attach(MIMEText(plain_text, "plain", "utf-8"))
+        msg.attach(MIMEText(html_content, "html", "utf-8"))
+        server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15)
+        server.login(SMTP_USER, SMTP_PASS)
+        server.sendmail(SMTP_USER, [to_email], msg.as_string())
+        server.quit()
+        return True
+    except Exception as exc:
+        print(f"[Auth Reset Email] Failed sending to {to_email}: {exc}")
+        return False
+
+def _resolve_owner_pos_limits(db_conn, owner_uid: str, industry_id: str = "") -> dict:
+    ent_doc = db_conn.collection("webapp_entitlements").document(owner_uid).get()
+    ent_data = ent_doc.to_dict() if ent_doc.exists else {}
+    pos_app = dict((ent_data.get("apps") or {}).get("pos") or {})
+    ind = str(industry_id or "").strip().lower()
+    ind_plans = pos_app.get("industryPlans") if isinstance(pos_app.get("industryPlans"), dict) else {}
+    active_ent = dict(pos_app)
+    if ind and ind not in ("core", "all_industries") and isinstance(ind_plans.get(ind), dict):
+        active_ent.update(ind_plans[ind])
+    tier = str(active_ent.get("tier") or "free").strip().lower()
+    if tier not in ("free", "lifetime", "lifetime_plus", "lifetime_pro"):
+        exp = parse_to_utc_datetime(active_ent.get("expiresAt"))
+        if exp and exp < datetime.now(timezone.utc):
+            tier = "free"
+    if tier != "free" and active_ent.get("grandfathering") is True and isinstance(active_ent.get("lockedLimits"), dict):
+        base = dict(active_ent["lockedLimits"])
+    elif tier == "lifetime_plus":
+        base = dict(get_plan_limits("pos", "plus"))
+    elif tier == "lifetime_pro":
+        base = dict(get_plan_limits("pos", "pro"))
+    else:
+        base = dict(get_plan_limits("pos", tier))
+    extra_staff = max(
+        0,
+        int(active_ent.get("extraStaff") or pos_app.get("extraStaff") or ent_data.get("extraStaff") or 0),
+    )
+    extra_branches = max(
+        0,
+        int(active_ent.get("extraBranches") or pos_app.get("extraBranches") or ent_data.get("extraBranches") or 0),
+    )
+    if base.get("maxStaff", 0) != -1:
+        base["maxStaff"] = int(base.get("maxStaff", 0)) + extra_staff
+    if base.get("maxBranches", 1) != -1:
+        base["maxBranches"] = int(base.get("maxBranches", 1)) + extra_branches
+    base["tier"] = tier
+    base["extraStaff"] = extra_staff
+    base["extraBranches"] = extra_branches
+    return base
+
+def _verify_staff_admin_caller(db_conn, caller_uid: str, ws_id: str):
+    if not ws_id:
+        return None, None, "", False, json_response({"error": "MISSING_WORKSPACE_ID"}, 400)
+    ws_ref = db_conn.collection("webapp_workspaces").document(ws_id)
+    ws_doc = ws_ref.get()
+    if not ws_doc.exists:
+        return None, None, "", False, json_response({"error": "WORKSPACE_NOT_FOUND"}, 404)
+    ws_data = ws_doc.to_dict() or {}
+    owner_uid = str(ws_data.get("ownerUid") or "").strip()
+    if not owner_uid:
+        return None, None, "", False, json_response({"error": "WORKSPACE_OWNER_NOT_FOUND"}, 404)
+    if caller_uid == owner_uid:
+        return ws_ref, ws_data, owner_uid, True, None
+    cmap_doc = db_conn.collection("staffWorkspaceMap").document(caller_uid).get()
+    if not cmap_doc.exists:
+        return None, None, owner_uid, False, json_response({"error": "FORBIDDEN"}, 403)
+    cmap = cmap_doc.to_dict() or {}
+    if cmap.get("wsId") != ws_id or cmap.get("active") is not True or cmap.get("role") != "manager":
+        return None, None, owner_uid, False, json_response({"error": "FORBIDDEN"}, 403)
+    mgr_perms = (ws_data.get("rolePermissions") or {}).get("manager") or {}
+    can_manage_hr = mgr_perms.get("manage_hr") if isinstance(mgr_perms.get("manage_hr"), bool) else True
+    if not can_manage_hr:
+        return None, None, owner_uid, False, json_response({"error": "PERMISSION_DENIED"}, 403)
+    return ws_ref, ws_data, owner_uid, False, None
+
+def _revoke_workspace_user_sessions(ws_ref, target_uid: str, target_email: str = ""):
+    norm_email = str(target_email or "").strip().lower()
+    for sdoc in ws_ref.collection("sessions").stream():
+        sd = sdoc.to_dict() or {}
+        s_uid = str(sd.get("uid") or "").strip()
+        s_email = str(sd.get("email") or "").strip().lower()
+        if (target_uid and s_uid == target_uid) or (norm_email and s_email == norm_email):
+            sdoc.reference.set(
+                {"revoked": True, "status": "revoked", "updatedAt": firestore.SERVER_TIMESTAMP},
+                merge=True,
+            )
 
 def serialize_datetime(val):
     if not val:
@@ -2870,6 +3046,10 @@ def api(req: https_fn.Request) -> https_fn.Response:
                         item_dict["webapp_duration_days"] = sku_cfg["duration_days"]
                         item_dict["webapp_url"] = sku_cfg["appUrl"]
                         item_dict["webapp_industry"] = str(it.get("webapp_industry") or "all_industries")
+                        if sku_cfg.get("extra_branches"):
+                            item_dict["extra_branches"] = int(sku_cfg["extra_branches"])
+                        if sku_cfg.get("extra_staff"):
+                            item_dict["extra_staff"] = int(sku_cfg["extra_staff"])
                     elif resolved_type == "web_app":
                         item_dict["webapp_app_id"] = str(it.get("webapp_app_id") or "pos")
                         item_dict["webapp_tier"] = str(it.get("webapp_tier") or "plus")
@@ -2877,6 +3057,10 @@ def api(req: https_fn.Request) -> https_fn.Response:
                         item_dict["webapp_duration_days"] = int(it.get("webapp_duration_days") or 30)
                         item_dict["webapp_url"] = str(it.get("webapp_url") or "/")
                         item_dict["webapp_industry"] = str(it.get("webapp_industry") or "all_industries")
+                        if it.get("extra_branches") or it.get("extraBranches"):
+                            item_dict["extra_branches"] = int(it.get("extra_branches") or it.get("extraBranches") or 0)
+                        if it.get("extra_staff") or it.get("extraStaff"):
+                            item_dict["extra_staff"] = int(it.get("extra_staff") or it.get("extraStaff") or 0)
                     if it.get("combo_items"):
                         item_dict["combo_items"] = it.get("combo_items")
                     if it.get("is_combo"):
@@ -2961,6 +3145,10 @@ def api(req: https_fn.Request) -> https_fn.Response:
             order_doc_data["webapp_billing_cycle"] = top_sku["billing_cycle"]
             order_doc_data["webapp_duration_days"] = top_sku["duration_days"]
             order_doc_data["webapp_url"] = top_sku["appUrl"]
+            if top_sku.get("extra_branches"):
+                order_doc_data["extra_branches"] = int(top_sku["extra_branches"])
+            if top_sku.get("extra_staff"):
+                order_doc_data["extra_staff"] = int(top_sku["extra_staff"])
             order_doc_data["webapp_industry"] = str(data.get("webapp_industry") or "all_industries").strip().lower()
             order_doc_data["webapp_version"] = str(data.get("webapp_version") or "v1.2.0").strip()
             order_doc_data["webapp_core_version"] = str(data.get("webapp_core_version") or "v1.2.0").strip()
@@ -2969,6 +3157,46 @@ def api(req: https_fn.Request) -> https_fn.Response:
             order_doc_data["webapp_industry"] = str(data.get("webapp_industry") or "all_industries").strip().lower()
             order_doc_data["webapp_version"] = str(data.get("webapp_version") or "v1.2.0").strip()
             order_doc_data["order_source"] = str(data.get("order_source") or "ecom_checkout").strip()
+
+        if is_webapp_order:
+            webapp_order_items = [
+                it for it in (order_doc_data.get("items") or [])
+                if isinstance(it, dict) and (
+                    str(it.get("product_type") or "").strip().lower() == "web_app"
+                    or str(it.get("product_id") or "").strip().lower() in WEBAPP_PLAN_SKUS
+                )
+            ]
+            snap_src = next(
+                (it for it in webapp_order_items if str(it.get("webapp_tier") or "").strip().lower() in BASE_PLAN_TIERS),
+                webapp_order_items[0] if webapp_order_items else None,
+            )
+            if snap_src:
+                snap_app = str(snap_src.get("webapp_app_id") or "pos").strip().lower()
+                snap_tier = str(snap_src.get("webapp_tier") or "plus").strip().lower()
+                snap_cycle = str(snap_src.get("webapp_billing_cycle") or "monthly").strip().lower()
+                snap_days = int(snap_src.get("webapp_duration_days") or 30)
+                snap_amt = int(snap_src.get("price") or 0) * max(1, int(snap_src.get("qty") or 1))
+                if snap_amt <= 0:
+                    snap_amt = req_amount
+            elif top_sku:
+                snap_app = top_sku["appId"]
+                snap_tier = top_sku["tier"]
+                snap_cycle = top_sku["billing_cycle"]
+                snap_days = top_sku["duration_days"]
+                snap_amt = req_amount
+            else:
+                snap_app = str(order_doc_data.get("webapp_app_id") or data.get("webapp_app_id") or "pos").strip().lower()
+                snap_tier = str(order_doc_data.get("webapp_tier") or data.get("webapp_tier") or "plus").strip().lower()
+                snap_cycle = str(order_doc_data.get("webapp_billing_cycle") or data.get("webapp_billing_cycle") or "monthly").strip().lower()
+                snap_days = int(order_doc_data.get("webapp_duration_days") or data.get("webapp_duration_days") or 30)
+                snap_amt = req_amount
+            order_doc_data["planSnapshot"] = build_plan_snapshot(
+                snap_app,
+                snap_tier,
+                snap_cycle,
+                snap_amt,
+                snap_days,
+            )
 
         doc_ref.set(order_doc_data)
 
@@ -3016,6 +3244,47 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "product_file_url": order_data.get("product_file_url") if order_data.get("status") == "PAID" else None
         })
         
+    elif path == "/webapp/my-orders" and method == "GET":
+        user = require_user(req)
+        if not user:
+            return json_response({"error": "AUTH_REQUIRED"}, 401)
+        email = str(user.get("email") or "").strip().lower()
+        if not email:
+            return json_response({"orders": []})
+        try:
+            q_snaps = db.collection("orders").where("customer_email", "==", email).limit(50).stream()
+            rows = []
+            for s in q_snaps:
+                d = s.to_dict() or {}
+                pid = str(d.get("product_id") or "").lower()
+                ptype = str(d.get("product_type") or "").lower()
+                if ptype != "web_app" and not pid.startswith("webapp_"):
+                    continue
+                created_at = d.get("created_at")
+                paid_at = d.get("paid_at")
+                def _iso(v):
+                    if v is None:
+                        return ""
+                    if hasattr(v, "isoformat"):
+                        return v.isoformat()
+                    return str(v)
+                rows.append({
+                    "order_id": d.get("order_id") or s.id,
+                    "product_id": d.get("product_id") or "",
+                    "product_name": d.get("product_name") or "Gói Web App File Đi Làm",
+                    "amount": int(d.get("amount") or 0),
+                    "status": str(d.get("status") or "PENDING").upper(),
+                    "transfer_note": d.get("transfer_note") or d.get("order_id") or s.id,
+                    "webapp_industry": d.get("webapp_industry") or "",
+                    "webapp_duration_days": int(d.get("webapp_duration_days") or 30),
+                    "created_at": _iso(created_at),
+                    "paid_at": _iso(paid_at),
+                })
+            rows.sort(key=lambda r: r.get("created_at") or "", reverse=True)
+            return json_response({"orders": rows[:30]})
+        except Exception as exc:
+            return json_response({"error": str(exc), "orders": []}, 500)
+
     elif path == "/webapp/claim-entitlement" and method == "POST":
         user = require_user(req)
         if not user:
@@ -3132,6 +3401,600 @@ def api(req: https_fn.Request) -> https_fn.Response:
         except Exception as e:
             print(f"[WebApp Feedback Email] Lỗi gửi mail: {e}")
         return json_response({"ok": True})
+
+    elif path == "/webapp/resolve-login" and method == "POST":
+        data = req.get_json(silent=True) or {}
+        identifier = str(data.get("identifier") or "").strip()
+        if not identifier:
+            return json_response({"ok": False})
+        alias_doc = None
+        if "@" in identifier:
+            alias_doc = db.collection("accountAliases").document(_alias_key_email(identifier.lower())).get()
+        else:
+            digits = normalize_vietnam_phone(identifier)
+            if digits:
+                alias_doc = db.collection("accountAliases").document(_alias_key_phone(digits)).get()
+        if alias_doc and alias_doc.exists:
+            ad = alias_doc.to_dict() or {}
+            auth_email = str(ad.get("authEmail") or "").strip().lower()
+            if auth_email and ad.get("active", True) is not False:
+                return json_response({"ok": True, "authEmail": auth_email})
+        return json_response({"ok": False})
+
+    elif path == "/webapp/forgot-password" and method == "POST":
+        data = req.get_json(silent=True) or {}
+        identifier = str(data.get("identifier") or "").strip()
+        if not identifier:
+            return json_response({"ok": False, "error": "MISSING_IDENTIFIER"}, 400)
+
+        user_record = None
+        alias_data = {}
+        if "@" in identifier:
+            norm_email = identifier.lower()
+            alias_snap = db.collection("accountAliases").document(_alias_key_email(norm_email)).get()
+            if alias_snap.exists:
+                alias_data = alias_snap.to_dict() or {}
+            try:
+                user_record = auth.get_user_by_email(norm_email)
+            except Exception:
+                user_record = None
+            if user_record is None and alias_data:
+                if alias_data.get("uid"):
+                    try:
+                        user_record = auth.get_user(str(alias_data["uid"]))
+                    except Exception:
+                        user_record = None
+                if user_record is None and alias_data.get("authEmail"):
+                    try:
+                        user_record = auth.get_user_by_email(str(alias_data["authEmail"]).strip().lower())
+                    except Exception:
+                        user_record = None
+        else:
+            digits = normalize_vietnam_phone(identifier)
+            if digits:
+                alias_snap = db.collection("accountAliases").document(_alias_key_phone(digits)).get()
+                if alias_snap.exists:
+                    alias_data = alias_snap.to_dict() or {}
+                try:
+                    user_record = auth.get_user_by_email(f"{digits}@phone.filedilam.vn")
+                except Exception:
+                    user_record = None
+                if user_record is None and alias_data:
+                    if alias_data.get("uid"):
+                        try:
+                            user_record = auth.get_user(str(alias_data["uid"]))
+                        except Exception:
+                            user_record = None
+                    if user_record is None and alias_data.get("authEmail"):
+                        try:
+                            user_record = auth.get_user_by_email(str(alias_data["authEmail"]).strip().lower())
+                        except Exception:
+                            user_record = None
+
+        if user_record is None:
+            return json_response({"ok": False, "error": "ACCOUNT_NOT_FOUND"}, 404)
+
+        auth_email = str(getattr(user_record, "email", "") or "").strip().lower()
+        real_email = ""
+        if _is_valid_real_email(auth_email):
+            real_email = auth_email
+        else:
+            candidates = [alias_data.get("linkedEmail")]
+            try:
+                smap = db.collection("staffWorkspaceMap").document(user_record.uid).get()
+                if smap.exists:
+                    smap_d = smap.to_dict() or {}
+                    candidates.append(smap_d.get("linkedEmail"))
+                    if smap_d.get("wsId") and smap_d.get("staffId"):
+                        st_doc = (
+                            db.collection("webapp_workspaces")
+                            .document(str(smap_d["wsId"]))
+                            .collection("staff")
+                            .document(str(smap_d["staffId"]))
+                            .get()
+                        )
+                        if st_doc.exists:
+                            candidates.append((st_doc.to_dict() or {}).get("linkedEmail"))
+            except Exception:
+                pass
+            try:
+                ws_snaps = list(db.collection("webapp_workspaces").where("ownerUid", "==", user_record.uid).limit(1).stream())
+                for wd in ws_snaps:
+                    op = (wd.to_dict() or {}).get("ownerProfile") or {}
+                    if isinstance(op, dict):
+                        candidates.append(op.get("linkedEmail"))
+            except Exception:
+                pass
+            try:
+                ent_snap = db.collection("webapp_entitlements").document(user_record.uid).get()
+                if ent_snap.exists:
+                    ed = ent_snap.to_dict() or {}
+                    candidates.append(ed.get("linkedEmail"))
+                    candidates.append(ed.get("email"))
+            except Exception:
+                pass
+            for cand in candidates:
+                if _is_valid_real_email(str(cand or "")):
+                    real_email = str(cand).strip().lower()
+                    break
+
+        if not real_email:
+            return json_response({"ok": True, "method": "zalo_owner_reset", "hasRealEmail": False})
+
+        try:
+            reset_link = auth.generate_password_reset_link(auth_email)
+        except Exception as exc:
+            print(f"[Forgot Password] Failed generating reset link for {user_record.uid}: {exc}")
+            return json_response({"ok": False, "error": "FAILED_TO_GENERATE_RESET_LINK"}, 500)
+
+        if not _send_password_reset_email(real_email, reset_link, str(getattr(user_record, "display_name", "") or "")):
+            return json_response({"ok": False, "error": "FAILED_TO_SEND_EMAIL"}, 500)
+
+        return json_response({
+            "ok": True,
+            "method": "email_sent",
+            "maskedEmail": _mask_email(real_email),
+        })
+
+    elif path == "/webapp/account-profile" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"error": "AUTH_REQUIRED"}, 401)
+        uid = str(caller["uid"]).strip()
+        try:
+            auth_user = auth.get_user(uid)
+        except Exception:
+            return json_response({"error": "USER_NOT_FOUND"}, 404)
+
+        auth_email = str(getattr(auth_user, "email", "") or caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("wsId") or "").strip()
+        display_name = str(data.get("displayName") or "").strip()[:100]
+        linked_email = str(data.get("linkedEmail") or "").strip().lower()[:150]
+        birthday = str(data.get("birthday") or "").strip()[:30]
+        address = str(data.get("address") or "").strip()[:300]
+        notes = str(data.get("notes") or "").strip()[:500]
+        raw_phone = str(data.get("phone") or "").strip()[:30]
+        norm_phone = normalize_vietnam_phone(raw_phone) if raw_phone else ""
+        if raw_phone and not norm_phone:
+            return json_response({"error": "INVALID_PHONE"}, 400)
+
+        if linked_email:
+            if not _is_valid_real_email(linked_email):
+                return json_response({"error": "INVALID_LINKED_EMAIL"}, 400)
+            existing_alias = db.collection("accountAliases").document(_alias_key_email(linked_email)).get()
+            if existing_alias.exists:
+                ea = existing_alias.to_dict() or {}
+                if ea.get("uid") and ea.get("uid") != uid:
+                    return json_response({"error": "LINKED_EMAIL_ALREADY_IN_USE"}, 409)
+            try:
+                other_u = auth.get_user_by_email(linked_email)
+                if other_u and other_u.uid != uid:
+                    return json_response({"error": "LINKED_EMAIL_ALREADY_IN_USE"}, 409)
+            except Exception:
+                pass
+
+        effective_phone = norm_phone
+        if not effective_phone and auth_email.endswith("@phone.filedilam.vn"):
+            effective_phone = normalize_vietnam_phone(auth_email.split("@")[0])
+        if effective_phone:
+            existing_p_alias = db.collection("accountAliases").document(_alias_key_phone(effective_phone)).get()
+            if existing_p_alias.exists:
+                epa = existing_p_alias.to_dict() or {}
+                if epa.get("uid") and epa.get("uid") != uid:
+                    return json_response({"error": "PHONE_ALREADY_IN_USE"}, 409)
+
+        ws_ref = None
+        ws_data = {}
+        is_owner = False
+        is_staff = False
+        staff_id = ""
+        map_ref = db.collection("staffWorkspaceMap").document(uid)
+        map_doc = map_ref.get()
+        map_data = map_doc.to_dict() if map_doc.exists else {}
+
+        if ws_id:
+            ws_ref = db.collection("webapp_workspaces").document(ws_id)
+            ws_doc = ws_ref.get()
+            if not ws_doc.exists:
+                return json_response({"error": "WORKSPACE_NOT_FOUND"}, 404)
+            ws_data = ws_doc.to_dict() or {}
+            is_owner = (ws_data.get("ownerUid") == uid)
+            is_staff = (
+                map_doc.exists
+                and map_data.get("wsId") == ws_id
+                and map_data.get("active", True) is True
+            )
+            if not is_owner and not is_staff:
+                return json_response({"error": "FORBIDDEN"}, 403)
+            if is_staff:
+                staff_id = str(map_data.get("staffId") or "").strip()
+        elif map_doc.exists and map_data.get("wsId") and map_data.get("active", True) is True:
+            is_staff = True
+            ws_id = str(map_data["wsId"]).strip()
+            staff_id = str(map_data.get("staffId") or "").strip()
+            ws_ref = db.collection("webapp_workspaces").document(ws_id)
+
+        old_linked_email = ""
+        old_phone = ""
+        now = datetime.now(timezone.utc)
+
+        if display_name:
+            try:
+                auth.update_user(uid, display_name=display_name)
+            except Exception as exc:
+                print(f"[Account Profile] Auth update_user failed for {uid}: {exc}")
+
+        resolved_display_name = display_name or str(getattr(auth_user, "display_name", "") or "")
+        profile_out = {
+            "displayName": resolved_display_name,
+            "linkedEmail": linked_email,
+            "birthday": birthday,
+            "address": address,
+            "notes": notes,
+            "phone": effective_phone,
+        }
+
+        if is_owner and ws_ref is not None:
+            prev_op = ws_data.get("ownerProfile") if isinstance(ws_data.get("ownerProfile"), dict) else {}
+            old_linked_email = str(prev_op.get("linkedEmail") or "").strip().lower()
+            old_phone = normalize_vietnam_phone(str(prev_op.get("phone") or ""))
+            ws_ref.set({
+                "ownerProfile": {
+                    **profile_out,
+                    "updatedAt": firestore.SERVER_TIMESTAMP,
+                },
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+        elif is_staff and ws_ref is not None and staff_id:
+            st_ref = ws_ref.collection("staff").document(staff_id)
+            st_doc = st_ref.get()
+            st_data = st_doc.to_dict() if st_doc.exists else {}
+            old_linked_email = str(st_data.get("linkedEmail") or map_data.get("linkedEmail") or "").strip().lower()
+            old_phone = normalize_vietnam_phone(str(st_data.get("phone") or map_data.get("phone") or ""))
+            st_patch = {
+                "birthday": birthday,
+                "address": address,
+                "notes": notes,
+                "linkedEmail": linked_email,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }
+            if display_name:
+                st_patch["name"] = display_name
+            st_ref.set(st_patch, merge=True)
+            map_patch = {"linkedEmail": linked_email, "updatedAt": firestore.SERVER_TIMESTAMP}
+            if effective_phone:
+                map_patch["phone"] = effective_phone
+            map_ref.set(map_patch, merge=True)
+
+        if old_linked_email and old_linked_email != linked_email:
+            old_alias_ref = db.collection("accountAliases").document(_alias_key_email(old_linked_email))
+            old_alias_doc = old_alias_ref.get()
+            if old_alias_doc.exists and (old_alias_doc.to_dict() or {}).get("uid") == uid:
+                old_alias_ref.delete()
+
+        if old_phone and old_phone != effective_phone:
+            old_p_ref = db.collection("accountAliases").document(_alias_key_phone(old_phone))
+            old_p_doc = old_p_ref.get()
+            if old_p_doc.exists and (old_p_doc.to_dict() or {}).get("uid") == uid:
+                old_p_ref.delete()
+
+        has_real_email = bool(linked_email) or _is_valid_real_email(auth_email)
+        alias_payload = {
+            "uid": uid,
+            "authEmail": auth_email,
+            "hasRealEmail": has_real_email,
+            "linkedEmail": linked_email,
+            "active": True,
+            "updatedAt": now,
+        }
+        if linked_email:
+            db.collection("accountAliases").document(_alias_key_email(linked_email)).set({
+                **alias_payload,
+                "aliasType": "email",
+                "aliasValue": linked_email,
+            })
+        if effective_phone:
+            db.collection("accountAliases").document(_alias_key_phone(effective_phone)).set({
+                **alias_payload,
+                "aliasType": "phone",
+                "aliasValue": effective_phone,
+                "phone": effective_phone,
+            })
+
+        return json_response({"ok": True, "profile": profile_out})
+
+    elif path == "/webapp/staff-account" and method in ("POST", "PATCH"):
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("wsId") or "").strip()
+
+        ws_ref, ws_data, owner_uid, _is_owner, err_resp = _verify_staff_admin_caller(db, caller_uid, ws_id)
+        if err_resp is not None:
+            return err_resp
+
+        limits = _resolve_owner_pos_limits(db, owner_uid, ws_data.get("industry") or "")
+        max_staff = int(limits.get("maxStaff", 0))
+        max_managers = int(limits.get("maxManagers", 0))
+
+        staff_id = str(data.get("staffId") or "").strip()[:64]
+        if method == "POST":
+            if not staff_id:
+                staff_id = f"EMP-{int(datetime.now(timezone.utc).timestamp() * 1000) % 1000000:06d}"
+            name = str(data.get("name") or "").strip()[:100]
+            if not name:
+                return json_response({"error": "MISSING_NAME"}, 400)
+            digits = normalize_vietnam_phone(str(data.get("phone") or ""))
+            if not digits:
+                return json_response({"error": "INVALID_PHONE"}, 400)
+            access_role = "manager" if str(data.get("accessRole") or "").strip().lower() == "manager" else "staff"
+            raw_branches = data.get("branchIds")
+            branch_ids = [str(b).strip()[:64] for b in raw_branches if str(b).strip()][:20] if isinstance(raw_branches, list) else ["BR-001"]
+            if not branch_ids:
+                branch_ids = ["BR-001"]
+            password = str(data.get("password") or "")
+            synth_email = f"{digits}@phone.filedilam.vn"
+
+            existing_staff_docs = list(ws_ref.collection("staff").stream())
+            active_logins = [
+                s for s in existing_staff_docs
+                if s.id != staff_id
+                and (s.to_dict() or {}).get("loginEnabled") is True
+                and "@" in str((s.to_dict() or {}).get("loginEmail") or "")
+            ]
+            used_total = len(active_logins)
+            used_managers = sum(1 for s in active_logins if (s.to_dict() or {}).get("accessRole") == "manager")
+
+            if max_staff != -1 and used_total >= max_staff:
+                return json_response({
+                    "error": "QUOTA_EXCEEDED_STAFF",
+                    "maxStaff": max_staff,
+                    "usedStaff": used_total,
+                }, 403)
+            if access_role == "manager" and max_managers != -1 and used_managers >= max_managers:
+                return json_response({
+                    "error": "QUOTA_EXCEEDED_MANAGERS",
+                    "maxManagers": max_managers,
+                    "usedManagers": used_managers,
+                }, 403)
+
+            existing_user = None
+            try:
+                existing_user = auth.get_user_by_email(synth_email)
+            except Exception:
+                existing_user = None
+
+            if existing_user is None:
+                if len(password) < 6:
+                    return json_response({"error": "WEAK_PASSWORD"}, 400)
+                try:
+                    user_rec = auth.create_user(email=synth_email, password=password, display_name=name)
+                    staff_uid = user_rec.uid
+                except Exception as exc:
+                    print(f"[Staff Account] create_user failed: {exc}")
+                    return json_response({"error": "AUTH_CREATE_FAILED"}, 500)
+            else:
+                staff_uid = existing_user.uid
+                if staff_uid == owner_uid:
+                    return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "OWN_STORE_ACCOUNT"}, 409)
+                owned_ws = list(db.collection("webapp_workspaces").where("ownerUid", "==", staff_uid).limit(1).stream())
+                if owned_ws:
+                    return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "OWNS_WORKSPACE"}, 409)
+                ex_map = db.collection("staffWorkspaceMap").document(staff_uid).get()
+                if ex_map.exists:
+                    emd = ex_map.to_dict() or {}
+                    if emd.get("active") is True and emd.get("wsId") != ws_id:
+                        return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "ACTIVE_IN_OTHER_WORKSPACE"}, 409)
+
+                if password and len(password) < 6:
+                    return json_response({"error": "WEAK_PASSWORD"}, 400)
+                update_kwargs = {"display_name": name, "disabled": False}
+                if password:
+                    update_kwargs["password"] = password
+                try:
+                    auth.update_user(staff_uid, **update_kwargs)
+                except Exception as exc:
+                    print(f"[Staff Account] update_user failed for {staff_uid}: {exc}")
+                    return json_response({"error": "AUTH_UPDATE_FAILED"}, 500)
+
+            staff_ref = ws_ref.collection("staff").document(staff_id)
+            prev_staff_doc = staff_ref.get()
+            prev_staff_data = prev_staff_doc.to_dict() if prev_staff_doc.exists else {}
+            prev_auth_uid = str(prev_staff_data.get("authUid") or "").strip()
+            if prev_auth_uid and prev_auth_uid != staff_uid:
+                prev_map_ref = db.collection("staffWorkspaceMap").document(prev_auth_uid)
+                prev_map_doc = prev_map_ref.get()
+                if prev_map_doc.exists and (prev_map_doc.to_dict() or {}).get("wsId") == ws_id:
+                    prev_map_ref.set({"active": False, "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
+
+            db.collection("staffWorkspaceMap").document(staff_uid).set({
+                "uid": staff_uid,
+                "wsId": ws_id,
+                "ownerUid": owner_uid,
+                "staffId": staff_id,
+                "role": access_role,
+                "branchIds": branch_ids,
+                "phone": digits,
+                "active": True,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+
+            db.collection("accountAliases").document(_alias_key_phone(digits)).set({
+                "uid": staff_uid,
+                "authEmail": synth_email,
+                "hasRealEmail": False,
+                "linkedEmail": str(prev_staff_data.get("linkedEmail") or "").strip().lower(),
+                "aliasType": "phone",
+                "aliasValue": digits,
+                "phone": digits,
+                "active": True,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+
+            ws_ref.set({
+                "staffEmails": firestore.ArrayUnion([synth_email]),
+                "staffUids": firestore.ArrayUnion([staff_uid]),
+                "staffRoles": {staff_uid: access_role},
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+
+            staff_payload = {
+                "id": staff_id,
+                "name": name,
+                "phone": digits,
+                "loginEnabled": True,
+                "authUid": staff_uid,
+                "loginPhone": digits,
+                "loginEmail": synth_email,
+                "accessRole": access_role,
+                "branchIds": branch_ids,
+                "accountLocked": False,
+                "provisionedBy": "admin_api",
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }
+            if not prev_staff_doc.exists:
+                staff_payload["createdAt"] = firestore.SERVER_TIMESTAMP
+            staff_ref.set(staff_payload, merge=True)
+
+            return json_response({
+                "ok": True,
+                "staffUid": staff_uid,
+                "staffId": staff_id,
+                "loginPhone": digits,
+                "loginEmail": synth_email,
+            })
+
+        # PATCH /api/webapp/staff-account
+        if not staff_id:
+            return json_response({"error": "MISSING_STAFF_ID"}, 400)
+        action = str(data.get("action") or "").strip().lower()
+        if action not in ("update", "reset_password", "toggle_lock", "revoke"):
+            return json_response({"error": "INVALID_ACTION"}, 400)
+
+        staff_ref = ws_ref.collection("staff").document(staff_id)
+        staff_doc = staff_ref.get()
+        staff_data = staff_doc.to_dict() if staff_doc.exists else {}
+        staff_uid = str(staff_data.get("authUid") or "").strip()
+        if not staff_uid:
+            map_matches = list(
+                db.collection("staffWorkspaceMap")
+                .where("wsId", "==", ws_id)
+                .where("staffId", "==", staff_id)
+                .limit(1)
+                .stream()
+            )
+            if map_matches:
+                staff_uid = map_matches[0].id
+        if not staff_uid:
+            return json_response({"error": "STAFF_ACCOUNT_NOT_FOUND"}, 404)
+
+        smap_ref = db.collection("staffWorkspaceMap").document(staff_uid)
+        smap_doc = smap_ref.get()
+        if not smap_doc.exists or (smap_doc.to_dict() or {}).get("wsId") != ws_id:
+            return json_response({"error": "STAFF_WORKSPACE_MISMATCH"}, 403)
+        if staff_uid == caller_uid and action in ("revoke", "toggle_lock"):
+            return json_response({"error": "CANNOT_MODIFY_SELF"}, 400)
+
+        staff_login_email = str(staff_data.get("loginEmail") or "").strip().lower()
+
+        if action == "reset_password":
+            new_password = str(data.get("password") or data.get("newPassword") or "")
+            if len(new_password) < 6:
+                return json_response({"error": "WEAK_PASSWORD"}, 400)
+            try:
+                auth.update_user(staff_uid, password=new_password)
+                auth.revoke_refresh_tokens(staff_uid)
+            except Exception as exc:
+                print(f"[Staff Account] reset_password failed for {staff_uid}: {exc}")
+                return json_response({"error": "AUTH_UPDATE_FAILED"}, 500)
+            _revoke_workspace_user_sessions(ws_ref, staff_uid, staff_login_email)
+            staff_ref.set({"updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
+            return json_response({"ok": True, "action": "reset_password", "staffId": staff_id, "staffUid": staff_uid})
+
+        if action == "toggle_lock":
+            locked = bool(data["locked"]) if "locked" in data else (not bool(staff_data.get("accountLocked")))
+            try:
+                auth.update_user(staff_uid, disabled=locked)
+                if locked:
+                    auth.revoke_refresh_tokens(staff_uid)
+            except Exception as exc:
+                print(f"[Staff Account] toggle_lock failed for {staff_uid}: {exc}")
+                return json_response({"error": "AUTH_UPDATE_FAILED"}, 500)
+            smap_ref.set({"active": (not locked), "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
+            staff_ref.set({"accountLocked": locked, "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
+            if locked:
+                _revoke_workspace_user_sessions(ws_ref, staff_uid, staff_login_email)
+            return json_response({"ok": True, "action": "toggle_lock", "staffId": staff_id, "staffUid": staff_uid, "locked": locked})
+
+        if action == "update":
+            next_role = "manager" if str(data.get("accessRole") or staff_data.get("accessRole") or "staff").strip().lower() == "manager" else "staff"
+            if next_role == "manager" and staff_data.get("accessRole") != "manager":
+                existing_staff_docs = list(ws_ref.collection("staff").stream())
+                used_managers = sum(
+                    1 for s in existing_staff_docs
+                    if s.id != staff_id
+                    and (s.to_dict() or {}).get("loginEnabled") is True
+                    and (s.to_dict() or {}).get("accessRole") == "manager"
+                )
+                if max_managers != -1 and used_managers >= max_managers:
+                    return json_response({
+                        "error": "QUOTA_EXCEEDED_MANAGERS",
+                        "maxManagers": max_managers,
+                        "usedManagers": used_managers,
+                    }, 403)
+            next_name = str(data.get("name") or staff_data.get("name") or "").strip()[:100]
+            raw_branches = data.get("branchIds") if "branchIds" in data else (staff_data.get("branchIds") or ["BR-001"])
+            next_branches = [str(b).strip()[:64] for b in raw_branches if str(b).strip()][:20] if isinstance(raw_branches, list) else ["BR-001"]
+            if not next_branches:
+                next_branches = ["BR-001"]
+            if next_name:
+                try:
+                    auth.update_user(staff_uid, display_name=next_name)
+                except Exception as exc:
+                    print(f"[Staff Account] update display_name failed for {staff_uid}: {exc}")
+            smap_ref.set({
+                "role": next_role,
+                "branchIds": next_branches,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+            st_patch = {
+                "accessRole": next_role,
+                "branchIds": next_branches,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }
+            if next_name:
+                st_patch["name"] = next_name
+            staff_ref.set(st_patch, merge=True)
+            ws_ref.set({"staffRoles": {staff_uid: next_role}, "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
+            return json_response({
+                "ok": True,
+                "action": "update",
+                "staffId": staff_id,
+                "staffUid": staff_uid,
+                "accessRole": next_role,
+                "branchIds": next_branches,
+            })
+
+        # action == "revoke"
+        try:
+            auth.revoke_refresh_tokens(staff_uid)
+        except Exception:
+            pass
+        smap_ref.set({"active": False, "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
+        staff_ref.set({
+            "loginEnabled": False,
+            "accountLocked": False,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+        _revoke_workspace_user_sessions(ws_ref, staff_uid, staff_login_email)
+        ws_remove = {"updatedAt": firestore.SERVER_TIMESTAMP, "staffUids": firestore.ArrayRemove([staff_uid])}
+        if staff_login_email:
+            ws_remove["staffEmails"] = firestore.ArrayRemove([staff_login_email])
+        ws_ref.update(ws_remove)
+        return json_response({"ok": True, "action": "revoke", "staffId": staff_id, "staffUid": staff_uid})
 
     elif path == "/reviews" and method == "POST":
         user = require_user(req)

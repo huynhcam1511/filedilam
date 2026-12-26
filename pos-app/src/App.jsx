@@ -25,10 +25,12 @@ import {
   Boxes,
   CalendarClock,
   Factory,
+  BookOpen,
+  PhoneCall,
 } from 'lucide-react';
 import { auth, db, googleProvider } from './firebase';
 import SideDrawer from './components/SideDrawer';
-import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, getEffectiveLimits, getMonthKey, hasPermission, loadNavPrefs, resolveEffectiveTier, resolveIndustryEntitlement, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
+import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, formatUserIdentity, getEffectiveLimits, getMonthKey, getTierDisplayName, hasPermission, loadNavPrefs, resolveEffectiveTier, resolveIndustryEntitlement, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
 import { getIndustryPreset, INDUSTRY_PRESETS } from './services/industryPresets';
 import { loadWorkspaceCatalogs, saveWorkspaceCatalogs } from './services/masterCatalogs';
 import {
@@ -43,9 +45,11 @@ import { decryptText, isEncryptedValue } from './services/crypto';
 import { DEMO_ATTENDANCE, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_ROSTER, DEMO_SHIFTS, DEMO_STAFF, DEMO_STOCK_INS, getDemoDataset } from './services/demoData';
 import {
   claimPendingEntitlement,
+  claimShopSlug,
   ensureWorkspaceAndSeed,
   reportClientError,
   resolveStaffInvite,
+  resolveStaffWorkspaceMap,
   submitBetaFeedback,
   syncWorkspaceStaffInvites,
   trackSignInTelemetry,
@@ -55,6 +59,8 @@ import {
   clearWorkspaceDemoData,
 } from './services/posStore';
 import LoginPage from './pages/LoginPage';
+import AccountPage from './pages/AccountPage';
+import ReportsCatalogPage from './pages/ReportsCatalogPage';
 import DashboardPage from './pages/DashboardPage';
 import PosPage from './pages/PosPage';
 import OrdersPage from './pages/OrdersPage';
@@ -71,6 +77,7 @@ import { HrStaffPage, HrPayrollPage } from './pages/HrPages';
 import ReceiptModal from './components/ReceiptModal';
 import PricingSection from './components/PricingSection';
 import TopNavBar from './components/TopNavBar';
+import SidebarNav from './components/SidebarNav';
 import OnboardingModal from './components/OnboardingModal';
 import { buildBlankWorkspaceState } from './services/setupProgress';
 import { Agentation } from 'agentation';
@@ -208,6 +215,9 @@ export default function App() {
     return 'dashboard';
   });
   const [settingsInitialTab, setSettingsInitialTab] = useState('brand');
+  const [ordersPreset, setOrdersPreset] = useState('all');
+  const [customersInitialKind, setCustomersInitialKind] = useState('customer');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [masterCatalogs, setMasterCatalogs] = useState(() => loadWorkspaceCatalogs('demo', 'retail_fnb', {}));
   const [securityConfig, setSecurityConfig] = useState(() => loadSecurityConfig('demo', ''));
   const [auditLogs, setAuditLogs] = useState(() => loadAuditLogs('demo'));
@@ -227,6 +237,9 @@ export default function App() {
   const [sessionRevokedMsg, setSessionRevokedMsg] = useState('');
   const [rolePermissions, setRolePermissions] = useState(DEFAULT_ROLE_PERMISSIONS);
   const [showGuide, setShowGuide] = useState(false);
+  const [guideSection, setGuideSection] = useState('quickstart');
+  const [staffAccessDeniedMsg, setStaffAccessDeniedMsg] = useState('');
+  const [globalToast, setGlobalToast] = useState({ text: '', tone: 'success' });
   const [initialUpgradePlan, setInitialUpgradePlan] = useState(() => {
     if (typeof window === 'undefined') return '';
     try {
@@ -239,8 +252,11 @@ export default function App() {
   const [showPricing, setShowPricing] = useState(() => Boolean(initialUpgradePlan));
   const [privacyPin, setPrivacyPin] = useState('');
   const [showFeedback, setShowFeedback] = useState(false);
+  const [fbTopics, setFbTopics] = useState([]);
   const [fbText, setFbText] = useState('');
+  const [fbPhone, setFbPhone] = useState('');
   const [fbSent, setFbSent] = useState(false);
+  const [fbSubmitting, setFbSubmitting] = useState(false);
   const [reprintOrder, setReprintOrder] = useState(null);
   const [showOnboarding, setShowOnboarding] = useState(() => {
     try {
@@ -355,6 +371,10 @@ export default function App() {
   }, []);
 
   const handleBackToPortal = () => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.remove('fdl-app-locked');
+      document.body.classList.remove('fdl-app-locked');
+    }
     if (typeof window.__FDL_BACK_TO_PORTAL__ === 'function') {
       window.__FDL_BACK_TO_PORTAL__();
     } else {
@@ -399,12 +419,52 @@ export default function App() {
         return;
       }
       try {
+        // 1. Check staffWorkspaceMap/{uid} FIRST (O(1) authoritative staff/manager mapping)
+        const staffMap = await resolveStaffWorkspaceMap(u.uid).catch(() => null);
+        if (staffMap) {
+          if (staffMap.active === false) {
+            setStaffAccessDeniedMsg('Tài khoản nhân viên đã bị khóa hoặc thu hồi quyền.');
+            setWsId('');
+            setStaffSession(null);
+            setIsDemoMode(true);
+            setEntitlementReady(true);
+            await signOut(auth).catch(() => {});
+            return;
+          }
+          if (staffMap.wsId) {
+            const staffRole = staffMap.role === 'manager' ? 'manager' : 'staff';
+            const staffInd = staffMap.industryId || 'retail_fnb';
+            setStaffSession({
+              ...staffMap,
+              workspaceId: staffMap.wsId,
+              industryId: staffInd,
+              branchIds: Array.isArray(staffMap.branchIds) ? staffMap.branchIds : [],
+            });
+            setInviteMismatch(null);
+            setStaffAccessDeniedMsg('');
+            setWsId(staffMap.wsId);
+            setIsDemoMode(false);
+            setEntitlementReady(true);
+            setRoleMode(staffRole);
+            setTab(staffRole === 'manager' ? 'dashboard' : 'pos');
+            try {
+              localStorage.setItem('fdl_pos_role_mode', staffRole);
+              const ctx = { appId: APP_ID, industry: staffInd, title: getIndustryPreset(staffInd).name };
+              localStorage.setItem('fdl_launch_ctx', JSON.stringify(ctx));
+              setLaunchContext(ctx);
+            } catch {}
+            return;
+          }
+        }
+
+        // 2. Fallback to legacy Gmail invites
         const invite = await resolveStaffInvite(u.email).catch(() => null);
         if (invite && invite.workspaceId) {
           const staffRole = invite.role === 'manager' ? 'manager' : 'staff';
           const staffInd = invite.industryId || 'core';
           setStaffSession(invite);
           setInviteMismatch(null);
+          setStaffAccessDeniedMsg('');
           setWsId(invite.workspaceId);
           setIsDemoMode(false);
           setEntitlementReady(true);
@@ -983,17 +1043,20 @@ export default function App() {
     [activeEntitlement, tier]
   );
   const effectiveTier = previewTier || activeTier;
-  const limits = useMemo(() => getEffectiveLimits(effectiveTier, freeBetaMode), [effectiveTier, freeBetaMode]);
+  const limits = useMemo(
+    () => getEffectiveLimits(effectiveTier, freeBetaMode, activeEntitlement || appEntitlement),
+    [effectiveTier, freeBetaMode, activeEntitlement, appEntitlement]
+  );
 
   const planSummary = useMemo(() => {
     const cycle = activeEntitlement?.billingCycle;
-    let name = limits.label;
-    if (activeTier === 'free') name = 'Gói Miễn phí';
-    else if (activeTier === 'go') name = cycle === 'yearly' ? 'Gói Go • Năm' : 'Gói Go • Tháng';
-    else if (activeTier === 'plus' || activeTier === 'starter') name = cycle === 'yearly' ? 'Gói Plus • Năm' : 'Gói Plus • Tháng';
-    else if (activeTier === 'pro') name = cycle === 'yearly' ? 'Gói Pro • Năm' : 'Gói Pro • Tháng';
-    else if (activeTier === 'lifetime_plus') name = 'Plus Trọn đời';
-    else if (activeTier === 'lifetime_pro' || activeTier === 'lifetime') name = 'Pro Trọn đời';
+    const tierLabel = getTierDisplayName(effectiveTier);
+    let name = tierLabel;
+    if (effectiveTier === 'free') name = tierLabel;
+    else if (effectiveTier === 'lifetime_plus') name = 'Nâng cao Trọn đời';
+    else if (effectiveTier === 'lifetime_pro' || effectiveTier === 'lifetime') name = 'Chuyên nghiệp Trọn đời';
+    else if (cycle === 'yearly') name = `${tierLabel} • Năm`;
+    else if (cycle === 'monthly') name = `${tierLabel} • Tháng`;
 
     let expiryLabel = '';
     if (activeTier.startsWith('lifetime')) {
@@ -1014,7 +1077,7 @@ export default function App() {
         : Object.values(INDUSTRY_PRESETS);
 
     return { name, expiryLabel, allowedIndustries };
-  }, [activeTier, freeBetaMode, limits.label, activeEntitlement]);
+  }, [effectiveTier, activeTier, freeBetaMode, limits.label, activeEntitlement]);
 
   const preset = getIndustryPreset(launchContext?.industry);
   const industryId = preset.id || launchContext?.industry || 'core';
@@ -1066,7 +1129,7 @@ export default function App() {
       ).catch(() => {});
     }
     recordAuditLog(wsId, {
-      actorEmail: user?.email || '',
+      actorEmail: formatUserIdentity(user?.email) || '',
       actorRole: roleMode,
       module: 'Phiên bản & Cập nhật',
       summary: `Cập nhật an toàn lên Core ${versionInfo.latestCoreVer}${industryId !== 'core' ? ` / ${preset.name} ${versionInfo.latestIndVer}` : ''} (giữ nguyên 100% dữ liệu)`,
@@ -1102,8 +1165,8 @@ export default function App() {
 
   const logAudit = (action, module, summary) => {
     const { entry, next } = recordAuditLog(wsId, {
-      actorEmail: user?.email || securityConfig?.ownerEmail || 'chu-tiem@filedilam.vn',
-      actorName: user?.displayName || (roleMode === 'owner' ? (preset.ownerTitle || 'Chủ cửa hàng') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'),
+      actorEmail: formatUserIdentity(user?.email) || securityConfig?.ownerEmail || 'chu-tiem@filedilam.vn',
+      actorName: user?.displayName || formatUserIdentity(user?.email) || (roleMode === 'owner' ? (preset.ownerTitle || 'Chủ cửa hàng') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'),
       actorRole: roleMode,
       action,
       module,
@@ -1168,6 +1231,31 @@ export default function App() {
   }, [wsId, workspace?.rolePermissions]);
 
   useEffect(() => {
+    if (!user?.uid || !staffSession?.wsId) return undefined;
+    const unsubMap = onSnapshot(
+      doc(db, 'staffWorkspaceMap', user.uid),
+      (snap) => {
+        if (!snap.exists()) {
+          setSessionRevokedMsg('Tài khoản nhân viên đã bị khóa hoặc thu hồi quyền.');
+          signOut(auth).catch(() => {});
+          return;
+        }
+        const d = snap.data() || {};
+        if (d.active === false) {
+          setSessionRevokedMsg('Tài khoản nhân viên đã bị khóa hoặc thu hồi quyền.');
+          signOut(auth).catch(() => {});
+          return;
+        }
+        const nextRole = d.role === 'manager' ? 'manager' : 'staff';
+        setRoleMode(nextRole);
+        setStaffSession((prev) => (prev ? { ...prev, ...d } : prev));
+      },
+      () => {}
+    );
+    return () => unsubMap();
+  }, [user?.uid, staffSession?.wsId]);
+
+  useEffect(() => {
     const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
     const deviceLabel = /iPhone|iPad|Android/i.test(ua)
       ? (/iPhone|iPad/i.test(ua) ? 'iPhone / iPad' : 'Điện thoại Android')
@@ -1177,6 +1265,7 @@ export default function App() {
     const curSession = {
       id: deviceId,
       deviceId,
+      uid: user?.uid || 'guest',
       deviceLabel,
       email,
       role: roleMode,
@@ -1198,15 +1287,99 @@ export default function App() {
       (snap) => {
         const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
         setActiveSessions(list);
+        const curRec = list.find((s) => s.id === deviceId || s.deviceId === deviceId);
+        if (curRec?.revoked) {
+          setSessionRevokedMsg('Thiết bị này đã được đăng xuất từ xa.');
+          signOut(auth).catch(() => {});
+          return;
+        }
         const check = evaluateDeviceSessions(list, deviceId, user.email, roleMode, limits);
         if (!check.allowed) {
           setSessionRevokedMsg(check.reason);
+          if (roleMode !== 'owner') {
+            signOut(auth).catch(() => {});
+          }
         }
       },
       () => {}
     );
     return () => unsubSess();
-  }, [user?.email, wsId, isDemoMode, deviceId, roleMode, limits?.maxOwnerDevices]);
+  }, [user?.uid, user?.email, wsId, isDemoMode, deviceId, roleMode, limits?.maxOwnerDevices]);
+
+  const currentStaffRecord = useMemo(() => {
+    if (!user || roleMode === 'owner') return null;
+    const normEmail = String(user.email || '').trim().toLowerCase();
+    return (
+      (staffList || []).find(
+        (s) =>
+          (staffSession?.staffId && s.id === staffSession.staffId) ||
+          (s.authUid && s.authUid === user.uid) ||
+          (normEmail && String(s.loginEmail || '').trim().toLowerCase() === normEmail)
+      ) || null
+    );
+  }, [user, roleMode, staffList, staffSession?.staffId]);
+
+  const scopedCatalogs = useMemo(() => {
+    const allowed = Array.isArray(staffSession?.branchIds) && staffSession.branchIds.length > 0
+      ? staffSession.branchIds
+      : Array.isArray(currentStaffRecord?.branchIds) && currentStaffRecord.branchIds.length > 0
+        ? currentStaffRecord.branchIds
+        : [];
+    if (roleMode === 'owner' || allowed.length === 0) return masterCatalogs;
+    const allowedSet = new Set(allowed);
+    const filteredWh = (masterCatalogs?.warehouses || []).filter((w) => allowedSet.has(w.id));
+    if (filteredWh.length === 0) return masterCatalogs;
+    return { ...masterCatalogs, warehouses: filteredWh };
+  }, [masterCatalogs, roleMode, staffSession?.branchIds, currentStaffRecord?.branchIds]);
+
+  useEffect(() => {
+    if (roleMode === 'owner') return;
+    if (tab === 'account' || tab === 'pos' || tab === 'orders' || tab === 'shifts' || tab === 'customers') return;
+    if (tab === 'settings') {
+      setTab(roleMode === 'manager' ? 'dashboard' : 'pos');
+      return;
+    }
+    const permMap = {
+      dashboard: 'view_cashbook',
+      report: 'view_reports',
+      report_list: 'view_reports',
+      expenses: 'view_reports',
+      cashbook: 'view_cashbook',
+      inventory: 'manage_inventory',
+      lowstock: 'manage_inventory',
+      stock_in: 'manage_inventory',
+      materials: 'manage_inventory',
+      production: 'manage_inventory',
+      hr_staff: 'manage_hr',
+      hr_payroll: 'manage_hr',
+    };
+    const required = permMap[tab];
+    if (tab === 'dashboard' && roleMode === 'manager') return;
+    if (required && !hasPermission(roleMode, required, rolePermissions)) {
+      setTab(roleMode === 'manager' ? 'dashboard' : 'pos');
+    }
+  }, [tab, roleMode, rolePermissions]);
+
+  const handleRemoteRevokeSession = (sessId) => {
+    if (!sessId) return;
+    setActiveSessions((prev) => prev.map((s) => (s.id === sessId ? { ...s, revoked: true } : s)));
+    if (!isDemoMode && wsId) {
+      const targetSess = (activeSessions || []).find((s) => s.id === sessId);
+      const patch = {
+        revoked: true,
+        updatedAt: serverTimestamp(),
+        ...(targetSess?.uid ? { uid: targetSess.uid } : {}),
+      };
+      setDoc(doc(db, 'webapp_workspaces', wsId, 'sessions', sessId), patch, { merge: true }).catch(() => {});
+    }
+    logAudit('SECURITY', 'Thiết bị đăng nhập', `Đăng xuất từ xa thiết bị ${sessId}`);
+  };
+
+  const showGlobalToast = (text, tone = 'success') => {
+    if (!text) return;
+    setGlobalToast({ text, tone });
+    setTimeout(() => setGlobalToast({ text: '', tone: 'success' }), 3000);
+  };
 
   const allNavItems = useMemo(
     () => {
@@ -1299,6 +1472,7 @@ export default function App() {
     channels = [],
     mode = 'sample',
     shopName: modalShopName = '',
+    shopSlug: modalShopSlug = '',
   } = {}) => {
     try {
       localStorage.removeItem('fdl_needs_onboarding');
@@ -1320,6 +1494,10 @@ export default function App() {
       String(ownerName || trialMeta?.ownerName || trialMeta?.fullName || shopBrand?.ownerName || '').trim();
     const resolvedProvince =
       String(trialMeta?.province || workspace?.province || '').trim();
+    const resolvedSlug = String(modalShopSlug || trialMeta?.shopSlug || '').trim();
+    if (user?.uid && !staffSession && !previewTier && targetWsId && (resolvedSlug || resolvedShopName)) {
+      claimShopSlug(user, targetWsId, resolvedShopName, resolvedSlug).catch(() => {});
+    }
 
     if (mode === 'blank') {
       demoClearedRef.current = true;
@@ -1413,6 +1591,7 @@ export default function App() {
         demoCleared: false,
         industry: resolvedInd,
         ...(resolvedShopName ? { shopName: resolvedShopName, name: resolvedShopName } : {}),
+        ...(resolvedSlug ? { shopSlug: resolvedSlug } : {}),
       };
       setWorkspace((prev) => ({ ...(prev || {}), ...samplePatch }));
       if (!user) {
@@ -1438,6 +1617,7 @@ export default function App() {
       ...blank.workspacePatch,
       ownerName: resolvedOwnerName,
       openHours: String(openHours || '').trim(),
+      ...(resolvedSlug ? { shopSlug: resolvedSlug } : {}),
     };
     setRawProducts([]);
     setProducts([]);
@@ -1462,6 +1642,31 @@ export default function App() {
     }
   };
 
+  const isGuestTrial = !user && Boolean(launchContext?.guestTrial || (launchContext?.industry && !launchContext?.shopLogin));
+  const isWorkspaceShellActive =
+    user !== undefined &&
+    (Boolean(user) || isGuestTrial) &&
+    !inviteMismatch &&
+    !(blockedInfo && !previewTier) &&
+    !(!isDemoMode && !entitlementReady && !launchContext?.industry);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const rootEl = document.documentElement;
+    const bodyEl = document.body;
+    if (isWorkspaceShellActive) {
+      rootEl.classList.add('fdl-app-locked');
+      bodyEl.classList.add('fdl-app-locked');
+    } else {
+      rootEl.classList.remove('fdl-app-locked');
+      bodyEl.classList.remove('fdl-app-locked');
+    }
+    return () => {
+      rootEl.classList.remove('fdl-app-locked');
+      bodyEl.classList.remove('fdl-app-locked');
+    };
+  }, [isWorkspaceShellActive]);
+
   if (user === undefined) {
     return (
       <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
@@ -1470,32 +1675,58 @@ export default function App() {
     );
   }
 
-  const isGuestTrial = !user && Boolean(launchContext?.guestTrial || (launchContext?.industry && !launchContext?.shopLogin));
-
   if (!user && !isGuestTrial) {
+    const authNoticeMsg = staffAccessDeniedMsg || sessionRevokedMsg;
     return (
-      <LoginPage
-        shopSlug={shopSlug}
-        onSelectPostLoginTab={(nextTab) => {
-          if (nextTab) setTab(nextTab);
-        }}
-        onEnterGuestTrial={() => {
-          setShopSlug('');
-          const nextCtx = {
-            appId: APP_ID,
-            industry: launchContext?.industry || 'retail_fnb',
-            guestTrial: true,
-            shopLogin: false,
-          };
-          try {
-            localStorage.setItem('fdl_launch_ctx', JSON.stringify(nextCtx));
-            if (localStorage.getItem('fdl_needs_onboarding') === '1') {
-              setShowOnboarding(true);
-            }
-          } catch {}
-          setLaunchContext(nextCtx);
-        }}
-      />
+      <>
+        <LoginPage
+          shopSlug={shopSlug}
+          onSelectPostLoginTab={(nextTab) => {
+            if (nextTab) setTab(nextTab);
+          }}
+          onEnterGuestTrial={() => {
+            setShopSlug('');
+            const nextCtx = {
+              appId: APP_ID,
+              industry: launchContext?.industry || 'retail_fnb',
+              guestTrial: true,
+              shopLogin: false,
+            };
+            try {
+              localStorage.setItem('fdl_launch_ctx', JSON.stringify(nextCtx));
+              if (localStorage.getItem('fdl_needs_onboarding') === '1') {
+                setShowOnboarding(true);
+              }
+            } catch {}
+            setLaunchContext(nextCtx);
+          }}
+        />
+        {authNoticeMsg && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4">
+              <div className="space-y-1.5">
+                <div className="text-xs font-bold uppercase tracking-wider text-rose-600">
+                  Thông báo truy cập
+                </div>
+                <h3 className="text-sm font-bold text-slate-900">Không thể tiếp tục phiên làm việc</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">{authNoticeMsg}</p>
+              </div>
+              <div className="flex justify-end pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStaffAccessDeniedMsg('');
+                    setSessionRevokedMsg('');
+                  }}
+                  className="h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+                >
+                  Đã hiểu
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
     );
   }
 
@@ -1506,7 +1737,7 @@ export default function App() {
           <div className="w-10 h-10 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto font-bold text-base">!</div>
           <h2 className="text-base font-bold text-slate-900">Tài khoản chưa được cấp quyền vào shop này</h2>
           <p className="text-xs text-slate-600 leading-relaxed">
-            Gmail <strong className="text-slate-900">{inviteMismatch.email}</strong> chưa có trong danh sách nhân viên của shop này. Vui lòng nhờ Chủ shop thêm Gmail của bạn tại mục <strong>Nhân viên &amp; Bảo mật</strong>, hoặc mở dùng thử cửa hàng mới của riêng bạn.
+            Gmail <strong className="text-slate-900">{formatUserIdentity(inviteMismatch.email)}</strong> chưa có trong danh sách nhân viên của shop này. Vui lòng nhờ Chủ shop thêm Gmail của bạn tại mục <strong>Nhân viên &amp; Bảo mật</strong>, hoặc mở dùng thử cửa hàng mới của riêng bạn.
           </p>
           <div className="pt-2 flex items-center justify-center gap-2">
             <button
@@ -1559,7 +1790,7 @@ export default function App() {
       <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
         <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
         <div className="text-sm font-semibold text-slate-700">
-          Đang vào không gian làm việc {shopBrand?.shopName || user?.displayName || 'của bạn'}...
+          Đang vào không gian làm việc {shopBrand?.shopName || user?.displayName || formatUserIdentity(user?.email) || 'của bạn'}...
         </div>
         <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
       </div>
@@ -1652,16 +1883,45 @@ export default function App() {
     logAudit('DELETE', 'Khách hàng & NCC', `Xóa đối tác ${id}`);
   };
 
+  const FEEDBACK_TOPICS = [
+    'Giao diện mới',
+    'Bán online',
+    'Quản lý hàng hóa',
+    'Bán hàng (POS)',
+    'Nhập hàng',
+    'Kiểm kho',
+    'Xem báo cáo',
+    'Công nợ khách hàng',
+    'Nhân sự & Lương',
+    'Khác',
+  ];
+
+  const handleToggleFbTopic = (topic) => {
+    setFbTopics((prev) => (prev.includes(topic) ? prev.filter((t) => t !== topic) : [...prev, topic]));
+  };
+
   const handleSendFeedback = async (e) => {
     e.preventDefault();
-    if (!fbText.trim()) return;
-    await submitBetaFeedback(user, fbText);
-    setFbText('');
-    setFbSent(true);
-    setTimeout(() => {
-      setFbSent(false);
-      setShowFeedback(false);
-    }, 1200);
+    if (!fbText.trim() && fbTopics.length === 0) return;
+    setFbSubmitting(true);
+    try {
+      await submitBetaFeedback(user, {
+        topics: fbTopics,
+        message: fbText,
+        phone: fbPhone,
+        industryId,
+      });
+      setFbText('');
+      setFbTopics([]);
+      setFbPhone('');
+      setFbSent(true);
+      setTimeout(() => {
+        setFbSent(false);
+        setShowFeedback(false);
+      }, 1500);
+    } finally {
+      setFbSubmitting(false);
+    }
   };
 
   const navItems = orderedNavCatalog.filter((it) => {
@@ -1703,8 +1963,46 @@ export default function App() {
     );
   }
 
+  const handleNavigateTab = (nextTab) => {
+    if (nextTab === 'stockin') {
+      setTab('stock_in');
+      return;
+    }
+    if (nextTab === 'orders_cod') {
+      setOrdersPreset('cod');
+      setTab('orders');
+      return;
+    }
+    if (nextTab === 'orders_returns') {
+      setOrdersPreset('returns');
+      setTab('orders');
+      return;
+    }
+    if (nextTab === 'orders') {
+      setOrdersPreset('all');
+      setTab('orders');
+      return;
+    }
+    if (nextTab === 'promotions') {
+      setSettingsInitialTab('promos');
+      setTab('settings');
+      return;
+    }
+    if (nextTab === 'suppliers') {
+      setCustomersInitialKind('supplier');
+      setTab('customers');
+      return;
+    }
+    if (nextTab === 'customers') {
+      setCustomersInitialKind('customer');
+      setTab('customers');
+      return;
+    }
+    setTab(nextTab);
+  };
+
   return (
-    <div className="h-screen overflow-hidden bg-[#f4f6f9] flex flex-col">
+    <div className={tab === 'pos' ? 'h-screen w-screen overflow-hidden flex flex-col bg-white' : 'h-screen overflow-hidden bg-white flex flex-col'}>
       {previewTier && (
         <div className="h-9 px-4 bg-slate-900 text-white text-xs font-medium flex items-center justify-between gap-3 flex-shrink-0 z-50">
           <span>
@@ -1723,71 +2021,180 @@ export default function App() {
           </button>
         </div>
       )}
-      <TopNavBar
-        user={user}
-        wsId={wsId}
-        workspace={workspace}
-        shopBrand={shopBrand}
-        activeTheme={activeTheme}
-        preset={preset}
-        industryId={industryId}
-        launchContext={launchContext}
-        tab={tab}
-        onSelectTab={(nextTab) => setTab(nextTab === 'stockin' ? 'stock_in' : nextTab)}
-        roleMode={roleMode}
-        rolePermissions={rolePermissions}
-        hiddenNavSet={hiddenNavSet}
-        navPrefs={navPrefs}
-        tier={tier}
-        limits={limits}
-        usage={usage}
-        planSummary={planSummary}
-        staffSession={staffSession}
-        versionInfo={versionInfo}
-        products={products}
-        orders={orders}
-        cashbook={cashbook}
-        stockIns={stockIns}
-        shifts={shifts}
-        auditLogs={auditLogs}
-        navItems={navItems}
-        onOpenPricing={() => setShowPricing(true)}
-        onOpenGuide={() => setShowGuide(true)}
-        onOpenFeedback={() => setShowFeedback(true)}
-        onOpenSubscription={() => {
-          if (roleMode === 'owner') {
-            setSettingsInitialTab('subscription');
-            setTab('settings');
-          } else {
-            setShowPricing(true);
-          }
-        }}
-        onSwitchIndustry={(nextInd) => {
-          const nextPreset = getIndustryPreset(nextInd);
-          const nextCtx = { appId: 'pos', industry: nextInd, title: nextPreset.name };
-          try {
-            localStorage.setItem('fdl_launch_ctx', JSON.stringify(nextCtx));
-          } catch {}
-          setLaunchContext(nextCtx);
-        }}
-        onBackToPortal={handleBackToPortal}
-        onSignInGoogle={() => signInWithPopup(auth, googleProvider).catch(() => {})}
-        onSignOut={async () => {
-          await signOut(auth);
-          window.location.replace('/');
-        }}
-        onInspectOrder={(order) => setReprintOrder(order)}
-      />
 
-      <div className="flex-1 min-h-0 flex relative">
-        <main
-          className={`flex-1 min-h-0 w-full bg-white ${
-            ['dashboard', 'pos', 'orders', 'cashbook', 'inventory', 'report', 'lowstock', 'customers', 'settings', 'shifts', 'stock_in', 'expenses'].includes(tab)
-              ? 'overflow-hidden'
-              : 'overflow-y-auto p-4 sm:p-5 space-y-4'
-          }`}
-        >
+      {tab === 'pos' ? (
+        <div className="flex-1 min-h-0 w-full overflow-hidden flex flex-col bg-white">
           <TabErrorBoundary tabKey={tab} onReset={() => setTab('dashboard')}>
+            <PosPage
+              user={user}
+              wsId={wsId}
+              workspace={workspace}
+              products={products}
+              partners={partners}
+              shifts={shifts}
+              branchId={workspace?.activeBranchId || masterCatalogs?.warehouses?.[0]?.id || 'main'}
+              isDemoMode={isDemoMode}
+              searchQuery=""
+              usage={usage}
+              limits={limits}
+              shopBrand={shopBrand}
+              preset={preset}
+              onGoInventory={() => setTab('inventory')}
+              onGoSettings={() => setTab('settings')}
+              onGoOrders={() => setTab('orders')}
+              onExitPos={() => setTab('dashboard')}
+              onLocalOrderAdd={(newOrder) => {
+                setOrders((prev) => {
+                  const next = [newOrder, ...prev];
+                  persistGuestList('orders', next);
+                  return next;
+                });
+                logAudit('CREATE', 'Đơn hàng', `Bán POS đơn ${newOrder.id} (${new Intl.NumberFormat('vi-VN').format(Number(newOrder.total) || 0)} đ)`);
+              }}
+              onLocalProductPatch={handleLocalProductPatch}
+              onLocalCashbookAdd={(entry) => {
+                handleLocalCashbookAdd(entry);
+                logAudit('CREATE', 'Thu – Chi', `${entry.title} (${new Intl.NumberFormat('vi-VN').format(Number(entry.amount) || 0)} đ)`);
+              }}
+            />
+          </TabErrorBoundary>
+        </div>
+      ) : (
+      <div className="flex-1 min-h-0 w-full flex overflow-hidden">
+        <SidebarNav
+          user={user}
+          workspace={workspace}
+          shopBrand={shopBrand}
+          preset={preset}
+          industryId={industryId}
+          tab={tab}
+          ordersPreset={ordersPreset}
+          customersInitialKind={customersInitialKind}
+          settingsInitialTab={settingsInitialTab}
+          onSelectTab={handleNavigateTab}
+          roleMode={roleMode}
+          rolePermissions={rolePermissions}
+          hiddenNavSet={hiddenNavSet}
+          navPrefs={navPrefs}
+          versionInfo={versionInfo}
+          mobileOpen={mobileNavOpen}
+          onCloseMobile={() => setMobileNavOpen(false)}
+          onBackToPortal={handleBackToPortal}
+        />
+
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-white">
+          <TopNavBar
+            user={user}
+            wsId={wsId}
+            workspace={workspace}
+            shopBrand={shopBrand}
+            activeTheme={activeTheme}
+            preset={preset}
+            industryId={industryId}
+            launchContext={launchContext}
+            tab={tab}
+            ordersPreset={ordersPreset}
+            customersInitialKind={customersInitialKind}
+            settingsInitialTab={settingsInitialTab}
+            onSelectTab={handleNavigateTab}
+            roleMode={roleMode}
+            planSummary={planSummary}
+            staffSession={staffSession}
+            products={products}
+            orders={orders}
+            cashbook={cashbook}
+            stockIns={stockIns}
+            shifts={shifts}
+            auditLogs={auditLogs}
+            navItems={navItems}
+            onOpenMobileMenu={() => setMobileNavOpen(true)}
+            onOpenGuide={() => {
+              if (tab === 'pos') {
+                window.dispatchEvent(new Event('fdl:replay-pos-tour'));
+              } else {
+                setShowGuide(true);
+              }
+            }}
+            onOpenFeedback={() => setShowFeedback(true)}
+            onOpenAccount={() => {
+              setTab('account');
+            }}
+            onOpenSettings={(subTab) => {
+              setSettingsInitialTab(subTab || 'profile');
+              setTab('settings');
+            }}
+            onOpenThemeSettings={() => {
+              setSettingsInitialTab('theme');
+              setTab('settings');
+            }}
+            onSwitchIndustry={(nextInd) => {
+              const nextPreset = getIndustryPreset(nextInd);
+              const nextCtx = { appId: 'pos', industry: nextInd, title: nextPreset.name };
+              try {
+                localStorage.setItem('fdl_launch_ctx', JSON.stringify(nextCtx));
+              } catch {}
+              setLaunchContext(nextCtx);
+            }}
+            onBackToPortal={handleBackToPortal}
+            onSignInGoogle={() => signInWithPopup(auth, googleProvider).catch(() => {})}
+            onSignOut={async () => {
+              await signOut(auth);
+              window.location.replace('/');
+            }}
+            onInspectOrder={(order) => setReprintOrder(order)}
+          />
+
+          <main
+            className={`flex-1 min-h-0 w-full bg-white ${
+              ['dashboard', 'pos', 'orders', 'cashbook', 'inventory', 'materials', 'report', 'report_list', 'lowstock', 'customers', 'settings', 'account', 'shifts', 'stock_in', 'production', 'expenses', 'hr_staff', 'hr_payroll'].includes(tab)
+                ? 'overflow-hidden'
+                : 'overflow-y-auto p-4 sm:p-5 space-y-4'
+            }`}
+          >
+          <TabErrorBoundary tabKey={tab} onReset={() => setTab('dashboard')}>
+          {tab === 'account' && user && (
+            <AccountPage
+              user={user}
+              wsId={wsId}
+              workspace={workspace}
+              roleMode={roleMode}
+              staffRecord={currentStaffRecord}
+              activeSessions={activeSessions}
+              currentDeviceId={deviceId}
+              onRemoteRevokeSession={handleRemoteRevokeSession}
+              onProfileUpdated={(patch) => {
+                if (patch && typeof patch === 'object') {
+                  if (roleMode === 'owner') {
+                    setWorkspace((prev) => ({
+                      ...(prev || {}),
+                      ownerName: patch.displayName || prev?.ownerName || '',
+                      ownerProfile: {
+                        ...(prev?.ownerProfile || {}),
+                        ...patch,
+                      },
+                    }));
+                  } else if (currentStaffRecord?.id) {
+                    setStaffList((prev) =>
+                      prev.map((s) =>
+                        s.id === currentStaffRecord.id
+                          ? {
+                              ...s,
+                              name: patch.displayName || s.name,
+                              linkedEmail: patch.linkedEmail ?? s.linkedEmail,
+                              birthday: patch.birthday ?? s.birthday,
+                              address: patch.address ?? s.address,
+                              notes: patch.notes ?? s.notes,
+                            }
+                          : s
+                      )
+                    );
+                  }
+                }
+                logAudit('UPDATE', 'Tài khoản', 'Cập nhật hồ sơ cá nhân');
+              }}
+              onToast={showGlobalToast}
+            />
+          )}
           {tab === 'dashboard' && (
             <DashboardPage
               key={`dash_${brandScopeKey}`}
@@ -1796,6 +2203,7 @@ export default function App() {
               orders={orders}
               cashbook={cashbook}
               stockIns={stockIns}
+              shifts={shifts}
               staffList={staffList}
               auditLogs={auditLogs}
               workspace={workspace}
@@ -1803,10 +2211,16 @@ export default function App() {
               shopBrand={shopBrand}
               securityConfig={securityConfig}
               preset={preset}
+              tier={effectiveTier}
               period={reportPeriod}
               isLoading={Boolean(user) && (!wsId || !syncedFlags.products || !syncedFlags.orders || !syncedFlags.cashbook)}
               onChangePeriod={setReportPeriod}
               onGoPos={() => setTab('pos')}
+              onGoOrders={(presetFilter) => {
+                setOrdersPreset(presetFilter || 'all');
+                setTab('orders');
+              }}
+              onOpenPricing={() => setShowPricing(true)}
               onGoInventory={() => setTab('inventory')}
               onGoCashbook={() => setTab('cashbook')}
               onGoExpenses={() => setTab('expenses')}
@@ -1818,32 +2232,21 @@ export default function App() {
               onGoLowStock={() => setTab('lowstock')}
             />
           )}
-          {tab === 'pos' && (
-            <PosPage
-              user={user}
-              wsId={wsId}
-              workspace={workspace}
-              products={products}
-              searchQuery=""
-              usage={usage}
-              limits={limits}
-              shopBrand={shopBrand}
-              preset={preset}
-              onGoInventory={() => setTab('inventory')}
-              onGoSettings={() => setTab('settings')}
-            />
-          )}
           {tab === 'orders' && (
             <OrdersPage
+              user={user}
               orders={orders}
               products={products}
+              partners={partners}
               catalogs={masterCatalogs}
               workspace={workspace}
               cashbook={cashbook}
               wsId={wsId}
+              branchId={workspace?.activeBranchId || masterCatalogs?.warehouses?.[0]?.id || 'main'}
               isDemoMode={isDemoMode}
               preset={preset}
               isLoading={Boolean(user) && (!wsId || !syncedFlags.orders)}
+              initialFilterPreset={ordersPreset}
               onNavigateTab={(nextTab) => setTab(nextTab)}
               onPrintOrder={(o) => setReprintOrder(o)}
               onLocalOrderAdd={(newOrder) => {
@@ -1871,11 +2274,16 @@ export default function App() {
           )}
           {tab === 'cashbook' && (
             <CashbookPage
+              user={user}
               wsId={wsId}
               cashbook={cashbook}
+              partners={partners}
+              orders={orders}
+              stockIns={stockIns}
+              branchId={workspace?.activeBranchId || masterCatalogs?.warehouses?.[0]?.id || 'main'}
               catalogs={masterCatalogs}
               isDemoMode={isDemoMode}
-              defaultCollectorName={user?.displayName || 'Chủ cửa hàng'}
+              defaultCollectorName={user?.displayName || formatUserIdentity(user?.email) || 'Chủ cửa hàng'}
               onLocalAdd={(entry) => {
                 handleLocalCashbookAdd(entry);
                 logAudit('CREATE', 'Sổ Thu – Chi', `${entry.type === 'in' ? 'Thu' : 'Chi'} "${entry.title}" (${entry.amount}đ)`);
@@ -1926,6 +2334,18 @@ export default function App() {
               onGoShifts={() => setTab('shifts')}
             />
           )}
+          {tab === 'report_list' && (
+            <ReportsCatalogPage
+              orders={orders}
+              products={products}
+              cashbook={cashbook}
+              partners={partners}
+              preset={preset}
+              period={reportPeriod}
+              onChangePeriod={setReportPeriod}
+              onGoOverview={() => setTab('report')}
+            />
+          )}
           {tab === 'lowstock' && (
             <LowStockPage
               products={products}
@@ -1941,6 +2361,7 @@ export default function App() {
               orders={orders}
               partners={partners}
               preset={preset}
+              initialLedgerKind={customersInitialKind}
               onLocalPartnerSave={handleLocalPartnerSave}
               onLocalPartnerDelete={handleLocalPartnerDelete}
               onLocalCashbookAdd={(entry) => {
@@ -1950,16 +2371,32 @@ export default function App() {
               onCollectDebt={async (row) => {
                 const isSupplier = row.debtType === 'supplier' || String(row.id || '').startsWith('SUP-');
                 const paidId = `TXN-${Date.now().toString().slice(-6)}`;
+                const matchedPartner = (partners || []).find(
+                  (p) =>
+                    (row.partnerId && p.id === row.partnerId) ||
+                    (row.phone && p.phone && String(p.phone).trim() === String(row.phone).trim()) ||
+                    (row.partner && p.name && String(p.name).trim().toLowerCase() === String(row.partner).trim().toLowerCase())
+                );
+                const linkedOrderId = row.refOrderId || (row.rowType === 'order' ? row.id : '');
                 const paidEntry = {
                   id: paidId,
                   type: isSupplier ? 'out' : 'in',
-                  ...(isSupplier ? { expenseGroup: 'Nhập hàng' } : {}),
+                  ...(isSupplier ? { expenseGroup: 'Nhập hàng', categoryId: 'stock_in' } : { categoryId: 'debt_collection' }),
                   title: isSupplier
                     ? `Trả nợ NCC ${row.partner} (${row.id})`
                     : `${row.partner} thanh toán nợ (${row.id})`,
                   partner: row.partner,
+                  partnerId: matchedPartner?.id || row.partnerId || '',
                   phone: row.phone || '',
                   amount: row.amount,
+                  refDebtId: row.id || '',
+                  refOrderId: linkedOrderId || '',
+                  refStockInId: row.refStockInId || '',
+                  branchId: row.branchId || workspace?.activeBranchId || masterCatalogs?.warehouses?.[0]?.id || 'main',
+                  staffId: user?.uid || '',
+                  accountId: 'cash',
+                  includeInPnl: row.rowType === 'order' ? false : true,
+                  ...(row.rowType === 'order' ? { source: 'pos_order' } : {}),
                   date: new Date().toISOString().slice(0, 10).split('-').reverse().join('/'),
                 };
                 setCashbook((prev) => {
@@ -1967,16 +2404,51 @@ export default function App() {
                   persistGuestList('cashbook', next);
                   return next;
                 });
+                if (linkedOrderId) {
+                  setOrders((prev) => {
+                    const next = prev.map((o) =>
+                      o.id === linkedOrderId ? { ...o, status: 'paid', debtAmount: 0, paymentMethod: 'cash' } : o
+                    );
+                    persistGuestList('orders', next);
+                    return next;
+                  });
+                }
+                if (matchedPartner?.id) {
+                  setPartners((prev) => {
+                    const next = prev.map((p) =>
+                      p.id === matchedPartner.id
+                        ? { ...p, debtBalance: Math.max(0, Number(p.debtBalance || 0) - Number(row.amount || 0)) }
+                        : p
+                    );
+                    persistGuestList('partners', next);
+                    return next;
+                  });
+                }
                 logAudit('UPDATE', 'Công nợ KH & NCC', `${paidEntry.title} (${new Intl.NumberFormat('vi-VN').format(Number(row.amount) || 0)} đ)`);
                 if (!isDemoMode && wsId && user?.uid) {
                   setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', paidId), {
                     ...paidEntry,
                     createdAt: serverTimestamp(),
                   }).catch(() => {});
-                  if (row.id) {
+                  if (row.rowType !== 'order' && row.id) {
                     setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', row.id), {
                       type: isSupplier ? 'out' : 'in',
                       settledBy: paidId,
+                      updatedAt: serverTimestamp(),
+                    }, { merge: true }).catch(() => {});
+                  }
+                  if (linkedOrderId) {
+                    setDoc(doc(db, 'webapp_workspaces', wsId, 'orders', linkedOrderId), {
+                      status: 'paid',
+                      debtAmount: 0,
+                      settledBy: paidId,
+                      updatedAt: serverTimestamp(),
+                    }, { merge: true }).catch(() => {});
+                  }
+                  if (matchedPartner?.id) {
+                    const nextPartnerDebt = Math.max(0, Number(matchedPartner.debtBalance || 0) - Number(row.amount || 0));
+                    setDoc(doc(db, 'webapp_workspaces', wsId, 'partners', matchedPartner.id), {
+                      debtBalance: nextPartnerDebt,
                       updatedAt: serverTimestamp(),
                     }, { merge: true }).catch(() => {});
                   }
@@ -2036,6 +2508,9 @@ export default function App() {
               user={user}
               wsId={wsId}
               limits={limits}
+              catalogs={scopedCatalogs}
+              workspace={workspace}
+              roleMode={roleMode}
               onOpenPricing={() => setShowPricing(true)}
               staffList={staffList}
               rosterByWeek={rosterByWeek}
@@ -2048,11 +2523,12 @@ export default function App() {
                   if (!user) {
                     try { localStorage.setItem(`fdl_guest_staff_${brandScopeKey}`, JSON.stringify(next)); } catch {}
                   }
-                  const nextMembers = syncStaffToSecurityMembers(next, securityConfig?.staffMembers || []);
+                  const legacyOnly = next.filter((e) => !e.authUid && e.provisionedBy !== 'admin_api' && !/@phone\.filedilam\.vn$/i.test(String(e.loginEmail || '')));
+                  const nextMembers = syncStaffToSecurityMembers(legacyOnly, securityConfig?.staffMembers || []);
                   const nextSec = { ...securityConfig, staffMembers: nextMembers };
                   setSecurityConfig(nextSec);
                   saveSecurityConfig(wsId, nextSec);
-                  if (!isDemoMode && wsId && user?.uid) {
+                  if (!isDemoMode && wsId && user?.uid && !emp.authUid && emp.provisionedBy !== 'admin_api') {
                     syncWorkspaceStaffInvites({
                       ownerUid: user.uid,
                       wsId,
@@ -2060,11 +2536,12 @@ export default function App() {
                       industryId,
                       staffMembers: nextMembers,
                       prevMembers: securityConfig?.staffMembers || [],
+                      existingStaffList: next,
                     }).catch(() => {});
                   }
                   return next;
                 });
-                logAudit('CREATE', 'Nhân sự', `Thêm nhân viên ${emp.name} (${emp.id})${emp.loginEnabled ? ` • Cấp Gmail ${emp.loginEmail}` : ''}`);
+                logAudit('CREATE', 'Nhân sự', `Thêm nhân viên ${emp.name} (${emp.id})${emp.loginEnabled ? ` • Cấp TK ${formatUserIdentity(emp.loginPhone || emp.loginEmail)}` : ''}`);
               }}
               onLocalStaffUpdate={(id, patch) => {
                 const prevEmp = (staffList || []).find((e) => e.id === id);
@@ -2075,11 +2552,13 @@ export default function App() {
                   if (!user) {
                     try { localStorage.setItem(`fdl_guest_staff_${brandScopeKey}`, JSON.stringify(next)); } catch {}
                   }
-                  const nextMembers = syncStaffToSecurityMembers(next, securityConfig?.staffMembers || []);
+                  const legacyOnly = next.filter((e) => !e.authUid && e.provisionedBy !== 'admin_api' && !/@phone\.filedilam\.vn$/i.test(String(e.loginEmail || '')));
+                  const nextMembers = syncStaffToSecurityMembers(legacyOnly, securityConfig?.staffMembers || []);
                   const nextSec = { ...securityConfig, staffMembers: nextMembers };
                   setSecurityConfig(nextSec);
                   saveSecurityConfig(wsId, nextSec);
-                  if (!isDemoMode && wsId && user?.uid) {
+                  const targetEmp = next.find((e) => e.id === id);
+                  if (!isDemoMode && wsId && user?.uid && targetEmp && !targetEmp.authUid && targetEmp.provisionedBy !== 'admin_api') {
                     syncWorkspaceStaffInvites({
                       ownerUid: user.uid,
                       wsId,
@@ -2087,6 +2566,7 @@ export default function App() {
                       industryId,
                       staffMembers: nextMembers,
                       prevMembers: securityConfig?.staffMembers || [],
+                      existingStaffList: next,
                     }).catch(() => {});
                   }
                   return next;
@@ -2122,25 +2602,30 @@ export default function App() {
                 logAudit('UPDATE', 'Nhân sự', `Cập nhật hồ sơ nhân viên ${patch?.name || id}`);
               }}
               onLocalStaffDelete={(id) => {
+                const targetEmp = (staffList || []).find((e) => e.id === id);
                 setStaffList((prev) => {
                   const next = prev.filter((e) => e.id !== id);
                   if (!user) {
                     try { localStorage.setItem(`fdl_guest_staff_${brandScopeKey}`, JSON.stringify(next)); } catch {}
                   }
-                  const nextMembers = syncStaffToSecurityMembers(next, securityConfig?.staffMembers || []);
+                  const legacyOnly = next.filter((e) => !e.authUid && e.provisionedBy !== 'admin_api' && !/@phone\.filedilam\.vn$/i.test(String(e.loginEmail || '')));
+                  const nextMembers = syncStaffToSecurityMembers(legacyOnly, securityConfig?.staffMembers || []);
                   const nextSec = { ...securityConfig, staffMembers: nextMembers };
                   setSecurityConfig(nextSec);
                   saveSecurityConfig(wsId, nextSec);
                   if (user?.uid && wsId) {
                     deleteDoc(doc(db, 'webapp_workspaces', wsId, 'staff', id)).catch(() => {});
-                    syncWorkspaceStaffInvites({
-                      ownerUid: user.uid,
-                      wsId,
-                      shopName: shopBrand?.shopName || workspace?.shopName || 'Cửa hàng',
-                      industryId,
-                      staffMembers: nextMembers,
-                      prevMembers: securityConfig?.staffMembers || [],
-                    }).catch(() => {});
+                    if (!targetEmp?.authUid && targetEmp?.provisionedBy !== 'admin_api') {
+                      syncWorkspaceStaffInvites({
+                        ownerUid: user.uid,
+                        wsId,
+                        shopName: shopBrand?.shopName || workspace?.shopName || 'Cửa hàng',
+                        industryId,
+                        staffMembers: nextMembers,
+                        prevMembers: securityConfig?.staffMembers || [],
+                        existingStaffList: next,
+                      }).catch(() => {});
+                    }
                   }
                   return next;
                 });
@@ -2211,9 +2696,11 @@ export default function App() {
               mode={tab === 'production' ? 'production' : 'commerce'}
               user={user}
               wsId={wsId}
+              isDemoMode={isDemoMode}
               products={products}
               orders={orders}
               stockIns={stockIns}
+              partners={partners}
               catalogs={masterCatalogs}
               preset={preset}
               onGoMaterials={() => setTab('materials')}
@@ -2274,6 +2761,7 @@ export default function App() {
               activeEntitlement={activeEntitlement}
               preset={preset}
               initialTab={settingsInitialTab}
+              initialSection={settingsInitialTab}
               industryId={industryId}
               catalogs={masterCatalogs}
               securityConfig={securityConfig}
@@ -2295,17 +2783,7 @@ export default function App() {
               }}
               activeSessions={activeSessions}
               currentDeviceId={deviceId}
-              onRevokeSession={(sessId) => {
-                setActiveSessions((prev) => prev.map((s) => (s.id === sessId ? { ...s, revoked: true } : s)));
-                if (!isDemoMode && wsId) {
-                  setDoc(
-                    doc(db, 'webapp_workspaces', wsId, 'sessions', sessId),
-                    { revoked: true, updatedAt: serverTimestamp() },
-                    { merge: true }
-                  ).catch(() => {});
-                }
-                logAudit('SECURITY', 'Thiết bị đăng nhập', `Đăng xuất từ xa thiết bị ${sessId}`);
-              }}
+              onRevokeSession={handleRemoteRevokeSession}
               onGoHrStaff={() => setTab('hr_staff')}
               onUpdateSecurityConfig={(nextCfg, auditSummary) => {
                 const prevMembers = securityConfig?.staffMembers || [];
@@ -2314,17 +2792,23 @@ export default function App() {
                 if (!isDemoMode && wsId) {
                   setDoc(doc(db, 'webapp_workspaces', wsId), { securityConfig: nextCfg }, { merge: true }).catch(() => {});
                   if (!staffSession && user?.uid) {
-                    syncWorkspaceStaffInvites({
-                      ownerUid: user.uid,
-                      wsId,
-                      shopName: shopBrand?.shopName || workspace?.shopName || 'Cửa hàng',
-                      industryId,
-                      staffMembers: nextCfg.staffMembers || [],
-                      prevMembers,
-                    }).catch(() => {});
+                    const hasLegacyInvites = [...(nextCfg.staffMembers || []), ...prevMembers].some(
+                      (m) => m && !m.authUid && m.provisionedBy !== 'admin_api' && !/@phone\.filedilam\.vn$/i.test(String(m.email || ''))
+                    );
+                    if (hasLegacyInvites) {
+                      syncWorkspaceStaffInvites({
+                        ownerUid: user.uid,
+                        wsId,
+                        shopName: shopBrand?.shopName || workspace?.shopName || 'Cửa hàng',
+                        industryId,
+                        staffMembers: nextCfg.staffMembers || [],
+                        prevMembers,
+                        existingStaffList: staffList,
+                      }).catch(() => {});
+                    }
                   }
                 }
-                logAudit('SECURITY', 'Bảo mật & GPS', auditSummary || 'Cập nhật phân quyền Gmail / Tọa độ cửa hàng');
+                logAudit('SECURITY', 'Bảo mật & GPS', auditSummary || 'Cập nhật phân quyền / Tọa độ cửa hàng');
               }}
               onLogAudit={logAudit}
               onUpdateCatalogs={(nextCat) => {
@@ -2341,7 +2825,13 @@ export default function App() {
               onUpdateNavPrefs={handleUpdateNavPrefs}
               onLocalImageUpdate={handleLocalProductImage}
               onWorkspaceUpdate={(patch) => setWorkspace((prev) => ({ ...(prev || {}), ...patch }))}
-              onOpenGuide={() => setShowGuide(true)}
+              onOpenGuide={() => {
+          if (tab === 'pos') {
+            window.dispatchEvent(new Event('fdl:replay-pos-tour'));
+          } else {
+            setShowGuide(true);
+          }
+        }}
               onOpenFeedback={() => setShowFeedback(true)}
               versionInfo={versionInfo}
               industryName={preset.name}
@@ -2403,7 +2893,9 @@ export default function App() {
           )}
           </TabErrorBoundary>
         </main>
+        </div>
       </div>
+      )}
 
       {reprintOrder && (
         <ReceiptModal
@@ -2418,74 +2910,264 @@ export default function App() {
       <SideDrawer
         open={showGuide}
         onClose={() => setShowGuide(false)}
-        title="Hướng dẫn nhanh 3 bước"
+        title="Hướng dẫn sử dụng (HDSD)"
+        subtitle="Tài liệu vận hành nhanh cho Chủ cửa hàng, Quản lý & Thu ngân"
+        widthClass="max-w-2xl"
         footer={
-          <button
-            type="button"
-            onClick={() => setShowGuide(false)}
-            className="px-4 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-          >
-            Đã hiểu
-          </button>
+          <div className="w-full flex items-center justify-between gap-2 flex-wrap">
+            <a
+              href="https://zalo.me/0938134576"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
+            >
+              <PhoneCall className="w-3.5 h-3.5 text-[#059669]" />
+              <span>Hỗ trợ Zalo 0938.134.576</span>
+            </a>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowGuide(false);
+                  setShowFeedback(true);
+                }}
+                className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5 text-slate-500" />
+                <span>Gửi góp ý</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowGuide(false)}
+                className="h-9 px-5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold transition"
+              >
+                Đã hiểu
+              </button>
+            </div>
+          </div>
         }
       >
-        <div className="divide-y divide-slate-200 text-xs text-slate-700 leading-relaxed">
-          <div className="pb-3">
-            <div className="font-bold text-slate-900 mb-1">Bước 1: Thêm sản phẩm &amp; Số tài khoản VietQR</div>
-            <div>Vào <strong>Cài đặt &amp; Thương hiệu</strong> → <strong>Thanh toán &amp; Máy in</strong> để điền số tài khoản ngân hàng nhận tiền.</div>
+        <div className="space-y-4">
+          <div className="border-b border-slate-200 flex items-center gap-4 overflow-x-auto no-scrollbar">
+            {[
+              { id: 'quickstart', label: '1. Bắt đầu 5 phút' },
+              { id: 'roles', label: '2. Phân việc nhân viên' },
+              { id: 'modules', label: '3. Các phân hệ chính' },
+              { id: 'faq', label: '4. Hỏi đáp nhanh' },
+            ].map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => setGuideSection(g.id)}
+                className={`pb-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition ${
+                  guideSection === g.id
+                    ? 'border-[#059669] text-[#059669]'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {g.label}
+              </button>
+            ))}
           </div>
-          <div className="py-3">
-            <div className="font-bold text-slate-900 mb-1">Bước 2: Bán hàng nhanh &amp; in phiếu</div>
-            <div>Chọn mặt hàng bên trái, chọn Tiền mặt hoặc VietQR bên phải → bấm <strong>Chốt đơn &amp; In phiếu</strong> (hỗ trợ khổ K58, K80, A5, A4 và máy in Bluetooth).</div>
-          </div>
-          <div className="pt-3">
-            <div className="font-bold text-slate-900 mb-1">Bước 3: Theo dõi Sổ Thu – Chi &amp; Công nợ</div>
-            <div>Ghi khoản chi nhập hàng hoặc công nợ ở mục <strong>Sổ Thu – Chi</strong> để Tổng quan tự tính <strong>Lãi/Lỗ dòng tiền</strong> thật.</div>
-          </div>
+
+          {guideSection === 'quickstart' && (
+            <div className="divide-y divide-slate-100 text-xs text-slate-700 leading-relaxed">
+              <div className="pb-3">
+                <div className="font-semibold text-slate-900">Bước 1 — Nhập thông tin cửa hàng &amp; VietQR</div>
+                <p className="mt-1">Vào <strong>Cài đặt cửa hàng</strong> để điền tên shop, hotline, địa chỉ in bill và số tài khoản ngân hàng VietQR.</p>
+              </div>
+              <div className="py-3">
+                <div className="font-semibold text-slate-900">Bước 2 — Khai báo hàng hóa &amp; Định lượng (BOM)</div>
+                <p className="mt-1">Vào <strong>Hàng hóa</strong> để thêm sản phẩm, giá bán, giá vốn hoặc gắn nguyên liệu để phần mềm tự trừ kho khi bán.</p>
+              </div>
+              <div className="py-3">
+                <div className="font-semibold text-slate-900">Bước 3 — Cấp tài khoản SĐT + Mật khẩu cho nhân viên</div>
+                <p className="mt-1">Vào <strong>Nhân sự → Nhân viên &amp; Lịch ca</strong>, bật cấp quyền đăng nhập bằng SĐT và mật khẩu khởi tạo cho Thu ngân / Quản lý.</p>
+              </div>
+              <div className="pt-3">
+                <div className="font-semibold text-slate-900">Bước 4 — Bán hàng trên POS &amp; Xem Lời / Lỗ cuối ngày</div>
+                <p className="mt-1">Bấm nút <strong>Bán hàng (POS)</strong> trên góc trái để lên đơn trong 0 giây, in bill K58/K80 và xem lãi ròng thực tế tại <strong>Báo cáo</strong>.</p>
+              </div>
+            </div>
+          )}
+
+          {guideSection === 'roles' && (
+            <div className="divide-y divide-slate-100 text-xs text-slate-700 leading-relaxed">
+              <div className="pb-3 space-y-1">
+                <div className="font-semibold text-slate-900">Thu ngân</div>
+                <p>Đăng nhập bằng SĐT + mật khẩu do Chủ tiệm cấp. Mở/chốt ca két, bán hàng POS, tạo mã VietQR và in hóa đơn.</p>
+              </div>
+              <div className="py-3 space-y-1">
+                <div className="font-semibold text-slate-900">Quản lý</div>
+                <p>Theo dõi đơn hàng, đối soát COD, nhập/xuất kho, xếp lịch ca tuần và xử lý tác vụ theo Ma trận phân quyền.</p>
+              </div>
+              <div className="pt-3 space-y-1">
+                <div className="font-semibold text-slate-900">Chủ cửa hàng</div>
+                <p>Toàn quyền xem Báo cáo Lời / Lỗ, Sổ Thu – Chi, bảng lương, cài đặt GPS cửa hàng, khóa/thu hồi tài khoản nhân viên.</p>
+              </div>
+            </div>
+          )}
+
+          {guideSection === 'modules' && (
+            <div className="divide-y divide-slate-100 text-xs text-slate-700 leading-relaxed">
+              {[
+                ['Bán hàng (POS)', 'Màn hình bán hàng toàn màn hình với 3 chế độ: Bán nhanh, Bán thường, Bán giao hàng.'],
+                ['Hàng hóa & Định lượng BOM', 'Quản lý thành phẩm, nguyên vật liệu và tự động trừ kho theo công thức.'],
+                ['Đơn hàng & Ca làm việc', 'Xem lại hóa đơn cũ, đối soát COD, trả hàng và kiểm đếm tiền két bàn giao ca.'],
+                ['Tài chính & Báo cáo', 'Sổ Thu – Chi, chi phí định kỳ, công nợ khách hàng / NCC và biểu đồ Lời / Lỗ.'],
+              ].map(([title, desc]) => (
+                <div key={title} className="py-2.5">
+                  <div className="font-semibold text-slate-900">{title}</div>
+                  <p className="mt-0.5 text-slate-600">{desc}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {guideSection === 'faq' && (
+            <div className="divide-y divide-slate-100 text-xs text-slate-700 leading-relaxed">
+              <div className="pb-3">
+                <div className="font-semibold text-slate-900">Nhân viên quên mật khẩu thì xử lý thế nào?</div>
+                <p className="mt-1">Chủ cửa hàng vào <strong>Nhân sự → Nhân viên &amp; Lịch ca</strong> → bấm menu 3 chấm ở dòng nhân viên đó → chọn <strong>Đổi mật khẩu</strong>. Nếu nhân viên đã liên kết Gmail thật trong <strong>Tài khoản của tôi</strong>, có thể tự bấm <strong>Quên mật khẩu?</strong> ở màn đăng nhập.</p>
+              </div>
+              <div className="py-3">
+                <div className="font-semibold text-slate-900">Làm sao xóa dữ liệu mẫu ban đầu?</div>
+                <p className="mt-1">Vào <strong>Cài đặt cửa hàng → Phân quyền &amp; Bảo mật</strong> → bấm <strong>Xóa hết dữ liệu mẫu</strong>.</p>
+              </div>
+              <div className="pt-3">
+                <div className="font-semibold text-slate-900">Cần hỗ trợ kỹ thuật trực tiếp 1-1?</div>
+                <p className="mt-1">Liên hệ Zalo / Hotline chính thức của FILE ĐI LÀM: <strong className="font-mono text-slate-900">0938.134.576</strong>.</p>
+              </div>
+            </div>
+          )}
         </div>
       </SideDrawer>
 
-      <SideDrawer
-        open={showFeedback}
-        onClose={() => setShowFeedback(false)}
-        title="Gửi góp ý cải tiến"
-        subtitle="Nhắn trực tiếp tính năng bạn cần để đội ngũ File Đi Làm cải tiến"
-        onSubmit={handleSendFeedback}
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setShowFeedback(false)}
-              className="px-4 h-9 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
-            >
-              Đóng
-            </button>
-            {!fbSent && (
+      {showFeedback && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4"
+          onClick={() => setShowFeedback(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Gửi góp ý cải tiến"
+        >
+          <form
+            onSubmit={handleSendFeedback}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-xl bg-white border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          >
+            <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
+              <div>
+                <h3 className="text-sm font-bold font-heading text-slate-900">Gửi góp ý cải tiến</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Nhắn trực tiếp tính năng bạn cần để đội ngũ File Đi Làm cải tiến
+                </p>
+              </div>
               <button
-                type="submit"
-                className="px-5 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                type="button"
+                onClick={() => setShowFeedback(false)}
+                aria-label="Đóng"
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center shrink-0 transition"
               >
-                Gửi góp ý
+                <X className="w-4 h-4" />
               </button>
-            )}
-          </>
-        }
-      >
-        {fbSent ? (
-          <div className="p-3 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold">
-            Cảm ơn bạn! Góp ý đã được gửi tới đội ngũ File Đi Làm.
-          </div>
-        ) : (
-          <textarea
-            rows={5}
-            required
-            value={fbText}
-            onChange={(e) => setFbText(e.target.value)}
-            placeholder="VD: Thêm chức năng quét mã vạch bằng camera điện thoại..."
-            className="w-full p-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
-          />
-        )}
-      </SideDrawer>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex-1">
+              {fbSent ? (
+                <div className="py-4 text-center space-y-2">
+                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#059669]">
+                    <span className="w-2 h-2 rounded-full bg-[#059669]" />
+                    <span>Đã gửi góp ý thành công</span>
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    Cảm ơn bạn! Góp ý đã được ghi nhận và gửi trực tiếp tới đội ngũ File Đi Làm.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="block text-xs font-medium text-slate-600">
+                      Chọn tính năng bạn muốn góp ý
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {FEEDBACK_TOPICS.map((topic) => {
+                        const selected = fbTopics.includes(topic);
+                        return (
+                          <button
+                            key={topic}
+                            type="button"
+                            onClick={() => handleToggleFbTopic(topic)}
+                            className={`h-8 px-3 rounded-lg text-xs font-medium border transition ${
+                              selected
+                                ? 'border-[#059669] bg-emerald-50/70 text-[#047857] font-semibold'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            {topic}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-slate-600">
+                      Chi tiết góp ý của bạn
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={fbText}
+                      onChange={(e) => setFbText(e.target.value)}
+                      placeholder="Chia sẻ điều bạn muốn cải thiện hoặc tính năng cần bổ sung..."
+                      className="w-full p-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#059669]"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-slate-600">
+                      Số điện thoại / Zalo để liên hệ khi cần
+                    </label>
+                    <input
+                      type="tel"
+                      value={fbPhone}
+                      onChange={(e) => setFbPhone(e.target.value)}
+                      placeholder="0938 134 576"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#059669]"
+                    />
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 text-center text-xs text-slate-500">
+                    Cần hỗ trợ gấp? Nhắn Zalo{' '}
+                    <a href="https://zalo.me/0938134576" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#059669] hover:underline">
+                      0938 134 576
+                    </a>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-3 border-t border-slate-200 bg-slate-50/60 flex items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowFeedback(false)}
+                className="px-4 h-9 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
+              >
+                Đóng
+              </button>
+              {!fbSent && (
+                <button
+                  type="submit"
+                  disabled={fbSubmitting || (!fbText.trim() && fbTopics.length === 0)}
+                  className="px-5 h-9 rounded-lg bg-[#059669] hover:bg-[#047857] disabled:opacity-50 text-white text-xs font-semibold transition"
+                >
+                  {fbSubmitting ? 'Đang gửi...' : 'Gửi góp ý'}
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+      )}
       {gpsStatus.checked && !gpsStatus.allowed && roleMode !== 'owner' && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4">
@@ -2551,7 +3233,15 @@ export default function App() {
         widthClass="max-w-5xl"
       >
         <PricingSection
-          currentTier={tier}
+          currentTier={effectiveTier}
+          entitlement={activeEntitlement || appEntitlement}
+          limits={limits}
+          usage={{
+            productsCount: products.filter((p) => !p.isMaterial && !p.isSemiFinished).length,
+            monthlyOrdersCount: usage?.ordersCount || 0,
+            staffCount: (staffList || []).filter((e) => e.loginEnabled).length,
+            branchesCount: (masterCatalogs?.warehouses || []).length || 1,
+          }}
           industryId={industryId}
           initialPlanId={initialUpgradePlan}
           user={user}
@@ -2570,7 +3260,7 @@ export default function App() {
         open={showOnboarding && !staffSession && !previewTier && (Boolean(user) || isGuestTrial)}
         initialShopName={trialMeta?.shopName || shopBrand?.shopName || workspace?.shopName || ''}
         initialIndustryId={trialMeta?.industryId || launchContext?.industry || workspace?.industry || 'retail_fnb'}
-        initialOwnerName={trialMeta?.ownerName || trialMeta?.fullName || shopBrand?.ownerName || workspace?.ownerName || user?.displayName || ''}
+        initialOwnerName={trialMeta?.ownerName || trialMeta?.fullName || shopBrand?.ownerName || workspace?.ownerName || user?.displayName || formatUserIdentity(user?.email) || ''}
         initialProvince={trialMeta?.province || shopBrand?.province || workspace?.province || ''}
         onClose={() => {
           try {
@@ -2581,7 +3271,24 @@ export default function App() {
         onComplete={handleCompleteOnboarding}
       />
 
-      {typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && !window.__agentationVanilla && (
+      {globalToast?.text && (
+        <div
+          className={`fixed bottom-4 right-4 z-50 rounded-xl border bg-white shadow-lg px-4 py-2.5 text-xs font-semibold flex items-center gap-2 ${
+            globalToast.tone === 'error'
+              ? 'border-rose-200 text-rose-700'
+              : 'border-emerald-200 text-emerald-700'
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              globalToast.tone === 'error' ? 'bg-rose-500' : 'bg-emerald-500'
+            }`}
+          />
+          <span>{globalToast.text}</span>
+        </div>
+      )}
+
+      {typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
         <Agentation />
       )}
     </div>

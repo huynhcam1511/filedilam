@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { db } from '../firebase';
 import { getTodayKey, computeRecipeCost, validateProductionOrder, computeAttendanceHours, computeStockInTotals } from '../services/quota';
+import { createStockInTransaction } from '../services/posStore';
 import { DEFAULT_SHIFT_CHECKLISTS } from '../services/masterCatalogs';
 import FilterDropdown from '../components/FilterDropdown';
 import SaaSSelect from '../components/SaaSSelect';
@@ -1403,9 +1404,11 @@ export function StockInPage({
   mode = 'commerce', // 'commerce' | 'production'
   user,
   wsId,
+  isDemoMode = false,
   products = [],
   orders = [],
   stockIns = [],
+  partners = [],
   catalogs,
   onGoMaterials,
   onGoInventory,
@@ -1420,6 +1423,10 @@ export function StockInPage({
     () => (isProductionMode ? evaluateBomSetup({ products, orders }) : null),
     [isProductionMode, products, orders]
   );
+  const supplierPartners = useMemo(
+    () => (partners || []).filter((p) => p && p.kind === 'supplier'),
+    [partners]
+  );
   const [query, setQuery] = useState('');
   const [kindFilter, setKindFilter] = useState('all'); // 'all' | 'nhap' | 'xuat' | 'san_xuat' | 'kiem_ke' | 'mat' | 'debt'
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -1432,6 +1439,7 @@ export function StockInPage({
   const [qty, setQty] = useState('10');
   const [unitName, setUnitName] = useState('Cái');
   const [unitCost, setUnitCost] = useState('');
+  const [supplierId, setSupplierId] = useState('');
   const [supplier, setSupplier] = useState('');
   const [invoiceCode, setInvoiceCode] = useState('');
   const [stockDate, setStockDate] = useState(() => new Date().toISOString().slice(0, 10).split('-').reverse().join('/'));
@@ -1648,10 +1656,15 @@ export function StockInPage({
     const id = `${prefix}-${Date.now().toString().slice(-6)}`;
     const whObj = warehouseOptions.find((w) => w.id === warehouseId) || warehouseOptions[0];
     const dateFormatted = (stockDate || '').trim() || getTodayKey().split('-').reverse().join('/');
+    const matchedSup =
+      (supplierId && supplierPartners.find((p) => p.id === supplierId)) ||
+      supplierPartners.find((p) => supplier.trim() && String(p.name || '').toLowerCase() === supplier.trim().toLowerCase());
+    const resolvedSupplierId = slipType === 'NHAP' ? (matchedSup?.id || supplierId || '') : '';
     const record = {
       id,
       slipType,
       warehouseId: whObj?.id || 'KHO-100001',
+      branchId: whObj?.id || 'KHO-100001',
       warehouseName: whObj?.name || 'Kho chính cửa hàng',
       productId: target.id,
       productName: target.displayName || target.name,
@@ -1678,105 +1691,97 @@ export function StockInPage({
             diffValue,
           }
         : {}),
+      supplierId: resolvedSupplierId,
       supplier: slipType === 'NHAP' ? (supplier.trim() || 'Nhà cung cấp lẻ') : slipType === 'SAN_XUAT' ? `Sản xuất từ ${(target.recipe || []).length} NL` : slipType === 'XUAT' ? exportReason : 'Kiểm kê thực tế',
       invoiceCode: invoiceCode.trim(),
       expiryDate: (expiryDate || '').trim(),
       note: lotNote.trim(),
       payMode: slipType === 'NHAP' ? payMode : 'internal',
+      staffId: user?.uid || '',
       date: dateFormatted,
       timeStr: new Date().toLocaleString('vi-VN'),
     };
 
-    if (typeof onLocalStockIn === 'function') {
-      onLocalStockIn(record, target, deltaQty, (slipType === 'NHAP' || slipType === 'SAN_XUAT') ? costVal : undefined);
-    }
+    const recipeDeductions =
+      slipType === 'SAN_XUAT' && Array.isArray(target.recipe) && target.recipe.length > 0
+        ? target.recipe.map((r) => ({ materialId: r.materialId, deductQty: (Number(r.qty) || 0) * displayQty }))
+        : [];
 
-    if (slipType === 'SAN_XUAT' && Array.isArray(target.recipe) && target.recipe.length > 0) {
-      target.recipe.forEach((r) => {
-        const mat = products.find((p) => p.id === r.materialId);
-        if (!mat) return;
-        const deduct = (Number(r.qty) || 0) * displayQty;
-        const nextMatStock = Math.max(0, Number(mat.stock || 0) - deduct);
-        onLocalProductPatch?.(mat.id, { stock: nextMatStock });
-        if (user?.uid && wsId) {
-          setDoc(
-            doc(db, 'webapp_workspaces', wsId, 'products', mat.id),
-            { id: mat.id, stock: nextMatStock, updatedAt: serverTimestamp() },
-            { merge: true }
-          ).catch(() => {});
-        }
-      });
-    }
-
-    if (user?.uid && wsId) {
-      setDoc(doc(db, 'webapp_workspaces', wsId, 'stock_ins', id), {
-        ...record,
-        createdAt: serverTimestamp(),
-      }).catch(() => {});
-
-      setDoc(
-        doc(db, 'webapp_workspaces', wsId, 'products', target.id),
-        {
-          id: target.id,
-          name: target.name || target.displayName || 'Sản phẩm',
-          category: target.category || 'Sản phẩm',
-          price: Number(target.price) || 0,
-          cost: slipType === 'NHAP' ? costVal : Number(target.cost) || 0,
-          stock: nextStock,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      ).catch(() => {});
-    }
-
+    let supEntry = null;
+    let txnEntry = null;
     if (slipType === 'NHAP' && nhapTotals) {
       const actualPaid = nhapTotals.paidAmount;
       const debtAmount = nhapTotals.debtAmount;
       const suffix = Date.now().toString().slice(-6);
       if (debtAmount > 0) {
-        const supId = `SUP-${suffix}`;
-        const supEntry = {
-          id: supId,
+        supEntry = {
+          id: `SUP-${suffix}`,
           type: 'debt',
           debtType: 'supplier',
           paymentMethod: payMode,
+          partnerId: resolvedSupplierId,
+          refStockInId: id,
+          branchId: whObj?.id || 'KHO-100001',
           title: `Nhập ${displayQty} ${unitName} ${target.displayName || target.name} (Còn nợ NCC)`,
           partner: record.supplier,
           amount: debtAmount,
           date: dateFormatted,
         };
-        onLocalCashbookAdd?.(supEntry);
-        if (user?.uid && wsId) {
-          setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', supId), {
-            ...supEntry,
-            createdAt: serverTimestamp(),
-          }).catch(() => {});
-        }
       }
       if (actualPaid > 0) {
-        const txnId = `TXN-${suffix}`;
-        const txnEntry = {
-          id: txnId,
+        txnEntry = {
+          id: `TXN-${suffix}`,
           type: 'out',
           expenseGroup: 'Nhập hàng',
+          categoryId: 'CAT-NHAP-HANG',
           paymentMethod: payMode,
+          partnerId: resolvedSupplierId,
+          refStockInId: id,
+          branchId: whObj?.id || 'KHO-100001',
           title: `Thanh toán nhập ${displayQty} ${unitName} ${target.displayName || target.name}`,
           partner: record.supplier,
           amount: actualPaid,
           date: dateFormatted,
         };
-        onLocalCashbookAdd?.(txnEntry);
-        if (user?.uid && wsId) {
-          setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', txnId), {
-            ...txnEntry,
-            createdAt: serverTimestamp(),
-          }).catch(() => {});
-        }
       }
+    }
+
+    if (user?.uid && wsId && !isDemoMode) {
+      try {
+        await createStockInTransaction({
+          user,
+          wsId,
+          record,
+          target,
+          deltaQty,
+          costVal,
+          recipeDeductions,
+          debtEntry: supEntry,
+          paidTxnEntry: txnEntry,
+        });
+      } catch (err) {
+        setMsg('Lỗi lưu phiếu kho: ' + (err?.message || 'Thử lại sau'));
+        return;
+      }
+    } else {
+      if (typeof onLocalStockIn === 'function') {
+        onLocalStockIn(record, target, deltaQty, (slipType === 'NHAP' || slipType === 'SAN_XUAT') ? costVal : undefined);
+      }
+      if (recipeDeductions.length > 0) {
+        recipeDeductions.forEach((r) => {
+          const mat = products.find((p) => p.id === r.materialId);
+          if (!mat) return;
+          const nextMatStock = Math.max(0, Number(mat.stock || 0) - r.deductQty);
+          onLocalProductPatch?.(mat.id, { stock: nextMatStock });
+        });
+      }
+      if (supEntry) onLocalCashbookAdd?.(supEntry);
+      if (txnEntry) onLocalCashbookAdd?.(txnEntry);
     }
 
     setQty('10');
     setUnitCost('');
+    setSupplierId('');
     setSupplier('');
     setInvoiceCode('');
     setExpiryDate('');
@@ -2296,10 +2301,31 @@ export function StockInPage({
                     <input
                       type="text"
                       value={supplier}
-                      onChange={(e) => setSupplier(e.target.value)}
+                      onChange={(e) => {
+                        setSupplier(e.target.value);
+                        setSupplierId('');
+                      }}
                       placeholder="VD: Xưởng rang xay, Nhà cung cấp lẻ..."
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
                     />
+                    {supplierPartners.length > 0 && (
+                      <div className="mt-1.5">
+                        <SaaSSelect
+                          value={supplierId}
+                          size="sm"
+                          placeholder="Chọn từ danh bạ NCC..."
+                          onChange={(pid) => {
+                            setSupplierId(pid);
+                            const found = supplierPartners.find((p) => p.id === pid);
+                            if (found) setSupplier(found.name || '');
+                          }}
+                          options={supplierPartners.map((p) => ({
+                            value: p.id,
+                            label: `${p.name}${p.phone ? ` (${p.phone})` : ''}`,
+                          }))}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div>

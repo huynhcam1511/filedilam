@@ -426,38 +426,25 @@ export function resizeImageToDataUrl(file, maxSize = 180) {
 }
 
 export function getProductVisual(product) {
-  const name = String(product?.displayName || product?.name || '').toLowerCase();
-  const cat = String(product?.category || '').toLowerCase();
-
-  if (name.includes('cà phê') || name.includes('bạc xỉu') || name.includes('coffee')) {
-    return { emoji: '☕', bg: 'from-amber-50 to-orange-100/80' };
+  const rawName = String(product?.displayName || product?.name || '').trim();
+  const words = rawName
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+    .filter(Boolean);
+  let initials = 'SP';
+  if (words.length >= 2) {
+    initials = `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase();
+  } else if (words.length === 1) {
+    initials = words[0].slice(0, 2).toUpperCase();
   }
-  if (name.includes('trà sữa') || name.includes('matcha') || name.includes('latte')) {
-    return { emoji: '🧋', bg: 'from-emerald-50 to-teal-100/80' };
-  }
-  if (name.includes('trà') || name.includes('đào')) {
-    return { emoji: '🍹', bg: 'from-orange-50 to-rose-100/80' };
-  }
-  if (name.includes('bánh mì')) {
-    return { emoji: '🥖', bg: 'from-yellow-50 to-amber-100/80' };
-  }
-  if (name.includes('croissant') || name.includes('bánh')) {
-    return { emoji: '🥐', bg: 'from-amber-50 to-yellow-100/80' };
-  }
-  if (name.includes('xôi') || name.includes('cơm')) {
-    return { emoji: '🍱', bg: 'from-rose-50 to-orange-100/80' };
-  }
-  if (name.includes('suối') || name.includes('nước')) {
-    return { emoji: '💧', bg: 'from-sky-50 to-blue-100/80' };
-  }
-  if (name.includes('sting') || name.includes('bò húc') || cat.includes('đóng chai')) {
-    return { emoji: '🥤', bg: 'from-red-50 to-pink-100/80' };
-  }
-  if (cat.includes('combo') || name.includes('combo')) {
-    return { emoji: '🎁', bg: 'from-purple-50 to-pink-100/80' };
-  }
-  if (cat.includes('đồ ăn')) {
-    return { emoji: '🍽️', bg: 'from-orange-50 to-amber-100/80' };
-  }
-  return { emoji: '🛍️', bg: 'from-slate-50 to-emerald-50' };
+  const rawHex = String(product?.colorHex || '').trim();
+  const colorHex = /^#[0-9a-f]{3,8}$/i.test(rawHex) ? rawHex : null;
+  return {
+    initials,
+    icon: initials,
+    emoji: initials,
+    colorHex,
+    bg: 'bg-slate-100',
+    text: 'text-slate-600',
+  };
 }

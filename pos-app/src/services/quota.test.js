@@ -2,6 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getEffectiveLimits,
+  getTierDisplayName,
+  applyAddonsToLimits,
   resolveEffectiveTier,
   canCreateProduct,
   canCreateOrder,
@@ -25,6 +27,7 @@ import {
   summarizePeriodFinancials,
   computeStockInTotals,
   slugifyShopName,
+  formatUserIdentity,
   PLAN_LIMITS,
 } from './quota.js';
 import { VN_PROVINCES } from './vnProvinces.js';
@@ -785,5 +788,141 @@ describe('Phase 4 trial wizard slug & blank store helpers', () => {
     assert.equal(storeProgress.completed, 1);
     assert.equal(storeProgress.steps[0].done, true);
     assert.equal(storeProgress.steps.slice(1).every((s) => s.done === false), true);
+  });
+});
+
+describe('formatUserIdentity helper', () => {
+  it('strips @phone.filedilam.vn case-insensitively and preserves real emails/text', () => {
+    assert.equal(formatUserIdentity('0938134576@phone.filedilam.vn'), '0938134576');
+    assert.equal(formatUserIdentity('0938134576@PHONE.FILEDILAM.VN'), '0938134576');
+    assert.equal(formatUserIdentity('  +84938134576@Phone.FileDiLam.Vn  '), '+84938134576');
+    assert.equal(formatUserIdentity('ten@gmail.com'), 'ten@gmail.com');
+    assert.equal(formatUserIdentity('  Owner.Shop@Gmail.Com  '), 'Owner.Shop@Gmail.Com');
+    assert.equal(formatUserIdentity('0938134576'), '0938134576');
+    assert.equal(formatUserIdentity('Chủ cửa hàng'), 'Chủ cửa hàng');
+    assert.equal(formatUserIdentity(''), '');
+    assert.equal(formatUserIdentity('   '), '');
+    assert.equal(formatUserIdentity(null), '');
+    assert.equal(formatUserIdentity(undefined), '');
+    assert.equal(formatUserIdentity('@phone.filedilam.vn'), '');
+  });
+});
+
+describe('Vietnamese tier display names, grandfathering & add-on quotas', () => {
+  it('maps internal tier keys to 100% Vietnamese display names', () => {
+    assert.equal(getTierDisplayName('free'), 'Miễn phí');
+    assert.equal(getTierDisplayName('go'), 'Cơ bản');
+    assert.equal(getTierDisplayName('plus'), 'Nâng cao');
+    assert.equal(getTierDisplayName('starter'), 'Nâng cao');
+    assert.equal(getTierDisplayName('pro'), 'Chuyên nghiệp');
+    assert.equal(getTierDisplayName('lifetime_plus'), 'Nâng cao Trọn đời');
+    assert.equal(getTierDisplayName('lifetime_pro'), 'Chuyên nghiệp Trọn đời');
+    assert.equal(getTierDisplayName('lifetime'), 'Chuyên nghiệp Trọn đời');
+    assert.equal(getTierDisplayName('PRO'), 'Chuyên nghiệp');
+    assert.equal(getTierDisplayName(''), 'Miễn phí');
+  });
+
+  it('honors grandfathering lockedLimits when entitlement.grandfathering === true', () => {
+    const grandfatheredEnt = {
+      tier: 'plus',
+      grandfathering: true,
+      lockedLimits: {
+        maxProducts: 1500,
+        monthlyOrders: 3200,
+        weeklyOrders: 900,
+        maxStaff: 6,
+        maxManagers: 2,
+        maxBranches: 2,
+        maxDevices: 8,
+        monthlyProActions: 30,
+      },
+    };
+    const limits = getEffectiveLimits('plus', false, grandfatheredEnt);
+    assert.equal(limits.maxProducts, 1500);
+    assert.equal(limits.monthlyOrders, 3200);
+    assert.equal(limits.maxStaff, 6);
+    assert.equal(limits.maxManagers, 2);
+    assert.equal(limits.maxBranches, 2);
+
+    // Without grandfathering flag, lockedLimits is ignored and standard PLAN_LIMITS apply
+    const nonGrandfathered = getEffectiveLimits('plus', false, {
+      tier: 'plus',
+      grandfathering: false,
+      lockedLimits: { maxProducts: 9999 },
+    });
+    assert.equal(nonGrandfathered.maxProducts, PLAN_LIMITS.plus.maxProducts);
+  });
+
+  it('accumulates extraBranches and extraStaff add-ons into effective limits and canAssignStaffLogin', () => {
+    const entWithAddons = {
+      tier: 'go',
+      extraBranches: 2,
+      extraStaff: 3,
+    };
+    const goWithAddons = getEffectiveLimits('go', false, entWithAddons);
+    assert.equal(goWithAddons.maxBranches, 3); // 1 base + 2 extraBranches
+    assert.equal(goWithAddons.maxStaff, 5); // 2 base + 3 extraStaff
+    assert.equal(goWithAddons.maxManagers, 0); // Go base still 0 managers
+
+    const fourStaff = [
+      { id: 'E1', loginEnabled: true, loginEmail: 'a@g.com', accessRole: 'staff' },
+      { id: 'E2', loginEnabled: true, loginEmail: 'b@g.com', accessRole: 'staff' },
+      { id: 'E3', loginEnabled: true, loginPhone: '0901112223', accessRole: 'staff' },
+      { id: 'E4', loginEnabled: true, authUid: 'uid-4', accessRole: 'staff' },
+    ];
+    assert.equal(canAssignStaffLogin(fourStaff, '', 'staff', goWithAddons).ok, true);
+    const fiveStaff = [...fourStaff, { id: 'E5', loginEnabled: true, loginEmail: 'e@g.com', accessRole: 'staff' }];
+    assert.equal(canAssignStaffLogin(fiveStaff, '', 'staff', goWithAddons).ok, false);
+    assert.equal(canAssignStaffLogin(fourStaff, '', 'manager', goWithAddons).ok, false);
+
+    // Unlimited (-1) values are never turned into positive finite numbers by add-ons
+    const unlimitedBase = applyAddonsToLimits({ maxBranches: -1, maxStaff: -1, maxManagers: -1 }, { extraBranches: 2, extraStaff: 5 });
+    assert.equal(unlimitedBase.maxBranches, -1);
+    assert.equal(unlimitedBase.maxStaff, -1);
+    assert.equal(canAssignStaffLogin(fiveStaff, '', 'manager', unlimitedBase).ok, true);
+  });
+
+  it('handles identity domain spoofing, unknown tiers, and expired grandfathering safely', () => {
+    assert.equal(formatUserIdentity('my.phone@gmail.com'), 'my.phone@gmail.com');
+    assert.equal(formatUserIdentity('user@phone.filedilam.vn.evil.com'), 'user@phone.filedilam.vn.evil.com');
+    assert.equal(formatUserIdentity('0938134576@PHONE.FILEDILAM.VN   '), '0938134576');
+    assert.equal(getTierDisplayName('unknown_legacy_tier'), 'Miễn phí');
+    assert.equal(getTierDisplayName(null), 'Miễn phí');
+
+    // Grandfathering + add-ons combined with finite and -1 unlimited ceilings
+    const gfCombo = getEffectiveLimits('plus', false, {
+      tier: 'plus',
+      grandfathering: true,
+      lockedLimits: { maxStaff: 7, maxBranches: 2, maxProducts: 1800 },
+      extraBranches: 2,
+      extraStaff: 3,
+    });
+    assert.equal(gfCombo.maxBranches, 4);
+    assert.equal(gfCombo.maxStaff, 10);
+    assert.equal(gfCombo.maxProducts, 1800);
+
+    const gfUnlim = getEffectiveLimits('pro', false, {
+      tier: 'pro',
+      grandfathering: true,
+      lockedLimits: { maxStaff: -1, maxBranches: -1 },
+      extraBranches: 4,
+      extraStaff: 6,
+    });
+    assert.equal(gfUnlim.maxBranches, -1);
+    assert.equal(gfUnlim.maxStaff, -1);
+
+    // Regression: expired Pro entitlement resolves to 'free' and MUST NOT keep Pro lockedLimits
+    const expiredProEnt = {
+      tier: 'pro',
+      expiresAt: '2025-01-01T00:00:00Z',
+      grandfathering: true,
+      lockedLimits: { ...PLAN_LIMITS.pro },
+    };
+    const resolvedTier = resolveEffectiveTier(expiredProEnt, new Date('2026-12-26T00:00:00Z').getTime());
+    assert.equal(resolvedTier, 'free');
+    const freeLimits = getEffectiveLimits(resolvedTier, false, expiredProEnt);
+    assert.equal(freeLimits.maxProducts, PLAN_LIMITS.free.maxProducts);
+    assert.equal(freeLimits.monthlyOrders, PLAN_LIMITS.free.monthlyOrders);
+    assert.equal(freeLimits.maxStaff, PLAN_LIMITS.free.maxStaff);
   });
 });

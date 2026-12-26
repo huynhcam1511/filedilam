@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, MoreVertical, Package, Plus, Printer, RotateCcw, Search, Truck, Wallet, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -28,15 +28,19 @@ const COD_BADGE_MAP = {
 };
 
 export default function OrdersPage({
+  user = null,
   orders,
   products = [],
+  partners = [],
   catalogs = null,
   workspace = null,
   cashbook = [],
   wsId = '',
+  branchId = '',
   isDemoMode = false,
   preset = null,
   isLoading,
+  initialFilterPreset = 'all',
   onNavigateTab,
   onPrintOrder,
   onLocalOrderAdd,
@@ -47,8 +51,39 @@ export default function OrdersPage({
   const [query, setQuery] = useState('');
   const [methodFilter, setMethodFilter] = useState('ALL');
   const [channelFilter, setChannelFilter] = useState('ALL');
-  const [shippingFilter, setShippingFilter] = useState('ALL');
-  const [codFilter, setCodFilter] = useState('ALL');
+  const [shippingFilter, setShippingFilter] = useState(() => (initialFilterPreset === 'returns' ? 'returned' : 'ALL'));
+  const [codFilter, setCodFilter] = useState(() => (initialFilterPreset === 'cod' ? 'pending' : 'ALL'));
+  const [specialFilter, setSpecialFilter] = useState(() =>
+    initialFilterPreset === 'debt' || initialFilterPreset === 'pending' ? initialFilterPreset : 'ALL'
+  );
+
+  useEffect(() => {
+    if (initialFilterPreset === 'cod') {
+      setCodFilter('pending');
+      setShippingFilter('ALL');
+      setMethodFilter('ALL');
+      setSpecialFilter('ALL');
+    } else if (initialFilterPreset === 'returns') {
+      setShippingFilter('returned');
+      setCodFilter('ALL');
+      setMethodFilter('ALL');
+      setSpecialFilter('ALL');
+    } else if (initialFilterPreset === 'debt') {
+      setSpecialFilter('debt');
+      setCodFilter('ALL');
+      setShippingFilter('ALL');
+      setMethodFilter('ALL');
+    } else if (initialFilterPreset === 'pending') {
+      setSpecialFilter('pending');
+      setCodFilter('ALL');
+      setShippingFilter('ALL');
+      setMethodFilter('ALL');
+    } else {
+      setCodFilter('ALL');
+      setShippingFilter('ALL');
+      setSpecialFilter('ALL');
+    }
+  }, [initialFilterPreset]);
   const [sortCol, setSortCol] = useState(null);
   const [sortDir, setSortDir] = useState('asc');
   const [openMenuId, setOpenMenuId] = useState(null);
@@ -429,8 +464,16 @@ export default function OrdersPage({
     const dateStr = formatDateVN(dateIso);
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const orderId = `DH-${Date.now().toString().slice(-6)}`;
+    const matchedPartner = (partners || []).find(
+      (p) =>
+        p.kind !== 'supplier' &&
+        ((cCustPhone.trim() && p.phone === cCustPhone.trim()) ||
+          (cCustName.trim() && String(p.name || '').toLowerCase() === cCustName.trim().toLowerCase()))
+    );
+    const resolvedDebt = cPayMethod === 'debt' ? total : 0;
     const newOrder = {
       id: orderId,
+      orderMode: 'delivery',
       date: dateIso,
       dateStr,
       timeStr,
@@ -441,11 +484,18 @@ export default function OrdersPage({
       shippingAddress: cAddress.trim(),
       shippingStatus: cShippingStatus || 'new',
       paymentMethod: cPayMethod,
+      status: resolvedDebt > 0 ? 'unpaid' : 'paid',
+      debtAmount: resolvedDebt,
+      codAmount: cPayMethod === 'cod' ? total : 0,
       codStatus: cPayMethod === 'cod' ? 'pending' : 'none',
       expectedCodDate: cPayMethod === 'cod' ? toIsoDate(cExpectedCod) : '',
       platformFee: feeNum,
+      customerId: matchedPartner?.id || '',
       customerName: cCustName.trim() || 'Khách online',
       customerPhone: cCustPhone.trim(),
+      branchId: branchId || '',
+      cashierId: user?.uid || '',
+      cashierName: user?.displayName || '',
       note: cNote.trim(),
       items: orderItems,
       subtotal,
@@ -457,6 +507,45 @@ export default function OrdersPage({
       await setDoc(doc(db, 'webapp_workspaces', wsId, 'orders', orderId), {
         ...newOrder,
         createdAt: serverTimestamp(),
+      });
+      if (resolvedDebt > 0) {
+        const debtId = `DEB-${Date.now().toString().slice(-6)}`;
+        const debtEntry = {
+          id: debtId,
+          type: 'debt',
+          debtType: 'customer',
+          title: `Ghi nợ đơn ${orderId}`,
+          partnerId: matchedPartner?.id || '',
+          partner: newOrder.customerName,
+          phone: newOrder.customerPhone,
+          refOrderId: orderId,
+          orderId,
+          branchId: branchId || '',
+          amount: resolvedDebt,
+          date: dateIso,
+          dateStr,
+        };
+        await setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', debtId), {
+          ...debtEntry,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+        onLocalCashbookAdd?.(debtEntry);
+      }
+    } else if (resolvedDebt > 0 && typeof onLocalCashbookAdd === 'function') {
+      onLocalCashbookAdd({
+        id: `DEB-${Date.now().toString().slice(-6)}`,
+        type: 'debt',
+        debtType: 'customer',
+        title: `Ghi nợ đơn ${orderId}`,
+        partnerId: matchedPartner?.id || '',
+        partner: newOrder.customerName,
+        phone: newOrder.customerPhone,
+        refOrderId: orderId,
+        orderId,
+        branchId: branchId || '',
+        amount: resolvedDebt,
+        date: dateIso,
+        dateStr,
       });
     }
     if (typeof onLocalProductPatch === 'function') {
@@ -485,6 +574,17 @@ export default function OrdersPage({
       const matchShipping = shippingFilter === 'ALL' || st === shippingFilter;
       const codInfo = getCodStatusInfo(o, todayKey);
       const matchCod = codFilter === 'ALL' || codInfo.code === codFilter;
+      const isDebtOrder =
+        o.status !== 'refunded' &&
+        o.status !== 'paid' &&
+        (Number(o.debtAmount) > 0 || o.status === 'unpaid' || o.paymentMethod === 'debt');
+      const isPendingOrder =
+        o.status !== 'refunded' &&
+        (o.shippingStatus === 'new' || o.shippingStatus === 'shipping' || o.codStatus === 'pending');
+      const matchSpecial =
+        specialFilter === 'ALL' ||
+        (specialFilter === 'debt' && isDebtOrder) ||
+        (specialFilter === 'pending' && isPendingOrder);
       const matchQ =
         !q ||
         (o.id || '').toLowerCase().includes(q) ||
@@ -493,7 +593,7 @@ export default function OrdersPage({
         (o.customerName || '').toLowerCase().includes(q) ||
         (o.customerPhone || '').toLowerCase().includes(q) ||
         (o.items || []).some((it) => (it.name || '').toLowerCase().includes(q));
-      return matchMethod && matchChannel && matchShipping && matchCod && matchQ;
+      return matchMethod && matchChannel && matchShipping && matchCod && matchSpecial && matchQ;
     });
 
     if (!sortCol) return list;
@@ -504,7 +604,7 @@ export default function OrdersPage({
       const cmp = typeof va === 'number' ? va - vb : va.localeCompare(vb, 'vi');
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [orders, query, methodFilter, channelFilter, shippingFilter, codFilter, todayKey, sortCol, sortDir]);
+  }, [orders, query, methodFilter, channelFilter, shippingFilter, codFilter, specialFilter, todayKey, sortCol, sortDir]);
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
@@ -517,6 +617,38 @@ export default function OrdersPage({
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="relative w-56">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm mã đơn, khách, SĐT..."
+              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Xóa tìm kiếm"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <FilterDropdown
+            label="Xử lý"
+            value={specialFilter}
+            onChange={setSpecialFilter}
+            options={[
+              { value: 'ALL', label: 'Tất cả đơn' },
+              { value: 'debt', label: 'Công nợ cần thu' },
+              { value: 'pending', label: 'Đơn chờ xử lý' },
+            ]}
+          />
+
           <FilterDropdown
             label="Phương thức"
             value={methodFilter}
@@ -525,6 +657,7 @@ export default function OrdersPage({
               { value: 'ALL', label: 'Tất cả phương thức' },
               { value: 'cash', label: 'Tiền mặt' },
               { value: 'vietqr', label: 'VietQR' },
+              { value: 'card', label: 'Thẻ' },
               ...(showShipping ? [{ value: 'cod', label: 'COD (Thu hộ)' }] : []),
               { value: 'split', label: 'Kết hợp' },
               { value: 'debt', label: 'Ghi nợ' },
@@ -723,6 +856,8 @@ export default function OrdersPage({
                   const methodLabel =
                     o.paymentMethod === 'vietqr'
                       ? 'VietQR'
+                      : o.paymentMethod === 'card'
+                      ? 'Thẻ'
                       : o.paymentMethod === 'cod'
                       ? 'COD'
                       : o.paymentMethod === 'split'
@@ -867,7 +1002,7 @@ export default function OrdersPage({
                             <Printer className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span>In lại phiếu</span>
                           </button>
-                          {showShipping && (
+                          {(showShipping || o.orderMode === 'delivery' || Boolean(o.carrier)) && (
                             <>
                               {shipStatus === 'new' && (
                                 <button
@@ -978,7 +1113,7 @@ export default function OrdersPage({
       >
         {detailOrder && (
           <>
-            {showShipping && (
+            {(showShipping || detailOrder.orderMode === 'delivery' || Boolean(detailOrder.carrier)) && (
               <div className="space-y-1.5">
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Trạng thái xử lý</div>
                 <div className="flex flex-wrap gap-1.5">
@@ -1027,7 +1162,7 @@ export default function OrdersPage({
               </div>
             </div>
 
-            {showShipping && (
+            {(showShipping || detailOrder.orderMode === 'delivery' || Boolean(detailOrder.carrier) || Boolean(detailOrder.shippingAddress)) && (
               <>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Địa chỉ giao hàng</label>

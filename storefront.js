@@ -8374,10 +8374,26 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         previewImageUrl: "./assets/logo.jpg",
         delivery: "Tự động kích hoạt gói Go (1 năm) ngay cho Gmail của bạn sau khi chuyển khoản VietQR."
       },
+      webapp_plan_go_2year: {
+        id: "webapp_plan_go_2year",
+        name: "Gói Go — Web App File Đi Làm (2 Năm • Tiết kiệm 5 tháng)",
+        price: 360000,
+        originalPrice: 0,
+        type: "web_app",
+        categoryId: "webapp",
+        tag: "TIẾT KIỆM",
+        webapp_app_id: "pos",
+        webapp_tier: "go",
+        webapp_billing_cycle: "biennial",
+        webapp_duration_days: 730,
+        webapp_url: "/",
+        previewImageUrl: "./assets/logo.jpg",
+        delivery: "Tự động kích hoạt gói Go (2 năm) ngay cho Gmail của bạn sau khi chuyển khoản VietQR."
+      },
       webapp_plan_plus: {
         id: "webapp_plan_plus",
         name: "Gói Plus — Web App File Đi Làm (1 Tháng)",
-        price: 39000,
+        price: 49000,
         originalPrice: 0,
         type: "web_app",
         categoryId: "webapp",
@@ -8393,11 +8409,11 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       webapp_plan_plus_yearly: {
         id: "webapp_plan_plus_yearly",
         name: "Gói Plus — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
-        price: 390000,
+        price: 490000,
         originalPrice: 0,
         type: "web_app",
         categoryId: "webapp",
-        tag: "TIẾT KIỆM",
+        tag: "PHỔ BIẾN",
         webapp_app_id: "pos",
         webapp_tier: "plus",
         webapp_billing_cycle: "yearly",
@@ -8406,10 +8422,26 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         previewImageUrl: "./assets/logo.jpg",
         delivery: "Tự động kích hoạt gói Plus (1 năm) ngay cho Gmail của bạn sau khi chuyển khoản VietQR."
       },
+      webapp_plan_plus_2year: {
+        id: "webapp_plan_plus_2year",
+        name: "Gói Plus — Web App File Đi Làm (2 Năm • Tiết kiệm 5 tháng)",
+        price: 890000,
+        originalPrice: 0,
+        type: "web_app",
+        categoryId: "webapp",
+        tag: "PHỔ BIẾN",
+        webapp_app_id: "pos",
+        webapp_tier: "plus",
+        webapp_billing_cycle: "biennial",
+        webapp_duration_days: 730,
+        webapp_url: "/",
+        previewImageUrl: "./assets/logo.jpg",
+        delivery: "Tự động kích hoạt gói Plus (2 năm) ngay cho Gmail của bạn sau khi chuyển khoản VietQR."
+      },
       webapp_plan_pro: {
         id: "webapp_plan_pro",
         name: "Gói Pro — Web App File Đi Làm (1 Tháng)",
-        price: 49000,
+        price: 99000,
         originalPrice: 0,
         type: "web_app",
         categoryId: "webapp",
@@ -8425,7 +8457,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       webapp_plan_pro_yearly: {
         id: "webapp_plan_pro_yearly",
         name: "Gói Pro — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
-        price: 490000,
+        price: 990000,
         originalPrice: 0,
         type: "web_app",
         categoryId: "webapp",
@@ -8437,6 +8469,22 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         webapp_url: "/",
         previewImageUrl: "./assets/logo.jpg",
         delivery: "Tự động kích hoạt gói Pro (1 năm) ngay cho Gmail của bạn sau khi chuyển khoản VietQR."
+      },
+      webapp_plan_pro_2year: {
+        id: "webapp_plan_pro_2year",
+        name: "Gói Pro — Web App File Đi Làm (2 Năm • Tiết kiệm 5 tháng)",
+        price: 1890000,
+        originalPrice: 0,
+        type: "web_app",
+        categoryId: "webapp",
+        tag: "BEST SELLER",
+        webapp_app_id: "pos",
+        webapp_tier: "pro",
+        webapp_billing_cycle: "biennial",
+        webapp_duration_days: 730,
+        webapp_url: "/",
+        previewImageUrl: "./assets/logo.jpg",
+        delivery: "Tự động kích hoạt gói Pro (2 năm) ngay cho Gmail của bạn sau khi chuyển khoản VietQR."
       }
     };
   }

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
 import {
+  ArrowLeft,
   Eye,
   EyeOff,
   FileSpreadsheet,
@@ -19,12 +20,13 @@ function mapFirebaseAuthError(err) {
   if (
     code === 'auth/invalid-credential' ||
     code === 'auth/wrong-password' ||
-    code === 'auth/user-not-found'
+    code === 'auth/user-not-found' ||
+    code === 'auth/invalid-login-credentials'
   ) {
-    return 'Email hoặc mật khẩu chưa chính xác. Vui lòng kiểm tra lại.';
+    return 'Số điện thoại, Gmail hoặc mật khẩu chưa chính xác. Vui lòng kiểm tra lại.';
   }
   if (code === 'auth/invalid-email') {
-    return 'Địa chỉ email không đúng định dạng.';
+    return 'Địa chỉ Gmail không đúng định dạng.';
   }
   if (code === 'auth/too-many-requests') {
     return 'Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.';
@@ -32,10 +34,59 @@ function mapFirebaseAuthError(err) {
   if (code === 'auth/user-disabled') {
     return 'Tài khoản này đang tạm khóa. Liên hệ hỗ trợ 0938.134.576.';
   }
+  if (code === 'auth/popup-closed-by-user') {
+    return 'Bạn đã đóng cửa sổ đăng nhập Google.';
+  }
   if (code === 'auth/network-request-failed') {
     return 'Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại.';
   }
   return err?.message || 'Không thể đăng nhập. Vui lòng thử lại.';
+}
+
+function normalizeLoginIdentifier(rawInput) {
+  const raw = String(rawInput || '').trim();
+  if (!raw) return { kind: 'empty', value: '', primaryAuthEmail: '' };
+
+  if (raw.includes('@')) {
+    const email = raw.toLowerCase();
+    const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    return {
+      kind: valid ? 'email' : 'invalid_email',
+      value: email,
+      primaryAuthEmail: valid ? email : '',
+    };
+  }
+
+  let cleaned = raw.replace(/[\s.\-()]/g, '');
+  if (cleaned.startsWith('+84')) {
+    cleaned = `0${cleaned.slice(3)}`;
+  } else if (cleaned.startsWith('84') && cleaned.length >= 10 && cleaned.length <= 12) {
+    cleaned = `0${cleaned.slice(2)}`;
+  }
+  const digits = cleaned.replace(/\D/g, '');
+  const validPhone = /^0\d{8,10}$/.test(digits);
+  return {
+    kind: validPhone ? 'phone' : 'invalid_phone',
+    value: digits,
+    primaryAuthEmail: validPhone ? `${digits}@phone.filedilam.vn` : '',
+  };
+}
+
+async function resolveAuthEmailAlias(identifier) {
+  try {
+    const resp = await fetch('/api/webapp/resolve-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (resp.ok && data?.ok && data?.authEmail) {
+      return String(data.authEmail);
+    }
+    return '';
+  } catch {
+    return '';
+  }
 }
 
 export default function LoginPage({
@@ -45,11 +96,33 @@ export default function LoginPage({
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
+  const [viewMode, setViewMode] = useState('login'); // 'login' | 'forgot'
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState('');
+  const [forgotResult, setForgotResult] = useState(null); // { method, maskedEmail }
+
   const cleanShopSlug = String(shopSlug || '').trim();
+
+  const openForgotView = () => {
+    setError('');
+    setForgotError('');
+    setForgotResult(null);
+    if (!forgotIdentifier && identifier.trim()) {
+      setForgotIdentifier(identifier.trim());
+    }
+    setViewMode('forgot');
+  };
+
+  const backToLoginView = () => {
+    setForgotError('');
+    setForgotResult(null);
+    setViewMode('login');
+  };
 
   const handleGoogleLogin = async () => {
     setLoading(true);
@@ -62,13 +135,17 @@ export default function LoginPage({
     }
   };
 
-  const handleEmailPasswordLogin = async (targetTab, e) => {
+  const handleHybridLogin = async (targetTab, e) => {
     if (e) e.preventDefault();
-    const cleanEmail = String(email || '').trim();
+    const parsed = normalizeLoginIdentifier(identifier);
     const cleanPass = String(password || '');
 
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError('Vui lòng nhập địa chỉ email hợp lệ.');
+    if (
+      parsed.kind === 'empty' ||
+      parsed.kind === 'invalid_phone' ||
+      parsed.kind === 'invalid_email'
+    ) {
+      setError('Vui lòng nhập Số điện thoại (bắt đầu bằng 0 hoặc +84) hoặc Gmail hợp lệ.');
       return;
     }
     if (!cleanPass || cleanPass.length < 6) {
@@ -78,26 +155,256 @@ export default function LoginPage({
 
     setLoading(true);
     setError('');
-    onSelectPostLoginTab?.(targetTab);
+    if (targetTab) onSelectPostLoginTab?.(targetTab);
+
     try {
-      await signInWithEmailAndPassword(auth, cleanEmail, cleanPass);
+      await signInWithEmailAndPassword(auth, parsed.primaryAuthEmail, cleanPass);
     } catch (err) {
+      const code = String(err?.code || '').toLowerCase();
+      if (
+        code === 'auth/user-not-found' ||
+        code === 'auth/invalid-credential' ||
+        code === 'auth/invalid-login-credentials'
+      ) {
+        const resolvedEmail = await resolveAuthEmailAlias(parsed.value);
+        if (
+          resolvedEmail &&
+          resolvedEmail.toLowerCase() !== parsed.primaryAuthEmail.toLowerCase()
+        ) {
+          try {
+            await signInWithEmailAndPassword(auth, resolvedEmail, cleanPass);
+            return;
+          } catch (retryErr) {
+            setError(mapFirebaseAuthError(retryErr));
+            setLoading(false);
+            return;
+          }
+        }
+      }
       setError(mapFirebaseAuthError(err));
       setLoading(false);
     }
   };
 
+  const handleForgotSubmit = async (e) => {
+    if (e) e.preventDefault();
+    setForgotError('');
+    setForgotResult(null);
+    const parsed = normalizeLoginIdentifier(forgotIdentifier);
+    if (
+      parsed.kind === 'empty' ||
+      parsed.kind === 'invalid_phone' ||
+      parsed.kind === 'invalid_email'
+    ) {
+      setForgotError('Vui lòng nhập Số điện thoại hoặc Gmail hợp lệ.');
+      return;
+    }
+
+    setForgotLoading(true);
+    try {
+      const resp = await fetch('/api/webapp/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: parsed.value }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || data.ok === false) {
+        const errCode = String(data?.error || '').toUpperCase();
+        if (errCode === 'ACCOUNT_NOT_FOUND' || errCode === 'USER_NOT_FOUND') {
+          setForgotError('Không tìm thấy tài khoản tương ứng với Số điện thoại hoặc Gmail này.');
+        } else if (errCode === 'INVALID_IDENTIFIER') {
+          setForgotError('Số điện thoại hoặc Gmail chưa đúng định dạng.');
+        } else {
+          setForgotError(data?.message || 'Không thể xử lý yêu cầu đặt lại mật khẩu. Vui lòng thử lại.');
+        }
+        return;
+      }
+      if (data.method === 'email_sent' || data.method === 'zalo_owner_reset') {
+        setForgotResult({
+          method: data.method,
+          maskedEmail: data.maskedEmail || '',
+        });
+      } else {
+        setForgotError('Không xác định được phương thức khôi phục mật khẩu. Vui lòng liên hệ 0938.134.576.');
+      }
+    } catch {
+      setForgotError('Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const renderForgotInlineView = () => (
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <h2 className="text-base font-bold font-heading text-slate-900">
+          Quên mật khẩu
+        </h2>
+        <p className="text-xs text-slate-500 leading-relaxed">
+          Nhập số điện thoại hoặc Gmail đã liên kết để nhận hướng dẫn đặt lại mật khẩu.
+        </p>
+      </div>
+
+      {forgotError && (
+        <div
+          role="alert"
+          className="border-l-2 border-red-600 pl-3 py-0.5 text-xs font-medium text-red-600 leading-relaxed"
+        >
+          {forgotError}
+        </div>
+      )}
+
+      {forgotResult?.method === 'email_sent' && (
+        <div
+          role="status"
+          className="border-l-2 border-emerald-600 pl-3 py-1 text-xs font-medium text-slate-800 leading-relaxed"
+        >
+          Đã gửi liên kết đặt lại mật khẩu về Gmail (<strong>{forgotResult.maskedEmail}</strong>). Vui lòng kiểm tra hộp thư (kể cả Spam).
+        </div>
+      )}
+
+      {forgotResult?.method === 'zalo_owner_reset' && (
+        <div
+          role="status"
+          className="border-l-2 border-emerald-600 pl-3 py-1 text-xs text-slate-700 leading-relaxed space-y-1.5"
+        >
+          <div className="font-semibold text-slate-900">
+            Tài khoản này chưa liên kết Gmail để đặt lại qua email:
+          </div>
+          <div>
+            &bull; <strong>Chủ cửa hàng:</strong> Nhắn{' '}
+            <a
+              href="https://zalo.me/0938134576"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[#059669] hover:underline"
+            >
+              Zalo 0938.134.576
+            </a>{' '}
+            hoặc gọi Hotline <strong>0938.134.576</strong> để Admin hỗ trợ cấp lại mật khẩu nhanh.
+          </div>
+          <div>
+            &bull; <strong>Nhân viên:</strong> Liên hệ <strong>Chủ cửa hàng</strong> đặt lại mật khẩu trực tiếp trong mục <strong>Nhân sự</strong>.
+          </div>
+        </div>
+      )}
+
+      <form onSubmit={handleForgotSubmit} className="space-y-3.5" noValidate>
+        <div className="space-y-1.5">
+          <label
+            htmlFor="fdl-forgot-identifier"
+            className="block text-xs font-medium text-slate-600"
+          >
+            Số điện thoại hoặc Gmail
+          </label>
+          <input
+            id="fdl-forgot-identifier"
+            type="text"
+            autoComplete="username"
+            value={forgotIdentifier}
+            onChange={(e) => setForgotIdentifier(e.target.value)}
+            placeholder="0938 134 576 hoặc ten@gmail.com"
+            disabled={forgotLoading}
+            className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#059669] disabled:bg-slate-50"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={forgotLoading}
+          className="w-full h-10 rounded-lg bg-[#059669] hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center transition"
+        >
+          {forgotLoading ? 'Đang kiểm tra...' : 'Gửi yêu cầu đặt lại mật khẩu'}
+        </button>
+
+        <button
+          type="button"
+          onClick={backToLoginView}
+          className="w-full h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
+        >
+          <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+          <span>Quay lại đăng nhập</span>
+        </button>
+      </form>
+    </div>
+  );
+
+  const renderHybridCredentialsFields = (idPrefix) => (
+    <>
+      <div className="space-y-1.5">
+        <label
+          htmlFor={`${idPrefix}-identifier`}
+          className="block text-xs font-medium text-slate-600"
+        >
+          Số điện thoại hoặc Gmail
+        </label>
+        <input
+          id={`${idPrefix}-identifier`}
+          type="text"
+          autoComplete="username"
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
+          placeholder="0938 134 576 hoặc ten@gmail.com"
+          disabled={loading}
+          className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#059669] disabled:bg-slate-50"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor={`${idPrefix}-password`}
+            className="block text-xs font-medium text-slate-600"
+          >
+            Mật khẩu
+          </label>
+          <button
+            type="button"
+            onClick={openForgotView}
+            className="text-xs font-semibold text-[#059669] hover:underline"
+          >
+            Quên mật khẩu?
+          </button>
+        </div>
+        <div className="relative">
+          <input
+            id={`${idPrefix}-password`}
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Nhập mật khẩu"
+            disabled={loading}
+            className="w-full h-10 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#059669] disabled:bg-slate-50 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+            className="w-8 h-8 rounded-md text-slate-400 hover:text-slate-700 inline-flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2"
+          >
+            {showPassword ? (
+              <EyeOff className="w-4 h-4" />
+            ) : (
+              <Eye className="w-4 h-4" />
+            )}
+          </button>
+        </div>
+      </div>
+    </>
+  );
+
   if (cleanShopSlug) {
     return (
-      <div className="min-h-screen bg-slate-50/70 flex items-center justify-center py-10 px-4">
-        <div className="max-w-md w-full mx-auto bg-white rounded-xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-5">
+      <div className="min-h-screen bg-white flex items-center justify-center py-10 px-4">
+        <div className="max-w-md w-full mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
           {/* Store Login Header */}
           <div className="space-y-3">
             <div className="flex items-center gap-3">
               <img
                 src="/assets/logo.jpg"
                 alt="File Đi Làm"
-                className="w-11 h-11 rounded-xl object-cover border border-slate-200 shadow-xs shrink-0"
+                className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0"
               />
               <div className="min-w-0">
                 <h1 className="text-lg font-bold font-heading text-slate-900 tracking-tight truncate">
@@ -109,7 +416,7 @@ export default function LoginPage({
               </div>
             </div>
 
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50 text-xs font-medium text-emerald-800 max-w-full">
+            <div className="inline-flex items-center gap-2 py-1 text-xs font-medium text-emerald-800 max-w-full">
               <span className="w-1.5 h-1.5 rounded-full bg-[#059669] shrink-0" />
               <Store className="w-3.5 h-3.5 text-[#059669] shrink-0" />
               <span className="truncate font-mono text-[11px]">
@@ -118,120 +425,77 @@ export default function LoginPage({
             </div>
           </div>
 
-          {error && (
-            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 leading-relaxed">
-              {error}
-            </div>
-          )}
+          {viewMode === 'forgot' ? (
+            renderForgotInlineView()
+          ) : (
+            <>
+              {error && (
+                <div
+                  role="alert"
+                  className="border-l-2 border-red-600 pl-3 py-0.5 text-xs font-medium text-red-600 leading-relaxed"
+                >
+                  {error}
+                </div>
+              )}
 
-          {/* Email & Password Form */}
-          <form
-            onSubmit={(e) => handleEmailPasswordLogin('dashboard', e)}
-            className="space-y-3.5"
-            noValidate
-          >
-            <div className="space-y-1.5">
-              <label
-                htmlFor="shop-login-email"
-                className="block text-xs font-semibold text-slate-700"
+              <form
+                onSubmit={(e) => handleHybridLogin('dashboard', e)}
+                className="space-y-3.5"
+                noValidate
               >
-                Email đăng nhập
-              </label>
-              <input
-                id="shop-login-email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="chu-shop@gmail.com"
-                disabled={loading}
-                className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#059669] disabled:bg-slate-50"
-              />
-            </div>
+                {renderHybridCredentialsFields('shop-login')}
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="shop-login-password"
-                className="block text-xs font-semibold text-slate-700"
-              >
-                Mật khẩu
-              </label>
-              <div className="relative">
-                <input
-                  id="shop-login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Nhập mật khẩu (tối thiểu 6 ký tự)"
-                  disabled={loading}
-                  className="w-full h-10 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#059669] disabled:bg-slate-50"
-                />
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="h-10 rounded-lg bg-[#059669] hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                  >
+                    <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+                    <span>{loading ? 'Đang vào...' : 'Quản lý'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => handleHybridLogin('pos')}
+                    className="h-10 rounded-lg border border-[#059669] bg-emerald-50/50 hover:bg-emerald-50 disabled:opacity-60 text-[#059669] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                  >
+                    <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                    <span>Bán hàng</span>
+                  </button>
+                </div>
+              </form>
+
+              <div className="relative flex items-center py-0.5">
+                <div className="flex-grow border-t border-slate-200" />
+                <span className="shrink-0 px-2.5 text-[11px] font-medium text-slate-400">
+                  Hoặc
+                </span>
+                <div className="flex-grow border-t border-slate-200" />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  className="w-8 h-8 rounded-md text-slate-400 hover:text-slate-700 inline-flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2"
+                  disabled={loading}
+                  onClick={handleGoogleLogin}
+                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
                 >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
+                  <Zap className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+                  <span>Đăng nhập Google</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => onEnterGuestTrial?.()}
+                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
+                >
+                  <Store className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>Xem thử</span>
                 </button>
               </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
-              <button
-                type="submit"
-                disabled={loading}
-                className="h-10 rounded-lg bg-[#059669] hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition"
-              >
-                <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-                <span>{loading ? 'Đang vào...' : 'Quản lý'}</span>
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleEmailPasswordLogin('pos')}
-                className="h-10 rounded-lg border border-[#059669] bg-emerald-50/50 hover:bg-emerald-50 disabled:opacity-60 text-[#059669] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
-              >
-                <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
-                <span>Bán hàng</span>
-              </button>
-            </div>
-          </form>
-
-          <div className="relative flex items-center py-0.5">
-            <div className="flex-grow border-t border-slate-200" />
-            <span className="shrink-0 px-2.5 text-[11px] font-medium text-slate-400">
-              Hoặc
-            </span>
-            <div className="flex-grow border-t border-slate-200" />
-          </div>
-
-          {/* Secondary Row */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              disabled={loading}
-              onClick={handleGoogleLogin}
-              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
-            >
-              <Zap className="w-3.5 h-3.5 text-[#059669] shrink-0" />
-              <span>Đăng nhập Google</span>
-            </button>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => onEnterGuestTrial?.()}
-              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
-            >
-              <Store className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-              <span>Xem thử</span>
-            </button>
-          </div>
+            </>
+          )}
 
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
             <a
@@ -248,17 +512,17 @@ export default function LoginPage({
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50/70 via-white to-slate-50 py-10 px-4">
+    <div className="min-h-screen bg-white py-10 px-4">
       <div className="max-w-5xl mx-auto space-y-10">
-        <div className="max-w-md mx-auto bg-white rounded-xl shadow-lg border border-slate-200 p-6 sm:p-8">
-          <div className="flex items-center gap-3 mb-5">
+        <div className="max-w-md mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
+          <div className="flex items-center gap-3">
             <img
               src="/assets/logo.jpg"
               alt="File Đi Làm"
-              className="w-11 h-11 rounded-xl object-cover border border-slate-200 shadow-sm"
+              className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0"
             />
             <div>
-              <h1 className="text-xl font-extrabold font-heading text-slate-900">
+              <h1 className="text-xl font-bold font-heading text-slate-900">
                 File Đi Làm
               </h1>
               <p className="text-xs text-slate-500">
@@ -267,65 +531,98 @@ export default function LoginPage({
             </div>
           </div>
 
-          <p className="text-sm text-slate-600 mb-6 leading-relaxed">
-            Mở trên điện thoại hoặc máy tính là bấm bán được ngay — không cần cài đặt, không cần sao chép Google Sheets phức tạp.
-          </p>
+          {viewMode === 'forgot' ? (
+            renderForgotInlineView()
+          ) : (
+            <>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Mở trên điện thoại hoặc máy tính là bấm bán được ngay — đồng bộ thời gian thực trên mọi thiết bị.
+              </p>
 
-          {error && (
-            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
-              {error}
-            </div>
-          )}
+              {error && (
+                <div
+                  role="alert"
+                  className="border-l-2 border-red-600 pl-3 py-0.5 text-xs font-medium text-red-600 leading-relaxed"
+                >
+                  {error}
+                </div>
+              )}
 
-          <div className="space-y-2.5">
-            <button
-              type="button"
-              onClick={handleGoogleLogin}
-              disabled={loading}
-              className="w-full h-11 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2.5 shadow-sm transition"
-            >
-              <Zap className="w-4 h-4" />
-              {loading ? 'Đang kết nối Google...' : 'Đăng nhập nhanh bằng Google (1 chạm)'}
-            </button>
-
-            {typeof onEnterGuestTrial === 'function' && (
-              <button
-                type="button"
-                onClick={() => onEnterGuestTrial()}
-                disabled={loading}
-                className="w-full h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 transition"
+              <form
+                onSubmit={(e) => handleHybridLogin(undefined, e)}
+                className="space-y-3.5"
+                noValidate
               >
-                Xem thử không cần đăng nhập
-              </button>
-            )}
-          </div>
+                {renderHybridCredentialsFields('main-login')}
 
-          <div className="mt-6 p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Cam kết Bảo mật 3 KHÔNG</span>
-            </div>
-            <ul className="text-xs text-slate-600 space-y-1.5 pl-1">
-              <li className="flex items-start gap-2">
-                <Lock className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
-                <span>
-                  <strong>Không xem trộm dữ liệu shop:</strong> Dữ liệu hàng hóa &amp; doanh thu tách biệt tuyệt đối, hỗ trợ Mã hóa Riêng tư (Zero-Knowledge).
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-10 rounded-lg bg-[#059669] hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center transition"
+                >
+                  {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
+                </button>
+              </form>
+
+              <div className="relative flex items-center py-0.5">
+                <div className="flex-grow border-t border-slate-200" />
+                <span className="shrink-0 px-2.5 text-[11px] font-medium text-slate-400">
+                  Hoặc
                 </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
-                <span>
-                  <strong>Không giữ chân bằng dữ liệu:</strong> Xuất toàn bộ ra Excel hoặc xóa sạch dữ liệu shop chỉ với 1 nút bấm.
-                </span>
-              </li>
-            </ul>
-          </div>
+                <div className="flex-grow border-t border-slate-200" />
+              </div>
+
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={handleGoogleLogin}
+                  disabled={loading}
+                  className="w-full h-10 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-800 font-semibold text-xs flex items-center justify-center gap-2 transition"
+                >
+                  <Zap className="w-4 h-4 text-[#059669]" />
+                  <span>{loading ? 'Đang kết nối Google...' : 'Đăng nhập nhanh bằng Google (1 chạm)'}</span>
+                </button>
+
+                {typeof onEnterGuestTrial === 'function' && (
+                  <button
+                    type="button"
+                    onClick={() => onEnterGuestTrial()}
+                    disabled={loading}
+                    className="w-full h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 transition"
+                  >
+                    Xem thử không cần đăng nhập
+                  </button>
+                )}
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Cam kết Bảo mật 3 KHÔNG</span>
+                </div>
+                <ul className="text-xs text-slate-600 space-y-1.5">
+                  <li className="flex items-start gap-2">
+                    <Lock className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>
+                      <strong>Không xem trộm dữ liệu shop:</strong> Dữ liệu hàng hóa &amp; doanh thu tách biệt tuyệt đối.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>
+                      <strong>Không giữ chân bằng dữ liệu:</strong> Xuất toàn bộ ra Excel chỉ với 1 nút bấm.
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Bảng phí công khai ngay trên trang chủ */}
         <section className="space-y-4">
           <div className="text-center space-y-1">
-            <h2 className="text-lg sm:text-xl font-extrabold font-heading text-slate-900">
+            <h2 className="text-lg sm:text-xl font-bold font-heading text-slate-900">
               Bảng giá minh bạch — Đầy đủ tính năng ngay từ gói 0đ
             </h2>
             <p className="text-xs text-slate-500">

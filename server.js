@@ -1,6 +1,19 @@
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
+
+const API_PROXY_HOST = 'filedilam.web.app';
+const HOP_BY_HOP_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailers',
+  'transfer-encoding',
+  'upgrade'
+]);
 
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -16,7 +29,50 @@ const mimeTypes = {
 };
 
 const server = http.createServer((req, res) => {
-  let reqPath = decodeURIComponent(req.url.split('?')[0]);
+  const rawUrl = req.url || '/';
+  let reqPath = decodeURIComponent(rawUrl.split('?')[0]);
+
+  // Proxy /api/* to deployed Firebase Hosting / Cloud Functions origin
+  if (reqPath === '/api' || reqPath.startsWith('/api/')) {
+    const forwardHeaders = { ...req.headers };
+    delete forwardHeaders.host;
+    delete forwardHeaders.connection;
+
+    const proxyReq = https.request(
+      {
+        hostname: API_PROXY_HOST,
+        port: 443,
+        path: rawUrl,
+        method: req.method,
+        headers: forwardHeaders
+      },
+      (proxyRes) => {
+        const resHeaders = {};
+        for (const [key, val] of Object.entries(proxyRes.headers)) {
+          if (!HOP_BY_HOP_HEADERS.has(key.toLowerCase()) && val !== undefined) {
+            resHeaders[key] = val;
+          }
+        }
+        res.writeHead(proxyRes.statusCode || 502, resHeaders);
+        proxyRes.pipe(res);
+      }
+    );
+
+    proxyReq.on('error', (err) => {
+      if (!res.headersSent) {
+        res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+      }
+      res.end(JSON.stringify({ ok: false, error: 'Upstream proxy error: ' + err.message }));
+    });
+
+    req.on('aborted', () => {
+      proxyReq.destroy();
+    });
+
+    req.pipe(proxyReq);
+    return;
+  }
+
   if (reqPath === '/') reqPath = '/index.html';
   if (reqPath === '/admin' || reqPath === '/admin/') reqPath = '/admin.html';
   if (reqPath === '/ecom' || reqPath === '/ecom/') reqPath = '/ecom.html';
@@ -63,6 +119,7 @@ const server = http.createServer((req, res) => {
     const ext = path.extname(filePath).toLowerCase();
     res.writeHead(200, {
       'Content-Type': mimeTypes[ext] || 'application/octet-stream',
+      'Cache-Control': 'no-store',
       'Access-Control-Allow-Origin': '*'
     });
     res.end(data);

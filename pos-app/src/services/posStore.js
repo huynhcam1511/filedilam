@@ -12,7 +12,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { APP_ID, getMonthKey, getTodayKey, getWeekKey, canCreateOrder, computeStockDeductions } from './quota';
+import { APP_ID, getMonthKey, getTodayKey, getWeekKey, canCreateOrder, computeStockDeductions, slugifyShopName } from './quota';
 import {
   DEMO_PRODUCTS,
   DEMO_CASHBOOK,
@@ -33,26 +33,56 @@ export function getWorkspaceId(uid, industryId = 'retail_fnb') {
   return `${uid}_${APP_ID}_${ind}`;
 }
 
+export async function claimShopSlug(user, wsId, shopName = '', customSlug = '') {
+  if (!user?.uid || !wsId) return '';
+  const rawSlug = String(customSlug || '').trim() || slugifyShopName(shopName);
+  const slug = slugifyShopName(rawSlug);
+  if (!slug) return '';
+  try {
+    const slugRef = doc(db, 'shop_slugs', slug);
+    const slugSnap = await getDoc(slugRef);
+    if (!slugSnap.exists() || slugSnap.data()?.ownerUid === user.uid) {
+      await setDoc(
+        slugRef,
+        {
+          slug,
+          ownerUid: user.uid,
+          wsId,
+          shopName: String(shopName || '').trim() || slug,
+          updatedAt: serverTimestamp(),
+          ...(!slugSnap.exists() ? { createdAt: serverTimestamp() } : {}),
+        },
+        { merge: true }
+      );
+      return slug;
+    }
+  } catch {
+    // Non-blocking: if slug is already claimed by another merchant or rules reject, keep workspace creation safe
+  }
+  return '';
+}
+
 export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
   const ind = String(industryId || 'retail_fnb').trim() || 'retail_fnb';
   const wsId = getWorkspaceId(user.uid, ind);
   const wsRef = doc(db, 'webapp_workspaces', wsId);
   const snap = await getDoc(wsRef);
 
+  let trialMeta = null;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem('fdl_trial_meta');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') trialMeta = parsed;
+      }
+    }
+  } catch {
+    trialMeta = null;
+  }
+
   if (!snap.exists()) {
     const presetInfo = INDUSTRY_PRESETS[ind] || INDUSTRY_PRESETS.retail_fnb;
-    let trialMeta = null;
-    try {
-      if (typeof localStorage !== 'undefined') {
-        const raw = localStorage.getItem('fdl_trial_meta');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') trialMeta = parsed;
-        }
-      }
-    } catch {
-      trialMeta = null;
-    }
     const hasTrialMeta = Boolean(
       trialMeta &&
         (trialMeta.shopName ||
@@ -62,11 +92,15 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
           trialMeta.fullName)
     );
     const defaultShopName = `Cửa hàng của ${user.displayName || 'Tôi'}`;
+    const resolvedShopName = (hasTrialMeta && trialMeta.shopName) || defaultShopName;
+    const resolvedSlug = hasTrialMeta && (trialMeta.shopSlug || trialMeta.shopName)
+      ? slugifyShopName(trialMeta.shopSlug || trialMeta.shopName)
+      : '';
     const workspaceDoc = {
       ownerUid: user.uid,
       appId: APP_ID,
       industry: ind,
-      shopName: (hasTrialMeta && trialMeta.shopName) || defaultShopName,
+      shopName: resolvedShopName,
       industryTitle: presetInfo?.name || 'Bán lẻ & F&B',
       bankBin: '970422',
       accountNo: '',
@@ -75,7 +109,7 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
       ...(hasTrialMeta
         ? {
             trialSetup: {
-              shopSlug: trialMeta.shopSlug || '',
+              shopSlug: resolvedSlug || trialMeta.shopSlug || '',
               province: trialMeta.province || '',
               phone: trialMeta.phone || '',
               fullName: trialMeta.fullName || '',
@@ -87,6 +121,10 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
     };
     await setDoc(wsRef, workspaceDoc);
 
+    if (resolvedSlug) {
+      await claimShopSlug(user, wsId, resolvedShopName, resolvedSlug);
+    }
+
     const seedProducts = getDemoDataset(ind).products || DEMO_PRODUCTS;
     for (const item of seedProducts) {
       await setDoc(doc(db, 'webapp_workspaces', wsId, 'products', item.id), {
@@ -94,6 +132,11 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+    }
+  } else if (trialMeta && (trialMeta.shopSlug || trialMeta.shopName)) {
+    const existingData = snap.data() || {};
+    if (!existingData.trialSetup?.shopSlug) {
+      await claimShopSlug(user, wsId, trialMeta.shopName || existingData.shopName || '', trialMeta.shopSlug || '');
     }
   }
 
@@ -309,15 +352,36 @@ export async function claimPendingEntitlement(user) {
   }
 }
 
-export async function submitBetaFeedback(user, message) {
-  const cleanMsg = String(message || '').trim();
-  if (!cleanMsg) throw new Error('Vui lòng nhập nội dung góp ý.');
+export async function submitBetaFeedback(user, payload) {
+  const isObj = payload && typeof payload === 'object';
+  const topics = isObj && Array.isArray(payload.topics) ? payload.topics : [];
+  const phone = isObj ? String(payload.phone || '').trim().slice(0, 30) : '';
+  const industryId = isObj ? String(payload.industryId || '').trim() : '';
+  const rawMsg = isObj ? payload.message : payload;
+  const cleanMsg = String(rawMsg || '').trim();
+  if (!cleanMsg && topics.length === 0) throw new Error('Vui lòng chọn tính năng hoặc nhập nội dung góp ý.');
+
+  const topicPrefix = topics.length ? `[${topics.join(', ')}] ` : '';
+  const fullMessage = `${topicPrefix}${cleanMsg}`.trim().slice(0, 1000);
+
+  if (!user?.uid) {
+    try {
+      const prev = JSON.parse(localStorage.getItem('fdl_guest_feedback') || '[]');
+      prev.unshift({ topics, phone, industryId, message: fullMessage, createdAt: new Date().toISOString() });
+      localStorage.setItem('fdl_guest_feedback', JSON.stringify(prev.slice(0, 20)));
+    } catch {}
+    return;
+  }
+
   const fbId = `${Date.now()}_${user.uid.slice(0, 6)}`;
   await setDoc(doc(db, 'webapp_feedback', fbId), {
     uid: user.uid,
     email: user.email || '',
+    phone,
+    topics,
+    industryId,
     appId: APP_ID,
-    message: cleanMsg.slice(0, 1000),
+    message: fullMessage,
     createdAt: serverTimestamp(),
   });
   try {
@@ -328,7 +392,7 @@ export async function submitBetaFeedback(user, message) {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ message: cleanMsg.slice(0, 1000), appId: APP_ID }),
+      body: JSON.stringify({ message: fullMessage, topics, phone, industryId, appId: APP_ID }),
     });
   } catch {
     // Non-blocking on local dev server without /api rewrite
@@ -345,6 +409,15 @@ export async function checkoutOrderTransaction({
   orderNote = '',
   customerName = '',
   customerPhone = '',
+  customerId = '',
+  shiftId = '',
+  branchId = '',
+  cashierId = '',
+  cashierName = '',
+  accountLabel = '',
+  orderMode = 'standard',
+  codAmount = 0,
+  debtAmount = 0,
   splitCashAmount = 0,
   splitQrAmount = 0,
   channel = '',
@@ -359,9 +432,14 @@ export async function checkoutOrderTransaction({
   const monthKey = getMonthKey();
   const usageId = `${user.uid}_${APP_ID}_${monthKey}`;
   const usageRef = doc(db, 'webapp_usage', usageId);
-  const prefix = channel || carrier || trackingCode ? 'DH' : 'POS';
+  const isDeliveryMode = orderMode === 'delivery';
+  const prefix = isDeliveryMode || channel || carrier || trackingCode ? (isDeliveryMode ? 'POS' : 'DH') : 'POS';
   const orderId = `${prefix}-${Date.now().toString().slice(-6)}`;
   const orderRef = doc(db, 'webapp_workspaces', wsId, 'orders', orderId);
+  const now = new Date();
+  const todayIso = getTodayKey(now);
+  const todayVn = todayIso.split('-').reverse().join('/');
+  const timeHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
   await runTransaction(db, async (tx) => {
     const usageSnap = await tx.get(usageRef);
@@ -375,7 +453,7 @@ export async function checkoutOrderTransaction({
       throw new Error('QUOTA_EXCEEDED_ORDERS');
     }
 
-    // Đọc trước toàn bộ sản phẩm trong giỏ + các nguyên vật liệu trong công thức (BOM)
+    // Đọc trước toàn bộ sản phẩm trong giỏ + các nguyên vật liệu trong công thức (BOM) + khách hàng (nếu có)
     const snapMap = new Map();
     const productDocsMap = {};
     for (const item of cartItems) {
@@ -405,6 +483,13 @@ export async function checkoutOrderTransaction({
       if (mSnap.exists()) productDocsMap[matId] = mSnap.data();
     }
 
+    let partnerRef = null;
+    let partnerSnap = null;
+    if (customerId) {
+      partnerRef = doc(db, 'webapp_workspaces', wsId, 'partners', customerId);
+      partnerSnap = await tx.get(partnerRef);
+    }
+
     const deductions = computeStockDeductions(cartItems, productDocsMap);
     for (const [targetId, deductQty] of Object.entries(deductions)) {
       const entry = snapMap.get(targetId);
@@ -418,18 +503,35 @@ export async function checkoutOrderTransaction({
       }
     }
 
-    const normalizedShippingStatus = shippingStatus || (paymentMethod === 'cod' || carrier || trackingCode ? 'new' : 'completed');
-    const codStatus =
+    const normalizedShippingStatus =
+      shippingStatus || (isDeliveryMode || paymentMethod === 'cod' || carrier || trackingCode ? 'new' : 'completed');
+    const resolvedCodAmount =
       paymentMethod === 'cod'
+        ? Math.max(0, Number(codAmount) > 0 ? Number(codAmount) : Number(totals.total) || 0)
+        : Math.max(0, Number(codAmount) || 0);
+    const codStatus =
+      resolvedCodAmount > 0 || paymentMethod === 'cod'
         ? normalizedShippingStatus === 'returned' || normalizedShippingStatus === 'cancelled'
           ? 'failed'
           : 'pending'
         : 'none';
+    const resolvedDebtAmount =
+      paymentMethod === 'debt'
+        ? Math.max(0, Number(debtAmount) > 0 ? Number(debtAmount) : Number(totals.total) || 0)
+        : Math.max(0, Number(debtAmount) || 0);
+    const paidPortion =
+      paymentMethod === 'debt'
+        ? Math.max(0, (Number(totals.total) || 0) - resolvedDebtAmount)
+        : paymentMethod === 'cod'
+        ? Math.max(0, (Number(totals.total) || 0) - resolvedCodAmount)
+        : Math.max(0, Number(totals.total) || 0);
 
     tx.set(orderRef, {
       id: orderId,
+      orderMode: orderMode || (isDeliveryMode ? 'delivery' : 'standard'),
       items: cartItems.map((it) => ({
         id: it.id,
+        productId: it.id,
         name: it.name,
         price: it.price,
         qty: it.qty,
@@ -442,6 +544,10 @@ export async function checkoutOrderTransaction({
       platformFee: Number(platformFee) || 0,
       total: totals.total,
       paymentMethod,
+      status: resolvedDebtAmount > 0 ? 'unpaid' : 'paid',
+      debtAmount: resolvedDebtAmount,
+      codAmount: resolvedCodAmount,
+      paidAmount: paidPortion,
       splitCashAmount: Number(splitCashAmount) || 0,
       splitQrAmount: Number(splitQrAmount) || 0,
       channel: channel || '',
@@ -454,24 +560,87 @@ export async function checkoutOrderTransaction({
       codStatus,
       stockRestored: false,
       note: orderNote || '',
+      customerId: customerId || '',
       customerName: customerName || '',
       customerPhone: customerPhone || '',
+      shiftId: shiftId || '',
+      branchId: branchId || '',
+      cashierId: cashierId || user.uid || '',
+      cashierName: cashierName || user.displayName || '',
+      date: todayIso,
+      dateStr: todayVn,
+      timeStr: timeHm,
       createdAt: serverTimestamp(),
     });
 
-    if (paymentMethod === 'debt' && totals.total > 0) {
+    if (resolvedDebtAmount > 0) {
       const debtId = `DEB-${Date.now().toString().slice(-6)}`;
       const debtRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', debtId);
       tx.set(debtRef, {
         id: debtId,
         type: 'debt',
+        debtType: 'customer',
         title: `Ghi nợ đơn ${orderId}`,
+        partnerId: customerId || '',
         partner: customerName || customerPhone || 'Khách lẻ ghi nợ',
         phone: customerPhone || '',
-        amount: totals.total,
+        refOrderId: orderId,
+        orderId,
+        staffId: cashierId || user.uid || '',
+        branchId: branchId || '',
+        amount: resolvedDebtAmount,
         note: orderNote || '',
-        date: getTodayKey(),
+        date: todayIso,
+        dateStr: todayVn,
+        time: timeHm,
         createdAt: serverTimestamp(),
+      });
+    }
+
+    if (paidPortion > 0) {
+      const txnId = `TXN-${Date.now().toString().slice(-6)}`;
+      const txnRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', txnId);
+      const pmAccountLabel =
+        accountLabel ||
+        (paymentMethod === 'vietqr' || paymentMethod === 'qr' || paymentMethod === 'card'
+          ? 'Tài khoản VietQR chính'
+          : 'Tiền mặt tại két');
+      tx.set(txnRef, {
+        id: txnId,
+        type: 'in',
+        source: 'pos_order',
+        includeInPnl: false,
+        category: 'Bán hàng',
+        categoryId: 'CAT-BAN-HANG',
+        accountId: paymentMethod === 'vietqr' || paymentMethod === 'qr' || paymentMethod === 'card' ? 'bank' : 'cash',
+        accountLabel: pmAccountLabel,
+        title: `Thu tiền đơn ${orderId}`,
+        partnerType: 'customer',
+        partnerId: customerId || '',
+        partner: customerName || customerPhone || 'Khách lẻ',
+        phone: customerPhone || '',
+        refOrderId: orderId,
+        orderId,
+        staffId: cashierId || user.uid || '',
+        collectorName: cashierName || user.displayName || 'Thu ngân',
+        branchId: branchId || '',
+        paymentMethod,
+        amount: paidPortion,
+        note: orderNote || '',
+        date: todayIso,
+        dateStr: todayVn,
+        time: timeHm,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    if (partnerRef && partnerSnap?.exists()) {
+      tx.update(partnerRef, {
+        totalSpent: increment(Math.max(0, Number(totals.total) || 0)),
+        ...(resolvedDebtAmount > 0 ? { debtBalance: increment(resolvedDebtAmount) } : {}),
+        lastOrderId: orderId,
+        updatedAtStr: todayVn,
+        updatedAt: serverTimestamp(),
       });
     }
 
@@ -499,6 +668,108 @@ export async function checkoutOrderTransaction({
 
   await markActivatedTelemetry(user.uid);
   return orderId;
+}
+
+export async function createStockInTransaction({
+  user,
+  wsId,
+  record,
+  target,
+  deltaQty,
+  costVal,
+  recipeDeductions = [],
+  debtEntry = null,
+  paidTxnEntry = null,
+}) {
+  if (!user?.uid || !wsId || !record?.id || !target?.id) return;
+  const stockInRef = doc(db, 'webapp_workspaces', wsId, 'stock_ins', record.id);
+  const targetProdRef = doc(db, 'webapp_workspaces', wsId, 'products', target.id);
+  const partnerRef = record.supplierId
+    ? doc(db, 'webapp_workspaces', wsId, 'partners', record.supplierId)
+    : null;
+
+  await runTransaction(db, async (tx) => {
+    const targetSnap = await tx.get(targetProdRef);
+    const matSnaps = [];
+    for (const r of recipeDeductions || []) {
+      if (r.materialId) {
+        const mRef = doc(db, 'webapp_workspaces', wsId, 'products', r.materialId);
+        const mSnap = await tx.get(mRef);
+        matSnaps.push({ mRef, mSnap, deductQty: Number(r.deductQty) || 0 });
+      }
+    }
+    const partnerSnap = partnerRef ? await tx.get(partnerRef) : null;
+
+    const curStock = targetSnap.exists() ? Number(targetSnap.data().stock || 0) : Number(target.stock || 0);
+    const nextStock = Math.max(0, Math.round((curStock + Number(deltaQty || 0)) * 10000) / 10000);
+
+    tx.set(stockInRef, {
+      ...record,
+      branchId: record.warehouseId || 'KHO-100001',
+      staffId: record.staffId || user.uid,
+      createdAt: serverTimestamp(),
+    });
+
+    if (targetSnap.exists()) {
+      tx.update(targetProdRef, {
+        stock: nextStock,
+        ...(record.slipType === 'NHAP' || record.slipType === 'SAN_XUAT' ? { cost: costVal } : {}),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      tx.set(
+        targetProdRef,
+        {
+          id: target.id,
+          name: target.name || target.displayName || 'Sản phẩm',
+          category: target.category || 'Sản phẩm',
+          price: Number(target.price) || 0,
+          cost: record.slipType === 'NHAP' ? costVal : Number(target.cost) || 0,
+          stock: nextStock,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+
+    for (const m of matSnaps) {
+      if (m.mSnap.exists() && m.deductQty > 0) {
+        const curMat = Number(m.mSnap.data().stock || 0);
+        const nextMat = Math.max(0, Math.round((curMat - m.deductQty) * 10000) / 10000);
+        tx.update(m.mRef, { stock: nextMat, updatedAt: serverTimestamp() });
+      }
+    }
+
+    if (debtEntry?.id) {
+      tx.set(doc(db, 'webapp_workspaces', wsId, 'cashbook', debtEntry.id), {
+        ...debtEntry,
+        refStockInId: record.id,
+        partnerId: record.supplierId || '',
+        branchId: record.warehouseId || 'KHO-100001',
+        staffId: record.staffId || user.uid,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    if (paidTxnEntry?.id) {
+      tx.set(doc(db, 'webapp_workspaces', wsId, 'cashbook', paidTxnEntry.id), {
+        ...paidTxnEntry,
+        refStockInId: record.id,
+        partnerId: record.supplierId || '',
+        branchId: record.warehouseId || 'KHO-100001',
+        staffId: record.staffId || user.uid,
+        categoryId: 'CAT-NHAP-HANG',
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    if (partnerRef && partnerSnap?.exists() && Number(record.debtAmount) > 0) {
+      tx.update(partnerRef, {
+        debtBalance: increment(Number(record.debtAmount) || 0),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  });
 }
 
 export async function updateOrderShippingStatus(wsId, order, nextStatus, extra = {}) {
@@ -609,6 +880,7 @@ export async function confirmOrderCodReceived(wsId, order) {
         category: 'T01 - Nhận COD',
         title: `Nhận COD đơn ${curOrder.id}${curOrder.carrier ? ` (${curOrder.carrier})` : ''}`,
         partner: curOrder.customerName || curOrder.customerPhone || 'ĐVVC / Sàn TMĐT',
+        refOrderId: curOrder.id,
         orderId: curOrder.id,
         amount: netAmount,
         note: curOrder.trackingCode ? `Mã vận đơn: ${curOrder.trackingCode}` : '',
@@ -687,6 +959,18 @@ export async function batchConfirmOrdersCod(wsId, ordersList = [], accountLabel 
   return { txnId, count: eligible.length, netAmount, grossTotal, totalFees };
 }
 
+export async function resolveStaffWorkspaceMap(uid) {
+  const cleanUid = String(uid || '').trim();
+  if (!cleanUid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'staffWorkspaceMap', cleanUid));
+    if (!snap.exists()) return null;
+    return { ...snap.data(), id: snap.id };
+  } catch {
+    return null;
+  }
+}
+
 export async function resolveStaffInvite(email) {
   const emailLower = String(email || '').trim().toLowerCase();
   if (!emailLower || !emailLower.includes('@')) return null;
@@ -697,6 +981,16 @@ export async function resolveStaffInvite(email) {
   return { ...data, id: snap.id };
 }
 
+function isAdminProvisionedMember(m) {
+  if (!m || typeof m !== 'object') return false;
+  const email = String(m.email || m.loginEmail || '').trim().toLowerCase();
+  return Boolean(
+    m.authUid ||
+      m.provisionedBy === 'admin_api' ||
+      (email && /@phone\.filedilam\.vn$/i.test(email))
+  );
+}
+
 export async function syncWorkspaceStaffInvites({
   ownerUid,
   wsId,
@@ -704,17 +998,59 @@ export async function syncWorkspaceStaffInvites({
   industryId = 'core',
   staffMembers = [],
   prevMembers = [],
+  existingStaffList = [],
 }) {
   if (!ownerUid || !wsId) return;
-  const activeMembers = (staffMembers || []).filter((m) => m && m.active !== false && String(m.email || '').includes('@'));
-  const staffEmails = activeMembers.map((m) => String(m.email).trim().toLowerCase());
+
+  const legacyMembers = (staffMembers || []).filter(
+    (m) => m && m.active !== false && String(m.email || '').includes('@') && !isAdminProvisionedMember(m)
+  );
+  const legacyPrev = (prevMembers || []).filter(
+    (m) => m && String(m.email || '').includes('@') && !isAdminProvisionedMember(m)
+  );
+
+  // Never touch workspace staffEmails/staffUids if there are no legacy Gmail invites to sync
+  if (legacyMembers.length === 0 && legacyPrev.length === 0) {
+    return;
+  }
+
+  const adminProtectedEmails = new Set();
+  [...(staffMembers || []), ...(existingStaffList || [])].forEach((m) => {
+    if (isAdminProvisionedMember(m)) {
+      const em = String(m.email || m.loginEmail || '').trim().toLowerCase();
+      if (em && em.includes('@')) adminProtectedEmails.add(em);
+    }
+  });
+
+  const wsRef = doc(db, 'webapp_workspaces', wsId);
+  let existingWsEmails = [];
+  let existingWsRoles = {};
+  try {
+    const wsSnap = await getDoc(wsRef);
+    if (wsSnap.exists()) {
+      const wsData = wsSnap.data() || {};
+      if (Array.isArray(wsData.staffEmails)) existingWsEmails = wsData.staffEmails;
+      if (wsData.staffRoles && typeof wsData.staffRoles === 'object') existingWsRoles = wsData.staffRoles;
+    }
+  } catch {}
+
+  const preservedEmails = existingWsEmails
+    .map((em) => String(em || '').trim().toLowerCase())
+    .filter((em) => em && (/@phone\.filedilam\.vn$/i.test(em) || adminProtectedEmails.has(em)));
+
+  const legacyEmails = legacyMembers.map((m) => String(m.email).trim().toLowerCase());
+  const staffEmails = Array.from(new Set([...preservedEmails, ...legacyEmails]));
+
   const staffRoles = {};
-  activeMembers.forEach((m) => {
+  preservedEmails.forEach((em) => {
+    if (existingWsRoles[em]) staffRoles[em] = existingWsRoles[em];
+  });
+  legacyMembers.forEach((m) => {
     staffRoles[String(m.email).trim().toLowerCase()] = m.role === 'manager' ? 'manager' : 'staff';
   });
 
   await setDoc(
-    doc(db, 'webapp_workspaces', wsId),
+    wsRef,
     {
       staffEmails,
       staffRoles,
@@ -723,8 +1059,8 @@ export async function syncWorkspaceStaffInvites({
     { merge: true }
   );
 
-  const nextSet = new Set(staffEmails);
-  const tasks = activeMembers.map((m) => {
+  const nextLegacySet = new Set(legacyEmails);
+  const tasks = legacyMembers.map((m) => {
     const emailLower = String(m.email).trim().toLowerCase();
     return setDoc(
       doc(db, 'webapp_staff_invites', emailLower),
@@ -743,9 +1079,14 @@ export async function syncWorkspaceStaffInvites({
     );
   });
 
-  (prevMembers || []).forEach((prev) => {
+  legacyPrev.forEach((prev) => {
     const prevEmail = String(prev?.email || '').trim().toLowerCase();
-    if (prevEmail && !nextSet.has(prevEmail)) {
+    if (
+      prevEmail &&
+      !nextLegacySet.has(prevEmail) &&
+      !/@phone\.filedilam\.vn$/i.test(prevEmail) &&
+      !adminProtectedEmails.has(prevEmail)
+    ) {
       tasks.push(deleteDoc(doc(db, 'webapp_staff_invites', prevEmail)).catch(() => {}));
     }
   });

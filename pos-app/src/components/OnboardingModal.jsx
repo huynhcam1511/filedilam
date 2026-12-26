@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,13 +6,17 @@ import {
   Clock,
   Database,
   FilePlus2,
+  Loader2,
   MapPin,
   Sparkles,
   Store,
   User,
   X,
 } from 'lucide-react';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { auth, db } from '../firebase';
 import { INDUSTRY_PRESETS } from '../services/industryPresets';
+import { slugifyShopName } from '../services/quota';
 
 const SALUTATIONS = ['Anh', 'Chị', 'Bạn', 'Shop'];
 
@@ -65,12 +69,27 @@ export default function OnboardingModal({
   const [openHours, setOpenHours] = useState('07:00 – 22:00');
   const [channels, setChannels] = useState(['Tại quầy (POS)']);
   const [mode, setMode] = useState('sample');
+  const [shopName, setShopName] = useState(initialShopName || '');
+  const [slugStatus, setSlugStatus] = useState('idle'); // 'idle' | 'checking' | 'available' | 'owned' | 'taken' | 'error'
+  const [slugError, setSlugError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const checkSeqRef = useRef(0);
+
+  const cleanShopName = String(shopName || '').trim();
+  const derivedSlug = useMemo(
+    () => (cleanShopName ? slugifyShopName(cleanShopName) : ''),
+    [cleanShopName]
+  );
 
   useEffect(() => {
     if (!open) return;
     setStep(1);
     setSalutation('Anh');
     setOwnerName(initialOwnerName || '');
+    setShopName(initialShopName || '');
+    setSlugStatus('idle');
+    setSlugError('');
+    setSubmitting(false);
     const resolvedInd =
       initialIndustryId && INDUSTRY_PRESETS[initialIndustryId] && initialIndustryId !== 'core'
         ? initialIndustryId
@@ -83,7 +102,47 @@ export default function OnboardingModal({
         : ['Tại quầy (POS)']
     );
     setMode('sample');
-  }, [open, initialIndustryId, initialOwnerName]);
+  }, [open, initialIndustryId, initialOwnerName, initialShopName]);
+
+  useEffect(() => {
+    if (!open || step !== 3) return undefined;
+    if (!cleanShopName || !derivedSlug) {
+      setSlugStatus('idle');
+      setSlugError('');
+      return undefined;
+    }
+
+    const seq = ++checkSeqRef.current;
+    setSlugStatus('checking');
+    setSlugError('');
+
+    const timer = setTimeout(async () => {
+      try {
+        const snap = await getDoc(doc(db, 'shop_slugs', derivedSlug));
+        if (checkSeqRef.current !== seq) return;
+        if (snap.exists()) {
+          const data = snap.data() || {};
+          const currentUid = auth.currentUser?.uid || '';
+          if (currentUid && data.ownerUid === currentUid) {
+            setSlugStatus('owned');
+            setSlugError('');
+          } else {
+            setSlugStatus('taken');
+            setSlugError('Tên cửa hàng này đã được sử dụng, vui lòng chọn tên khác');
+          }
+        } else {
+          setSlugStatus('available');
+          setSlugError('');
+        }
+      } catch {
+        if (checkSeqRef.current !== seq) return;
+        setSlugStatus('error');
+        setSlugError('');
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [open, step, cleanShopName, derivedSlug]);
 
   useEffect(() => {
     if (!open || typeof window === 'undefined') return undefined;
@@ -126,15 +185,80 @@ export default function OnboardingModal({
     );
   };
 
-  const handleFinish = () => {
-    onComplete?.({
-      salutation,
-      ownerName: String(ownerName || '').trim(),
-      industryId,
-      openHours: String(openHours || '').trim() || '07:00 – 22:00',
-      channels: channels.length > 0 ? channels : ['Tại quầy (POS)'],
-      mode,
-    });
+  const handleFinish = async () => {
+    if (submitting) return;
+    if (!cleanShopName) {
+      setSlugStatus('taken');
+      setSlugError('Vui lòng nhập tên cửa hàng của bạn để tiếp tục.');
+      return;
+    }
+
+    setSubmitting(true);
+    setSlugError('');
+    try {
+      const slug = derivedSlug || slugifyShopName(cleanShopName);
+      let existingSnap = null;
+      try {
+        existingSnap = await getDoc(doc(db, 'shop_slugs', slug));
+      } catch {
+        existingSnap = null;
+      }
+
+      const currentUid = auth.currentUser?.uid || '';
+      if (existingSnap && existingSnap.exists()) {
+        const data = existingSnap.data() || {};
+        if (!currentUid || data.ownerUid !== currentUid) {
+          setSlugStatus('taken');
+          setSlugError('Tên cửa hàng này đã được sử dụng, vui lòng chọn tên khác');
+          setSubmitting(false);
+          return;
+        }
+        setSlugStatus('owned');
+      } else if (currentUid) {
+        const resolvedInd = industryId || 'retail_fnb';
+        const computedWsId = `${currentUid}_pos${
+          resolvedInd && resolvedInd !== 'retail_fnb' && resolvedInd !== 'core'
+            ? `_${resolvedInd}`
+            : ''
+        }`;
+        try {
+          await setDoc(doc(db, 'shop_slugs', slug), {
+            slug,
+            ownerUid: currentUid,
+            wsId: computedWsId,
+            shopName: cleanShopName,
+            createdAt: serverTimestamp(),
+          });
+          setSlugStatus('owned');
+        } catch (writeErr) {
+          const code = writeErr?.code || '';
+          if (code === 'permission-denied' || code === 'already-exists') {
+            try {
+              const recheck = await getDoc(doc(db, 'shop_slugs', slug));
+              if (recheck.exists() && recheck.data()?.ownerUid !== currentUid) {
+                setSlugStatus('taken');
+                setSlugError('Tên cửa hàng này đã được sử dụng, vui lòng chọn tên khác');
+                setSubmitting(false);
+                return;
+              }
+            } catch {}
+          }
+        }
+      }
+
+      onComplete?.({
+        salutation,
+        ownerName: String(ownerName || '').trim(),
+        industryId,
+        openHours: String(openHours || '').trim() || '07:00 – 22:00',
+        channels: channels.length > 0 ? channels : ['Tại quầy (POS)'],
+        mode,
+        shopName: cleanShopName,
+        shopSlug: slug,
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const stepHeading =
@@ -393,6 +517,64 @@ export default function OnboardingModal({
 
           {step === 3 && (
             <>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="onboarding-shop-name"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  Tên cửa hàng &amp; Đường dẫn gian hàng <span className="text-rose-600">*</span>
+                </label>
+                <div className="relative">
+                  <Store className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="onboarding-shop-name"
+                    type="text"
+                    value={shopName}
+                    onChange={(e) => {
+                      setShopName(e.target.value);
+                      if (slugError) setSlugError('');
+                    }}
+                    placeholder="VD: Tiệm Cà Phê Cam"
+                    className={`w-full h-10 pl-9 pr-3 rounded-lg border bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none ${
+                      slugStatus === 'taken' || slugError
+                        ? 'border-rose-500 focus:border-rose-600'
+                        : 'border-slate-200 focus:border-[#059669]'
+                    }`}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-0.5">
+                  <span className="text-slate-500">
+                    Link gian hàng:{' '}
+                    <span className="font-mono font-semibold text-slate-800">
+                      filedilam.web.app/?shop={derivedSlug || 'cua-hang-cua-toi'}
+                    </span>
+                  </span>
+                  {slugStatus === 'checking' && (
+                    <span className="inline-flex items-center gap-1 text-slate-500 font-medium">
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <span>Đang kiểm tra...</span>
+                    </span>
+                  )}
+                  {slugStatus === 'available' && (
+                    <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                      <span>Tên miền hợp lệ &amp; khả dụng</span>
+                    </span>
+                  )}
+                  {slugStatus === 'owned' && (
+                    <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                      <span>Tên miền hợp lệ (thuộc tài khoản của bạn)</span>
+                    </span>
+                  )}
+                </div>
+                {slugError && (
+                  <div className="border-l-2 border-rose-600 pl-2.5 py-0.5 text-xs font-medium text-rose-600">
+                    {slugError}
+                  </div>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
@@ -547,11 +729,16 @@ export default function OnboardingModal({
             ) : (
               <button
                 type="button"
+                disabled={submitting || slugStatus === 'taken'}
                 onClick={handleFinish}
-                className="h-9 px-4 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-xs"
+                className="h-9 px-4 rounded-lg bg-[#059669] hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-xs"
               >
-                <Check className="w-3.5 h-3.5" />
-                <span>Hoàn tất</span>
+                {submitting ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Check className="w-3.5 h-3.5" />
+                )}
+                <span>{submitting ? 'Đang lưu...' : 'Hoàn tất'}</span>
               </button>
             )}
           </div>

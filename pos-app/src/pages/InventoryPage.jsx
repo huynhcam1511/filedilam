@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import * as XLSX from 'xlsx';
 import {
@@ -77,8 +77,50 @@ function MoneyInput({ value, onChange, readOnly = false, placeholder = '0', clas
   );
 }
 import { encryptText } from '../services/crypto';
-import { resizeImageToDataUrl } from '../services/shopTheme';
+import { getProductVisual, resizeImageToDataUrl } from '../services/shopTheme';
 import { deleteWorkspaceCompletely, trackQuotaHitTelemetry } from '../services/posStore';
+
+function ProductThumbnail({ product }) {
+  const src = product?.imageUrl || product?.image || '';
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [src]);
+
+  if (src && !imgError) {
+    return (
+      <img
+        src={src}
+        alt={product?.displayName || product?.name || ''}
+        onError={() => setImgError(true)}
+        className="w-9 h-9 rounded-md object-cover border border-slate-200 shrink-0"
+      />
+    );
+  }
+
+  const visual = getProductVisual(product);
+  if (visual.colorHex) {
+    return (
+      <div
+        className="w-9 h-9 rounded-md border border-slate-200 flex items-center justify-center text-xs font-semibold shrink-0"
+        style={{ backgroundColor: `${visual.colorHex}18`, color: visual.colorHex }}
+        title={product?.displayName || product?.name || ''}
+      >
+        {visual.initials}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="w-9 h-9 rounded-md bg-slate-100 text-slate-600 border border-slate-200 flex items-center justify-center text-xs font-semibold shrink-0"
+      title={product?.displayName || product?.name || ''}
+    >
+      {visual.initials}
+    </div>
+  );
+}
 
 export default function InventoryPage({
   mode = 'commerce', // 'commerce' | 'materials'
@@ -864,36 +906,30 @@ export default function InventoryPage({
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Mã SP</th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Tên sản phẩm</th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200">Danh mục</th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200 text-right">Giá bán</th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200 text-right">Tồn kho</th>
-              <th className="sticky top-0 z-20 bg-white px-3 py-2 border-b border-slate-200 w-10"></th>
+            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Mã SP</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Tên sản phẩm</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Danh mục</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right">Giá bán</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right">Tồn kho</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-10"></th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((p) => (
               <tr
                 key={p.id}
-                className="group align-middle hover:bg-slate-50/70 [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
               >
-                <td className="px-3 py-2 text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">
+                <td className="px-3.5 py-2.5 font-mono text-xs font-medium text-slate-600 tabular-nums whitespace-nowrap">
                   {p.id}
                 </td>
-                <td className="px-3 py-2 text-xs font-normal text-slate-800">
+                <td className="px-3.5 py-2.5 text-[13px] font-normal text-slate-800">
                   <div className="flex items-center gap-2.5">
-                    {(p.imageUrl || p.image) && (
-                      <img
-                        src={p.imageUrl || p.image}
-                        alt=""
-                        className="w-6 h-6 rounded object-cover border border-slate-200 shrink-0"
-                      />
-                    )}
+                    <ProductThumbnail product={p} />
                     <div>
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-normal text-slate-800">{p.displayName || p.name}</span>
+                        <span className="font-medium text-slate-900">{p.displayName || p.name}</span>
                         {!p.isMaterial && p.allowDirectSale === false && (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 text-[11px] font-medium text-slate-500">
                             <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
@@ -918,13 +954,13 @@ export default function InventoryPage({
                     </div>
                   </div>
                 </td>
-                <td className="px-3 py-2 text-xs font-normal text-slate-500">
+                <td className="px-3.5 py-2.5 text-xs font-normal text-slate-500">
                   {p.category || 'Sản phẩm'}
                 </td>
-                <td className="px-3 py-2 text-right text-xs font-normal text-slate-800 tabular-nums whitespace-nowrap">
+                <td className="px-3.5 py-2.5 text-right text-xs font-normal text-slate-800 tabular-nums whitespace-nowrap">
                   {formatVnd(p.price)}
                 </td>
-                <td className="px-3 py-2 text-right text-xs font-medium tabular-nums whitespace-nowrap">
+                <td className="px-3.5 py-2.5 text-right text-xs font-medium tabular-nums whitespace-nowrap">
                   {(() => {
                     const isComboItem = !p.isMaterial && !p.isSemiFinished && Array.isArray(p.recipe) && p.recipe.length > 0 && p.deductMode !== 'finished';
                     if (isComboItem) {
@@ -942,7 +978,7 @@ export default function InventoryPage({
                     );
                   })()}
                 </td>
-                <td className="px-3 py-2 text-right relative">
+                <td className="px-3.5 py-2.5 text-right relative">
                   <button
                     type="button"
                     onClick={() => setOpenMenuId(openMenuId === p.id ? null : p.id)}

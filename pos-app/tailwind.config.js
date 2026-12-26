@@ -4,7 +4,7 @@ export default {
   theme: {
     fontFamily: {
       sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-      heading: ['Montserrat', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+      heading: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
       mono: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
       serif: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
     },

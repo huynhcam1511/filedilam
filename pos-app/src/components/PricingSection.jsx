@@ -1,8 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, ChevronUp, Copy, ExternalLink, FileSpreadsheet, Loader2, ShieldCheck } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  ExternalLink,
+  FileSpreadsheet,
+  Loader2,
+  Minus,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { getIndustryPreset } from '../services/industryPresets';
+import { formatUserIdentity, getEffectiveLimits, getTierDisplayName } from '../services/quota';
 
 const BANK_CODE = 'TPB';
 const BANK_NAME = 'TPBank';
@@ -10,13 +26,87 @@ const BANK_ACC = '59215112002';
 const BANK_OWNER = 'HUYNH KIEN CAM';
 
 const PLAN_PRICES = {
-  go: { monthly: 19000, yearly: 190000 },
-  plus: { monthly: 39000, yearly: 390000 },
-  pro: { monthly: 49000, yearly: 490000 },
+  go: { monthly: 19000, yearly: 190000, biennial: 360000 },
+  plus: { monthly: 49000, yearly: 490000, biennial: 890000 },
+  pro: { monthly: 99000, yearly: 990000, biennial: 1890000 },
+  addon_branch: { monthly: 25000, yearly: 250000 },
+  addon_staff: { monthly: 15000, yearly: 150000 },
 };
+
+const CYCLE_META = {
+  monthly: { suffix: '', label: '1 Tháng', shortBadge: 'Chu kỳ 1 tháng' },
+  yearly: { suffix: '_yearly', label: '1 Năm (Tiết kiệm 2 tháng)', shortBadge: 'Chu kỳ 1 năm' },
+  biennial: { suffix: '_2year', label: '2 Năm (Tiết kiệm 5 tháng)', shortBadge: 'Chu kỳ 2 năm' },
+};
+
+const COMPARISON_GROUPS = [
+  {
+    id: 'sales',
+    title: 'Bán hàng & Hóa đơn',
+    rows: [
+      { label: 'Số đơn hàng mỗi tháng', free: '300 đơn', go: '1.500 đơn', plus: '2.500 đơn', pro: '10.000 đơn' },
+      { label: 'Quầy POS bán hàng 0 giây & tạo mã VietQR', free: true, go: true, plus: true, pro: true },
+      { label: 'In hóa đơn K58 / K80 / A5 / A4 & RawBT', free: true, go: true, plus: true, pro: true },
+      { label: 'Giữ nhiều hóa đơn & Bán giao hàng COD', free: true, go: true, plus: true, pro: true },
+      { label: 'Đối soát tiền thu hộ COD đa sàn (Shopee, TikTok)', free: false, go: false, plus: true, pro: true },
+    ],
+  },
+  {
+    id: 'inventory',
+    title: 'Kho hàng & Định lượng',
+    rows: [
+      { label: 'Số sản phẩm & nguyên liệu', free: '100 mã', go: '300 mã', plus: '1.000 mã', pro: '5.000 mã' },
+      { label: 'Cảnh báo sắp hết hàng & Nhập hàng NCC', free: true, go: true, plus: true, pro: true },
+      { label: 'Tự trừ kho nguyên liệu theo định lượng (BOM)', free: false, go: false, plus: true, pro: true },
+      { label: 'Lệnh sản xuất / đóng gói combo', free: false, go: false, plus: true, pro: true },
+    ],
+  },
+  {
+    id: 'hr',
+    title: 'Nhân sự & Phân quyền',
+    rows: [
+      { label: 'Tài khoản nhân sự đăng nhập riêng', free: '1 Chủ tiệm', go: '2 Nhân viên', plus: '1 Quản lý + 4 NV', pro: '5 Quản lý + 15 NV' },
+      { label: 'Số thiết bị hoạt động đồng thời', free: '1 thiết bị', go: '3 thiết bị', plus: '6 thiết bị', pro: 'Không giới hạn' },
+      { label: 'Xếp lịch ca tuần, chấm công & tính lương', free: false, go: true, plus: true, pro: true },
+      { label: 'Ma trận phân quyền chi tiết theo vai trò', free: false, go: false, plus: true, pro: true },
+    ],
+  },
+  {
+    id: 'reports',
+    title: 'Báo cáo & Bảo mật',
+    rows: [
+      { label: 'Số chi nhánh / kho hàng quản lý', free: '1 chi nhánh', go: '1 chi nhánh', plus: '1 chi nhánh', pro: 'Tới 5 chi nhánh' },
+      { label: 'Sổ Thu – Chi, Công nợ & Báo cáo Lời / Lỗ', free: true, go: true, plus: true, pro: true },
+      { label: 'Xuất Excel & báo cáo nâng cao', free: '5 lượt/tháng', go: '10 lượt/tháng', plus: '20 lượt/tháng', pro: 'Không giới hạn' },
+      { label: 'Khóa định vị GPS & Nhật ký thao tác chống gian lận', free: false, go: false, plus: false, pro: true },
+    ],
+  },
+];
 
 function formatVnd(n) {
   return `${Number(n || 0).toLocaleString('vi-VN')}đ`;
+}
+
+function renderComparisonCell(val, highlight = false) {
+  if (val === true) {
+    return (
+      <span className="inline-flex items-center justify-center text-emerald-600" aria-label="Có hỗ trợ">
+        <Check className="w-4 h-4" />
+      </span>
+    );
+  }
+  if (val === false) {
+    return (
+      <span className="inline-flex items-center justify-center text-slate-300" aria-label="Không hỗ trợ">
+        <Minus className="w-4 h-4" />
+      </span>
+    );
+  }
+  return (
+    <span className={`text-xs ${highlight ? 'font-semibold text-emerald-700' : 'font-medium text-slate-700'}`}>
+      {val}
+    </span>
+  );
 }
 
 export default function PricingSection({
@@ -26,34 +116,85 @@ export default function PricingSection({
   user = null,
   coreVersion = 'v1.2.0',
   industryVersion = 'v1.2.0',
+  entitlement = null,
+  limits: limitsProp = null,
+  usage = null,
+  productsCount,
+  monthlyOrdersCount,
+  staffCount,
+  branchesCount,
   onSelectFree,
   onRequireLogin,
   onUpgradeSuccess,
 }) {
-  const [billingCycle, setBillingCycle] = useState(() => (String(initialPlanId || '').endsWith('_yearly') ? 'yearly' : 'monthly'));
+  const [billingCycle, setBillingCycle] = useState(() => {
+    const clean = String(initialPlanId || '').trim().toLowerCase();
+    if (clean.endsWith('_2year')) return 'biennial';
+    if (clean.endsWith('_monthly')) return 'monthly';
+    if (clean.endsWith('_yearly')) return 'yearly';
+    return 'yearly';
+  });
+
   const [selectedPlan, setSelectedPlan] = useState(() => {
     const clean = String(initialPlanId || '').trim().toLowerCase();
-    const m = clean.match(/^(go|plus|pro)(_yearly)?$/);
+    const addonMatch = clean.match(/^(addon_branch|addon_staff)(_monthly|_yearly)?$/);
+    if (addonMatch) {
+      const aKey = addonMatch[1];
+      const cyc = addonMatch[2] === '_monthly' ? 'monthly' : 'yearly';
+      const isBranch = aKey === 'addon_branch';
+      return {
+        sku: `webapp_${aKey}_${cyc}`,
+        tierKey: aKey,
+        isAddon: true,
+        name: `${isBranch ? '+1 Chi nhánh phụ' : '+1 Nhân viên'} — ${cyc === 'yearly' ? '1 Năm' : '1 Tháng'}`,
+        shortName: isBranch ? '+1 Chi nhánh phụ' : '+1 Nhân viên',
+        cycle: cyc,
+        amount: PLAN_PRICES[aKey]?.[cyc] || (isBranch ? 250000 : 150000),
+        bullets: isBranch
+          ? ['Cộng thêm 1 chi nhánh / kho bãi vào gói hiện tại', 'Giữ nguyên chu kỳ và dữ liệu cửa hàng']
+          : ['Cộng thêm 1 tài khoản nhân viên đăng nhập riêng', 'Phân quyền theo vai trò ngay trong mục Nhân sự'],
+        highlight: false,
+      };
+    }
+
+    const m = clean.match(/^(go|plus|pro)(_yearly|_2year)?$/);
     if (!m) return null;
     const tKey = m[1];
-    const isYr = Boolean(m[2]);
-    const labelMap = { go: 'Go', plus: 'Plus', pro: 'Pro' };
+    const cyc = m[2] === '_2year' ? 'biennial' : m[2] === '_yearly' ? 'yearly' : 'monthly';
+    const shortLabel = getTierDisplayName(tKey);
     const bulletMap = {
-      go: ['Full 8 Core vận hành', '300 sản phẩm • 1.500 đơn/tháng', '1 Chủ + 2 Nhân viên Gmail • 3 thiết bị', '10 lượt/tháng tiện ích mở rộng'],
-      plus: ['Full 8 Core: BOM, đối soát COD, Excel', '1.000 sản phẩm • 2.500 đơn/tháng', '1 Quản lý + 4 Nhân viên Gmail • 6 thiết bị', '20 lượt/tháng tiện ích mở rộng'],
-      pro: ['Không giới hạn sản phẩm & đơn hàng*', 'Tới 5 Chi nhánh • 5 Quản lý & 15 Nhân viên Gmail', 'Không giới hạn thiết bị • Khóa GPS & Nhật ký', 'Không giới hạn tiện ích mở rộng'],
+      go: [
+        '1.500 đơn/tháng • 300 sản phẩm',
+        'Thêm 2 Nhân viên • 3 thiết bị đồng thời',
+        'Xếp lịch ca tuần, chấm công & tính lương',
+        '10 lượt/tháng xuất Excel & báo cáo nâng cao',
+      ],
+      plus: [
+        '2.500 đơn/tháng • 1.000 sản phẩm',
+        '1 Quản lý & 4 Nhân viên • 6 thiết bị',
+        'Tự trừ kho định lượng & đối soát COD đa sàn',
+        '20 lượt/tháng xuất Excel & báo cáo nâng cao',
+      ],
+      pro: [
+        '10.000 đơn/tháng • 5.000 sản phẩm',
+        'Tới 5 Chi nhánh • 5 Quản lý & 15 Nhân viên',
+        'Không giới hạn thiết bị • Khóa GPS & Nhật ký',
+        'Không giới hạn xuất Excel & tiện ích mới',
+      ],
     };
     return {
-      sku: `webapp_plan_${clean}`,
+      sku: `webapp_plan_${tKey}${CYCLE_META[cyc].suffix}`,
       tierKey: tKey,
-      name: `Gói ${labelMap[tKey]} — ${isYr ? '1 Năm (Tiết kiệm 2 tháng)' : '1 Tháng'}`,
-      shortName: labelMap[tKey],
-      cycle: isYr ? 'yearly' : 'monthly',
-      amount: PLAN_PRICES[tKey]?.[isYr ? 'yearly' : 'monthly'] || 19000,
+      isAddon: false,
+      name: `Gói ${shortLabel} — ${CYCLE_META[cyc].label}`,
+      shortName: shortLabel,
+      cycle: cyc,
+      amount: PLAN_PRICES[tKey]?.[cyc] || 19000,
       bullets: bulletMap[tKey] || [],
-      highlight: tKey === 'pro',
+      highlight: tKey === 'plus',
     };
   });
+
   const [phoneInput, setPhoneInput] = useState('');
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [orderError, setOrderError] = useState('');
@@ -61,10 +202,16 @@ export default function PricingSection({
   const [paidSuccess, setPaidSuccess] = useState(false);
   const [copiedField, setCopiedField] = useState('');
   const [benefitsExpanded, setBenefitsExpanded] = useState(true);
+  const [openGroups, setOpenGroups] = useState({
+    sales: true,
+    inventory: true,
+    hr: true,
+    reports: true,
+  });
 
-  const isYear = billingCycle === 'yearly';
   const normCur = String(currentTier || '').toLowerCase();
   const industryLabel = getIndustryPreset(industryId || 'retail_fnb')?.name || 'Đa ngành';
+  const effectiveLimits = limitsProp || getEffectiveLimits(normCur || 'free', false, entitlement);
 
   // Lắng nghe trạng thái thanh toán real-time khi đã tạo mã VietQR
   useEffect(() => {
@@ -89,92 +236,80 @@ export default function PricingSection({
       name: 'Miễn phí',
       badge: '',
       desc: 'Trải nghiệm trọn quy trình bán hàng hằng ngày',
-      savePill: '',
-      price: '0 đ',
-      oldPrice: '',
+      regularMonthlyPrice: '',
+      effectiveMonthlyPrice: '0đ',
       unit: '/ mãi mãi',
-      ctaNote: 'Không cần thẻ tín dụng',
       lead: 'Gói Miễn phí bao gồm:',
-      hero: { val: '300 đơn / tháng', sub: 'Tối đa 100 sản phẩm' },
       bullets: [
-        { main: '1 tài khoản Chủ tiệm', sub: '1 chi nhánh • 1 thiết bị hoạt động' },
-        { main: 'Quầy bán hàng 0 giây & tạo mã VietQR tự động' },
-        { main: 'Quản lý tồn kho, nhập hàng & công nợ khách quen' },
-        { main: 'Sổ Thu – Chi hằng ngày & báo cáo Lãi / Lỗ thực tế' },
-        { main: 'Mở / chốt ca, bàn giao két & in hóa đơn K58/K80/A4' },
-        { main: '5 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+        '300 đơn / tháng • Tối đa 100 sản phẩm',
+        '1 Chủ tiệm • 1 chi nhánh • 1 thiết bị',
+        'Quầy bán hàng 0 giây & mã VietQR tự động',
+        'Quản lý tồn kho, nhập hàng & công nợ',
+        'Sổ Thu – Chi & báo cáo Lãi / Lỗ thực tế',
+        '5 lượt/tháng xuất Excel & báo cáo',
       ],
       cta: 'Tiếp tục dùng 0đ',
       highlight: false,
     },
     {
-      id: isYear ? 'go_yearly' : 'go',
+      id: 'go_yearly',
       tierKey: 'go',
-      name: 'Go',
+      name: 'Cơ bản',
       badge: '',
       desc: 'Mở rộng cho tiệm bán đều & có nhân viên phụ ca',
-      savePill: 'Tiết kiệm 38.000đ / năm',
-      price: isYear ? '190.000 đ' : '19.000 đ',
-      oldPrice: isYear ? '228.000 đ' : '',
-      unit: isYear ? '/ năm (~15.800đ/tháng)' : '/ tháng',
-      ctaNote: 'Kích hoạt 5 giây qua VietQR',
-      lead: 'Tất cả quyền lợi của gói Miễn phí, cộng thêm:',
-      hero: { val: '1.500 đơn / tháng', sub: 'Gấp 5 lần Miễn phí • 300 sản phẩm' },
+      regularMonthlyPrice: '19.000đ',
+      effectiveMonthlyPrice: '15.800đ',
+      unit: '/tháng',
+      lead: 'Mọi quyền lợi gói Miễn phí, cộng thêm:',
       bullets: [
-        { main: 'Thêm 2 Nhân viên Gmail', sub: 'Đủ 2 ca Sáng / Chiều rõ ràng' },
-        { main: '3 thiết bị đồng thời', sub: 'Chống dùng chung tài khoản nhân viên' },
-        { main: 'Xếp lịch ca tuần, chấm công & tính lương tự động' },
-        { main: '10 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+        '1.500 đơn / tháng • Tối đa 300 sản phẩm',
+        'Thêm 2 Nhân viên • 3 thiết bị đồng thời',
+        'Xếp lịch ca tuần, chấm công & tính lương',
+        '10 lượt/tháng xuất Excel & báo cáo',
       ],
-      cta: 'Chọn gói Go',
+      cta: 'Chọn gói Cơ bản',
       highlight: false,
     },
     {
-      id: isYear ? 'plus_yearly' : 'plus',
+      id: 'plus_yearly',
       tierKey: 'plus',
-      name: 'Plus',
-      badge: '',
+      name: 'Nâng cao',
+      badge: 'Phổ biến nhất',
       desc: 'Cho cửa hàng nhiều mã hàng & bán đa kênh',
-      savePill: 'Tiết kiệm 78.000đ / năm',
-      price: isYear ? '390.000 đ' : '39.000 đ',
-      oldPrice: isYear ? '468.000 đ' : '',
-      unit: isYear ? '/ năm (~32.500đ/tháng)' : '/ tháng',
-      ctaNote: 'Kích hoạt 5 giây qua VietQR',
-      lead: 'Tất cả quyền lợi của gói Go, cộng thêm:',
-      hero: { val: '2.500 đơn / tháng', sub: 'Tối đa 1.000 sản phẩm' },
+      regularMonthlyPrice: '49.000đ',
+      effectiveMonthlyPrice: '40.800đ',
+      unit: '/tháng',
+      lead: 'Mọi quyền lợi gói Cơ bản, cộng thêm:',
       bullets: [
-        { main: '1 Quản lý & 4 Nhân viên Gmail', sub: 'Tự bật/tắt quyền theo từng màn hình' },
-        { main: '6 thiết bị đồng thời', sub: 'Vận hành song song quầy, kho & di động' },
-        { main: 'Tự trừ kho nguyên liệu theo công thức định lượng' },
-        { main: 'Đối soát tiền thu hộ COD đa sàn (Shopee, TikTok, Zalo)' },
-        { main: '20 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+        '2.500 đơn / tháng • Tối đa 1.000 sản phẩm',
+        '1 Quản lý & 4 Nhân viên • 6 thiết bị',
+        'Tự trừ kho nguyên liệu theo định lượng BOM',
+        'Đối soát tiền thu hộ COD đa sàn',
+        '20 lượt/tháng xuất Excel & báo cáo',
       ],
-      cta: 'Chọn gói Plus',
-      highlight: false,
+      cta: 'Chọn gói Nâng cao',
+      highlight: true,
     },
     {
-      id: isYear ? 'pro_yearly' : 'pro',
+      id: 'pro_yearly',
       tierKey: 'pro',
-      name: 'Pro',
-      badge: 'Phổ biến nhất',
-      desc: 'Tối đa hóa kiểm soát cho đội ngũ & nhiều chi nhánh',
-      savePill: 'Tiết kiệm 98.000đ / năm',
-      price: isYear ? '490.000 đ' : '49.000 đ',
-      oldPrice: isYear ? '588.000 đ' : '',
-      unit: isYear ? '/ năm (~40.800đ/tháng)' : '/ tháng',
-      ctaNote: isYear ? 'Tối ưu nhất • Tiết kiệm 2 tháng' : 'Chỉ thêm 10k so với gói Plus',
-      lead: 'Tất cả quyền lợi của gói Plus, cộng thêm:',
-      hero: { val: 'Không giới hạn*', sub: 'Sản phẩm & đơn hàng không chạm trần' },
+      name: 'Chuyên nghiệp',
+      badge: '',
+      desc: 'Tối đa kiểm soát cho đội ngũ & nhiều chi nhánh',
+      regularMonthlyPrice: '99.000đ',
+      effectiveMonthlyPrice: '82.500đ',
+      unit: '/tháng',
+      lead: 'Mọi quyền lợi gói Nâng cao, cộng thêm:',
       bullets: [
-        { main: 'Tới 5 chi nhánh tập trung', sub: 'Quản lý chung trên 1 Gmail chủ tiệm' },
-        { main: '5 Quản lý & 15 Nhân viên Gmail', sub: 'Mở rộng đội ngũ không lo thiếu tài khoản' },
-        { main: 'Không giới hạn thiết bị', sub: 'Kèm tính năng đăng xuất nhân viên từ xa' },
-        { main: 'Khóa định vị GPS chấm công & bán hàng tại tiệm' },
-        { main: 'Nhật ký hệ thống chống sửa, xóa đơn & gian lận két' },
-        { main: 'Không giới hạn tiện ích mới', sub: 'Xuất Excel & mọi tính năng cập nhật mới' },
+        '10.000 đơn / tháng • Tối đa 5.000 sản phẩm',
+        'Tới 5 chi nhánh • 5 Quản lý & 15 Nhân viên',
+        'Không giới hạn thiết bị • Đăng xuất từ xa',
+        'Khóa GPS chấm công & bán hàng tại tiệm',
+        'Nhật ký hệ thống chống sửa, xóa đơn',
+        'Không giới hạn xuất Excel & tiện ích mới',
       ],
-      cta: 'Nâng cấp Pro',
-      highlight: true,
+      cta: 'Nâng cấp Chuyên nghiệp',
+      highlight: false,
     },
   ];
 
@@ -183,17 +318,52 @@ export default function PricingSection({
       if (typeof onSelectFree === 'function') onSelectFree();
       return;
     }
-    const rawAmount = PLAN_PRICES[tierObj.tierKey]?.[isYear ? 'yearly' : 'monthly'] || 19000;
+    const defaultCycle = billingCycle === 'biennial' ? 'biennial' : 'yearly';
+    const meta = CYCLE_META[defaultCycle];
+    const rawAmount = PLAN_PRICES[tierObj.tierKey]?.[defaultCycle] || 19000;
     setSelectedPlan({
-      sku: `webapp_plan_${tierObj.id}`,
+      sku: `webapp_plan_${tierObj.tierKey}${meta.suffix}`,
       tierKey: tierObj.tierKey,
-      name: `Gói ${tierObj.name} — ${isYear ? '1 Năm (Tiết kiệm 2 tháng)' : '1 Tháng'}`,
+      isAddon: false,
+      name: `Gói ${tierObj.name} — ${meta.label}`,
       shortName: tierObj.name,
-      cycle: isYear ? 'yearly' : 'monthly',
+      cycle: defaultCycle,
       amount: rawAmount,
       lead: tierObj.lead,
       bullets: tierObj.bullets,
       highlight: tierObj.highlight,
+    });
+    setActiveOrder(null);
+    setPaidSuccess(false);
+    setOrderError('');
+  };
+
+  const handleSelectAddon = (addonKey, cycle = 'yearly') => {
+    const cyc = cycle === 'monthly' ? 'monthly' : 'yearly';
+    const isBranch = addonKey === 'addon_branch';
+    const shortName = isBranch ? '+1 Chi nhánh phụ' : '+1 Nhân viên';
+    const meta = CYCLE_META[cyc];
+    const amount = PLAN_PRICES[addonKey]?.[cyc] || (isBranch ? 250000 : 150000);
+    setBillingCycle(cyc);
+    setSelectedPlan({
+      sku: `webapp_${addonKey}_${cyc}`,
+      tierKey: addonKey,
+      isAddon: true,
+      name: `${shortName} — ${meta.label}`,
+      shortName,
+      cycle: cyc,
+      amount,
+      lead: 'Mở rộng hạn mức trực tiếp trên gói đang dùng:',
+      bullets: isBranch
+        ? [
+            'Thêm +1 chi nhánh / kho hàng vào không gian quản lý',
+            'Áp dụng ngay sau khi quét VietQR thành công',
+          ]
+        : [
+            'Thêm +1 tài khoản nhân viên đăng nhập riêng biệt',
+            'Phân quyền màn hình & theo dõi thao tác ngay lập tức',
+          ],
+      highlight: false,
     });
     setActiveOrder(null);
     setPaidSuccess(false);
@@ -250,16 +420,21 @@ export default function PricingSection({
   const handleSwitchCycle = (nextCycle) => {
     if (!selectedPlan || selectedPlan.cycle === nextCycle) return;
     const tKey = selectedPlan.tierKey;
-    const isYr = nextCycle === 'yearly';
-    const nextSkuId = isYr ? `${tKey}_yearly` : tKey;
+    const meta = CYCLE_META[nextCycle] || CYCLE_META.monthly;
     const nextAmount = PLAN_PRICES[tKey]?.[nextCycle] || selectedPlan.amount;
+    const nextSku = selectedPlan.isAddon
+      ? `webapp_${tKey}_${nextCycle}`
+      : `webapp_plan_${tKey}${meta.suffix}`;
+    const nextTitle = selectedPlan.isAddon
+      ? `${selectedPlan.shortName} — ${meta.label}`
+      : `Gói ${selectedPlan.shortName} — ${meta.label}`;
     setBillingCycle(nextCycle);
     setSelectedPlan((prev) =>
       prev
         ? {
             ...prev,
-            sku: `webapp_plan_${nextSkuId}`,
-            name: `Gói ${prev.shortName} — ${isYr ? '1 Năm (Tiết kiệm 2 tháng)' : '1 Tháng'}`,
+            sku: nextSku,
+            name: nextTitle,
             cycle: nextCycle,
             amount: nextAmount,
           }
@@ -270,6 +445,10 @@ export default function PricingSection({
     setOrderError('');
   };
 
+  const toggleGroup = (id) => {
+    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   // BƯỚC 2: THANH TOÁN VIETQR NGAY TRONG MODAL WEB APP
   if (selectedPlan) {
     const qrUrl = activeOrder
@@ -277,11 +456,20 @@ export default function PricingSection({
           activeOrder.transfer_note || activeOrder.order_id
         )}&accountName=${encodeURIComponent(BANK_OWNER)}`
       : '';
-    const tierPrices = PLAN_PRICES[selectedPlan.tierKey] || { monthly: selectedPlan.amount, yearly: selectedPlan.amount * 10 };
-    const monthlyBaseTotal = tierPrices.monthly * 12;
-    const yearlySavings = Math.max(0, monthlyBaseTotal - tierPrices.yearly);
+    const tierPrices = PLAN_PRICES[selectedPlan.tierKey] || {
+      monthly: selectedPlan.amount,
+      yearly: selectedPlan.amount * 10,
+      biennial: selectedPlan.amount * 19,
+    };
+    const monthlyBase12 = tierPrices.monthly * 12;
+    const yearlySavings = Math.max(0, monthlyBase12 - tierPrices.yearly);
     const yearlyMonthlyEq = Math.round(tierPrices.yearly / 12);
-    const isSelectedYearly = selectedPlan.cycle === 'yearly';
+    const monthlyBase24 = tierPrices.monthly * 24;
+    const biennialSavings = Math.max(0, (tierPrices.biennial ? monthlyBase24 - tierPrices.biennial : 0));
+    const biennialMonthlyEq = tierPrices.biennial ? Math.round(tierPrices.biennial / 24) : 0;
+    const curCycle = selectedPlan.cycle || 'yearly';
+    const curCycleBadge = (CYCLE_META[curCycle] || CYCLE_META.monthly).shortBadge;
+    const displayAccountId = formatUserIdentity(user?.email || '');
 
     return (
       <div className="w-full space-y-5">
@@ -297,10 +485,10 @@ export default function PricingSection({
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Quay lại chọn gói</span>
+            <span>Quay lại bảng giá</span>
           </button>
           <span className="text-xs text-slate-500">
-            Ngành kích hoạt: <strong className="text-slate-900">{industryLabel}</strong>
+            Ngành áp dụng: <strong className="text-slate-900">{industryLabel}</strong>
           </span>
         </div>
 
@@ -310,9 +498,12 @@ export default function PricingSection({
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-lg font-bold font-heading text-slate-900">Kích hoạt thành công {selectedPlan.name}!</h3>
+              <h3 className="text-lg font-bold font-heading text-slate-900">
+                Kích hoạt thành công {selectedPlan.name}!
+              </h3>
               <p className="text-xs text-slate-600 mt-1.5 max-w-md mx-auto leading-relaxed">
-                Hệ thống đã nâng cấp hạn mức cho Gmail <strong className="text-slate-900">{user?.email}</strong> và gửi email xác nhận kèm hướng dẫn chi tiết.
+                Hệ thống đã nâng cấp hạn mức cho tài khoản{' '}
+                <strong className="text-slate-900">{displayAccountId || user?.email}</strong> và đồng bộ ngay lập tức.
               </p>
             </div>
             <button
@@ -329,14 +520,12 @@ export default function PricingSection({
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Cột trái: Chọn chu kỳ thanh toán + Quyền lợi gói + Cross-sell /ecom */}
             <div className="lg:col-span-7 space-y-4">
-              {/* Left-top: Billing Cycle Selection */}
               <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold font-heading text-slate-900">
-                      Chọn chu kỳ thanh toán — Gói {selectedPlan.shortName}
+                      Chọn chu kỳ thanh toán — {selectedPlan.isAddon ? selectedPlan.shortName : `Gói ${selectedPlan.shortName}`}
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
                       Đổi chu kỳ bất cứ lúc nào, toàn bộ dữ liệu được bảo toàn.
@@ -344,26 +533,25 @@ export default function PricingSection({
                   </div>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                    {isSelectedYearly ? 'Chu kỳ 1 năm' : 'Chu kỳ 1 tháng'}
+                    {curCycleBadge}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {/* Card 1 tháng */}
+                <div className={`grid grid-cols-1 ${selectedPlan.isAddon ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3`}>
                   <button
                     type="button"
                     onClick={() => handleSwitchCycle('monthly')}
-                    className={`text-left rounded-xl border p-4 transition flex flex-col justify-between gap-2.5 ${
-                      !isSelectedYearly
+                    className={`text-left rounded-xl border p-3.5 transition flex flex-col justify-between gap-2.5 ${
+                      curCycle === 'monthly'
                         ? 'border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-600'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 w-full">
+                    <div className="flex items-center justify-between gap-1.5 w-full">
                       <span className="text-xs font-bold font-heading text-slate-900">1 tháng</span>
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold ${
-                          !isSelectedYearly ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'
+                          curCycle === 'monthly' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'
                         }`}
                       >
                         Linh hoạt
@@ -371,55 +559,87 @@ export default function PricingSection({
                     </div>
                     <div>
                       <div className="flex items-baseline gap-1">
-                        <span className="text-xl font-bold font-heading tracking-tight tabular-nums text-slate-900">
+                        <span className="text-lg font-bold font-heading tracking-tight tabular-nums text-slate-900">
                           {formatVnd(tierPrices.monthly)}
                         </span>
-                        <span className="text-xs text-slate-500">/ tháng</span>
+                        <span className="text-[11px] text-slate-500">/ tháng</span>
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-1">Gia hạn từng tháng theo nhu cầu</div>
+                      <div className="text-[11px] text-slate-500 mt-1">Gia hạn từng tháng</div>
                     </div>
                   </button>
 
-                  {/* Card 1 năm */}
                   <button
                     type="button"
                     onClick={() => handleSwitchCycle('yearly')}
-                    className={`text-left rounded-xl border p-4 transition flex flex-col justify-between gap-2.5 ${
-                      isSelectedYearly
+                    className={`text-left rounded-xl border p-3.5 transition flex flex-col justify-between gap-2.5 ${
+                      curCycle === 'yearly'
                         ? 'border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-600'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 w-full">
+                    <div className="flex items-center justify-between gap-1.5 w-full">
                       <span className="text-xs font-bold font-heading text-slate-900">1 năm</span>
                       <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                        Tiết kiệm 2 tháng
+                        Đề xuất • -2 th
                       </span>
                     </div>
                     <div>
                       <div className="flex items-baseline gap-1.5 flex-wrap">
-                        <span className="text-xl font-bold font-heading tracking-tight tabular-nums text-slate-900">
+                        <span className="text-lg font-bold font-heading tracking-tight tabular-nums text-slate-900">
                           {formatVnd(tierPrices.yearly)}
                         </span>
-                        <span className="text-xs text-slate-400 line-through tabular-nums">
-                          {formatVnd(monthlyBaseTotal)}
+                        <span className="text-[11px] text-slate-400 line-through tabular-nums">
+                          {formatVnd(monthlyBase12)}
                         </span>
                       </div>
                       <div className="text-[11px] text-emerald-700 font-medium mt-1">
-                        Chỉ ~{formatVnd(yearlyMonthlyEq)}/tháng • Tiết kiệm {formatVnd(yearlySavings)}
+                        ~{formatVnd(yearlyMonthlyEq)}/th • Tiết kiệm {formatVnd(yearlySavings)}
                       </div>
                     </div>
                   </button>
+
+                  {!selectedPlan.isAddon && (
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchCycle('biennial')}
+                      className={`text-left rounded-xl border p-3.5 transition flex flex-col justify-between gap-2.5 ${
+                        curCycle === 'biennial'
+                          ? 'border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-600'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5 w-full">
+                        <span className="text-xs font-bold font-heading text-slate-900">2 năm</span>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-bold">
+                          Tặng 5 tháng
+                        </span>
+                      </div>
+                      <div>
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          <span className="text-lg font-bold font-heading tracking-tight tabular-nums text-slate-900">
+                            {formatVnd(tierPrices.biennial)}
+                          </span>
+                          <span className="text-[11px] text-slate-400 line-through tabular-nums">
+                            {formatVnd(monthlyBase24)}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-emerald-700 font-medium mt-1">
+                          ~{formatVnd(biennialMonthlyEq)}/th • Tiết kiệm {formatVnd(biennialSavings)}
+                        </div>
+                      </div>
+                    </button>
+                  )}
                 </div>
 
-                {/* Collapsible Plan Benefits Summary */}
                 <div className="pt-3 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={() => setBenefitsExpanded((v) => !v)}
                     className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 hover:text-emerald-700 py-1"
                   >
-                    <span>Quyền lợi nổi bật của gói {selectedPlan.shortName}</span>
+                    <span>
+                      Quyền lợi nổi bật — {selectedPlan.isAddon ? selectedPlan.shortName : `Gói ${selectedPlan.shortName}`}
+                    </span>
                     {benefitsExpanded ? (
                       <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
                     ) : (
@@ -452,7 +672,6 @@ export default function PricingSection({
                 </div>
               </div>
 
-              {/* Left-bottom: /ecom Google Sheets Template Cross-sell Card */}
               <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-start gap-3">
                   <div className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-emerald-600 flex items-center justify-center shrink-0">
@@ -468,7 +687,7 @@ export default function PricingSection({
                       </span>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      Cần file quản lý độc lập để đối chiếu sổ sách, KPI hoặc báo cáo? Mua 1 lần dùng trọn đời, không cần code hay cài đặt phức tạp.
+                      Cần file quản lý độc lập để đối chiếu sổ sách, KPI hoặc báo cáo? Mua 1 lần dùng trọn đời, không cần cài đặt phức tạp.
                     </p>
                   </div>
                 </div>
@@ -484,12 +703,11 @@ export default function PricingSection({
               </div>
             </div>
 
-            {/* Cột phải: Chi tiết hóa đơn & Thanh toán VietQR */}
             <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-5 space-y-4">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
                 <div>
                   <h3 className="text-sm font-bold font-heading text-slate-900">Chi tiết hóa đơn</h3>
-                  <p className="text-[11px] text-slate-500 mt-0.5">Kích hoạt tự động trên tài khoản Gmail</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Kích hoạt tự động trên tài khoản của bạn</p>
                 </div>
                 {activeOrder && (
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 shrink-0">
@@ -499,26 +717,33 @@ export default function PricingSection({
                 )}
               </div>
 
-              {/* Invoice Line Items */}
               <div className="space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500">Gói dịch vụ</span>
-                  <span className="font-semibold text-slate-900">Gói {selectedPlan.shortName}</span>
+                  <span className="text-slate-500">Dịch vụ</span>
+                  <span className="font-semibold text-slate-900">
+                    {selectedPlan.isAddon ? selectedPlan.shortName : `Gói ${selectedPlan.shortName}`}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-500">Chu kỳ</span>
                   <span className="font-semibold text-slate-900">
-                    {isSelectedYearly ? '1 năm (12 tháng)' : '1 tháng'}
+                    {curCycle === 'biennial' ? '2 năm (24 tháng)' : curCycle === 'yearly' ? '1 năm (12 tháng)' : '1 tháng'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-500">Ngành áp dụng</span>
                   <span className="font-semibold text-slate-900">{industryLabel}</span>
                 </div>
-                {isSelectedYearly && yearlySavings > 0 && (
+                {curCycle === 'yearly' && yearlySavings > 0 && (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500">Tiết kiệm (tặng 2 tháng)</span>
                     <span className="font-semibold text-emerald-700 tabular-nums">-{formatVnd(yearlySavings)}</span>
+                  </div>
+                )}
+                {curCycle === 'biennial' && biennialSavings > 0 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500">Tiết kiệm (tặng 5 tháng)</span>
+                    <span className="font-semibold text-emerald-700 tabular-nums">-{formatVnd(biennialSavings)}</span>
                   </div>
                 )}
                 <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
@@ -531,16 +756,16 @@ export default function PricingSection({
 
               {!user ? (
                 <div className="pt-3 border-t border-slate-100 text-center space-y-3">
-                  <div className="text-xs font-semibold text-slate-900">Đăng nhập Google để gắn gói vào tài khoản</div>
+                  <div className="text-xs font-semibold text-slate-900">Đăng nhập để gắn gói vào tài khoản</div>
                   <p className="text-xs text-slate-500 leading-relaxed">
-                    Gói cước sẽ được kích hoạt trực tiếp trên Gmail của bạn để đồng bộ dữ liệu trên mọi thiết bị.
+                    Gói cước sẽ được kích hoạt trực tiếp trên tài khoản của bạn để đồng bộ dữ liệu trên mọi thiết bị.
                   </p>
                   <button
                     type="button"
                     onClick={() => typeof onRequireLogin === 'function' && onRequireLogin()}
                     className="w-full h-10 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                   >
-                    <span>Đăng nhập bằng Google</span>
+                    <span>Đăng nhập ngay</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -548,11 +773,11 @@ export default function PricingSection({
                 <div className="pt-3 border-t border-slate-100 space-y-3.5">
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">Gmail nhận quyền sử dụng</label>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">Tài khoản nhận quyền sử dụng</label>
                       <input
                         type="text"
                         readOnly
-                        value={user.email || ''}
+                        value={displayAccountId || user.email || ''}
                         className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-900"
                       />
                     </div>
@@ -568,7 +793,7 @@ export default function PricingSection({
                     </div>
                   </div>
                   {orderError && (
-                    <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                    <div className="border-l-2 border-rose-600 pl-2.5 py-1 text-xs text-rose-700">
                       {orderError}
                     </div>
                   )}
@@ -648,64 +873,98 @@ export default function PricingSection({
     );
   }
 
-  // BƯỚC 1: GOOGLE WORKSPACE × MATERIAL 3 EXPRESSIVE PRICING SHELL (ĐỒNG BỘ LANDING PAGE)
+  const resolvedUsage = usage || (
+    productsCount !== undefined ||
+    monthlyOrdersCount !== undefined ||
+    staffCount !== undefined ||
+    branchesCount !== undefined
+      ? {
+          productsCount: productsCount ?? 0,
+          monthlyOrdersCount: monthlyOrdersCount ?? 0,
+          staffCount: staffCount ?? 0,
+          branchesCount: branchesCount ?? 1,
+        }
+      : null
+  );
+
+  const meterItems = resolvedUsage
+    ? [
+        {
+          label: 'Sản phẩm',
+          used: Number(resolvedUsage.productsCount ?? resolvedUsage.products ?? 0),
+          max: Number(effectiveLimits?.maxProducts ?? 100),
+        },
+        {
+          label: 'Đơn hàng / tháng',
+          used: Number(resolvedUsage.monthlyOrdersCount ?? resolvedUsage.monthlyOrders ?? resolvedUsage.ordersCount ?? 0),
+          max: Number(effectiveLimits?.monthlyOrders ?? 300),
+        },
+        {
+          label: 'Nhân sự đăng nhập',
+          used: Number(resolvedUsage.staffCount ?? resolvedUsage.staff ?? 0),
+          max: Number(effectiveLimits?.maxStaff ?? 0),
+          zeroNote:
+            Number(effectiveLimits?.maxStaff ?? 0) === 0
+              ? 'Gói Miễn phí chỉ gồm 1 Chủ tiệm'
+              : '',
+        },
+        {
+          label: 'Chi nhánh',
+          used: Number(resolvedUsage.branchesCount ?? resolvedUsage.branches ?? 1),
+          max: Number(effectiveLimits?.maxBranches ?? 1),
+        },
+      ]
+    : [];
+
+  const extraBranchesCount = Math.max(0, Number(entitlement?.extraBranches || 0));
+  const extraStaffCount = Math.max(0, Number(entitlement?.extraStaff || 0));
+
+  // BƯỚC 1: BẢNG GIÁ SAPO-STYLE + METERING + BẢNG SO SÁNH ACCORDION + ADD-ONS
   return (
-    <div className="w-full">
-      <div className="rounded-3xl bg-slate-100/90 p-3.5 space-y-3">
+    <div className="w-full space-y-8">
+      {/* 1. 4 CỘT BẢNG GIÁ SAPO-STYLE */}
+      <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-0.5">
           <div className="text-xs font-medium text-slate-600">
-            Trọn bộ trên 1 tài khoản Gmail • Đổi gói giữ nguyên 100% dữ liệu
+            Mở đủ 8 phân hệ lõi ở mọi gói • Đổi gói giữ nguyên 100% dữ liệu cửa hàng
           </div>
-          <label className="inline-flex items-center gap-2.5 text-xs font-semibold text-slate-900 cursor-pointer select-none">
-            <span>
-              Trả theo năm <span className="text-emerald-600 font-bold">(Tiết kiệm 2 tháng)</span>
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isYear}
-              onClick={() => setBillingCycle((c) => (c === 'yearly' ? 'monthly' : 'yearly'))}
-              className={`relative w-10 h-5 rounded-full transition-colors ${
-                isYear ? 'bg-emerald-600' : 'bg-slate-300'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
-                  isYear ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </label>
+          {normCur ? (
+            <div className="text-xs text-slate-600">
+              Gói hiện tại:{' '}
+              <strong className="text-slate-900">{getTierDisplayName(normCur)}</strong>
+            </div>
+          ) : null}
         </div>
 
-        <div className="rounded-2xl bg-white p-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-1.5 shadow-sm">
+        <div className="rounded-xl bg-white p-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2 border border-slate-200/80">
           {tiers.map((t) => {
             const isCurrent =
               normCur === t.tierKey ||
               (normCur === 'starter' && t.tierKey === 'plus') ||
-              (normCur.startsWith('lifetime') && t.tierKey === 'pro');
-            const pro = t.highlight;
+              (normCur === 'lifetime_plus' && t.tierKey === 'plus') ||
+              ((normCur === 'lifetime' || normCur === 'lifetime_pro') && t.tierKey === 'pro');
+            const isHighlight = t.highlight;
             return (
               <div
                 key={t.tierKey}
-                className={`p-4 rounded-2xl flex flex-col bg-white border-[1.5px] ${
-                  pro
-                    ? 'border-emerald-600 lg:-mt-2.5 lg:pt-6 shadow-[0_14px_32px_-16px_rgba(5,150,105,0.28)] z-10'
-                    : 'border-transparent'
+                className={`p-4 rounded-xl flex flex-col bg-white border ${
+                  isHighlight
+                    ? 'border-emerald-600 ring-1 ring-emerald-500 shadow-[0_12px_28px_-16px_rgba(5,150,105,0.28)]'
+                    : 'border-slate-200'
                 }`}
               >
-                <div className={`flex flex-col ${isYear ? 'md:min-h-[244px]' : 'md:min-h-[222px]'}`}>
+                <div className="flex flex-col md:min-h-[214px]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xl font-bold text-slate-900 font-heading tracking-tight">
+                    <span className="text-lg font-bold text-slate-900 font-heading tracking-tight">
                       {t.name}
                     </span>
                     {isCurrent ? (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 shrink-0">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
                         Đang dùng
                       </span>
                     ) : t.badge ? (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold shrink-0">
                         {t.badge}
                       </span>
                     ) : null}
@@ -713,67 +972,64 @@ export default function PricingSection({
 
                   <p className="mt-1.5 text-xs leading-snug text-slate-600">{t.desc}</p>
 
-                  {isYear && (
-                    <div className="min-h-[22px] mt-2.5 flex items-center">
-                      {t.savePill ? (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
-                          {t.savePill}
-                        </span>
-                      ) : null}
-                    </div>
-                  )}
-
-                  <div className={`${isYear ? 'mt-1.5' : 'mt-3'} flex items-baseline flex-wrap gap-1.5`}>
-                    <span className="text-2xl font-bold tracking-tight tabular-nums leading-none text-slate-900 font-heading">
-                      {t.price}
-                    </span>
-                    {t.oldPrice ? (
-                      <span className="text-xs text-slate-400 line-through tabular-nums">{t.oldPrice}</span>
-                    ) : null}
+                  <div className="mt-4 space-y-0.5">
+                    {t.regularMonthlyPrice ? (
+                      <>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-slate-400 line-through tabular-nums">
+                            {t.regularMonthlyPrice}
+                          </span>
+                          <span className="text-[11px] font-medium text-emerald-700">
+                            Khi mua từ 1 năm
+                          </span>
+                        </div>
+                        <div className="flex items-baseline gap-1 pt-0.5">
+                          <span className="text-2xl font-bold tracking-tight tabular-nums leading-none text-slate-900 font-heading">
+                            {t.effectiveMonthlyPrice}
+                          </span>
+                          <span className="text-xs font-medium text-slate-500">{t.unit}</span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="text-[11px] font-medium text-slate-500">
+                          Sử dụng không giới hạn ngày
+                        </div>
+                        <div className="flex items-baseline gap-1 pt-0.5">
+                          <span className="text-2xl font-bold tracking-tight tabular-nums leading-none text-slate-900 font-heading">
+                            {t.effectiveMonthlyPrice}
+                          </span>
+                          <span className="text-xs font-medium text-slate-500">{t.unit}</span>
+                        </div>
+                      </>
+                    )}
                   </div>
-                  <div className="mt-0.5 text-[11.5px] font-medium text-slate-500">{t.unit}</div>
 
-                  <div className="mt-4 md:mt-auto pt-3 flex flex-col items-center gap-1.5">
+                  <div className="mt-4 md:mt-auto pt-3">
                     <button
                       type="button"
                       disabled={isCurrent}
                       onClick={() => handleSelectTier(t)}
-                      className={`w-full h-10 rounded-lg text-xs font-semibold transition inline-flex items-center justify-center gap-1.5 ${
+                      className={`w-full h-10 rounded-lg text-xs font-semibold transition inline-flex items-center justify-center ${
                         isCurrent
                           ? 'bg-slate-100 text-slate-400 cursor-default'
-                          : pro
+                          : isHighlight
                           ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                           : 'bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-300 hover:border-emerald-600'
                       }`}
                     >
                       <span>{isCurrent ? 'Gói hiện tại' : t.cta}</span>
                     </button>
-                    <span className={`text-[11px] ${pro ? 'text-emerald-700 font-semibold' : 'text-slate-500'}`}>
-                      {t.ctaNote}
-                    </span>
                   </div>
                 </div>
 
                 <div className="mt-4 pt-4 border-t border-slate-100 flex-1 space-y-2.5 text-xs">
-                  <div className="font-bold text-slate-900 leading-snug md:min-h-[34px] flex items-end">{t.lead}</div>
-                  <div className="pt-0.5 pb-1.5">
-                    <div className={`text-lg font-bold font-heading leading-tight tracking-tight ${pro ? 'text-emerald-600' : 'text-slate-900'}`}>
-                      {t.hero.val}
-                    </div>
-                    <div className="text-[11.5px] text-slate-500 mt-0.5">{t.hero.sub}</div>
-                  </div>
-                  <ul className="space-y-2.5 text-slate-700">
-                    {t.bullets.map((b, idx) => (
+                  <div className="font-semibold text-slate-900 leading-snug">{t.lead}</div>
+                  <ul className="space-y-2 text-slate-700">
+                    {t.bullets.map((line, idx) => (
                       <li key={idx} className="flex items-start gap-2 leading-snug">
                         <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-600" />
-                        {b.sub ? (
-                          <div>
-                            <span className="block font-semibold text-slate-900">{b.main}</span>
-                            <span className="block text-[11px] text-slate-500 mt-0.5">{b.sub}</span>
-                          </div>
-                        ) : (
-                          <span>{b.main}</span>
-                        )}
+                        <span>{line}</span>
                       </li>
                     ))}
                   </ul>
@@ -783,11 +1039,250 @@ export default function PricingSection({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-0.5 text-[11.5px] text-slate-500">
-          <span>Đổi gói linh hoạt bất cứ lúc nào, dữ liệu cửa hàng giữ nguyên 100%.</span>
-          <span>* Chính sách sử dụng hợp lý • Đơn vị: VNĐ</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-0.5 text-[11px] text-slate-500">
+          <span>Thanh toán VietQR kích hoạt tự động trong 3–10 giây • Hỗ trợ 0938.134.576</span>
+          <span>Đơn vị: VNĐ • Giá đã bao gồm cập nhật tính năng mới</span>
         </div>
       </div>
+
+      {/* 2. USAGE METERING STRIP (HIỂN THỊ KHI CÓ DỮ LIỆU WORKSPACE) */}
+      {meterItems.length > 0 && (
+        <section className="space-y-3" aria-label="Mức sử dụng hiện tại">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-[13px] font-semibold font-heading text-slate-900">
+                Mức sử dụng thực tế của cửa hàng
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Đang áp dụng hạn mức gói <strong className="text-slate-800">{getTierDisplayName(normCur || 'free')}</strong>
+                {entitlement?.grandfathering ? ' (Bảo lưu hạn mức cũ)' : ''}
+                {extraBranchesCount > 0 ? ` • +${extraBranchesCount} chi nhánh mở rộng` : ''}
+                {extraStaffCount > 0 ? ` • +${extraStaffCount} nhân viên mở rộng` : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {meterItems.map((m) => {
+              const isUnlimited = m.max === -1;
+              const pct = isUnlimited
+                ? 15
+                : m.max > 0
+                ? Math.min(100, Math.round((m.used / m.max) * 100))
+                : m.used > 0
+                ? 100
+                : 0;
+              const barColor =
+                !isUnlimited && pct >= 100
+                  ? 'bg-rose-500'
+                  : !isUnlimited && pct >= 85
+                  ? 'bg-amber-500'
+                  : 'bg-emerald-600';
+
+              return (
+                <div key={m.label} className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-slate-600 truncate">{m.label}</span>
+                    <span className="font-semibold tabular-nums text-slate-900 whitespace-nowrap shrink-0">
+                      {m.used.toLocaleString('vi-VN')} / {isUnlimited ? '∞' : m.max === 0 ? '0 NV' : m.max.toLocaleString('vi-VN')}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-sm bg-slate-100 overflow-hidden">
+                    <div className={`h-full rounded-sm transition-all ${barColor}`} style={{ width: `${pct}%` }} />
+                  </div>
+                  {m.zeroNote && (
+                    <div className="text-[11px] text-slate-500 leading-tight">{m.zeroNote}</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* 3. BẢNG SO SÁNH CHI TIẾT VỚI ACCORDION THEO NGHIỆP VỤ */}
+      <section className="space-y-3" aria-label="Bảng so sánh chi tiết các gói">
+        <div>
+          <h3 className="text-[13px] font-semibold font-heading text-slate-900">
+            So sánh chi tiết quyền lợi theo nghiệp vụ
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Bấm vào từng nhóm nghiệp vụ để thu gọn hoặc mở rộng đối chiếu.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
+          <table className="w-full min-w-[680px] text-left border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 bg-white">
+                <th className="sticky top-0 z-10 bg-white px-3.5 py-3 text-xs font-semibold text-slate-700 w-[36%]">
+                  Tính năng &amp; Hạn mức
+                </th>
+                <th className="sticky top-0 z-10 bg-white px-3.5 py-3 text-xs font-semibold text-slate-700 text-center w-[16%]">
+                  Miễn phí
+                </th>
+                <th className="sticky top-0 z-10 bg-white px-3.5 py-3 text-xs font-semibold text-slate-700 text-center w-[16%]">
+                  Cơ bản
+                </th>
+                <th className="sticky top-0 z-10 bg-white px-3.5 py-3 text-xs font-semibold text-emerald-700 text-center w-[16%]">
+                  Nâng cao
+                </th>
+                <th className="sticky top-0 z-10 bg-white px-3.5 py-3 text-xs font-semibold text-slate-900 text-center w-[16%]">
+                  Chuyên nghiệp
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {COMPARISON_GROUPS.map((group) => {
+                const isOpen = openGroups[group.id] !== false;
+                return (
+                  <React.Fragment key={group.id}>
+                    <tr className="bg-slate-50/80 border-b border-slate-200">
+                      <td colSpan={5} className="p-0">
+                        <button
+                          type="button"
+                          onClick={() => toggleGroup(group.id)}
+                          aria-expanded={isOpen}
+                          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-900 hover:text-emerald-700 transition"
+                        >
+                          <span>{group.title}</span>
+                          {isOpen ? (
+                            <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                          )}
+                        </button>
+                      </td>
+                    </tr>
+                    {isOpen &&
+                      group.rows.map((row) => (
+                        <tr
+                          key={row.label}
+                          className="group align-middle hover:bg-slate-50 [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                        >
+                          <td className="px-3.5 py-2.5 text-xs text-slate-700">{row.label}</td>
+                          <td className="px-3.5 py-2.5 text-center">{renderComparisonCell(row.free)}</td>
+                          <td className="px-3.5 py-2.5 text-center">{renderComparisonCell(row.go)}</td>
+                          <td className="px-3.5 py-2.5 text-center">{renderComparisonCell(row.plus, true)}</td>
+                          <td className="px-3.5 py-2.5 text-center">{renderComparisonCell(row.pro)}</td>
+                        </tr>
+                      ))}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* 4. ADD-ONS GRID & KHO MẪU /ECOM */}
+      <section className="space-y-3" aria-label="Tiện ích mở rộng và kho mẫu">
+        <div>
+          <h3 className="text-[13px] font-semibold font-heading text-slate-900">
+            Mở rộng linh hoạt theo nhu cầu
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Chỉ mua thêm đúng tài nguyên cần dùng mà không cần đổi sang gói cao hơn nếu chưa cần thiết.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Add-on +1 Chi nhánh */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <Building2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-semibold text-slate-900">+1 Chi nhánh phụ</div>
+                  <div className="text-[11px] text-slate-500">25.000đ/tháng • 250.000đ/năm</div>
+                </div>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Mở thêm 1 điểm bán hoặc kho hàng tập trung trên cùng tài khoản quản lý.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleSelectAddon('addon_branch', 'monthly')}
+                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
+              >
+                25.000đ/tháng
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectAddon('addon_branch', 'yearly')}
+                className="h-9 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white transition"
+              >
+                250.000đ/năm
+              </button>
+            </div>
+          </div>
+
+          {/* Add-on +1 Nhân viên */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-semibold text-slate-900">+1 Nhân viên</div>
+                  <div className="text-[11px] text-slate-500">15.000đ/tháng • 150.000đ/năm</div>
+                </div>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Cấp thêm 1 tài khoản đăng nhập cho thu ngân hoặc nhân viên kho bán hàng.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleSelectAddon('addon_staff', 'monthly')}
+                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
+              >
+                15.000đ/tháng
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectAddon('addon_staff', 'yearly')}
+                className="h-9 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white transition"
+              >
+                150.000đ/năm
+              </button>
+            </div>
+          </div>
+
+          {/* Link sang kho mẫu /ecom */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-emerald-600 flex items-center justify-center shrink-0">
+                  <FileSpreadsheet className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-semibold text-slate-900">Kho mẫu Google Sheets</div>
+                  <div className="text-[11px] text-slate-500">Mua 1 lần • Dùng trọn đời</div>
+                </div>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Bộ template Sổ Quỹ, Kho hàng, Nhân sự và Checklist SOP chuẩn chỉnh tại /ecom.
+              </p>
+            </div>
+            <a
+              href="/ecom"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-9 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-emerald-50 hover:border-emerald-600 text-emerald-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+            >
+              <span>Xem kho mẫu /ecom</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

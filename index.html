@@ -691,7 +691,7 @@
         margin: 0 auto;
       }
       .fdl-trial-title {
-        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         font-size: clamp(24px, 2.5vw, 30px);
         font-weight: 700;
         color: #0f172a;
@@ -798,6 +798,51 @@
       }
       .fdl-trial-error.is-visible {
         display: block;
+      }
+      .fdl-trial-info {
+        display: none;
+        margin: 0 0 14px;
+        padding: 4px 0 4px 12px;
+        border-radius: 0;
+        background: transparent;
+        border: none;
+        border-left: 2px solid #059669;
+        color: #0f172a;
+        font-size: 12.5px;
+        font-weight: 500;
+        line-height: 1.55;
+      }
+      .fdl-trial-info.is-visible {
+        display: block;
+      }
+      .fdl-trial-info a {
+        color: #059669;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .fdl-trial-info a:hover {
+        text-decoration: underline;
+      }
+      .fdl-login-meta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 6px 0 16px;
+      }
+      .fdl-login-link-btn {
+        border: none;
+        background: transparent;
+        color: #059669;
+        font-family: 'Inter', sans-serif;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        padding: 0;
+        flex-shrink: 0;
+      }
+      .fdl-login-link-btn:hover {
+        text-decoration: underline;
       }
       .fdl-trial-terms {
         display: flex;
@@ -979,14 +1024,14 @@
         background: rgba(16, 185, 129, 0.24);
         border: 1px solid rgba(167, 243, 208, 0.45);
         backdrop-filter: blur(10px);
-        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         font-size: 14px;
         font-weight: 700;
         color: #ecfdf5;
         margin-bottom: 20px;
       }
       .fdl-trial-visual-h {
-        font-family: 'Google Sans Flex', 'Inter', sans-serif;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         font-size: clamp(24px, 2.4vw, 32px);
         font-weight: 700;
         line-height: 1.22;
@@ -1148,6 +1193,35 @@
         font-weight: 600;
         color: #059669;
         word-break: break-all;
+      }
+      .fdl-trial-slug-status {
+        margin-top: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        min-height: 18px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .fdl-trial-slug-status.is-checking {
+        color: #64748b;
+      }
+      .fdl-trial-slug-status.is-available {
+        color: #059669;
+        font-weight: 600;
+      }
+      .fdl-trial-slug-status.is-taken {
+        color: #dc2626;
+        font-weight: 600;
+        border-left: 2px solid #dc2626;
+        padding-left: 8px;
+      }
+      .fdl-trial-slug-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: currentColor;
+        flex-shrink: 0;
       }
 
       /* Step 4: Flat Clean Completion View (No Floating Box, No Pill Badge) */
@@ -1516,10 +1590,7 @@
       .pricing-col-head {
         display: flex;
         flex-direction: column;
-        min-height: 228px;
-      }
-      .pricing-col.is-yearly .pricing-col-head {
-        min-height: 254px;
+        min-height: 212px;
       }
       .pricing-col-title-row {
         display: flex;
@@ -1571,12 +1642,24 @@
       .pricing-col-price-row {
         margin-top: 14px;
         display: flex;
-        align-items: baseline;
-        flex-wrap: wrap;
-        gap: 6px;
+        flex-direction: column;
+        gap: 3px;
       }
-      .pricing-col.is-yearly .pricing-col-price-row {
-        margin-top: 8px;
+      .pricing-col-old-row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-height: 18px;
+      }
+      .pricing-col-annual-cap {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #059669;
+      }
+      .pricing-col-eff-row {
+        display: flex;
+        align-items: baseline;
+        gap: 4px;
       }
       .pricing-col-price {
         font-family: 'Google Sans Flex', 'Inter', sans-serif;
@@ -2641,21 +2724,18 @@
       <div class="gw-pricing-frame">
         <div class="gw-pricing-topbar">
           <div class="gw-pricing-topbar-note">
-            <span>Trọn bộ trên 1 tài khoản Gmail &bull; Đổi gói giữ nguyên 100% dữ liệu</span>
+            <span>Mở đủ 8 phân hệ lõi ở mọi gói &bull; Đổi gói giữ nguyên 100% dữ liệu</span>
           </div>
-          <label class="gw-pricing-toggle-wrap" for="landingBillSwitch">
-            <span>Trả theo năm <span style="color:#059669; font-weight:700;">(Tiết kiệm 2 tháng)</span></span>
-            <button type="button" id="landingBillSwitch" class="gw-switch" role="switch" aria-checked="false" aria-label="Chuyển đổi chu kỳ thanh toán theo năm">
-              <span class="gw-switch-knob"></span>
-            </button>
-          </label>
+          <div style="font-size:12.5px; font-weight:600; color:#059669;">
+            Ưu đãi tiết kiệm 2 tháng khi chọn gói 1 năm
+          </div>
         </div>
 
         <div id="landingPricingCards" class="pricing-unified-shell"></div>
 
         <div class="gw-frame-footer">
           <span>Đổi gói linh hoạt bất cứ lúc nào, dữ liệu cửa hàng giữ nguyên 100%.</span>
-          <span>* Chính sách sử dụng hợp lý &bull; Đơn vị: VNĐ</span>
+          <span>Đơn vị: VNĐ &bull; Hỗ trợ trực tiếp 0938.134.576</span>
         </div>
       </div>
 
@@ -2682,24 +2762,23 @@
           </div>
           <div class="gw-faq-item">
             <button type="button" class="gw-faq-btn">
-              <span>Đang dùng gói Miễn phí hoặc Go nâng lên Pro có mất dữ liệu cũ không?</span>
+              <span>Đang dùng gói Miễn phí hoặc Cơ bản nâng lên Chuyên nghiệp có mất dữ liệu cũ không?</span>
               <svg class="gw-faq-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
             </button>
             <div class="gw-faq-ans">Toàn bộ đơn hàng, sản phẩm, công nợ, sổ thu chi và lịch sử ca làm của bạn được giữ nguyên 100% trên cùng một không gian làm việc, chỉ mở rộng thêm hạn mức và tính năng ngay lập tức.</div>
           </div>
           <div class="gw-faq-item">
             <button type="button" class="gw-faq-btn">
-              <span>Hạn mức "Không giới hạn*" ở gói Pro được hiểu như thế nào?</span>
+              <span>Hạn mức thiết bị không giới hạn ở gói Chuyên nghiệp được hiểu như thế nào?</span>
               <svg class="gw-faq-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
             </button>
-            <div class="gw-faq-ans">Cửa hàng vận hành thực tế có thể tạo sản phẩm và đơn hàng thoải mái không lo chạm trần hàng tháng. Chính sách sử dụng hợp lý chỉ nhằm ngăn hành vi spam tạo dữ liệu ảo tự động ảnh hưởng tốc độ hệ thống.</div>
+            <div class="gw-faq-ans">Cửa hàng có thể vận hành đồng thời trên nhiều máy tính, điện thoại tại tối đa 5 chi nhánh cùng 5 Quản lý và 15 Nhân viên đăng nhập riêng biệt, kèm khóa GPS và nhật ký thao tác chống gian lận.</div>
           </div>
         </div>
       </section>
 
       <script>
         (function () {
-          var isYear = false;
           var activeMacro = 'commerce';
           var CHK_SVG = '<svg class="pricing-col-chk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
 
@@ -2709,54 +2788,54 @@
               sub: 'Dành cho bán lẻ, bán hàng Online đa sàn, thời trang & tạp hóa. Bắt đầu miễn phí trọn đời.',
               defaultIndustry: 'ecom',
               freeItems: [
-                { main: '1 tài khoản Chủ tiệm', sub: '1 chi nhánh • 1 thiết bị hoạt động' },
-                { main: 'Quầy bán hàng 0 giây & tạo mã VietQR tự động' },
-                { main: 'Quản lý mã hàng, size/màu, tồn kho & công nợ sỉ/lẻ' },
-                { main: 'Sổ Thu – Chi hằng ngày & báo cáo Lãi / Lỗ thực tế' },
-                { main: 'Mở / chốt ca, bàn giao két & in hóa đơn K58/K80/A4' },
-                { main: '5 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+                '300 đơn / tháng • Tối đa 100 sản phẩm',
+                '1 Chủ tiệm • 1 chi nhánh • 1 thiết bị',
+                'Quầy bán hàng 0 giây & mã VietQR tự động',
+                'Quản lý mã hàng, size/màu, tồn kho & công nợ',
+                'Sổ Thu – Chi & báo cáo Lãi / Lỗ thực tế',
+                '5 lượt/tháng xuất Excel & báo cáo nâng cao',
               ],
               plusSpecial: [
-                { main: 'Quản lý combo, giá sỉ/lẻ & chiết khấu khách VIP' },
-                { main: 'Đối soát tiền thu hộ COD đa sàn (Shopee, TikTok, Zalo)' },
+                'Quản lý combo, giá sỉ/lẻ & chiết khấu VIP',
+                'Đối soát tiền thu hộ COD đa sàn (Shopee, TikTok)',
               ],
-              proBranch: { main: 'Tới 5 chi nhánh / kho hàng tập trung', sub: 'Quản lý chung trên 1 Gmail chủ shop' },
+              proBranch: 'Tới 5 chi nhánh / kho hàng tập trung',
             },
             service: {
               heading: 'Bảng giá dịch vụ nhóm Dịch vụ',
               sub: 'Dành cho F&B, Spa/Salon, nhà trọ, gara & studio. Bắt đầu miễn phí trọn đời.',
               defaultIndustry: 'retail_fnb',
               freeItems: [
-                { main: '1 tài khoản Chủ tiệm', sub: '1 chi nhánh • 1 thiết bị hoạt động' },
-                { main: 'Order nhanh tại quầy, tạo mã VietQR & in bill K58/K80' },
-                { main: 'Quản lý món/dịch vụ, phòng trọ hoặc phiếu sửa chữa' },
-                { main: 'Sổ Thu – Chi hằng ngày & báo cáo Lãi / Lỗ thực tế' },
-                { main: 'Mở / chốt ca, bàn giao két & theo dõi khách quen' },
-                { main: '5 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+                '300 đơn / tháng • Tối đa 100 sản phẩm',
+                '1 Chủ tiệm • 1 chi nhánh • 1 thiết bị',
+                'Order nhanh tại quầy, VietQR & in bill K58/K80',
+                'Quản lý món/dịch vụ, phòng trọ hoặc sửa chữa',
+                'Sổ Thu – Chi hằng ngày & báo cáo Lãi / Lỗ',
+                '5 lượt/tháng xuất Excel & báo cáo nâng cao',
               ],
               plusSpecial: [
-                { main: 'Tự trừ kho nguyên liệu / vật tư tiêu hao theo định lượng' },
-                { main: 'Quản lý gói liệu trình, chốt điện nước, cọc & hoa hồng thợ' },
+                'Tự trừ kho nguyên liệu / vật tư theo định lượng',
+                'Quản lý gói liệu trình, điện nước, cọc & hoa hồng',
               ],
-              proBranch: { main: 'Tới 5 cơ sở / chi nhánh tập trung', sub: 'Quản lý chung trên 1 Gmail chủ cơ sở' },
+              proBranch: 'Tới 5 cơ sở / chi nhánh tập trung',
             },
             production: {
               heading: 'Bảng giá nhóm Sản xuất & Vận hành',
               sub: 'Dành cho vật tư xây dựng, nội thất thi công & vận tải chành xe. Bắt đầu miễn phí trọn đời.',
               defaultIndustry: 'construction',
               freeItems: [
-                { main: '1 tài khoản Chủ cơ sở', sub: '1 kho bãi • 1 thiết bị hoạt động' },
-                { main: 'Lập phiếu xuất vật tư, báo giá m² hoặc vận đơn tuyến xe' },
-                { main: 'Quản lý tồn kho theo Bao/Cây/m³ & công nợ chủ thầu' },
-                { main: 'Sổ Thu – Chi, chi phí dầu/nhân công & báo cáo Lãi / Lỗ' },
-                { main: 'In phiếu giao hàng A4/A5 & tạo mã VietQR thu tiền' },
-                { main: '5 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+                '300 đơn / tháng • Tối đa 100 sản phẩm',
+                '1 Chủ cơ sở • 1 kho bãi • 1 thiết bị',
+                'Lập phiếu xuất vật tư, báo giá hoặc vận đơn',
+                'Quản lý tồn kho Bao/Cây/m³ & công nợ thầu',
+                'Sổ Thu – Chi, chi phí dầu/nhân công & Lãi / Lỗ',
+                '5 lượt/tháng xuất Excel & báo cáo nâng cao',
               ],
               plusSpecial: [
-                { main: 'Quản lý định mức vật tư thi công & lệnh lắp ráp sản xuất' },
-                { main: 'Theo dõi thu hộ COD tuyến xe, tạm ứng & thu theo đợt' },
+                'Định mức vật tư thi công & lệnh lắp ráp sản xuất',
+                'Theo dõi thu hộ COD tuyến xe & thu theo đợt',
               ],
-              proBranch: { main: 'Tới 5 kho bãi / chi nhánh tập trung', sub: 'Quản lý chung trên 1 Gmail điều hành' },
+              proBranch: 'Tới 5 kho bãi / chi nhánh tập trung',
             },
           };
 
@@ -2774,53 +2853,47 @@
               btn.setAttribute('aria-selected', on ? 'true' : 'false');
             });
 
-            var sw = document.getElementById('landingBillSwitch');
-            if (sw) {
-              sw.classList.toggle('is-on', isYear);
-              sw.setAttribute('aria-checked', isYear ? 'true' : 'false');
-            }
             var cardsEl = document.getElementById('landingPricingCards');
             if (!cardsEl) return;
 
-            var indParam = '&industry=' + encodeURIComponent(cfg.defaultIndustry);
-
             var renderPriceCol = function (opts) {
               var pro = Boolean(opts.highlight);
-              return '<div class="pricing-col' + (pro ? ' is-pro' : '') + (isYear ? ' is-yearly' : '') + '">' +
+              var priceBlockHtml = opts.oldPrice
+                ? '<div class="pricing-col-old-row">' +
+                    '<span class="pricing-col-old">' + opts.oldPrice + '</span>' +
+                    '<span class="pricing-col-annual-cap">Khi mua từ 1 năm</span>' +
+                  '</div>' +
+                  '<div class="pricing-col-eff-row">' +
+                    '<span class="pricing-col-price">' + opts.price + '</span>' +
+                    '<span class="pricing-col-unit">' + opts.unit + '</span>' +
+                  '</div>'
+                : '<div class="pricing-col-old-row">' +
+                    '<span style="font-size:11.5px; font-weight:500; color:#64748b;">Không giới hạn ngày dùng</span>' +
+                  '</div>' +
+                  '<div class="pricing-col-eff-row">' +
+                    '<span class="pricing-col-price">' + opts.price + '</span>' +
+                    '<span class="pricing-col-unit">' + opts.unit + '</span>' +
+                  '</div>';
+
+              return '<div class="pricing-col' + (pro ? ' is-pro' : '') + '">' +
                 '<div class="pricing-col-head">' +
                   '<div class="pricing-col-title-row">' +
                     '<span class="pricing-col-name">' + opts.name + '</span>' +
                     (opts.badge ? '<span class="pricing-col-badge">' + opts.badge + '</span>' : '') +
                   '</div>' +
                   '<p class="pricing-col-desc">' + opts.desc + '</p>' +
-                  (isYear
-                    ? '<div class="pricing-col-save-slot">' +
-                        (opts.savePill ? '<span class="pricing-col-save-pill">' + opts.savePill + '</span>' : '') +
-                      '</div>'
-                    : '') +
-                  '<div class="pricing-col-price-row">' +
-                    '<span class="pricing-col-price">' + opts.price + '</span>' +
-                    (opts.oldPrice ? '<span class="pricing-col-old">' + opts.oldPrice + '</span>' : '') +
-                  '</div>' +
-                  '<div class="pricing-col-unit">' + opts.unit + '</div>' +
+                  '<div class="pricing-col-price-row">' + priceBlockHtml + '</div>' +
                   '<div class="pricing-col-cta-wrap">' +
                     '<a href="' + opts.href + '" ' + (opts.isTrial ? 'data-open-trial="1" data-trial-industry="' + cfg.defaultIndustry + '" ' : '') + 'class="pricing-col-cta' + (pro ? ' is-primary' : '') + '">' +
                       '<span>' + opts.ctaText + '</span>' +
                     '</a>' +
-                    '<span class="pricing-col-cta-note">' + opts.ctaNote + '</span>' +
                   '</div>' +
                 '</div>' +
                 '<div class="pricing-col-features">' +
                   '<div class="pricing-col-lead">' + opts.lead + '</div>' +
-                  '<div class="pricing-col-hero-metric">' +
-                    '<div class="pricing-col-hero-val">' + opts.hero.val + '</div>' +
-                    '<div class="pricing-col-hero-sub">' + opts.hero.sub + '</div>' +
-                  '</div>' +
                   opts.items.map(function (it) {
-                    if (it.sub) {
-                      return '<div class="pricing-col-item">' + CHK_SVG + '<div><span class="pricing-col-item-main">' + it.main + '</span><span class="pricing-col-item-sub">' + it.sub + '</span></div></div>';
-                    }
-                    return '<div class="pricing-col-item">' + CHK_SVG + '<span>' + it.main + '</span></div>';
+                    var txt = typeof it === 'string' ? it : (it.main || '');
+                    return '<div class="pricing-col-item">' + CHK_SVG + '<span>' + txt + '</span></div>';
                   }).join('') +
                 '</div>' +
               '</div>';
@@ -2830,86 +2903,72 @@
               renderPriceCol({
                 name: 'Miễn phí',
                 desc: 'Trải nghiệm trọn quy trình bán hàng hằng ngày',
-                savePill: '',
-                price: '0 đ',
+                price: '0đ',
                 oldPrice: '',
                 unit: '/ mãi mãi',
                 href: '/?industry=' + encodeURIComponent(cfg.defaultIndustry),
                 isTrial: true,
                 ctaText: 'Dùng thử miễn phí',
-                ctaNote: 'Không cần thẻ tín dụng',
                 lead: 'Gói Miễn phí bao gồm:',
-                hero: { val: '300 đơn / tháng', sub: 'Tối đa 100 sản phẩm' },
                 items: cfg.freeItems,
               }) +
               renderPriceCol({
-                name: 'Go',
+                name: 'Cơ bản',
                 desc: 'Mở rộng cho tiệm bán đều & có nhân viên phụ ca',
-                savePill: 'Tiết kiệm 38.000đ / năm',
-                price: isYear ? '190.000 đ' : '19.000 đ',
-                oldPrice: isYear ? '228.000 đ' : '',
-                unit: isYear ? '/ năm (~15.800đ/tháng)' : '/ tháng',
+                price: '15.800đ',
+                oldPrice: '19.000đ',
+                unit: '/tháng',
                 href: '/?industry=' + encodeURIComponent(cfg.defaultIndustry),
                 isTrial: true,
                 ctaText: 'Dùng thử miễn phí',
-                ctaNote: 'Tạo gian hàng 0đ • Nâng cấp trong app khi cần',
-                lead: 'Tất cả quyền lợi của gói Miễn phí, cộng thêm:',
-                hero: { val: '1.500 đơn / tháng', sub: 'Gấp 5 lần Miễn phí • 300 sản phẩm' },
+                lead: 'Mọi quyền lợi gói Miễn phí, cộng thêm:',
                 items: [
-                  { main: 'Thêm 2 Nhân viên Gmail', sub: 'Đủ 2 ca Sáng / Chiều rõ ràng' },
-                  { main: '3 thiết bị đồng thời', sub: 'Chống dùng chung tài khoản nhân viên' },
-                  { main: 'Xếp lịch ca tuần, chấm công & tính lương tự động' },
-                  { main: '10 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+                  '1.500 đơn / tháng • Tối đa 300 sản phẩm',
+                  'Thêm 2 Nhân viên • 3 thiết bị đồng thời',
+                  'Xếp lịch ca tuần, chấm công & tính lương',
+                  '10 lượt/tháng xuất Excel & báo cáo nâng cao',
                 ],
               }) +
               renderPriceCol({
-                name: 'Plus',
+                name: 'Nâng cao',
                 badge: 'Phổ biến nhất',
                 desc: 'Cho cửa hàng nhiều mã hàng & vận hành chuyên sâu',
-                savePill: 'Tiết kiệm 98.000đ / năm',
-                price: isYear ? '490.000 đ' : '49.000 đ',
-                oldPrice: isYear ? '588.000 đ' : '',
-                unit: isYear ? '/ năm (~40.800đ/tháng)' : '/ tháng',
+                price: '40.800đ',
+                oldPrice: '49.000đ',
+                unit: '/tháng',
                 href: '/?industry=' + encodeURIComponent(cfg.defaultIndustry),
                 isTrial: true,
                 ctaText: 'Dùng thử miễn phí',
-                ctaNote: isYear ? 'Phổ biến nhất • Dùng thử 0đ trước' : 'Tối ưu nhất • Dùng thử 0đ trước',
                 highlight: true,
-                lead: 'Tất cả quyền lợi của gói Go, cộng thêm:',
-                hero: { val: '2.500 đơn / tháng', sub: 'Tối đa 1.000 sản phẩm' },
+                lead: 'Mọi quyền lợi gói Cơ bản, cộng thêm:',
                 items: [
-                  { main: '1 Quản lý & 4 Nhân viên Gmail', sub: 'Tự bật/tắt quyền theo từng màn hình' },
-                  { main: '6 thiết bị đồng thời', sub: 'Vận hành song song quầy, kho & di động' },
+                  '2.500 đơn / tháng • Tối đa 1.000 sản phẩm',
+                  '1 Quản lý & 4 Nhân viên • 6 thiết bị đồng thời',
                 ].concat(cfg.plusSpecial, [
-                  { main: '20 lượt/tháng', sub: 'Xuất Excel & báo cáo nâng cao' },
+                  '20 lượt/tháng xuất Excel & báo cáo nâng cao',
                 ]),
               }) +
               renderPriceCol({
-                name: 'Pro',
-                desc: 'Tối đa hóa kiểm soát cho đội ngũ & nhiều chi nhánh',
-                savePill: 'Tiết kiệm 198.000đ / năm',
-                price: isYear ? '990.000 đ' : '99.000 đ',
-                oldPrice: isYear ? '1.188.000 đ' : '',
-                unit: isYear ? '/ năm (~82.500đ/tháng)' : '/ tháng',
+                name: 'Chuyên nghiệp',
+                desc: 'Tối đa kiểm soát cho đội ngũ & nhiều chi nhánh',
+                price: '82.500đ',
+                oldPrice: '99.000đ',
+                unit: '/tháng',
                 href: '/?industry=' + encodeURIComponent(cfg.defaultIndustry),
                 isTrial: true,
                 ctaText: 'Dùng thử miễn phí',
-                ctaNote: 'Dùng thử 0đ • Nâng cấp bất cứ lúc nào',
                 highlight: false,
-                lead: 'Tất cả quyền lợi của gói Plus, cộng thêm:',
-                hero: { val: 'Không giới hạn*', sub: 'Sản phẩm & đơn hàng không chạm trần' },
+                lead: 'Mọi quyền lợi gói Nâng cao, cộng thêm:',
                 items: [
+                  '10.000 đơn / tháng • Tối đa 5.000 sản phẩm',
                   cfg.proBranch,
-                  { main: '5 Quản lý & 15 Nhân viên Gmail', sub: 'Mở rộng đội ngũ không lo thiếu tài khoản' },
-                  { main: 'Không giới hạn thiết bị', sub: 'Kèm tính năng đăng xuất nhân viên từ xa' },
-                  { main: 'Khóa định vị GPS chấm công & bán hàng tại tiệm' },
-                  { main: 'Nhật ký hệ thống chống sửa, xóa đơn & gian lận két' },
-                  { main: 'Không giới hạn tiện ích mới', sub: 'Xuất Excel & mọi tính năng cập nhật mới' },
+                  '5 Quản lý & 15 Nhân viên • Không giới hạn thiết bị',
+                  'Khóa định vị GPS chấm công & bán hàng tại tiệm',
+                  'Nhật ký hệ thống chống sửa, xóa đơn & két',
+                  'Không giới hạn xuất Excel & tiện ích mới',
                 ],
               });
           }
-          var sw = document.getElementById('landingBillSwitch');
-          if (sw) sw.addEventListener('click', function () { isYear = !isYear; renderLandingPricing(); });
           Array.prototype.slice.call(document.querySelectorAll('[data-macro-tab]')).forEach(function (btn) {
             btn.addEventListener('click', function () {
               activeMacro = btn.getAttribute('data-macro-tab') || 'commerce';
@@ -3104,7 +3163,7 @@
         <div class="fdl-trial-topbar-inner">
           <div class="fdl-trial-brand">
             <img src="./assets/logo.jpg" alt="File Đi Làm" style="width:30px;height:30px;border-radius:50%;object-fit:cover;border:1.5px solid #059669;" />
-            <strong style="font-family:'Google Sans Flex','Inter',sans-serif;font-size:16px;font-weight:700;color:#059669;letter-spacing:-0.02em;">File Đi Làm</strong>
+            <strong style="font-family:'Inter',sans-serif;font-size:16px;font-weight:700;color:#059669;letter-spacing:-0.02em;">File Đi Làm</strong>
           </div>
 
           <div class="fdl-trial-stepper" aria-label="Tiến trình thiết lập dùng thử">
@@ -3342,6 +3401,7 @@
                   <span>Link gian hàng:</span>
                   <span id="fdlTrialSlugPreview" class="fdl-trial-slug-url">filedilam.web.app/?shop=cua-hang-cua-toi</span>
                 </div>
+                <div id="fdlTrialSlugStatus" class="fdl-trial-slug-status" aria-live="polite"></div>
               </div>
 
               <div class="fdl-trial-field" style="margin-top:16px;">
@@ -3420,7 +3480,7 @@
         <div class="fdl-trial-topbar-inner">
           <div class="fdl-trial-brand">
             <img src="./assets/logo.jpg" alt="File Đi Làm" style="width:30px;height:30px;border-radius:50%;object-fit:cover;border:1.5px solid #059669;" />
-            <strong style="font-family:'Google Sans Flex','Inter',sans-serif;font-size:16px;font-weight:700;color:#059669;letter-spacing:-0.02em;">File Đi Làm</strong>
+            <strong style="font-family:'Inter',sans-serif;font-size:16px;font-weight:700;color:#059669;letter-spacing:-0.02em;">File Đi Làm</strong>
           </div>
 
           <button type="button" id="fdlLoginCloseBtn" class="fdl-trial-close" aria-label="Đóng cửa sổ đăng nhập">
@@ -3433,39 +3493,73 @@
         <section class="fdl-trial-step is-active">
           <div class="fdl-trial-grid">
             <div class="fdl-trial-form-col" style="max-width:420px;">
-              <h2 id="fdlLoginTitle" class="fdl-trial-title">Đăng nhập tài khoản</h2>
-              <p class="fdl-trial-sub">Truy cập gian hàng của bạn để bán hàng, kiểm kho và theo dõi báo cáo Lãi / Lỗ.</p>
+              <div id="fdlLoginFormView">
+                <h2 id="fdlLoginTitle" class="fdl-trial-title">Đăng nhập tài khoản</h2>
+                <p class="fdl-trial-sub">Truy cập gian hàng của bạn để bán hàng, kiểm kho và theo dõi báo cáo Lãi / Lỗ.</p>
 
-              <div id="fdlLoginError" class="fdl-trial-error" role="alert"></div>
+                <div id="fdlLoginError" class="fdl-trial-error" role="alert"></div>
 
-              <div class="fdl-trial-field">
-                <label class="fdl-trial-label" for="fdlLoginIdentifier">Số điện thoại (+84) <span class="fdl-trial-req">*</span></label>
-                <input id="fdlLoginIdentifier" type="tel" class="fdl-trial-input" placeholder="0938 134 576" autocomplete="tel" />
-              </div>
+                <div class="fdl-trial-field">
+                  <label class="fdl-trial-label" for="fdlLoginIdentifier">Số điện thoại hoặc Gmail <span class="fdl-trial-req">*</span></label>
+                  <input id="fdlLoginIdentifier" type="text" class="fdl-trial-input" placeholder="0938 134 576 hoặc ten@gmail.com" autocomplete="username" />
+                </div>
 
-              <div class="fdl-trial-field" style="margin-bottom:10px;">
-                <label class="fdl-trial-label" for="fdlLoginPassword">Mật khẩu <span class="fdl-trial-req">*</span></label>
-                <div class="fdl-trial-pass-wrap">
-                  <input id="fdlLoginPassword" type="password" class="fdl-trial-input" placeholder="Nhập mật khẩu" autocomplete="current-password" />
-                  <button type="button" id="fdlLoginTogglePass" class="fdl-trial-pass-toggle" aria-label="Hiện mật khẩu" aria-pressed="false">
-                    <svg class="icon-eye" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
-                    <svg class="icon-eye-off" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>
-                  </button>
+                <div class="fdl-trial-field" style="margin-bottom:10px;">
+                  <label class="fdl-trial-label" for="fdlLoginPassword">Mật khẩu <span class="fdl-trial-req">*</span></label>
+                  <div class="fdl-trial-pass-wrap">
+                    <input id="fdlLoginPassword" type="password" class="fdl-trial-input" placeholder="Nhập mật khẩu" autocomplete="current-password" />
+                    <button type="button" id="fdlLoginTogglePass" class="fdl-trial-pass-toggle" aria-label="Hiện mật khẩu" aria-pressed="false">
+                      <svg class="icon-eye" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+                      <svg class="icon-eye-off" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="fdl-login-meta-row">
+                  <label class="fdl-trial-terms" style="margin:0; align-items:center;">
+                    <input id="fdlLoginRememberChk" type="checkbox" checked style="margin-top:0;" />
+                    <span>Ghi nhớ đăng nhập</span>
+                  </label>
+                  <button type="button" id="fdlLoginForgotBtn" class="fdl-login-link-btn">Quên mật khẩu?</button>
+                </div>
+
+                <button type="button" id="fdlLoginSubmitBtn" class="fdl-trial-btn-primary">
+                  <span>Đăng nhập</span>
+                </button>
+
+                <div class="fdl-login-divider">Hoặc</div>
+
+                <button type="button" id="fdlLoginGoogleBtn" class="fdl-trial-btn-outline">
+                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.09.73-2.48 1.16-4.22 1.16-3.24 0-5.99-2.19-6.97-5.14H1.02v3.14C3.03 21.14 7.21 24 12 24z"/><path fill="#FBBC05" d="M5.03 14.01c-.25-.73-.39-1.51-.39-2.31s.14-1.58.39-2.31V6.25H1.02C.37 7.55 0 9.01 0 10.5s.37 2.95 1.02 4.25l4.01-2.74z"/><path fill="#EA4335" d="M12 4.75c1.79 0 3.4.62 4.67 1.82l3.5-3.5C18.07 1.19 15.29 0 12 0 7.21 0 3.03 2.86 1.02 7.05l4.01 3.14C6.01 6.94 8.76 4.75 12 4.75z"/></svg>
+                  <span>Đăng nhập nhanh bằng Google</span>
+                </button>
+
+                <div class="fdl-login-switch">
+                  <span>Chưa có tài khoản?</span>
+                  <button type="button" id="fdlLoginToRegisterBtn">Đăng ký dùng thử 0đ</button>
                 </div>
               </div>
 
-              <label class="fdl-trial-terms" style="margin:6px 0 16px; align-items:center;">
-                <input id="fdlLoginRememberChk" type="checkbox" checked style="margin-top:0;" />
-                <span>Ghi nhớ đăng nhập trên thiết bị này</span>
-              </label>
+              <div id="fdlForgotView" style="display:none;">
+                <h2 class="fdl-trial-title">Quên mật khẩu</h2>
+                <p class="fdl-trial-sub">Nhập số điện thoại hoặc Gmail đã liên kết để nhận hướng dẫn đặt lại mật khẩu.</p>
 
-              <button type="button" id="fdlLoginSubmitBtn" class="fdl-trial-btn-primary">
-                <span>Đăng nhập</span>
-              </button>
+                <div id="fdlForgotError" class="fdl-trial-error" role="alert"></div>
+                <div id="fdlForgotResult" class="fdl-trial-info" role="status"></div>
 
-              <div class="fdl-login-switch">
-                <span>Chưa có tài khoản?</span>
-                <button type="button" id="fdlLoginToRegisterBtn">Đăng ký dùng thử 0đ</button>
+                <div class="fdl-trial-field">
+                  <label class="fdl-trial-label" for="fdlForgotIdentifier">Số điện thoại hoặc Gmail <span class="fdl-trial-req">*</span></label>
+                  <input id="fdlForgotIdentifier" type="text" class="fdl-trial-input" placeholder="0938 134 576 hoặc ten@gmail.com" autocomplete="username" />
+                </div>
+
+                <button type="button" id="fdlForgotSubmitBtn" class="fdl-trial-btn-primary" style="margin-top:6px;">
+                  <span>Gửi yêu cầu đặt lại mật khẩu</span>
+                </button>
+
+                <button type="button" id="fdlForgotBackBtn" class="fdl-trial-btn-outline" style="margin-top:10px;">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+                  <span>Quay lại đăng nhập</span>
+                </button>
               </div>
 
               <div class="fdl-trial-hotline">
@@ -3519,7 +3613,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798318282598';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798321160725';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -3602,10 +3696,14 @@
             var modItems = (modSnap && modSnap.exists && Array.isArray(modSnap.data().items)) ? modSnap.data().items : null;
             var posTier = (data && data.apps && data.apps.pos && data.apps.pos.tier) || 'free';
             var labels = {
-              free: 'Gói Free Beta (Dùng thử rộng rãi)',
-              starter: 'Đã mở khóa: Gói Starter (Trọn đời 1 chủ)',
-              plus: 'Đã mở khóa: Gói Plus (Thêm nhân viên)',
-              pro: 'Đã mở khóa: Gói Pro (Nhiều chi nhánh)'
+              free: 'Gói Miễn phí (Dùng thử)',
+              go: 'Đã mở khóa: Gói Cơ bản',
+              starter: 'Đã mở khóa: Gói Nâng cao',
+              plus: 'Đã mở khóa: Gói Nâng cao',
+              pro: 'Đã mở khóa: Gói Chuyên nghiệp',
+              lifetime_plus: 'Đã mở khóa: Gói Nâng cao Trọn đời',
+              lifetime_pro: 'Đã mở khóa: Gói Chuyên nghiệp Trọn đời',
+              lifetime: 'Đã mở khóa: Gói Chuyên nghiệp Trọn đời'
             };
             posPlanBadge.textContent = labels[posTier] || labels.free;
             if (posTier !== 'free' && document.getElementById('buyPosBtn')) {
@@ -3613,7 +3711,7 @@
             }
             renderLauncherCatalog(data, modItems);
           }).catch(function () {
-            posPlanBadge.textContent = 'Gói Free Beta (Dùng thử)';
+            posPlanBadge.textContent = 'Gói Miễn phí (Dùng thử)';
             renderLauncherCatalog({}, null);
           });
         }
@@ -3645,6 +3743,7 @@
         /* ===== FULL-BLEED LOGIN CONTROLLER ===== */
         var loginModal = document.getElementById('fdlLoginModal');
         var loginCloseBtn = document.getElementById('fdlLoginCloseBtn');
+        var loginFormView = document.getElementById('fdlLoginFormView');
         var loginIdInput = document.getElementById('fdlLoginIdentifier');
         var loginPassInput = document.getElementById('fdlLoginPassword');
         var loginTogglePass = document.getElementById('fdlLoginTogglePass');
@@ -3653,6 +3752,13 @@
         var loginSubmitBtn = document.getElementById('fdlLoginSubmitBtn');
         var loginGoogleBtn = document.getElementById('fdlLoginGoogleBtn');
         var loginToRegisterBtn = document.getElementById('fdlLoginToRegisterBtn');
+        var loginForgotBtn = document.getElementById('fdlLoginForgotBtn');
+        var forgotView = document.getElementById('fdlForgotView');
+        var forgotIdInput = document.getElementById('fdlForgotIdentifier');
+        var forgotErrBox = document.getElementById('fdlForgotError');
+        var forgotResultBox = document.getElementById('fdlForgotResult');
+        var forgotSubmitBtn = document.getElementById('fdlForgotSubmitBtn');
+        var forgotBackBtn = document.getElementById('fdlForgotBackBtn');
 
         function setLoginError(msg) {
           if (!loginErrBox) return;
@@ -3665,9 +3771,85 @@
           }
         }
 
+        function setForgotError(msg) {
+          if (!forgotErrBox) return;
+          if (!msg) {
+            forgotErrBox.textContent = '';
+            forgotErrBox.classList.remove('is-visible');
+          } else {
+            forgotErrBox.textContent = msg;
+            forgotErrBox.classList.add('is-visible');
+          }
+        }
+
+        function setForgotResult(html) {
+          if (!forgotResultBox) return;
+          if (!html) {
+            forgotResultBox.innerHTML = '';
+            forgotResultBox.classList.remove('is-visible');
+          } else {
+            forgotResultBox.innerHTML = html;
+            forgotResultBox.classList.add('is-visible');
+          }
+        }
+
+        function switchLoginView(mode) {
+          var isForgot = mode === 'forgot';
+          if (loginFormView) loginFormView.style.display = isForgot ? 'none' : 'block';
+          if (forgotView) forgotView.style.display = isForgot ? 'block' : 'none';
+          setLoginError('');
+          setForgotError('');
+          setForgotResult('');
+          if (isForgot && forgotIdInput) {
+            if (!forgotIdInput.value && loginIdInput && loginIdInput.value) {
+              forgotIdInput.value = loginIdInput.value.trim();
+            }
+            setTimeout(function () { forgotIdInput.focus(); }, 40);
+          } else if (!isForgot && loginIdInput) {
+            setTimeout(function () { loginIdInput.focus(); }, 40);
+          }
+        }
+
+        function normalizeLoginIdentifier(rawInput) {
+          var raw = String(rawInput || '').trim();
+          if (!raw) return { kind: 'empty', value: '' };
+          if (raw.indexOf('@') !== -1) {
+            var email = raw.toLowerCase();
+            var validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+            return { kind: validEmail ? 'email' : 'invalid_email', value: email, primaryAuthEmail: email };
+          }
+          var cleaned = raw.replace(/[\s.\-()]/g, '');
+          if (cleaned.indexOf('+84') === 0) {
+            cleaned = '0' + cleaned.slice(3);
+          } else if (cleaned.indexOf('84') === 0 && cleaned.length >= 10 && cleaned.length <= 12) {
+            cleaned = '0' + cleaned.slice(2);
+          }
+          var digits = cleaned.replace(/\D/g, '');
+          var validPhone = /^0\d{8,10}$/.test(digits);
+          return {
+            kind: validPhone ? 'phone' : 'invalid_phone',
+            value: digits,
+            primaryAuthEmail: validPhone ? (digits + '@phone.filedilam.vn') : ''
+          };
+        }
+
+        function resolveLoginAlias(identifier) {
+          return fetch('/api/webapp/resolve-login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ identifier: identifier })
+          })
+            .then(function (res) {
+              return res.json().catch(function () { return {}; }).then(function (data) {
+                return res.ok && data && data.ok && data.authEmail ? data.authEmail : '';
+              });
+            })
+            .catch(function () { return ''; });
+        }
+
         function openLoginModal() {
           if (!loginModal) return;
-          setLoginError('');
+          switchLoginView('login');
           if (loginPassInput) loginPassInput.type = 'password';
           if (loginTogglePass) {
             loginTogglePass.classList.remove('is-shown');
@@ -3676,8 +3858,8 @@
           }
           if (loginIdInput && !loginIdInput.value) {
             try {
-              var savedPhone = localStorage.getItem('fdl_remember_phone') || '';
-              if (savedPhone) loginIdInput.value = savedPhone;
+              var savedId = localStorage.getItem('fdl_remember_phone') || '';
+              if (savedId) loginIdInput.value = savedId;
             } catch (e) {}
           }
           loginModal.classList.add('is-open');
@@ -3701,11 +3883,10 @@
           setLoginError('');
           var rawId = (loginIdInput && loginIdInput.value || '').trim();
           var password = (loginPassInput && loginPassInput.value) || '';
-          var phoneClean = rawId.replace(/[\s.\-()]/g, '');
-          var isPhone = /^(?:0\d{8,10}|\+84\d{8,10})$/.test(phoneClean);
+          var parsed = normalizeLoginIdentifier(rawId);
 
-          if (!rawId || !isPhone) {
-            setLoginError('Số điện thoại không hợp lệ. Vui lòng nhập số Việt Nam (bắt đầu bằng 0 hoặc +84).');
+          if (parsed.kind === 'empty' || parsed.kind === 'invalid_phone' || parsed.kind === 'invalid_email') {
+            setLoginError('Vui lòng nhập Số điện thoại (bắt đầu bằng 0 hoặc +84) hoặc Gmail hợp lệ.');
             if (loginIdInput) loginIdInput.focus();
             return;
           }
@@ -3715,8 +3896,6 @@
             return;
           }
 
-          var phoneDigits = phoneClean.replace(/^\+84/, '0').replace(/\D/g, '');
-          var authEmail = phoneDigits + '@phone.filedilam.vn';
           var remember = !loginRememberChk || loginRememberChk.checked;
 
           if (loginSubmitBtn) {
@@ -3731,11 +3910,23 @@
           auth.setPersistence(persistence)
             .catch(function () {})
             .then(function () {
-              return auth.signInWithEmailAndPassword(authEmail, password);
+              return auth.signInWithEmailAndPassword(parsed.primaryAuthEmail, password)
+                .catch(function (err) {
+                  var code = (err && err.code) || '';
+                  if (code === 'auth/user-not-found' || code === 'auth/invalid-credential' || code === 'auth/invalid-login-credentials') {
+                    return resolveLoginAlias(parsed.value).then(function (resolvedEmail) {
+                      if (resolvedEmail && resolvedEmail.toLowerCase() !== parsed.primaryAuthEmail.toLowerCase()) {
+                        return auth.signInWithEmailAndPassword(resolvedEmail, password);
+                      }
+                      throw err;
+                    });
+                  }
+                  throw err;
+                });
             })
             .then(function () {
               try {
-                if (remember) localStorage.setItem('fdl_remember_phone', phoneDigits);
+                if (remember) localStorage.setItem('fdl_remember_phone', parsed.value);
                 else localStorage.removeItem('fdl_remember_phone');
               } catch (e) {}
               closeLoginModal();
@@ -3744,7 +3935,9 @@
               var code = (err && err.code) || '';
               var msg = 'Không thể đăng nhập lúc này. Vui lòng thử lại.';
               if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/invalid-login-credentials') {
-                msg = 'Số điện thoại hoặc mật khẩu chưa chính xác.';
+                msg = 'Số điện thoại, Gmail hoặc mật khẩu chưa chính xác.';
+              } else if (code === 'auth/user-disabled') {
+                msg = 'Tài khoản này đang tạm khóa. Liên hệ hỗ trợ 0938.134.576.';
               } else if (code === 'auth/too-many-requests') {
                 msg = 'Bạn đã thử sai quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.';
               } else if (code === 'auth/network-request-failed') {
@@ -3760,8 +3953,84 @@
             });
         }
 
+        function handleForgotSubmit() {
+          setForgotError('');
+          setForgotResult('');
+          var rawId = (forgotIdInput && forgotIdInput.value || '').trim();
+          var parsed = normalizeLoginIdentifier(rawId);
+
+          if (parsed.kind === 'empty' || parsed.kind === 'invalid_phone' || parsed.kind === 'invalid_email') {
+            setForgotError('Vui lòng nhập Số điện thoại hoặc Gmail hợp lệ.');
+            if (forgotIdInput) forgotIdInput.focus();
+            return;
+          }
+
+          if (forgotSubmitBtn) {
+            forgotSubmitBtn.disabled = true;
+            forgotSubmitBtn.querySelector('span').textContent = 'Đang kiểm tra...';
+          }
+
+          fetch('/api/webapp/forgot-password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ identifier: parsed.value })
+          })
+            .then(function (res) {
+              return res.json().catch(function () { return {}; }).then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (resp) {
+              var data = resp.data || {};
+              if (!resp.ok || data.ok === false) {
+                var errCode = String(data.error || '').toUpperCase();
+                if (errCode === 'ACCOUNT_NOT_FOUND' || errCode === 'USER_NOT_FOUND') {
+                  setForgotError('Không tìm thấy tài khoản tương ứng với Số điện thoại hoặc Gmail này.');
+                } else if (errCode === 'INVALID_IDENTIFIER') {
+                  setForgotError('Số điện thoại hoặc Gmail chưa đúng định dạng.');
+                } else {
+                  setForgotError(data.message || 'Không thể xử lý yêu cầu đặt lại mật khẩu. Vui lòng thử lại.');
+                }
+                return;
+              }
+              if (data.method === 'email_sent') {
+                setForgotResult(
+                  'Đã gửi liên kết đặt lại mật khẩu về Gmail (<strong>' + escHtml(data.maskedEmail || '') + '</strong>). Vui lòng kiểm tra hộp thư (kể cả Spam).'
+                );
+              } else if (data.method === 'zalo_owner_reset') {
+                setForgotResult(
+                  'Tài khoản này chưa liên kết Gmail để tự đặt lại qua email:<br/>' +
+                  '&bull; <strong>Chủ cửa hàng:</strong> Nhắn <a href="https://zalo.me/0938134576" target="_blank" rel="noopener">Zalo 0938.134.576</a> hoặc gọi Hotline <strong>0938.134.576</strong> để Admin hỗ trợ cấp lại mật khẩu nhanh.<br/>' +
+                  '&bull; <strong>Nhân viên:</strong> Liên hệ <strong>Chủ cửa hàng</strong> đặt lại mật khẩu trực tiếp trong mục <strong>Nhân sự</strong>.'
+                );
+              } else {
+                setForgotError('Không xác định được phương thức khôi phục mật khẩu. Vui lòng liên hệ 0938.134.576.');
+              }
+            })
+            .catch(function () {
+              setForgotError('Kết nối mạng gián đoạn. Vui lòng kiểm tra Internet và thử lại.');
+            })
+            .finally(function () {
+              if (forgotSubmitBtn) {
+                forgotSubmitBtn.disabled = false;
+                forgotSubmitBtn.querySelector('span').textContent = 'Gửi yêu cầu đặt lại mật khẩu';
+              }
+            });
+        }
+
         if (loginCloseBtn) loginCloseBtn.addEventListener('click', closeLoginModal);
         if (loginSubmitBtn) loginSubmitBtn.addEventListener('click', handleLoginSubmit);
+        if (loginForgotBtn) loginForgotBtn.addEventListener('click', function () { switchLoginView('forgot'); });
+        if (forgotBackBtn) forgotBackBtn.addEventListener('click', function () { switchLoginView('login'); });
+        if (forgotSubmitBtn) forgotSubmitBtn.addEventListener('click', handleForgotSubmit);
+        if (forgotIdInput) {
+          forgotIdInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleForgotSubmit();
+            }
+          });
+        }
         [loginIdInput, loginPassInput].forEach(function (inp) {
           if (!inp) return;
           inp.addEventListener('keydown', function (e) {
@@ -3858,10 +4127,14 @@
           // Step 3 controls
           var shopInput = document.getElementById('fdlTrialShopInput');
           var slugPreview = document.getElementById('fdlTrialSlugPreview');
+          var slugStatusEl = document.getElementById('fdlTrialSlugStatus');
           var provinceSel = document.getElementById('fdlTrialProvinceSelect');
           var errBox3 = document.getElementById('fdlTrialStep3Error');
           var step3BackBtn = document.getElementById('fdlStep3BackBtn');
           var step3FinishBtn = document.getElementById('fdlStep3FinishBtn');
+          var slugCheckTimer = null;
+          var slugCheckSeq = 0;
+          var slugCheckState = 'idle'; // 'idle' | 'checking' | 'available' | 'owned' | 'taken' | 'error'
 
           // Step 4 controls
           var confettiCanvas = document.getElementById('fdlConfettiCanvas');
@@ -4029,13 +4302,64 @@
             return s || 'cua-hang-cua-toi';
           }
 
-          function syncSlugPreview() {
+          function setSlugStatusUi(state, msg) {
+            slugCheckState = state || 'idle';
+            if (!slugStatusEl) return;
+            slugStatusEl.className = 'fdl-trial-slug-status' +
+              (state === 'checking' ? ' is-checking' :
+               (state === 'available' || state === 'owned') ? ' is-available' :
+               state === 'taken' ? ' is-taken' : '');
+            if (!msg) {
+              slugStatusEl.innerHTML = '';
+            } else if (state === 'available' || state === 'owned') {
+              slugStatusEl.innerHTML = '<span class="fdl-trial-slug-dot"></span><span>' + escHtml(msg) + '</span>';
+            } else {
+              slugStatusEl.textContent = msg;
+            }
+          }
+
+          function checkSlugAvailabilityOnce(slug) {
+            if (!slug || !db) return Promise.resolve({ state: 'idle' });
+            return db.collection('shop_slugs').doc(slug).get().then(function (snap) {
+              if (snap && snap.exists) {
+                var d = snap.data() || {};
+                var curUid = (auth.currentUser && auth.currentUser.uid) || '';
+                if (curUid && d.ownerUid === curUid) {
+                  return { state: 'owned', msg: 'Tên miền hợp lệ (thuộc tài khoản của bạn)' };
+                }
+                return { state: 'taken', msg: 'Tên cửa hàng này đã được sử dụng, vui lòng chọn tên khác' };
+              }
+              return { state: 'available', msg: 'Tên miền hợp lệ & khả dụng' };
+            }).catch(function () {
+              return { state: 'error', msg: '' };
+            });
+          }
+
+          function syncSlugPreview(triggerCheck) {
             var raw = (shopInput && shopInput.value) || '';
+            var trimmed = raw.trim();
             var slug = slugifyShopName(raw);
             wizardState.shopSlug = slug;
             if (slugPreview) {
               slugPreview.textContent = 'filedilam.web.app/?shop=' + slug;
             }
+            if (slugCheckTimer) {
+              clearTimeout(slugCheckTimer);
+              slugCheckTimer = null;
+            }
+            if (!trimmed) {
+              setSlugStatusUi('idle', '');
+              return;
+            }
+            if (!triggerCheck) return;
+            var seq = ++slugCheckSeq;
+            setSlugStatusUi('checking', 'Đang kiểm tra tên gian hàng...');
+            slugCheckTimer = setTimeout(function () {
+              checkSlugAvailabilityOnce(slug).then(function (res) {
+                if (seq !== slugCheckSeq) return;
+                setSlugStatusUi(res.state, res.msg);
+              });
+            }, 350);
           }
 
           function selectIndustry(indId) {
@@ -4284,7 +4608,7 @@
           }
           if (step2NextBtn) {
             step2NextBtn.addEventListener('click', function () {
-              syncSlugPreview();
+              syncSlugPreview(true);
               goToStep(3);
               if (shopInput) shopInput.focus();
             });
@@ -4294,7 +4618,7 @@
           if (shopInput) {
             shopInput.addEventListener('input', function () {
               showBoxError(errBox3, '');
-              syncSlugPreview();
+              syncSlugPreview(true);
             });
             shopInput.addEventListener('keydown', function (e) {
               if (e.key === 'Enter' && step3FinishBtn) {
@@ -4320,39 +4644,76 @@
               var shopSlug = slugifyShopName(shopName);
               var province = (provinceSel && provinceSel.value) || 'TP. Hồ Chí Minh';
 
-              wizardState.shopName = shopName;
-              wizardState.shopSlug = shopSlug;
-              wizardState.province = province;
+              if (step3FinishBtn) {
+                step3FinishBtn.disabled = true;
+                var spanEl = step3FinishBtn.querySelector('span');
+                if (spanEl) spanEl.textContent = 'Đang kiểm tra tên gian hàng...';
+              }
 
-              var metaPayload = {
-                fullName: wizardState.fullName,
-                phone: wizardState.phone,
-                email: wizardState.email,
-                industry: wizardState.industry,
-                shopName: shopName,
-                shopSlug: shopSlug,
-                province: province,
-                guest: wizardState.guest
-              };
+              checkSlugAvailabilityOnce(shopSlug).then(function (res) {
+                setSlugStatusUi(res.state, res.msg);
+                if (res.state === 'taken') {
+                  showBoxError(errBox3, res.msg || 'Tên cửa hàng này đã được sử dụng, vui lòng chọn tên khác');
+                  if (shopInput) shopInput.focus();
+                  return;
+                }
 
-              try {
-                localStorage.setItem('fdl_needs_onboarding', '1');
-                localStorage.setItem('fdl_trial_meta', JSON.stringify(metaPayload));
-                localStorage.setItem('fdl_trial_shop_name', shopName);
-                localStorage.setItem('fdl_launch_ctx', JSON.stringify({
-                  appId: 'pos',
-                  industry: wizardState.industry,
-                  guestTrial: wizardState.guest
-                }));
-              } catch (e) {}
+                var writePromise = Promise.resolve();
+                if (auth.currentUser && !wizardState.guest && res.state === 'available') {
+                  var ind = wizardState.industry || 'retail_fnb';
+                  var computedWsId = auth.currentUser.uid + '_pos' + (ind && ind !== 'retail_fnb' && ind !== 'core' ? ('_' + ind) : '');
+                  writePromise = db.collection('shop_slugs').doc(shopSlug).set({
+                    slug: shopSlug,
+                    ownerUid: auth.currentUser.uid,
+                    wsId: computedWsId,
+                    shopName: shopName,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                  }).catch(function () {});
+                }
 
-              if (sumShopName) sumShopName.textContent = shopName;
-              if (sumShopLink) sumShopLink.textContent = 'filedilam.web.app/?shop=' + shopSlug;
-              if (sumIndustry) sumIndustry.textContent = INDUSTRY_LABELS[wizardState.industry] || wizardState.industry;
-              if (sumProvince) sumProvince.textContent = province;
-              if (copySummaryLabel) copySummaryLabel.textContent = 'Sao chép thông tin';
+                return writePromise.then(function () {
+                  wizardState.shopName = shopName;
+                  wizardState.shopSlug = shopSlug;
+                  wizardState.province = province;
 
-              goToStep(4);
+                  var metaPayload = {
+                    fullName: wizardState.fullName,
+                    phone: wizardState.phone,
+                    email: wizardState.email,
+                    industry: wizardState.industry,
+                    shopName: shopName,
+                    shopSlug: shopSlug,
+                    province: province,
+                    guest: wizardState.guest
+                  };
+
+                  try {
+                    localStorage.setItem('fdl_needs_onboarding', '1');
+                    localStorage.setItem('fdl_trial_meta', JSON.stringify(metaPayload));
+                    localStorage.setItem('fdl_trial_shop_name', shopName);
+                    localStorage.setItem('fdl_launch_ctx', JSON.stringify({
+                      appId: 'pos',
+                      industry: wizardState.industry,
+                      guestTrial: wizardState.guest,
+                      shopSlug: shopSlug
+                    }));
+                  } catch (e) {}
+
+                  if (sumShopName) sumShopName.textContent = shopName;
+                  if (sumShopLink) sumShopLink.textContent = 'filedilam.web.app/?shop=' + shopSlug;
+                  if (sumIndustry) sumIndustry.textContent = INDUSTRY_LABELS[wizardState.industry] || wizardState.industry;
+                  if (sumProvince) sumProvince.textContent = province;
+                  if (copySummaryLabel) copySummaryLabel.textContent = 'Sao chép thông tin';
+
+                  goToStep(4);
+                });
+              }).finally(function () {
+                if (step3FinishBtn) {
+                  step3FinishBtn.disabled = false;
+                  var spanEl2 = step3FinishBtn.querySelector('span');
+                  if (spanEl2) spanEl2.textContent = 'Hoàn tất tạo gian hàng';
+                }
+              });
             });
           }
 
@@ -4468,7 +4829,7 @@
                   '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">' +
                     (isUnlocked
                       ? '<span class="fdl-badge fdl-badge-mint">ĐÃ KÍCH HOẠT</span>'
-                      : '<span class="fdl-badge fdl-badge-slate">FREE BETA</span>') +
+                      : '<span class="fdl-badge fdl-badge-slate">MIỄN PHÍ</span>') +
                     '<span style="font-family:monospace; font-size:11px; color:#64748b;">' + escHtml(m.version || 'v1.0.0') + '</span>' +
                   '</div>' +
                   '<h3>' + escHtml(m.name) + '</h3>' +

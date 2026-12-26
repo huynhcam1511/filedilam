@@ -27,20 +27,53 @@ rules_version = '2';
 //               createdAt (timestamp, optional, immutable), updatedAt (timestamp, optional).
 //   - webapp_workspaces/{workspaceId}: Multi-tenant workspace doc.
 //       Fields: ownerUid (string, required, immutable), appId (string, optional),
-//               name (string <= 200, optional), staffEmails (list <= 50, optional),
-//               staffRoles (map <= 50 keys, optional),
+//               name/shopName (string <= 200, optional), industry (string <= 64, optional),
+//               staffEmails (list <= 50, optional), staffUids (list <= 50, optional),
+//               staffRoles (map <= 50 keys, optional), ownerProfile (map <= 15 keys, optional),
 //               acknowledgedVersions (map <= 20 keys, optional),
 //               createdAt/updatedAt (timestamp, optional).
-//       Zero-snooping: ONLY ownerUid (read/write) or invited staffEmails (get only) can access (no admin bypass).
-//   - webapp_workspaces/{workspaceId}/{subcol}/{docId}: Workspace business data.
-//       Zero-snooping: ONLY parent workspace's ownerUid (full CRUD) or staffEmails
-//       (read/create/update on products, orders, shifts, cashbook, stock_ins, audit_logs; no delete).
+//       Zero-snooping: ONLY ownerUid (read/write) or active staff (staffEmails / staffWorkspaceMap, get only) can access (no admin bypass).
+//   - webapp_workspaces/{workspaceId}/{subcol}/{docId}: Operational workspace data
+//       (products, orders, shifts, cashbook, stock_ins, audit_logs, partners, roster, attendance).
+//       Zero-snooping: ONLY parent workspace's ownerUid (full CRUD) or active workspace staff
+//       (read/create/update; no delete).
+//   - webapp_workspaces/{workspaceId}/staff/{staffId}: Staff HR & Auth metadata.
+//       Fields: id, name, phone, role, accessRole ('staff'|'manager'), loginEnabled, accountLocked,
+//               authUid, loginEmail, loginPhone, linkedEmail, branchIds, birthday, address, notes,
+//               createdAt, updatedAt (NO plaintext password allowed).
+//       Read: Owner or active workspace member. Create/Update/Delete: Owner only (or Admin SDK).
+//   - webapp_workspaces/{workspaceId}/sessions/{sessionId}: Active device sessions.
+//       Fields: id, uid, deviceId, deviceLabel, email, role, revoked, status,
+//               lastActiveMs, lastActiveStr, userAgent, platform, revokedBy,
+//               createdAt, updatedAt, revokedAt (<= 20 keys total).
+//       Read: Owner or active workspace member.
+//       Create: Owner, or active member with request.resource.data.uid == request.auth.uid.
+//       Update: Owner, or active member with resource.data.uid == request.auth.uid (uid immutable).
+//       Delete: Owner, or own session (resource.data.uid == request.auth.uid).
+//   - staffWorkspaceMap/{uid}: Fast O(1) staff-to-workspace resolution doc (ID = staff Firebase UID).
+//       Fields: uid, wsId, ownerUid, staffId, role ('staff'|'manager'), branchIds, phone,
+//               linkedEmail, active (bool), updatedAt.
+//       Get: request.auth.uid == uid only. List/Write: denied (Admin SDK only).
+//   - accountAliases/{aliasId}: Login alias lookup index (email:<sha256> or phone:<digits>).
+//       Fields: uid, authEmail, hasRealEmail, linkedEmail, aliasType, aliasValue, phone, active, updatedAt.
+//       Read/Write: denied (Admin SDK only).
 //   - webapp_staff_invites/{inviteEmail}: Staff/Manager invite doc (ID = lowercase staff Gmail).
 //       Fields: ownerUid (string, required, immutable), workspaceId (string, required),
 //               email (string, required, matches inviteEmail), role ('staff' | 'manager', required),
 //               createdAt/updatedAt (timestamp, optional).
 //       Get: invited email, ownerUid, or admin. List: ownerUid or admin.
 //       Create/Update/Delete: ownerUid (or admin for delete).
+//   - shop_slugs/{slug}: Brand slug uniqueness registry (lowercase [a-z0-9-]+).
+//       Fields: slug (string 1..100, matches doc ID, immutable),
+//               ownerUid (string 1..128, == auth.uid, immutable),
+//               wsId (string 1..128, required),
+//               shopName (string 1..200, required),
+//               createdAt (timestamp, optional, immutable).
+//       Get: public (single exact slug availability check even for unauthenticated guest trial).
+//       List: denied (zero merchant directory enumeration).
+//       Create: authenticated, non-existent slug, ownerUid == auth.uid, schema validated.
+//       Update: owner only, schema validated, ownerUid/slug/createdAt immutable.
+//       Delete: owner only.
 //   - webapp_telemetry/{telemetryId}: Doc ID {uid}_{appId}.
 //       Fields: uid (string, immutable), appId (string, immutable),
 //               optional bounded telemetry fields (event, platform, version,
@@ -113,6 +146,21 @@ service cloud.firestore {
              (request.auth.token.email.lower() in get(wsPath).data.staffEmails);
     }
 
+    function isStaffMappedToWorkspace(workspaceId) {
+      let mapPath = /databases/$(database)/documents/staffWorkspaceMap/$(request.auth.uid);
+      return isAuthenticated() &&
+             exists(mapPath) &&
+             get(mapPath).data.wsId == workspaceId &&
+             get(mapPath).data.active == true;
+    }
+
+    function isActiveWorkspaceMember(workspaceId) {
+      let wsPath = /databases/$(database)/documents/webapp_workspaces/$(workspaceId);
+      return isWorkspaceOwner(workspaceId) ||
+             isWorkspaceStaff(workspaceId) ||
+             (exists(wsPath) && isStaffMappedToWorkspace(workspaceId));
+    }
+
     // ===============================================================
     // Domain Validators (Web App Platform Net)
     // ===============================================================
@@ -146,13 +194,17 @@ service cloud.firestore {
 
     function isValidWorkspace(data) {
       return hasRequiredFields(['ownerUid']) &&
-             data.keys().size() <= 40 &&
+             data.keys().size() <= 60 &&
              data.ownerUid is string &&
              data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
              (!('appId' in data) || (data.appId is string && data.appId.size() > 0 && data.appId.size() <= 64)) &&
              (!('name' in data) || (data.name is string && data.name.size() <= 200)) &&
+             (!('shopName' in data) || (data.shopName is string && data.shopName.size() <= 200)) &&
+             (!('industry' in data) || (data.industry is string && data.industry.size() <= 64)) &&
              (!('staffEmails' in data) || (data.staffEmails is list && data.staffEmails.size() <= 50)) &&
+             (!('staffUids' in data) || (data.staffUids is list && data.staffUids.size() <= 50)) &&
              (!('staffRoles' in data) || (data.staffRoles is map && data.staffRoles.keys().size() <= 50)) &&
+             (!('ownerProfile' in data) || (data.ownerProfile is map && data.ownerProfile.keys().size() <= 15)) &&
              (!('acknowledgedVersions' in data) || (data.acknowledgedVersions is map && data.acknowledgedVersions.keys().size() <= 20)) &&
              (!('createdAt' in data) || data.createdAt is timestamp) &&
              (!('updatedAt' in data) || data.updatedAt is timestamp);
@@ -171,10 +223,80 @@ service cloud.firestore {
              (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
+    function isValidShopSlug(slug, data) {
+      return hasRequiredFields(['slug', 'ownerUid', 'wsId', 'shopName']) &&
+             hasOnlyAllowedFields(['slug', 'ownerUid', 'wsId', 'shopName', 'createdAt']) &&
+             data.slug is string &&
+             data.slug == slug &&
+             data.slug.size() >= 1 && data.slug.size() <= 100 &&
+             data.slug.matches('^[a-z0-9-]+$') &&
+             data.ownerUid is string &&
+             data.ownerUid == request.auth.uid &&
+             data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+             data.wsId is string &&
+             data.wsId.size() >= 1 && data.wsId.size() <= 128 &&
+             data.shopName is string &&
+             data.shopName.size() >= 1 && data.shopName.size() <= 200 &&
+             (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
     function isValidWorkspaceSubdoc(data) {
       return data.keys().size() <= 80 &&
+             (!('id' in data) || (data.id is string && data.id.size() > 0 && data.id.size() <= 128)) &&
+             (!('name' in data) || (data.name is string && data.name.size() <= 300)) &&
+             (!('title' in data) || (data.title is string && data.title.size() <= 300)) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 2000)) &&
              (!('createdAt' in data) || data.createdAt is timestamp) &&
              (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidStaffDoc(data) {
+      return data.keys().size() <= 40 &&
+             !('password' in data) &&
+             !('initialPassword' in data) &&
+             (!('id' in data) || (data.id is string && data.id.size() > 0 && data.id.size() <= 64)) &&
+             (!('name' in data) || (data.name is string && data.name.size() <= 150)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+             (!('role' in data) || (data.role is string && data.role.size() <= 100)) &&
+             (!('accessRole' in data) || (data.accessRole is string && data.accessRole in ['staff', 'manager'])) &&
+             (!('loginEnabled' in data) || data.loginEnabled is bool) &&
+             (!('accountLocked' in data) || data.accountLocked is bool) &&
+             (!('authUid' in data) || (data.authUid is string && data.authUid.size() <= 128)) &&
+             (!('loginEmail' in data) || (data.loginEmail is string && data.loginEmail.size() <= 150)) &&
+             (!('loginPhone' in data) || (data.loginPhone is string && data.loginPhone.size() <= 30)) &&
+             (!('linkedEmail' in data) || (data.linkedEmail is string && data.linkedEmail.size() <= 150)) &&
+             (!('branchIds' in data) || (data.branchIds is list && data.branchIds.size() <= 20)) &&
+             (!('birthday' in data) || (data.birthday is string && data.birthday.size() <= 30)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidSessionDoc(data) {
+      return data.keys().size() <= 20 &&
+             hasOnlyAllowedFields([
+               'id', 'uid', 'deviceId', 'deviceLabel', 'email', 'role',
+               'revoked', 'status', 'lastActiveMs', 'lastActiveStr',
+               'userAgent', 'platform', 'createdAt', 'updatedAt',
+               'revokedAt', 'revokedBy'
+             ]) &&
+             (!('id' in data) || (data.id is string && data.id.size() > 0 && data.id.size() <= 128)) &&
+             (!('uid' in data) || (data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128)) &&
+             (!('deviceId' in data) || (data.deviceId is string && data.deviceId.size() > 0 && data.deviceId.size() <= 128)) &&
+             (!('deviceLabel' in data) || (data.deviceLabel is string && data.deviceLabel.size() <= 120)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 150)) &&
+             (!('role' in data) || (data.role is string && data.role in ['owner', 'manager', 'staff'])) &&
+             (!('revoked' in data) || data.revoked is bool) &&
+             (!('status' in data) || (data.status is string && data.status in ['active', 'revoked'])) &&
+             (!('lastActiveMs' in data) || data.lastActiveMs is int || data.lastActiveMs is float) &&
+             (!('lastActiveStr' in data) || (data.lastActiveStr is string && data.lastActiveStr.size() <= 60)) &&
+             (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 300)) &&
+             (!('platform' in data) || (data.platform is string && data.platform.size() <= 60)) &&
+             (!('revokedBy' in data) || (data.revokedBy is string && data.revokedBy.size() <= 128)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+             (!('revokedAt' in data) || data.revokedAt is timestamp);
     }
 
     function isValidTelemetryBase(telemetryId, data) {
@@ -334,14 +456,17 @@ service cloud.firestore {
     // 4. Multi-tenant workspaces (Zero-snooping: NO admin access)
     match /webapp_workspaces/{workspaceId} {
       allow get: if isAuthenticated() && (
-        resource == null ||
-        resource.data.ownerUid == request.auth.uid ||
-        (
-          request.auth.token.email != null &&
-          ('staffEmails' in resource.data) &&
-          resource.data.staffEmails is list &&
-          (request.auth.token.email.lower() in resource.data.staffEmails)
-        )
+        (resource == null && workspaceId.matches('^' + request.auth.uid + '_.*')) ||
+        (resource != null && (
+          resource.data.ownerUid == request.auth.uid ||
+          (
+            request.auth.token.email != null &&
+            ('staffEmails' in resource.data) &&
+            resource.data.staffEmails is list &&
+            (request.auth.token.email.lower() in resource.data.staffEmails)
+          )
+        )) ||
+        isStaffMappedToWorkspace(workspaceId)
       );
       allow list: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
       allow create: if isAuthenticated() &&
@@ -354,23 +479,70 @@ service cloud.firestore {
                        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
       allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
 
-      match /{subcol}/{docId} {
-        allow read: if isWorkspaceOwner(workspaceId) ||
-                       (isWorkspaceStaff(workspaceId) &&
-                        subcol in ['products', 'orders', 'shifts', 'cashbook', 'stock_ins', 'audit_logs']);
-        allow create: if (isWorkspaceOwner(workspaceId) ||
-                          (isWorkspaceStaff(workspaceId) &&
-                           subcol in ['orders', 'shifts', 'cashbook', 'products', 'stock_ins', 'audit_logs'])) &&
-                         subcol.size() <= 64 &&
-                         isValidWorkspaceSubdoc(request.resource.data);
-        allow update: if (isWorkspaceOwner(workspaceId) ||
-                          (isWorkspaceStaff(workspaceId) &&
-                           subcol in ['orders', 'shifts', 'cashbook', 'products', 'stock_ins', 'audit_logs'])) &&
-                         subcol.size() <= 64 &&
-                         isValidWorkspaceSubdoc(request.resource.data) &&
+      // Staff HR & Auth metadata: read for active workspace members; write strictly Owner-only (prevents self-promotion)
+      match /staff/{staffId} {
+        allow read: if isActiveWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceOwner(workspaceId) && isValidStaffDoc(request.resource.data);
+        allow update: if isWorkspaceOwner(workspaceId) &&
+                         isValidStaffDoc(request.resource.data) &&
                          (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
         allow delete: if isWorkspaceOwner(workspaceId);
       }
+
+      // Active device sessions: read for active workspace members; own-session scoped create/update/delete for staff
+      match /sessions/{sessionId} {
+        allow read: if isActiveWorkspaceMember(workspaceId);
+        allow create: if isValidSessionDoc(request.resource.data) && (
+          isWorkspaceOwner(workspaceId) ||
+          (
+            isActiveWorkspaceMember(workspaceId) &&
+            ('uid' in request.resource.data) &&
+            request.resource.data.uid == request.auth.uid &&
+            (!('role' in request.resource.data) || request.resource.data.role in ['manager', 'staff'])
+          )
+        );
+        allow update: if isValidSessionDoc(request.resource.data) &&
+                         (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) && (
+          isWorkspaceOwner(workspaceId) ||
+          (
+            isActiveWorkspaceMember(workspaceId) &&
+            ('uid' in resource.data) &&
+            resource.data.uid == request.auth.uid &&
+            request.resource.data.uid == resource.data.uid &&
+            (!('role' in request.resource.data) || request.resource.data.role in ['manager', 'staff'])
+          )
+        );
+        allow delete: if isWorkspaceOwner(workspaceId) ||
+                         (isActiveWorkspaceMember(workspaceId) && ('uid' in resource.data) && resource.data.uid == request.auth.uid);
+      }
+
+      // Operational subcollections
+      match /{subcol}/{docId} {
+        allow read: if isActiveWorkspaceMember(workspaceId) &&
+                       subcol in ['products', 'orders', 'shifts', 'cashbook', 'stock_ins', 'audit_logs', 'partners', 'roster', 'attendance'];
+        allow create: if isActiveWorkspaceMember(workspaceId) &&
+                         subcol in ['products', 'orders', 'shifts', 'cashbook', 'stock_ins', 'audit_logs', 'partners', 'roster', 'attendance'] &&
+                         subcol.size() <= 64 &&
+                         isValidWorkspaceSubdoc(request.resource.data);
+        allow update: if isActiveWorkspaceMember(workspaceId) &&
+                         subcol in ['products', 'orders', 'shifts', 'cashbook', 'stock_ins', 'audit_logs', 'partners', 'roster', 'attendance'] &&
+                         subcol.size() <= 64 &&
+                         isValidWorkspaceSubdoc(request.resource.data) &&
+                         (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+        allow delete: if isWorkspaceOwner(workspaceId) &&
+                         subcol in ['products', 'orders', 'shifts', 'cashbook', 'stock_ins', 'audit_logs', 'partners', 'roster', 'attendance'];
+      }
+    }
+
+    // 4a. Staff-to-workspace O(1) mapping (Admin SDK write only; self-get only)
+    match /staffWorkspaceMap/{uid} {
+      allow get: if isAuthenticated() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    // 4a-2. Server-only login alias lookup index (Admin SDK only)
+    match /accountAliases/{aliasId} {
+      allow read, write: if false;
     }
 
     // 4b. Staff/Manager invites ({inviteEmail} = lowercase staff Gmail)
@@ -390,6 +562,22 @@ service cloud.firestore {
                        request.resource.data.ownerUid == resource.data.ownerUid &&
                        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
       allow delete: if isAdmin() || (isAuthenticated() && resource.data.ownerUid == request.auth.uid);
+    }
+
+    // 4c. Brand slug uniqueness registry (exact get only, zero directory listing)
+    match /shop_slugs/{slug} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+                       isValidShopSlug(slug, request.resource.data) &&
+                       !exists(/databases/$(database)/documents/shop_slugs/$(slug));
+      allow update: if isAuthenticated() &&
+                       resource.data.ownerUid == request.auth.uid &&
+                       isValidShopSlug(slug, request.resource.data) &&
+                       request.resource.data.ownerUid == resource.data.ownerUid &&
+                       request.resource.data.slug == resource.data.slug &&
+                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
     }
 
     // 5. Anonymous retention/activation telemetry ({uid}_{appId})

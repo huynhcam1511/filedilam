@@ -80,9 +80,14 @@ function escapeHtml(val) {
 }
 
 export default function CashbookPage({
+  user = null,
   wsId,
   cashbook,
   catalogs,
+  partners = [],
+  orders = [],
+  stockIns = [],
+  branchId = '',
   isDemoMode,
   onLocalAdd,
   onLocalDelete,
@@ -105,6 +110,7 @@ export default function CashbookPage({
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [partnerType, setPartnerType] = useState('customer');
+  const [partnerId, setPartnerId] = useState('');
   const [partner, setPartner] = useState('');
   const [includeInPnl, setIncludeInPnl] = useState(true);
 
@@ -249,6 +255,7 @@ export default function CashbookPage({
     setTitle('');
     setAmount('');
     setPartnerType('customer');
+    setPartnerId('');
     setPartner('');
     setIncludeInPnl(true);
     setShowExtended(false);
@@ -291,35 +298,51 @@ export default function CashbookPage({
     setSaving(true);
     try {
       const id = `TXN-${Date.now().toString().slice(-6)}`;
+      const cleanRef = refCode.trim();
+      const matchedOrder = (orders || []).find((o) => o.id === cleanRef);
+      const matchedStockIn = (stockIns || []).find((s) => s.id === cleanRef);
+      const refOrderId = matchedOrder?.id || (/^(POS|DH)-/i.test(cleanRef) ? cleanRef : '');
+      const refStockInId = matchedStockIn?.id || (/^(STK|MFG|EXP|CHK)-/i.test(cleanRef) ? cleanRef : '');
+      const matchedAccount = paymentAccounts.find((a) => a.label === accountLabel);
+      const matchedExpCat =
+        type === 'out' ? dynamicExpenses.find((e) => e.name === expenseGroup) : null;
+      const matchedPartner =
+        (partnerId && (partners || []).find((p) => p.id === partnerId)) ||
+        (partners || []).find(
+          (p) => partner.trim() && String(p.name || '').toLowerCase() === partner.trim().toLowerCase()
+        );
+
       const entry = {
         id,
         type,
-        ...(type === 'out' ? { expenseGroup } : {}),
+        ...(type === 'out' ? { expenseGroup, categoryId: matchedExpCat?.id || expenseGroup } : { categoryId: title.trim() || 'CAT-THU-KHAC' }),
+        accountId: matchedAccount?.id || (accountLabel.toLowerCase().includes('vietqr') ? 'bank' : 'cash'),
         accountLabel,
         title: cleanTitle,
         amount: numericAmount,
         partnerType,
+        partnerId: matchedPartner?.id || partnerId || '',
         partner: partner.trim() || PARTNER_DEFAULT_NAMES[partnerType] || 'Khách lẻ',
+        staffId: user?.uid || '',
         collectorName: collectorName.trim() || resolvedDefaultCollector,
+        branchId: branchId || '',
         includeInPnl: Boolean(includeInPnl),
-        refCode: refCode.trim(),
+        refCode: cleanRef,
+        refOrderId,
+        refStockInId,
         note: txnNote.trim(),
         date: parsedDate,
+        dateStr: parsedDate,
         time: getCurrentTimeHm(),
       };
 
-      onLocalAdd?.(entry);
-
-      if (!isDemoMode && wsId) {
-        try {
-          await setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id), {
-            ...entry,
-            createdAt: serverTimestamp(),
-          });
-        } catch {
-          // Giữ tương thích chế độ dùng thử / ngoại tuyến khi Firestore chưa khả dụng
-        }
+      if (!isDemoMode && wsId && user?.uid) {
+        await setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id), {
+          ...entry,
+          createdAt: serverTimestamp(),
+        });
       }
+      onLocalAdd?.(entry);
 
       if (shouldPrint) {
         printCashVoucher(entry);
@@ -327,6 +350,8 @@ export default function CashbookPage({
 
       resetForm();
       setDrawerOpen(false);
+    } catch (err) {
+      setFormError('Không thể lưu giao dịch: ' + (err?.message || 'Thử lại sau'));
     } finally {
       setSaving(false);
     }
@@ -339,14 +364,10 @@ export default function CashbookPage({
 
   const handleDelete = async (id) => {
     setOpenMenuId(null);
-    onLocalDelete?.(id);
-    if (!isDemoMode && wsId) {
-      try {
-        await deleteDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id));
-      } catch {
-        // Giữ tương thích chế độ dùng thử / ngoại tuyến
-      }
+    if (!isDemoMode && wsId && user?.uid) {
+      await deleteDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id));
     }
+    onLocalDelete?.(id);
   };
 
   return (
@@ -463,9 +484,17 @@ export default function CashbookPage({
                 </td>
                 <td className="px-3.5 py-2.5 text-xs font-normal text-slate-800">
                   <div>{c.title}</div>
-                  {c.includeInPnl === false && (
+                  {c.source === 'pos_order' && (c.refOrderId || c.orderId) ? (
+                    <div className="text-[11px] font-mono text-slate-400 mt-0.5">
+                      Đơn hàng: {c.refOrderId || c.orderId}
+                    </div>
+                  ) : c.includeInPnl === false ? (
                     <div className="text-[11px] text-slate-400 mt-0.5">Không tính Lãi/Lỗ</div>
-                  )}
+                  ) : (c.refOrderId || c.refStockInId) ? (
+                    <div className="text-[11px] font-mono text-slate-400 mt-0.5">
+                      Tham chiếu: {c.refOrderId || c.refStockInId}
+                    </div>
+                  ) : null}
                 </td>
                 <td className="px-3.5 py-2.5 text-xs font-normal text-slate-600">
                   <div>{c.partner || 'Khách lẻ'}</div>
@@ -657,7 +686,10 @@ export default function CashbookPage({
             <SaasSelect
               value={partnerType}
               size="md"
-              onChange={setPartnerType}
+              onChange={(val) => {
+                setPartnerType(val);
+                setPartnerId('');
+              }}
               options={PARTNER_TYPE_OPTIONS}
             />
           </div>
@@ -666,10 +698,31 @@ export default function CashbookPage({
             <input
               type="text"
               value={partner}
-              onChange={(e) => setPartner(e.target.value)}
+              onChange={(e) => {
+                setPartner(e.target.value);
+                setPartnerId('');
+              }}
               placeholder={PARTNER_DEFAULT_NAMES[partnerType] || 'Nhập tên đối tượng'}
               className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
             />
+            {(partnerType === 'customer' || partnerType === 'supplier') &&
+              (partners || []).some((p) => (partnerType === 'supplier' ? p.kind === 'supplier' : p.kind !== 'supplier')) && (
+                <div className="mt-1">
+                  <SaasSelect
+                    value={partnerId}
+                    size="sm"
+                    placeholder="Chọn từ danh bạ..."
+                    onChange={(pid) => {
+                      setPartnerId(pid);
+                      const found = (partners || []).find((p) => p.id === pid);
+                      if (found) setPartner(found.name || '');
+                    }}
+                    options={(partners || [])
+                      .filter((p) => (partnerType === 'supplier' ? p.kind === 'supplier' : p.kind !== 'supplier'))
+                      .map((p) => ({ value: p.id, label: `${p.name}${p.phone ? ` (${p.phone})` : ''}` }))}
+                  />
+                </div>
+              )}
           </div>
         </div>
 
