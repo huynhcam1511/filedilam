@@ -21,9 +21,9 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-// Bật Firestore Persistent Local Cache & Auto-Detect Long Polling để mở app tức thì và tránh timeout trên mạng chặn WebChannel
+// Bật Firestore Persistent Local Cache & Force Long Polling để tránh treo kết nối QUIC/WebChannel (ERR_QUIC_PROTOCOL_ERROR) trên mạng chập chờn
 export const db = initializeFirestore(app, {
-  experimentalAutoDetectLongPolling: true,
+  experimentalForceLongPolling: true,
   localCache: persistentLocalCache({
     tabManager: persistentMultipleTabManager(),
   }),

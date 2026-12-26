@@ -47,6 +47,7 @@ import {
   claimPendingEntitlement,
   claimShopSlug,
   ensureWorkspaceAndSeed,
+  getWorkspaceId,
   reportClientError,
   resolveStaffInvite,
   resolveStaffWorkspaceMap,
@@ -419,8 +420,14 @@ export default function App() {
         return;
       }
       try {
+        const withTimeout = (promise, ms) =>
+          Promise.race([
+            promise,
+            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+          ]);
+
         // 1. Check staffWorkspaceMap/{uid} FIRST (O(1) authoritative staff/manager mapping)
-        const staffMap = await resolveStaffWorkspaceMap(u.uid).catch(() => null);
+        const staffMap = await withTimeout(resolveStaffWorkspaceMap(u.uid), 3500).catch(() => null);
         if (staffMap) {
           if (staffMap.active === false) {
             setStaffAccessDeniedMsg('Tài khoản nhân viên đã bị khóa hoặc thu hồi quyền.');
@@ -458,7 +465,7 @@ export default function App() {
         }
 
         // 2. Fallback to legacy Gmail invites
-        const invite = await resolveStaffInvite(u.email).catch(() => null);
+        const invite = await withTimeout(resolveStaffInvite(u.email), 3000).catch(() => null);
         if (invite && invite.workspaceId) {
           const staffRole = invite.role === 'manager' ? 'manager' : 'staff';
           const staffInd = invite.industryId || 'core';
@@ -492,7 +499,14 @@ export default function App() {
         setStaffSession(null);
         setInviteMismatch(null);
         const targetInd = launchContext?.industry || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('industry')) || 'retail_fnb';
-        const id = await ensureWorkspaceAndSeed(u, targetInd);
+        const fallbackWsId = getWorkspaceId(u.uid, targetInd);
+        const seedPromise = ensureWorkspaceAndSeed(u, targetInd);
+        let id = fallbackWsId;
+        try {
+          id = await withTimeout(seedPromise, 4500);
+        } catch {
+          seedPromise.catch(() => {});
+        }
         setWsId(id);
         setIsDemoMode(false);
         setEntitlementReady(false);
@@ -536,6 +550,10 @@ export default function App() {
   }, []);
 
   const demoClearedRef = useRef(false);
+  const workspaceIndustryRef = useRef(workspace?.industry || '');
+  useEffect(() => {
+    workspaceIndustryRef.current = workspace?.industry || '';
+  }, [workspace?.industry]);
   useEffect(() => {
     let flag = Boolean(workspace?.demoCleared);
     if (!flag) {
@@ -635,6 +653,13 @@ export default function App() {
     setShifts([]);
     setStockIns([]);
     setWorkspace(readLocalWorkspaceFallback(wsId));
+    const syncFallbackTimer = setTimeout(() => {
+      setSyncedFlags((prev) =>
+        prev.products && prev.orders && prev.cashbook
+          ? prev
+          : { products: true, orders: true, cashbook: true }
+      );
+    }, 4500);
     const monthKey = getMonthKey();
     const onErr = (err) => {
       setIsDemoMode(true);
@@ -688,12 +713,12 @@ export default function App() {
           }
           const onlyLegacySeed = docsList.length <= 6 && docsList.every((d) => /^sp-\d+$/i.test(d.id));
           if (onlyLegacySeed) {
-            const ds = getDemoDataset(launchContext?.industry || workspace?.industry);
+            const ds = getDemoDataset(launchContext?.industry || workspaceIndustryRef.current);
             setRawProducts(ds.products);
             upgradeLegacySeedProducts(wsId, docsList).catch(() => {});
             return;
           }
-          const activeIndustry = launchContext?.industry || workspace?.industry || 'core';
+          const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'core';
           const defaultFnbProdIds = new Set(DEMO_PRODUCTS.map((x) => x.id));
           if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbProdIds.has(d.id))) {
             setIsDemoMode(true);
@@ -707,7 +732,7 @@ export default function App() {
           setRawProducts([]);
           setProducts([]);
         } else {
-          setRawProducts(getDemoDataset(launchContext?.industry || workspace?.industry).products);
+          setRawProducts(getDemoDataset(launchContext?.industry || workspaceIndustryRef.current).products);
         }
       },
       onErr
@@ -722,7 +747,7 @@ export default function App() {
             setOrders(docsList.filter((d) => !allDemoIds.orders.has(d.id)));
             return;
           }
-          const activeIndustry = launchContext?.industry || workspace?.industry || 'core';
+          const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'core';
           const defaultFnbOrderIds = new Set(DEMO_ORDERS.map((x) => x.id));
           if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbOrderIds.has(d.id))) {
             setOrders(getDemoDataset('ecom').orders);
@@ -737,7 +762,7 @@ export default function App() {
         } else if (demoClearedRef.current) {
           setOrders([]);
         } else {
-          setOrders(getDemoDataset(launchContext?.industry || workspace?.industry).orders);
+          setOrders(getDemoDataset(launchContext?.industry || workspaceIndustryRef.current).orders);
         }
       },
       onErr
@@ -752,7 +777,7 @@ export default function App() {
             setCashbook(docsList.filter((d) => !allDemoIds.cashbook.has(d.id)));
             return;
           }
-          const activeIndustry = launchContext?.industry || workspace?.industry || 'core';
+          const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'core';
           const defaultFnbCashbookIds = new Set(DEMO_CASHBOOK.map((x) => x.id));
           if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbCashbookIds.has(d.id))) {
             setCashbook(getDemoDataset('ecom').cashbook);
@@ -772,7 +797,7 @@ export default function App() {
         } else if (demoClearedRef.current) {
           setCashbook([]);
         } else {
-          setCashbook(getDemoDataset(launchContext?.industry || workspace?.industry).cashbook);
+          setCashbook(getDemoDataset(launchContext?.industry || workspaceIndustryRef.current).cashbook);
         }
       },
       onErr
@@ -795,7 +820,7 @@ export default function App() {
         } else if (demoClearedRef.current) {
           setShifts([]);
         } else {
-          setShifts(getDemoDataset(launchContext?.industry || workspace?.industry).shifts);
+          setShifts(getDemoDataset(launchContext?.industry || workspaceIndustryRef.current).shifts);
         }
       },
       onErr
@@ -809,7 +834,7 @@ export default function App() {
             setStockIns(docsList.filter((d) => !allDemoIds.stockIns.has(d.id)));
             return;
           }
-          const activeIndustry = launchContext?.industry || workspace?.industry || 'core';
+          const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'core';
           const defaultFnbStockIds = new Set(DEMO_STOCK_INS.map((x) => x.id));
           if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbStockIds.has(d.id))) {
             setStockIns(getDemoDataset('ecom').stockIns);
@@ -824,7 +849,7 @@ export default function App() {
         } else if (demoClearedRef.current) {
           setStockIns([]);
         } else {
-          setStockIns(getDemoDataset(launchContext?.industry || workspace?.industry).stockIns);
+          setStockIns(getDemoDataset(launchContext?.industry || workspaceIndustryRef.current).stockIns);
         }
       },
       onErr
@@ -883,7 +908,7 @@ export default function App() {
     const unsubStaff = onSnapshot(
       collection(db, 'webapp_workspaces', wsId, 'staff'),
       (snap) => {
-        const activeIndustry = launchContext?.industry || workspace?.industry || 'retail_fnb';
+        const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb';
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
           setStaffList(docsList);
@@ -899,7 +924,7 @@ export default function App() {
     const unsubRoster = onSnapshot(
       collection(db, 'webapp_workspaces', wsId, 'roster'),
       (snap) => {
-        const activeIndustry = launchContext?.industry || workspace?.industry || 'retail_fnb';
+        const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb';
         if (!snap.empty) {
           const map = {};
           snap.docs.forEach((d) => {
@@ -920,7 +945,7 @@ export default function App() {
     const unsubAttendance = onSnapshot(
       query(collection(db, 'webapp_workspaces', wsId, 'attendance'), orderBy('createdAt', 'desc'), limit(200)),
       (snap) => {
-        const activeIndustry = launchContext?.industry || workspace?.industry || 'retail_fnb';
+        const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb';
         if (!snap.empty) {
           setAttendance(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
         } else if (demoClearedRef.current) {
@@ -934,6 +959,7 @@ export default function App() {
     );
 
     return () => {
+      clearTimeout(syncFallbackTimer);
       unsubWs();
       unsubProds();
       unsubOrders();
@@ -948,7 +974,7 @@ export default function App() {
       unsubRoster();
       unsubAttendance();
     };
-  }, [user, wsId, launchContext?.industry, workspace?.industry, brandScopeKey]);
+  }, [user, wsId, launchContext?.industry, brandScopeKey]);
 
   // Owner-gated Firestore subscription for `partners` (firestore.rules restricts `partners` to owner only)
   // Staff sessions and guest trials use local `partners` state + `localStorage` fallback without triggering `onErr` / demo-mode fallback.

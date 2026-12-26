@@ -126,12 +126,16 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
     }
 
     const seedProducts = getDemoDataset(ind).products || DEMO_PRODUCTS;
-    for (const item of seedProducts) {
-      await setDoc(doc(db, 'webapp_workspaces', wsId, 'products', item.id), {
-        ...item,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+    if (seedProducts.length > 0) {
+      const batch = writeBatch(db);
+      for (const item of seedProducts) {
+        batch.set(doc(db, 'webapp_workspaces', wsId, 'products', item.id), {
+          ...item,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
     }
   } else if (trialMeta && (trialMeta.shopSlug || trialMeta.shopName)) {
     const existingData = snap.data() || {};
