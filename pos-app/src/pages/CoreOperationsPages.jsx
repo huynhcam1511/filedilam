@@ -540,8 +540,8 @@ export function ShiftsPage({
               onClick={() => setSubTab(t.id)}
               className={`pb-2.5 text-xs font-semibold border-b-2 transition whitespace-nowrap ${
                 subTab === t.id
-                  ? 'border-emerald-600 text-emerald-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
               }`}
             >
               {t.label}
@@ -554,7 +554,7 @@ export function ShiftsPage({
             <button
               type="button"
               onClick={() => setChkDrawerOpen(true)}
-              className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-8 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" /> Thêm đầu việc Checklist
             </button>
@@ -562,7 +562,7 @@ export function ShiftsPage({
             <button
               type="button"
               onClick={() => setStaffDrawerOpen(true)}
-              className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-8 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" /> Thêm nhân viên
             </button>
@@ -573,7 +573,7 @@ export function ShiftsPage({
                 if (!attStaffName && staffList[0]) setAttStaffName(staffList[0].name);
                 setAttDrawerOpen(true);
               }}
-              className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-8 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Clock className="w-3.5 h-3.5" /> Chấm công Vào Ca
             </button>
@@ -592,7 +592,7 @@ export function ShiftsPage({
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-8 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Clock className="w-3.5 h-3.5" /> Mở Ca Mới
             </button>
@@ -604,7 +604,7 @@ export function ShiftsPage({
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã Ca</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Nhân viên</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Trạng thái</th>
@@ -619,12 +619,12 @@ export function ShiftsPage({
             {shifts.map((s) => (
               <tr
                 key={s.id}
-                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
               >
-                <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">{s.id}</td>
+                <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">{s.id}</td>
                 <td className="px-4 py-3 text-xs font-medium text-slate-900">
                   <div>{s.staffName}</div>
-                  <div className="text-[11px] text-slate-400">{s.openedAtStr || s.date}</div>
+                  <div className="text-[11px] font-light text-slate-900">{s.openedAtStr || s.date}</div>
                 </td>
                 <td className="px-4 py-3 text-xs font-medium whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5">
@@ -659,7 +659,7 @@ export function ShiftsPage({
             ))}
             {shifts.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-12 text-center text-xs text-slate-400">
+                <td colSpan={8} className="px-4 py-12 text-center text-xs font-light text-slate-900">
                   Chưa có ca làm việc nào được ghi nhận. Bấm "Mở Ca Mới" để bắt đầu kiểm soát tiền két.
                 </td>
               </tr>
@@ -673,7 +673,7 @@ export function ShiftsPage({
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 w-14 whitespace-nowrap">Xong</th>
               <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 w-28 whitespace-nowrap">Mã</th>
               <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 w-28 whitespace-nowrap">Giai đoạn</th>
@@ -686,25 +686,25 @@ export function ShiftsPage({
             {checklists.map((chk) => {
               const isDone = (activeShift?.checklistDoneIds || []).includes(chk.id);
               return (
-                <tr key={chk.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
+                <tr key={chk.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
                   <td className="px-4 py-3.5">
                     <input
                       type="checkbox"
                       disabled={!activeShift}
                       checked={isDone}
                       onChange={() => handleToggleChecklistItem(chk.id)}
-                      className="w-4 h-4 accent-emerald-600 cursor-pointer disabled:opacity-40"
+                      className="w-4 h-4 accent-[var(--fdl-primary)] cursor-pointer disabled:opacity-40"
                     />
                   </td>
-                  <td className="px-4 py-3.5 font-mono text-[11px] text-slate-500 whitespace-nowrap">{chk.id}</td>
+                  <td className="px-4 py-3.5 font-mono text-[11px] font-light text-slate-900 whitespace-nowrap">{chk.id}</td>
                   <td className="px-4 py-3.5 whitespace-nowrap">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-900">
                       <span className={`w-1.5 h-1.5 rounded-full ${chk.stage === 'Đầu ca' ? 'bg-emerald-500' : chk.stage === 'Đóng ca' ? 'bg-indigo-500' : 'bg-amber-500'}`} />
                       {chk.stage}
                     </span>
                   </td>
-                  <td className="px-4 py-3.5 text-slate-600 font-medium whitespace-nowrap">{chk.role}</td>
-                  <td className={`px-4 py-3.5 font-medium ${isDone ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                  <td className="px-4 py-3.5 text-slate-900 font-normal whitespace-nowrap">{chk.role}</td>
+                  <td className={`px-4 py-3.5 font-medium ${isDone ? 'line-through text-slate-500' : 'text-slate-900'}`}>
                     {chk.title}
                   </td>
                   <td className="px-4 py-3.5 text-right">
@@ -730,26 +730,26 @@ export function ShiftsPage({
             {/* Cột 1: Kiểm đếm Két tiền mặt thực tế */}
             <div className="lg:col-span-5 lg:border-r lg:border-slate-200 p-5 space-y-4 bg-white">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-bold text-slate-900 uppercase tracking-wide">1. Kiểm đếm Két tiền thực tế</div>
+                <div className="text-xs font-bold text-slate-900">1. Kiểm đếm Két tiền thực tế</div>
                 <button
                   type="submit"
                   className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition whitespace-nowrap"
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--fdl-primary)]" />
                   Chốt Kết Thúc Ngày
                 </button>
               </div>
               <div className="divide-y divide-slate-100 text-xs">
                 <div className="py-2 flex justify-between">
-                  <span className="text-slate-500">Tiền lẻ đầu ca</span>
+                  <span className="font-light text-slate-900">Tiền lẻ đầu ca</span>
                   <span className="font-semibold tabular-nums">{formatVnd(shiftStats.openAmt)}</span>
                 </div>
                 <div className="py-2 flex justify-between">
-                  <span className="text-slate-500">+ Bán tiền mặt trong ngày</span>
+                  <span className="font-light text-slate-900">+ Bán tiền mặt trong ngày</span>
                   <span className="font-semibold text-emerald-700 tabular-nums">+{formatVnd(shiftStats.cashSales)}</span>
                 </div>
                 <div className="py-2 flex justify-between">
-                  <span className="text-slate-500">+ Thu ngoài / - Chi tiền mặt</span>
+                  <span className="font-light text-slate-900">+ Thu ngoài / - Chi tiền mặt</span>
                   <span className="font-semibold tabular-nums">{formatVnd(shiftStats.extraCashIn - shiftStats.cashOut)}</span>
                 </div>
                 <div className="py-2.5 flex justify-between font-bold text-slate-900">
@@ -766,21 +766,21 @@ export function ShiftsPage({
                   value={eodCashCounted ? new Intl.NumberFormat('vi-VN').format(Number(String(eodCashCounted).replace(/[^\d]/g, '')) || 0) : ''}
                   onChange={(e) => setEodCashCounted(e.target.value.replace(/[^\d]/g, ''))}
                   placeholder={new Intl.NumberFormat('vi-VN').format(shiftStats.expectedCash)}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-bold text-right tabular-nums focus:outline-none focus:border-emerald-600"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-bold text-right tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                 />
                 <div className="flex items-center justify-between text-xs pt-1">
-                  <span className="text-slate-500">Chênh lệch két:</span>
+                  <span className="font-light text-slate-900">Chênh lệch két:</span>
                   <span className={`font-extrabold tabular-nums ${eodCashDiff === 0 ? 'text-emerald-700' : eodCashDiff > 0 ? 'text-blue-600' : 'text-rose-600'}`}>
-                    {eodCashDiff === 0 ? '✓ Khớp két 100%' : eodCashDiff > 0 ? `+Dư ${formatVnd(eodCashDiff)}` : `-Thiếu ${formatVnd(Math.abs(eodCashDiff))}`}
+                    {eodCashDiff === 0 ? 'Khớp két 100%' : eodCashDiff > 0 ? `+Dư ${formatVnd(eodCashDiff)}` : `-Thiếu ${formatVnd(Math.abs(eodCashDiff))}`}
                   </span>
                 </div>
                 {eodCashDiff !== 0 && (
-                  <label className="flex items-center gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-700 cursor-pointer">
+                  <label className="flex items-center gap-2 pt-2 border-t border-slate-100 text-[11px] font-medium text-slate-900 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={eodAutoBalanceCash}
                       onChange={(e) => setEodAutoBalanceCash(e.target.checked)}
-                      className="accent-emerald-600"
+                      className="accent-[var(--fdl-primary)]"
                     />
                     <span>Tự động lập phiếu cân bằng két vào Sổ Thu–Chi để khóa sổ</span>
                   </label>
@@ -802,17 +802,17 @@ export function ShiftsPage({
             {/* Cột 2: Kiểm đếm Kho & Nguyên liệu cuối ngày (Full-Bleed) */}
             <div className="lg:col-span-7 bg-white flex flex-col min-h-0">
               <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
-                <div className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                <div className="text-xs font-bold text-slate-900">
                   2. Kiểm đếm Kho cuối ngày ({eodProducts.length} mã)
                 </div>
-                <span className="text-[11px] font-medium text-slate-500">
+                <span className="text-[11px] font-light text-slate-900">
                   {eodStockDiffCount > 0 ? `${eodStockDiffCount} mã có chênh lệch sẽ tự khớp` : 'Nhập số thực đếm nếu lệch'}
                 </span>
               </div>
               <div className="overflow-auto flex-1">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-white border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
+                    <tr className="bg-white border-b border-slate-200 text-xs font-semibold text-slate-700">
                       <th className="py-2 px-3">Mặt hàng / Nguyên liệu</th>
                       <th className="py-2 px-3 text-right">Tồn sổ sách</th>
                       <th className="py-2 px-3 text-right w-32">Thực đếm</th>
@@ -829,7 +829,7 @@ export function ShiftsPage({
                         <tr key={p.id} className="hover:bg-slate-50">
                           <td className="py-2 px-3">
                             <div className="font-semibold text-slate-900">{p.displayName || p.name}</div>
-                            <div className="text-[11px] text-slate-400">{p.isMaterial ? 'Nguyên liệu định lượng' : p.category || 'Thành phẩm'}</div>
+                            <div className="text-[11px] font-light text-slate-900">{p.isMaterial ? 'Nguyên liệu định lượng' : p.category || 'Thành phẩm'}</div>
                           </td>
                           <td className="py-2 px-3 text-right font-semibold text-slate-600 tabular-nums">{book}</td>
                           <td className="py-2 px-3 text-right">
@@ -840,7 +840,7 @@ export function ShiftsPage({
                               value={hasVal ? raw : ''}
                               onChange={(e) => setEodStockCounts((prev) => ({ ...prev, [p.id]: e.target.value }))}
                               placeholder={String(book)}
-                              className="w-24 h-7 px-2 text-right rounded border border-slate-200 font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                              className="w-24 h-7 px-2 text-right rounded border border-slate-200 font-bold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                             />
                           </td>
                           <td className={`py-2 px-3 text-right font-bold tabular-nums ${!hasVal || diff === 0 ? 'text-slate-400' : diff > 0 ? 'text-blue-600' : 'text-rose-600'}`}>
@@ -856,12 +856,12 @@ export function ShiftsPage({
 
           {eodHistory.length > 0 && (
             <div className="lg:col-span-12 border-t border-slate-200 bg-white">
-              <div className="px-5 py-2.5 border-b border-slate-100 text-xs font-bold text-slate-800 uppercase tracking-wide">
+              <div className="px-5 py-2.5 border-b border-slate-100 text-xs font-bold text-slate-900">
                 Lịch sử Khóa sổ Kết thúc ngày ({eodHistory.length})
               </div>
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700">
                     <th className="h-10 py-2.5 px-4">Mã chốt ngày</th>
                     <th className="h-10 py-2.5 px-4">Ngày</th>
                     <th className="h-10 py-2.5 px-4 text-right">Két sổ sách</th>
@@ -874,15 +874,15 @@ export function ShiftsPage({
                 <tbody className="divide-y divide-slate-100">
                   {eodHistory.map((h) => (
                     <tr key={h.id}>
-                      <td className="py-3 px-4 font-mono text-[11px] font-bold text-slate-800">{h.id}</td>
-                      <td className="py-3 px-4">{h.date} ({h.closedAt})</td>
+                      <td className="py-3 px-4 font-mono text-[11px] font-bold text-slate-900">{h.id}</td>
+                      <td className="py-3 px-4 font-light text-slate-900">{h.date} ({h.closedAt})</td>
                       <td className="py-3 px-4 text-right tabular-nums">{formatVnd(h.expectedCash)}</td>
                       <td className="py-3 px-4 text-right font-bold tabular-nums">{formatVnd(h.countedCash)}</td>
                       <td className={`py-3 px-4 text-right font-bold tabular-nums ${h.cashDiff === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
                         {h.cashDiff === 0 ? 'Khớp' : formatVnd(h.cashDiff)}
                       </td>
                       <td className="py-3 px-4 text-right">{h.stockAdjustedCount} mã</td>
-                      <td className="py-3 px-4 text-slate-500">{h.note}</td>
+                      <td className="py-3 px-4 font-light text-slate-900">{h.note}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -896,7 +896,7 @@ export function ShiftsPage({
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 w-36 whitespace-nowrap">Ca làm</th>
               {weekDays.map((d) => (
                 <th key={d} className="sticky top-0 z-20 bg-white h-10 px-3 py-2.5 border-b border-slate-200 text-center whitespace-nowrap">
@@ -907,7 +907,7 @@ export function ShiftsPage({
           </thead>
           <tbody>
             {shiftSlots.map((slot) => (
-              <tr key={slot} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
+              <tr key={slot} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
                 <td className="px-4 py-3.5 text-xs font-semibold text-slate-900 whitespace-nowrap">
                   Ca {slot}
                 </td>
@@ -940,7 +940,7 @@ export function ShiftsPage({
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã CC</th>
               <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Nhân viên</th>
               <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Ngày</th>
@@ -954,22 +954,26 @@ export function ShiftsPage({
           <tbody>
             {attendance.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-12 text-center text-xs text-slate-400">
+                <td colSpan={8} className="px-4 py-12 text-center text-xs font-light text-slate-900">
                   Chưa có lượt chấm công nào. Bấm &ldquo;Chấm công Vào Ca&rdquo; để ghi nhận giờ làm.
                 </td>
               </tr>
             )}
             {attendance.map((att) => (
-              <tr key={att.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
-                <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">{att.id}</td>
+              <tr key={att.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
+                <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">{att.id}</td>
                 <td className="px-4 py-3 text-xs font-semibold text-slate-900">{att.staffName}</td>
-                <td className="px-4 py-3 font-mono text-xs text-slate-500">{att.date}</td>
-                <td className="px-4 py-3 font-mono text-xs text-slate-700">
-                  {att.checkIn} &rarr; {att.checkOut || <span className="text-emerald-700 font-bold">Đang làm</span>}
+                <td className="px-4 py-3 font-mono text-xs font-light text-slate-900">{att.date}</td>
+                <td className="px-4 py-3 font-mono text-xs text-slate-900">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>{att.checkIn}</span>
+                    <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
+                    <span>{att.checkOut || <span className="text-emerald-700 font-bold">Đang làm</span>}</span>
+                  </span>
                 </td>
                 <td className="px-4 py-3 text-xs font-semibold text-right tabular-nums">{att.hours || 0}h</td>
                 <td className="px-4 py-3 text-xs font-bold text-amber-600 text-right tabular-nums">+{att.otHours || 0}h</td>
-                <td className="px-4 py-3 text-xs text-slate-500">{att.note || '-'}</td>
+                <td className="px-4 py-3 text-xs font-light text-slate-900">{att.note || '-'}</td>
                 <td className="px-4 py-3 text-right">
                   {!att.checkOut && (
                     <button
@@ -992,7 +996,7 @@ export function ShiftsPage({
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã NV</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Họ tên &amp; Vai trò</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Lương Ca</th>
@@ -1014,17 +1018,17 @@ export function ShiftsPage({
               const bonusNet = (Number(emp.bonus) || 0) - (Number(emp.deduction) || 0);
               const estPay = assignedCount * (Number(emp.payPerShift) || 0) + otPay + allowance + bonusNet;
               return (
-                <tr key={emp.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
-                  <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">{emp.id}</td>
+                <tr key={emp.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
+                  <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">{emp.id}</td>
                   <td className="px-4 py-3 text-xs font-semibold text-slate-900">
                     <div>{emp.name}</div>
-                    <div className="text-[11px] font-normal text-slate-400">{emp.role}{emp.phone ? ` • ${emp.phone}` : ''}</div>
+                    <div className="text-[11px] font-light text-slate-900">{emp.role}{emp.phone ? ` • ${emp.phone}` : ''}</div>
                   </td>
                   <td className="px-4 py-3 text-xs text-right tabular-nums">{formatVnd(emp.payPerShift)}</td>
                   <td className="px-4 py-3 text-xs font-bold text-slate-800 text-right tabular-nums">{assignedCount} ca</td>
                   <td className="px-4 py-3 text-xs text-right tabular-nums">
                     <div className="font-semibold text-amber-600">{formatVnd(otPay)}</div>
-                    <div className="text-[11px] text-slate-400">{otHours}h OT</div>
+                    <div className="text-[11px] font-light text-slate-900">{otHours}h OT</div>
                   </td>
                   <td className="px-4 py-3 text-xs text-right tabular-nums">
                     <div>{formatVnd(allowance + bonusNet)}</div>
@@ -1057,17 +1061,17 @@ export function ShiftsPage({
         footer={
           <>
             <button type="button" onClick={() => setStaffDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
-            <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Lưu nhân viên</button>
+            <button type="submit" className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold">Lưu nhân viên</button>
           </>
         }
       >
         <div>
           <label className="block font-semibold text-slate-700 mb-1">Họ tên nhân viên *</label>
-          <input type="text" required value={newEmpName} onChange={(e) => setNewEmpName(e.target.value)} placeholder="VD: Nguyễn Văn B" className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
+          <input type="text" required value={newEmpName} onChange={(e) => setNewEmpName(e.target.value)} placeholder="VD: Nguyễn Văn B" className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]" />
         </div>
         <div>
           <label className="block font-semibold text-slate-700 mb-1">Số điện thoại</label>
-          <input type="text" value={newEmpPhone} onChange={(e) => setNewEmpPhone(e.target.value)} placeholder="090..." className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
+          <input type="text" value={newEmpPhone} onChange={(e) => setNewEmpPhone(e.target.value)} placeholder="090..." className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]" />
         </div>
         <div>
           <label className="block font-semibold text-slate-700 mb-1">Vai trò trong quán</label>
@@ -1112,7 +1116,7 @@ export function ShiftsPage({
         footer={
           <>
             <button type="button" onClick={() => setAttDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
-            <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Xác nhận Vào Ca</button>
+            <button type="submit" className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold">Xác nhận Vào Ca</button>
           </>
         }
       >
@@ -1157,7 +1161,7 @@ export function ShiftsPage({
               <button type="button" onClick={() => setDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">
                 Hủy
               </button>
-              <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+              <button type="submit" className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold">
                 {activeShift ? 'Xác nhận Chốt Ca' : 'Xác nhận Mở Ca'}
               </button>
             </div>
@@ -1185,7 +1189,7 @@ export function ShiftsPage({
                           required
                           value={staffName}
                           onChange={(e) => setStaffName(e.target.value)}
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                          className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                         />
                       )}
                     </div>
@@ -1221,16 +1225,16 @@ export function ShiftsPage({
                         min="0"
                         value={openingCash}
                         onChange={(e) => setOpeningCash(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-bold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                       />
                     </div>
                   </div>
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-900 cursor-pointer select-none pt-1">
                     <input
                       type="checkbox"
                       checked={autoCheckIn}
                       onChange={(e) => setAutoCheckIn(e.target.checked)}
-                      className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                      className="w-4 h-4 accent-[var(--fdl-primary)] cursor-pointer"
                     />
                     <span>Tự động chấm công Vào Ca cho nhân viên nhận ca</span>
                   </label>
@@ -1240,18 +1244,18 @@ export function ShiftsPage({
                       type="text"
                       value={openNote}
                       onChange={(e) => setOpenNote(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                   {checklists.filter((c) => c.stage === 'Đầu ca').length > 0 && (
                     <div className="pt-2 border-t border-slate-100 space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="font-semibold text-slate-800">Checklist nhận ca</span>
-                        <span className="text-[11px] font-mono text-slate-500">
+                        <span className="font-semibold text-slate-900">Checklist nhận ca</span>
+                        <span className="text-[11px] font-mono font-light text-slate-900">
                           {openChecklistDoneIds.length}/{checklists.filter((c) => c.stage === 'Đầu ca').length}
                         </span>
                       </div>
-                      <div className="space-y-1.5">
+                      <div className="space-y-1">
                         {checklists
                           .filter((c) => c.stage === 'Đầu ca')
                           .map((chk) => {
@@ -1259,7 +1263,7 @@ export function ShiftsPage({
                             return (
                               <label
                                 key={chk.id}
-                                className="flex items-center gap-2 py-1.5 px-2.5 rounded-lg bg-slate-50 hover:bg-slate-100/80 cursor-pointer"
+                                className="flex items-center gap-2 py-1.5 hover:bg-slate-50 cursor-pointer"
                               >
                                 <input
                                   type="checkbox"
@@ -1269,9 +1273,9 @@ export function ShiftsPage({
                                       checked ? prev.filter((x) => x !== chk.id) : [...prev, chk.id]
                                     )
                                   }
-                                  className="accent-emerald-600 w-3.5 h-3.5 shrink-0"
+                                  className="accent-[var(--fdl-primary)] w-3.5 h-3.5 shrink-0"
                                 />
-                                <span className={`text-xs ${checked ? 'line-through text-slate-400' : 'text-slate-700'}`}>
+                                <span className={`text-xs ${checked ? 'line-through text-slate-500' : 'text-slate-900'}`}>
                                   {chk.title}
                                 </span>
                               </label>
@@ -1283,17 +1287,17 @@ export function ShiftsPage({
                 </>
               ) : (
                 <>
-                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl p-3 bg-slate-50">
+                  <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
                     <div className="py-2 flex justify-between">
-                      <span className="text-slate-600">Tiền đầu ca</span>
+                      <span className="font-light text-slate-900">Tiền đầu ca</span>
                       <span className="font-bold tabular-nums">{formatVnd(shiftStats.openAmt)}</span>
                     </div>
                     <div className="py-2 flex justify-between">
-                      <span className="text-slate-600">Bán hàng tiền mặt</span>
+                      <span className="font-light text-slate-900">Bán hàng tiền mặt</span>
                       <span className="font-bold text-emerald-700 tabular-nums">+{formatVnd(shiftStats.cashSales)}</span>
                     </div>
                     <div className="py-2 flex justify-between">
-                      <span className="text-slate-600">Chi tiền mặt trong ca</span>
+                      <span className="font-light text-slate-900">Chi tiền mặt trong ca</span>
                       <span className="font-bold text-rose-600 tabular-nums">-{formatVnd(shiftStats.cashOut)}</span>
                     </div>
                     <div className="py-2 flex justify-between font-bold text-slate-900">
@@ -1301,7 +1305,7 @@ export function ShiftsPage({
                       <span className="tabular-nums">{formatVnd(shiftStats.expectedCash)}</span>
                     </div>
                     <div className="py-2 flex justify-between text-xs">
-                      <span className="text-slate-600">Tiến độ Checklist Ca</span>
+                      <span className="font-light text-slate-900">Tiến độ Checklist Ca</span>
                       <span className={`font-bold ${activeChecklistDoneCount >= checklists.length ? 'text-emerald-700' : 'text-amber-600'}`}>
                         {activeChecklistDoneCount}/{checklists.length} đầu việc
                       </span>
@@ -1349,7 +1353,7 @@ export function ShiftsPage({
         footer={
           <>
             <button type="button" onClick={() => setChkDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
-            <button type="submit" className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Lưu đầu việc</button>
+            <button type="submit" className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold">Lưu đầu việc</button>
           </>
         }
       >
@@ -1361,7 +1365,7 @@ export function ShiftsPage({
             value={newChkTitle}
             onChange={(e) => setNewChkTitle(e.target.value)}
             placeholder="VD: Kiểm tra hàng hóa trưng bày và vệ sinh khu vực quầy..."
-            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
           />
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -1841,7 +1845,7 @@ export function StockInPage({
               <button
                 type="button"
                 onClick={() => handleOpenDrawer('SAN_XUAT')}
-                className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+                className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" /> Lập Lệnh Sản xuất
               </button>
@@ -1858,7 +1862,7 @@ export function StockInPage({
               <button
                 type="button"
                 onClick={() => handleOpenDrawer('NHAP')}
-                className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+                className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" /> Tạo Phiếu Nhập
               </button>
@@ -1876,10 +1880,17 @@ export function StockInPage({
             hideWhenComplete
             compact
             onStepAction={(step) => {
-              if (step.id === 'add_material') onGoMaterials?.();
-              else if (step.id === 'attach_bom') onGoInventory?.();
-              else if (step.id === 'test_bom_sale') onNavigateTab?.('pos');
-              else if (step.targetTab && onNavigateTab) onNavigateTab(step.targetTab);
+              if (step.id === 'add_material') {
+                if (onGoMaterials) onGoMaterials();
+                else onNavigateTab?.('materials');
+              } else if (step.id === 'attach_bom') {
+                if (onGoInventory) onGoInventory();
+                else onNavigateTab?.('inventory');
+              } else if (step.id === 'test_bom_sale') {
+                onNavigateTab?.('pos');
+              } else if (step.targetTab && onNavigateTab) {
+                onNavigateTab(step.targetTab);
+              }
             }}
           />
         </div>
@@ -1888,18 +1899,18 @@ export function StockInPage({
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Tổng phiếu nhập</p>
+          <p className="text-[11px] font-light text-slate-900">Tổng phiếu nhập</p>
           <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{filtered.length} phiếu</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Tổng giá trị nhập</p>
+          <p className="text-[11px] font-light text-slate-900">Tổng giá trị nhập</p>
           <p className="text-base font-bold font-heading text-emerald-700 tabular-nums mt-0.5">
             {formatVnd(filtered.reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Đã thanh toán NCC</p>
-          <p className="text-base font-bold font-heading text-slate-800 tabular-nums mt-0.5">
+          <p className="text-[11px] font-light text-slate-900">Đã thanh toán NCC</p>
+          <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">
             {formatVnd(
               filtered.reduce((sum, s) => {
                 const paid =
@@ -1914,7 +1925,7 @@ export function StockInPage({
           </p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Công nợ NCC</p>
+          <p className="text-[11px] font-light text-slate-900">Công nợ NCC</p>
           <p className="text-base font-bold font-heading text-amber-600 tabular-nums mt-0.5">
             {formatVnd(
               filtered.reduce((sum, s) => {
@@ -1935,7 +1946,7 @@ export function StockInPage({
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Loại / Mã phiếu</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mặt hàng / Kho</th>
@@ -1950,27 +1961,27 @@ export function StockInPage({
             {filtered.map((s) => (
               <tr
                 key={s.id}
-                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
               >
-                <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     <span className={`w-1.5 h-1.5 rounded-full ${s.slipType === 'XUAT' ? 'bg-amber-500' : s.slipType === 'KIEM_KE' ? 'bg-indigo-500' : 'bg-emerald-500'}`} />
                     <span>{s.id}</span>
                   </div>
-                  <div className="text-[11px] font-sans font-medium text-slate-400">
+                  <div className="text-[11px] font-sans font-light text-slate-900">
                     {s.slipType === 'XUAT' ? 'Phiếu xuất kho' : s.slipType === 'KIEM_KE' ? 'Kiểm kê kho' : 'Phiếu nhập kho'}
                     {s.invoiceCode ? ` • HĐ: ${s.invoiceCode}` : ''}
                   </div>
                 </td>
-                <td className="px-4 py-3.5 font-mono text-xs text-slate-500 whitespace-nowrap">
+                <td className="px-4 py-3.5 font-mono text-xs font-light text-slate-900 whitespace-nowrap">
                   <div>{s.date}</div>
                   {s.expiryDate && <div className="text-[11px] text-amber-600">HSD: {s.expiryDate}</div>}
                 </td>
                 <td className="px-4 py-3.5 text-xs">
                   <div className="font-semibold text-slate-900">{s.productName}</div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">{s.warehouseName || 'Kho chính'}{s.note ? ` • ${s.note}` : ''}</div>
+                  <div className="text-[11px] font-light text-slate-900 mt-0.5">{s.warehouseName || 'Kho chính'}{s.note ? ` • ${s.note}` : ''}</div>
                 </td>
-                <td className="px-4 py-3.5 text-xs text-slate-600">
+                <td className="px-4 py-3.5 text-xs text-slate-900">
                   <span className="inline-flex items-center gap-1.5">
                     <Truck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <span>{s.supplier}</span>
@@ -2026,7 +2037,7 @@ export function StockInPage({
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-12 text-center text-xs text-slate-400">
+                <td colSpan={8} className="px-4 py-12 text-center text-xs font-light text-slate-900">
                   Chưa có phiếu kho nào. Bấm "+ Tạo Phiếu Nhập" hoặc "+ Phiếu Xuất / Kiểm kê" để ghi nhận biến động tồn kho.
                 </td>
               </tr>
@@ -2048,7 +2059,7 @@ export function StockInPage({
             <button
               type="submit"
               disabled={slipType === 'SAN_XUAT' && !productionValidation.ok}
-              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold"
+              className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold"
             >
               {slipType === 'SAN_XUAT' ? 'Xác nhận Sản xuất' : slipType === 'XUAT' ? 'Lưu & Trừ Tồn Kho' : slipType === 'KIEM_KE' ? 'Lưu & Khớp Tồn Kho' : 'Lưu & Cộng Tồn Kho'}
             </button>
@@ -2099,8 +2110,8 @@ export function StockInPage({
                       onClick={() => setDrawerKindFilter(k.id)}
                       className={`h-8 rounded-md text-[11px] font-semibold transition ${
                         drawerKindFilter === k.id
-                          ? 'bg-white text-emerald-700 shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-800'
+                          ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       {k.label}
@@ -2139,24 +2150,24 @@ export function StockInPage({
                       required
                       value={actualStockCount}
                       onChange={(e) => setActualStockCount(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-bold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-slate-100">
                     <div>
-                      <div className="text-[11px] font-medium text-slate-500">Tồn máy</div>
-                      <div className="text-sm font-bold text-slate-800 tabular-nums mt-0.5">
+                      <div className="text-[11px] font-light text-slate-900">Tồn máy</div>
+                      <div className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">
                         {stocktakePreview.bookQty} {unitName}
                       </div>
                     </div>
                     <div>
-                      <div className="text-[11px] font-medium text-slate-500">Tồn thực tế</div>
+                      <div className="text-[11px] font-light text-slate-900">Tồn thực tế</div>
                       <div className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">
                         {stocktakePreview.actualQty} {unitName}
                       </div>
                     </div>
                     <div>
-                      <div className="text-[11px] font-medium text-slate-500">SL lệch</div>
+                      <div className="text-[11px] font-light text-slate-900">SL lệch</div>
                       <div
                         className={`text-sm font-bold tabular-nums mt-0.5 ${
                           stocktakePreview.diffQty < 0
@@ -2170,7 +2181,7 @@ export function StockInPage({
                       </div>
                     </div>
                     <div>
-                      <div className="text-[11px] font-medium text-slate-500">Giá trị lệch (VNĐ)</div>
+                      <div className="text-[11px] font-light text-slate-900">Giá trị lệch (VNĐ)</div>
                       <div
                         className={`text-sm font-bold tabular-nums mt-0.5 ${
                           stocktakePreview.diffValue < 0
@@ -2220,16 +2231,16 @@ export function StockInPage({
                       value={unitCost}
                       onChange={(e) => setUnitCost(e.target.value)}
                       placeholder="0"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                 </div>
               )}
 
               {slipType === 'SAN_XUAT' && (
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+                <div className="pt-3 border-t border-slate-100 space-y-2">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-slate-700">Kiểm tra tồn Nguyên vật liệu</span>
+                    <span className="font-semibold text-slate-900">Kiểm tra tồn Nguyên vật liệu</span>
                     <span className="font-bold text-emerald-700 tabular-nums">
                       Tối đa làm được: {productionValidation.maxQty} {unitName}
                     </span>
@@ -2242,8 +2253,8 @@ export function StockInPage({
                         const need = (Number(r.qty) || 0) * Math.max(1, Number(qty) || 1);
                         const short = Math.max(0, need - avail);
                         return (
-                          <div key={r.materialId} className="flex items-center justify-between gap-2 py-0.5 border-b border-slate-200/60 last:border-0">
-                            <span className="text-slate-700 truncate">{mat?.displayName || mat?.name || r.materialId}</span>
+                          <div key={r.materialId} className="flex items-center justify-between gap-2 py-0.5 border-b border-slate-100 last:border-0">
+                            <span className="text-slate-900 truncate">{mat?.displayName || mat?.name || r.materialId}</span>
                             <span className={`font-mono tabular-nums whitespace-nowrap ${short > 0 ? 'text-rose-600 font-semibold' : 'text-emerald-700'}`}>
                               Cần {need} / Có {avail}{short > 0 ? ` (Thiếu ${short})` : ' (Đủ)'}
                             </span>
@@ -2266,7 +2277,7 @@ export function StockInPage({
                             setDrawerOpen(false);
                             onGoMaterials();
                           }}
-                          className="underline text-emerald-700 whitespace-nowrap inline-flex items-center gap-1"
+                          className="underline text-[var(--fdl-primary-text)] whitespace-nowrap inline-flex items-center gap-1"
                         >
                           <span>Đi tới Kho nguyên liệu</span>
                           <ArrowRight className="w-3 h-3 shrink-0" />
@@ -2306,7 +2317,7 @@ export function StockInPage({
                         setSupplierId('');
                       }}
                       placeholder="VD: Xưởng rang xay, Nhà cung cấp lẻ..."
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                     {supplierPartners.length > 0 && (
                       <div className="mt-1.5">
@@ -2347,8 +2358,8 @@ export function StockInPage({
                             payMode === pm.id
                               ? pm.id === 'debt'
                                 ? 'bg-white text-amber-700 shadow-2xs'
-                                : 'bg-white text-emerald-700 shadow-2xs'
-                              : 'text-slate-500 hover:text-slate-800'
+                                : 'bg-white text-[var(--fdl-primary-text)] shadow-2xs'
+                              : 'text-slate-600 hover:text-slate-900'
                           }`}
                         >
                           {pm.label}
@@ -2365,17 +2376,17 @@ export function StockInPage({
                       value={paidAmount}
                       onChange={(e) => setPaidAmount(e.target.value)}
                       placeholder={String(payMode === 'debt' ? 0 : stockInTotals.netPayable)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
 
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5">
+                  <div className="pt-3 border-t border-slate-100 space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-600">Phải trả NCC</span>
+                      <span className="font-light text-slate-900">Phải trả NCC</span>
                       <span className="font-bold text-emerald-700 tabular-nums">{formatVnd(stockInTotals.netPayable)}</span>
                     </div>
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-600">Còn nợ NCC</span>
+                      <span className="font-light text-slate-900">Còn nợ NCC</span>
                       <span className={`font-bold tabular-nums ${stockInTotals.debtAmount > 0 ? 'text-amber-600' : 'text-slate-700'}`}>
                         {formatVnd(stockInTotals.debtAmount)}
                       </span>
@@ -2385,8 +2396,8 @@ export function StockInPage({
               )}
 
               {(slipType === 'XUAT' || slipType === 'SAN_XUAT') && (
-                <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-between">
-                  <span className="text-xs font-medium text-slate-600">Thành tiền phiếu:</span>
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                  <span className="text-xs font-light text-slate-900">Thành tiền phiếu:</span>
                   <span className="text-sm font-extrabold text-emerald-700 tabular-nums">{formatVnd(previewTotal)}</span>
                 </div>
               )}
@@ -2397,7 +2408,7 @@ export function StockInPage({
                   type="button"
                   aria-expanded={showExtended}
                   onClick={() => setShowExtended((prev) => !prev)}
-                  className="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition"
+                  className="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-slate-700 hover:text-[var(--fdl-primary-text)] transition"
                 >
                   <span>Thông tin mở rộng</span>
                   <ChevronDown
@@ -2419,7 +2430,7 @@ export function StockInPage({
                             value={discount}
                             onChange={(e) => setDiscount(e.target.value)}
                             placeholder="0"
-                            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
                         </div>
                         <div>
@@ -2430,7 +2441,7 @@ export function StockInPage({
                             value={importFee}
                             onChange={(e) => setImportFee(e.target.value)}
                             placeholder="0"
-                            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
                         </div>
                       </div>
@@ -2442,7 +2453,7 @@ export function StockInPage({
                         type="text"
                         value={invoiceCode}
                         onChange={(e) => setInvoiceCode(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                       />
                     </div>
 
@@ -2454,7 +2465,7 @@ export function StockInPage({
                           value={stockDate}
                           onChange={(e) => setStockDate(e.target.value)}
                           placeholder="dd/mm/yyyy"
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                         />
                       </div>
                       <div>
@@ -2464,7 +2475,7 @@ export function StockInPage({
                           value={expiryDate}
                           onChange={(e) => setExpiryDate(e.target.value)}
                           placeholder="dd/mm/yyyy"
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                         />
                       </div>
                     </div>
@@ -2475,7 +2486,7 @@ export function StockInPage({
                         type="text"
                         value={lotNote}
                         onChange={(e) => setLotNote(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                       />
                     </div>
                   </div>
@@ -2869,7 +2880,7 @@ export function RecurringExpensesPage({
             type="button"
             disabled={busy || unpaidActiveItems.length === 0}
             onClick={handlePostMonth}
-            className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold transition"
+            className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold transition"
           >
             {unpaidActiveItems.length === 0
               ? `Đã chi đủ tháng ${monthLabel}`
@@ -2879,28 +2890,28 @@ export function RecurringExpensesPage({
       </header>
 
       {msg && (
-        <div className="px-5 py-2 border-b border-emerald-200 bg-emerald-50 text-xs font-medium text-emerald-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-5 py-2 border-b border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-xs font-medium text-slate-900 flex items-center justify-between gap-2 shrink-0">
           <span>{msg}</span>
-          <button type="button" onClick={() => setMsg('')} className="text-emerald-700 font-bold">Đóng</button>
+          <button type="button" onClick={() => setMsg('')} className="text-[var(--fdl-primary-text)] font-bold">Đóng</button>
         </div>
       )}
 
       {/* KPI Strip đồng bộ 3 tầng */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Tổng dự kiến / tháng</p>
+          <p className="text-[11px] font-light text-slate-900">Tổng dự kiến / tháng</p>
           <p className="text-base font-bold font-heading text-rose-600 tabular-nums mt-0.5">{formatVnd(totalMonthly)}</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Định phí bình quân / ngày</p>
+          <p className="text-[11px] font-light text-slate-900">Định phí bình quân / ngày</p>
           <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{formatVnd(dailyBreakEven)}</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Đã ghi vào Sổ Quỹ ({monthLabel})</p>
+          <p className="text-[11px] font-light text-slate-900">Đã ghi vào Sổ Quỹ ({monthLabel})</p>
           <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">{formatVnd(postedThisMonthTotal)}</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Nhóm chi lớn nhất</p>
+          <p className="text-[11px] font-light text-slate-900">Nhóm chi lớn nhất</p>
           <p className="text-base font-bold text-slate-900 mt-0.5 truncate">{topGroup ? `${topGroup.group} (${topGroup.pct}%)` : '—'}</p>
         </div>
       </div>
@@ -2909,7 +2920,7 @@ export function RecurringExpensesPage({
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-12">Bật</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã / Khoản chi</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nhóm chi</th>
@@ -2925,7 +2936,7 @@ export function RecurringExpensesPage({
               return (
               <tr
                 key={it.id}
-                className={`group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${
+                className={`group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${
                   it.active ? 'bg-white' : 'bg-white opacity-55'
                 }`}
               >
@@ -2934,12 +2945,12 @@ export function RecurringExpensesPage({
                     type="checkbox"
                     checked={!!it.active}
                     onChange={() => handleToggleActive(it.id)}
-                    className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+                    className="w-4 h-4 rounded accent-[var(--fdl-primary)] cursor-pointer"
                   />
                 </td>
                 <td className="px-4 py-3">
                   <div className="font-semibold text-slate-900">{it.title}</div>
-                  <div className="font-mono text-[11px] text-slate-500">{it.id}</div>
+                  <div className="font-mono text-[11px] font-light text-slate-900">{it.id}</div>
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
@@ -2964,7 +2975,7 @@ export function RecurringExpensesPage({
                       type="button"
                       disabled={busy || !it.active || Number(it.amount) <= 0}
                       onClick={() => handlePostSingle(it)}
-                      className="text-[11px] font-semibold text-emerald-700 hover:underline disabled:opacity-40 transition"
+                      className="text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline disabled:opacity-40 transition"
                     >
                       Ghi chi
                     </button>
@@ -3011,7 +3022,7 @@ export function RecurringExpensesPage({
             })}
             {filteredItems.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-xs text-slate-400">
+                <td colSpan={7} className="px-4 py-10 text-center text-xs font-light text-slate-900">
                   Không có khoản chi nào phù hợp bộ lọc.
                 </td>
               </tr>
@@ -3037,7 +3048,7 @@ export function RecurringExpensesPage({
             </button>
             <button
               type="submit"
-              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+              className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-bold"
             >
               {editingId ? 'Cập nhật' : 'Lưu khoản chi'}
             </button>
@@ -3052,7 +3063,7 @@ export function RecurringExpensesPage({
                     required
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                   />
                 </div>
 
@@ -3086,7 +3097,7 @@ export function RecurringExpensesPage({
                       max={31}
                       value={newDueDay}
                       onChange={(e) => setNewDueDay(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-emerald-600"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                   <div>
@@ -3097,7 +3108,7 @@ export function RecurringExpensesPage({
                       required
                       value={newAmount ? new Intl.NumberFormat('vi-VN').format(Number(newAmount) || 0) : ''}
                       onChange={(e) => setNewAmount(e.target.value.replace(/[^\d]/g, ''))}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-bold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                 </div>
@@ -3121,7 +3132,7 @@ export function RecurringExpensesPage({
                       type="text"
                       value={newRecPartner}
                       onChange={(e) => setNewRecPartner(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                 </div>
@@ -3132,7 +3143,7 @@ export function RecurringExpensesPage({
                     type="text"
                     value={newRecNote}
                     onChange={(e) => setNewRecNote(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                   />
                 </div>
       </SideDrawer>

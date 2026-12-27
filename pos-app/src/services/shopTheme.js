@@ -392,6 +392,34 @@ export function getShopTheme(themeId) {
   return SHOP_THEMES[themeId] || SHOP_THEMES.mint;
 }
 
+export function darkenHex(hex, ratio = 0.15) {
+  const raw = String(hex || '').trim();
+  const full = /^#([0-9a-f]{3})$/i.test(raw)
+    ? `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`
+    : raw;
+  if (!/^#[0-9a-f]{6}$/i.test(full)) return '#047857';
+  const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
+  const r = Math.max(0, Math.min(255, Math.round(parseInt(full.slice(1, 3), 16) * (1 - clamped))));
+  const g = Math.max(0, Math.min(255, Math.round(parseInt(full.slice(3, 5), 16) * (1 - clamped))));
+  const b = Math.max(0, Math.min(255, Math.round(parseInt(full.slice(5, 7), 16) * (1 - clamped))));
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
+export function buildThemeCssVars(themeId = 'mint', secondaryThemeId = 'amber') {
+  const primaryTheme = getShopTheme(themeId);
+  const secTheme = getShopTheme(secondaryThemeId || 'amber');
+  return {
+    '--fdl-primary': primaryTheme.primary,
+    '--fdl-primary-hover': darkenHex(primaryTheme.primary, 0.15),
+    '--fdl-primary-soft': primaryTheme.light,
+    '--fdl-primary-border': primaryTheme.border,
+    '--fdl-primary-text': primaryTheme.text,
+    '--fdl-secondary': secTheme.primary,
+    '--fdl-secondary-soft': secTheme.light,
+    '--fdl-secondary-text': secTheme.text,
+  };
+}
+
 export function resizeImageToDataUrl(file, maxSize = 180) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

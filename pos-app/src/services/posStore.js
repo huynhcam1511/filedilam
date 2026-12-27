@@ -366,12 +366,15 @@ export async function submitBetaFeedback(user, payload) {
   if (!cleanMsg && topics.length === 0) throw new Error('Vui lòng chọn tính năng hoặc nhập nội dung góp ý.');
 
   const topicPrefix = topics.length ? `[${topics.join(', ')}] ` : '';
-  const fullMessage = `${topicPrefix}${cleanMsg}`.trim().slice(0, 1000);
+  const phoneSuffix = phone ? ` • LH: ${phone}` : '';
+  const fullMessage = `${topicPrefix}${cleanMsg}${phoneSuffix}`.trim().slice(0, 2000);
+  const category = (topics.join(', ') || 'Chung').slice(0, 50);
+  const page = String(industryId || 'pos').slice(0, 150);
 
   if (!user?.uid) {
     try {
       const prev = JSON.parse(localStorage.getItem('fdl_guest_feedback') || '[]');
-      prev.unshift({ topics, phone, industryId, message: fullMessage, createdAt: new Date().toISOString() });
+      prev.unshift({ topics, category, page, phone, industryId, message: fullMessage, status: 'new', createdAt: new Date().toISOString() });
       localStorage.setItem('fdl_guest_feedback', JSON.stringify(prev.slice(0, 20)));
     } catch {}
     return;
@@ -380,12 +383,12 @@ export async function submitBetaFeedback(user, payload) {
   const fbId = `${Date.now()}_${user.uid.slice(0, 6)}`;
   await setDoc(doc(db, 'webapp_feedback', fbId), {
     uid: user.uid,
-    email: user.email || '',
-    phone,
-    topics,
-    industryId,
     appId: APP_ID,
+    email: String(user.email || '').trim().slice(0, 150),
+    category,
+    page,
     message: fullMessage,
+    status: 'new',
     createdAt: serverTimestamp(),
   });
   try {

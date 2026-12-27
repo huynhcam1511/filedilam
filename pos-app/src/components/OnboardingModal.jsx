@@ -1,7 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
-  ArrowRight,
   Check,
   Clock,
   Database,
@@ -288,20 +286,20 @@ export default function OnboardingModal({
         {/* Header */}
         <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-slate-200 bg-white">
           <div className="flex items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2 flex-wrap min-w-0">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-[#059669] text-[11px] font-semibold tabular-nums shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+            <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)] tabular-nums shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                 <span>Bước {step}/3</span>
               </span>
               {initialShopName ? (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 truncate">
-                  <Store className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-800 truncate">
+                  <Store className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                   <span className="truncate">{initialShopName}</span>
                 </span>
               ) : null}
               {initialProvince ? (
-                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-400 shrink-0">
-                  <MapPin className="w-3 h-3" />
+                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-light text-slate-900 shrink-0">
+                  <MapPin className="w-3 h-3 text-slate-500" />
                   <span>{initialProvince}</span>
                 </span>
               ) : null}
@@ -310,7 +308,7 @@ export default function OnboardingModal({
               type="button"
               onClick={() => onClose?.()}
               aria-label="Bỏ qua thiết lập nhanh"
-              className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-800 inline-flex items-center justify-center transition shrink-0"
+              className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-900 inline-flex items-center justify-center transition shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -322,7 +320,7 @@ export default function OnboardingModal({
           >
             {stepHeading.title}
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+          <p className="text-xs font-light text-slate-900 mt-0.5 leading-relaxed">
             {stepHeading.subtitle}
           </p>
 
@@ -332,7 +330,7 @@ export default function OnboardingModal({
               <div
                 key={n}
                 className={`h-1.5 rounded-sm transition-colors ${
-                  n <= step ? 'bg-[#059669]' : 'bg-slate-100'
+                  n <= step ? 'bg-[var(--fdl-primary)]' : 'bg-slate-100'
                 }`}
               />
             ))}
@@ -344,7 +342,7 @@ export default function OnboardingModal({
           {step === 1 && (
             <>
               <div className="space-y-2">
-                <label className="block text-xs font-semibold text-slate-800">
+                <label className="block text-xs font-semibold text-slate-900">
                   Bạn muốn hệ thống xưng hô là gì?
                 </label>
                 <div className="grid grid-cols-4 gap-2">
@@ -357,7 +355,7 @@ export default function OnboardingModal({
                         onClick={() => setSalutation(item)}
                         className={`h-9 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition ${
                           active
-                            ? 'border-[#059669] bg-emerald-50 text-[#059669] ring-1 ring-[#059669]'
+                            ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
                             : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                         }`}
                       >
@@ -372,37 +370,37 @@ export default function OnboardingModal({
               <div className="space-y-1.5">
                 <label
                   htmlFor="onboarding-owner-name"
-                  className="block text-xs font-semibold text-slate-800"
+                  className="block text-xs font-semibold text-slate-900"
                 >
                   Tên chủ tiệm / Người quản lý
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="onboarding-owner-name"
                     type="text"
                     value={ownerName}
                     onChange={(e) => setOwnerName(e.target.value)}
                     placeholder={`VD: ${salutation === 'Shop' ? 'Tiệm Minh Anh' : 'Minh Anh'}`}
-                    className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#059669]"
+                    className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                   />
                 </div>
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="block text-xs font-semibold text-slate-800">
+                  <label className="block text-xs font-semibold text-slate-900">
                     Ngành nghề kinh doanh
                   </label>
-                  <span className="text-[11px] font-medium text-[#059669]">
+                  <span className="text-[11px] font-medium text-[var(--fdl-primary-text)]">
                     Đang chọn: {selectedPreset.name}
                   </span>
                 </div>
 
-                <div className="max-h-56 overflow-y-auto pr-1 space-y-3 border border-slate-200 rounded-xl p-3 bg-slate-50/50">
+                <div className="max-h-56 overflow-y-auto pr-1 space-y-3 border-t border-b border-slate-100 py-2.5 bg-white">
                   {groupedIndustries.map((group) => (
                     <div key={group.title} className="space-y-1.5">
-                      <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-0.5">
+                      <div className="text-[11px] font-semibold text-slate-900 px-0.5">
                         {group.title}
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -415,20 +413,20 @@ export default function OnboardingModal({
                               onClick={() => setIndustryId(presetItem.id)}
                               className={`text-left px-3 py-2 rounded-lg border transition flex items-center justify-between gap-2 ${
                                 selected
-                                  ? 'border-[#059669] bg-emerald-50 text-slate-900 ring-1 ring-[#059669]'
-                                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                                  ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-slate-900'
+                                  : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300'
                               }`}
                             >
                               <div className="min-w-0">
                                 <div className="text-xs font-semibold truncate">
                                   {presetItem.name}
                                 </div>
-                                <div className="text-[11px] text-slate-500 truncate">
+                                <div className="text-[11px] font-light text-slate-900 truncate">
                                   Đơn vị: {presetItem.unitDefault}
                                 </div>
                               </div>
                               {selected ? (
-                                <Check className="w-4 h-4 text-[#059669] shrink-0" />
+                                <Check className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
                               ) : null}
                             </button>
                           );
@@ -446,7 +444,7 @@ export default function OnboardingModal({
               <div className="space-y-2.5">
                 <label
                   htmlFor="onboarding-open-hours"
-                  className="block text-xs font-semibold text-slate-800"
+                  className="block text-xs font-semibold text-slate-900"
                 >
                   Khung giờ bán hàng hằng ngày
                 </label>
@@ -460,7 +458,7 @@ export default function OnboardingModal({
                         onClick={() => setOpenHours(presetHour)}
                         className={`h-9 px-2.5 rounded-lg border text-xs font-semibold transition inline-flex items-center justify-center gap-1.5 ${
                           active
-                            ? 'border-[#059669] bg-emerald-50 text-[#059669] ring-1 ring-[#059669]'
+                            ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
                             : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                         }`}
                       >
@@ -476,16 +474,16 @@ export default function OnboardingModal({
                   value={openHours}
                   onChange={(e) => setOpenHours(e.target.value)}
                   placeholder="VD: 07:30 – 21:30"
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#059669]"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                 />
               </div>
 
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="block text-xs font-semibold text-slate-800">
+                  <label className="block text-xs font-semibold text-slate-900">
                     Kênh bán hàng đang dùng
                   </label>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] font-light text-slate-900">
                     Chọn 1 hoặc nhiều kênh
                   </span>
                 </div>
@@ -499,13 +497,13 @@ export default function OnboardingModal({
                         onClick={() => toggleChannel(ch)}
                         className={`px-3 py-2.5 rounded-lg border text-xs font-semibold text-left inline-flex items-center justify-between gap-2 transition ${
                           active
-                            ? 'border-[#059669] bg-emerald-50 text-[#059669] ring-1 ring-[#059669]'
+                            ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
                             : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                         }`}
                       >
                         <span className="truncate">{ch}</span>
                         {active ? (
-                          <Check className="w-3.5 h-3.5 shrink-0 text-[#059669]" />
+                          <Check className="w-3.5 h-3.5 shrink-0 text-[var(--fdl-primary)]" />
                         ) : null}
                       </button>
                     );
@@ -520,12 +518,12 @@ export default function OnboardingModal({
               <div className="space-y-1.5">
                 <label
                   htmlFor="onboarding-shop-name"
-                  className="block text-xs font-semibold text-slate-800"
+                  className="block text-xs font-semibold text-slate-900"
                 >
                   Tên cửa hàng &amp; Đường dẫn gian hàng <span className="text-rose-600">*</span>
                 </label>
                 <div className="relative">
-                  <Store className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Store className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="onboarding-shop-name"
                     type="text"
@@ -538,32 +536,32 @@ export default function OnboardingModal({
                     className={`w-full h-10 pl-9 pr-3 rounded-lg border bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none ${
                       slugStatus === 'taken' || slugError
                         ? 'border-rose-500 focus:border-rose-600'
-                        : 'border-slate-200 focus:border-[#059669]'
+                        : 'border-slate-200 focus:border-[var(--fdl-primary)]'
                     }`}
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-0.5">
-                  <span className="text-slate-500">
+                  <span className="font-light text-slate-900">
                     Link gian hàng:{' '}
-                    <span className="font-mono font-semibold text-slate-800">
+                    <span className="font-mono font-semibold text-slate-900">
                       filedilam.web.app/?shop={derivedSlug || 'cua-hang-cua-toi'}
                     </span>
                   </span>
                   {slugStatus === 'checking' && (
-                    <span className="inline-flex items-center gap-1 text-slate-500 font-medium">
+                    <span className="inline-flex items-center gap-1 text-slate-900 font-light">
                       <Loader2 className="w-3 h-3 animate-spin" />
                       <span>Đang kiểm tra...</span>
                     </span>
                   )}
                   {slugStatus === 'available' && (
                     <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                       <span>Tên miền hợp lệ &amp; khả dụng</span>
                     </span>
                   )}
                   {slugStatus === 'owned' && (
                     <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                       <span>Tên miền hợp lệ (thuộc tài khoản của bạn)</span>
                     </span>
                   )}
@@ -581,7 +579,7 @@ export default function OnboardingModal({
                   onClick={() => setMode('sample')}
                   className={`text-left rounded-xl border p-4 transition flex flex-col justify-between gap-3 ${
                     mode === 'sample'
-                      ? 'border-[#059669] bg-emerald-50/50 ring-1 ring-[#059669]'
+                      ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)]'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
@@ -590,32 +588,32 @@ export default function OnboardingModal({
                       <div
                         className={`w-9 h-9 rounded-lg flex items-center justify-center border ${
                           mode === 'sample'
-                            ? 'bg-[#059669] border-[#059669] text-white'
+                            ? 'bg-[var(--fdl-primary)] border-[var(--fdl-primary)] text-white'
                             : 'bg-slate-50 border-slate-200 text-slate-700'
                         }`}
                       >
                         <Database className="w-4 h-4" />
                       </div>
-                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-[#059669]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)]">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                         <span>Dùng thử nhanh</span>
                       </span>
                     </div>
                     <div>
                       <div className="text-sm font-bold font-heading text-slate-900 flex items-center gap-1.5">
                         <span>Có dữ liệu mẫu</span>
-                        <Sparkles className="w-3.5 h-3.5 text-[#059669]" />
+                        <Sparkles className="w-3.5 h-3.5 text-[var(--fdl-primary)]" />
                       </div>
-                      <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                      <p className="text-xs font-light text-slate-900 mt-1 leading-relaxed">
                         Nạp sẵn sản phẩm, đơn hàng &amp; thu chi mẫu theo ngành để làm quen ngay.
                       </p>
                     </div>
                   </div>
                   <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold">
-                    <span className={mode === 'sample' ? 'text-[#059669]' : 'text-slate-500'}>
+                    <span className={mode === 'sample' ? 'text-[var(--fdl-primary-text)]' : 'text-slate-700'}>
                       {mode === 'sample' ? 'Đang chọn phương án này' : 'Nhấn để chọn'}
                     </span>
-                    {mode === 'sample' ? <Check className="w-4 h-4 text-[#059669]" /> : null}
+                    {mode === 'sample' ? <Check className="w-4 h-4 text-[var(--fdl-primary)]" /> : null}
                   </div>
                 </button>
 
@@ -624,7 +622,7 @@ export default function OnboardingModal({
                   onClick={() => setMode('blank')}
                   className={`text-left rounded-xl border p-4 transition flex flex-col justify-between gap-3 ${
                     mode === 'blank'
-                      ? 'border-[#059669] bg-emerald-50/50 ring-1 ring-[#059669]'
+                      ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)]'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
@@ -633,13 +631,13 @@ export default function OnboardingModal({
                       <div
                         className={`w-9 h-9 rounded-lg flex items-center justify-center border ${
                           mode === 'blank'
-                            ? 'bg-[#059669] border-[#059669] text-white'
+                            ? 'bg-[var(--fdl-primary)] border-[var(--fdl-primary)] text-white'
                             : 'bg-slate-50 border-slate-200 text-slate-700'
                         }`}
                       >
                         <FilePlus2 className="w-4 h-4" />
                       </div>
-                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-900">
                         <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
                         <span>Bán hàng thật</span>
                       </span>
@@ -648,34 +646,34 @@ export default function OnboardingModal({
                       <div className="text-sm font-bold font-heading text-slate-900">
                         Gian hàng trắng
                       </div>
-                      <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                      <p className="text-xs font-light text-slate-900 mt-1 leading-relaxed">
                         Bắt đầu với gian hàng sạch 0 dữ liệu mẫu, tự nhập sản phẩm thật của bạn.
                       </p>
                     </div>
                   </div>
                   <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold">
-                    <span className={mode === 'blank' ? 'text-[#059669]' : 'text-slate-500'}>
+                    <span className={mode === 'blank' ? 'text-[var(--fdl-primary-text)]' : 'text-slate-700'}>
                       {mode === 'blank' ? 'Đang chọn phương án này' : 'Nhấn để chọn'}
                     </span>
-                    {mode === 'blank' ? <Check className="w-4 h-4 text-[#059669]" /> : null}
+                    {mode === 'blank' ? <Check className="w-4 h-4 text-[var(--fdl-primary)]" /> : null}
                   </div>
                 </button>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-600 space-y-1">
-                <div className="font-semibold text-slate-800">Tóm tắt cấu hình đã chọn</div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
+              <div className="pt-3 border-t border-slate-100 text-xs text-slate-900 space-y-1">
+                <div className="font-semibold text-slate-900">Tóm tắt cấu hình đã chọn</div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-light text-slate-900">
                   <span>
-                    Xưng hô: <strong className="text-slate-900">{salutation}</strong>
+                    Xưng hô: <strong className="font-semibold text-slate-900">{salutation}</strong>
                     {ownerName.trim() ? ` (${ownerName.trim()})` : ''}
                   </span>
                   <span>•</span>
                   <span>
-                    Ngành: <strong className="text-slate-900">{selectedPreset.name}</strong>
+                    Ngành: <strong className="font-semibold text-slate-900">{selectedPreset.name}</strong>
                   </span>
                   <span>•</span>
                   <span>
-                    Giờ bán: <strong className="text-slate-900">{openHours || '07:00 – 22:00'}</strong>
+                    Giờ bán: <strong className="font-semibold text-slate-900">{openHours || '07:00 – 22:00'}</strong>
                   </span>
                 </div>
               </div>
@@ -684,13 +682,13 @@ export default function OnboardingModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
+        <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200 bg-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             {step === 1 ? (
               <button
                 type="button"
                 onClick={() => onClose?.()}
-                className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 transition"
+                className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
               >
                 Bỏ qua
               </button>
@@ -698,10 +696,9 @@ export default function OnboardingModal({
               <button
                 type="button"
                 onClick={() => setStep((s) => Math.max(1, s - 1))}
-                className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition"
+                className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center transition"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Quay lại</span>
+                Quay lại
               </button>
             )}
           </div>
@@ -711,7 +708,7 @@ export default function OnboardingModal({
               <button
                 type="button"
                 onClick={() => onClose?.()}
-                className="h-9 px-3 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 transition"
+                className="h-9 px-3 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 transition"
               >
                 Bỏ qua
               </button>
@@ -721,17 +718,16 @@ export default function OnboardingModal({
               <button
                 type="button"
                 onClick={() => setStep((s) => Math.min(3, s + 1))}
-                className="h-9 px-4 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-xs"
+                className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center transition shadow-xs"
               >
-                <span>Tiếp tục</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                Tiếp tục
               </button>
             ) : (
               <button
                 type="button"
                 disabled={submitting || slugStatus === 'taken'}
                 onClick={handleFinish}
-                className="h-9 px-4 rounded-lg bg-[#059669] hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-xs"
+                className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-xs"
               >
                 {submitting ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />

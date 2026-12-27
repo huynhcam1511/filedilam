@@ -19,7 +19,6 @@ import {
   Plus,
   Store,
   CreditCard,
-  Tag,
   Layers,
   LayoutList,
   ShieldCheck,
@@ -60,7 +59,7 @@ import {
   getProductVisual,
   getShopTheme,
 } from '../services/shopTheme';
-import { buildVietQrUrl, DEFAULT_ROLE_PERMISSIONS, filterByPeriod, formatUserIdentity, loadPromotions, PERMISSION_DEFINITIONS, savePromotions, slugifyShopName, summarizePeriodFinancials } from '../services/quota';
+import { buildVietQrUrl, DEFAULT_ROLE_PERMISSIONS, filterByPeriod, formatUserIdentity, normalizeVietQrName, PERMISSION_DEFINITIONS, slugifyShopName, summarizePeriodFinancials } from '../services/quota';
 import EChartBox from '../components/EChartBox';
 import FilterDropdown from '../components/FilterDropdown';
 import PeriodFilterBar, { formatPeriodLabel } from '../components/PeriodFilterBar';
@@ -385,8 +384,8 @@ export function DailyReportPage({
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: activeTheme.primary }} />
             <span className="text-sm font-bold text-slate-900">Báo cáo Lời / Lỗ</span>
-            <span className="text-xs text-slate-400">•</span>
-            <span className="text-xs font-medium text-slate-500">
+            <span className="text-xs font-light text-slate-900">•</span>
+            <span className="text-xs font-light text-slate-900">
               {formatPeriodLabel(periodMode)}
             </span>
           </div>
@@ -481,10 +480,10 @@ export function DailyReportPage({
             return (
               <div key={item.label} className={`${cardCls} px-3.5 py-2.5 flex flex-col justify-between gap-1`}>
                 <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-[11px] font-medium text-slate-500 truncate">{item.label}</span>
+                  <span className="text-[11px] font-light text-slate-900 truncate">{item.label}</span>
                   <span
-                    className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
-                      item.subHighlight ? 'px-1 rounded' : 'text-slate-400'
+                    className={`text-[11px] whitespace-nowrap shrink-0 ${
+                      item.subHighlight ? 'px-1 rounded font-semibold' : 'font-light text-slate-900'
                     }`}
                     style={item.subHighlight ? { backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
                   >
@@ -510,9 +509,9 @@ export function DailyReportPage({
             <div className="flex items-start justify-between mb-2">
               <div>
                 <div className="text-xs font-bold text-slate-900">1. Dòng tiền Thu – Chi &amp; Tiền lời</div>
-                <div className="text-[11px] text-slate-400">Cộng dồn tiền thu và trừ chi phí thành lãi ròng</div>
+                <div className="text-[11px] font-light text-slate-900">Cộng dồn tiền thu và trừ chi phí thành lãi ròng</div>
               </div>
-              <span className="text-[11px] font-medium text-slate-400">VNĐ</span>
+              <span className="text-[11px] font-medium text-slate-900">VNĐ</span>
             </div>
             <EChartBox option={cashflowChartOption} className="w-full flex-1 min-h-[288px]" />
           </div>
@@ -520,7 +519,7 @@ export function DailyReportPage({
           <div className={`lg:col-span-3 ${cardCls} p-4 min-h-[348px] flex flex-col`}>
             <div className="mb-2">
               <div className="text-xs font-bold text-slate-900">2. Cơ cấu Lời &amp; Chi phí</div>
-              <div className="text-[11px] text-slate-400">Tỉ trọng tiền lời, giá vốn và khoản chi</div>
+              <div className="text-[11px] font-light text-slate-900">Tỉ trọng tiền lời, giá vốn và khoản chi</div>
             </div>
             <EChartBox option={profitMixOption} className="w-full flex-1 min-h-[288px]" />
           </div>
@@ -528,7 +527,7 @@ export function DailyReportPage({
           <div className={`lg:col-span-4 ${cardCls} p-4 min-h-[348px] flex flex-col justify-between`}>
             <div>
               <div className="text-xs font-bold text-slate-900">{isEcom ? '3. Đối soát Sàn & Tiền COD' : '3. Đối soát két cuối ngày'}</div>
-              <div className="text-[11px] text-slate-400 mb-3">Tự động cộng trừ theo kỳ đang chọn</div>
+              <div className="text-[11px] font-light text-slate-900 mb-3">Tự động cộng trừ theo kỳ đang chọn</div>
               <div className="divide-y divide-slate-100 text-xs">
                 <div className="py-2 flex items-center justify-between">
                   <span className="text-slate-600">{isEcom ? 'Đơn COD & Tiền mặt' : 'Tiền mặt bán tại quầy'}</span>
@@ -571,7 +570,7 @@ export function DailyReportPage({
 
             <div className="mt-3 pt-3 border-t border-slate-200 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">{isEcom ? 'Dòng tiền ròng thực nhận' : 'Dòng tiền mặt ròng (Thu - Chi)'}</span>
+                <span className="text-xs font-semibold text-slate-900">{isEcom ? 'Dòng tiền ròng thực nhận' : 'Dòng tiền mặt ròng (Thu - Chi)'}</span>
                 <span
                   className={`text-base font-extrabold tabular-nums ${summary.cashInDrawer < 0 ? 'text-rose-600' : ''}`}
                   style={summary.cashInDrawer >= 0 ? { color: activeTheme.text } : undefined}
@@ -608,7 +607,7 @@ export function DailyReportPage({
             <div className="flex items-center justify-between gap-2 mb-3">
               <div>
                 <div className="text-xs font-bold text-slate-900">4. Cơ cấu Chi phí theo Nhóm (Định kỳ &amp; Phát sinh)</div>
-                <div className="text-[11px] text-slate-400">Tổng hợp từ Sổ Thu–Chi và các khoản định kỳ trong kỳ đang chọn</div>
+                <div className="text-[11px] font-light text-slate-900">Tổng hợp từ Sổ Thu–Chi và các khoản định kỳ trong kỳ đang chọn</div>
               </div>
               <span className="text-xs font-bold text-slate-700 tabular-nums">100% = {formatVnd(summary.totalOut)}</span>
             </div>
@@ -621,7 +620,7 @@ export function DailyReportPage({
                       {g.group}
                     </span>
                     <span className="tabular-nums font-bold text-slate-900">
-                      {formatVnd(g.amount)} <span className="text-slate-400 font-normal">({g.pct}%)</span>
+                      {formatVnd(g.amount)} <span className="text-slate-900 font-light">({g.pct}%)</span>
                     </span>
                   </div>
                   <div className="h-2 w-full rounded-sm bg-slate-100 overflow-hidden">
@@ -641,7 +640,7 @@ export function DailyReportPage({
           <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5">
               <div className="text-sm font-bold text-slate-900">Chi tiết các khoản Thu – Chi &amp; Đơn bán hàng</div>
-              <span className="text-xs font-medium text-slate-400">({ledgerRows.length} dòng)</span>
+              <span className="text-xs font-light text-slate-900">({ledgerRows.length} dòng)</span>
             </div>
             <div className="flex items-center gap-1.5 flex-wrap">
               {[
@@ -673,7 +672,7 @@ export function DailyReportPage({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 text-[11px] font-medium uppercase tracking-wide text-slate-500 bg-white">
+                <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700 bg-white">
                   <th className="px-3 py-2">Mã phiếu</th>
                   <th className="px-3 py-2">Thời gian</th>
                   <th className="px-3 py-2">Loại giao dịch</th>
@@ -824,14 +823,14 @@ export function LowStockPage({ products = [], onGoInventory }) {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm tên, mã SP, danh mục..."
-              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 focus:outline-none focus:border-emerald-600"
+              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Xóa từ khóa"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -847,7 +846,7 @@ export function LowStockPage({ products = [], onGoInventory }) {
               { value: 'low', label: 'Sắp hết' },
             ]}
           />
-          <span className="text-xs font-medium text-slate-500 tabular-nums">
+          <span className="text-xs font-light text-slate-900 tabular-nums">
             {filteredItems.length} mặt hàng cần nhập
           </span>
         </div>
@@ -855,7 +854,7 @@ export function LowStockPage({ products = [], onGoInventory }) {
         <button
           type="button"
           onClick={onGoInventory}
-          className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition whitespace-nowrap"
+          className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition whitespace-nowrap"
         >
           <span>Nhập hàng ngay</span>
           <ArrowRight className="w-3.5 h-3.5" />
@@ -865,7 +864,7 @@ export function LowStockPage({ products = [], onGoInventory }) {
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Sản phẩm</th>
               <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Danh mục</th>
               <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right">Tồn kho</th>
@@ -877,7 +876,7 @@ export function LowStockPage({ products = [], onGoInventory }) {
           <tbody>
             {filteredItems.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-5 py-12 text-center text-xs text-slate-500">
+                <td colSpan={6} className="px-5 py-12 text-center text-xs font-light text-slate-900">
                   {lowItems.length === 0
                     ? 'Kho hàng vẫn còn đầy đủ! Chưa có mặt hàng nào chạm mức tồn tối thiểu.'
                     : 'Không tìm thấy mặt hàng phù hợp với bộ lọc hiện tại.'}
@@ -891,7 +890,7 @@ export function LowStockPage({ products = [], onGoInventory }) {
                 return (
                   <tr
                     key={item.id}
-                    className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                    className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
                   >
                     <td className="px-3.5 py-2.5">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -900,17 +899,17 @@ export function LowStockPage({ products = [], onGoInventory }) {
                           <div className="text-[13px] font-medium text-slate-900 truncate">
                             {item.displayName || item.name}
                           </div>
-                          <div className="font-mono text-xs text-slate-500">{item.id}</div>
+                          <div className="font-mono text-xs font-light text-slate-900">{item.id}</div>
                         </div>
                       </div>
                     </td>
-                    <td className="px-3.5 py-2.5 text-xs text-slate-600">
+                    <td className="px-3.5 py-2.5 text-xs font-light text-slate-900">
                       {item.category || 'Sản phẩm'}
                     </td>
                     <td className={`px-3.5 py-2.5 text-right text-xs font-semibold tabular-nums whitespace-nowrap ${isOut ? 'text-rose-600' : 'text-amber-700'}`}>
                       {stock}{item.unit ? ` ${item.unit}` : ''}
                     </td>
-                    <td className="px-3.5 py-2.5 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                    <td className="px-3.5 py-2.5 text-right text-xs font-light text-slate-900 tabular-nums whitespace-nowrap">
                       {minStock}{item.unit ? ` ${item.unit}` : ''}
                     </td>
                     <td className="px-3.5 py-2.5 whitespace-nowrap">
@@ -925,7 +924,7 @@ export function LowStockPage({ products = [], onGoInventory }) {
                       <button
                         type="button"
                         onClick={onGoInventory}
-                        className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 text-xs font-semibold text-slate-700 transition"
+                        className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary-border)] hover:text-[var(--fdl-primary-text)] text-xs font-semibold text-slate-700 transition"
                       >
                         Nhập thêm
                       </button>
@@ -1298,7 +1297,7 @@ export function CustomersPage({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={preset?.customersLabel ? `Tìm ${preset.customersLabel.toLowerCase()}, SĐT, mã...` : 'Tìm tên, SĐT, mã, MST...'}
-              className="w-full h-9 pl-8 pr-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
+              className="w-full h-9 pl-8 pr-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
             />
           </div>
           <FilterDropdown
@@ -1320,7 +1319,7 @@ export function CustomersPage({
               { value: 'paid', label: ledgerKind === 'supplier' ? 'Đã trả NCC / Hồ sơ' : 'Đã thu / Hồ sơ KH' },
             ]}
           />
-          {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
+          {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)]">{msg}</span>}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -1334,7 +1333,7 @@ export function CustomersPage({
           <button
             type="button"
             onClick={openCreateDrawer}
-            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
+            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition"
           >
             <UserPlus className="w-3.5 h-3.5" />
             <span>Ghi nợ / Thêm đối tác</span>
@@ -1345,19 +1344,19 @@ export function CustomersPage({
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Phải thu Khách (DEB-)</p>
+          <p className="text-[11px] font-light text-slate-900">Phải thu Khách (DEB-)</p>
           <p className="text-base font-bold text-rose-600 tabular-nums mt-0.5">{formatVnd(stats.totalDebt)}</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Phải trả NCC (SUP-)</p>
+          <p className="text-[11px] font-light text-slate-900">Phải trả NCC (SUP-)</p>
           <p className="text-base font-bold text-amber-600 tabular-nums mt-0.5">{formatVnd(stats.totalSupDebt)}</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Đã đối soát trong kỳ</p>
+          <p className="text-[11px] font-light text-slate-900">Đã đối soát trong kỳ</p>
           <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">{formatVnd(stats.totalPaid)}</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Doanh số khách quen</p>
+          <p className="text-[11px] font-light text-slate-900">Doanh số khách quen</p>
           <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{formatVnd(stats.totalLoyal)}</p>
         </div>
       </div>
@@ -1366,7 +1365,7 @@ export function CustomersPage({
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã phiếu</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">
                 {ledgerKind === 'supplier' ? 'Nhà cung cấp' : 'Khách hàng'}
@@ -1383,7 +1382,7 @@ export function CustomersPage({
               <tr
                 key={`${r.rowType}-${r.id}-${idx}`}
                 onClick={r.rowType === 'partner' ? () => openEditPartnerDrawer(r.raw) : undefined}
-                className={`group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${
+                className={`group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${
                   r.rowType === 'partner' ? 'cursor-pointer' : ''
                 }`}
               >
@@ -1415,12 +1414,12 @@ export function CustomersPage({
                     )}
                   </div>
                   {(r.phone || r.email) && (
-                    <div className="text-[11px] font-normal text-slate-400 mt-0.5">
+                    <div className="text-[11px] font-light text-slate-900 mt-0.5">
                       {[r.phone, r.email].filter(Boolean).join(' • ')}
                     </div>
                   )}
                 </td>
-                <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">{r.date}</td>
+                <td className="px-4 py-3 font-mono text-xs font-light text-slate-900 whitespace-nowrap">{r.date}</td>
                 <td className="px-4 py-3 text-xs text-slate-600">{r.title}</td>
                 <td className="px-4 py-3 text-xs font-medium whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5">
@@ -1471,7 +1470,7 @@ export function CustomersPage({
                       className={`h-7 px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 transition ${
                         r.debtType === 'supplier'
                           ? 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800'
-                          : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
+                          : 'border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] hover:opacity-90 text-[var(--fdl-primary-text)]'
                       }`}
                     >
                       <CheckCircle2 className="w-3 h-3" />
@@ -1543,7 +1542,7 @@ export function CustomersPage({
             </button>
             <button
               type="submit"
-              className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold"
             >
               {editingPartnerId ? 'Lưu cập nhật' : 'Lưu đối tác'}
             </button>
@@ -1563,7 +1562,7 @@ export function CustomersPage({
                 disabled={Boolean(editingPartnerId)}
                 onClick={() => setPartnerKind(opt.id)}
                 className={`h-8 rounded-md text-xs font-semibold transition ${
-                  partnerKind === opt.id ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                  partnerKind === opt.id ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs' : 'text-slate-700 hover:text-slate-900'
                 } ${editingPartnerId && partnerKind !== opt.id ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
                 {opt.label}
@@ -1583,7 +1582,7 @@ export function CustomersPage({
             value={partnerName}
             onChange={(e) => setPartnerName(e.target.value)}
             placeholder={partnerKind === 'supplier' ? 'VD: Xưởng may Minh Anh' : 'VD: Chị Lan - Q.3'}
-            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
           />
         </div>
 
@@ -1597,7 +1596,7 @@ export function CustomersPage({
                   value={partnerPhone}
                   onChange={(e) => setPartnerPhone(e.target.value)}
                   placeholder="09xx..."
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                 />
               </div>
               <div>
@@ -1630,7 +1629,7 @@ export function CustomersPage({
                   value={debtAmount ? new Intl.NumberFormat('vi-VN').format(Number(debtAmount) || 0) : ''}
                   onChange={(e) => setDebtAmount(e.target.value.replace(/[^\d]/g, ''))}
                   placeholder="0 đ"
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right font-bold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                 />
               </div>
             </div>
@@ -1645,7 +1644,7 @@ export function CustomersPage({
                   value={partnerPhone}
                   onChange={(e) => setPartnerPhone(e.target.value)}
                   placeholder="09xx..."
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                 />
               </div>
               <div>
@@ -1666,7 +1665,7 @@ export function CustomersPage({
                   value={partnerEmail}
                   onChange={(e) => setPartnerEmail(e.target.value)}
                   placeholder="ncc@congty.vn"
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                 />
               </div>
               <div>
@@ -1679,7 +1678,7 @@ export function CustomersPage({
                   value={debtAmount ? new Intl.NumberFormat('vi-VN').format(Number(debtAmount) || 0) : ''}
                   onChange={(e) => setDebtAmount(e.target.value.replace(/[^\d]/g, ''))}
                   placeholder="0 đ"
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right font-bold tabular-nums focus:outline-none focus:border-emerald-600"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right font-bold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                 />
               </div>
             </div>
@@ -1691,7 +1690,7 @@ export function CustomersPage({
           <button
             type="button"
             onClick={() => setShowExtended((v) => !v)}
-            className="w-full flex items-center justify-between text-xs font-semibold text-slate-700 hover:text-emerald-700 py-1 transition"
+            className="w-full flex items-center justify-between text-xs font-semibold text-slate-700 hover:text-[var(--fdl-primary-text)] py-1 transition"
           >
             <span>Thông tin mở rộng</span>
             {showExtended ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
@@ -1708,7 +1707,7 @@ export function CustomersPage({
                       value={taxId}
                       onChange={(e) => setTaxId(e.target.value)}
                       placeholder="03xxxxxxxx"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                   <div>
@@ -1718,7 +1717,7 @@ export function CustomersPage({
                       value={invoiceCompanyName}
                       onChange={(e) => setInvoiceCompanyName(e.target.value)}
                       placeholder="Công ty TNHH..."
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                 </div>
@@ -1731,7 +1730,7 @@ export function CustomersPage({
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="Số nhà, tên đường..."
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                 />
               </div>
 
@@ -1741,7 +1740,7 @@ export function CustomersPage({
                   <select
                     value={province}
                     onChange={(e) => setProvince(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-600"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-[var(--fdl-primary)]"
                   >
                     <option value="">-- Chọn tỉnh/thành --</option>
                     {VN_PROVINCES.map((p) => (
@@ -1758,7 +1757,7 @@ export function CustomersPage({
                     value={ward}
                     onChange={(e) => setWard(e.target.value)}
                     placeholder="Phường / Xã"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                   />
                 </div>
               </div>
@@ -1772,7 +1771,7 @@ export function CustomersPage({
                       value={birthday}
                       onChange={(e) => setBirthday(e.target.value)}
                       placeholder="dd/mm/yyyy"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                   <div>
@@ -1782,7 +1781,7 @@ export function CustomersPage({
                       value={socialLink}
                       onChange={(e) => setSocialLink(e.target.value)}
                       placeholder="SĐT Zalo hoặc link FB"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                 </div>
@@ -1796,7 +1795,7 @@ export function CustomersPage({
                     value={debtDueDate}
                     onChange={(e) => setDebtDueDate(e.target.value)}
                     placeholder="dd/mm/yyyy"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                   />
                 </div>
                 <div>
@@ -1806,7 +1805,7 @@ export function CustomersPage({
                     value={debtRefCode}
                     onChange={(e) => setDebtRefCode(e.target.value)}
                     placeholder="POS-... / STK-..."
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                   />
                 </div>
               </div>
@@ -1818,7 +1817,7 @@ export function CustomersPage({
                   value={debtTitle}
                   onChange={(e) => setDebtTitle(e.target.value)}
                   placeholder="Ghi chú công nợ hoặc lưu ý giao hàng..."
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                 />
               </div>
             </div>
@@ -1872,7 +1871,6 @@ function normalizeSettingsSection(raw) {
   if (s === 'theme') return 'theme';
   if (s === 'payment') return 'payment';
   if (s === 'catalogs') return 'catalogs';
-  if (s === 'promos') return 'promos';
   if (s === 'security') return 'security';
   if (s === 'logs') return 'logs';
   if (s === 'subscription') return 'subscription';
@@ -1887,6 +1885,7 @@ export function SimpleSettingsPage({
   products = [],
   initialTab = 'profile',
   initialSection = '',
+  navSeq = 0,
   industryId = 'retail_fnb',
   catalogs,
   onUpdateCatalogs,
@@ -1911,6 +1910,10 @@ export function SimpleSettingsPage({
   tier = 'free',
   limits = null,
   activeEntitlement = null,
+  productsCount,
+  monthlyOrdersCount,
+  staffCount,
+  branchesCount,
   preset = null,
   onOpenPricing,
   onSignInGoogle,
@@ -1919,7 +1922,19 @@ export function SimpleSettingsPage({
   const scope = brandScopeKey || wsId || industryId || 'retail_fnb';
   const sk = (k) => `${k}_${scope}`;
   const initialBrand = useMemo(() => loadShopBrand(scope), [scope]);
-  const [shopName, setShopName] = useState(initialBrand.shopName || workspace?.name || 'Cửa hàng của tôi');
+  const resolvedInitialShopName = (
+    initialBrand.shopName ||
+    workspace?.shopName ||
+    workspace?.name ||
+    'Cửa hàng của tôi'
+  ).trim();
+  const prevScopeRef = useRef(scope);
+  const initialShopNameRef = useRef(resolvedInitialShopName);
+  if (prevScopeRef.current !== scope) {
+    prevScopeRef.current = scope;
+    initialShopNameRef.current = resolvedInitialShopName;
+  }
+  const [shopName, setShopName] = useState(resolvedInitialShopName);
   const [shopTagline, setShopTagline] = useState(initialBrand.tagline || workspace?.tagline || '');
   const [ownerName, setOwnerName] = useState(initialBrand.ownerName || workspace?.ownerName || '');
   const [taxCode, setTaxCode] = useState(initialBrand.taxCode || workspace?.taxCode || '');
@@ -2254,8 +2269,13 @@ export function SimpleSettingsPage({
     const cleanShop = shopName.trim() || 'Cửa hàng của tôi';
     const cleanBin = bankBin.trim();
     const cleanAcc = bankAcc.trim();
-    const cleanAccName = accountName.trim().toUpperCase();
-    const cleanSlug = slugifyShopName(shopSlug || cleanShop);
+    const cleanAccName = normalizeVietQrName(accountName, { trim: true });
+    const nameChanged = cleanShop !== initialShopNameRef.current;
+    const cleanSlug = slugifyShopName((!nameChanged && shopSlug) ? shopSlug : cleanShop);
+    if (nameChanged) {
+      initialShopNameRef.current = cleanShop;
+      setShopSlug(cleanSlug);
+    }
 
     setSaveStatus('saving');
     setSaveErrorMsg('');
@@ -2414,7 +2434,6 @@ export function SimpleSettingsPage({
   const [settingsTab, setSettingsTab] = useState(() => normalizeSettingsSection(initialSection || initialTab));
   const [profileSubTab, setProfileSubTab] = useState(() => (String(initialSection || initialTab).toLowerCase() === 'updates' ? 'updates' : 'general'));
   const [settingsQuery, setSettingsQuery] = useState('');
-  const [activeAnchorId, setActiveAnchorId] = useState('');
   const scrollBodyRef = useRef(null);
 
   useEffect(() => {
@@ -2425,60 +2444,13 @@ export function SimpleSettingsPage({
         setProfileSubTab('updates');
       }
     }
-  }, [initialSection, initialTab]);
+  }, [initialSection, initialTab, navSeq]);
   const [dragNavId, setDragNavId] = useState('');
   const [photoQuery, setPhotoQuery] = useState('');
   const [showRawMaterials, setShowRawMaterials] = useState(false);
-  const [promotions, setPromotions] = useState(() => loadPromotions(wsId, workspace));
   const [confirmClearDemo, setConfirmClearDemo] = useState(false);
   const [clearingDemo, setClearingDemo] = useState(false);
   const [clearedDemoMsg, setClearedDemoMsg] = useState('');
-  const [newPromoLabel, setNewPromoLabel] = useState('');
-  const [newPromoType, setNewPromoType] = useState('percent');
-  const [newPromoVal, setNewPromoVal] = useState('');
-  const [newPromoReason, setNewPromoReason] = useState('');
-  const [newPromoTarget, setNewPromoTarget] = useState('Toàn đơn hàng');
-  const [newPromoMinOrder, setNewPromoMinOrder] = useState('');
-  const [newPromoStart, setNewPromoStart] = useState('');
-  const [newPromoEnd, setNewPromoEnd] = useState('');
-
-  const persistPromotions = (next) => {
-    setPromotions(next);
-    savePromotions(wsId, next);
-    if (typeof onWorkspaceUpdate === 'function') {
-      onWorkspaceUpdate({ promotions: next });
-    }
-  };
-
-  const handleAddPromo = (e) => {
-    e.preventDefault();
-    const valNum = Number(String(newPromoVal || '').replace(/[^\d]/g, '')) || 0;
-    if (!newPromoLabel.trim() || valNum <= 0) return;
-    const suffix = newPromoType === 'percent' ? `(-${valNum}%)` : `(-${new Intl.NumberFormat('vi-VN').format(valNum)}đ)`;
-    const labelText = newPromoLabel.trim().includes('(-') ? newPromoLabel.trim() : `${newPromoLabel.trim()} ${suffix}`;
-    const next = [
-      ...promotions,
-      {
-        id: `DSC-${Date.now().toString().slice(-6)}`,
-        label: labelText,
-        type: newPromoType,
-        val: valNum,
-        target: newPromoTarget,
-        minOrder: Number(String(newPromoMinOrder || '').replace(/[^\d]/g, '')) || 0,
-        startDate: newPromoStart,
-        endDate: newPromoEnd,
-        reason: newPromoReason.trim() || newPromoLabel.trim(),
-        active: true,
-      },
-    ];
-    persistPromotions(next);
-    setNewPromoLabel('');
-    setNewPromoVal('');
-    setNewPromoReason('');
-    setNewPromoMinOrder('');
-    setNewPromoStart('');
-    setNewPromoEnd('');
-  };
 
   const sellableProducts = useMemo(() => {
     const q = photoQuery.trim().toLowerCase();
@@ -2504,7 +2476,7 @@ export function SimpleSettingsPage({
     return buildVietQrUrl({
       bankBin,
       accountNo: bankAcc.trim(),
-      accountName: accountName.trim().toUpperCase(),
+      accountName: normalizeVietQrName(accountName, { trim: true }),
       amount: 10000,
       addInfo: 'TEST VIETQR',
     }).replace('-compact2.png', '-qr_only.png');
@@ -2655,13 +2627,6 @@ export function SimpleSettingsPage({
             icon: Layers,
             keywords: 'danh mục đơn vị chi phí nguồn thu quỹ kênh bán chi nhánh kho',
           },
-          {
-            id: 'promos',
-            label: 'Khuyến mãi & Tích điểm',
-            icon: Tag,
-            count: promotions.filter((p) => p.active !== false).length,
-            keywords: 'khuyến mãi chiết khấu giảm giá tích điểm',
-          },
         ],
       },
       {
@@ -2689,7 +2654,7 @@ export function SimpleSettingsPage({
         ],
       },
     ],
-    [versionInfo?.hasUpdate, promotions, auditLogs.length]
+    [versionInfo?.hasUpdate, auditLogs.length]
   );
 
   const flatSettingsItems = useMemo(
@@ -2712,104 +2677,35 @@ export function SimpleSettingsPage({
       .filter((grp) => grp.items.length > 0);
   }, [settingsGroups, settingsQuery]);
 
-  const activeNavMeta =
-    flatSettingsItems.find((t) => t.id === settingsTab) || flatSettingsItems[0];
-
-  const tocItems = useMemo(() => {
-    if (settingsTab === 'profile') {
-      if (profileSubTab === 'updates') {
-        return [
-          { id: 'sec-profile-updates', label: 'Phiên bản & Cập nhật' },
-          { id: 'sec-profile-notes', label: 'Nội dung phát hành' },
-        ];
-      }
-      return [
-        { id: 'sec-profile-general', label: 'Thông tin cửa hàng' },
-        { id: 'sec-profile-legal', label: 'Pháp lý & Thuế' },
-        { id: 'sec-profile-links', label: 'Dịch vụ & Khởi tạo' },
-      ];
-    }
-    if (settingsTab === 'general') {
-      return [
-        { id: 'sec-general-store', label: 'Định danh & Tiền tệ' },
-        { id: 'sec-general-ops', label: 'Vận hành & Định mức' },
-      ];
-    }
-    if (settingsTab === 'theme') {
-      return [
-        { id: 'sec-theme-logo', label: 'Logo & Link cửa hàng' },
-        { id: 'sec-theme-colors', label: 'Bảng màu thương hiệu' },
-        { id: 'sec-theme-preview', label: 'Xem trước giao diện' },
-      ];
-    }
-    if (settingsTab === 'payment') {
-      return [
-        { id: 'sec-pay-methods', label: 'Phương thức thanh toán' },
-        { id: 'sec-pay-vietqr', label: 'Tài khoản VietQR & Quỹ' },
-        { id: 'sec-pay-printer', label: 'Khổ giấy & Máy in' },
-        { id: 'sec-pay-invoice', label: 'Hiển thị hóa đơn & In thử' },
-      ];
-    }
-    if (settingsTab === 'catalogs') {
-      return [
-        { id: 'sec-cat-products', label: '1. Danh mục & Đơn vị' },
-        { id: 'sec-cat-finance', label: '2. Khoản mục Thu – Chi' },
-        { id: 'sec-cat-channels', label: '3. Quỹ & Kênh bán hàng' },
-      ];
-    }
-    if (settingsTab === 'promos') {
-      return [
-        { id: 'sec-promos-list', label: 'Danh sách chiết khấu' },
-        { id: 'sec-promos-add', label: 'Thêm chính sách mới' },
-      ];
-    }
-    if (settingsTab === 'security') {
-      return [
-        { id: 'sec-sec-staff-cta', label: 'Tài khoản nhân sự' },
-        { id: 'sec-sec-matrix', label: 'Ma trận phân quyền' },
-        { id: 'sec-sec-gps', label: 'Khóa tọa độ GPS' },
-        { id: 'sec-sec-sessions', label: 'Thiết bị đang đăng nhập' },
-        { id: 'sec-sec-demo', label: 'Dữ liệu mẫu khởi tạo' },
-      ];
-    }
-    if (settingsTab === 'logs') {
-      return [
-        { id: 'sec-logs-filter', label: 'Bộ lọc nhật ký' },
-        { id: 'sec-logs-table', label: 'Lịch sử thao tác' },
-      ];
-    }
-    if (settingsTab === 'subscription') {
-      return [
-        { id: 'sec-sub-overview', label: 'Tổng quan hạn mức' },
-        { id: 'sec-sub-plans', label: subView === 'history' ? 'Lịch sử mua hàng' : 'Bảng gói dịch vụ' },
-      ];
-    }
-    return [];
-  }, [settingsTab, profileSubTab, subView]);
-
   useEffect(() => {
-    setActiveAnchorId(tocItems[0]?.id || '');
     if (scrollBodyRef.current) {
       scrollBodyRef.current.scrollTop = 0;
     }
   }, [settingsTab, profileSubTab]);
 
-  const jumpToSection = (secId) => {
-    setActiveAnchorId(secId);
-    const el = document.getElementById(secId);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
+  const resolvedTransferPreview = useMemo(() => {
+    const tpl = String(transferNoteTemplate || '{MaDon}').trim() || '{MaDon}';
+    const sampleCode = `${(orderPrefix || 'POS').toUpperCase()}-910008`;
+    const sampleShop = slugifyShopName(shopName || 'CuaHang').toUpperCase().replace(/-/g, ' ');
+    return tpl
+      .replace(/\{MaDon\}/gi, sampleCode)
+      .replace(/\{TenShop\}/gi, sampleShop);
+  }, [transferNoteTemplate, orderPrefix, shopName]);
 
   const sampleTestReceiptOrder = useMemo(
     () => ({
       id: `${(orderPrefix || 'POS').toUpperCase()}-TEST01`,
       createdAt: new Date().toISOString(),
-      cashierName: user?.displayName || formatUserIdentity(user?.email) || ownerName || 'Thu ngân',
+      cashierName:
+        invoiceToggles?.showCashier !== false
+          ? user?.displayName || formatUserIdentity(user?.email) || ownerName || 'Thu ngân'
+          : '',
       customerName: 'Khách hàng mẫu',
       customerPhone: '0938134576',
-      paymentMethod: enabledPayMethods?.vietqr !== false && bankAcc.trim() ? 'vietqr' : 'cash',
+      paymentMethod:
+        invoiceToggles?.showQr !== false && enabledPayMethods?.vietqr !== false && bankAcc.trim()
+          ? 'vietqr'
+          : 'cash',
       subtotal: 115000,
       discount: 0,
       surcharge: 0,
@@ -2820,11 +2716,13 @@ export function SimpleSettingsPage({
         { id: 'PRD-000002', name: 'Sản phẩm mẫu B', qty: 1, price: 25000 },
       ],
     }),
-    [orderPrefix, user?.displayName, user?.email, ownerName, enabledPayMethods?.vietqr, bankAcc, invoiceToggles?.showNote]
+    [orderPrefix, user?.displayName, user?.email, ownerName, enabledPayMethods?.vietqr, bankAcc, invoiceToggles?.showNote, invoiceToggles?.showCashier, invoiceToggles?.showQr]
   );
 
   const storefrontUrl = useMemo(() => {
-    const clean = slugifyShopName(shopSlug || shopName);
+    const clean = slugifyShopName(
+      (shopName.trim() !== initialShopNameRef.current || !shopSlug) ? shopName : shopSlug
+    );
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://filedilam.web.app';
     return `${origin}/?shop=${encodeURIComponent(clean)}`;
   }, [shopSlug, shopName]);
@@ -2842,14 +2740,14 @@ export function SimpleSettingsPage({
               onChange={(e) => setSettingsQuery(e.target.value)}
               placeholder="Tìm thiết lập..."
               aria-label="Tìm kiếm thiết lập"
-              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
+              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
             />
             {settingsQuery && (
               <button
                 type="button"
                 onClick={() => setSettingsQuery('')}
                 aria-label="Xóa tìm kiếm thiết lập"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -2859,13 +2757,13 @@ export function SimpleSettingsPage({
 
         <nav aria-label="Danh mục thiết lập" className="flex-1 min-h-0 overflow-y-auto p-3 space-y-5">
           {filteredSettingsGroups.length === 0 ? (
-            <div className="px-2 py-6 text-center text-xs text-slate-400">
+            <div className="px-2 py-6 text-center text-xs font-light text-slate-900">
               Không tìm thấy mục thiết lập phù hợp.
             </div>
           ) : (
             filteredSettingsGroups.map((grp) => (
               <div key={grp.groupLabel} className="space-y-1">
-                <div className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="px-2.5 pb-1 text-xs font-semibold text-slate-900">
                   {grp.groupLabel}
                 </div>
                 {grp.items.map((t) => {
@@ -2876,15 +2774,10 @@ export function SimpleSettingsPage({
                       key={t.id}
                       type="button"
                       onClick={() => setSettingsTab(t.id)}
-                      style={
-                        active
-                          ? { backgroundColor: activeTheme.light, color: activeTheme.text }
-                          : undefined
-                      }
                       className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs text-left transition ${
                         active
-                          ? 'font-semibold'
-                          : 'font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                          ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                          : 'font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900'
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">
@@ -2892,7 +2785,7 @@ export function SimpleSettingsPage({
                         <span className="truncate">{t.label}</span>
                       </span>
                       {t.hasDot ? (
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                        <span className="w-2 h-2 rounded-full bg-[var(--fdl-primary)] shrink-0" />
                       ) : (
                         typeof t.count === 'number' && (
                           <span className="text-[11px] font-mono opacity-75 shrink-0">{t.count}</span>
@@ -2918,9 +2811,10 @@ export function SimpleSettingsPage({
                 key={t.id}
                 type="button"
                 onClick={() => setSettingsTab(t.id)}
-                style={active ? { backgroundColor: activeTheme.light, color: activeTheme.text } : undefined}
                 className={`h-8 px-2.5 rounded-lg text-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                  active ? 'font-semibold' : 'font-medium text-slate-600'
+                  active
+                    ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                    : 'font-medium text-slate-700'
                 }`}
               >
                 <span>{t.label}</span>
@@ -2933,20 +2827,13 @@ export function SimpleSettingsPage({
         {/* Scrollable Body (NO sticky subheaders inside) */}
         <div ref={scrollBodyRef} className="flex-1 min-h-0 overflow-y-auto px-6 sm:px-8 py-6">
           <div className="max-w-4xl space-y-8">
-            {/* Panel Header */}
-            <div className="pb-4 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-              <div>
-                <h2 className="text-base font-semibold font-heading text-slate-900">{activeNavMeta.label}</h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Thay đổi được đồng bộ tự động vào hồ sơ cửa hàng
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
+            {(photoMsg || saveStatus === 'saving' || saveStatus === 'saved' || saved || saveStatus === 'error') && (
+              <div className="flex items-center justify-end gap-3 flex-wrap">
                 {photoMsg && (
                   <span className="text-xs font-medium text-emerald-700">{photoMsg}</span>
                 )}
                 {saveStatus === 'saving' && (
-                  <span className="text-xs text-slate-400">Đang lưu...</span>
+                  <span className="text-xs font-light text-slate-900">Đang lưu...</span>
                 )}
                 {(saveStatus === 'saved' || saved) && saveStatus !== 'error' && (
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
@@ -2958,7 +2845,7 @@ export function SimpleSettingsPage({
                   <span className="text-xs font-medium text-rose-600">{saveErrorMsg}</span>
                 )}
               </div>
-            </div>
+            )}
 
             {settingsTab === 'subscription' ? (
               <div className="space-y-8">
@@ -2968,25 +2855,25 @@ export function SimpleSettingsPage({
                   </div>
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pb-6 border-b border-slate-100">
                     <div className="space-y-1">
-                      <div className="text-[11px] font-medium text-slate-500">Gói hiện tại</div>
+                      <div className="text-[11px] font-light text-slate-900">Gói hiện tại</div>
                       <div className="text-sm font-bold font-heading text-slate-900 truncate">{currentPlanLabel}</div>
                     </div>
                     <div className="space-y-1">
-                      <div className="text-[11px] font-medium text-slate-500">Số chi nhánh</div>
+                      <div className="text-[11px] font-light text-slate-900">Số chi nhánh</div>
                       <div className="text-sm font-bold font-heading text-slate-900 tabular-nums">
                         {warehousesCount} / {maxBranchesLabel}
                       </div>
                     </div>
                     <div className="space-y-1">
-                      <div className="text-[11px] font-medium text-slate-500">Ngành hàng</div>
+                      <div className="text-[11px] font-light text-slate-900">Ngành hàng</div>
                       <div className="text-sm font-bold font-heading text-slate-900 truncate">{resolvedIndustryName}</div>
                     </div>
                     <div className="space-y-1">
-                      <div className="text-[11px] font-medium text-slate-500">Hạn sử dụng</div>
+                      <div className="text-[11px] font-light text-slate-900">Hạn sử dụng</div>
                       <div className="flex items-center gap-2 flex-wrap">
                         {expiryMeta.kind === 'lifetime' ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#059669]">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fdl-primary-text)]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                             <span>{expiryMeta.label}</span>
                           </span>
                         ) : expiryMeta.kind === 'unlimited' ? (
@@ -3000,19 +2887,19 @@ export function SimpleSettingsPage({
                                 ? 'text-rose-700'
                                 : expiryMeta.kind === 'warn'
                                   ? 'text-amber-700'
-                                  : 'text-[#059669]'
+                                  : 'text-[var(--fdl-primary-text)]'
                             }`}>
                               <span className={`w-1.5 h-1.5 rounded-full ${
                                 expiryMeta.kind === 'danger'
                                   ? 'bg-rose-600'
                                   : expiryMeta.kind === 'warn'
                                     ? 'bg-amber-500'
-                                    : 'bg-[#059669]'
+                                    : 'bg-[var(--fdl-primary)]'
                               }`} />
                               <span>{expiryMeta.label}</span>
                             </span>
                             {expiryMeta.dateStr && (
-                              <span className="text-[11px] font-mono text-slate-500 tabular-nums">{expiryMeta.dateStr}</span>
+                              <span className="text-[11px] font-mono font-light text-slate-900 tabular-nums">{expiryMeta.dateStr}</span>
                             )}
                           </>
                         )}
@@ -3050,19 +2937,19 @@ export function SimpleSettingsPage({
                       {!user ? (
                         <div className="py-8 text-center space-y-2">
                           <div className="text-sm font-semibold text-slate-900">Đăng nhập để xem lịch sử giao dịch</div>
-                          <p className="text-xs text-slate-500">Các đơn nâng cấp và gia hạn gắn với tài khoản của bạn sẽ hiển thị tại đây.</p>
+                          <p className="text-xs font-light text-slate-900">Các đơn nâng cấp và gia hạn gắn với tài khoản của bạn sẽ hiển thị tại đây.</p>
                         </div>
                       ) : loadingBillingOrders ? (
-                        <div className="py-6 text-xs text-slate-500 text-center">Đang tải lịch sử mua hàng...</div>
+                        <div className="py-6 text-xs font-light text-slate-900 text-center">Đang tải lịch sử mua hàng...</div>
                       ) : billingOrders.length === 0 ? (
                         <div className="py-8 text-center space-y-2">
                           <div className="text-sm font-semibold text-slate-900">Chưa có giao dịch nâng cấp nào</div>
-                          <p className="text-xs text-slate-500">Khi thanh toán nâng cấp hoặc gia hạn, hóa đơn sẽ lưu tự động tại đây.</p>
+                          <p className="text-xs font-light text-slate-900">Khi thanh toán nâng cấp hoặc gia hạn, hóa đơn sẽ lưu tự động tại đây.</p>
                         </div>
                       ) : (
                         <table className="w-full text-left border-collapse text-xs">
                           <thead>
-                            <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                            <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700">
                               <th className="px-3.5 py-2.5">Mã đơn</th>
                               <th className="px-3.5 py-2.5">Ngày tạo</th>
                               <th className="px-3.5 py-2.5">Gói dịch vụ</th>
@@ -3086,9 +2973,9 @@ export function SimpleSettingsPage({
                                 }
                               }
                               return (
-                                <tr key={ord.order_id} className="group hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100">
+                                <tr key={ord.order_id} className="group hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100">
                                   <td className="px-3.5 py-2.5 font-mono font-semibold text-slate-700">{ord.order_id}</td>
-                                  <td className="px-3.5 py-2.5 text-slate-600 tabular-nums">{dateDisplay}</td>
+                                  <td className="px-3.5 py-2.5 font-light text-slate-900 tabular-nums">{dateDisplay}</td>
                                   <td className="px-3.5 py-2.5 font-medium text-slate-900">{ord.product_name}</td>
                                   <td className="px-3.5 py-2.5 text-right font-semibold text-slate-900 tabular-nums">{formatVnd(ord.amount)}</td>
                                   <td className="px-3.5 py-2.5">
@@ -3109,6 +2996,12 @@ export function SimpleSettingsPage({
                       currentTier={tier}
                       industryId={industryId}
                       user={user}
+                      entitlement={activeEntitlement}
+                      limits={limits}
+                      productsCount={productsCount ?? products.filter((p) => !p.isMaterial && !p.isSemiFinished).length}
+                      monthlyOrdersCount={monthlyOrdersCount ?? 0}
+                      staffCount={staffCount ?? (staffList || []).filter((e) => e.loginEnabled).length}
+                      branchesCount={branchesCount ?? ((safeCatalogs?.warehouses || []).length || 1)}
                       coreVersion={versionInfo?.currentCoreVer || 'v1.2.0'}
                       industryVersion={versionInfo?.currentIndVer || preset?.version || 'v1.0.0'}
                       onSelectFree={() => setSettingsTab('profile')}
@@ -3137,15 +3030,15 @@ export function SimpleSettingsPage({
                           type="button"
                           onClick={() => setProfileSubTab('updates')}
                           className={`h-8 px-3.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition ${
-                            profileSubTab === 'updates' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                            profileSubTab === 'updates' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-700 hover:text-slate-900'
                           }`}
                         >
                           <span>Lịch sử cập nhật</span>
-                          {versionInfo?.hasUpdate && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />}
+                          {versionInfo?.hasUpdate && <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />}
                         </button>
                       </div>
-                      <span className="text-xs text-slate-500">
-                        Tiến độ khởi tạo: <strong className="text-slate-900">{storeSetup.completed}/{storeSetup.total}</strong>
+                      <span className="text-xs font-light text-slate-900">
+                        Tiến độ khởi tạo: <strong className="font-semibold text-slate-900">{storeSetup.completed}/{storeSetup.total}</strong>
                       </span>
                     </div>
 
@@ -3167,7 +3060,7 @@ export function SimpleSettingsPage({
                                   try { localStorage.setItem(sk('fdl_pos_shop_name'), v.trim()); } catch {}
                                   if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ shopName: v.trim() || 'Cửa hàng của tôi', name: v.trim() || 'Cửa hàng của tôi' });
                                 }}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                               />
                             </div>
                             <div>
@@ -3176,7 +3069,7 @@ export function SimpleSettingsPage({
                                 type="text"
                                 value={shopTagline}
                                 onChange={(e) => setShopTagline(e.target.value)}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                               />
                             </div>
                             <div>
@@ -3185,7 +3078,7 @@ export function SimpleSettingsPage({
                                 type="tel"
                                 value={shopPhone}
                                 onChange={(e) => setShopPhone(e.target.value)}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-emerald-600"
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                               />
                             </div>
                             <div>
@@ -3195,7 +3088,7 @@ export function SimpleSettingsPage({
                                 value={notifyEmail}
                                 onChange={(e) => setNotifyEmail(e.target.value)}
                                 placeholder="chushop@gmail.com"
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                               />
                             </div>
                             <div>
@@ -3203,7 +3096,7 @@ export function SimpleSettingsPage({
                               <select
                                 value={province}
                                 onChange={(e) => setProvince(e.target.value)}
-                                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                               >
                                 {[
                                   'TP. Hồ Chí Minh',
@@ -3241,7 +3134,7 @@ export function SimpleSettingsPage({
                                 type="text"
                                 value={shopAddress}
                                 onChange={(e) => setShopAddress(e.target.value)}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                               />
                             </div>
                             <div className="sm:col-span-2">
@@ -3250,7 +3143,7 @@ export function SimpleSettingsPage({
                                 type="text"
                                 value={receiptFooter}
                                 onChange={(e) => setReceiptFooter(e.target.value)}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                               />
                             </div>
                           </div>
@@ -3267,7 +3160,7 @@ export function SimpleSettingsPage({
                                 type="text"
                                 value={ownerName}
                                 onChange={(e) => setOwnerName(e.target.value)}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                               />
                             </div>
                             <div>
@@ -3275,7 +3168,7 @@ export function SimpleSettingsPage({
                               <select
                                 value={businessType}
                                 onChange={(e) => setBusinessType(e.target.value)}
-                                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                               >
                                 <option value="hkd_revenue">HKD tính thuế theo % doanh thu</option>
                                 <option value="hkd_declared">Hộ kinh doanh kê khai</option>
@@ -3289,7 +3182,7 @@ export function SimpleSettingsPage({
                                 type="text"
                                 value={taxCode}
                                 onChange={(e) => setTaxCode(e.target.value)}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums text-slate-900 focus:outline-none focus:border-emerald-600"
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                               />
                             </div>
                             <div>
@@ -3298,7 +3191,7 @@ export function SimpleSettingsPage({
                                 type="number"
                                 value={fiscalYear}
                                 onChange={(e) => setFiscalYear(e.target.value)}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums text-slate-900 focus:outline-none focus:border-emerald-600"
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                               />
                             </div>
                           </div>
@@ -3338,7 +3231,7 @@ export function SimpleSettingsPage({
                               className="h-10 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center justify-between transition"
                             >
                               <span className="inline-flex items-center gap-2">
-                                <FileCheck className="w-3.5 h-3.5 text-emerald-600" />
+                                <FileCheck className="w-3.5 h-3.5 text-[var(--fdl-primary)]" />
                                 <span>Xác nhận dịch vụ &amp; Điều khoản sử dụng</span>
                               </span>
                               <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
@@ -3377,8 +3270,7 @@ export function SimpleSettingsPage({
                               <button
                                 type="button"
                                 onClick={() => onApplyUpdate?.()}
-                                style={{ backgroundColor: activeTheme.primary }}
-                                className="h-9 px-4 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 transition"
+                                className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 <span>Đã xem bản mới</span>
@@ -3387,22 +3279,22 @@ export function SimpleSettingsPage({
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                             <div className="space-y-1">
-                              <div className="text-xs font-medium text-slate-500">Phiên bản đang chạy</div>
+                              <div className="text-xs font-light text-slate-900">Phiên bản đang chạy</div>
                               <div className="text-sm font-bold text-slate-900 tabular-nums">
                                 Core {versionInfo?.latestCoreVer || 'v1.2.0'}
                                 {industryId !== 'core' ? ` • ${industryName} ${versionInfo?.latestIndVer || ''}` : ''}
                               </div>
-                              <div className="text-[11px] text-slate-500">
+                              <div className="text-[11px] font-light text-slate-900">
                                 {versionInfo?.latestRelease?.releasedAtLabel
                                   ? `Phát hành: ${versionInfo.latestRelease.releasedAtLabel}`
                                   : 'Tự động đồng bộ mới nhất • Giữ nguyên 100% dữ liệu cũ'}
                               </div>
                             </div>
                             <div className="space-y-1">
-                              <div className="text-xs font-medium text-slate-500">Trạng thái phát hành</div>
+                              <div className="text-xs font-light text-slate-900">Trạng thái phát hành</div>
                               <div className="flex items-center gap-2">
-                                <span className={`inline-flex items-center gap-1.5 text-sm font-bold ${versionInfo?.hasUpdate ? 'text-emerald-700' : 'text-slate-900'}`}>
-                                  <span className={`w-2 h-2 rounded-full ${versionInfo?.hasUpdate ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                                <span className={`inline-flex items-center gap-1.5 text-sm font-bold ${versionInfo?.hasUpdate ? 'text-[var(--fdl-primary-text)]' : 'text-slate-900'}`}>
+                                  <span className={`w-2 h-2 rounded-full ${versionInfo?.hasUpdate ? 'bg-[var(--fdl-primary)]' : 'bg-slate-400'}`} />
                                   {versionInfo?.hasUpdate ? 'Có bản mới' : 'Đã cập nhật'}
                                 </span>
                               </div>
@@ -3439,7 +3331,7 @@ export function SimpleSettingsPage({
                             type="text"
                             value={shopCode}
                             onChange={(e) => setShopCode(e.target.value)}
-                            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-emerald-600"
+                            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
                         </div>
                         <div>
@@ -3447,7 +3339,7 @@ export function SimpleSettingsPage({
                           <select
                             value={currency}
                             onChange={(e) => setCurrency(e.target.value)}
-                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                           >
                             <option value="VND">VNĐ (Việt Nam Đồng)</option>
                             <option value="USD">USD (Đô la Mỹ)</option>
@@ -3458,7 +3350,7 @@ export function SimpleSettingsPage({
                           <select
                             value={timezone}
                             onChange={(e) => setTimezone(e.target.value)}
-                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                           >
                             <option value="Asia/Ho_Chi_Minh">Asia/Ho_Chi_Minh (GMT+7)</option>
                             <option value="Asia/Bangkok">Asia/Bangkok (GMT+7)</option>
@@ -3479,7 +3371,7 @@ export function SimpleSettingsPage({
                             min="0"
                             value={defaultMinStock}
                             onChange={(e) => setDefaultMinStock(e.target.value)}
-                            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums text-slate-900 focus:outline-none focus:border-emerald-600"
+                            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
                         </div>
                         <div>
@@ -3490,7 +3382,7 @@ export function SimpleSettingsPage({
                             value={orderPrefix}
                             onChange={(e) => setOrderPrefix(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                             placeholder="POS"
-                            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono uppercase text-slate-900 focus:outline-none focus:border-emerald-600"
+                            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono uppercase text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
                         </div>
                       </div>
@@ -3499,19 +3391,19 @@ export function SimpleSettingsPage({
                         <label className="py-3 flex items-center justify-between gap-4 cursor-pointer">
                           <div>
                             <div className="text-xs font-medium text-slate-900">Tự động trừ nguyên vật liệu theo định lượng (BOM)</div>
-                            <div className="text-[11px] text-slate-500">Khi bán món có gắn công thức, hệ thống tự trừ tồn nguyên liệu tương ứng</div>
+                            <div className="text-[11px] font-light text-slate-900">Khi bán món có gắn công thức, hệ thống tự trừ tồn nguyên liệu tương ứng</div>
                           </div>
                           <input
                             type="checkbox"
                             checked={enableBomDeduct}
                             onChange={(e) => setEnableBomDeduct(e.target.checked)}
-                            className="w-4 h-4 accent-emerald-600 shrink-0"
+                            className="w-4 h-4 accent-[var(--fdl-primary)] shrink-0"
                           />
                         </label>
                         <div className="py-3 flex items-center justify-between gap-4">
                           <div>
                             <div className="text-xs font-medium text-slate-900">Hiển thị ảnh sản phẩm trên quầy POS</div>
-                            <div className="text-[11px] text-slate-500">Tắt nếu bạn muốn danh sách món gọn hơn trên màn hình nhỏ</div>
+                            <div className="text-[11px] font-light text-slate-900">Tắt nếu bạn muốn danh sách món gọn hơn trên màn hình nhỏ</div>
                           </div>
                           <div className="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5 shrink-0">
                             <button
@@ -3579,38 +3471,26 @@ export function SimpleSettingsPage({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-                        <div>
-                          <label className="block text-xs font-medium text-slate-600 mb-1">Định danh đường dẫn (Slug)</label>
-                          <input
-                            type="text"
-                            value={shopSlug}
-                            onChange={(e) => setShopSlug(e.target.value)}
-                            placeholder="ten-cua-hang"
-                            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-emerald-600"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-600 mb-1">Link đăng nhập riêng cho nhân viên</label>
-                          <div className="flex items-center gap-2">
-                            <div className="flex-1 h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono text-slate-700 flex items-center gap-1.5 truncate">
-                              <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                              <span className="truncate">{storefrontUrl}</span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard?.writeText(storefrontUrl).then(() => {
-                                  setSlugCopied(true);
-                                  setTimeout(() => setSlugCopied(false), 2000);
-                                }).catch(() => {});
-                              }}
-                              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0"
-                            >
-                              <Copy className="w-3.5 h-3.5 text-slate-400" />
-                              <span>{slugCopied ? 'Đã chép' : 'Chép link'}</span>
-                            </button>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">Link đăng nhập riêng cho nhân viên</label>
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono text-slate-900 flex items-center gap-1.5 truncate">
+                            <Link2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                            <span className="truncate">{storefrontUrl}</span>
                           </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(storefrontUrl).then(() => {
+                                setSlugCopied(true);
+                                setTimeout(() => setSlugCopied(false), 2000);
+                              }).catch(() => {});
+                            }}
+                            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0"
+                          >
+                            <Copy className="w-3.5 h-3.5 text-slate-500" />
+                            <span>{slugCopied ? 'Đã chép' : 'Chép link'}</span>
+                          </button>
                         </div>
                       </div>
                     </section>
@@ -3656,7 +3536,7 @@ export function SimpleSettingsPage({
                               onClick={() => handleSelectColorPair(pair)}
                               className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-medium transition ${
                                 activePair
-                                  ? 'border-emerald-600 bg-emerald-50/60 text-slate-900 font-semibold'
+                                  ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-slate-900 font-semibold'
                                   : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                               }`}
                             >
@@ -3830,8 +3710,8 @@ export function SimpleSettingsPage({
                               key={pm.key}
                               className={`h-10 px-3 rounded-lg border flex items-center justify-between gap-2 text-xs font-medium cursor-pointer transition ${
                                 checked
-                                  ? 'border-emerald-600 bg-emerald-50/40 text-slate-900'
-                                  : 'border-slate-200 bg-white text-slate-600'
+                                  ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-slate-900'
+                                  : 'border-slate-200 bg-white text-slate-700'
                               }`}
                             >
                               <span className="truncate">{pm.label}</span>
@@ -3841,7 +3721,7 @@ export function SimpleSettingsPage({
                                 onChange={(e) =>
                                   setEnabledPayMethods((prev) => ({ ...(prev || {}), [pm.key]: e.target.checked }))
                                 }
-                                className="w-4 h-4 accent-emerald-600 shrink-0"
+                                className="w-4 h-4 accent-[var(--fdl-primary)] shrink-0"
                               />
                             </label>
                           );
@@ -3851,13 +3731,13 @@ export function SimpleSettingsPage({
 
                     <section id="sec-pay-vietqr" className="space-y-4 pb-8 border-b border-slate-100">
                       <div className="text-[13px] font-semibold font-heading text-slate-900">
-                        Tài khoản nhận VietQR &amp; Đầu két tiền mặt
+                        Tài khoản nhận VietQR
                       </div>
                       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                         <div className="lg:col-span-7 space-y-3">
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                              <label className="block text-xs font-medium text-slate-600 mb-1">Ngân hàng nhận QR</label>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">Ngân hàng nhận QR</label>
                               <BankPicker
                                 value={bankBin}
                                 onChange={(bin) => {
@@ -3868,7 +3748,7 @@ export function SimpleSettingsPage({
                               />
                             </div>
                             <div>
-                              <label className="block text-xs font-medium text-slate-600 mb-1">Số tài khoản</label>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">Số tài khoản</label>
                               <input
                                 type="text"
                                 value={bankAcc}
@@ -3878,72 +3758,90 @@ export function SimpleSettingsPage({
                                   try { localStorage.setItem(sk('fdl_pos_bank_acc'), v.trim()); } catch {}
                                   if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountNo: v.trim() });
                                 }}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                               />
                             </div>
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                              <label className="block text-xs font-medium text-slate-600 mb-1">Tên chủ tài khoản</label>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">Tên chủ tài khoản</label>
                               <input
                                 type="text"
                                 value={accountName}
                                 onChange={(e) => {
-                                  const v = e.target.value;
-                                  setAccountName(v);
-                                  const upper = v.trim().toUpperCase();
-                                  try { localStorage.setItem(sk('fdl_pos_bank_name'), upper); } catch {}
-                                  if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountName: upper });
+                                  const normalized = normalizeVietQrName(e.target.value, { trim: false });
+                                  setAccountName(normalized);
+                                  const clean = normalized.trim();
+                                  try { localStorage.setItem(sk('fdl_pos_bank_name'), clean); } catch {}
+                                  if (typeof onWorkspaceUpdate === 'function') onWorkspaceUpdate({ accountName: clean });
                                 }}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs uppercase focus:outline-none focus:border-emerald-600"
+                                onBlur={() => {
+                                  const trimmed = normalizeVietQrName(accountName, { trim: true });
+                                  setAccountName(trimmed);
+                                }}
+                                placeholder="NGUYEN VAN A"
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                               />
                             </div>
                             <div>
-                              <label className="block text-xs font-medium text-slate-600 mb-1">Mẫu nội dung chuyển khoản</label>
-                              <input
-                                type="text"
-                                value={transferNoteTemplate}
-                                onChange={(e) => setTransferNoteTemplate(e.target.value)}
-                                placeholder="{MaDon}"
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
-                              />
-                            </div>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-xs font-medium text-slate-600 mb-1">Ví MoMo</label>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">Ví MoMo</label>
                               <input
                                 type="text"
                                 value={momoPhone}
                                 onChange={(e) => setMomoPhone(e.target.value)}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                                placeholder="09xx..."
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                               />
                             </div>
-                            <div>
-                              <label className="block text-xs font-medium text-slate-600 mb-1">Số dư đầu két tiền mặt (đ)</label>
-                              <input
-                                type="number"
-                                min="0"
-                                value={openingCashBalance}
-                                onChange={(e) => setOpeningCashBalance(e.target.value)}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
-                              />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="block text-xs font-medium text-slate-700">Mẫu nội dung chuyển khoản</label>
+                            <input
+                              type="text"
+                              value={transferNoteTemplate}
+                              onChange={(e) => setTransferNoteTemplate(e.target.value)}
+                              placeholder="{MaDon}"
+                              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                            />
+                            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                              {['{MaDon}', '{TenShop}'].map((token) => (
+                                <button
+                                  key={token}
+                                  type="button"
+                                  onClick={() =>
+                                    setTransferNoteTemplate((prev) => {
+                                      const cur = String(prev || '').trim();
+                                      if (!cur) return token;
+                                      if (cur.includes(token)) return cur;
+                                      return `${cur} ${token}`;
+                                    })
+                                  }
+                                  className="rounded-md border border-slate-200 bg-white hover:bg-slate-50 px-2 py-0.5 text-[11px] font-mono text-slate-900 transition"
+                                >
+                                  {token}
+                                </button>
+                              ))}
+                              <span className="text-[11px] font-light text-slate-900">
+                                Khuyến nghị dùng TT {'{MaDon}'} để dễ đối soát sao kê.
+                              </span>
                             </div>
                           </div>
                         </div>
 
                         <div className="lg:col-span-5 text-center space-y-2">
-                          <div className="text-xs font-medium text-slate-600">Xem trước mã VietQR</div>
+                          <div className="text-xs font-medium text-slate-700">Xem trước mã VietQR</div>
                           {previewQrUrl ? (
                             <div className="p-4 rounded-lg bg-slate-50/70 space-y-2">
                               <div className="mx-auto w-fit p-2 rounded-lg bg-white">
                                 <img src={previewQrUrl} alt="VietQR Preview" className="w-36 h-36 object-contain" />
                               </div>
                               <div className="text-xs font-bold text-slate-900 font-mono">{bankAcc}</div>
-                              <div className="text-[11px] text-slate-500">{accountName || 'Chưa nhập tên chủ tài khoản'}</div>
+                              <div className="text-[11px] font-light text-slate-900">
+                                {normalizeVietQrName(accountName, { trim: true }) || 'Chưa nhập tên chủ tài khoản'}
+                              </div>
                             </div>
                           ) : (
-                            <div className="py-10 rounded-lg bg-slate-50/70 text-xs text-slate-400">
+                            <div className="py-10 rounded-lg bg-slate-50/70 text-xs font-light text-slate-900">
                               Nhập số tài khoản để xem trước mã VietQR
                             </div>
                           )}
@@ -3957,34 +3855,45 @@ export function SimpleSettingsPage({
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
                         <div className="sm:col-span-2">
-                          <label className="block text-xs font-medium text-slate-600 mb-1.5">Khổ giấy in mặc định</label>
-                          <div className="grid grid-cols-4 rounded-lg bg-slate-100 p-0.5 gap-0.5">
-                            {['K58', 'K80', 'A5', 'A4'].map((sz) => (
-                              <button
-                                key={sz}
-                                type="button"
-                                onClick={() => {
-                                  setPaperSize(sz);
-                                  try {
-                                    localStorage.setItem(sk('fdl_pos_paper_size'), sz);
-                                    localStorage.setItem('fdl_pos_paper_size', sz);
-                                  } catch {}
-                                }}
-                                className={`h-8 rounded-md text-xs font-bold transition ${
-                                  paperSize === sz ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                                }`}
-                              >
-                                {sz}
-                              </button>
-                            ))}
+                          <label className="block text-xs font-medium text-slate-700 mb-1.5">Khổ giấy in mặc định</label>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-lg bg-slate-100 p-1">
+                            {[
+                              { id: 'K58', dim: '58 mm' },
+                              { id: 'K80', dim: '80 mm' },
+                              { id: 'A5', dim: '148 × 210 mm' },
+                              { id: 'A4', dim: '210 × 297 mm' },
+                            ].map((sz) => {
+                              const active = paperSize === sz.id;
+                              return (
+                                <button
+                                  key={sz.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setPaperSize(sz.id);
+                                    try {
+                                      localStorage.setItem(sk('fdl_pos_paper_size'), sz.id);
+                                      localStorage.setItem('fdl_pos_paper_size', sz.id);
+                                    } catch {}
+                                  }}
+                                  className={`py-1.5 px-2 rounded-md text-center transition ${
+                                    active
+                                      ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs'
+                                      : 'text-slate-700 hover:text-slate-900'
+                                  }`}
+                                >
+                                  <div className="text-xs font-bold leading-tight">{sz.id}</div>
+                                  <div className="text-[11px] font-light text-slate-900 leading-tight">{sz.dim}</div>
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-slate-600 mb-1.5">Số liên in mỗi đơn</label>
+                          <label className="block text-xs font-medium text-slate-700 mb-1.5">Số liên in mỗi đơn</label>
                           <select
                             value={String(printCopies)}
                             onChange={(e) => setPrintCopies(Number(e.target.value) || 1)}
-                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                           >
                             <option value="1">1 liên</option>
                             <option value="2">2 liên</option>
@@ -3992,7 +3901,7 @@ export function SimpleSettingsPage({
                           </select>
                         </div>
                       </div>
-                      <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer pt-1">
+                      <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-900 cursor-pointer pt-1">
                         <input
                           type="checkbox"
                           checked={thermalBold}
@@ -4001,69 +3910,223 @@ export function SimpleSettingsPage({
                             setThermalBold(checked);
                             try { localStorage.setItem('fdl_pos_thermal_bw', checked ? '1' : '0'); } catch {}
                           }}
-                          className="w-4 h-4 accent-emerald-600"
+                          className="w-4 h-4 accent-[var(--fdl-primary)]"
                         />
                         <span>In nét đậm tối ưu cho máy in nhiệt K58 / K80</span>
                       </label>
                     </section>
 
                     <section id="sec-pay-invoice" className="space-y-4">
-                      <div className="flex items-center justify-between gap-3 flex-wrap">
-                        <div className="text-[13px] font-semibold font-heading text-slate-900">
-                          Nội dung hiển thị trên hóa đơn &amp; In thử
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setTestPrintOrder(sampleTestReceiptOrder)}
-                          style={{ backgroundColor: activeTheme.primary }}
-                          className="h-9 px-3.5 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 transition"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                          <span>In thử</span>
-                        </button>
-                      </div>
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                        <div className="lg:col-span-6 space-y-4">
+                          <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <div className="text-[13px] font-semibold font-heading text-slate-900">
+                              Nội dung hiển thị trên hóa đơn &amp; In thử
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setTestPrintOrder(sampleTestReceiptOrder)}
+                              className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              <span>In thử</span>
+                            </button>
+                          </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                        {[
-                          { key: 'showLogo', label: 'Hiện Logo' },
-                          { key: 'showQr', label: 'Hiện mã VietQR' },
-                          { key: 'showAddress', label: 'Địa chỉ & SĐT' },
-                          { key: 'showCashier', label: 'Tên thu ngân' },
-                          { key: 'showNote', label: 'Ghi chú đơn' },
-                        ].map((tg) => (
-                          <label key={tg.key} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer py-1">
-                            <input
-                              type="checkbox"
-                              checked={invoiceToggles?.[tg.key] !== false}
-                              onChange={(e) =>
-                                setInvoiceToggles((prev) => ({ ...(prev || {}), [tg.key]: e.target.checked }))
-                              }
-                              className="w-4 h-4 accent-emerald-600"
-                            />
-                            <span>{tg.label}</span>
-                          </label>
-                        ))}
-                      </div>
+                          <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
+                            {[
+                              { key: 'showLogo', label: 'Hiện Logo cửa hàng' },
+                              { key: 'showQr', label: 'Hiện mã VietQR thanh toán' },
+                              { key: 'showAddress', label: 'Địa chỉ & Hotline cửa hàng' },
+                              { key: 'showCashier', label: 'Tên thu ngân lập hóa đơn' },
+                              { key: 'showNote', label: 'Ghi chú đơn hàng' },
+                            ].map((tg) => (
+                              <label
+                                key={tg.key}
+                                className="py-2.5 flex items-center justify-between gap-3 text-xs text-slate-900 cursor-pointer"
+                              >
+                                <span className="font-medium">{tg.label}</span>
+                                <input
+                                  type="checkbox"
+                                  checked={invoiceToggles?.[tg.key] !== false}
+                                  onChange={(e) =>
+                                    setInvoiceToggles((prev) => ({ ...(prev || {}), [tg.key]: e.target.checked }))
+                                  }
+                                  className="w-4 h-4 accent-[var(--fdl-primary)] shrink-0"
+                                />
+                              </label>
+                            ))}
+                          </div>
 
-                      <div className="max-w-sm text-[11px] text-slate-600 space-y-2 py-4 bg-slate-50/70 px-4 border-t border-b border-slate-200">
-                        <div className="text-center space-y-0.5 pb-2.5 border-b border-dotted border-slate-300">
-                          <div className="text-xs font-extrabold uppercase text-slate-900">{shopName || 'CỬA HÀNG CỦA TÔI'}</div>
-                          {invoiceToggles?.showAddress !== false && shopPhone && <div className="text-[11px]">Hotline: {shopPhone}</div>}
-                          {invoiceToggles?.showAddress !== false && shopAddress && <div className="text-[11px]">{shopAddress}</div>}
-                          <div className="text-[11px] font-mono text-slate-400 pt-0.5">
-                            HÓA ĐƠN BÁN LẺ • {(orderPrefix || 'POS')}-910008
+                          <div className="space-y-1 text-xs">
+                            <div className="font-medium text-slate-700">Lời cảm ơn chân trang hiện tại</div>
+                            <div className="text-xs font-light text-slate-900 italic">
+                              &ldquo;{receiptFooter || 'Cảm ơn quý khách & Hẹn gặp lại!'}&rdquo;
+                            </div>
                           </div>
                         </div>
-                        <div className="space-y-1 py-1 text-[11px]">
-                          <div className="flex justify-between"><span>2x Sản phẩm mẫu A</span><span className="font-mono font-semibold text-slate-800">90.000 đ</span></div>
-                          <div className="flex justify-between"><span>1x Sản phẩm mẫu B</span><span className="font-mono font-semibold text-slate-800">25.000 đ</span></div>
-                        </div>
-                        <div className="flex justify-between items-center pt-2 border-t border-slate-200 font-bold text-slate-900">
-                          <span>TỔNG THANH TOÁN</span>
-                          <span className="text-sm font-mono" style={{ color: activeTheme.text }}>115.000 đ</span>
-                        </div>
-                        <div className="pt-2 border-t border-dotted border-slate-300 text-center text-[11px] italic text-slate-500">
-                          {receiptFooter || 'Cảm ơn quý khách & Hẹn gặp lại!'}
+
+                        <div className="lg:col-span-6">
+                          <div className="bg-slate-50/70 rounded-xl p-4 flex justify-center">
+                            {(() => {
+                              const isLarge = paperSize === 'A4' || paperSize === 'A5';
+                              const widthCls =
+                                paperSize === 'K58'
+                                  ? 'max-w-[230px]'
+                                  : paperSize === 'K80'
+                                  ? 'max-w-[300px]'
+                                  : paperSize === 'A5'
+                                  ? 'max-w-[420px]'
+                                  : 'w-full';
+                              const displayShop = shopName.trim() || 'CỬA HÀNG CỦA TÔI';
+                              const displayCashier =
+                                user?.displayName || formatUserIdentity(user?.email) || ownerName || 'Thu ngân';
+                              const cleanAccOwner = normalizeVietQrName(accountName, { trim: true });
+                              return (
+                                <div
+                                  className={`w-full ${widthCls} bg-white border border-slate-200/90 ${
+                                    isLarge ? 'p-5' : 'p-4'
+                                  } rounded-xl shadow-sm text-slate-900 ${
+                                    thermalBold ? 'font-semibold contrast-125' : ''
+                                  }`}
+                                >
+                                  {isLarge ? (
+                                    <div className="flex items-start justify-between gap-3 border-b-2 border-slate-800 pb-3 mb-3">
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        {invoiceToggles?.showLogo !== false && (
+                                          <img
+                                            src={logoUrl || '/assets/logo.jpg'}
+                                            alt={displayShop}
+                                            className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                                          />
+                                        )}
+                                        <div className="min-w-0">
+                                          <div className="text-sm font-extrabold uppercase tracking-tight truncate">
+                                            {displayShop}
+                                          </div>
+                                          {invoiceToggles?.showAddress !== false && shopPhone && (
+                                            <div className="text-[11px] font-light text-slate-900">ĐT: {shopPhone}</div>
+                                          )}
+                                          {invoiceToggles?.showAddress !== false && shopAddress && (
+                                            <div className="text-[11px] font-light text-slate-900 truncate">{shopAddress}</div>
+                                          )}
+                                        </div>
+                                      </div>
+                                      <div className="text-right shrink-0">
+                                        <div className="text-sm font-black uppercase">PHIẾU TÍNH TIỀN</div>
+                                        <div className="text-[11px] font-mono text-slate-900">
+                                          Mã: {(orderPrefix || 'POS').toUpperCase()}-910008
+                                        </div>
+                                        {invoiceToggles?.showCashier !== false && (
+                                          <div className="text-[11px] font-light text-slate-900">
+                                            Thu ngân: {displayCashier}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="text-center border-b border-dashed border-slate-400 pb-2.5 mb-2.5">
+                                      {invoiceToggles?.showLogo !== false && (
+                                        <img
+                                          src={logoUrl || '/assets/logo.jpg'}
+                                          alt={displayShop}
+                                          className="w-10 h-10 rounded-lg object-cover border border-slate-200 mx-auto mb-1.5"
+                                        />
+                                      )}
+                                      <div className="text-xs font-extrabold uppercase tracking-tight">
+                                        {displayShop}
+                                      </div>
+                                      {invoiceToggles?.showAddress !== false && (shopPhone || shopAddress) && (
+                                        <div className="text-[11px] font-light text-slate-900 mt-0.5 space-y-0.5">
+                                          {shopAddress && <div>{shopAddress}</div>}
+                                          {shopPhone && <div>Hotline: {shopPhone}</div>}
+                                        </div>
+                                      )}
+                                      <div className="text-sm font-black tracking-wide mt-2">PHIẾU TÍNH TIỀN</div>
+                                      <div className="mt-1.5 pt-1.5 border-t border-dotted border-slate-300 text-[11px] text-slate-900 space-y-0.5 text-left">
+                                        <div className="flex justify-between gap-2">
+                                          <span className="font-light">Mã phiếu:</span>
+                                          <span className="font-mono font-bold">
+                                            {(orderPrefix || 'POS').toUpperCase()}-910008
+                                          </span>
+                                        </div>
+                                        {invoiceToggles?.showCashier !== false && (
+                                          <div className="flex justify-between gap-2">
+                                            <span className="font-light">Thu ngân:</span>
+                                            <span className="font-semibold">{displayCashier}</span>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {invoiceToggles?.showNote !== false && (
+                                    <div className="text-[11px] text-slate-900 pb-2 mb-2 border-b border-dashed border-slate-300">
+                                      <span className="font-semibold">Ghi chú:</span> Giao hàng giờ hành chính
+                                    </div>
+                                  )}
+
+                                  <div className="border-b border-dashed border-slate-400 pb-2 mb-2 text-[11px] space-y-1.5">
+                                    <div className="flex justify-between gap-2">
+                                      <div>
+                                        <div className="font-semibold text-slate-900">1. Sản phẩm mẫu A</div>
+                                        <div className="font-light text-slate-900 tabular-nums pl-2">2 × 45.000đ</div>
+                                      </div>
+                                      <div className="font-bold tabular-nums whitespace-nowrap">90.000đ</div>
+                                    </div>
+                                    <div className="flex justify-between gap-2">
+                                      <div>
+                                        <div className="font-semibold text-slate-900">2. Sản phẩm mẫu B</div>
+                                        <div className="font-light text-slate-900 tabular-nums pl-2">1 × 25.000đ</div>
+                                      </div>
+                                      <div className="font-bold tabular-nums whitespace-nowrap">25.000đ</div>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex justify-between items-center text-xs font-black py-1.5 my-1 border-y-2 border-slate-900 tabular-nums">
+                                    <span>TỔNG CỘNG</span>
+                                    <span>115.000đ</span>
+                                  </div>
+
+                                  {invoiceToggles?.showQr !== false && (
+                                    <div className="flex flex-col items-center my-2 pt-2.5 border-t border-dashed border-slate-300">
+                                      {previewQrUrl ? (
+                                        <div className="p-1.5 rounded-lg border border-slate-200 bg-white">
+                                          <img
+                                            src={previewQrUrl}
+                                            alt="VietQR"
+                                            className={paperSize === 'K58' ? 'w-24 h-24 object-contain' : 'w-28 h-28 object-contain'}
+                                          />
+                                        </div>
+                                      ) : (
+                                        <div className="px-3 py-2 rounded-lg border border-dashed border-slate-300 text-[11px] font-light text-slate-900 text-center">
+                                          Chưa nhập STK VietQR
+                                        </div>
+                                      )}
+                                      <div className="text-[11px] font-light text-slate-900 text-center mt-1.5 space-y-0.5">
+                                        {bankAcc.trim() && (
+                                          <div>
+                                            STK: <span className="font-mono font-bold">{bankAcc.trim()}</span>
+                                            {cleanAccOwner ? ` • ${cleanAccOwner}` : ''}
+                                          </div>
+                                        )}
+                                        <div>
+                                          Nội dung CK: <span className="font-mono font-bold">{resolvedTransferPreview}</span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  <div className="text-center text-[11px] font-light text-slate-900 border-t border-dashed border-slate-300 pt-2 mt-2 space-y-0.5">
+                                    <div className="font-bold text-slate-900">
+                                      {receiptFooter || 'Cảm ơn quý khách & Hẹn gặp lại!'}
+                                    </div>
+                                    <div>Phiếu tính tiền nội bộ • Khổ {paperSize}</div>
+                                  </div>
+                                </div>
+                              );
+                            })()}
+                          </div>
                         </div>
                       </div>
                     </section>
@@ -4074,7 +4137,7 @@ export function SimpleSettingsPage({
                 {settingsTab === 'catalogs' && (
                   <div className="space-y-8">
                     <div className="flex items-center justify-between gap-3 pb-2 border-b border-slate-100">
-                      <span className="text-xs text-slate-500">Tùy chỉnh danh mục theo ngành hàng của bạn</span>
+                      <span className="text-xs font-light text-slate-900">Tùy chỉnh danh mục theo ngành hàng của bạn</span>
                       <button
                         type="button"
                         onClick={() => onUpdateCatalogs?.(getDefaultCatalogs(industryId, workspace))}
@@ -4103,7 +4166,7 @@ export function SimpleSettingsPage({
                             ))}
                           </div>
                           <div className="flex items-center gap-2 pt-1">
-                            <input type="text" value={newProdCat} onChange={(e) => setNewProdCat(e.target.value)} placeholder="Thêm nhóm sản phẩm" className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
+                            <input type="text" value={newProdCat} onChange={(e) => setNewProdCat(e.target.value)} placeholder="Thêm nhóm sản phẩm" className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]" />
                             <button type="button" onClick={() => { const v = newProdCat.trim(); if (!v || safeCatalogs.productCategories.includes(v)) return; onUpdateCatalogs?.({ ...safeCatalogs, productCategories: [...safeCatalogs.productCategories, v] }); setNewProdCat(''); }} className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm</button>
                           </div>
                         </div>
@@ -4121,7 +4184,7 @@ export function SimpleSettingsPage({
                             ))}
                           </div>
                           <div className="flex items-center gap-2 pt-1">
-                            <input type="text" value={newUnit} onChange={(e) => setNewUnit(e.target.value)} placeholder="Thêm đơn vị tính" className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
+                            <input type="text" value={newUnit} onChange={(e) => setNewUnit(e.target.value)} placeholder="Thêm đơn vị tính" className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]" />
                             <button type="button" onClick={() => { const v = newUnit.trim(); if (!v || safeCatalogs.units.includes(v)) return; onUpdateCatalogs?.({ ...safeCatalogs, units: [...safeCatalogs.units, v] }); setNewUnit(''); }} className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm</button>
                           </div>
                         </div>
@@ -4177,7 +4240,7 @@ export function SimpleSettingsPage({
                               value={newExpName}
                               onChange={(e) => setNewExpName(e.target.value)}
                               placeholder="Tên khoản chi"
-                              className="flex-1 min-w-[160px] h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                              className="flex-1 min-w-[160px] h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                             />
                             <SaasSelect
                               size="md"
@@ -4206,8 +4269,7 @@ export function SimpleSettingsPage({
                                 });
                                 setNewExpName('');
                               }}
-                              style={{ backgroundColor: activeTheme.primary }}
-                              className="h-9 px-3 rounded-lg text-white text-xs font-semibold hover:opacity-90"
+                              className="h-9 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition"
                             >
                               + Thêm chi phí
                             </button>
@@ -4219,7 +4281,7 @@ export function SimpleSettingsPage({
                           <div className="flex flex-wrap gap-1.5">
                             {safeCatalogs.incomeSources.map((src) => (
                               <span key={src} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100/80 text-xs font-medium text-slate-700">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                                 <span>{src}</span>
                                 {safeCatalogs.incomeSources.length > 1 && (
                                   <button type="button" onClick={() => onUpdateCatalogs?.({ ...safeCatalogs, incomeSources: safeCatalogs.incomeSources.filter((x) => x !== src) })} className="text-slate-400 hover:text-rose-600"><X className="w-3 h-3" /></button>
@@ -4228,7 +4290,7 @@ export function SimpleSettingsPage({
                             ))}
                           </div>
                           <div className="flex items-center gap-2 pt-1">
-                            <input type="text" value={newIncomeSrc} onChange={(e) => setNewIncomeSrc(e.target.value)} placeholder="Thêm nguồn thu" className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
+                            <input type="text" value={newIncomeSrc} onChange={(e) => setNewIncomeSrc(e.target.value)} placeholder="Thêm nguồn thu" className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]" />
                             <button type="button" onClick={() => { const v = newIncomeSrc.trim(); if (!v || safeCatalogs.incomeSources.includes(v)) return; onUpdateCatalogs?.({ ...safeCatalogs, incomeSources: [...safeCatalogs.incomeSources, v] }); setNewIncomeSrc(''); }} className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm</button>
                           </div>
                         </div>
@@ -4250,13 +4312,13 @@ export function SimpleSettingsPage({
                                   <div className="text-xs font-medium text-slate-900 flex items-center gap-2">
                                     <span>{acc.label}</span>
                                     {acc.isDefault && (
-                                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)]">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                                         Mặc định
                                       </span>
                                     )}
                                   </div>
-                                  <div className="text-[11px] text-slate-400 font-mono">
+                                  <div className="text-[11px] font-light text-slate-900 font-mono">
                                     {acc.type === 'cash' ? 'Tiền mặt' : acc.type === 'ewallet' ? 'Ví điện tử' : 'Chuyển khoản'}
                                     {acc.accountNo ? ` • ${acc.accountNo}` : ''}
                                   </div>
@@ -4282,10 +4344,10 @@ export function SimpleSettingsPage({
                             ))}
                           </div>
                           <div className="pt-2 flex items-center gap-2 flex-wrap">
-                            <input type="text" value={newAccLabel} onChange={(e) => setNewAccLabel(e.target.value)} placeholder="Tên TK / Ví" className="flex-1 min-w-[130px] h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600" />
+                            <input type="text" value={newAccLabel} onChange={(e) => setNewAccLabel(e.target.value)} placeholder="Tên TK / Ví" className="flex-1 min-w-[130px] h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[var(--fdl-primary)]" />
                             <SaasSelect size="md" accentColor={activeTheme.primary} value={newAccType} onChange={setNewAccType} options={[{ value: 'bank', label: 'Ngân hàng' }, { value: 'ewallet', label: 'Ví điện tử' }, { value: 'cash', label: 'Tiền mặt' }]} className="w-28" />
-                            <input type="text" value={newAccNo} onChange={(e) => setNewAccNo(e.target.value)} placeholder="Số TK" className="w-28 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600" />
-                            <button type="button" onClick={() => { if (!newAccLabel.trim()) return; const item = { id: `ACC-${Date.now().toString().slice(-6)}`, label: newAccLabel.trim(), type: newAccType, accountNo: newAccNo.trim(), active: true, isDefault: false }; onUpdateCatalogs?.({ ...safeCatalogs, paymentAccounts: [...safeCatalogs.paymentAccounts, item] }); setNewAccLabel(''); setNewAccNo(''); }} style={{ backgroundColor: activeTheme.primary }} className="h-9 px-3 rounded-lg text-white text-xs font-semibold hover:opacity-90">+ Thêm</button>
+                            <input type="text" value={newAccNo} onChange={(e) => setNewAccNo(e.target.value)} placeholder="Số TK" className="w-28 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]" />
+                            <button type="button" onClick={() => { if (!newAccLabel.trim()) return; const item = { id: `ACC-${Date.now().toString().slice(-6)}`, label: newAccLabel.trim(), type: newAccType, accountNo: newAccNo.trim(), active: true, isDefault: false }; onUpdateCatalogs?.({ ...safeCatalogs, paymentAccounts: [...safeCatalogs.paymentAccounts, item] }); setNewAccLabel(''); setNewAccNo(''); }} className="h-9 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition">+ Thêm</button>
                           </div>
                         </div>
 
@@ -4303,7 +4365,7 @@ export function SimpleSettingsPage({
                               ))}
                             </div>
                             <div className="flex items-center gap-2">
-                              <input type="text" value={newChannel} onChange={(e) => setNewChannel(e.target.value)} placeholder="Thêm kênh bán hàng" className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
+                              <input type="text" value={newChannel} onChange={(e) => setNewChannel(e.target.value)} placeholder="Thêm kênh bán hàng" className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]" />
                               <button type="button" onClick={() => { const v = newChannel.trim(); if (!v) return; onUpdateCatalogs?.({ ...safeCatalogs, salesChannels: [...(safeCatalogs.salesChannels || []), v] }); setNewChannel(''); }} className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm</button>
                             </div>
                           </div>
@@ -4315,7 +4377,7 @@ export function SimpleSettingsPage({
                                 <div key={wh.id} className="py-2 flex items-center justify-between gap-2 text-xs">
                                   <div>
                                     <span className="font-medium text-slate-900">{wh.name}</span>
-                                    <span className="ml-2 font-mono text-[11px] text-slate-400">{wh.id}</span>
+                                    <span className="ml-2 font-mono text-[11px] font-light text-slate-900">{wh.id}</span>
                                   </div>
                                   {(safeCatalogs.warehouses || []).length > 1 && (
                                     <button type="button" onClick={() => onUpdateCatalogs?.({ ...safeCatalogs, warehouses: safeCatalogs.warehouses.filter((x) => x.id !== wh.id) })} className="p-1 text-slate-400 hover:text-rose-600"><Trash2 className="w-3.5 h-3.5" /></button>
@@ -4324,8 +4386,8 @@ export function SimpleSettingsPage({
                               ))}
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                              <input type="text" value={newWhName} onChange={(e) => setNewWhName(e.target.value)} placeholder="Tên kho / chi nhánh" className="h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
-                              <input type="text" value={newWhMgr} onChange={(e) => setNewWhMgr(e.target.value)} placeholder="Người phụ trách" className="h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600" />
+                              <input type="text" value={newWhName} onChange={(e) => setNewWhName(e.target.value)} placeholder="Tên kho / chi nhánh" className="h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]" />
+                              <input type="text" value={newWhMgr} onChange={(e) => setNewWhMgr(e.target.value)} placeholder="Người phụ trách" className="h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]" />
                               <button type="button" onClick={() => { if (!newWhName.trim()) return; const wh = { id: `KHO-${Date.now().toString().slice(-6)}`, code: `KHO-${(safeCatalogs.warehouses || []).length + 1}`, name: newWhName.trim(), address: newWhAddr.trim(), manager: newWhMgr.trim() }; onUpdateCatalogs?.({ ...safeCatalogs, warehouses: [...(safeCatalogs.warehouses || []), wh] }); setNewWhName(''); setNewWhAddr(''); setNewWhMgr(''); }} className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">+ Thêm Kho</button>
                             </div>
                           </div>
@@ -4335,161 +4397,7 @@ export function SimpleSettingsPage({
                   </div>
                 )}
 
-                {/* 6. KHUYẾN MÃI & TÍCH ĐIỂM */}
-                {settingsTab === 'promos' && (
-                  <div className="space-y-8">
-                    <section id="sec-promos-list" className="space-y-4">
-                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                        <div className="text-xs text-slate-500">Bật/tắt các mức giảm giá cố định hiển thị ngoài quầy POS &amp; Lên đơn</div>
-                        <span className="text-[11px] font-mono text-slate-400">DSC-XXXXXX</span>
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse">
-                          <thead>
-                            <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                              <th className="py-2.5 px-3 w-12">Bật</th>
-                              <th className="py-2.5 px-3">Mã / Tên chương trình</th>
-                              <th className="py-2.5 px-3">Áp dụng cho</th>
-                              <th className="py-2.5 px-3">Mức giảm</th>
-                              <th className="py-2.5 px-3">Đơn tối thiểu</th>
-                              <th className="py-2.5 px-3">Hiệu lực / Ghi chú bill</th>
-                              <th className="py-2.5 px-3 w-14"></th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 text-xs">
-                            {promotions.map((pr) => (
-                              <tr key={pr.id} className={pr.active !== false ? 'bg-white hover:bg-slate-50/70' : 'bg-white opacity-55'}>
-                                <td className="py-3 px-3">
-                                  <input
-                                    type="checkbox"
-                                    checked={pr.active !== false}
-                                    onChange={() =>
-                                      persistPromotions(
-                                        promotions.map((x) => (x.id === pr.id ? { ...x, active: x.active === false } : x))
-                                      )
-                                    }
-                                    className="w-4 h-4 accent-emerald-600 cursor-pointer"
-                                  />
-                                </td>
-                                <td className="py-3 px-3">
-                                  <div className="font-semibold text-slate-900">
-                                    {String(pr.label || '').replace(/\s*\(-[\d.,]+[%đd]\)\s*$/i, '').trim() || pr.label}
-                                  </div>
-                                  <div className="font-mono text-[11px] text-slate-400">{pr.id}</div>
-                                </td>
-                                <td className="py-3 px-3 text-slate-600">{pr.target || 'Toàn đơn hàng'}</td>
-                                <td className="py-3 px-3 font-bold text-emerald-700 tabular-nums">
-                                  {pr.type === 'percent' ? `-${pr.val}%` : `-${formatVnd(pr.val)}`}
-                                </td>
-                                <td className="py-3 px-3 text-slate-600 tabular-nums">
-                                  {Number(pr.minOrder) > 0 ? formatVnd(pr.minOrder) : 'Không giới hạn'}
-                                </td>
-                                <td className="py-3 px-3 text-slate-600">
-                                  <div>{pr.reason || '—'}</div>
-                                  {(pr.startDate || pr.endDate) && (
-                                    <div className="text-[11px] text-slate-400 font-mono">
-                                      {pr.startDate || '...'} – {pr.endDate || '...'}
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="py-3 px-3 text-right">
-                                  <button
-                                    type="button"
-                                    onClick={() => persistPromotions(promotions.filter((x) => x.id !== pr.id))}
-                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                                    title="Xóa chương trình"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </section>
-
-                    <section id="sec-promos-add" className="pt-4 border-t border-slate-200 space-y-3">
-                      <div className="text-[13px] font-semibold font-heading text-slate-900">Thêm chính sách chiết khấu</div>
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                        <div className="sm:col-span-3">
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Tên chính sách *</label>
-                          <input
-                            type="text"
-                            value={newPromoLabel}
-                            onChange={(e) => setNewPromoLabel(e.target.value)}
-                            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Áp dụng cho</label>
-                          <SaasSelect
-                            size="md"
-                            accentColor={activeTheme.primary}
-                            value={newPromoTarget}
-                            onChange={setNewPromoTarget}
-                            options={['Toàn đơn hàng', 'Khách VIP / Sỉ', 'Theo Nhóm SP', 'Theo Kênh bán']}
-                            className="w-full"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Kiểu &amp; Giá trị *</label>
-                          <div className="flex gap-1.5">
-                            <SaasSelect
-                              size="md"
-                              accentColor={activeTheme.primary}
-                              value={newPromoType}
-                              onChange={setNewPromoType}
-                              options={[
-                                { value: 'percent', label: '%' },
-                                { value: 'amount', label: 'đ' },
-                              ]}
-                              className="w-16 shrink-0"
-                            />
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={newPromoVal}
-                              onChange={(e) => setNewPromoVal(e.target.value.replace(/[^\d]/g, ''))}
-                              className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums focus:outline-none focus:border-emerald-600"
-                            />
-                          </div>
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Đơn tối thiểu (đ)</label>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={newPromoMinOrder}
-                            onChange={(e) => setNewPromoMinOrder(e.target.value.replace(/[^\d]/g, ''))}
-                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums focus:outline-none focus:border-emerald-600"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Ghi chú in bill</label>
-                          <input
-                            type="text"
-                            value={newPromoReason}
-                            onChange={(e) => setNewPromoReason(e.target.value)}
-                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-emerald-600"
-                          />
-                        </div>
-                        <div className="sm:col-span-1">
-                          <button
-                            type="button"
-                            onClick={handleAddPromo}
-                            style={{ backgroundColor: activeTheme.primary }}
-                            className="w-full h-9 px-2 rounded-lg text-white text-xs font-semibold hover:opacity-90 transition"
-                          >
-                            + Thêm
-                          </button>
-                        </div>
-                      </div>
-                    </section>
-                  </div>
-                )}
-
-                {/* 7. PHÂN QUYỀN & BẢO MẬT (NO 4-digit PIN, NO duplicate staff table) */}
+                {/* 6. PHÂN QUYỀN & BẢO MẬT (NO 4-digit PIN, NO duplicate staff table) */}
                 {settingsTab === 'security' && (
                   <div className="space-y-8">
                     <section id="sec-sec-staff-cta" className="pb-6 border-b border-slate-100 flex items-center justify-between gap-4 flex-wrap">
@@ -4497,15 +4405,14 @@ export function SimpleSettingsPage({
                         <div className="text-[13px] font-semibold font-heading text-slate-900">
                           Tài khoản &amp; Phân quyền nhân sự
                         </div>
-                        <div className="text-xs text-slate-500">
+                        <div className="text-xs font-light text-slate-900">
                           Thêm nhân viên, cấp SĐT + mật khẩu đăng nhập, khóa hoặc thu hồi quyền tại trang Nhân sự.
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => (onGoHrStaff ? onGoHrStaff() : onNavigateTab?.('hr_staff'))}
-                        style={{ backgroundColor: activeTheme.primary }}
-                        className="h-9 px-4 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 transition shrink-0"
+                        className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0"
                       >
                         <span>Quản lý tài khoản nhân sự</span>
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -4519,7 +4426,7 @@ export function SimpleSettingsPage({
                       <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse text-xs">
                           <thead>
-                            <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                            <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700">
                               <th className="py-2 pr-3">Quyền thao tác</th>
                               <th className="py-2 px-3 text-center w-24">Quản lý</th>
                               <th className="py-2 pl-3 text-center w-24">Thu ngân</th>
@@ -4539,13 +4446,13 @@ export function SimpleSettingsPage({
                               };
                               return (
                                 <tr key={perm.key} className="hover:bg-slate-50/70">
-                                  <td className="py-2.5 pr-3 text-slate-700">{perm.label}</td>
+                                  <td className="py-2.5 pr-3 text-slate-900">{perm.label}</td>
                                   <td className="py-2.5 px-3 text-center">
                                     <input
                                       type="checkbox"
                                       checked={mgrVal}
                                       onChange={(e) => togglePerm('manager', e.target.checked)}
-                                      className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                                      className="w-4 h-4 accent-[var(--fdl-primary)] cursor-pointer"
                                     />
                                   </td>
                                   <td className="py-2.5 pl-3 text-center">
@@ -4553,7 +4460,7 @@ export function SimpleSettingsPage({
                                       type="checkbox"
                                       checked={staffVal}
                                       onChange={(e) => togglePerm('staff', e.target.checked)}
-                                      className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                                      className="w-4 h-4 accent-[var(--fdl-primary)] cursor-pointer"
                                     />
                                   </td>
                                 </tr>
@@ -4569,7 +4476,7 @@ export function SimpleSettingsPage({
                         <div className="text-[13px] font-semibold font-heading text-slate-900">
                           Khóa tọa độ cửa hàng (GPS Geofencing)
                         </div>
-                        <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700">
+                        <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-900">
                           <input
                             type="checkbox"
                             checked={!!safeSec.requireGpsForStaff}
@@ -4580,7 +4487,7 @@ export function SimpleSettingsPage({
                                 checked ? 'Bật khóa định vị GPS tại cửa hàng cho Nhân viên/Quản lý' : 'Tắt khóa định vị GPS tại cửa hàng'
                               );
                             }}
-                            className="accent-emerald-600 w-4 h-4 shrink-0"
+                            className="accent-[var(--fdl-primary)] w-4 h-4 shrink-0"
                           />
                           <span>Bắt buộc đứng trong bán kính cửa hàng</span>
                         </label>
@@ -4591,7 +4498,7 @@ export function SimpleSettingsPage({
                           <div key={loc.id} className="py-2.5 flex items-center justify-between gap-2">
                             <div className="min-w-0">
                               <div className="text-xs font-semibold text-slate-900 truncate">{loc.name}</div>
-                              <div className="text-[11px] font-mono text-slate-500">
+                              <div className="text-[11px] font-mono font-light text-slate-900">
                                 {Number(loc.lat).toFixed(5)}, {Number(loc.lng).toFixed(5)} &bull; Bán kính {loc.radiusMeters || 150}m
                               </div>
                             </div>
@@ -4611,7 +4518,7 @@ export function SimpleSettingsPage({
                           </div>
                         ))}
                         {(safeSec.storeLocations || []).length === 0 && (
-                          <div className="py-4 text-xs text-slate-400">
+                          <div className="py-4 text-xs font-light text-slate-900">
                             Chưa gắn tọa độ cửa hàng. Bấm &ldquo;Lấy GPS hiện tại&rdquo; khi đang đứng tại tiệm.
                           </div>
                         )}
@@ -4624,7 +4531,7 @@ export function SimpleSettingsPage({
                             value={newLocName}
                             onChange={(e) => setNewLocName(e.target.value)}
                             placeholder="Tên chi nhánh / cửa hàng"
-                            className="flex-1 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                            className="flex-1 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
                           <SaasSelect
                             size="md"
@@ -4647,14 +4554,14 @@ export function SimpleSettingsPage({
                             value={newLocLat}
                             onChange={(e) => setNewLocLat(e.target.value)}
                             placeholder="Vĩ độ"
-                            className="w-32 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+                            className="w-32 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
                           <input
                             type="text"
                             value={newLocLng}
                             onChange={(e) => setNewLocLng(e.target.value)}
                             placeholder="Kinh độ"
-                            className="w-32 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+                            className="w-32 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
                           <button
                             type="button"
@@ -4709,13 +4616,13 @@ export function SimpleSettingsPage({
                               setNewLocLat('');
                               setNewLocLng('');
                             }}
-                            style={{ backgroundColor: activeTheme.primary }}
-                            className="h-9 px-3 rounded-lg text-white text-xs font-semibold hover:opacity-90"
+                            style={undefined}
+                            className="h-9 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition"
                           >
                             + Lưu điểm
                           </button>
                         </div>
-                        {gpsMsg && <div className="text-[11px] text-emerald-700 font-medium">{gpsMsg}</div>}
+                        {gpsMsg && <div className="text-[11px] text-[var(--fdl-primary-text)] font-medium">{gpsMsg}</div>}
                       </div>
                     </section>
 
@@ -4724,7 +4631,7 @@ export function SimpleSettingsPage({
                         <div className="text-[13px] font-semibold font-heading text-slate-900">
                           Thiết bị đang đăng nhập ({(activeSessions || []).filter((s) => !s.revoked).length})
                         </div>
-                        <span className="text-[11px] text-slate-400">Chủ tối đa 2 máy • NV 1 máy/tài khoản</span>
+                        <span className="text-[11px] font-light text-slate-900">Chủ tối đa 2 máy • NV 1 máy/tài khoản</span>
                       </div>
                       <div className="divide-y divide-slate-100">
                         {(activeSessions || []).filter((s) => !s.revoked).map((sess) => {
@@ -4733,11 +4640,11 @@ export function SimpleSettingsPage({
                             <div key={sess.id} className="py-2.5 flex items-center justify-between gap-2">
                               <div className="min-w-0">
                                 <div className="text-xs font-medium text-slate-900 flex items-center gap-1.5">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
                                   <span className="truncate">{sess.deviceLabel || 'Trình duyệt'}</span>
-                                  {isMe && <span className="text-[11px] font-semibold text-emerald-700">(Máy này)</span>}
+                                  {isMe && <span className="text-[11px] font-semibold text-[var(--fdl-primary-text)]">(Máy này)</span>}
                                 </div>
-                                <div className="text-[11px] text-slate-500 font-mono truncate">
+                                <div className="text-[11px] font-light text-slate-900 font-mono truncate">
                                   {formatUserIdentity(sess.email)} &bull; {sess.lastActiveStr || 'Đang hoạt động'}
                                 </div>
                               </div>
@@ -4754,14 +4661,14 @@ export function SimpleSettingsPage({
                           );
                         })}
                         {(activeSessions || []).filter((s) => !s.revoked).length === 0 && (
-                          <div className="py-3 text-xs text-slate-400">Chưa có thiết bị nào đang hoạt động.</div>
+                          <div className="py-3 text-xs font-light text-slate-900">Chưa có thiết bị nào đang hoạt động.</div>
                         )}
                       </div>
                     </section>
 
                     <section id="sec-sec-demo" className="space-y-2.5">
                       <div className="text-[13px] font-semibold font-heading text-rose-700">Dữ liệu mẫu khởi tạo</div>
-                      <div className="text-xs text-slate-500 leading-relaxed">
+                      <div className="text-xs font-light text-slate-900 leading-relaxed">
                         Xóa toàn bộ sản phẩm, đơn hàng, sổ quỹ &amp; ca mẫu để bắt đầu nhập dữ liệu thật của tiệm (không xóa dữ liệu bạn tự tạo).
                       </div>
                       <button
@@ -4780,22 +4687,22 @@ export function SimpleSettingsPage({
                   </div>
                 )}
 
-                {/* 8. NHẬT KÝ HỆ THỐNG */}
+                {/* 7. NHẬT KÝ HỆ THỐNG */}
                 {settingsTab === 'logs' && (
                   <div className="space-y-6">
                     <section id="sec-logs-filter" className="pb-3 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
-                      <div className="text-xs text-slate-500">Ghi nhận tự động mọi thao tác Thêm / Sửa / Xóa / Thiết lập bảo mật</div>
+                      <div className="text-xs font-light text-slate-900">Ghi nhận tự động mọi thao tác Thêm / Sửa / Xóa / Thiết lập bảo mật</div>
                       <div className="flex items-center gap-2 flex-wrap">
                         <input
                           type="search"
                           value={auditQuery}
                           onChange={(e) => setAuditQuery(e.target.value)}
                           placeholder="Tìm tài khoản, hành động..."
-                          className="h-9 w-52 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                          className="h-9 w-52 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                         />
                         <SaasSelect
                           size="md"
-                          accentColor={activeTheme.primary}
+                          accentColor="var(--fdl-primary, #059669)"
                           value={auditRoleFilter}
                           onChange={setAuditRoleFilter}
                           options={[
@@ -4812,7 +4719,7 @@ export function SimpleSettingsPage({
                     <section id="sec-logs-table" className="overflow-x-auto">
                       <table className="w-full text-left border-collapse">
                         <thead>
-                          <tr className="bg-white border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                          <tr className="bg-white border-b border-slate-200 text-xs font-semibold text-slate-700">
                             <th className="py-2.5 pr-3 w-28">Mã Log</th>
                             <th className="py-2.5 px-3 w-36">Thời gian</th>
                             <th className="py-2.5 px-3 w-48">Tài khoản</th>
@@ -4824,17 +4731,17 @@ export function SimpleSettingsPage({
                         <tbody className="divide-y divide-slate-100 text-xs">
                           {filteredAuditLogs.slice(0, 80).map((log) => (
                             <tr key={log.id} className="hover:bg-slate-50/70">
-                              <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">{log.id}</td>
-                              <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">{log.timeStr}</td>
-                              <td className="py-2.5 px-3 text-[11px] font-mono font-medium text-slate-800 truncate max-w-[190px]">
+                              <td className="py-2.5 pr-3 font-mono text-[11px] font-light text-slate-900 whitespace-nowrap">{log.id}</td>
+                              <td className="py-2.5 px-3 font-mono text-[11px] font-light text-slate-900 whitespace-nowrap">{log.timeStr}</td>
+                              <td className="py-2.5 px-3 text-[11px] font-mono font-medium text-slate-900 truncate max-w-[190px]">
                                 {formatUserIdentity(log.actorEmail)}
                               </td>
                               <td className="py-2.5 px-3">
-                                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-900">
                                   <span
                                     className={`w-1.5 h-1.5 rounded-full ${
                                       log.actorRole === 'owner'
-                                        ? 'bg-emerald-500'
+                                        ? 'bg-[var(--fdl-primary)]'
                                         : log.actorRole === 'manager'
                                           ? 'bg-indigo-500'
                                           : 'bg-slate-400'
@@ -4843,16 +4750,16 @@ export function SimpleSettingsPage({
                                   {log.actorRole === 'owner' ? 'Chủ shop' : log.actorRole === 'manager' ? 'Quản lý' : 'Thu ngân'}
                                 </span>
                               </td>
-                              <td className="py-2.5 px-3 font-semibold text-slate-700">{log.module}</td>
-                              <td className="py-2.5 pl-3 text-slate-800">
+                              <td className="py-2.5 px-3 font-semibold text-slate-900">{log.module}</td>
+                              <td className="py-2.5 pl-3 text-slate-900">
                                 {log.summary}
-                                {log.geoNote && <span className="ml-2 text-[11px] text-slate-400 font-mono">({log.geoNote})</span>}
+                                {log.geoNote && <span className="ml-2 text-[11px] font-light text-slate-900 font-mono">({log.geoNote})</span>}
                               </td>
                             </tr>
                           ))}
                           {filteredAuditLogs.length === 0 && (
                             <tr>
-                              <td colSpan={6} className="py-10 text-center text-xs text-slate-400">
+                              <td colSpan={6} className="py-10 text-center text-xs font-light text-slate-900">
                                 Chưa có nhật ký thao tác nào.
                               </td>
                             </tr>
@@ -4868,32 +4775,6 @@ export function SimpleSettingsPage({
         </div>
       </div>
 
-      {/* Column 3 — Right Bookmark TOC */}
-      <aside className="hidden xl:block w-52 shrink-0 px-4 py-6 border-l border-slate-100 overflow-y-auto bg-white">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-3">
-          Mục lục trang
-        </div>
-        <div className="space-y-1">
-          {tocItems.map((item) => {
-            const active = activeAnchorId === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => jumpToSection(item.id)}
-                className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition ${
-                  active
-                    ? 'bg-emerald-50 text-[#059669] font-semibold'
-                    : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-      </aside>
-
       {testPrintOrder && (
         <ReceiptModal
           order={testPrintOrder}
@@ -4901,7 +4782,7 @@ export function SimpleSettingsPage({
             ...(workspace || {}),
             bankBin,
             accountNo: bankAcc.trim(),
-            accountName: accountName.trim().toUpperCase(),
+            accountName: normalizeVietQrName(accountName, { trim: true }),
             phone: shopPhone.trim(),
             address: shopAddress.trim(),
           }}

@@ -240,7 +240,7 @@ export default function LoginPage({
         <h2 className="text-base font-bold font-heading text-slate-900">
           Quên mật khẩu
         </h2>
-        <p className="text-xs text-slate-500 leading-relaxed">
+        <p className="text-xs font-light text-slate-900 leading-relaxed">
           Nhập số điện thoại hoặc Gmail đã liên kết để nhận hướng dẫn đặt lại mật khẩu.
         </p>
       </div>
@@ -257,7 +257,7 @@ export default function LoginPage({
       {forgotResult?.method === 'email_sent' && (
         <div
           role="status"
-          className="border-l-2 border-emerald-600 pl-3 py-1 text-xs font-medium text-slate-800 leading-relaxed"
+          className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 text-xs font-medium text-slate-900 leading-relaxed"
         >
           Đã gửi liên kết đặt lại mật khẩu về Gmail (<strong>{forgotResult.maskedEmail}</strong>). Vui lòng kiểm tra hộp thư (kể cả Spam).
         </div>
@@ -266,7 +266,7 @@ export default function LoginPage({
       {forgotResult?.method === 'zalo_owner_reset' && (
         <div
           role="status"
-          className="border-l-2 border-emerald-600 pl-3 py-1 text-xs text-slate-700 leading-relaxed space-y-1.5"
+          className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 text-xs font-light text-slate-900 leading-relaxed space-y-1.5"
         >
           <div className="font-semibold text-slate-900">
             Tài khoản này chưa liên kết Gmail để đặt lại qua email:
@@ -277,7 +277,7 @@ export default function LoginPage({
               href="https://zalo.me/0938134576"
               target="_blank"
               rel="noopener noreferrer"
-              className="font-semibold text-[#059669] hover:underline"
+              className="font-semibold text-[var(--fdl-primary-text)] hover:underline"
             >
               Zalo 0938.134.576
             </a>{' '}
@@ -293,7 +293,7 @@ export default function LoginPage({
         <div className="space-y-1.5">
           <label
             htmlFor="fdl-forgot-identifier"
-            className="block text-xs font-medium text-slate-600"
+            className="block text-xs font-medium text-slate-900"
           >
             Số điện thoại hoặc Gmail
           </label>
@@ -305,14 +305,14 @@ export default function LoginPage({
             onChange={(e) => setForgotIdentifier(e.target.value)}
             placeholder="0938 134 576 hoặc ten@gmail.com"
             disabled={forgotLoading}
-            className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#059669] disabled:bg-slate-50"
+            className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50"
           />
         </div>
 
         <button
           type="submit"
           disabled={forgotLoading}
-          className="w-full h-10 rounded-lg bg-[#059669] hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center transition"
+          className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center transition"
         >
           {forgotLoading ? 'Đang kiểm tra...' : 'Gửi yêu cầu đặt lại mật khẩu'}
         </button>
@@ -334,7 +334,7 @@ export default function LoginPage({
       <div className="space-y-1.5">
         <label
           htmlFor={`${idPrefix}-identifier`}
-          className="block text-xs font-medium text-slate-600"
+          className="block text-xs font-medium text-slate-900"
         >
           Số điện thoại hoặc Gmail
         </label>
@@ -346,7 +346,7 @@ export default function LoginPage({
           onChange={(e) => setIdentifier(e.target.value)}
           placeholder="0938 134 576 hoặc ten@gmail.com"
           disabled={loading}
-          className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#059669] disabled:bg-slate-50"
+          className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50"
         />
       </div>
 
@@ -354,14 +354,14 @@ export default function LoginPage({
         <div className="flex items-center justify-between gap-2">
           <label
             htmlFor={`${idPrefix}-password`}
-            className="block text-xs font-medium text-slate-600"
+            className="block text-xs font-medium text-slate-900"
           >
             Mật khẩu
           </label>
           <button
             type="button"
             onClick={openForgotView}
-            className="text-xs font-semibold text-[#059669] hover:underline"
+            className="text-xs font-semibold text-[var(--fdl-primary-text)] hover:underline"
           >
             Quên mật khẩu?
           </button>
@@ -375,7 +375,7 @@ export default function LoginPage({
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Nhập mật khẩu"
             disabled={loading}
-            className="w-full h-10 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#059669] disabled:bg-slate-50 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
+            className="w-full h-10 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
           />
           <button
             type="button"
@@ -410,15 +410,15 @@ export default function LoginPage({
                 <h1 className="text-lg font-bold font-heading text-slate-900 tracking-tight truncate">
                   Đăng nhập Cửa hàng
                 </h1>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs font-light text-slate-900">
                   Vào thẳng quầy bán hàng hoặc màn hình quản lý
                 </p>
               </div>
             </div>
 
-            <div className="inline-flex items-center gap-2 py-1 text-xs font-medium text-emerald-800 max-w-full">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#059669] shrink-0" />
-              <Store className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+            <div className="inline-flex items-center gap-2 py-1 text-xs font-medium text-[var(--fdl-primary-text)] max-w-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
+              <Store className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
               <span className="truncate font-mono text-[11px]">
                 filedilam.web.app/?shop={cleanShopSlug}
               </span>
@@ -449,7 +449,7 @@ export default function LoginPage({
                   <button
                     type="submit"
                     disabled={loading}
-                    className="h-10 rounded-lg bg-[#059669] hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                    className="h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
                   >
                     <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
                     <span>{loading ? 'Đang vào...' : 'Quản lý'}</span>
@@ -458,7 +458,7 @@ export default function LoginPage({
                     type="button"
                     disabled={loading}
                     onClick={() => handleHybridLogin('pos')}
-                    className="h-10 rounded-lg border border-[#059669] bg-emerald-50/50 hover:bg-emerald-50 disabled:opacity-60 text-[#059669] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                    className="h-10 rounded-lg border border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] hover:opacity-90 disabled:opacity-60 text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
                   >
                     <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
                     <span>Bán hàng</span>
@@ -468,7 +468,7 @@ export default function LoginPage({
 
               <div className="relative flex items-center py-0.5">
                 <div className="flex-grow border-t border-slate-200" />
-                <span className="shrink-0 px-2.5 text-[11px] font-medium text-slate-400">
+                <span className="shrink-0 px-2.5 text-[11px] font-light text-slate-900">
                   Hoặc
                 </span>
                 <div className="flex-grow border-t border-slate-200" />
@@ -481,7 +481,7 @@ export default function LoginPage({
                   onClick={handleGoogleLogin}
                   className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
                 >
-                  <Zap className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+                  <Zap className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
                   <span>Đăng nhập Google</span>
                 </button>
                 <button
@@ -497,10 +497,10 @@ export default function LoginPage({
             </>
           )}
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-light text-slate-900">
             <a
               href="/"
-              className="hover:text-slate-900 font-medium transition"
+              className="hover:underline font-medium transition"
             >
               Về trang chủ File Đi Làm
             </a>
@@ -525,7 +525,7 @@ export default function LoginPage({
               <h1 className="text-xl font-bold font-heading text-slate-900">
                 File Đi Làm
               </h1>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs font-light text-slate-900">
                 Quản lý bán hàng, kho &amp; dòng tiền gọn nhẹ
               </p>
             </div>
@@ -535,7 +535,7 @@ export default function LoginPage({
             renderForgotInlineView()
           ) : (
             <>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs font-light text-slate-900 leading-relaxed">
                 Mở trên điện thoại hoặc máy tính là bấm bán được ngay — đồng bộ thời gian thực trên mọi thiết bị.
               </p>
 
@@ -558,7 +558,7 @@ export default function LoginPage({
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-10 rounded-lg bg-[#059669] hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center transition"
+                  className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center transition"
                 >
                   {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
                 </button>
@@ -566,7 +566,7 @@ export default function LoginPage({
 
               <div className="relative flex items-center py-0.5">
                 <div className="flex-grow border-t border-slate-200" />
-                <span className="shrink-0 px-2.5 text-[11px] font-medium text-slate-400">
+                <span className="shrink-0 px-2.5 text-[11px] font-light text-slate-900">
                   Hoặc
                 </span>
                 <div className="flex-grow border-t border-slate-200" />
@@ -579,7 +579,7 @@ export default function LoginPage({
                   disabled={loading}
                   className="w-full h-10 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-800 font-semibold text-xs flex items-center justify-center gap-2 transition"
                 >
-                  <Zap className="w-4 h-4 text-[#059669]" />
+                  <Zap className="w-4 h-4 text-[var(--fdl-primary)]" />
                   <span>{loading ? 'Đang kết nối Google...' : 'Đăng nhập nhanh bằng Google (1 chạm)'}</span>
                 </button>
 
@@ -588,7 +588,7 @@ export default function LoginPage({
                     type="button"
                     onClick={() => onEnterGuestTrial()}
                     disabled={loading}
-                    className="w-full h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 transition"
+                    className="w-full h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
                   >
                     Xem thử không cần đăng nhập
                   </button>
@@ -596,19 +596,19 @@ export default function LoginPage({
               </div>
 
               <div className="pt-4 border-t border-slate-100 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                  <ShieldCheck className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
                   <span>Cam kết Bảo mật 3 KHÔNG</span>
                 </div>
-                <ul className="text-xs text-slate-600 space-y-1.5">
+                <ul className="text-xs font-light text-slate-900 space-y-1.5">
                   <li className="flex items-start gap-2">
-                    <Lock className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <Lock className="w-3.5 h-3.5 text-[var(--fdl-primary)] mt-0.5 shrink-0" />
                     <span>
                       <strong>Không xem trộm dữ liệu shop:</strong> Dữ liệu hàng hóa &amp; doanh thu tách biệt tuyệt đối.
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fdl-primary)] mt-0.5 shrink-0" />
                     <span>
                       <strong>Không giữ chân bằng dữ liệu:</strong> Xuất toàn bộ ra Excel chỉ với 1 nút bấm.
                     </span>
@@ -625,7 +625,7 @@ export default function LoginPage({
             <h2 className="text-lg sm:text-xl font-bold font-heading text-slate-900">
               Bảng giá minh bạch — Đầy đủ tính năng ngay từ gói 0đ
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs font-light text-slate-900">
               Rẻ hơn 3–6 lần phần mềm truyền thống • Dùng thử miễn phí, chỉ nâng cấp khi cửa hàng đông đơn hoặc thêm nhân viên.
             </p>
           </div>

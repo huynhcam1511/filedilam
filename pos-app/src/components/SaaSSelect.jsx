@@ -6,7 +6,7 @@ export default function SaasSelect({
   onChange,
   options = [],
   placeholder = '—',
-  accentColor = '#059669',
+  accentColor = 'var(--fdl-primary, #059669)',
   dropUp = false,
   size = 'xs',
   className = '',
@@ -56,7 +56,7 @@ export default function SaasSelect({
 
       {open && (
         <div
-          className={`absolute left-0 z-50 min-w-full w-max max-w-[220px] max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-[0_10px_28px_-6px_rgba(15,23,42,0.16)] py-1 ${
+          className={`absolute left-0 z-50 min-w-full w-max max-w-[220px] max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-[0_10px_28px_-6px_rgba(15,23,42,0.16)] py-1 animate-popover-in ${
             dropUp ? 'bottom-full mb-1' : 'top-full mt-1'
           }`}
         >

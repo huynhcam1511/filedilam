@@ -41,16 +41,16 @@ export default function FilterDropdown({ label, options = [], value, onChange })
             : 'border-slate-200 bg-white text-slate-700 font-medium hover:bg-slate-50 hover:border-slate-300'
         }`}
       >
-        {isActive && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />}
+        {isActive && <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />}
         {isActive ? (
           <span className="inline-flex items-center gap-1 max-w-[180px] truncate">
-            <span className="text-slate-500 font-normal">{label}:</span>
+            <span className="text-slate-900 font-light">{label}:</span>
             <span className="text-slate-900 font-medium truncate">{selectedOpt?.label || value}</span>
           </span>
         ) : !hasReset && selectedOpt ? (
           <span className="inline-flex items-center gap-1 max-w-[180px] truncate">
-            <span className="text-slate-500 font-normal">{label}:</span>
-            <span className="text-slate-800 font-medium truncate">{selectedOpt.label}</span>
+            <span className="text-slate-900 font-light">{label}:</span>
+            <span className="text-slate-900 font-medium truncate">{selectedOpt.label}</span>
           </span>
         ) : (
           <span>{label}</span>
@@ -88,7 +88,7 @@ export default function FilterDropdown({ label, options = [], value, onChange })
       </button>
 
       {open && (
-        <div className="absolute left-0 top-10 z-50 min-w-[180px] max-w-[240px] rounded-lg border border-slate-200 bg-white shadow-[0_10px_28px_-6px_rgba(15,23,42,0.14)] py-1 no-scrollbar max-h-60 overflow-y-auto">
+        <div className="absolute left-0 top-10 z-50 min-w-[180px] max-w-[240px] rounded-lg border border-slate-200 bg-white shadow-[0_10px_28px_-6px_rgba(15,23,42,0.14)] py-1 no-scrollbar max-h-60 overflow-y-auto animate-popover-in">
           {options.map((opt) => {
             const selected = String(value) === String(opt.value);
             return (
@@ -106,7 +106,7 @@ export default function FilterDropdown({ label, options = [], value, onChange })
                 }`}
               >
                 <span className="truncate">{opt.label}</span>
-                {selected && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                {selected && <Check className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />}
               </button>
             );
           })}

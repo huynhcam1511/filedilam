@@ -647,7 +647,7 @@ export const DEFAULT_PROMOTIONS = [
 ];
 
 export function loadPromotions(wsId, workspace) {
-  if (Array.isArray(workspace?.promotions) && workspace.promotions.length > 0) {
+  if (Array.isArray(workspace?.promotions)) {
     return workspace.promotions;
   }
   try {
@@ -712,13 +712,26 @@ export function saveNavPrefs(wsId, prefs) {
   } catch {}
 }
 
+export function normalizeVietQrName(raw = '', { trim = true } = {}) {
+  const cleaned = String(raw ?? '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .toUpperCase();
+  return trim ? cleaned.trim() : cleaned;
+}
+
 export function buildVietQrUrl({ bankBin, accountNo, accountName, amount, addInfo }) {
   if (!bankBin || !accountNo) return '';
   const cleanAmt = Math.max(0, Math.round(Number(amount) || 0));
+  const cleanAccName = normalizeVietQrName(accountName, { trim: true });
   const params = new URLSearchParams();
   if (cleanAmt > 0) params.set('amount', String(cleanAmt));
   if (addInfo) params.set('addInfo', String(addInfo).slice(0, 50));
-  if (accountName) params.set('accountName', String(accountName).slice(0, 50));
+  if (cleanAccName) params.set('accountName', cleanAccName.slice(0, 50));
   return `https://img.vietqr.io/image/${encodeURIComponent(bankBin)}-${encodeURIComponent(accountNo)}-compact2.png?${params.toString()}`;
 }
 

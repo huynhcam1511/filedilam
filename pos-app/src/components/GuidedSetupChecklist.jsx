@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 
 function readCollapsedState(storageKey) {
   if (!storageKey || typeof window === 'undefined') return false;
@@ -68,12 +68,13 @@ export default function GuidedSetupChecklist({
             >
               {title}
             </h3>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-[#059669] text-[11px] font-semibold tabular-nums">
-              {completed}/{total}
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)] tabular-nums">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+              <span>{completed}/{total}</span>
             </span>
           </div>
           {subtitle && (
-            <p className="text-xs text-slate-500 mt-0.5 truncate">{subtitle}</p>
+            <p className="text-xs font-light text-slate-900 mt-0.5 truncate">{subtitle}</p>
           )}
         </div>
 
@@ -96,7 +97,7 @@ export default function GuidedSetupChecklist({
       <div className={`${compact ? 'px-4 pb-3' : 'px-5 pb-3.5'}`}>
         <div className="h-1.5 w-full rounded-sm bg-slate-100 overflow-hidden">
           <div
-            className="h-full rounded-sm bg-[#059669] transition-all duration-300"
+            className="h-full rounded-sm bg-[var(--fdl-primary)] transition-all duration-300"
             style={{ width: `${pct}%` }}
           />
         </div>
@@ -115,17 +116,17 @@ export default function GuidedSetupChecklist({
                 className={`${
                   compact ? 'px-4 py-2.5' : 'px-5 py-3'
                 } flex items-center justify-between gap-3 ${
-                  isActive ? 'bg-emerald-50/35' : 'bg-white'
+                  isActive ? 'bg-[var(--fdl-primary-soft)]' : 'bg-white'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span
                     className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-[11px] font-semibold shrink-0 transition ${
                       isDone
-                        ? 'bg-emerald-50 border border-emerald-200 text-[#059669]'
+                        ? 'bg-[var(--fdl-primary-soft)] border border-[var(--fdl-primary-border)] text-[var(--fdl-primary-text)]'
                         : isActive
-                        ? 'bg-[#059669] border border-[#059669] text-white'
-                        : 'bg-white border border-slate-300 text-slate-500'
+                        ? 'bg-[var(--fdl-primary)] border border-[var(--fdl-primary)] text-white'
+                        : 'bg-white border border-slate-300 text-slate-700'
                     }`}
                   >
                     {isDone ? <Check className="w-3.5 h-3.5" /> : num}
@@ -133,10 +134,10 @@ export default function GuidedSetupChecklist({
                   <span
                     className={`text-xs truncate ${
                       isDone
-                        ? 'line-through text-slate-400 font-normal'
+                        ? 'line-through text-slate-500 font-normal'
                         : isActive
                         ? 'text-slate-900 font-semibold'
-                        : 'text-slate-700 font-medium'
+                        : 'text-slate-900 font-normal'
                     }`}
                   >
                     {step?.title}
@@ -147,20 +148,19 @@ export default function GuidedSetupChecklist({
                   <button
                     type="button"
                     onClick={() => onStepAction(step)}
-                    className={`h-7 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0 ${
+                    className={`h-7 px-3 rounded-lg text-xs font-semibold inline-flex items-center transition shrink-0 ${
                       isActive
-                        ? 'bg-[#059669] hover:bg-emerald-700 text-white'
+                        ? 'bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white'
                         : 'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
                     }`}
                   >
                     <span>{step.actionLabel}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 )}
 
                 {isDone && (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#059669] shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                     <span>Hoàn tất</span>
                   </span>
                 )}

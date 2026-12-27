@@ -2,6 +2,17 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --fdl-primary: #059669;
+  --fdl-primary-hover: #047857;
+  --fdl-primary-soft: rgba(5, 150, 105, 0.09);
+  --fdl-primary-border: rgba(5, 150, 105, 0.28);
+  --fdl-primary-text: #047857;
+  --fdl-secondary: #d97706;
+  --fdl-secondary-soft: rgba(217, 119, 6, 0.09);
+  --fdl-secondary-text: #b45309;
+}
+
 @layer base {
   #root,
   #root button,
@@ -46,6 +57,7 @@ body.fdl-app-locked,
   letter-spacing: normal !important;
 }
 
+#root .font-light { font-weight: 300 !important; }
 #root .font-normal { font-weight: 400 !important; }
 #root .font-medium { font-weight: 500 !important; }
 #root .font-semibold { font-weight: 600 !important; }
@@ -57,6 +69,35 @@ body.fdl-app-locked,
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+#root *,
+html.fdl-app-locked,
+body.fdl-app-locked {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 23, 42, 0.16) transparent;
+}
+#root *::-webkit-scrollbar,
+html.fdl-app-locked::-webkit-scrollbar,
+body.fdl-app-locked::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+#root *::-webkit-scrollbar-track,
+html.fdl-app-locked::-webkit-scrollbar-track,
+body.fdl-app-locked::-webkit-scrollbar-track {
+  background: transparent;
+}
+#root *::-webkit-scrollbar-thumb,
+html.fdl-app-locked::-webkit-scrollbar-thumb,
+body.fdl-app-locked::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.16);
+  border-radius: 9999px;
+}
+#root *::-webkit-scrollbar-thumb:hover,
+html.fdl-app-locked::-webkit-scrollbar-thumb:hover,
+body.fdl-app-locked::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.30);
 }
 
 html.fdl-app-locked,
@@ -75,12 +116,42 @@ body.fdl-app-locked {
   to { transform: translateX(0); }
 }
 
+@keyframes fdlPopoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .animate-fade-in {
-  animation: fdlFadeIn 160ms ease-out both;
+  animation: fdlFadeIn 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-slide-in-right {
-  animation: fdlSlideInRight 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fdlSlideInRight 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-popover-in {
+  animation: fdlPopoverIn 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-slide-in-right,
+  .animate-popover-in {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 
 @media print {

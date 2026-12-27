@@ -90,7 +90,7 @@ export function BankLogo({ bank, size = 'md' }) {
   }
 
   return (
-    <span className={`${dim} rounded-md bg-white border border-slate-200/80 flex items-center justify-center overflow-hidden shrink-0 p-0.5`}>
+    <span className={`${dim} flex items-center justify-center overflow-hidden shrink-0`}>
       <img
         src={logoUrl}
         alt={bank?.shortName || code}
@@ -149,36 +149,36 @@ export default function BankPicker({ value, onChange, className = '' }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full h-10 px-2.5 rounded-lg border border-slate-200 bg-white hover:border-slate-300 flex items-center justify-between gap-2 text-left transition focus:outline-none focus:border-emerald-600"
+        className="w-full h-11 px-2.5 rounded-lg border border-slate-200 bg-white hover:border-slate-300 flex items-center justify-between gap-2 text-left transition focus:outline-none focus:border-[var(--fdl-primary)]"
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <BankLogo bank={selected} size="sm" />
+          <BankLogo bank={selected} size="md" />
           <div className="min-w-0">
             <div className="text-xs font-semibold text-slate-900 truncate">{selected.shortName}</div>
-            <div className="text-[11px] text-slate-400 truncate">{selected.name}</div>
+            <div className="text-[11px] font-light text-slate-900 truncate">{selected.name}</div>
           </div>
         </div>
-        <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 mt-1.5 z-50 rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden">
+        <div className="absolute left-0 right-0 mt-1.5 z-50 rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden animate-popover-in">
           <div className="p-2 border-b border-slate-100 bg-slate-50/70">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={searchRef}
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={`Tìm trong ${VIETQR_BANKS.length} ngân hàng (VD: MB, VCB, Cake, Timo...)`}
-                className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
+                className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
               />
               {query && (
                 <button
                   type="button"
                   onClick={() => setQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -199,7 +199,7 @@ export default function BankPicker({ value, onChange, className = '' }) {
                     setQuery('');
                   }}
                   className={`w-full px-3 py-2 flex items-center justify-between gap-2.5 text-left transition ${
-                    isSelected ? 'bg-emerald-50/70' : 'hover:bg-slate-50'
+                    isSelected ? 'bg-[var(--fdl-primary-soft)]' : 'hover:bg-slate-50'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -207,17 +207,17 @@ export default function BankPicker({ value, onChange, className = '' }) {
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs font-bold text-slate-900">{bank.shortName}</span>
-                        <span className="text-[11px] font-mono text-slate-400">{bank.code}</span>
+                        <span className="text-[11px] font-mono font-light text-slate-900">{bank.code}</span>
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate">{bank.name}</div>
+                      <div className="text-[11px] font-light text-slate-900 truncate">{bank.name}</div>
                     </div>
                   </div>
-                  {isSelected && <Check className="w-4 h-4 text-emerald-600 shrink-0" />}
+                  {isSelected && <Check className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />}
                 </button>
               );
             })}
             {filtered.length === 0 && (
-              <div className="py-6 text-center text-xs text-slate-400">
+              <div className="py-6 text-center text-xs font-light text-slate-900">
                 Không tìm thấy ngân hàng phù hợp
               </div>
             )}

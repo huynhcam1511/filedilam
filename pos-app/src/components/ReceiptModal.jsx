@@ -210,7 +210,7 @@ export default function ReceiptModal({ order, workspace, shopBrand, preset, onCl
           <button
             type="button"
             onClick={() => window.print()}
-            className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+            className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>In phiếu</span>

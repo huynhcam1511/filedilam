@@ -563,7 +563,7 @@ export default function ReportsCatalogPage({
               type="button"
               onClick={handleExportExcel}
               disabled={reportData.rows.length === 0}
-              className="h-9 px-3 rounded-lg bg-[#059669] hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              className="h-9 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Xuất Excel</span>
@@ -575,8 +575,8 @@ export default function ReportsCatalogPage({
         <div className="px-5 py-3 border-b border-slate-100 grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
           {reportData.kpis.map((k) => (
             <div key={k.label} className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
-              <div className="text-[11px] font-medium text-slate-500">{k.label}</div>
-              <div className={`text-sm font-bold font-heading mt-0.5 tabular-nums ${k.accent ? 'text-[#059669]' : 'text-slate-900'}`}>
+              <div className="text-[11px] font-light text-slate-900">{k.label}</div>
+              <div className={`text-sm font-bold font-heading mt-0.5 tabular-nums ${k.accent ? 'text-[var(--fdl-primary-text)]' : 'text-slate-900'}`}>
                 {k.value}
               </div>
             </div>
@@ -591,7 +591,7 @@ export default function ReportsCatalogPage({
                 {reportData.columns.map((col) => (
                   <th
                     key={col.key}
-                    className={`sticky top-0 z-20 bg-white px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 ${
+                    className={`sticky top-0 z-20 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 ${
                       col.align === 'right' ? 'text-right' : 'text-left'
                     }`}
                   >
@@ -603,7 +603,7 @@ export default function ReportsCatalogPage({
             <tbody>
               {reportData.rows.length === 0 ? (
                 <tr>
-                  <td colSpan={reportData.columns.length} className="px-5 py-12 text-center text-xs text-slate-500">
+                  <td colSpan={reportData.columns.length} className="px-5 py-12 text-center text-xs font-light text-slate-900">
                     Chưa có dữ liệu phát sinh trong kỳ đã chọn.
                   </td>
                 </tr>
@@ -611,14 +611,14 @@ export default function ReportsCatalogPage({
                 reportData.rows.map((row, idx) => (
                   <tr
                     key={idx}
-                    className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                    className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
                   >
                     {reportData.columns.map((col) => (
                       <td
                         key={col.key}
                         className={`px-3.5 py-2.5 text-[13px] ${
                           col.align === 'right' ? 'text-right tabular-nums' : 'text-left'
-                        } ${col.mono ? 'font-mono text-xs font-semibold text-slate-700' : 'text-slate-800'}`}
+                        } ${col.mono ? 'font-mono text-xs font-semibold text-slate-900' : 'text-slate-800'}`}
                       >
                         {col.money ? fmtVnd(row[col.key]) : row[col.key]}
                       </td>
@@ -645,7 +645,7 @@ export default function ReportsCatalogPage({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm tên báo cáo..."
-              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
+              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
             />
             {query && (
               <button
@@ -673,7 +673,7 @@ export default function ReportsCatalogPage({
               onClick={onGoOverview}
               className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition"
             >
-              <TrendingUp className="w-3.5 h-3.5 text-[#059669]" />
+              <TrendingUp className="w-3.5 h-3.5 text-[var(--fdl-primary)]" />
               <span>Tổng quan Lời / Lỗ</span>
             </button>
           )}
@@ -688,8 +688,8 @@ export default function ReportsCatalogPage({
             return (
               <section key={group.id}>
                 <div className="flex items-center gap-2 pb-2.5 border-b border-slate-200">
-                  <Icon className="w-4 h-4 text-[#059669] shrink-0" />
-                  <h2 className="text-[13px] font-semibold font-heading uppercase tracking-wide text-slate-900">
+                  <Icon className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
+                  <h2 className="text-[13px] font-semibold font-heading text-slate-900">
                     {group.title}
                   </h2>
                 </div>
@@ -699,10 +699,10 @@ export default function ReportsCatalogPage({
                       key={item.id}
                       type="button"
                       onClick={() => setActiveReportId(item.id)}
-                      className="w-full flex items-center justify-between gap-3 py-3 px-2 text-left text-[13px] font-medium text-slate-700 hover:text-[#059669] hover:bg-slate-50/80 transition-colors"
+                      className="w-full flex items-center justify-between gap-3 py-3 px-2 text-left text-[13px] font-medium text-slate-700 hover:text-[var(--fdl-primary-text)] hover:bg-slate-50/80 transition-colors"
                     >
                       <span>{item.label}</span>
-                      <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                     </button>
                   ))}
                 </div>

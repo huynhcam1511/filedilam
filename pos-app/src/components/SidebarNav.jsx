@@ -81,6 +81,9 @@ export function resolveActiveRouteId({
   if (tab === 'customers') {
     return customersInitialKind === 'supplier' ? 'suppliers' : 'customers';
   }
+  if (tab === 'promotions') {
+    return 'promotions';
+  }
   if (tab === 'settings' && settingsInitialTab === 'promos') {
     return 'promotions';
   }
@@ -355,13 +358,13 @@ export default function SidebarNav({
               }}
               className={`relative w-full h-10 rounded-lg flex items-center justify-center transition ${
                 hasActiveChild
-                  ? 'bg-emerald-50 text-[#059669]'
+                  ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
                   : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
               }`}
             >
               <GroupIcon className="w-4 h-4 shrink-0" />
               {hasActiveChild && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#059669] absolute top-1.5 right-1.5" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] absolute top-1.5 right-1.5" />
               )}
             </button>
           );
@@ -373,34 +376,34 @@ export default function SidebarNav({
               type="button"
               aria-expanded={isGroupOpen}
               onClick={() => setOpenGroupId((cur) => (cur === grp.id ? null : grp.id))}
-              className={`w-full h-9 px-2.5 rounded-lg flex items-center justify-between gap-2 text-xs transition ${
+              className={`w-full h-9 px-2 rounded-lg flex items-center justify-between gap-2 text-xs transition ${
                 hasActiveChild
                   ? 'text-slate-900 font-semibold bg-slate-50/80'
                   : 'text-slate-700 font-medium hover:bg-slate-50 hover:text-slate-900'
               }`}
             >
-              <span className="flex items-center gap-2.5 min-w-0">
+              <span className="flex items-center gap-2 min-w-0">
                 <GroupIcon
                   className={`w-4 h-4 shrink-0 ${
-                    hasActiveChild ? 'text-[#059669]' : 'text-slate-400'
+                    hasActiveChild ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
                   }`}
                 />
                 <span className="truncate">{grp.label}</span>
               </span>
               <span className="flex items-center gap-1.5 shrink-0">
                 {hasActiveChild && !isGroupOpen && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                 )}
                 <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${
-                    isGroupOpen ? 'rotate-180 text-slate-600' : ''
+                  className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-150 ${
+                    isGroupOpen ? 'rotate-180 text-slate-700' : ''
                   }`}
                 />
               </span>
             </button>
 
             {isGroupOpen && (
-              <div className="pl-3 space-y-0.5 py-0.5">
+              <div className="pl-2 space-y-0.5 py-0.5">
                 {grp.items.map((item) => {
                   const ItemIcon = item.icon;
                   const isItemActive =
@@ -413,15 +416,15 @@ export default function SidebarNav({
                       type="button"
                       aria-current={isItemActive ? 'page' : undefined}
                       onClick={() => handleNavigate(item.id, grp.id)}
-                      className={`w-full h-8 px-2.5 rounded-lg flex items-center gap-2.5 text-xs transition text-left ${
+                      className={`w-full h-8 px-2 rounded-lg flex items-center gap-2 text-xs transition text-left ${
                         isItemActive
-                          ? 'bg-emerald-50 text-[#059669] font-semibold'
-                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium'
+                          ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                          : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900 font-medium'
                       }`}
                     >
                       <ItemIcon
                         className={`w-3.5 h-3.5 shrink-0 ${
-                          isItemActive ? 'text-[#059669]' : 'text-slate-400'
+                          isItemActive ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
                         }`}
                       />
                       <span className="truncate">{item.label}</span>
@@ -484,13 +487,13 @@ export default function SidebarNav({
         </div>
 
         {/* Pinned POS CTA + 7 Single-Open Accordion Groups */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto px-1.5 py-2 space-y-3">
           {canPos && (
             <button
               type="button"
               onClick={() => handleNavigate('pos')}
               title="Bán hàng (POS)"
-              className={`w-full rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 transition ${
+              className={`w-full rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold flex items-center justify-center gap-2 transition ${
                 collapsed ? 'h-10 px-0' : 'h-9 px-3'
               }`}
             >
@@ -504,27 +507,27 @@ export default function SidebarNav({
 
         {/* Footer Version / Guest Return */}
         {!collapsed && (
-          <div className="px-3 py-2.5 border-t border-slate-200 bg-slate-50/50 text-[11px] text-slate-500 space-y-1 shrink-0">
+          <div className="px-3 py-2.5 border-t border-slate-200 bg-slate-50/50 text-[11px] font-light text-slate-900 space-y-1 shrink-0">
             {!user && (
               <button
                 type="button"
                 onClick={() => onBackToPortal?.()}
                 className="w-full h-8 px-2.5 mb-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-2 transition"
               >
-                <ArrowLeft className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                 <span className="truncate">Về trang chủ</span>
               </button>
             )}
             <div className="flex items-center justify-between gap-2 tabular-nums">
               <span>Core</span>
-              <span className="font-mono text-slate-600">
+              <span className="font-mono font-normal text-slate-900 tabular-nums">
                 {versionInfo?.latestCoreVer || versionInfo?.currentCoreVer || 'v1.2.0'}
               </span>
             </div>
             {preset?.id !== 'core' && (
               <div className="flex items-center justify-between gap-2 tabular-nums">
                 <span className="truncate">{preset?.name || getIndustryPreset(industryId).name}</span>
-                <span className="font-mono text-slate-600 shrink-0">
+                <span className="font-mono font-normal text-slate-900 tabular-nums shrink-0">
                   {versionInfo?.latestIndVer || versionInfo?.currentIndVer || preset?.version || 'v1.0.0'}
                 </span>
               </div>
@@ -565,12 +568,12 @@ export default function SidebarNav({
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+            <div className="flex-1 min-h-0 overflow-y-auto px-2 py-3 space-y-3">
               {canPos && (
                 <button
                   type="button"
                   onClick={() => handleNavigate('pos')}
-                  className="w-full h-10 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 transition"
+                  className="w-full h-10 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold flex items-center justify-center gap-2 transition"
                 >
                   <ShoppingCart className="w-4 h-4 shrink-0" />
                   <span>Bán hàng (POS)</span>
@@ -584,22 +587,22 @@ export default function SidebarNav({
                   <button
                     type="button"
                     onClick={() => handleNavigate('settings')}
-                    className={`w-full px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 transition ${
+                    className={`w-full px-2 py-2 rounded-lg text-xs flex items-center justify-between gap-2 transition ${
                       tab === 'settings'
-                        ? 'bg-emerald-50 text-[#059669] font-semibold'
+                        ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
                         : 'text-slate-700 hover:bg-slate-50 font-medium'
                     }`}
                   >
-                    <span className="flex items-center gap-2.5 min-w-0">
+                    <span className="flex items-center gap-2 min-w-0">
                       <Settings
                         className={`w-4 h-4 shrink-0 ${
-                          tab === 'settings' ? 'text-[#059669]' : 'text-slate-400'
+                          tab === 'settings' ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
                         }`}
                       />
                       <span className="truncate">Cài đặt cửa hàng</span>
                     </span>
                     {versionInfo?.hasUpdate && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#059669] shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
                     )}
                   </button>
                 </div>
@@ -615,24 +618,24 @@ export default function SidebarNav({
                     }}
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 flex items-center gap-2"
                   >
-                    <ArrowLeft className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                     <span>Về trang chủ</span>
                   </button>
                 </div>
               )}
             </div>
 
-            <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/60 text-[11px] text-slate-500 space-y-0.5 tabular-nums shrink-0">
+            <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/60 text-[11px] font-light text-slate-900 space-y-0.5 tabular-nums shrink-0">
               <div className="flex items-center justify-between gap-2">
                 <span>Core Platform</span>
-                <span className="font-mono text-slate-600">
+                <span className="font-mono font-normal text-slate-900 tabular-nums">
                   {versionInfo?.latestCoreVer || versionInfo?.currentCoreVer || 'v1.2.0'}
                 </span>
               </div>
               {preset?.id !== 'core' && (
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate">{preset?.name || getIndustryPreset(industryId).name}</span>
-                  <span className="font-mono text-slate-600 shrink-0">
+                  <span className="font-mono font-normal text-slate-900 tabular-nums shrink-0">
                     {versionInfo?.latestIndVer || versionInfo?.currentIndVer || preset?.version || 'v1.0.0'}
                   </span>
                 </div>

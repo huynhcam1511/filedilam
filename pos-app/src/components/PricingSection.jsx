@@ -90,7 +90,7 @@ function formatVnd(n) {
 function renderComparisonCell(val, highlight = false) {
   if (val === true) {
     return (
-      <span className="inline-flex items-center justify-center text-emerald-600" aria-label="Có hỗ trợ">
+      <span className="inline-flex items-center justify-center text-[var(--fdl-primary)]" aria-label="Có hỗ trợ">
         <Check className="w-4 h-4" />
       </span>
     );
@@ -103,7 +103,7 @@ function renderComparisonCell(val, highlight = false) {
     );
   }
   return (
-    <span className={`text-xs ${highlight ? 'font-semibold text-emerald-700' : 'font-medium text-slate-700'}`}>
+    <span className={`text-xs ${highlight ? 'font-semibold text-[var(--fdl-primary-text)]' : 'font-medium text-slate-800'}`}>
       {val}
     </span>
   );
@@ -487,23 +487,23 @@ export default function PricingSection({
             <ArrowLeft className="w-4 h-4" />
             <span>Quay lại bảng giá</span>
           </button>
-          <span className="text-xs text-slate-500">
-            Ngành áp dụng: <strong className="text-slate-900">{industryLabel}</strong>
+          <span className="text-xs font-light text-slate-900">
+            Ngành áp dụng: <strong className="font-semibold text-slate-900">{industryLabel}</strong>
           </span>
         </div>
 
         {paidSuccess ? (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-8 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-emerald-600 text-white flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-full bg-emerald-600 text-white flex items-center justify-center mx-auto">{/* // semantic-status */}
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <div>
               <h3 className="text-lg font-bold font-heading text-slate-900">
                 Kích hoạt thành công {selectedPlan.name}!
               </h3>
-              <p className="text-xs text-slate-600 mt-1.5 max-w-md mx-auto leading-relaxed">
+              <p className="text-xs font-light text-slate-900 mt-1.5 max-w-md mx-auto leading-relaxed">
                 Hệ thống đã nâng cấp hạn mức cho tài khoản{' '}
-                <strong className="text-slate-900">{displayAccountId || user?.email}</strong> và đồng bộ ngay lập tức.
+                <strong className="font-semibold text-slate-900">{displayAccountId || user?.email}</strong> và đồng bộ ngay lập tức.
               </p>
             </div>
             <button
@@ -513,7 +513,7 @@ export default function PricingSection({
                 setActiveOrder(null);
                 if (typeof onSelectFree === 'function') onSelectFree();
               }}
-              className="h-10 px-6 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              className="h-10 px-6 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition"
             >
               Bắt đầu làm việc ngay
             </button>
@@ -527,12 +527,12 @@ export default function PricingSection({
                     <h3 className="text-sm font-bold font-heading text-slate-900">
                       Chọn chu kỳ thanh toán — {selectedPlan.isAddon ? selectedPlan.shortName : `Gói ${selectedPlan.shortName}`}
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs font-light text-slate-900 mt-0.5">
                       Đổi chu kỳ bất cứ lúc nào, toàn bộ dữ liệu được bảo toàn.
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                     {curCycleBadge}
                   </span>
                 </div>
@@ -543,7 +543,7 @@ export default function PricingSection({
                     onClick={() => handleSwitchCycle('monthly')}
                     className={`text-left rounded-xl border p-3.5 transition flex flex-col justify-between gap-2.5 ${
                       curCycle === 'monthly'
-                        ? 'border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-600'
+                        ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)]'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
@@ -551,7 +551,7 @@ export default function PricingSection({
                       <span className="text-xs font-bold font-heading text-slate-900">1 tháng</span>
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold ${
-                          curCycle === 'monthly' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'
+                          curCycle === 'monthly' ? 'bg-[var(--fdl-primary)] text-white' : 'bg-slate-100 text-slate-700'
                         }`}
                       >
                         Linh hoạt
@@ -562,9 +562,9 @@ export default function PricingSection({
                         <span className="text-lg font-bold font-heading tracking-tight tabular-nums text-slate-900">
                           {formatVnd(tierPrices.monthly)}
                         </span>
-                        <span className="text-[11px] text-slate-500">/ tháng</span>
+                        <span className="text-[11px] font-light text-slate-900">/ tháng</span>
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-1">Gia hạn từng tháng</div>
+                      <div className="text-[11px] font-light text-slate-900 mt-1">Gia hạn từng tháng</div>
                     </div>
                   </button>
 
@@ -573,13 +573,13 @@ export default function PricingSection({
                     onClick={() => handleSwitchCycle('yearly')}
                     className={`text-left rounded-xl border p-3.5 transition flex flex-col justify-between gap-2.5 ${
                       curCycle === 'yearly'
-                        ? 'border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-600'
+                        ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)]'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1.5 w-full">
                       <span className="text-xs font-bold font-heading text-slate-900">1 năm</span>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-bold">
                         Đề xuất • -2 th
                       </span>
                     </div>
@@ -592,7 +592,7 @@ export default function PricingSection({
                           {formatVnd(monthlyBase12)}
                         </span>
                       </div>
-                      <div className="text-[11px] text-emerald-700 font-medium mt-1">
+                      <div className="text-[11px] text-[var(--fdl-primary-text)] font-medium mt-1">
                         ~{formatVnd(yearlyMonthlyEq)}/th • Tiết kiệm {formatVnd(yearlySavings)}
                       </div>
                     </div>
@@ -604,7 +604,7 @@ export default function PricingSection({
                       onClick={() => handleSwitchCycle('biennial')}
                       className={`text-left rounded-xl border p-3.5 transition flex flex-col justify-between gap-2.5 ${
                         curCycle === 'biennial'
-                          ? 'border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-600'
+                          ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)]'
                           : 'border-slate-200 bg-white hover:border-slate-300'
                       }`}
                     >
@@ -623,7 +623,7 @@ export default function PricingSection({
                             {formatVnd(monthlyBase24)}
                           </span>
                         </div>
-                        <div className="text-[11px] text-emerald-700 font-medium mt-1">
+                        <div className="text-[11px] text-[var(--fdl-primary-text)] font-medium mt-1">
                           ~{formatVnd(biennialMonthlyEq)}/th • Tiết kiệm {formatVnd(biennialSavings)}
                         </div>
                       </div>
@@ -635,7 +635,7 @@ export default function PricingSection({
                   <button
                     type="button"
                     onClick={() => setBenefitsExpanded((v) => !v)}
-                    className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 hover:text-emerald-700 py-1"
+                    className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-slate-900 hover:text-[var(--fdl-primary-text)] py-1"
                   >
                     <span>
                       Quyền lợi nổi bật — {selectedPlan.isAddon ? selectedPlan.shortName : `Gói ${selectedPlan.shortName}`}
@@ -647,16 +647,16 @@ export default function PricingSection({
                     )}
                   </button>
                   {benefitsExpanded && (
-                    <div className="mt-2.5 space-y-2 text-xs text-slate-700">
+                    <div className="mt-2.5 space-y-2 text-xs text-slate-800">
                       {selectedPlan.lead && (
-                        <div className="text-[11px] font-medium text-slate-500">{selectedPlan.lead}</div>
+                        <div className="text-[11px] font-light text-slate-900">{selectedPlan.lead}</div>
                       )}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {selectedPlan.bullets.map((b, i) => {
                           const text = typeof b === 'string' ? b : b.sub ? `${b.main} — ${b.sub}` : b.main;
                           return (
                             <div key={i} className="flex items-start gap-2 leading-snug">
-                              <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-600" />
+                              <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--fdl-primary)]" />
                               <span>{text}</span>
                             </div>
                           );
@@ -666,15 +666,15 @@ export default function PricingSection({
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-500 flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <div className="pt-3 border-t border-slate-100 text-[11px] font-light text-slate-900 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
                   <span>Tự động kích hoạt sau 3–10 giây khi quét VietQR thành công.</span>
                 </div>
               </div>
 
               <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-emerald-600 flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-[var(--fdl-primary)] flex items-center justify-center shrink-0">
                     <FileSpreadsheet className="w-4 h-4" />
                   </div>
                   <div className="space-y-0.5">
@@ -682,11 +682,11 @@ export default function PricingSection({
                       <span className="text-xs font-bold font-heading text-slate-900">
                         Mẫu Google Sheets Sổ Quỹ, Kho &amp; Nhân sự
                       </span>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-semibold">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold">
                         Dùng trọn đời
                       </span>
                     </div>
-                    <p className="text-xs text-slate-600 leading-relaxed">
+                    <p className="text-xs font-light text-slate-900 leading-relaxed">
                       Cần file quản lý độc lập để đối chiếu sổ sách, KPI hoặc báo cáo? Mua 1 lần dùng trọn đời, không cần cài đặt phức tạp.
                     </p>
                   </div>
@@ -695,7 +695,7 @@ export default function PricingSection({
                   href="/ecom"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="shrink-0 h-9 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-emerald-50 hover:border-emerald-600 text-emerald-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                  className="shrink-0 h-9 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
                 >
                   <span>Khám phá kho mẫu /ecom</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -707,7 +707,7 @@ export default function PricingSection({
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
                 <div>
                   <h3 className="text-sm font-bold font-heading text-slate-900">Chi tiết hóa đơn</h3>
-                  <p className="text-[11px] text-slate-500 mt-0.5">Kích hoạt tự động trên tài khoản của bạn</p>
+                  <p className="text-[11px] font-light text-slate-900 mt-0.5">Kích hoạt tự động trên tài khoản của bạn</p>
                 </div>
                 {activeOrder && (
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 shrink-0">
@@ -719,35 +719,35 @@ export default function PricingSection({
 
               <div className="space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500">Dịch vụ</span>
+                  <span className="font-light text-slate-900">Dịch vụ</span>
                   <span className="font-semibold text-slate-900">
                     {selectedPlan.isAddon ? selectedPlan.shortName : `Gói ${selectedPlan.shortName}`}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500">Chu kỳ</span>
+                  <span className="font-light text-slate-900">Chu kỳ</span>
                   <span className="font-semibold text-slate-900">
                     {curCycle === 'biennial' ? '2 năm (24 tháng)' : curCycle === 'yearly' ? '1 năm (12 tháng)' : '1 tháng'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500">Ngành áp dụng</span>
+                  <span className="font-light text-slate-900">Ngành áp dụng</span>
                   <span className="font-semibold text-slate-900">{industryLabel}</span>
                 </div>
                 {curCycle === 'yearly' && yearlySavings > 0 && (
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">Tiết kiệm (tặng 2 tháng)</span>
+                    <span className="font-light text-slate-900">Tiết kiệm (tặng 2 tháng)</span>
                     <span className="font-semibold text-emerald-700 tabular-nums">-{formatVnd(yearlySavings)}</span>
                   </div>
                 )}
                 {curCycle === 'biennial' && biennialSavings > 0 && (
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">Tiết kiệm (tặng 5 tháng)</span>
+                    <span className="font-light text-slate-900">Tiết kiệm (tặng 5 tháng)</span>
                     <span className="font-semibold text-emerald-700 tabular-nums">-{formatVnd(biennialSavings)}</span>
                   </div>
                 )}
                 <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-700">Tổng thanh toán</span>
+                  <span className="font-semibold text-slate-800">Tổng thanh toán</span>
                   <span className="text-xl font-bold font-heading text-slate-900 tabular-nums">
                     {formatVnd(selectedPlan.amount)}
                   </span>
@@ -757,13 +757,13 @@ export default function PricingSection({
               {!user ? (
                 <div className="pt-3 border-t border-slate-100 text-center space-y-3">
                   <div className="text-xs font-semibold text-slate-900">Đăng nhập để gắn gói vào tài khoản</div>
-                  <p className="text-xs text-slate-500 leading-relaxed">
+                  <p className="text-xs font-light text-slate-900 leading-relaxed">
                     Gói cước sẽ được kích hoạt trực tiếp trên tài khoản của bạn để đồng bộ dữ liệu trên mọi thiết bị.
                   </p>
                   <button
                     type="button"
                     onClick={() => typeof onRequireLogin === 'function' && onRequireLogin()}
-                    className="w-full h-10 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                    className="w-full h-10 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
                   >
                     <span>Đăng nhập ngay</span>
                     <ArrowRight className="w-4 h-4" />
@@ -773,7 +773,7 @@ export default function PricingSection({
                 <div className="pt-3 border-t border-slate-100 space-y-3.5">
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">Tài khoản nhận quyền sử dụng</label>
+                      <label className="block text-xs font-medium text-slate-900 mb-1">Tài khoản nhận quyền sử dụng</label>
                       <input
                         type="text"
                         readOnly
@@ -782,13 +782,13 @@ export default function PricingSection({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">Số điện thoại / Zalo hỗ trợ (tùy chọn)</label>
+                      <label className="block text-xs font-medium text-slate-900 mb-1">Số điện thoại / Zalo hỗ trợ (tùy chọn)</label>
                       <input
                         type="tel"
                         placeholder="0938134576"
                         value={phoneInput}
                         onChange={(e) => setPhoneInput(e.target.value)}
-                        className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-emerald-500"
+                        className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                       />
                     </div>
                   </div>
@@ -801,7 +801,7 @@ export default function PricingSection({
                     type="button"
                     disabled={creatingOrder}
                     onClick={handleCreateInAppOrder}
-                    className="w-full h-11 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
+                    className="w-full h-11 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition"
                   >
                     {creatingOrder ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                     <span>{creatingOrder ? 'Đang tạo mã VietQR...' : 'Tiếp tục thanh toán'}</span>
@@ -812,7 +812,7 @@ export default function PricingSection({
                 <div className="pt-3 border-t border-slate-100 space-y-4">
                   <div>
                     <div className="text-xs font-bold font-heading text-slate-900">Quét mã VietQR để kích hoạt tức thì</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">
+                    <div className="text-[11px] font-light text-slate-900 mt-0.5">
                       Hệ thống tự động xác nhận sau 3–10 giây, không cần gửi ảnh biên lai.
                     </div>
                   </div>
@@ -827,41 +827,41 @@ export default function PricingSection({
 
                   <div className="space-y-1.5 text-xs">
                     <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-                      <span className="text-slate-500">Ngân hàng</span>
+                      <span className="font-light text-slate-900">Ngân hàng</span>
                       <span className="font-semibold text-slate-900">{BANK_NAME}</span>
                     </div>
                     <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-                      <span className="text-slate-500">Chủ tài khoản</span>
+                      <span className="font-light text-slate-900">Chủ tài khoản</span>
                       <span className="font-semibold text-slate-900">{BANK_OWNER}</span>
                     </div>
                     <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-                      <span className="text-slate-500">Số tài khoản</span>
+                      <span className="font-light text-slate-900">Số tài khoản</span>
                       <button
                         type="button"
                         onClick={() => handleCopy('acc', BANK_ACC)}
-                        className="inline-flex items-center gap-1.5 font-mono font-bold text-slate-900 hover:text-emerald-600"
+                        className="inline-flex items-center gap-1.5 font-mono font-bold text-slate-900 hover:text-[var(--fdl-primary-text)]"
                       >
                         <span>{BANK_ACC}</span>
                         <Copy className="w-3.5 h-3.5" />
                       </button>
                     </div>
                     <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-                      <span className="text-slate-500">Số tiền</span>
-                      <span className="font-bold text-emerald-700 tabular-nums">{formatVnd(activeOrder.amount)}</span>
+                      <span className="font-light text-slate-900">Số tiền</span>
+                      <span className="font-bold text-[var(--fdl-primary-text)] tabular-nums">{formatVnd(activeOrder.amount)}</span>
                     </div>
                     <div className="flex items-center justify-between py-1.5">
-                      <span className="text-slate-500">Nội dung CK</span>
+                      <span className="font-light text-slate-900">Nội dung CK</span>
                       <button
                         type="button"
                         onClick={() => handleCopy('note', activeOrder.transfer_note || activeOrder.order_id)}
-                        className="inline-flex items-center gap-1.5 font-mono font-bold text-emerald-700 hover:text-emerald-800"
+                        className="inline-flex items-center gap-1.5 font-mono font-bold text-[var(--fdl-primary-text)] hover:opacity-80"
                       >
                         <span>{activeOrder.transfer_note || activeOrder.order_id}</span>
                         <Copy className="w-3.5 h-3.5" />
                       </button>
                     </div>
                     {copiedField && (
-                      <div className="text-[11px] font-medium text-emerald-600 text-right">Đã sao chép vào bộ nhớ tạm</div>
+                      <div className="text-[11px] font-medium text-[var(--fdl-primary-text)] text-right">Đã sao chép vào bộ nhớ tạm</div>
                     )}
                   </div>
                 </div>
@@ -925,13 +925,13 @@ export default function PricingSection({
       {/* 1. 4 CỘT BẢNG GIÁ SAPO-STYLE */}
       <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-0.5">
-          <div className="text-xs font-medium text-slate-600">
+          <div className="text-xs font-light text-slate-900">
             Mở đủ 8 phân hệ lõi ở mọi gói • Đổi gói giữ nguyên 100% dữ liệu cửa hàng
           </div>
           {normCur ? (
-            <div className="text-xs text-slate-600">
+            <div className="text-xs font-light text-slate-900">
               Gói hiện tại:{' '}
-              <strong className="text-slate-900">{getTierDisplayName(normCur)}</strong>
+              <strong className="font-semibold text-slate-900">{getTierDisplayName(normCur)}</strong>
             </div>
           ) : null}
         </div>
@@ -949,7 +949,7 @@ export default function PricingSection({
                 key={t.tierKey}
                 className={`p-4 rounded-xl flex flex-col bg-white border ${
                   isHighlight
-                    ? 'border-emerald-600 ring-1 ring-emerald-500 shadow-[0_12px_28px_-16px_rgba(5,150,105,0.28)]'
+                    ? 'border-[var(--fdl-primary)] ring-1 ring-[var(--fdl-primary)] shadow-[0_12px_28px_-16px_rgba(15,23,42,0.14)]'
                     : 'border-slate-200'
                 }`}
               >
@@ -959,18 +959,18 @@ export default function PricingSection({
                       {t.name}
                     </span>
                     {isCurrent ? (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 shrink-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)] shrink-0">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                         Đang dùng
                       </span>
                     ) : t.badge ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold shrink-0">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-bold shrink-0">
                         {t.badge}
                       </span>
                     ) : null}
                   </div>
 
-                  <p className="mt-1.5 text-xs leading-snug text-slate-600">{t.desc}</p>
+                  <p className="mt-1.5 text-xs font-light leading-snug text-slate-900">{t.desc}</p>
 
                   <div className="mt-4 space-y-0.5">
                     {t.regularMonthlyPrice ? (
@@ -979,7 +979,7 @@ export default function PricingSection({
                           <span className="text-xs text-slate-400 line-through tabular-nums">
                             {t.regularMonthlyPrice}
                           </span>
-                          <span className="text-[11px] font-medium text-emerald-700">
+                          <span className="text-[11px] font-medium text-[var(--fdl-primary-text)]">
                             Khi mua từ 1 năm
                           </span>
                         </div>
@@ -987,19 +987,19 @@ export default function PricingSection({
                           <span className="text-2xl font-bold tracking-tight tabular-nums leading-none text-slate-900 font-heading">
                             {t.effectiveMonthlyPrice}
                           </span>
-                          <span className="text-xs font-medium text-slate-500">{t.unit}</span>
+                          <span className="text-xs font-light text-slate-900">{t.unit}</span>
                         </div>
                       </>
                     ) : (
                       <>
-                        <div className="text-[11px] font-medium text-slate-500">
+                        <div className="text-[11px] font-light text-slate-900">
                           Sử dụng không giới hạn ngày
                         </div>
                         <div className="flex items-baseline gap-1 pt-0.5">
                           <span className="text-2xl font-bold tracking-tight tabular-nums leading-none text-slate-900 font-heading">
                             {t.effectiveMonthlyPrice}
                           </span>
-                          <span className="text-xs font-medium text-slate-500">{t.unit}</span>
+                          <span className="text-xs font-light text-slate-900">{t.unit}</span>
                         </div>
                       </>
                     )}
@@ -1014,8 +1014,8 @@ export default function PricingSection({
                         isCurrent
                           ? 'bg-slate-100 text-slate-400 cursor-default'
                           : isHighlight
-                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                          : 'bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-300 hover:border-emerald-600'
+                          ? 'bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white'
+                          : 'bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] border border-slate-300 hover:border-[var(--fdl-primary)]'
                       }`}
                     >
                       <span>{isCurrent ? 'Gói hiện tại' : t.cta}</span>
@@ -1025,10 +1025,10 @@ export default function PricingSection({
 
                 <div className="mt-4 pt-4 border-t border-slate-100 flex-1 space-y-2.5 text-xs">
                   <div className="font-semibold text-slate-900 leading-snug">{t.lead}</div>
-                  <ul className="space-y-2 text-slate-700">
+                  <ul className="space-y-2 text-slate-800">
                     {t.bullets.map((line, idx) => (
                       <li key={idx} className="flex items-start gap-2 leading-snug">
-                        <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-600" />
+                        <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--fdl-primary)]" />
                         <span>{line}</span>
                       </li>
                     ))}
@@ -1039,7 +1039,7 @@ export default function PricingSection({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-0.5 text-[11px] text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-0.5 text-[11px] font-light text-slate-900">
           <span>Thanh toán VietQR kích hoạt tự động trong 3–10 giây • Hỗ trợ 0938.134.576</span>
           <span>Đơn vị: VNĐ • Giá đã bao gồm cập nhật tính năng mới</span>
         </div>
@@ -1053,8 +1053,8 @@ export default function PricingSection({
               <h3 className="text-[13px] font-semibold font-heading text-slate-900">
                 Mức sử dụng thực tế của cửa hàng
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Đang áp dụng hạn mức gói <strong className="text-slate-800">{getTierDisplayName(normCur || 'free')}</strong>
+              <p className="text-xs font-light text-slate-900 mt-0.5">
+                Đang áp dụng hạn mức gói <strong className="font-semibold text-slate-900">{getTierDisplayName(normCur || 'free')}</strong>
                 {entitlement?.grandfathering ? ' (Bảo lưu hạn mức cũ)' : ''}
                 {extraBranchesCount > 0 ? ` • +${extraBranchesCount} chi nhánh mở rộng` : ''}
                 {extraStaffCount > 0 ? ` • +${extraStaffCount} nhân viên mở rộng` : ''}
@@ -1077,12 +1077,12 @@ export default function PricingSection({
                   ? 'bg-rose-500'
                   : !isUnlimited && pct >= 85
                   ? 'bg-amber-500'
-                  : 'bg-emerald-600';
+                  : 'bg-[var(--fdl-primary)]';
 
               return (
                 <div key={m.label} className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-slate-600 truncate">{m.label}</span>
+                    <span className="font-medium text-slate-900 truncate">{m.label}</span>
                     <span className="font-semibold tabular-nums text-slate-900 whitespace-nowrap shrink-0">
                       {m.used.toLocaleString('vi-VN')} / {isUnlimited ? '∞' : m.max === 0 ? '0 NV' : m.max.toLocaleString('vi-VN')}
                     </span>
@@ -1091,7 +1091,7 @@ export default function PricingSection({
                     <div className={`h-full rounded-sm transition-all ${barColor}`} style={{ width: `${pct}%` }} />
                   </div>
                   {m.zeroNote && (
-                    <div className="text-[11px] text-slate-500 leading-tight">{m.zeroNote}</div>
+                    <div className="text-[11px] font-light text-slate-900 leading-tight">{m.zeroNote}</div>
                   )}
                 </div>
               );
@@ -1106,7 +1106,7 @@ export default function PricingSection({
           <h3 className="text-[13px] font-semibold font-heading text-slate-900">
             So sánh chi tiết quyền lợi theo nghiệp vụ
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs font-light text-slate-900 mt-0.5">
             Bấm vào từng nhóm nghiệp vụ để thu gọn hoặc mở rộng đối chiếu.
           </p>
         </div>
@@ -1124,7 +1124,7 @@ export default function PricingSection({
                 <th className="sticky top-0 z-10 bg-white px-3.5 py-3 text-xs font-semibold text-slate-700 text-center w-[16%]">
                   Cơ bản
                 </th>
-                <th className="sticky top-0 z-10 bg-white px-3.5 py-3 text-xs font-semibold text-emerald-700 text-center w-[16%]">
+                <th className="sticky top-0 z-10 bg-white px-3.5 py-3 text-xs font-semibold text-[var(--fdl-primary-text)] text-center w-[16%]">
                   Nâng cao
                 </th>
                 <th className="sticky top-0 z-10 bg-white px-3.5 py-3 text-xs font-semibold text-slate-900 text-center w-[16%]">
@@ -1143,7 +1143,7 @@ export default function PricingSection({
                           type="button"
                           onClick={() => toggleGroup(group.id)}
                           aria-expanded={isOpen}
-                          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-900 hover:text-emerald-700 transition"
+                          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-900 hover:text-[var(--fdl-primary-text)] transition"
                         >
                           <span>{group.title}</span>
                           {isOpen ? (
@@ -1160,7 +1160,7 @@ export default function PricingSection({
                           key={row.label}
                           className="group align-middle hover:bg-slate-50 [&>td]:border-b [&>td]:border-slate-100 transition-colors"
                         >
-                          <td className="px-3.5 py-2.5 text-xs text-slate-700">{row.label}</td>
+                          <td className="px-3.5 py-2.5 text-xs text-slate-800">{row.label}</td>
                           <td className="px-3.5 py-2.5 text-center">{renderComparisonCell(row.free)}</td>
                           <td className="px-3.5 py-2.5 text-center">{renderComparisonCell(row.go)}</td>
                           <td className="px-3.5 py-2.5 text-center">{renderComparisonCell(row.plus, true)}</td>
@@ -1181,7 +1181,7 @@ export default function PricingSection({
           <h3 className="text-[13px] font-semibold font-heading text-slate-900">
             Mở rộng linh hoạt theo nhu cầu
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs font-light text-slate-900 mt-0.5">
             Chỉ mua thêm đúng tài nguyên cần dùng mà không cần đổi sang gói cao hơn nếu chưa cần thiết.
           </p>
         </div>
@@ -1191,15 +1191,15 @@ export default function PricingSection({
           <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-4">
             <div className="space-y-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 text-[var(--fdl-primary)] flex items-center justify-center shrink-0">
                   <Building2 className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-slate-900">+1 Chi nhánh phụ</div>
-                  <div className="text-[11px] text-slate-500">25.000đ/tháng • 250.000đ/năm</div>
+                  <div className="text-[11px] font-light text-slate-900">25.000đ/tháng • 250.000đ/năm</div>
                 </div>
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs font-light text-slate-900 leading-relaxed">
                 Mở thêm 1 điểm bán hoặc kho hàng tập trung trên cùng tài khoản quản lý.
               </p>
             </div>
@@ -1214,7 +1214,7 @@ export default function PricingSection({
               <button
                 type="button"
                 onClick={() => handleSelectAddon('addon_branch', 'yearly')}
-                className="h-9 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white transition"
+                className="h-9 px-2.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-xs font-semibold text-white transition"
               >
                 250.000đ/năm
               </button>
@@ -1225,15 +1225,15 @@ export default function PricingSection({
           <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-4">
             <div className="space-y-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 text-[var(--fdl-primary)] flex items-center justify-center shrink-0">
                   <Users className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-slate-900">+1 Nhân viên</div>
-                  <div className="text-[11px] text-slate-500">15.000đ/tháng • 150.000đ/năm</div>
+                  <div className="text-[11px] font-light text-slate-900">15.000đ/tháng • 150.000đ/năm</div>
                 </div>
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs font-light text-slate-900 leading-relaxed">
                 Cấp thêm 1 tài khoản đăng nhập cho thu ngân hoặc nhân viên kho bán hàng.
               </p>
             </div>
@@ -1248,7 +1248,7 @@ export default function PricingSection({
               <button
                 type="button"
                 onClick={() => handleSelectAddon('addon_staff', 'yearly')}
-                className="h-9 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white transition"
+                className="h-9 px-2.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-xs font-semibold text-white transition"
               >
                 150.000đ/năm
               </button>
@@ -1259,15 +1259,15 @@ export default function PricingSection({
           <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between gap-4">
             <div className="space-y-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-emerald-600 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-[var(--fdl-primary)] flex items-center justify-center shrink-0">
                   <FileSpreadsheet className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-slate-900">Kho mẫu Google Sheets</div>
-                  <div className="text-[11px] text-slate-500">Mua 1 lần • Dùng trọn đời</div>
+                  <div className="text-[11px] font-light text-slate-900">Mua 1 lần • Dùng trọn đời</div>
                 </div>
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs font-light text-slate-900 leading-relaxed">
                 Bộ template Sổ Quỹ, Kho hàng, Nhân sự và Checklist SOP chuẩn chỉnh tại /ecom.
               </p>
             </div>
@@ -1275,7 +1275,7 @@ export default function PricingSection({
               href="/ecom"
               target="_blank"
               rel="noopener noreferrer"
-              className="h-9 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-emerald-50 hover:border-emerald-600 text-emerald-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+              className="h-9 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
             >
               <span>Xem kho mẫu /ecom</span>
               <ExternalLink className="w-3.5 h-3.5" />

@@ -86,13 +86,13 @@ export default function PeriodFilterBar({
               period === opt.id
                 ? {
                     backgroundColor: '#ffffff',
-                    color: activeTheme?.text || '#047857',
+                    color: activeTheme?.text || 'var(--fdl-primary-text, #047857)',
                     boxShadow: '0 1px 2px rgba(0,0,0,0.06)',
                   }
                 : undefined
             }
             className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition whitespace-nowrap ${
-              period === opt.id ? '' : 'text-slate-500 hover:text-slate-800'
+              period === opt.id ? '' : 'text-slate-700 hover:text-slate-900'
             }`}
           >
             {opt.label}
@@ -111,20 +111,20 @@ export default function PeriodFilterBar({
           style={
             isMonthSelected
               ? {
-                  borderColor: activeTheme?.primary || '#059669',
-                  color: activeTheme?.text || '#047857',
-                  backgroundColor: activeTheme?.light || '#ecfdf5',
+                  borderColor: activeTheme?.primary || 'var(--fdl-primary, #059669)',
+                  color: activeTheme?.text || 'var(--fdl-primary-text, #047857)',
+                  backgroundColor: activeTheme?.light || 'var(--fdl-primary-soft)',
                 }
               : undefined
           }
           className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap transition"
         >
           <span>{isMonthSelected ? formatPeriodLabel(period) : 'Chọn tháng'}</span>
-          <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
+          <ChevronDown className="w-3 h-3 text-slate-500 shrink-0" />
         </button>
 
         {monthOpen && (
-          <div className="absolute right-0 top-9 z-50 w-72 rounded-xl border border-slate-200 bg-white shadow-xl p-3 space-y-2.5">
+          <div className="absolute right-0 top-9 z-50 w-72 rounded-xl border border-slate-200 bg-white shadow-xl p-3 space-y-2.5 animate-popover-in">
             <div className="flex items-center justify-between">
               <button
                 type="button"
@@ -158,33 +158,33 @@ export default function PeriodFilterBar({
                     }}
                     style={
                       selected
-                        ? { backgroundColor: activeTheme?.primary || '#059669', color: '#ffffff' }
+                        ? { backgroundColor: activeTheme?.primary || 'var(--fdl-primary, #059669)', color: '#ffffff' }
                         : undefined
                     }
                     className={`h-8 rounded-lg text-[11px] font-semibold relative flex items-center justify-center transition ${
                       selected
                         ? ''
                         : hasData
-                        ? 'bg-slate-50 text-slate-900 hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200'
-                        : 'text-slate-400 hover:bg-slate-50'
+                        ? 'bg-slate-50 text-slate-900 hover:bg-[var(--fdl-primary-soft)] hover:text-[var(--fdl-primary-text)] border border-slate-200'
+                        : 'text-slate-600 hover:bg-slate-50'
                     }`}
                   >
                     T{idx + 1}
                     {hasData && !selected && (
                       <span
                         className="w-1.5 h-1.5 rounded-full absolute bottom-1"
-                        style={{ backgroundColor: activeTheme?.primary || '#059669' }}
+                        style={{ backgroundColor: activeTheme?.primary || 'var(--fdl-primary, #059669)' }}
                       />
                     )}
                   </button>
                 );
               })}
             </div>
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-light text-slate-900">
               <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
                 <span
                   className="w-1.5 h-1.5 rounded-full inline-block shrink-0"
-                  style={{ backgroundColor: activeTheme?.primary || '#059669' }}
+                  style={{ backgroundColor: activeTheme?.primary || 'var(--fdl-primary, #059669)' }}
                 />
                 <span>Có dữ liệu</span>
               </span>
@@ -196,7 +196,7 @@ export default function PeriodFilterBar({
                     onChange(latestMonthWithData);
                     setMonthOpen(false);
                   }}
-                  style={{ color: activeTheme?.text || '#047857' }}
+                  style={{ color: activeTheme?.text || 'var(--fdl-primary-text, #047857)' }}
                   className="font-semibold hover:underline whitespace-nowrap shrink-0"
                 >
                   Tháng mới nhất ({latestMonthWithData.slice(5, 7)}/{latestMonthWithData.slice(0, 4)})
@@ -218,9 +218,9 @@ export default function PeriodFilterBar({
           style={
             isCustomSelected
               ? {
-                  borderColor: activeTheme?.primary || '#059669',
-                  color: activeTheme?.text || '#047857',
-                  backgroundColor: activeTheme?.light || '#ecfdf5',
+                  borderColor: activeTheme?.primary || 'var(--fdl-primary, #059669)',
+                  color: activeTheme?.text || 'var(--fdl-primary-text, #047857)',
+                  backgroundColor: activeTheme?.light || 'var(--fdl-primary-soft)',
                 }
               : undefined
           }
@@ -233,26 +233,26 @@ export default function PeriodFilterBar({
         {rangeOpen && (
           <form
             onSubmit={handleApplyRange}
-            className="absolute right-0 top-9 z-50 w-80 rounded-xl border border-slate-200 bg-white shadow-xl p-3.5 space-y-3"
+            className="absolute right-0 top-9 z-50 w-80 rounded-xl border border-slate-200 bg-white shadow-xl p-3.5 space-y-3 animate-popover-in"
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-800">Chọn khoảng ngày</span>
+              <span className="text-xs font-bold text-slate-900">Chọn khoảng ngày</span>
               <button
                 type="button"
                 onClick={() => setRangeOpen(false)}
-                className="text-slate-400 hover:text-slate-700"
+                className="text-slate-500 hover:text-slate-900"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Từ ngày</label>
+                <label className="block text-[11px] font-medium text-slate-900 mb-1">Từ ngày</label>
                 <div className="relative w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white flex items-center justify-between text-xs tabular-nums">
-                  <span className={fromDate ? 'text-slate-800 font-medium' : 'text-slate-400'}>
+                  <span className={fromDate ? 'text-slate-900 font-medium' : 'text-slate-400'}>
                     {fromDate ? fromDate.split('-').reverse().join('/') : 'dd/mm/yyyy'}
                   </span>
-                  <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                   <input
                     type="date"
                     value={fromDate}
@@ -263,12 +263,12 @@ export default function PeriodFilterBar({
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Đến ngày</label>
+                <label className="block text-[11px] font-medium text-slate-900 mb-1">Đến ngày</label>
                 <div className="relative w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white flex items-center justify-between text-xs tabular-nums">
-                  <span className={toDate ? 'text-slate-800 font-medium' : 'text-slate-400'}>
+                  <span className={toDate ? 'text-slate-900 font-medium' : 'text-slate-400'}>
                     {toDate ? toDate.split('-').reverse().join('/') : 'dd/mm/yyyy'}
                   </span>
-                  <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                   <input
                     type="date"
                     value={toDate}
@@ -286,13 +286,13 @@ export default function PeriodFilterBar({
                   setRangeOpen(false);
                   onChange('7d');
                 }}
-                className="flex-1 h-7 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                className="flex-1 h-7 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Mặc định
               </button>
               <button
                 type="submit"
-                style={{ backgroundColor: activeTheme?.primary || '#059669' }}
+                style={{ backgroundColor: activeTheme?.primary || 'var(--fdl-primary, #059669)' }}
                 className="flex-1 h-7 rounded-lg text-white text-[11px] font-semibold hover:brightness-105"
               >
                 Áp dụng

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   ArrowRight,
@@ -161,6 +161,7 @@ export function HrStaffPage({
   rosterByWeek = {},
   attendance = [],
   cashbook = [],
+  routeIntent = null,
   onNavigateTab,
   onLocalStaffAdd,
   onLocalStaffUpdate,
@@ -169,6 +170,7 @@ export function HrStaffPage({
   onLocalRosterWeekReplace,
 }) {
   const [subTab, setSubTab] = useState('directory'); // 'directory' | 'roster'
+  const handledSeqRef = useRef(0);
   const [query, setQuery] = useState('');
   const [loginFilter, setLoginFilter] = useState('ALL');
   const [weekOffset, setWeekOffset] = useState(0);
@@ -290,6 +292,22 @@ export function HrStaffPage({
     });
     setDrawerOpen(true);
   };
+
+  useEffect(() => {
+    if (
+      routeIntent?.tab === 'hr_staff' &&
+      routeIntent?.seq &&
+      handledSeqRef.current !== routeIntent.seq
+    ) {
+      handledSeqRef.current = routeIntent.seq;
+      if (routeIntent.subTab === 'directory' || routeIntent.subTab === 'roster') {
+        setSubTab(routeIntent.subTab);
+      }
+      if (routeIntent.openAction === 'add_staff') {
+        openCreateDrawer();
+      }
+    }
+  }, [routeIntent]);
 
   const openEditDrawer = (emp) => {
     setEditingId(emp.id);
@@ -699,7 +717,7 @@ export function HrStaffPage({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Tìm tên, SĐT, mã NV..."
-                  className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-slate-400"
+                  className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                 />
                 {query && (
                   <button
@@ -771,7 +789,7 @@ export function HrStaffPage({
         <button
           type="button"
           onClick={openCreateDrawer}
-          className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+          className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
         >
           <UserPlus className="w-3.5 h-3.5" />
           <span>Thêm nhân viên</span>
@@ -787,9 +805,18 @@ export function HrStaffPage({
             hideWhenComplete
             compact
             onStepAction={(step) => {
-              if (step.id === 'add_staff') setSubTab('directory');
-              else if (step.id === 'week_roster') setSubTab('roster');
-              else if (step.targetTab && onNavigateTab) onNavigateTab(step.targetTab);
+              if (step.id === 'add_staff') {
+                setSubTab('directory');
+                openCreateDrawer();
+              } else if (step.id === 'week_roster') {
+                setSubTab('roster');
+              } else if (step.id === 'attendance') {
+                onNavigateTab?.('hr_payroll', { hrSubTab: 'attendance', openAction: 'checkin' });
+              } else if (step.id === 'payroll') {
+                onNavigateTab?.('hr_payroll', { hrSubTab: 'payroll' });
+              } else if (step.targetTab && onNavigateTab) {
+                onNavigateTab(step.targetTab);
+              }
             }}
           />
         </div>
@@ -800,7 +827,7 @@ export function HrStaffPage({
         <div className="flex-1 min-h-0 overflow-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <tr className="text-xs font-semibold text-slate-700">
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã NV</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Họ tên &amp; Liên hệ</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Vị trí công việc</th>
@@ -816,7 +843,7 @@ export function HrStaffPage({
             <tbody>
               {filteredStaff.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="px-4 py-12 text-center text-xs text-slate-400">
+                  <td colSpan={10} className="px-4 py-12 text-center text-xs font-light text-slate-900">
                     Chưa có nhân viên nào phù hợp. Bấm &ldquo;Thêm nhân viên&rdquo; để khai báo hồ sơ.
                   </td>
                 </tr>
@@ -841,16 +868,16 @@ export function HrStaffPage({
                   <tr
                     key={emp.id}
                     onClick={() => openEditDrawer(emp)}
-                    className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                    className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
                   >
-                    <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                    <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                       {emp.id}
                     </td>
                     <td className="px-3.5 py-2.5">
                       <div className="text-xs font-semibold text-slate-900">{emp.name}</div>
-                      <div className="text-[11px] text-slate-500 font-mono">{emp.phone || 'Chưa có SĐT'}</div>
+                      <div className="text-[11px] font-light text-slate-900 font-mono">{emp.phone || 'Chưa có SĐT'}</div>
                     </td>
-                    <td className="px-3.5 py-2.5 text-xs text-slate-700">{emp.role}</td>
+                    <td className="px-3.5 py-2.5 text-xs text-slate-900">{emp.role}</td>
                     <td className="px-3.5 py-2.5">
                       {empHasLogin ? (
                         <div>
@@ -866,7 +893,7 @@ export function HrStaffPage({
                             </span>
                           </div>
                           {cleanIdentity && (
-                            <div className="text-[11px] text-slate-500 font-mono">{cleanIdentity}</div>
+                            <div className="text-[11px] font-light text-slate-900 font-mono">{cleanIdentity}</div>
                           )}
                         </div>
                       ) : (
@@ -891,21 +918,21 @@ export function HrStaffPage({
                       </span>
                     </td>
                     <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
-                      <div className="text-xs font-medium text-slate-800">
+                      <div className="text-xs font-medium text-slate-900">
                         {formatVnd(primaryRate)}
-                        <span className="text-[11px] text-slate-400 font-normal">{rateSuffix}</span>
+                        <span className="text-[11px] font-light text-slate-900">{rateSuffix}</span>
                       </div>
                       {commRate > 0 && (
                         <div className="text-[11px] text-emerald-700 font-medium">+{commRate}% hoa hồng</div>
                       )}
                     </td>
-                    <td className="px-3.5 py-2.5 text-xs text-slate-600 text-right tabular-nums whitespace-nowrap">
+                    <td className="px-3.5 py-2.5 text-xs font-light text-slate-900 text-right tabular-nums whitespace-nowrap">
                       {formatVnd(emp.otRate || 35000)}/h
                     </td>
-                    <td className="px-3.5 py-2.5 text-xs text-slate-600 text-right tabular-nums whitespace-nowrap">
+                    <td className="px-3.5 py-2.5 text-xs font-light text-slate-900 text-right tabular-nums whitespace-nowrap">
                       {formatVnd(emp.allowance || 0)}
                     </td>
-                    <td className="px-3.5 py-2.5 text-xs text-slate-700 text-right tabular-nums whitespace-nowrap">
+                    <td className="px-3.5 py-2.5 text-xs font-normal text-slate-900 text-right tabular-nums whitespace-nowrap">
                       {weekSlots} ca
                     </td>
                     <td className="px-3.5 py-2.5 text-right whitespace-nowrap relative" onClick={(e) => e.stopPropagation()}>
@@ -1017,21 +1044,21 @@ export function HrStaffPage({
         <div className="flex-1 min-h-0 overflow-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <tr className="text-xs font-semibold text-slate-700">
                 <th className="sticky top-0 z-20 bg-white h-12 px-3.5 py-2 border-b border-slate-200 w-36 whitespace-nowrap">
                   Ca làm
                 </th>
                 {currentWeek.days.map((d) => (
                   <th key={d.iso} className="sticky top-0 z-20 bg-white h-12 px-2.5 py-2 border-b border-slate-200 text-center whitespace-nowrap">
-                    <div className="text-slate-800">{d.label}</div>
-                    <div className="text-[11px] font-mono font-normal text-slate-400">{d.shortDate}</div>
+                    <div className="text-slate-900">{d.label}</div>
+                    <div className="text-[11px] font-mono font-light text-slate-900">{d.shortDate}</div>
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {SHIFT_SLOTS.map((slot) => (
-                <tr key={slot} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
+                <tr key={slot} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
                   <td className="px-3.5 py-3 text-xs font-semibold text-slate-900 whitespace-nowrap">
                     Ca {slot}
                   </td>
@@ -1082,7 +1109,7 @@ export function HrStaffPage({
             <button
               type="submit"
               disabled={loginBlocked || savingStaff}
-              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold transition"
+              className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold transition"
             >
               {savingStaff ? 'Đang lưu...' : editingId ? 'Lưu thay đổi' : 'Thêm nhân viên'}
             </button>
@@ -1099,18 +1126,18 @@ export function HrStaffPage({
           {/* Tier 1: Core info always visible */}
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2">
-              <label className="block text-xs font-medium text-slate-600 mb-1">Họ và tên *</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Họ và tên *</label>
               <input
                 type="text"
                 required
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="Nguyễn Minh Anh"
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-slate-400"
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
                 Số điện thoại (+84){form.loginEnabled ? ' *' : ''}
               </label>
               <input
@@ -1119,21 +1146,21 @@ export function HrStaffPage({
                 value={form.phone}
                 onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
                 placeholder="0909123456"
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-slate-400"
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Vị trí công việc</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Vị trí công việc</label>
               <input
                 type="text"
                 value={form.role}
                 onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}
                 placeholder="Thu ngân / Kho / Thợ"
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-slate-400"
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Vai trò</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Vai trò</label>
               <SaaSSelect
                 size="md"
                 value={form.accessRole}
@@ -1145,10 +1172,10 @@ export function HrStaffPage({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Chi nhánh làm việc</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Chi nhánh làm việc</label>
               {availableBranches.length <= 1 ? (
-                <div className="h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs text-slate-700 flex items-center gap-1.5 truncate">
-                  <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <div className="h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs text-slate-900 flex items-center gap-1.5 truncate">
+                  <Building2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                   <span className="truncate">{availableBranches[0]?.name || 'Kho chính cửa hàng'}</span>
                 </div>
               ) : (
@@ -1156,7 +1183,7 @@ export function HrStaffPage({
                   {availableBranches.map((br) => {
                     const checked = (form.branchIds || []).includes(br.id);
                     return (
-                      <label key={br.id} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer py-0.5">
+                      <label key={br.id} className="flex items-center gap-2 text-xs text-slate-900 cursor-pointer py-0.5">
                         <input
                           type="checkbox"
                           checked={checked}
@@ -1166,7 +1193,7 @@ export function HrStaffPage({
                               : (form.branchIds || []).filter((id) => id !== br.id);
                             setForm((f) => ({ ...f, branchIds: next.length ? next : [defaultBranchId] }));
                           }}
-                          className="w-3.5 h-3.5 accent-emerald-600"
+                          className="w-3.5 h-3.5 accent-[var(--fdl-primary)]"
                         />
                         <span className="truncate">{br.name}</span>
                       </label>
@@ -1180,19 +1207,19 @@ export function HrStaffPage({
           <div className="pt-3 border-t border-slate-100 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <label className="flex items-center gap-2 text-xs font-semibold text-slate-900 cursor-pointer select-none">
-                <KeyRound className="w-3.5 h-3.5 text-emerald-600" />
+                <KeyRound className="w-3.5 h-3.5 text-[var(--fdl-primary)]" />
                 <span>Cấp quyền đăng nhập</span>
               </label>
               <input
                 type="checkbox"
                 checked={form.loginEnabled}
                 onChange={(e) => setForm((f) => ({ ...f, loginEnabled: e.target.checked }))}
-                className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                className="w-4 h-4 accent-[var(--fdl-primary)] cursor-pointer"
               />
             </div>
-            <div className="flex items-center justify-between text-[11px] text-slate-500">
+            <div className="flex items-center justify-between text-[11px] font-light text-slate-900">
               <span>
-                Hạn mức gói hiện tại: <strong className="text-slate-700">{loginQuotaCheck.usedTotal}/{Number(limits?.maxStaff ?? 0)} TK</strong>
+                Hạn mức gói hiện tại: <strong className="font-semibold text-slate-900">{loginQuotaCheck.usedTotal}/{Number(limits?.maxStaff ?? 0)} TK</strong>
                 {Number(limits?.maxManagers ?? 0) > 0 ? ` • Quản lý: ${loginQuotaCheck.usedManagers}/${limits.maxManagers}` : ''}
               </span>
               {Number(limits?.maxStaff ?? 0) < 20 && onOpenPricing && (
@@ -1202,7 +1229,7 @@ export function HrStaffPage({
                     setDrawerOpen(false);
                     onOpenPricing();
                   }}
-                  className="font-semibold text-emerald-700 hover:underline"
+                  className="font-semibold text-[var(--fdl-primary-text)] hover:underline"
                 >
                   Nâng cấp
                 </button>
@@ -1210,7 +1237,7 @@ export function HrStaffPage({
             </div>
 
             {loginBlocked && (
-              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 space-y-1.5">
+              <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900 space-y-1.5">
                 <div>{loginQuotaCheck.reason}</div>
                 {onOpenPricing && (
                   <button
@@ -1231,7 +1258,7 @@ export function HrStaffPage({
               <div className="space-y-3">
                 {needsInitialPassword ? (
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
                       Mật khẩu khởi tạo (tối thiểu 6 ký tự) *
                     </label>
                     <div className="relative">
@@ -1243,7 +1270,7 @@ export function HrStaffPage({
                         value={form.password}
                         onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
                         placeholder="Nhập mật khẩu để nhân viên đăng nhập"
-                        className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-slate-400"
+                        className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                       />
                       <button
                         type="button"
@@ -1343,7 +1370,7 @@ export function HrStaffPage({
                           : { ...f, payPerShift: val }
                     );
                   }}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                 />
               </div>
               <div className="col-span-2">
@@ -1356,7 +1383,7 @@ export function HrStaffPage({
                   value={form.commissionRate}
                   onChange={(e) => setForm((f) => ({ ...f, commissionRate: e.target.value }))}
                   placeholder="0"
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                 />
               </div>
             </div>
@@ -1368,7 +1395,7 @@ export function HrStaffPage({
               type="button"
               aria-expanded={showExtended}
               onClick={() => setShowExtended((prev) => !prev)}
-              className="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition"
+              className="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-slate-700 hover:text-[var(--fdl-primary-text)] transition"
             >
               <span>Thông tin mở rộng</span>
               <ChevronDown
@@ -1389,7 +1416,7 @@ export function HrStaffPage({
                       step="1000"
                       value={form.otRate}
                       onChange={(e) => setForm((f) => ({ ...f, otRate: e.target.value }))}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                   <div>
@@ -1400,7 +1427,7 @@ export function HrStaffPage({
                       step="10000"
                       value={form.allowance}
                       onChange={(e) => setForm((f) => ({ ...f, allowance: e.target.value }))}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                   <div>
@@ -1411,7 +1438,7 @@ export function HrStaffPage({
                       step="10000"
                       value={form.bonus}
                       onChange={(e) => setForm((f) => ({ ...f, bonus: e.target.value }))}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                   <div>
@@ -1422,7 +1449,7 @@ export function HrStaffPage({
                       step="10000"
                       value={form.deduction}
                       onChange={(e) => setForm((f) => ({ ...f, deduction: e.target.value }))}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                   <div>
@@ -1437,7 +1464,7 @@ export function HrStaffPage({
                         if (parsed) setForm((f) => ({ ...f, startDate: parsed }));
                       }}
                       placeholder="dd/mm/yyyy"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono tabular-nums focus:outline-none focus:border-slate-400"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                   <div>
@@ -1456,7 +1483,7 @@ export function HrStaffPage({
                       value={form.idCard}
                       onChange={(e) => setForm((f) => ({ ...f, idCard: e.target.value }))}
                       placeholder="079095001234"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-slate-400"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                   <div>
@@ -1485,7 +1512,7 @@ export function HrStaffPage({
                       value={form.bankAcc}
                       onChange={(e) => setForm((f) => ({ ...f, bankAcc: e.target.value }))}
                       placeholder="0123456789"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-slate-400"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                 </div>
@@ -1517,7 +1544,7 @@ export function HrStaffPage({
             <button
               type="submit"
               disabled={resetPwdBusy}
-              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 text-white text-xs font-semibold transition"
+              className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 text-white text-xs font-semibold transition"
             >
               {resetPwdBusy ? 'Đang cập nhật...' : 'Lưu mật khẩu mới'}
             </button>
@@ -1531,7 +1558,7 @@ export function HrStaffPage({
             </div>
           )}
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Mật khẩu mới (tối thiểu 6 ký tự) *</label>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Mật khẩu mới (tối thiểu 6 ký tự) *</label>
             <div className="relative">
               <input
                 type={resetPwdShow ? 'text' : 'password'}
@@ -1541,7 +1568,7 @@ export function HrStaffPage({
                 value={resetPwdValue}
                 onChange={(e) => setResetPwdValue(e.target.value)}
                 placeholder="Nhập mật khẩu mới"
-                className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-slate-400"
+                className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
               />
               <button
                 type="button"
@@ -1553,7 +1580,7 @@ export function HrStaffPage({
               </button>
             </div>
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] font-light text-slate-900">
             Sau khi đổi mật khẩu, các thiết bị nhân viên đang đăng nhập bằng tài khoản này sẽ tự động đăng xuất để đảm bảo an toàn.
           </p>
         </div>
@@ -1638,6 +1665,7 @@ export function HrPayrollPage({
   attendance = [],
   cashbook = [],
   orders = [],
+  routeIntent = null,
   onNavigateTab,
   onLocalAttendanceAdd,
   onLocalAttendanceUpdate,
@@ -1645,6 +1673,7 @@ export function HrPayrollPage({
   onLocalCashbookAdd,
 }) {
   const [subTab, setSubTab] = useState('attendance'); // 'attendance' | 'payroll'
+  const handledSeqRef = useRef(0);
   const [staffFilter, setStaffFilter] = useState('ALL');
   const [monthFilter, setMonthFilter] = useState(() => {
     const months = (attendance || []).map(extractMonthKeyFromRecord).filter(Boolean).sort();
@@ -1736,6 +1765,22 @@ export function HrPayrollPage({
     });
     setAttDrawerOpen(true);
   };
+
+  useEffect(() => {
+    if (
+      routeIntent?.tab === 'hr_payroll' &&
+      routeIntent?.seq &&
+      handledSeqRef.current !== routeIntent.seq
+    ) {
+      handledSeqRef.current = routeIntent.seq;
+      if (routeIntent.subTab === 'attendance' || routeIntent.subTab === 'payroll') {
+        setSubTab(routeIntent.subTab);
+      }
+      if (routeIntent.openAction === 'checkin') {
+        openNewCheckIn();
+      }
+    }
+  }, [routeIntent]);
 
   const openEditAtt = (att) => {
     setEditingAtt(att);
@@ -1952,7 +1997,7 @@ export function HrPayrollPage({
           <button
             type="button"
             onClick={openNewCheckIn}
-            className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Chấm công Vào Ca</span>
@@ -1969,9 +2014,18 @@ export function HrPayrollPage({
             hideWhenComplete
             compact
             onStepAction={(step) => {
-              if (step.id === 'attendance') setSubTab('attendance');
-              else if (step.id === 'payroll') setSubTab('payroll');
-              else if (step.targetTab && onNavigateTab) onNavigateTab(step.targetTab);
+              if (step.id === 'add_staff') {
+                onNavigateTab?.('hr_staff', { hrSubTab: 'directory', openAction: 'add_staff' });
+              } else if (step.id === 'week_roster') {
+                onNavigateTab?.('hr_staff', { hrSubTab: 'roster' });
+              } else if (step.id === 'attendance') {
+                setSubTab('attendance');
+                openNewCheckIn();
+              } else if (step.id === 'payroll') {
+                setSubTab('payroll');
+              } else if (step.targetTab && onNavigateTab) {
+                onNavigateTab(step.targetTab);
+              }
             }}
           />
         </div>
@@ -1982,7 +2036,7 @@ export function HrPayrollPage({
         <div className="flex-1 min-h-0 overflow-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <tr className="text-xs font-semibold text-slate-700">
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã CC</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Nhân viên</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Ngày</th>
@@ -1996,7 +2050,7 @@ export function HrPayrollPage({
             <tbody>
               {filteredAttendance.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-xs text-slate-400">
+                  <td colSpan={8} className="px-4 py-12 text-center text-xs font-light text-slate-900">
                     Chưa có lượt chấm công nào trong kỳ này.
                   </td>
                 </tr>
@@ -2008,18 +2062,18 @@ export function HrPayrollPage({
                   <tr
                     key={att.id}
                     onClick={() => openEditAtt(att)}
-                    className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                    className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
                   >
-                    <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                    <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                       {att.id}
                     </td>
                     <td className="px-3.5 py-2.5 text-xs font-semibold text-slate-900 whitespace-nowrap">
                       {att.staffName}
                     </td>
-                    <td className="px-3.5 py-2.5 font-mono text-xs text-slate-600 whitespace-nowrap">
+                    <td className="px-3.5 py-2.5 font-mono text-xs font-light text-slate-900 whitespace-nowrap">
                       {displayDate}
                     </td>
-                    <td className="px-3.5 py-2.5 font-mono text-xs text-slate-700 whitespace-nowrap">
+                    <td className="px-3.5 py-2.5 font-mono text-xs text-slate-900 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1.5">
                         <span>{att.checkIn || '—'}</span>
                         <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
@@ -2039,9 +2093,9 @@ export function HrPayrollPage({
                     <td className="px-3.5 py-2.5 text-xs font-semibold text-amber-600 text-right tabular-nums whitespace-nowrap">
                       {Number(att.otHours) > 0 ? `+${att.otHours}h` : '0h'}
                     </td>
-                    <td className="px-3.5 py-2.5 text-xs text-slate-500">
+                    <td className="px-3.5 py-2.5 text-xs font-light text-slate-900">
                       {att.shiftId && (
-                        <span className="font-mono text-[11px] font-semibold text-slate-700 mr-1.5">{att.shiftId}</span>
+                        <span className="font-mono text-[11px] font-semibold text-slate-900 mr-1.5">{att.shiftId}</span>
                       )}
                       <span>{att.note || att.shiftName || '—'}</span>
                     </td>
@@ -2078,7 +2132,7 @@ export function HrPayrollPage({
         <div className="flex-1 min-h-0 overflow-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <tr className="text-xs font-semibold text-slate-700">
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã NV</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Nhân viên</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Lương cơ bản</th>
@@ -2103,32 +2157,32 @@ export function HrPayrollPage({
                   <tr
                     key={emp.id}
                     onClick={() => openPayAdjustDrawer(emp)}
-                    className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_#10b981] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                    className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
                   >
-                    <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                    <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                       {emp.id}
                     </td>
                     <td className="px-3.5 py-2.5">
                       <div className="text-xs font-semibold text-slate-900">{emp.name}</div>
-                      <div className="text-[11px] text-slate-500">{emp.role}</div>
+                      <div className="text-[11px] font-light text-slate-900">{emp.role}</div>
                     </td>
                     <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
                       <div className="text-xs font-semibold text-slate-900">{formatVnd(calc.basePay)}</div>
-                      <div className="text-[11px] text-slate-400">{salaryRateLabel}</div>
+                      <div className="text-[11px] font-light text-slate-900">{salaryRateLabel}</div>
                     </td>
                     <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
                       <div className="text-xs font-semibold text-slate-900">
                         {calc.actualShifts} ca ({calc.totalHours}h)
                       </div>
-                      <div className="text-[11px] text-slate-400">Lịch tuần: {calc.scheduledShifts} ca</div>
+                      <div className="text-[11px] font-light text-slate-900">Lịch tuần: {calc.scheduledShifts} ca</div>
                     </td>
                     <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
                       <div className="text-xs font-semibold text-amber-600">{formatVnd(calc.otPay)}</div>
-                      <div className="text-[11px] text-slate-400">{calc.otHours}h OT</div>
+                      <div className="text-[11px] font-light text-slate-900">{calc.otHours}h OT</div>
                     </td>
                     <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
                       <div className="text-xs font-semibold text-emerald-700">{formatVnd(calc.commissionPay)}</div>
-                      <div className="text-[11px] text-slate-400">{calc.commissionRate}%</div>
+                      <div className="text-[11px] font-light text-slate-900">{calc.commissionRate}%</div>
                     </td>
                     <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
                       <div className="text-xs text-slate-800">{formatVnd(calc.allowance + calc.bonus - calc.deduction)}</div>
@@ -2182,7 +2236,7 @@ export function HrPayrollPage({
             </button>
             <button
               type="submit"
-              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold"
             >
               {editingAtt ? 'Lưu chấm công' : 'Xác nhận Vào Ca'}
             </button>
@@ -2212,7 +2266,7 @@ export function HrPayrollPage({
                 if (parsed) setAttForm((f) => ({ ...f, date: parsed }));
               }}
               placeholder="dd/mm/yyyy"
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono tabular-nums focus:outline-none focus:border-slate-400"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -2223,7 +2277,7 @@ export function HrPayrollPage({
                 required
                 value={attForm.checkIn}
                 onChange={(e) => setAttForm((f) => ({ ...f, checkIn: e.target.value }))}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-slate-400"
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
               />
             </div>
             <div>
@@ -2232,7 +2286,7 @@ export function HrPayrollPage({
                 type="time"
                 value={attForm.checkOut}
                 onChange={(e) => setAttForm((f) => ({ ...f, checkOut: e.target.value }))}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-slate-400"
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
               />
             </div>
           </div>
@@ -2244,7 +2298,7 @@ export function HrPayrollPage({
               step="0.5"
               value={attForm.otHours}
               onChange={(e) => setAttForm((f) => ({ ...f, otHours: e.target.value }))}
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
             />
           </div>
           <div>
@@ -2254,7 +2308,7 @@ export function HrPayrollPage({
               value={attForm.note}
               onChange={(e) => setAttForm((f) => ({ ...f, note: e.target.value }))}
               placeholder="Đứng ca sáng / Hỗ trợ kiểm kho"
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-slate-400"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
             />
           </div>
         </div>
@@ -2278,7 +2332,7 @@ export function HrPayrollPage({
             </button>
             <button
               type="submit"
-              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold"
             >
               Lưu điều chỉnh
             </button>
@@ -2294,7 +2348,7 @@ export function HrPayrollPage({
               step="10000"
               value={payForm.allowance}
               onChange={(e) => setPayForm((f) => ({ ...f, allowance: e.target.value }))}
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
             />
           </div>
           <div>
@@ -2305,7 +2359,7 @@ export function HrPayrollPage({
               step="10000"
               value={payForm.bonus}
               onChange={(e) => setPayForm((f) => ({ ...f, bonus: e.target.value }))}
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
             />
           </div>
           <div>
@@ -2316,7 +2370,7 @@ export function HrPayrollPage({
               step="10000"
               value={payForm.deduction}
               onChange={(e) => setPayForm((f) => ({ ...f, deduction: e.target.value }))}
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-slate-400"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
             />
           </div>
         </div>

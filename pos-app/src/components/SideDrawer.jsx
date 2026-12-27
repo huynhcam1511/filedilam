@@ -43,13 +43,13 @@ export default function SideDrawer({
         <div className="px-5 py-3.5 border-b border-slate-200 bg-white flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-slate-900 truncate">{title}</h3>
-            {subtitle && <p className="text-[11px] text-slate-500 truncate mt-0.5">{subtitle}</p>}
+            {subtitle && <p className="text-[11px] font-light text-slate-900 truncate mt-0.5">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition shrink-0"
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

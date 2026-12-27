@@ -22,9 +22,9 @@ import SideDrawer from '../components/SideDrawer';
 import ConfirmDialog from '../components/ConfirmDialog';
 
 const ACCOUNT_SECTIONS = [
-  { id: 'sec-profile', label: 'Thông tin cá nhân', icon: User },
-  { id: 'sec-security', label: 'Đăng nhập & Bảo mật', icon: Shield },
-  { id: 'sec-devices', label: 'Thiết bị đã đăng nhập', icon: MonitorSmartphone },
+  { id: 'profile', label: 'Thông tin cá nhân', icon: User },
+  { id: 'security', label: 'Đăng nhập & Bảo mật', icon: Shield },
+  { id: 'devices', label: 'Thiết bị đã đăng nhập', icon: MonitorSmartphone },
 ];
 
 function mapPasswordError(err) {
@@ -125,7 +125,7 @@ export default function AccountPage({
   onProfileUpdated,
   onToast,
 }) {
-  const [activeSec, setActiveSec] = useState('sec-profile');
+  const [activeSec, setActiveSec] = useState('profile');
 
   const sourceProfile = useMemo(() => {
     const ownerProfile = workspace?.ownerProfile || {};
@@ -233,14 +233,6 @@ export default function AccountPage({
       return false;
     });
   }, [activeSessions, roleMode, user?.uid, user?.email, currentDeviceId]);
-
-  const scrollToSection = (secId) => {
-    setActiveSec(secId);
-    const el = typeof document !== 'undefined' ? document.getElementById(secId) : null;
-    if (el && typeof el.scrollIntoView === 'function') {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -394,11 +386,11 @@ export default function AccountPage({
             <button
               key={sec.id}
               type="button"
-              onClick={() => scrollToSection(sec.id)}
+              onClick={() => setActiveSec(sec.id)}
               className={`h-8 px-3 rounded-lg text-xs whitespace-nowrap shrink-0 transition ${
                 active
-                  ? 'bg-emerald-50 text-emerald-700 font-semibold'
-                  : 'text-slate-600 font-medium hover:bg-slate-50'
+                  ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                  : 'text-slate-700 font-medium hover:bg-slate-50'
               }`}
             >
               {sec.label}
@@ -407,11 +399,11 @@ export default function AccountPage({
         })}
       </div>
 
-      {/* Archetype 3: 3-Column Settings & Profile Hub */}
+      {/* Archetype 3: 2-Column Settings & Profile Hub */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* Column 1: Left Secondary Sidebar */}
         <aside className="hidden md:flex w-56 shrink-0 flex-col border-r border-slate-200 bg-white p-3">
-          <div className="px-2.5 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="px-2.5 pt-1 pb-2 text-xs font-semibold text-slate-900">
             Tài khoản của tôi
           </div>
           <nav className="space-y-0.5" aria-label="Điều hướng tài khoản">
@@ -422,11 +414,11 @@ export default function AccountPage({
                 <button
                   key={sec.id}
                   type="button"
-                  onClick={() => scrollToSection(sec.id)}
+                  onClick={() => setActiveSec(sec.id)}
                   className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs transition text-left ${
                     active
-                      ? 'bg-emerald-50 text-emerald-700 font-semibold'
-                      : 'font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                      : 'font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0 opacity-85" />
@@ -439,338 +431,318 @@ export default function AccountPage({
 
         {/* Column 2: Middle Workspace (Hidden Grid System) */}
         <div className="flex-1 min-w-0 overflow-y-auto px-6 sm:px-8 py-6">
-          <div className="w-full max-w-3xl space-y-10 pb-8">
-            {/* Section 1: Thông tin cá nhân */}
-            <section id="sec-profile" className="space-y-5 scroll-mt-6">
-              <div className="pb-3 border-b border-slate-100">
-                <h2 className="text-[13px] font-semibold font-heading text-slate-900">
-                  Thông tin cá nhân
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Quản lý hồ sơ định danh và Gmail liên kết dùng để đăng nhập hoặc khôi phục mật khẩu.
-                </p>
-              </div>
+          <div className="w-full max-w-3xl pb-8">
+            {/* Panel 1: Thông tin cá nhân */}
+            {activeSec === 'profile' && (
+              <section id="sec-profile" className="space-y-5">
+                <div className="pb-3 border-b border-slate-100">
+                  <h2 className="text-[13px] font-semibold font-heading text-slate-900">
+                    Thông tin cá nhân
+                  </h2>
+                  <p className="text-xs font-light text-slate-900 mt-0.5">
+                    Quản lý hồ sơ định danh và Gmail liên kết dùng để đăng nhập hoặc khôi phục mật khẩu.
+                  </p>
+                </div>
 
-              {/* Read-only Identity Rows */}
-              <div className="divide-y divide-slate-100 border-b border-slate-100">
-                <div className="py-2.5 flex items-center justify-between gap-4 text-xs">
-                  <span className="text-slate-500 font-medium">Vai trò</span>
-                  <span className="font-semibold text-slate-900 inline-flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                    <span>{roleLabel}</span>
-                  </span>
-                </div>
-                <div className="py-2.5 flex items-center justify-between gap-4 text-xs">
-                  <span className="text-slate-500 font-medium">Tài khoản đăng nhập</span>
-                  <span className="font-mono font-semibold text-slate-800">
-                    {rawIdentity || 'Chế độ dùng thử'}
-                  </span>
-                </div>
-                {staffRecord?.id && (
+                {/* Read-only Identity Rows */}
+                <div className="divide-y divide-slate-100 border-b border-slate-100">
                   <div className="py-2.5 flex items-center justify-between gap-4 text-xs">
-                    <span className="text-slate-500 font-medium">Mã nhân viên</span>
-                    <span className="font-mono font-semibold text-slate-700">
-                      {staffRecord.id}
+                    <span className="text-slate-900 font-light">Vai trò</span>
+                    <span className="font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                      <span>{roleLabel}</span>
                     </span>
                   </div>
+                  <div className="py-2.5 flex items-center justify-between gap-4 text-xs">
+                    <span className="text-slate-900 font-light">Tài khoản đăng nhập</span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {rawIdentity || 'Chế độ dùng thử'}
+                    </span>
+                  </div>
+                  {staffRecord?.id && (
+                    <div className="py-2.5 flex items-center justify-between gap-4 text-xs">
+                      <span className="text-slate-900 font-light">Mã nhân viên</span>
+                      <span className="font-mono font-semibold text-slate-900">
+                        {staffRecord.id}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {profileError && (
+                  <div
+                    role="alert"
+                    className="border-l-2 border-red-600 pl-3 py-0.5 text-xs font-medium text-red-600"
+                  >
+                    {profileError}
+                  </div>
                 )}
-              </div>
 
-              {profileError && (
-                <div
-                  role="alert"
-                  className="border-l-2 border-red-600 pl-3 py-0.5 text-xs font-medium text-red-600"
-                >
-                  {profileError}
-                </div>
-              )}
+                {profileSuccess && (
+                  <div
+                    role="status"
+                    className="border-l-2 border-emerald-600 pl-3 py-0.5 text-xs font-medium text-emerald-700"
+                  >
+                    {profileSuccess}
+                  </div>
+                )}
 
-              {profileSuccess && (
-                <div
-                  role="status"
-                  className="border-l-2 border-emerald-600 pl-3 py-0.5 text-xs font-medium text-emerald-700"
-                >
-                  {profileSuccess}
-                </div>
-              )}
+                <form onSubmit={handleSaveProfile} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="acc-display-name"
+                        className="block text-xs font-medium text-slate-700"
+                      >
+                        Họ và tên
+                      </label>
+                      <input
+                        id="acc-display-name"
+                        type="text"
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="Nhập họ và tên"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                      />
+                    </div>
 
-              <form onSubmit={handleSaveProfile} className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="acc-phone"
+                        className="block text-xs font-medium text-slate-700"
+                      >
+                        Số điện thoại
+                      </label>
+                      <input
+                        id="acc-phone"
+                        type="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="0938 134 576"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="acc-linked-email"
+                        className="block text-xs font-medium text-slate-700"
+                      >
+                        Gmail thật liên kết
+                      </label>
+                      <input
+                        id="acc-linked-email"
+                        type="email"
+                        value={linkedEmail}
+                        onChange={(e) => setLinkedEmail(e.target.value)}
+                        placeholder="ten@gmail.com"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                      />
+                      <p className="text-[11px] font-light text-slate-900">
+                        Dùng để đăng nhập bằng Gmail và nhận liên kết đặt lại mật khẩu.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="acc-birthday"
+                        className="block text-xs font-medium text-slate-700"
+                      >
+                        Ngày sinh
+                      </label>
+                      <input
+                        id="acc-birthday"
+                        type="text"
+                        value={birthday}
+                        onChange={(e) => setBirthday(e.target.value)}
+                        placeholder="dd/mm/yyyy"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                      />
+                    </div>
+                  </div>
+
                   <div className="space-y-1.5">
                     <label
-                      htmlFor="acc-display-name"
-                      className="block text-xs font-medium text-slate-600"
+                      htmlFor="acc-address"
+                      className="block text-xs font-medium text-slate-700"
                     >
-                      Họ và tên
+                      Địa chỉ
                     </label>
                     <input
-                      id="acc-display-name"
+                      id="acc-address"
                       type="text"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="Nhập họ và tên"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600"
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder="Số nhà, đường, phường/xã, tỉnh/thành"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
 
                   <div className="space-y-1.5">
                     <label
-                      htmlFor="acc-phone"
-                      className="block text-xs font-medium text-slate-600"
+                      htmlFor="acc-notes"
+                      className="block text-xs font-medium text-slate-700"
                     >
-                      Số điện thoại
+                      Ghi chú
                     </label>
-                    <input
-                      id="acc-phone"
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="0938 134 576"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600"
+                    <textarea
+                      id="acc-notes"
+                      rows={2}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Ghi chú nội bộ hoặc thông tin liên hệ thêm"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] resize-none"
                     />
                   </div>
+
+                  <div className="pt-1 flex items-center justify-end">
+                    <button
+                      type="submit"
+                      disabled={profileSaving}
+                      className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white text-xs font-semibold transition"
+                    >
+                      {profileSaving ? 'Đang lưu...' : 'Lưu thông tin'}
+                    </button>
+                  </div>
+                </form>
+              </section>
+            )}
+
+            {/* Panel 2: Đăng nhập & Bảo mật */}
+            {activeSec === 'security' && (
+              <section id="sec-security" className="space-y-4">
+                <div className="pb-3 border-b border-slate-100">
+                  <h2 className="text-[13px] font-semibold font-heading text-slate-900">
+                    Đăng nhập &amp; Bảo mật
+                  </h2>
+                  <p className="text-xs font-light text-slate-900 mt-0.5">
+                    Quản lý phương thức đăng nhập và mật khẩu truy cập gian hàng.
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="acc-linked-email"
-                      className="block text-xs font-medium text-slate-600"
-                    >
-                      Gmail thật liên kết
-                    </label>
-                    <input
-                      id="acc-linked-email"
-                      type="email"
-                      value={linkedEmail}
-                      onChange={(e) => setLinkedEmail(e.target.value)}
-                      placeholder="ten@gmail.com"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600"
-                    />
-                    <p className="text-[11px] text-slate-500">
-                      Dùng để đăng nhập bằng Gmail và nhận liên kết đặt lại mật khẩu.
+                {passSuccess && (
+                  <div
+                    role="status"
+                    className="border-l-2 border-emerald-600 pl-3 py-0.5 text-xs font-medium text-emerald-700"
+                  >
+                    {passSuccess}
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-2">
+                  <div className="space-y-1 min-w-0">
+                    <div className="text-xs font-semibold text-slate-900 flex items-center gap-2">
+                      <KeyRound className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <span>
+                        {isGoogleOnly ? 'Đăng nhập bằng Google OAuth' : 'Mật khẩu đăng nhập'}
+                      </span>
+                    </div>
+                    <p className="text-xs font-light text-slate-900 leading-relaxed">
+                      {!user
+                        ? 'Đăng nhập tài khoản để thiết lập hoặc thay đổi mật khẩu.'
+                        : isGoogleOnly
+                        ? 'Tài khoản của bạn được quản lý qua Google OAuth. Bạn vẫn có thể thiết lập thêm mật khẩu để đăng nhập trực tiếp bằng Gmail.'
+                        : 'Nên đổi mật khẩu định kỳ và không dùng chung với tài khoản mạng xã hội.'}
                     </p>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="acc-birthday"
-                      className="block text-xs font-medium text-slate-600"
+                  {user && (
+                    <button
+                      type="button"
+                      onClick={openPasswordDrawer}
+                      className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold whitespace-nowrap shrink-0 transition"
                     >
-                      Ngày sinh
-                    </label>
-                    <input
-                      id="acc-birthday"
-                      type="text"
-                      value={birthday}
-                      onChange={(e) => setBirthday(e.target.value)}
-                      placeholder="dd/mm/yyyy"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600"
-                    />
+                      {isGoogleOnly ? 'Thiết lập mật khẩu' : 'Đổi mật khẩu'}
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {/* Panel 3: Thiết bị đã đăng nhập & Đăng xuất từ xa */}
+            {activeSec === 'devices' && (
+              <section id="sec-devices" className="space-y-4">
+                <div className="pb-3 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+                  <div>
+                    <h2 className="text-[13px] font-semibold font-heading text-slate-900">
+                      Thiết bị đã đăng nhập ({visibleSessions.length})
+                    </h2>
+                    <p className="text-xs font-light text-slate-900 mt-0.5">
+                      {roleMode === 'owner'
+                        ? 'Theo dõi toàn bộ thiết bị đang truy cập cửa hàng và đăng xuất từ xa khi cần.'
+                        : 'Danh sách thiết bị đang đăng nhập bằng tài khoản của bạn.'}
+                    </p>
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="acc-address"
-                    className="block text-xs font-medium text-slate-600"
-                  >
-                    Địa chỉ
-                  </label>
-                  <input
-                    id="acc-address"
-                    type="text"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder="Số nhà, đường, phường/xã, tỉnh/thành"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="acc-notes"
-                    className="block text-xs font-medium text-slate-600"
-                  >
-                    Ghi chú
-                  </label>
-                  <textarea
-                    id="acc-notes"
-                    rows={2}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Ghi chú nội bộ hoặc thông tin liên hệ thêm"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600 resize-none"
-                  />
-                </div>
-
-                <div className="pt-1 flex items-center justify-end">
-                  <button
-                    type="submit"
-                    disabled={profileSaving}
-                    className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold transition"
-                  >
-                    {profileSaving ? 'Đang lưu...' : 'Lưu thông tin'}
-                  </button>
-                </div>
-              </form>
-            </section>
-
-            {/* Section 2: Đăng nhập & Bảo mật */}
-            <section id="sec-security" className="pt-8 border-t border-slate-100 space-y-4 scroll-mt-6">
-              <div className="pb-3 border-b border-slate-100">
-                <h2 className="text-[13px] font-semibold font-heading text-slate-900">
-                  Đăng nhập &amp; Bảo mật
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Quản lý phương thức đăng nhập và mật khẩu truy cập gian hàng.
-                </p>
-              </div>
-
-              {passSuccess && (
-                <div
-                  role="status"
-                  className="border-l-2 border-emerald-600 pl-3 py-0.5 text-xs font-medium text-emerald-700"
-                >
-                  {passSuccess}
-                </div>
-              )}
-
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-2">
-                <div className="space-y-1 min-w-0">
-                  <div className="text-xs font-semibold text-slate-900 flex items-center gap-2">
-                    <KeyRound className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span>
-                      {isGoogleOnly ? 'Đăng nhập bằng Google OAuth' : 'Mật khẩu đăng nhập'}
-                    </span>
+                {visibleSessions.length === 0 ? (
+                  <div className="py-6 text-xs font-light text-slate-900">
+                    Chưa ghi nhận thiết bị nào đang hoạt động.
                   </div>
-                  <p className="text-xs text-slate-500 leading-relaxed">
-                    {!user
-                      ? 'Đăng nhập tài khoản để thiết lập hoặc thay đổi mật khẩu.'
-                      : isGoogleOnly
-                      ? 'Tài khoản của bạn được quản lý qua Google OAuth. Bạn vẫn có thể thiết lập thêm mật khẩu để đăng nhập trực tiếp bằng Gmail.'
-                      : 'Nên đổi mật khẩu định kỳ và không dùng chung với tài khoản mạng xã hội.'}
-                  </p>
-                </div>
-
-                {user && (
-                  <button
-                    type="button"
-                    onClick={openPasswordDrawer}
-                    className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 transition"
-                  >
-                    {isGoogleOnly ? 'Thiết lập mật khẩu' : 'Đổi mật khẩu'}
-                  </button>
-                )}
-              </div>
-            </section>
-
-            {/* Section 3: Thiết bị đã đăng nhập & Đăng xuất từ xa */}
-            <section id="sec-devices" className="pt-8 border-t border-slate-100 space-y-4 scroll-mt-6">
-              <div className="pb-3 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
-                <div>
-                  <h2 className="text-[13px] font-semibold font-heading text-slate-900">
-                    Thiết bị đã đăng nhập ({visibleSessions.length})
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {roleMode === 'owner'
-                      ? 'Theo dõi toàn bộ thiết bị đang truy cập cửa hàng và đăng xuất từ xa khi cần.'
-                      : 'Danh sách thiết bị đang đăng nhập bằng tài khoản của bạn.'}
-                  </p>
-                </div>
-              </div>
-
-              {visibleSessions.length === 0 ? (
-                <div className="py-6 text-xs text-slate-500">
-                  Chưa ghi nhận thiết bị nào đang hoạt động.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {visibleSessions.map((sess) => {
-                    const isCurrent = Boolean(currentDeviceId && sess.deviceId === currentDeviceId);
-                    const isMobile = /iPhone|iPad|Android/i.test(String(sess.deviceLabel || ''));
-                    const DeviceIcon = isMobile ? Smartphone : Laptop;
-                    return (
-                      <div
-                        key={sess.id}
-                        className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div className="flex items-start gap-3 min-w-0">
-                          <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
-                            <DeviceIcon className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-xs font-semibold text-slate-900 truncate">
-                                {sess.deviceLabel || 'Trình duyệt Web'}
-                              </span>
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
-                                <span
-                                  className={`w-1.5 h-1.5 rounded-full ${
-                                    isCurrent ? 'bg-emerald-600' : 'bg-slate-400'
-                                  }`}
-                                />
-                                <span className={isCurrent ? 'text-emerald-700 font-semibold' : ''}>
-                                  {isCurrent ? 'Thiết bị này' : 'Đang hoạt động'}
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {visibleSessions.map((sess) => {
+                      const isCurrent = Boolean(currentDeviceId && sess.deviceId === currentDeviceId);
+                      const isMobile = /iPhone|iPad|Android/i.test(String(sess.deviceLabel || ''));
+                      const DeviceIcon = isMobile ? Smartphone : Laptop;
+                      return (
+                        <div
+                          key={sess.id}
+                          className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
+                              <DeviceIcon className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-xs font-semibold text-slate-900 truncate">
+                                  {sess.deviceLabel || 'Trình duyệt Web'}
                                 </span>
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              {resolveDevicePlatform(sess)} &bull;{' '}
-                              <span className="font-mono text-slate-600">
-                                {formatUserIdentity(sess.email) || 'Tài khoản'}
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-slate-400 tabular-nums">
-                              Hoạt động gần nhất: {formatDateTime24(sess)}
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full ${
+                                      isCurrent ? 'bg-[var(--fdl-primary)]' : 'bg-slate-400'
+                                    }`}
+                                  />
+                                  <span className={isCurrent ? 'text-[var(--fdl-primary-text)] font-semibold' : ''}>
+                                    {isCurrent ? 'Thiết bị này' : 'Đang hoạt động'}
+                                  </span>
+                                </span>
+                              </div>
+                              <div className="text-[11px] font-light text-slate-900">
+                                {resolveDevicePlatform(sess)} &bull;{' '}
+                                <span className="font-mono font-normal text-slate-900">
+                                  {formatUserIdentity(sess.email) || 'Tài khoản'}
+                                </span>
+                              </div>
+                              <div className="text-[11px] font-light text-slate-900 tabular-nums">
+                                Hoạt động gần nhất: {formatDateTime24(sess)}
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        {!isCurrent && onRemoteRevokeSession && (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmSession(sess)}
-                            className="h-8 px-3 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 shrink-0 self-start sm:self-center transition"
-                          >
-                            <LogOut className="w-3.5 h-3.5" />
-                            <span>Đăng xuất từ xa</span>
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+                          {!isCurrent && onRemoteRevokeSession && (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmSession(sess)}
+                              className="h-8 px-3 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 shrink-0 self-start sm:self-center transition"
+                            >
+                              <LogOut className="w-3.5 h-3.5" />
+                              <span>Đăng xuất từ xa</span>
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
           </div>
         </div>
-
-        {/* Column 3: Right Bookmark TOC */}
-        <aside className="hidden xl:block w-52 shrink-0 px-4 py-6 border-l border-slate-100">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-3">
-            Trên trang này
-          </div>
-          <nav className="space-y-1.5" aria-label="Mục lục tài khoản">
-            {ACCOUNT_SECTIONS.map((sec) => {
-              const active = activeSec === sec.id;
-              return (
-                <button
-                  key={sec.id}
-                  type="button"
-                  onClick={() => scrollToSection(sec.id)}
-                  className={`block w-full text-left text-xs py-1 transition ${
-                    active
-                      ? 'text-emerald-700 font-semibold'
-                      : 'text-slate-500 hover:text-slate-900 font-medium'
-                  }`}
-                >
-                  {sec.label}
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
       </div>
 
       {/* Password Drawer (SideDrawer with pinned bottom footer) */}
@@ -793,7 +765,7 @@ export default function AccountPage({
             <button
               type="submit"
               disabled={passSaving}
-              className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold transition"
+              className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white text-xs font-semibold transition"
             >
               {passSaving ? 'Đang cập nhật...' : 'Lưu mật khẩu'}
             </button>
@@ -826,7 +798,7 @@ export default function AccountPage({
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 placeholder="Nhập mật khẩu hiện tại"
                 disabled={passSaving}
-                className="w-full h-9 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
+                className="w-full h-9 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
               />
               <button
                 type="button"
@@ -856,7 +828,7 @@ export default function AccountPage({
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Tối thiểu 6 ký tự"
               disabled={passSaving}
-              className="w-full h-9 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
+              className="w-full h-9 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
             />
             <button
               type="button"
@@ -885,7 +857,7 @@ export default function AccountPage({
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Nhập lại mật khẩu mới"
               disabled={passSaving}
-              className="w-full h-9 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 focus:outline-none focus:border-emerald-600 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
+              className="w-full h-9 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
             />
             <button
               type="button"

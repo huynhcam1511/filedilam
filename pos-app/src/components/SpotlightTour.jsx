@@ -1,5 +1,18 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Check, Sparkles, X } from 'lucide-react';
+
+function parseHighlightRadius(el, rectWidth, vw) {
+  if (!el || rectWidth >= vw - 4) return '0px';
+  try {
+    const raw = window.getComputedStyle(el).borderRadius || '';
+    const first = parseFloat(raw.split(/\s+/)[0]);
+    if (!Number.isFinite(first) || first <= 0) return '8px';
+    const clamped = Math.max(4, Math.min(10, Math.round(first)));
+    return `${clamped}px`;
+  } catch {
+    return '8px';
+  }
+}
 
 /**
  * Interactive Product Tour (Spotlight Onboarding) — Clean Editorial SaaS
@@ -13,6 +26,8 @@ export default function SpotlightTour({
 }) {
   const [stepIdx, setStepIdx] = useState(0);
   const [rect, setRect] = useState(null);
+  const [popoverSize, setPopoverSize] = useState({ width: 320, height: 176 });
+  const popoverRef = useRef(null);
 
   const curStep = steps[stepIdx] || null;
   const total = steps.length;
@@ -36,6 +51,7 @@ export default function SpotlightTour({
         setRect(null);
         return;
       }
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
       setRect({
         top: r.top,
         left: r.left,
@@ -43,6 +59,7 @@ export default function SpotlightTour({
         height: r.height,
         right: r.right,
         bottom: r.bottom,
+        borderRadius: parseHighlightRadius(el, r.width, vw),
       });
     };
 
@@ -56,6 +73,17 @@ export default function SpotlightTour({
       window.removeEventListener('scroll', measure, true);
     };
   }, [open, curStep, stepIdx]);
+
+  useLayoutEffect(() => {
+    if (!open || !popoverRef.current) return;
+    const actualW = popoverRef.current.offsetWidth || 320;
+    const actualH = popoverRef.current.offsetHeight || 176;
+    setPopoverSize((prev) =>
+      prev.width === actualW && prev.height === actualH
+        ? prev
+        : { width: actualW, height: actualH }
+    );
+  }, [open, stepIdx, rect, curStep?.title, curStep?.desc]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -78,40 +106,67 @@ export default function SpotlightTour({
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
   const cardW = Math.min(320, vw - 24);
-  const cardH = 195;
-  const pad = 6;
+  const actualW = popoverSize.width || cardW;
+  const actualH = popoverSize.height || 176;
+  const gap = 12;
 
-  // Tính vị trí popover thông minh để không bao giờ bị tràn mép màn hình
-  let popTop = Math.max(24, (vh - cardH) / 2);
-  let popLeft = Math.max(12, (vw - cardW) / 2);
+  const isFullWidthTarget = rect ? rect.width >= vw - 8 : false;
+  const pad = isFullWidthTarget ? 0 : 3;
+
+  const hlTop = rect ? Math.max(isFullWidthTarget ? 0 : 4, rect.top - pad) : 0;
+  const hlLeft = rect ? Math.max(isFullWidthTarget ? 0 : 4, rect.left - pad) : 0;
+  const hlWidth = rect
+    ? Math.min(isFullWidthTarget ? vw : vw - 8, rect.width + pad * 2)
+    : 0;
+  const hlHeight = rect
+    ? Math.min(isFullWidthTarget ? vh : vh - 8, rect.height + pad * 2)
+    : 0;
+  const hlBottom = hlTop + hlHeight;
+  const hlRight = hlLeft + hlWidth;
+
+  // Tính vị trí popover bằng kích thước thật đo từ DOM, không bao giờ đè lên target hoặc tràn viewport
+  let rawTop = (vh - actualH) / 2;
+  let rawLeft = (vw - actualW) / 2;
 
   if (rect) {
     const prefer = curStep.placement || 'bottom';
-    const spaceBelow = vh - rect.bottom;
-    const spaceAbove = rect.top;
-    const spaceLeft = rect.left;
-    const spaceRight = vw - rect.right;
+    const order = [prefer, 'bottom', 'top', 'left', 'right'].filter(
+      (dir, idx, arr) => arr.indexOf(dir) === idx
+    );
 
-    if (prefer === 'left' && spaceLeft >= cardW + 24) {
-      popLeft = rect.left - cardW - 16;
-      popTop = Math.min(Math.max(16, rect.top), vh - cardH - 16);
-    } else if (prefer === 'right' && spaceRight >= cardW + 24) {
-      popLeft = rect.right + 16;
-      popTop = Math.min(Math.max(16, rect.top), vh - cardH - 16);
-    } else if (prefer === 'top' && spaceAbove >= cardH + 24) {
-      popTop = rect.top - cardH - 16;
-      popLeft = Math.min(Math.max(12, rect.left), vw - cardW - 12);
-    } else if (spaceBelow >= cardH + 24) {
-      popTop = rect.bottom + 14;
-      popLeft = Math.min(Math.max(12, rect.left), vw - cardW - 12);
-    } else if (spaceAbove >= cardH + 24) {
-      popTop = rect.top - cardH - 14;
-      popLeft = Math.min(Math.max(12, rect.left), vw - cardW - 12);
-    } else if (spaceLeft >= cardW + 24) {
-      popLeft = rect.left - cardW - 16;
-      popTop = Math.min(Math.max(16, rect.top), vh - cardH - 16);
+    const spaces = {
+      bottom: vh - hlBottom,
+      top: hlTop,
+      left: hlLeft,
+      right: vw - hlRight,
+    };
+
+    const fits = (dir) => {
+      if (dir === 'bottom' || dir === 'top') return spaces[dir] >= actualH + gap + 12;
+      return spaces[dir] >= actualW + gap + 12;
+    };
+
+    const chosen =
+      order.find(fits) ||
+      order.reduce((best, dir) => (spaces[dir] > spaces[best] ? dir : best), order[0]);
+
+    if (chosen === 'top') {
+      rawTop = hlTop - actualH - gap;
+      rawLeft = hlLeft;
+    } else if (chosen === 'bottom') {
+      rawTop = hlBottom + gap;
+      rawLeft = hlLeft;
+    } else if (chosen === 'left') {
+      rawLeft = hlLeft - actualW - gap;
+      rawTop = hlTop;
+    } else {
+      rawLeft = hlRight + gap;
+      rawTop = hlTop;
     }
   }
+
+  const popLeft = Math.min(Math.max(12, rawLeft), Math.max(12, vw - actualW - 12));
+  const popTop = Math.min(Math.max(12, rawTop), Math.max(12, vh - actualH - 12));
 
   return (
     <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label="Hướng dẫn sử dụng nhanh Quầy POS">
@@ -122,36 +177,38 @@ export default function SpotlightTour({
         onClick={() => onSkip?.()}
       />
 
-      {/* Khung chiếu sáng spotlight đúng phần tử mục tiêu */}
+      {/* Khung chiếu sáng spotlight sát phần tử mục tiêu */}
       {rect && (
         <div
-          className="fixed pointer-events-none rounded-xl ring-2 ring-[#059669] transition-all duration-200 ease-out"
+          className="fixed pointer-events-none transition-all duration-200 ease-out"
           style={{
-            top: Math.max(4, rect.top - pad),
-            left: Math.max(4, rect.left - pad),
-            width: Math.min(vw - 8, rect.width + pad * 2),
-            height: Math.min(vh - 8, rect.height + pad * 2),
-            boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.48)',
+            top: hlTop,
+            left: hlLeft,
+            width: hlWidth,
+            height: hlHeight,
+            borderRadius: rect.borderRadius || '8px',
+            boxShadow: '0 0 0 2px var(--fdl-primary, #059669), 0 0 0 9999px rgba(15, 23, 42, 0.48)',
           }}
         />
       )}
 
       {/* Thẻ Popover Clean Editorial SaaS */}
       <div
-        className="fixed z-[91] rounded-2xl border border-slate-200 bg-white shadow-2xl p-4 space-y-3 transition-all duration-200 ease-out"
+        ref={popoverRef}
+        className="fixed z-[91] rounded-2xl border border-slate-200 bg-white shadow-2xl p-4 space-y-3 transition-all duration-200 ease-out animate-popover-in"
         style={{ top: popTop, left: popLeft, width: cardW }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#059669]">
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)]">
+            <Sparkles className="w-3.5 h-3.5 shrink-0 text-[var(--fdl-primary)]" />
             <span>Hướng dẫn nhanh • Bước {stepIdx + 1}/{total}</span>
           </div>
           <button
             type="button"
             onClick={() => onSkip?.()}
             aria-label="Bỏ qua hướng dẫn"
-            className="w-6 h-6 -mt-1 -mr-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center"
+            className="w-6 h-6 -mt-1 -mr-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 inline-flex items-center justify-center"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -161,7 +218,7 @@ export default function SpotlightTour({
           <h3 className="text-sm font-bold font-heading text-slate-900 leading-snug">
             {curStep.title}
           </h3>
-          <p className="text-xs text-slate-600 leading-relaxed">
+          <p className="text-xs font-light text-slate-900 leading-relaxed">
             {curStep.desc}
           </p>
         </div>
@@ -173,7 +230,7 @@ export default function SpotlightTour({
               <span
                 key={i}
                 className={`h-1.5 rounded-sm transition-all ${
-                  i === stepIdx ? 'w-5 bg-[#059669]' : 'w-1.5 bg-slate-200'
+                  i === stepIdx ? 'w-5 bg-[var(--fdl-primary)]' : 'w-1.5 bg-slate-200'
                 }`}
               />
             ))}
@@ -184,10 +241,9 @@ export default function SpotlightTour({
               <button
                 type="button"
                 onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-                className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 inline-flex items-center gap-1"
+                className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Lùi</span>
+                Lùi
               </button>
             )}
             <button
@@ -196,10 +252,10 @@ export default function SpotlightTour({
                 if (isLast) onFinish?.();
                 else setStepIdx((i) => Math.min(total - 1, i + 1));
               }}
-              className="h-8 px-3.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-8 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
             >
               <span>{isLast ? 'Bắt đầu bán' : 'Xem tiếp'}</span>
-              {isLast ? <Check className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
+              {isLast && <Check className="w-3.5 h-3.5" />}
             </button>
           </div>
         </div>

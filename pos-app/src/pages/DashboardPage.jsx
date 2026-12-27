@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import * as echarts from 'echarts';
 import {
   AlertTriangle,
-  ArrowRight,
   CalendarClock,
   CheckCircle2,
   ChevronRight,
@@ -15,7 +14,7 @@ import {
   Truck,
   Users,
 } from 'lucide-react';
-import { getShopTheme } from '../services/shopTheme';
+import { darkenHex, getShopTheme } from '../services/shopTheme';
 import { evaluateStoreSetup } from '../services/setupProgress';
 import {
   buildTimeSeries,
@@ -379,7 +378,7 @@ export default function DashboardPage({
       events.push({
         id: `log:${l.id || ts}`,
         kind: 'audit',
-        dotColor: 'bg-emerald-500',
+        dotColor: 'bg-[var(--fdl-primary)]',
         title: l.summary || l.module || 'Thao tác hệ thống',
         meta: `${actor} • ${l.module || 'Nhật ký'}`,
         timeLabel: formatTimelineHmDm(new Date(ts)),
@@ -405,11 +404,11 @@ export default function DashboardPage({
       events.push({
         id: `ord:${o.id}`,
         kind: 'order',
-        dotColor: 'bg-emerald-500',
+        dotColor: 'bg-[var(--fdl-primary)]',
         title: `Đơn ${o.id}${cust}`,
         meta: `${actor} • ${pmLabel}`,
         amountText: `+${formatVnd(o.total)}`,
-        amountTone: 'text-[#059669]',
+        amountTone: 'text-emerald-700',
         timeLabel: formatTimelineHmDm(new Date(ts)),
         ts,
       });
@@ -422,7 +421,7 @@ export default function DashboardPage({
       events.push({
         id: `stk:${s.id}`,
         kind: 'stockin',
-        dotColor: 'bg-emerald-500',
+        dotColor: 'bg-[var(--fdl-primary)]',
         title: `${isStocktake ? 'Kiểm kho' : 'Nhập kho'} ${s.productName || s.productId || s.id}`,
         meta: `${s.id}${s.supplier ? ` • ${s.supplier}` : ''}`,
         amountText: s.totalAmount ? formatVnd(s.totalAmount) : `${s.qty ?? 0} SP`,
@@ -439,7 +438,7 @@ export default function DashboardPage({
       events.push({
         id: `shf:${sh.id}`,
         kind: 'shift',
-        dotColor: 'bg-emerald-500',
+        dotColor: 'bg-[var(--fdl-primary)]',
         title: `${sh.status === 'closed' ? 'Chốt ca' : 'Mở ca'} ${sh.id}`,
         meta: `${actor} • ${sh.shiftSlot || 'Ca làm việc'}`,
         amountText: sh.status === 'closed' ? formatVnd(sh.closingCash) : formatVnd(sh.openingCash),
@@ -461,11 +460,11 @@ export default function DashboardPage({
         events.push({
           id: `cb:${c.id}`,
           kind: 'cashbook',
-          dotColor: 'bg-emerald-500',
+          dotColor: 'bg-[var(--fdl-primary)]',
           title: c.title || c.id,
           meta: `${actor} • ${c.id}`,
           amountText: `${isOut ? '-' : '+'}${formatVnd(c.amount)}`,
-          amountTone: isOut ? 'text-rose-600' : isDebt ? 'text-amber-600' : 'text-[#059669]',
+          amountTone: isOut ? 'text-rose-600' : isDebt ? 'text-amber-600' : 'text-emerald-700',
           timeLabel: formatTimelineHmDm(new Date(ts)),
           ts,
         });
@@ -474,7 +473,10 @@ export default function DashboardPage({
     return events.sort((a, b) => b.ts - a.ts).slice(0, 12);
   }, [auditLogs, orders, stockIns, shifts, cashbook]);
 
-  // Primary Chart: ECharts #059669 Doanh thu thuần Bar Chart
+  // Primary Chart: ECharts Dynamic Brand Doanh thu thuần Bar Chart
+  const primaryColor = activeTheme?.primary || '#059669';
+  const primaryHoverColor = darkenHex(primaryColor, 0.15);
+
   const revenueBarOption = useMemo(() => ({
     animationDuration: 550,
     animationEasing: 'cubicOut',
@@ -515,16 +517,16 @@ export default function DashboardPage({
         type: 'bar',
         barMaxWidth: 36,
         itemStyle: {
-          color: '#059669',
+          color: primaryColor,
           borderRadius: [4, 4, 0, 0],
         },
         emphasis: {
-          itemStyle: { color: '#047857' },
+          itemStyle: { color: primaryHoverColor },
         },
         data: chartSeries.map((d) => d.inc),
       },
     ],
-  }), [chartSeries]);
+  }), [chartSeries, primaryColor, primaryHoverColor]);
 
   // Secondary Chart 1: Smooth Area Thu & Lời
   const trendAreaOption = useMemo(() => ({
@@ -566,18 +568,18 @@ export default function DashboardPage({
         type: 'line',
         smooth: true,
         symbolSize: 6,
-        lineStyle: { width: 2.5, color: '#059669' },
-        itemStyle: { color: '#059669' },
+        lineStyle: { width: 2.5, color: primaryColor },
+        itemStyle: { color: primaryColor },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(5, 150, 105, 0.22)' },
-            { offset: 1, color: 'rgba(5, 150, 105, 0.02)' },
+            { offset: 0, color: `${primaryColor}38` },
+            { offset: 1, color: `${primaryColor}05` },
           ]),
         },
         data: chartSeries.map((d) => d.net),
       },
     ],
-  }), [chartSeries, secondaryTheme]);
+  }), [chartSeries, secondaryTheme, primaryColor]);
 
   // Secondary Chart 2: Waterfall Cashflow
   const waterfallOption = useMemo(() => {
@@ -625,14 +627,14 @@ export default function DashboardPage({
             formatter: (p) => (p.dataIndex === 1 ? `-${formatShort(p.value)}` : formatShort(p.value)),
           },
           data: [
-            { value: periodSummary.totalIn, itemStyle: { color: '#059669', borderRadius: [4, 4, 0, 0] } },
+            { value: periodSummary.totalIn, itemStyle: { color: primaryColor, borderRadius: [4, 4, 0, 0] } },
             { value: periodSummary.totalOut, itemStyle: { color: '#94a3b8', borderRadius: [4, 4, 0, 0] } },
-            { value: net, itemStyle: { color: '#047857', borderRadius: [4, 4, 0, 0] } },
+            { value: net, itemStyle: { color: primaryHoverColor, borderRadius: [4, 4, 0, 0] } },
           ],
         },
       ],
     };
-  }, [periodSummary]);
+  }, [periodSummary, primaryColor, primaryHoverColor]);
 
   // Secondary Chart 3: Expense Breakdown
   const expenseChartOption = useMemo(() => ({
@@ -729,8 +731,8 @@ export default function DashboardPage({
                     <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                       Kết quả hôm nay
                     </h2>
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-900">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                       <span>{todayStats.anchorLabel}</span>
                     </span>
                   </div>
@@ -739,17 +741,17 @@ export default function DashboardPage({
                       <button
                         type="button"
                         onClick={onGoCashbook}
-                        className="text-xs font-medium text-slate-600 hover:text-[#059669] inline-flex items-center gap-1 transition"
+                        className="text-xs font-medium text-slate-900 hover:text-[var(--fdl-primary-text)] inline-flex items-center gap-1 transition"
                       >
                         <span>Sổ Thu – Chi</span>
-                        <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                       </button>
                     )}
                     {onGoPos && (
                       <button
                         type="button"
                         onClick={onGoPos}
-                        className="h-8 px-3 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                        className="h-8 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
                       >
                         <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
                         <span>Bán hàng</span>
@@ -761,49 +763,49 @@ export default function DashboardPage({
                 <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
                   {/* Card 1: Doanh thu hôm nay */}
                   <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-3.5 py-3 space-y-1">
-                    <div className="text-xs font-medium text-slate-500">Doanh thu hôm nay</div>
+                    <div className="text-xs font-normal text-slate-900">Doanh thu hôm nay</div>
                     <div className="font-heading text-lg font-bold text-slate-900 tabular-nums truncate">
                       {formatVnd(todayStats.todayRevenue)}
                     </div>
-                    <div className="text-[11px] text-slate-500 tabular-nums truncate">
+                    <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
                       QR {formatShort(todayStats.todayQr)} • Mặt {formatShort(todayStats.todayCash)}
                     </div>
                   </div>
 
                   {/* Card 2: Số đơn */}
                   <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-3.5 py-3 space-y-1">
-                    <div className="text-xs font-medium text-slate-500">Số đơn</div>
+                    <div className="text-xs font-normal text-slate-900">Số đơn</div>
                     <div className="font-heading text-lg font-bold text-slate-900 tabular-nums">
                       {todayStats.todayOrderCount} đơn
                     </div>
-                    <div className="text-[11px] text-slate-500 tabular-nums truncate">
+                    <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
                       TB/đơn: {formatVnd(todayStats.todayAvgOrder)}
                     </div>
                   </div>
 
                   {/* Card 3: Lãi ròng ước tính */}
                   <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-3.5 py-3 space-y-1">
-                    <div className="text-xs font-medium text-slate-500">Lãi ròng ước tính</div>
+                    <div className="text-xs font-normal text-slate-900">Lãi ròng ước tính</div>
                     <div
                       className={`font-heading text-lg font-bold tabular-nums truncate ${
-                        todayStats.todayNetProfit < 0 ? 'text-rose-600' : 'text-[#059669]'
+                        todayStats.todayNetProfit < 0 ? 'text-rose-600' : 'text-emerald-700'
                       }`}
                     >
                       {formatVnd(todayStats.todayNetProfit)}
                     </div>
-                    <div className="text-[11px] text-slate-500 tabular-nums">
+                    <div className="text-[11px] font-light text-slate-900 tabular-nums">
                       Biên ước tính: {todayStats.todayMarginPct}%
                     </div>
                   </div>
 
                   {/* Card 4: So sánh kỳ trước */}
                   <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-3.5 py-3 space-y-1">
-                    <div className="text-xs font-medium text-slate-500">So sánh kỳ trước</div>
+                    <div className="text-xs font-normal text-slate-900">So sánh kỳ trước</div>
                     <div className="flex items-center gap-2">
                       <span
                         className={`font-heading text-lg font-bold tabular-nums ${
                           todayStats.vsPriorState === 'up' || todayStats.vsPriorState === 'new'
-                            ? 'text-[#059669]'
+                            ? 'text-emerald-700'
                             : todayStats.vsPriorState === 'down'
                             ? 'text-rose-600'
                             : 'text-slate-700'
@@ -812,13 +814,13 @@ export default function DashboardPage({
                         {todayStats.vsPriorText}
                       </span>
                       {todayStats.vsPriorState === 'new' && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-[#059669]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)]">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                           <span>Phát sinh mới</span>
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-slate-500 tabular-nums truncate">
+                    <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
                       Hôm qua: {formatVnd(todayStats.priorRevenue)}
                     </div>
                   </div>
@@ -831,7 +833,7 @@ export default function DashboardPage({
                   <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                     Cần xử lý
                   </h2>
-                  <span className="text-[11px] text-slate-500">Bấm vào từng mục để mở danh sách lọc sẵn</span>
+                  <span className="text-[11px] font-light text-slate-900">Bấm vào từng mục để mở danh sách lọc sẵn</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
@@ -847,7 +849,7 @@ export default function DashboardPage({
                         <div className="text-xs font-semibold text-slate-900 truncate">
                           Hóa đơn / Công nợ cần xử lý
                         </div>
-                        <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                        <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
                           {actionQueue.debtCount} hóa đơn •{' '}
                           <strong className="text-amber-700">{formatVnd(actionQueue.debtTotal)}</strong>
                         </div>
@@ -859,19 +861,19 @@ export default function DashboardPage({
                   <button
                     type="button"
                     onClick={() => onGoOrders?.('pending')}
-                    className="rounded-lg border border-slate-200 bg-slate-50/40 hover:bg-emerald-50/40 hover:border-emerald-300 px-3.5 py-3 text-left flex items-center justify-between gap-3 transition"
+                    className="rounded-lg border border-slate-200 bg-slate-50/40 hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary-border)] px-3.5 py-3 text-left flex items-center justify-between gap-3 transition"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                      <div className="w-9 h-9 rounded-lg bg-[var(--fdl-primary-soft)] border border-[var(--fdl-primary-border)] text-[var(--fdl-primary-text)] flex items-center justify-center shrink-0">
                         <Truck className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-slate-900 truncate">
                           Đơn hàng cần xử lý
                         </div>
-                        <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                        <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
                           {actionQueue.pendingCount} đơn chờ giao / COD •{' '}
-                          <strong className="text-emerald-700">{formatVnd(actionQueue.pendingTotal)}</strong>
+                          <strong className="text-[var(--fdl-primary-text)]">{formatVnd(actionQueue.pendingTotal)}</strong>
                         </div>
                       </div>
                     </div>
@@ -888,9 +890,9 @@ export default function DashboardPage({
                       <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                         Biểu đồ Doanh thu thuần
                       </h2>
-                      <div className="text-[11px] text-slate-500 tabular-nums">
+                      <div className="text-[11px] font-light text-slate-900 tabular-nums">
                         {formatPeriodLabel(period)} • Tổng thu {formatVnd(periodSummary.totalIn)} • Lãi ròng{' '}
-                        <strong className={periodSummary.netCashflow < 0 ? 'text-rose-600' : 'text-[#059669]'}>
+                        <strong className={periodSummary.netCashflow < 0 ? 'text-rose-600' : 'text-emerald-700'}>
                           {formatVnd(periodSummary.netCashflow)}
                         </strong>
                       </div>
@@ -909,8 +911,8 @@ export default function DashboardPage({
                           onClick={() => setChartTab(ct.id)}
                           className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition whitespace-nowrap ${
                             chartTab === ct.id
-                              ? 'bg-white text-[#059669] shadow-sm'
-                              : 'text-slate-500 hover:text-slate-800'
+                              ? 'bg-white text-[var(--fdl-primary-text)] shadow-sm'
+                              : 'text-slate-600 hover:text-slate-900'
                           }`}
                         >
                           {ct.label}
@@ -940,14 +942,14 @@ export default function DashboardPage({
                       <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                         Top 10 hàng bán chạy
                       </h2>
-                      <div className="text-[11px] text-slate-500">{formatPeriodLabel(period)}</div>
+                      <div className="text-[11px] font-light text-slate-900">{formatPeriodLabel(period)}</div>
                     </div>
                     <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
                       <button
                         type="button"
                         onClick={() => setTopProdSort('revenue')}
                         className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${
-                          topProdSort === 'revenue' ? 'bg-white text-[#059669] shadow-sm' : 'text-slate-500'
+                          topProdSort === 'revenue' ? 'bg-white text-[var(--fdl-primary-text)] shadow-sm' : 'text-slate-600'
                         }`}
                       >
                         Doanh thu
@@ -956,7 +958,7 @@ export default function DashboardPage({
                         type="button"
                         onClick={() => setTopProdSort('qty')}
                         className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${
-                          topProdSort === 'qty' ? 'bg-white text-[#059669] shadow-sm' : 'text-slate-500'
+                          topProdSort === 'qty' ? 'bg-white text-[var(--fdl-primary-text)] shadow-sm' : 'text-slate-600'
                         }`}
                       >
                         Số lượng
@@ -965,7 +967,7 @@ export default function DashboardPage({
                   </div>
 
                   {topProducts.length === 0 ? (
-                    <div className="px-4 py-8 text-center text-xs text-slate-400">
+                    <div className="px-4 py-8 text-center text-xs font-light text-slate-900">
                       Chưa có dữ liệu bán hàng trong kỳ này.
                     </div>
                   ) : (
@@ -979,7 +981,7 @@ export default function DashboardPage({
                             <span
                               className={`w-5 h-5 rounded-md text-[11px] font-semibold flex items-center justify-center shrink-0 tabular-nums ${
                                 idx < 3
-                                  ? 'bg-emerald-50 text-[#059669] border border-emerald-200'
+                                  ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] border border-[var(--fdl-primary-border)]'
                                   : 'bg-slate-100 text-slate-600'
                               }`}
                             >
@@ -988,13 +990,13 @@ export default function DashboardPage({
                             <div className="min-w-0">
                               <div className="text-xs font-medium text-slate-900 truncate">{item.name}</div>
                               {item.id && (
-                                <div className="text-[11px] font-mono text-slate-400">{item.id}</div>
+                                <div className="text-[11px] font-mono font-light text-slate-900">{item.id}</div>
                               )}
                             </div>
                           </div>
                           <div className="text-right shrink-0 tabular-nums">
                             <div className="text-xs font-semibold text-slate-900">{formatVnd(item.revenue)}</div>
-                            <div className="text-[11px] text-slate-500">SL: {item.qty}</div>
+                            <div className="text-[11px] font-light text-slate-900">SL: {item.qty}</div>
                           </div>
                         </div>
                       ))}
@@ -1009,16 +1011,16 @@ export default function DashboardPage({
                       <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                         Top 10 khách mua nhiều nhất
                       </h2>
-                      <div className="text-[11px] text-slate-500">{formatPeriodLabel(period)}</div>
+                      <div className="text-[11px] font-light text-slate-900">{formatPeriodLabel(period)}</div>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                      <Users className="w-3.5 h-3.5 text-slate-400" />
+                    <span className="inline-flex items-center gap-1 text-[11px] font-normal text-slate-900">
+                      <Users className="w-3.5 h-3.5 text-slate-500" />
                       <span>{topCustomers.length} khách</span>
                     </span>
                   </div>
 
                   {topCustomers.length === 0 ? (
-                    <div className="px-4 py-8 text-center text-xs text-slate-400">
+                    <div className="px-4 py-8 text-center text-xs font-light text-slate-900">
                       Chưa có đơn hàng gắn tên hoặc số điện thoại khách trong kỳ này.
                     </div>
                   ) : (
@@ -1032,7 +1034,7 @@ export default function DashboardPage({
                             <span
                               className={`w-5 h-5 rounded-md text-[11px] font-semibold flex items-center justify-center shrink-0 tabular-nums ${
                                 idx < 3
-                                  ? 'bg-emerald-50 text-[#059669] border border-emerald-200'
+                                  ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] border border-[var(--fdl-primary-border)]'
                                   : 'bg-slate-100 text-slate-600'
                               }`}
                             >
@@ -1040,7 +1042,7 @@ export default function DashboardPage({
                             </span>
                             <div className="min-w-0">
                               <div className="text-xs font-medium text-slate-900 truncate">{c.name}</div>
-                              <div className="text-[11px] text-slate-500 tabular-nums truncate">
+                              <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
                                 {c.phone ? `${c.phone} • ` : ''}
                                 {c.orders} đơn
                               </div>
@@ -1055,7 +1057,7 @@ export default function DashboardPage({
                   )}
 
                   {anonymousOrdersCount > 0 && (
-                    <div className="px-4 py-2 border-t border-slate-100 bg-slate-50/60 text-[11px] text-slate-500">
+                    <div className="px-4 py-2 border-t border-slate-100 bg-slate-50/60 text-[11px] font-light text-slate-900">
                       Không tính {anonymousOrdersCount} đơn khách lẻ không lưu tên/SĐT.
                     </div>
                   )}
@@ -1069,21 +1071,21 @@ export default function DashboardPage({
               <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                     <span>Có người thật hỗ trợ</span>
                   </span>
-                  <span className="text-[11px] font-medium text-emerald-700">Hỗ trợ 1-1</span>
+                  <span className="text-[11px] font-medium text-[var(--fdl-primary-text)]">Hỗ trợ 1-1</span>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-xs flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-[var(--fdl-primary-soft)] border border-[var(--fdl-primary-border)] text-[var(--fdl-primary-text)] font-semibold text-xs flex items-center justify-center shrink-0">
                     HC
                   </div>
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-slate-900 truncate">
                       Chuyên viên hỗ trợ: Huỳnh Cẩm
                     </div>
-                    <div className="text-[11px] text-slate-500 truncate">
+                    <div className="text-[11px] font-light text-slate-900 truncate">
                       Cài đặt menu, máy in &amp; sổ sách cửa hàng
                     </div>
                   </div>
@@ -1094,9 +1096,9 @@ export default function DashboardPage({
                     href="https://zalo.me/0938134576"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 text-xs font-medium text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
+                    className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary-border)] text-xs font-medium text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
                   >
-                    <MessageCircle className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+                    <MessageCircle className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
                     <span>Chat Zalo</span>
                   </a>
                   <a
@@ -1112,7 +1114,7 @@ export default function DashboardPage({
                   <button
                     type="button"
                     onClick={onOpenPricing}
-                    className="w-full h-9 px-3 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                    className="w-full h-9 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
                   >
                     <Sparkles className="w-3.5 h-3.5 shrink-0" />
                     <span>Kích hoạt gói dịch vụ</span>
@@ -1127,8 +1129,8 @@ export default function DashboardPage({
                     <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                       Khởi tạo nhanh
                     </h2>
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-[#059669] tabular-nums">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)] tabular-nums">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                       <span>
                         {setupProgress.completed}/{setupProgress.total}
                       </span>
@@ -1137,7 +1139,7 @@ export default function DashboardPage({
 
                   <div className="h-2 w-full rounded-sm bg-slate-100 overflow-hidden">
                     <div
-                      className="h-full rounded-sm bg-[#059669] transition-all duration-300"
+                      className="h-full rounded-sm bg-[var(--fdl-primary)] transition-all duration-300"
                       style={{
                         width: `${Math.round((setupProgress.completed / setupProgress.total) * 100)}%`,
                       }}
@@ -1154,15 +1156,15 @@ export default function DashboardPage({
                       >
                         <span className="flex items-center gap-2 min-w-0">
                           {s.done ? (
-                            <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
+                            <CheckCircle2 className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
                           ) : (
-                            <span className="w-4 h-4 rounded-full border border-slate-300 text-[11px] font-semibold text-slate-500 flex items-center justify-center shrink-0">
+                            <span className="w-4 h-4 rounded-full border border-slate-300 text-[11px] font-semibold text-slate-600 flex items-center justify-center shrink-0">
                               {s.number}
                             </span>
                           )}
                           <span
                             className={`text-xs truncate ${
-                              s.done ? 'text-slate-400 line-through' : 'font-medium text-slate-700'
+                              s.done ? 'text-slate-500 line-through' : 'font-medium text-slate-900'
                             }`}
                           >
                             {s.title}
@@ -1177,10 +1179,9 @@ export default function DashboardPage({
                     <button
                       type="button"
                       onClick={() => handleSetupAction(nextSetupStep)}
-                      className="w-full h-9 px-3 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                      className="w-full h-9 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center justify-center transition"
                     >
                       <span>{nextSetupStep.actionLabel}</span>
-                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                     </button>
                   )}
                 </section>
@@ -1200,8 +1201,8 @@ export default function DashboardPage({
                     className="w-full px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 text-left transition"
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <CreditCard className="w-4 h-4 text-[#059669] shrink-0" />
-                      <span className="text-xs font-medium text-slate-800 truncate">Cài đặt VietQR</span>
+                      <CreditCard className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
+                      <span className="text-xs font-medium text-slate-900 truncate">Cài đặt VietQR</span>
                     </span>
                     <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   </button>
@@ -1217,13 +1218,13 @@ export default function DashboardPage({
                           lowStockItems.length > 0 ? 'text-amber-500' : 'text-slate-400'
                         }`}
                       />
-                      <span className="text-xs font-medium text-slate-800 truncate">Hàng sắp hết</span>
+                      <span className="text-xs font-medium text-slate-900 truncate">Hàng sắp hết</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5 shrink-0">
                       <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 tabular-nums">
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            lowStockItems.length > 0 ? 'bg-amber-500' : 'bg-[#059669]'
+                            lowStockItems.length > 0 ? 'bg-amber-500' : 'bg-[var(--fdl-primary)]'
                           }`}
                         />
                         <span>{lowStockItems.length}</span>
@@ -1239,7 +1240,7 @@ export default function DashboardPage({
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
                       <CalendarClock className="w-4 h-4 text-slate-500 shrink-0" />
-                      <span className="text-xs font-medium text-slate-800 truncate">Chi phí định kỳ</span>
+                      <span className="text-xs font-medium text-slate-900 truncate">Chi phí định kỳ</span>
                     </span>
                     <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   </button>
@@ -1252,14 +1253,14 @@ export default function DashboardPage({
                   <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                     Hoạt động gần đây
                   </h2>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#059669]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                     <span>Trực tiếp</span>
                   </span>
                 </div>
 
                 {liveFeed.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-xs text-slate-400">
+                  <div className="px-4 py-8 text-center text-xs font-light text-slate-900">
                     Chưa có hoạt động nào được ghi nhận.
                   </div>
                 ) : (
@@ -1269,11 +1270,11 @@ export default function DashboardPage({
                         <div key={ev.id} className="relative">
                           <span
                             className={`w-1.5 h-1.5 rounded-full absolute -left-4 top-1.5 ${
-                              ev.dotColor || 'bg-emerald-500'
+                              ev.dotColor || 'bg-[var(--fdl-primary)]'
                             }`}
                           />
                           <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-medium text-slate-800 line-clamp-2">
+                            <span className="text-xs font-medium text-slate-900 line-clamp-2">
                               {ev.title}
                             </span>
                             {ev.amountText && (
@@ -1286,7 +1287,7 @@ export default function DashboardPage({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                          <div className="text-[11px] font-light text-slate-900 mt-0.5 truncate">
                             {ev.timeLabel} • {ev.meta}
                           </div>
                         </div>

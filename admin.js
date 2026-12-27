@@ -13461,25 +13461,44 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const fbSnap = await db.collection('webapp_feedback').orderBy('createdAt', 'desc').limit(50).get().catch(() => db.collection('webapp_feedback').limit(50).get());
       const fbBody = document.getElementById('waFeedbackBody');
       const fbBadge = document.getElementById('sidebarWebAppFeedbackCount');
+      let newCount = 0;
+      const fbRows = [];
+      fbSnap.forEach(doc => {
+        const d = doc.data() || {};
+        const status = d.status === 'done' ? 'done' : 'new';
+        if (status === 'new') newCount += 1;
+        const dt = d.createdAt && d.createdAt.toDate ? d.createdAt.toDate().toLocaleString('vi-VN') : '-';
+        const topicText = d.category || (Array.isArray(d.topics) ? d.topics.join(', ') : '') || 'Chung';
+        const pageText = d.page || d.industryId || d.appId || 'pos';
+        const isDone = status === 'done';
+        fbRows.push(`
+          <tr>
+            <td style="font-size:0.78rem; color:#64748b; white-space:nowrap;">${escapeHtml(dt)}</td>
+            <td><span style="font-weight:600; color:#059669;">${escapeHtml(d.appId || 'pos')}</span></td>
+            <td style="white-space:nowrap;">
+              <div style="font-weight:600; color:#0f172a; font-size:0.82rem;">${escapeHtml(topicText)}</div>
+              <div style="font-size:0.74rem; color:#64748b;">${escapeHtml(pageText)}</div>
+            </td>
+            <td style="font-size:0.82rem;">${escapeHtml(d.email || d.uid || '-')}</td>
+            <td style="font-size:0.85rem; color:#0f172a; max-width:360px; word-break:break-word;">${escapeHtml(d.message || '')}</td>
+            <td style="white-space:nowrap;">
+              <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.80rem; font-weight:600; color:${isDone ? '#059669' : '#d97706'};">
+                <span class="wa-status-dot" style="background:${isDone ? '#10b981' : '#f59e0b'};"></span>
+                ${isDone ? 'Đã xử lý' : 'Mới'}
+              </span>
+            </td>
+            <td style="text-align:right; white-space:nowrap;">
+              ${!isDone ? `<button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-resolve-fb" data-id="${escapeHtml(doc.id)}">Đã xử lý</button>` : ''}
+            </td>
+          </tr>
+        `);
+      });
       if (fbBadge) {
-        fbBadge.textContent = String(fbSnap.size);
-        fbBadge.style.display = fbSnap.size > 0 ? 'inline-block' : 'none';
+        fbBadge.textContent = String(newCount);
+        fbBadge.style.display = newCount > 0 ? 'inline-block' : 'none';
       }
       if (fbBody) {
-        const fbRows = [];
-        fbSnap.forEach(doc => {
-          const d = doc.data() || {};
-          const dt = d.createdAt && d.createdAt.toDate ? d.createdAt.toDate().toLocaleString('vi-VN') : '-';
-          fbRows.push(`
-            <tr>
-              <td style="font-size:0.78rem; color:#64748b; white-space:nowrap;">${escapeHtml(dt)}</td>
-              <td><span style="font-weight:600; color:#059669;">${escapeHtml(d.appId || 'pos')}</span></td>
-              <td style="font-size:0.82rem;">${escapeHtml(d.email || d.uid || '-')}</td>
-              <td style="font-size:0.85rem; color:#0f172a;">${escapeHtml(d.message || '')}</td>
-            </tr>
-          `);
-        });
-        fbBody.innerHTML = fbRows.length ? fbRows.join('') : '<tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">Chưa có góp ý Beta nào.</td></tr>';
+        fbBody.innerHTML = fbRows.length ? fbRows.join('') : '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748b;">Chưa có góp ý Beta nào.</td></tr>';
       }
     } catch (err) {
       console.error('[WebApp Feedback Tab]', err);
@@ -13595,6 +13614,22 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         loadWebAppEntitlementsTab();
       } catch (err) {
         if (typeof showToast === 'function') showToast('Lỗi cập nhật trạng thái khóa: ' + err.message, true);
+      }
+      return;
+    }
+
+    const resolveFbBtn = e.target.closest('.btn-wa-resolve-fb');
+    if (resolveFbBtn) {
+      const fbId = resolveFbBtn.dataset.id;
+      if (!fbId || typeof firebase === 'undefined' || !firebase.firestore) return;
+      try {
+        await firebase.firestore().collection('webapp_feedback').doc(fbId).update({
+          status: 'done',
+        });
+        if (typeof showToast === 'function') showToast('Đã đánh dấu góp ý đã xử lý');
+        loadWebAppFeedbackTab();
+      } catch (err) {
+        if (typeof showToast === 'function') showToast('Lỗi cập nhật góp ý: ' + (err.message || err), true);
       }
       return;
     }

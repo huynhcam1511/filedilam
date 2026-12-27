@@ -9,7 +9,9 @@ import {
   canCreateOrder,
   canUseProAction,
   calculateCartTotals,
+  normalizeVietQrName,
   buildVietQrUrl,
+  loadPromotions,
   matchesInitials,
   computeRecipeCost,
   computeRecipeRetailValue,
@@ -34,7 +36,7 @@ import { VN_PROVINCES } from './vnProvinces.js';
 import { getIndustryPreset, getCodStatusInfo, getChannelDefaults, INDUSTRY_PRESETS } from './industryPresets.js';
 import { getDefaultCatalogs, DEFAULT_SHIFT_CHECKLISTS } from './masterCatalogs.js';
 import { getDemoDataset } from './demoData.js';
-import { getBrandStorageKey } from './shopTheme.js';
+import { getBrandStorageKey, darkenHex, buildThemeCssVars } from './shopTheme.js';
 import {
   isDemoRecordId,
   evaluateStoreSetup,
@@ -924,5 +926,53 @@ describe('Vietnamese tier display names, grandfathering & add-on quotas', () => 
     assert.equal(freeLimits.maxProducts, PLAN_LIMITS.free.maxProducts);
     assert.equal(freeLimits.monthlyOrders, PLAN_LIMITS.free.monthlyOrders);
     assert.equal(freeLimits.maxStaff, PLAN_LIMITS.free.maxStaff);
+  });
+});
+
+describe('M1 helpers: normalizeVietQrName, buildVietQrUrl, loadPromotions & theme CSS vars', () => {
+  it('normalizes Vietnamese account names to uppercase ASCII without accents', () => {
+    assert.equal(normalizeVietQrName('hUYNH kIEN cẢM'), 'HUYNH KIEN CAM');
+    assert.equal(normalizeVietQrName('Đặng Thị Phương Thảo'), 'DANG THI PHUONG THAO');
+    assert.equal(normalizeVietQrName('đinh   văn   a!!'), 'DINH VAN A');
+    assert.equal(normalizeVietQrName('  Nguyễn Văn B  '), 'NGUYEN VAN B');
+    assert.equal(normalizeVietQrName('huynh kien ', { trim: false }), 'HUYNH KIEN ');
+    assert.equal(normalizeVietQrName('huynh   kien   ', { trim: false }), 'HUYNH KIEN ');
+    assert.equal(normalizeVietQrName(''), '');
+    assert.equal(normalizeVietQrName(null), '');
+  });
+
+  it('normalizes accountName inside buildVietQrUrl', () => {
+    const url = buildVietQrUrl({
+      bankBin: '970422',
+      accountNo: '0123456789',
+      accountName: 'Huỳnh Kiến Cảm',
+      amount: 120000,
+      addInfo: 'TT POS-123456',
+    });
+    assert.ok(url.includes('accountName=HUYNH+KIEN+CAM'));
+  });
+
+  it('returns empty array from loadPromotions when workspace.promotions is explicitly []', () => {
+    const res = loadPromotions('ws_empty_promo', { promotions: [] });
+    assert.deepEqual(res, []);
+
+    const custom = [{ id: 'PRM-999999', label: 'VIP (-5%)', type: 'percent', val: 5, active: true }];
+    assert.deepEqual(loadPromotions('ws_custom_promo', { promotions: custom }), custom);
+  });
+
+  it('builds dynamic CSS vars and darkens hex colors safely', () => {
+    assert.equal(darkenHex('#059669', 0.15), '#048059');
+    assert.equal(darkenHex('#abc', 0.2), '#8896a3');
+    assert.equal(darkenHex('invalid', 0.15), '#047857');
+
+    const vars = buildThemeCssVars('indigo', 'rose');
+    assert.equal(vars['--fdl-primary'], '#4f46e5');
+    assert.equal(vars['--fdl-primary-hover'], darkenHex('#4f46e5', 0.15));
+    assert.equal(vars['--fdl-secondary'], '#e11d48');
+    assert.ok(vars['--fdl-primary-soft']);
+    assert.ok(vars['--fdl-primary-border']);
+    assert.ok(vars['--fdl-primary-text']);
+    assert.ok(vars['--fdl-secondary-soft']);
+    assert.ok(vars['--fdl-secondary-text']);
   });
 });

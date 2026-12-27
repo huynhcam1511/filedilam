@@ -26,6 +26,7 @@ import {
   CalendarClock,
   Factory,
   BookOpen,
+  ChevronRight,
   PhoneCall,
 } from 'lucide-react';
 import { auth, db, googleProvider } from './firebase';
@@ -40,7 +41,7 @@ import {
   recordAuditLog,
   saveSecurityConfig,
 } from './services/auditLog';
-import { getShopTheme, loadShopBrand, saveShopBrand } from './services/shopTheme';
+import { buildThemeCssVars, getShopTheme, loadShopBrand, saveShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
 import { DEMO_ATTENDANCE, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_ROSTER, DEMO_SHIFTS, DEMO_STAFF, DEMO_STOCK_INS, getDemoDataset } from './services/demoData';
 import {
@@ -75,6 +76,7 @@ import {
 } from './pages/ExtraPages';
 import { ShiftsPage, StockInPage, RecurringExpensesPage } from './pages/CoreOperationsPages';
 import { HrStaffPage, HrPayrollPage } from './pages/HrPages';
+import PromotionsPage from './pages/PromotionsPage';
 import ReceiptModal from './components/ReceiptModal';
 import PricingSection from './components/PricingSection';
 import TopNavBar from './components/TopNavBar';
@@ -216,6 +218,8 @@ export default function App() {
     return 'dashboard';
   });
   const [settingsInitialTab, setSettingsInitialTab] = useState('brand');
+  const [settingsNavSeq, setSettingsNavSeq] = useState(0);
+  const [hrRouteIntent, setHrRouteIntent] = useState(null);
   const [ordersPreset, setOrdersPreset] = useState('all');
   const [customersInitialKind, setCustomersInitialKind] = useState('customer');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -354,6 +358,18 @@ export default function App() {
   }, [brandScopeKey]);
 
   const activeTheme = useMemo(() => getShopTheme(shopBrand.themeId), [shopBrand.themeId]);
+  const themeVars = useMemo(
+    () => buildThemeCssVars(shopBrand.themeId, shopBrand.secondaryThemeId),
+    [shopBrand.themeId, shopBrand.secondaryThemeId]
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const rootStyle = document.documentElement.style;
+    Object.entries(themeVars).forEach(([k, v]) => {
+      rootStyle.setProperty(k, v);
+    });
+  }, [themeVars]);
 
   useEffect(() => {
     window.__FDL_SET_CONTEXT__ = (ctx) => {
@@ -1373,6 +1389,7 @@ export default function App() {
       cashbook: 'view_cashbook',
       inventory: 'manage_inventory',
       lowstock: 'manage_inventory',
+      promotions: 'manage_inventory',
       stock_in: 'manage_inventory',
       materials: 'manage_inventory',
       production: 'manage_inventory',
@@ -1772,7 +1789,7 @@ export default function App() {
                 try { sessionStorage.removeItem('fdl_target_shop_ws'); } catch {}
                 window.location.href = '/';
               }}
-              className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition"
             >
               Mở không gian dùng thử riêng
             </button>
@@ -1814,11 +1831,11 @@ export default function App() {
   if (!isDemoMode && !entitlementReady && !launchContext?.industry) {
     return (
       <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
-        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
+        <div className="w-10 h-10 rounded-full border-3 border-[var(--fdl-primary)] border-t-transparent animate-spin" />
         <div className="text-sm font-semibold text-slate-700">
           Đang vào không gian làm việc {shopBrand?.shopName || user?.displayName || formatUserIdentity(user?.email) || 'của bạn'}...
         </div>
-        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
+        <div className="text-xs font-light text-slate-900">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
       </div>
     );
   }
@@ -1982,14 +1999,14 @@ export default function App() {
   if (user && !isDemoMode && !entitlementReady && !launchContext?.industry) {
     return (
       <div className="h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 p-6">
-        <div className="w-10 h-10 rounded-full border-3 border-emerald-600 border-t-transparent animate-spin" />
+        <div className="w-10 h-10 rounded-full border-3 border-[var(--fdl-primary)] border-t-transparent animate-spin" />
         <div className="text-sm font-semibold text-slate-700">Đang đồng bộ không gian làm việc của bạn...</div>
-        <div className="text-xs text-slate-400">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
+        <div className="text-xs font-light text-slate-900">Tự động nhận diện gói &amp; ngành nghề đã cấp quyền</div>
       </div>
     );
   }
 
-  const handleNavigateTab = (nextTab) => {
+  const handleNavigateTab = (nextTab, opts = {}) => {
     if (nextTab === 'stockin') {
       setTab('stock_in');
       return;
@@ -2010,8 +2027,7 @@ export default function App() {
       return;
     }
     if (nextTab === 'promotions') {
-      setSettingsInitialTab('promos');
-      setTab('settings');
+      setTab('promotions');
       return;
     }
     if (nextTab === 'suppliers') {
@@ -2024,11 +2040,30 @@ export default function App() {
       setTab('customers');
       return;
     }
+    if (nextTab === 'settings') {
+      if (opts?.settingsSubTab) {
+        setSettingsInitialTab(opts.settingsSubTab);
+      }
+      setSettingsNavSeq((n) => n + 1);
+      setTab('settings');
+      return;
+    }
+    if ((nextTab === 'hr_staff' || nextTab === 'hr_payroll') && (opts?.hrSubTab || opts?.openAction)) {
+      setHrRouteIntent((prev) => ({
+        tab: nextTab,
+        subTab: opts.hrSubTab,
+        openAction: opts.openAction,
+        seq: Math.max(Date.now(), (prev?.seq || 0) + 1),
+      }));
+    }
     setTab(nextTab);
   };
 
   return (
-    <div className={tab === 'pos' ? 'h-screen w-screen overflow-hidden flex flex-col bg-white' : 'h-screen overflow-hidden bg-white flex flex-col'}>
+    <div
+      style={themeVars}
+      className={tab === 'pos' ? 'h-screen w-screen overflow-hidden flex flex-col bg-white' : 'h-screen overflow-hidden bg-white flex flex-col'}
+    >
       {previewTier && (
         <div className="h-9 px-4 bg-slate-900 text-white text-xs font-medium flex items-center justify-between gap-3 flex-shrink-0 z-50">
           <span>
@@ -2066,7 +2101,10 @@ export default function App() {
               shopBrand={shopBrand}
               preset={preset}
               onGoInventory={() => setTab('inventory')}
-              onGoSettings={() => setTab('settings')}
+              onGoSettings={() => {
+                setSettingsNavSeq((n) => n + 1);
+                setTab('settings');
+              }}
               onGoOrders={() => setTab('orders')}
               onExitPos={() => setTab('dashboard')}
               onLocalOrderAdd={(newOrder) => {
@@ -2147,10 +2185,12 @@ export default function App() {
             }}
             onOpenSettings={(subTab) => {
               setSettingsInitialTab(subTab || 'profile');
+              setSettingsNavSeq((n) => n + 1);
               setTab('settings');
             }}
             onOpenThemeSettings={() => {
               setSettingsInitialTab('theme');
+              setSettingsNavSeq((n) => n + 1);
               setTab('settings');
             }}
             onSwitchIndustry={(nextInd) => {
@@ -2172,7 +2212,7 @@ export default function App() {
 
           <main
             className={`flex-1 min-h-0 w-full bg-white ${
-              ['dashboard', 'pos', 'orders', 'cashbook', 'inventory', 'materials', 'report', 'report_list', 'lowstock', 'customers', 'settings', 'account', 'shifts', 'stock_in', 'production', 'expenses', 'hr_staff', 'hr_payroll'].includes(tab)
+              ['dashboard', 'pos', 'orders', 'cashbook', 'inventory', 'materials', 'promotions', 'report', 'report_list', 'lowstock', 'customers', 'settings', 'account', 'shifts', 'stock_in', 'production', 'expenses', 'hr_staff', 'hr_payroll'].includes(tab)
                 ? 'overflow-hidden'
                 : 'overflow-y-auto p-4 sm:p-5 space-y-4'
             }`}
@@ -2252,6 +2292,7 @@ export default function App() {
               onGoExpenses={() => setTab('expenses')}
               onGoSettings={(subTab) => {
                 setSettingsInitialTab(subTab || 'brand');
+                setSettingsNavSeq((n) => n + 1);
                 setTab('settings');
               }}
               onGoHrStaff={() => setTab('hr_staff')}
@@ -2273,7 +2314,7 @@ export default function App() {
               preset={preset}
               isLoading={Boolean(user) && (!wsId || !syncedFlags.orders)}
               initialFilterPreset={ordersPreset}
-              onNavigateTab={(nextTab) => setTab(nextTab)}
+              onNavigateTab={handleNavigateTab}
               onPrintOrder={(o) => setReprintOrder(o)}
               onLocalOrderAdd={(newOrder) => {
                 setOrders((prev) => {
@@ -2335,7 +2376,7 @@ export default function App() {
               catalogs={masterCatalogs}
               onGoStockIn={() => setTab('stock_in')}
               onGoProduction={() => setTab('production')}
-              onNavigateTab={(nextTab) => setTab(nextTab)}
+              onNavigateTab={handleNavigateTab}
               onLocalImageUpdate={handleLocalProductImage}
               onLogAudit={logAudit}
               onLocalProductAdd={handleLocalProductAdd}
@@ -2344,6 +2385,18 @@ export default function App() {
                 if (patch?.name) logAudit('UPDATE', 'Sản phẩm & Định lượng', `Cập nhật "${patch.name}" (${prodId})`);
               }}
               onLocalProductDelete={handleLocalProductDelete}
+            />
+          )}
+          {tab === 'promotions' && (
+            <PromotionsPage
+              user={user}
+              wsId={wsId}
+              workspace={workspace}
+              isDemoMode={isDemoMode}
+              roleMode={roleMode}
+              onWorkspaceUpdate={(patch) => setWorkspace((prev) => ({ ...(prev || {}), ...patch }))}
+              onLogAudit={logAudit}
+              onToast={showGlobalToast}
             />
           )}
           {tab === 'report' && (
@@ -2542,7 +2595,8 @@ export default function App() {
               rosterByWeek={rosterByWeek}
               attendance={attendance}
               cashbook={cashbook}
-              onNavigateTab={(nextTab) => setTab(nextTab)}
+              routeIntent={hrRouteIntent}
+              onNavigateTab={handleNavigateTab}
               onLocalStaffAdd={(emp) => {
                 setStaffList((prev) => {
                   const next = [emp, ...prev];
@@ -2687,7 +2741,8 @@ export default function App() {
               attendance={attendance}
               cashbook={cashbook}
               orders={orders}
-              onNavigateTab={(nextTab) => setTab(nextTab)}
+              routeIntent={hrRouteIntent}
+              onNavigateTab={handleNavigateTab}
               onLocalAttendanceAdd={(rec) => {
                 setAttendance((prev) => {
                   const next = [rec, ...prev];
@@ -2731,7 +2786,7 @@ export default function App() {
               preset={preset}
               onGoMaterials={() => setTab('materials')}
               onGoInventory={() => setTab('inventory')}
-              onNavigateTab={(nextTab) => setTab(nextTab)}
+              onNavigateTab={handleNavigateTab}
               onLocalProductPatch={handleLocalProductPatch}
               onLocalCashbookAdd={handleLocalCashbookAdd}
               onLocalStockIn={(rec, target, deltaQty, costVal) => {
@@ -2782,12 +2837,17 @@ export default function App() {
               products={products}
               orders={orders}
               staffList={staffList}
-              tier={activeTier}
+              tier={effectiveTier}
               limits={limits}
-              activeEntitlement={activeEntitlement}
+              activeEntitlement={activeEntitlement || appEntitlement}
+              productsCount={products.filter((p) => !p.isMaterial && !p.isSemiFinished).length}
+              monthlyOrdersCount={usage?.ordersCount || 0}
+              staffCount={(staffList || []).filter((e) => e.loginEnabled).length}
+              branchesCount={(masterCatalogs?.warehouses || []).length || 1}
               preset={preset}
               initialTab={settingsInitialTab}
               initialSection={settingsInitialTab}
+              navSeq={settingsNavSeq}
               industryId={industryId}
               catalogs={masterCatalogs}
               securityConfig={securityConfig}
@@ -2795,7 +2855,7 @@ export default function App() {
               rolePermissions={rolePermissions}
               onOpenPricing={() => setShowPricing(true)}
               onSignInGoogle={() => signInWithPopup(auth, googleProvider).catch(() => {})}
-              onNavigateTab={(nextTab) => setTab(nextTab)}
+              onNavigateTab={handleNavigateTab}
               onUpdateRolePermissions={(nextPerms) => {
                 setRolePermissions(nextPerms);
                 try {
@@ -2947,7 +3007,7 @@ export default function App() {
               rel="noopener noreferrer"
               className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
             >
-              <PhoneCall className="w-3.5 h-3.5 text-[#059669]" />
+              <PhoneCall className="w-3.5 h-3.5 text-[var(--fdl-primary)]" />
               <span>Hỗ trợ Zalo 0938.134.576</span>
             </a>
             <div className="flex items-center gap-2">
@@ -2965,7 +3025,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                className="h-9 px-5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold transition"
+                className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition"
               >
                 Đã hiểu
               </button>
@@ -2987,8 +3047,8 @@ export default function App() {
                 onClick={() => setGuideSection(g.id)}
                 className={`pb-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition ${
                   guideSection === g.id
-                    ? 'border-[#059669] text-[#059669]'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                    ? 'border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                    : 'border-transparent text-slate-700 hover:text-slate-900'
                 }`}
               >
                 {g.label}
@@ -2997,28 +3057,28 @@ export default function App() {
           </div>
 
           {guideSection === 'quickstart' && (
-            <div className="divide-y divide-slate-100 text-xs text-slate-700 leading-relaxed">
+            <div className="divide-y divide-slate-100 text-xs font-light text-slate-900 leading-relaxed">
               <div className="pb-3">
                 <div className="font-semibold text-slate-900">Bước 1 — Nhập thông tin cửa hàng &amp; VietQR</div>
-                <p className="mt-1">Vào <strong>Cài đặt cửa hàng</strong> để điền tên shop, hotline, địa chỉ in bill và số tài khoản ngân hàng VietQR.</p>
+                <p className="mt-1">Vào <strong className="font-medium">Cài đặt cửa hàng</strong> để điền tên shop, hotline, địa chỉ in bill và số tài khoản ngân hàng VietQR.</p>
               </div>
               <div className="py-3">
                 <div className="font-semibold text-slate-900">Bước 2 — Khai báo hàng hóa &amp; Định lượng (BOM)</div>
-                <p className="mt-1">Vào <strong>Hàng hóa</strong> để thêm sản phẩm, giá bán, giá vốn hoặc gắn nguyên liệu để phần mềm tự trừ kho khi bán.</p>
+                <p className="mt-1">Vào <strong className="font-medium">Hàng hóa</strong> để thêm sản phẩm, giá bán, giá vốn hoặc gắn nguyên liệu để phần mềm tự trừ kho khi bán.</p>
               </div>
               <div className="py-3">
                 <div className="font-semibold text-slate-900">Bước 3 — Cấp tài khoản SĐT + Mật khẩu cho nhân viên</div>
-                <p className="mt-1">Vào <strong>Nhân sự → Nhân viên &amp; Lịch ca</strong>, bật cấp quyền đăng nhập bằng SĐT và mật khẩu khởi tạo cho Thu ngân / Quản lý.</p>
+                <p className="mt-1">Vào <strong className="font-medium">Nhân sự <ChevronRight className="w-3 h-3 inline mx-0.5 text-slate-500" /> Nhân viên &amp; Lịch ca</strong>, bật cấp quyền đăng nhập bằng SĐT và mật khẩu khởi tạo cho Thu ngân / Quản lý.</p>
               </div>
               <div className="pt-3">
                 <div className="font-semibold text-slate-900">Bước 4 — Bán hàng trên POS &amp; Xem Lời / Lỗ cuối ngày</div>
-                <p className="mt-1">Bấm nút <strong>Bán hàng (POS)</strong> trên góc trái để lên đơn trong 0 giây, in bill K58/K80 và xem lãi ròng thực tế tại <strong>Báo cáo</strong>.</p>
+                <p className="mt-1">Bấm nút <strong className="font-medium">Bán hàng (POS)</strong> trên góc trái để lên đơn trong 0 giây, in bill K58/K80 và xem lãi ròng thực tế tại <strong className="font-medium">Báo cáo</strong>.</p>
               </div>
             </div>
           )}
 
           {guideSection === 'roles' && (
-            <div className="divide-y divide-slate-100 text-xs text-slate-700 leading-relaxed">
+            <div className="divide-y divide-slate-100 text-xs font-light text-slate-900 leading-relaxed">
               <div className="pb-3 space-y-1">
                 <div className="font-semibold text-slate-900">Thu ngân</div>
                 <p>Đăng nhập bằng SĐT + mật khẩu do Chủ tiệm cấp. Mở/chốt ca két, bán hàng POS, tạo mã VietQR và in hóa đơn.</p>
@@ -3035,7 +3095,7 @@ export default function App() {
           )}
 
           {guideSection === 'modules' && (
-            <div className="divide-y divide-slate-100 text-xs text-slate-700 leading-relaxed">
+            <div className="divide-y divide-slate-100 text-xs font-light text-slate-900 leading-relaxed">
               {[
                 ['Bán hàng (POS)', 'Màn hình bán hàng toàn màn hình với 3 chế độ: Bán nhanh, Bán thường, Bán giao hàng.'],
                 ['Hàng hóa & Định lượng BOM', 'Quản lý thành phẩm, nguyên vật liệu và tự động trừ kho theo công thức.'],
@@ -3044,25 +3104,25 @@ export default function App() {
               ].map(([title, desc]) => (
                 <div key={title} className="py-2.5">
                   <div className="font-semibold text-slate-900">{title}</div>
-                  <p className="mt-0.5 text-slate-600">{desc}</p>
+                  <p className="mt-0.5 font-light text-slate-900">{desc}</p>
                 </div>
               ))}
             </div>
           )}
 
           {guideSection === 'faq' && (
-            <div className="divide-y divide-slate-100 text-xs text-slate-700 leading-relaxed">
+            <div className="divide-y divide-slate-100 text-xs font-light text-slate-900 leading-relaxed">
               <div className="pb-3">
                 <div className="font-semibold text-slate-900">Nhân viên quên mật khẩu thì xử lý thế nào?</div>
-                <p className="mt-1">Chủ cửa hàng vào <strong>Nhân sự → Nhân viên &amp; Lịch ca</strong> → bấm menu 3 chấm ở dòng nhân viên đó → chọn <strong>Đổi mật khẩu</strong>. Nếu nhân viên đã liên kết Gmail thật trong <strong>Tài khoản của tôi</strong>, có thể tự bấm <strong>Quên mật khẩu?</strong> ở màn đăng nhập.</p>
+                <p className="mt-1">Chủ cửa hàng vào <strong className="font-medium">Nhân sự <ChevronRight className="w-3 h-3 inline mx-0.5 text-slate-500" /> Nhân viên &amp; Lịch ca</strong> <ChevronRight className="w-3 h-3 inline mx-0.5 text-slate-500" /> bấm menu 3 chấm ở dòng nhân viên đó <ChevronRight className="w-3 h-3 inline mx-0.5 text-slate-500" /> chọn <strong className="font-medium">Đổi mật khẩu</strong>. Nếu nhân viên đã liên kết Gmail thật trong <strong className="font-medium">Tài khoản của tôi</strong>, có thể tự bấm <strong className="font-medium">Quên mật khẩu?</strong> ở màn đăng nhập.</p>
               </div>
               <div className="py-3">
                 <div className="font-semibold text-slate-900">Làm sao xóa dữ liệu mẫu ban đầu?</div>
-                <p className="mt-1">Vào <strong>Cài đặt cửa hàng → Phân quyền &amp; Bảo mật</strong> → bấm <strong>Xóa hết dữ liệu mẫu</strong>.</p>
+                <p className="mt-1">Vào <strong className="font-medium">Cài đặt cửa hàng <ChevronRight className="w-3 h-3 inline mx-0.5 text-slate-500" /> Phân quyền &amp; Bảo mật</strong> <ChevronRight className="w-3 h-3 inline mx-0.5 text-slate-500" /> bấm <strong className="font-medium">Xóa hết dữ liệu mẫu</strong>.</p>
               </div>
               <div className="pt-3">
                 <div className="font-semibold text-slate-900">Cần hỗ trợ kỹ thuật trực tiếp 1-1?</div>
-                <p className="mt-1">Liên hệ Zalo / Hotline chính thức của FILE ĐI LÀM: <strong className="font-mono text-slate-900">0938.134.576</strong>.</p>
+                <p className="mt-1">Liên hệ Zalo / Hotline chính thức của FILE ĐI LÀM: <strong className="font-mono font-medium text-slate-900">0938.134.576</strong>.</p>
               </div>
             </div>
           )}
@@ -3085,7 +3145,7 @@ export default function App() {
             <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
               <div>
                 <h3 className="text-sm font-bold font-heading text-slate-900">Gửi góp ý cải tiến</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs font-light text-slate-900 mt-0.5">
                   Nhắn trực tiếp tính năng bạn cần để đội ngũ File Đi Làm cải tiến
                 </p>
               </div>
@@ -3093,7 +3153,7 @@ export default function App() {
                 type="button"
                 onClick={() => setShowFeedback(false)}
                 aria-label="Đóng"
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center shrink-0 transition"
+                className="w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 inline-flex items-center justify-center shrink-0 transition"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3102,18 +3162,18 @@ export default function App() {
             <div className="p-5 overflow-y-auto flex-1">
               {fbSent ? (
                 <div className="py-4 text-center space-y-2">
-                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#059669]">
-                    <span className="w-2 h-2 rounded-full bg-[#059669]" />
+                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--fdl-primary-text)]">
+                    <span className="w-2 h-2 rounded-full bg-[var(--fdl-primary)]" />
                     <span>Đã gửi góp ý thành công</span>
                   </div>
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs font-light text-slate-900">
                     Cảm ơn bạn! Góp ý đã được ghi nhận và gửi trực tiếp tới đội ngũ File Đi Làm.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <label className="block text-xs font-medium text-slate-600">
+                    <label className="block text-xs font-medium text-slate-700">
                       Chọn tính năng bạn muốn góp ý
                     </label>
                     <div className="flex flex-wrap gap-1.5">
@@ -3126,7 +3186,7 @@ export default function App() {
                             onClick={() => handleToggleFbTopic(topic)}
                             className={`h-8 px-3 rounded-lg text-xs font-medium border transition ${
                               selected
-                                ? 'border-[#059669] bg-emerald-50/70 text-[#047857] font-semibold'
+                                ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
                                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                             }`}
                           >
@@ -3138,7 +3198,7 @@ export default function App() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-medium text-slate-600">
+                    <label className="block text-xs font-medium text-slate-700">
                       Chi tiết góp ý của bạn
                     </label>
                     <textarea
@@ -3146,12 +3206,12 @@ export default function App() {
                       value={fbText}
                       onChange={(e) => setFbText(e.target.value)}
                       placeholder="Chia sẻ điều bạn muốn cải thiện hoặc tính năng cần bổ sung..."
-                      className="w-full p-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#059669]"
+                      className="w-full p-3 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-medium text-slate-600">
+                    <label className="block text-xs font-medium text-slate-700">
                       Số điện thoại / Zalo để liên hệ khi cần
                     </label>
                     <input
@@ -3159,13 +3219,13 @@ export default function App() {
                       value={fbPhone}
                       onChange={(e) => setFbPhone(e.target.value)}
                       placeholder="0938 134 576"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#059669]"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
 
-                  <div className="pt-2 border-t border-slate-100 text-center text-xs text-slate-500">
+                  <div className="pt-2 border-t border-slate-100 text-center text-xs font-light text-slate-900">
                     Cần hỗ trợ gấp? Nhắn Zalo{' '}
-                    <a href="https://zalo.me/0938134576" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#059669] hover:underline">
+                    <a href="https://zalo.me/0938134576" target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--fdl-primary-text)] hover:underline">
                       0938 134 576
                     </a>
                   </div>
@@ -3185,7 +3245,7 @@ export default function App() {
                 <button
                   type="submit"
                   disabled={fbSubmitting || (!fbText.trim() && fbTopics.length === 0)}
-                  className="px-5 h-9 rounded-lg bg-[#059669] hover:bg-[#047857] disabled:opacity-50 text-white text-xs font-semibold transition"
+                  className="px-5 h-9 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold transition"
                 >
                   {fbSubmitting ? 'Đang gửi...' : 'Gửi góp ý'}
                 </button>
@@ -3302,12 +3362,12 @@ export default function App() {
           className={`fixed bottom-4 right-4 z-50 rounded-xl border bg-white shadow-lg px-4 py-2.5 text-xs font-semibold flex items-center gap-2 ${
             globalToast.tone === 'error'
               ? 'border-rose-200 text-rose-700'
-              : 'border-emerald-200 text-emerald-700'
+              : 'border-emerald-200 text-emerald-700' // semantic-status
           }`}
         >
           <span
             className={`w-1.5 h-1.5 rounded-full ${
-              globalToast.tone === 'error' ? 'bg-rose-500' : 'bg-emerald-500'
+              globalToast.tone === 'error' ? 'bg-rose-500' : 'bg-emerald-500' // semantic-status
             }`}
           />
           <span>{globalToast.text}</span>

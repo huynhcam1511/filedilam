@@ -324,23 +324,23 @@ export default function MasterSearch({
               onMouseEnter={() => setActiveIndex(idx)}
               onClick={() => handleSelect(item)}
               className={`px-3 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition ${
-                active ? 'bg-emerald-50/70' : 'hover:bg-slate-50'
+                active ? 'bg-[var(--fdl-primary-soft)]' : 'hover:bg-slate-50'
               }`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                   <Icon className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-slate-900 truncate">{item.title}</div>
-                  <div className="text-[11px] text-slate-500 truncate">{item.subtitle}</div>
+                  <div className="text-[11px] font-light text-slate-900 truncate">{item.subtitle}</div>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {item.amount && (
-                  <span className="text-xs font-bold text-slate-800 tabular-nums">{item.amount}</span>
+                  <span className="text-xs font-bold text-slate-900 tabular-nums">{item.amount}</span>
                 )}
-                <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                <span className="text-[11px] font-normal text-slate-900 bg-slate-100 px-1.5 py-0.5 rounded">
                   {item.badge}
                 </span>
                 {item.type === 'order' && onInspectOrder && (
@@ -352,7 +352,7 @@ export default function MasterSearch({
                       setOpen(false);
                       setMobileOpen(false);
                     }}
-                    className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                    className="text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline"
                   >
                     In
                   </button>
@@ -362,7 +362,7 @@ export default function MasterSearch({
           );
         })}
         {results.length === 0 && (
-          <div className="py-8 text-center text-xs text-slate-400">
+          <div className="py-8 text-center text-xs font-light text-slate-900">
             Không tìm thấy dữ liệu khớp "{query}"
           </div>
         )}
@@ -387,7 +387,7 @@ export default function MasterSearch({
 
       {/* Desktop search bar (>= sm) */}
       <div className="hidden sm:flex relative items-center w-full">
-        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
+        <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 pointer-events-none" />
         <input
           ref={inputRef}
           type="search"
@@ -398,8 +398,9 @@ export default function MasterSearch({
             setOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          placeholder={preset?.enableShipping ? 'Tìm đơn hàng, vận đơn, sản phẩm...' : 'Tìm đơn hàng, sản phẩm, khách hàng...'}
-          className="w-full h-9 pl-8 pr-14 rounded-lg border border-slate-200/90 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 transition"
+          placeholder=""
+          aria-label="Tìm kiếm toàn hệ thống"
+          className="w-full h-9 pl-8 pr-14 rounded-lg border border-slate-200/90 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)] focus:ring-2 focus:ring-[var(--fdl-primary-soft)] transition"
         />
         {query ? (
           <button
@@ -408,12 +409,12 @@ export default function MasterSearch({
               setQuery('');
               inputRef.current?.focus();
             }}
-            className="absolute right-2.5 text-slate-400 hover:text-slate-700"
+            className="absolute right-2.5 text-slate-500 hover:text-slate-900"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         ) : (
-          <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 text-[11px] font-mono font-medium text-slate-400 absolute right-2 pointer-events-none">
+          <kbd className="hidden md:inline-flex items-center text-[11px] font-mono font-light text-slate-900/60 absolute right-3 pointer-events-none">
             Ctrl K
           </kbd>
         )}
@@ -421,7 +422,7 @@ export default function MasterSearch({
 
       {/* Desktop dropdown */}
       {open && query.trim() && (
-        <div className="hidden sm:block absolute left-0 right-0 top-11 z-50 rounded-xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+        <div className="hidden sm:block absolute left-0 right-0 top-11 z-50 rounded-xl border border-slate-200 bg-white shadow-2xl overflow-hidden animate-popover-in">
           {renderResultsList()}
         </div>
       )}
@@ -458,7 +459,7 @@ export default function MasterSearch({
             {query.trim() ? (
               renderResultsList()
             ) : (
-              <div className="px-4 py-6 text-center text-xs text-slate-400">
+              <div className="px-4 py-6 text-center text-xs font-light text-slate-900">
                 Nhập mã đơn, vận đơn, tên sản phẩm, khách hàng hoặc nội dung thu chi...
               </div>
             )}

@@ -36,6 +36,7 @@ import {
   getWeekKey,
   loadPromotions,
   matchesInitials,
+  normalizeVietQrName,
 } from '../services/quota';
 import { checkoutOrderTransaction, trackQuotaHitTelemetry } from '../services/posStore';
 import { ECOM_CHANNELS, getChannelDefaults } from '../services/industryPresets';
@@ -948,10 +949,10 @@ export default function PosPage({
       {cart.length === 0 ? (
         <div className="py-12 px-4 text-center space-y-2">
           <ShoppingCart className="w-6 h-6 mx-auto text-slate-300" />
-          <div className="text-xs font-medium text-slate-600">Chưa có sản phẩm trong đơn</div>
-          <div className="text-[11px] text-slate-400">
+          <div className="text-xs font-medium text-slate-900">Chưa có sản phẩm trong đơn</div>
+          <div className="text-[11px] font-light text-slate-900">
             {posMode === 'standard'
-              ? 'Chạm vào sản phẩm bên phải hoặc gõ F3 để tìm nhanh.'
+              ? 'Chạm vào sản phẩm bên trái hoặc gõ F3 để tìm nhanh.'
               : 'Gõ tên / mã SP / quét mã vạch ở thanh Tìm hàng hóa (F3) phía trên.'}
           </div>
           {posMode !== 'standard' && (
@@ -960,7 +961,7 @@ export default function PosPage({
               onClick={() => searchInputRef.current?.focus()}
               className="mt-1 h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
             >
-              <Search className="w-3.5 h-3.5 text-emerald-600" />
+              <Search className="w-3.5 h-3.5 text-[var(--fdl-primary)]" />
               <span>Tìm &amp; thêm hàng (F3)</span>
             </button>
           )}
@@ -968,7 +969,7 @@ export default function PosPage({
       ) : wide ? (
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-10 bg-white py-2 px-2 border-b border-slate-200 w-10">#</th>
               <th className="sticky top-0 z-10 bg-white py-2 px-2 border-b border-slate-200">Hàng hóa</th>
               <th className="sticky top-0 z-10 bg-white py-2 px-2 border-b border-slate-200 text-right w-28">Đơn giá</th>
@@ -985,18 +986,18 @@ export default function PosPage({
               return (
                 <React.Fragment key={rowKey}>
                   <tr className="align-middle hover:bg-slate-50 [&>td]:border-b [&>td]:border-slate-100">
-                    <td className="py-2.5 px-2 text-xs text-slate-400 tabular-nums">{idx + 1}</td>
+                    <td className="py-2.5 px-2 text-xs font-light text-slate-900 tabular-nums">{idx + 1}</td>
                     <td className="py-2.5 px-2">
                       <div className="text-xs font-medium text-slate-900">{it.name}</div>
-                      <div className="text-[11px] font-mono text-slate-400">
+                      <div className="text-[11px] font-mono font-light text-slate-900">
                         {it.id}
-                        {it.note ? <span className="font-sans text-emerald-700 ml-2">• {it.note}</span> : null}
+                        {it.note ? <span className="font-sans text-[var(--fdl-primary-text)] ml-2">• {it.note}</span> : null}
                         {it.itemDiscount > 0 ? (
                           <span className="font-sans text-rose-600 ml-2">(-{formatVnd(it.itemDiscount)})</span>
                         ) : null}
                       </div>
                     </td>
-                    <td className="py-2.5 px-2 text-right text-xs text-slate-700 tabular-nums">
+                    <td className="py-2.5 px-2 text-right text-xs text-slate-900 tabular-nums">
                       {formatVnd(it.price)}
                     </td>
                     <td className="py-2.5 px-2 text-center">
@@ -1004,7 +1005,7 @@ export default function PosPage({
                         <button
                           type="button"
                           onClick={() => updateQty(rowKey, -1)}
-                          className="w-6 h-6 rounded-md hover:bg-white flex items-center justify-center text-slate-600"
+                          className="w-6 h-6 rounded-md hover:bg-white flex items-center justify-center text-slate-700"
                         >
                           <Minus className="w-3 h-3" />
                         </button>
@@ -1014,7 +1015,7 @@ export default function PosPage({
                         <button
                           type="button"
                           onClick={() => updateQty(rowKey, 1)}
-                          className="w-6 h-6 rounded-md bg-white shadow-2xs flex items-center justify-center text-slate-900 hover:text-emerald-700"
+                          className="w-6 h-6 rounded-md bg-white shadow-2xs flex items-center justify-center text-slate-900 hover:text-[var(--fdl-primary-text)]"
                         >
                           <Plus className="w-3 h-3" />
                         </button>
@@ -1029,7 +1030,7 @@ export default function PosPage({
                           type="button"
                           onClick={() => setEditingItemId(isEditing ? '' : rowKey)}
                           title="Ghi chú / Giảm riêng"
-                          className="p-1.5 rounded-md text-slate-400 hover:text-emerald-700 hover:bg-emerald-50"
+                          className="p-1.5 rounded-md text-slate-500 hover:text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)]"
                         >
                           <FileText className="w-3.5 h-3.5" />
                         </button>
@@ -1037,7 +1038,7 @@ export default function PosPage({
                           type="button"
                           onClick={() => updateQty(rowKey, -it.qty)}
                           title="Xóa dòng"
-                          className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          className="p-1.5 rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1053,7 +1054,7 @@ export default function PosPage({
                             value={it.note || ''}
                             onChange={(e) => updateItemField(rowKey, { note: e.target.value })}
                             placeholder="Ghi chú món (VD: Ít đá, gói quà)..."
-                            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-600"
+                            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
                           <input
                             type="number"
@@ -1061,7 +1062,7 @@ export default function PosPage({
                             value={it.itemDiscount || ''}
                             onChange={(e) => updateItemField(rowKey, { itemDiscount: Number(e.target.value) || 0 })}
                             placeholder="Giảm giá riêng dòng này (đ)"
-                            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-right tabular-nums focus:outline-none focus:border-emerald-600"
+                            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 text-right tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
                         </div>
                       </td>
@@ -1083,10 +1084,10 @@ export default function PosPage({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-medium text-slate-900 truncate">{it.name}</div>
-                    <div className="text-[11px] text-slate-500 tabular-nums flex items-center gap-1.5 flex-wrap">
-                      <span className="font-semibold text-slate-700">{formatVnd(lineTotal)}</span>
+                    <div className="text-[11px] font-light text-slate-900 tabular-nums flex items-center gap-1.5 flex-wrap">
+                      <span className="font-semibold text-slate-900">{formatVnd(lineTotal)}</span>
                       {it.itemDiscount > 0 && <span className="text-rose-600">(-{formatVnd(it.itemDiscount)})</span>}
-                      {it.note && <span className="text-emerald-700 italic">• {it.note}</span>}
+                      {it.note && <span className="text-[var(--fdl-primary-text)] italic">• {it.note}</span>}
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
@@ -1096,8 +1097,8 @@ export default function PosPage({
                       title="Ghi chú / Giảm giá riêng"
                       className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
                         isEditing || it.note || it.itemDiscount > 0
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
+                          ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
+                          : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
                       }`}
                     >
                       <FileText className="w-3.5 h-3.5" />
@@ -1106,7 +1107,7 @@ export default function PosPage({
                       <button
                         type="button"
                         onClick={() => updateQty(rowKey, -1)}
-                        className="w-6 h-6 rounded-md hover:bg-white flex items-center justify-center text-slate-600"
+                        className="w-6 h-6 rounded-md hover:bg-white flex items-center justify-center text-slate-700"
                       >
                         <Minus className="w-3 h-3" />
                       </button>
@@ -1114,7 +1115,7 @@ export default function PosPage({
                       <button
                         type="button"
                         onClick={() => updateQty(rowKey, 1)}
-                        className="w-6 h-6 rounded-md bg-white shadow-2xs flex items-center justify-center text-slate-900 hover:text-emerald-700"
+                        className="w-6 h-6 rounded-md bg-white shadow-2xs flex items-center justify-center text-slate-900 hover:text-[var(--fdl-primary-text)]"
                       >
                         <Plus className="w-3 h-3" />
                       </button>
@@ -1128,7 +1129,7 @@ export default function PosPage({
                       value={it.note || ''}
                       onChange={(e) => updateItemField(rowKey, { note: e.target.value })}
                       placeholder="Ghi chú..."
-                      className="h-7 px-2 rounded border border-slate-200 bg-slate-50 text-[11px] focus:outline-none focus:bg-white"
+                      className="h-7 px-2 rounded border border-slate-200 bg-slate-50 text-[11px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[var(--fdl-primary)]"
                     />
                     <input
                       type="number"
@@ -1136,7 +1137,7 @@ export default function PosPage({
                       value={it.itemDiscount || ''}
                       onChange={(e) => updateItemField(rowKey, { itemDiscount: Number(e.target.value) || 0 })}
                       placeholder="Giảm riêng (đ)"
-                      className="h-7 px-2 rounded border border-slate-200 bg-slate-50 text-[11px] text-right tabular-nums focus:outline-none focus:bg-white"
+                      className="h-7 px-2 rounded border border-slate-200 bg-slate-50 text-[11px] text-slate-900 placeholder:text-slate-400 text-right tabular-nums focus:outline-none focus:bg-white focus:border-[var(--fdl-primary)]"
                     />
                   </div>
                 )}
@@ -1152,7 +1153,7 @@ export default function PosPage({
     <div className="space-y-2 relative">
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Khách hàng</label>
+          <label className="block text-[11px] font-medium text-slate-900 mb-0.5">Khách hàng</label>
           <input
             type="text"
             value={customerName}
@@ -1160,17 +1161,17 @@ export default function PosPage({
             onBlur={() => setTimeout(() => setCustomerDropdownOpen(false), 150)}
             onChange={(e) => updateActiveInvoice({ customerName: e.target.value, customerId: '' })}
             placeholder="Khách lẻ"
-            className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-600"
+            className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Số điện thoại</label>
+          <label className="block text-[11px] font-medium text-slate-900 mb-0.5">Số điện thoại</label>
           <input
             type="text"
             value={customerPhone}
             onChange={(e) => updateActiveInvoice({ customerPhone: e.target.value })}
             placeholder="09..."
-            className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-800 tabular-nums focus:outline-none focus:border-emerald-600"
+            className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
           />
         </div>
       </div>
@@ -1195,10 +1196,10 @@ export default function PosPage({
                   });
                   setCustomerDropdownOpen(false);
                 }}
-                className="w-full px-2.5 py-1.5 rounded-md hover:bg-emerald-50 flex items-center justify-between text-xs text-left"
+                className="w-full px-2.5 py-1.5 rounded-md hover:bg-[var(--fdl-primary-soft)] flex items-center justify-between text-xs text-left"
               >
-                <span className="font-medium text-slate-800 truncate">{p.name}</span>
-                <span className="font-mono text-[11px] text-slate-500">{p.phone || p.id}</span>
+                <span className="font-medium text-slate-900 truncate">{p.name}</span>
+                <span className="font-mono text-[11px] font-light text-slate-900">{p.phone || p.id}</span>
               </button>
             ))}
         </div>
@@ -1216,9 +1217,8 @@ export default function PosPage({
               key={pm.id}
               type="button"
               onClick={() => updateActiveInvoice({ paymentMethod: pm.id })}
-              style={active ? { color: activeTheme.text } : undefined}
               className={`h-8 px-1 rounded-md text-[11px] font-semibold truncate transition ${
-                active ? 'bg-white shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                active ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs' : 'text-slate-700 hover:text-slate-900'
               }`}
             >
               {pm.label}
@@ -1230,16 +1230,16 @@ export default function PosPage({
       {paymentMethod === 'cash' && totals.total > 0 && (
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-[11px] font-medium text-slate-600">Khách đưa</span>
+            <span className="text-[11px] font-medium text-slate-900">Khách đưa</span>
             <div className="relative w-36">
               <input
                 type="text"
                 inputMode="numeric"
                 value={formatDigits(cashGiven)}
                 onChange={(e) => updateActiveInvoice({ cashGiven: parseDigits(e.target.value) })}
-                className="w-full h-8 pl-2.5 pr-6 text-right rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                className="w-full h-8 pl-2.5 pr-6 text-right rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
               />
-              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">đ</span>
+              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-light text-slate-900">đ</span>
             </div>
           </div>
           <div className="grid grid-cols-5 gap-1">
@@ -1256,7 +1256,7 @@ export default function PosPage({
           </div>
           {cashGivenNum > 0 && (
             <div className="flex items-center justify-between text-xs pt-1.5 border-t border-slate-100">
-              <span className="text-slate-600 font-medium">Tiền thừa trả khách</span>
+              <span className="text-slate-900 font-light">Tiền thừa trả khách</span>
               <span className="text-sm font-bold text-emerald-700 tabular-nums">{formatVnd(cashChange)}</span>
             </div>
           )}
@@ -1265,7 +1265,7 @@ export default function PosPage({
 
       {paymentMethod === 'vietqr' &&
         (totals.total <= 0 ? (
-          <div className="py-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg">
+          <div className="py-6 text-center text-xs font-light text-slate-900 border border-dashed border-slate-200 rounded-lg">
             Thêm sản phẩm vào đơn để hiện mã VietQR
           </div>
         ) : qrUrl ? (
@@ -1278,8 +1278,8 @@ export default function PosPage({
               />
             </div>
             <div className="text-sm font-bold text-slate-900 tabular-nums">{formatVnd(totals.total)}</div>
-            <div className="text-[11px] text-slate-600">
-              {workspace?.accountName || 'Chủ tài khoản'}
+            <div className="text-[11px] font-light text-slate-900">
+              {normalizeVietQrName(workspace?.accountName || '', { trim: true }) || 'Chủ tài khoản'}
               {workspace?.accountNo ? <span className="font-mono font-semibold"> • {workspace.accountNo}</span> : null}
             </div>
             <input
@@ -1287,16 +1287,16 @@ export default function PosPage({
               value={qrBankRef}
               onChange={(e) => updateActiveInvoice({ qrBankRef: e.target.value })}
               placeholder="Mã giao dịch CK (tùy chọn)"
-              className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-[11px] font-mono focus:outline-none focus:border-emerald-600"
+              className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-[11px] font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
             />
           </div>
         ) : (
-          <div className="p-3 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-800 text-center">
+          <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900">
             Chưa cài số tài khoản VietQR.{' '}
             <button
               type="button"
               onClick={() => onGoSettings?.('payment')}
-              className="underline font-semibold text-emerald-700"
+              className="underline font-semibold text-[var(--fdl-primary-text)]"
             >
               Cài đặt ngay
             </button>
@@ -1304,13 +1304,13 @@ export default function PosPage({
         ))}
 
       {paymentMethod === 'card' && (
-        <div className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700">
+        <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs text-slate-900">
           Thu qua máy quẹt thẻ / POS ngân hàng số tiền <strong className="tabular-nums">{formatVnd(totals.total)}</strong>.
         </div>
       )}
 
       {paymentMethod === 'debt' && (
-        <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+        <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900">
           Khách mua chịu sẽ tự động ghi vào <strong>Công nợ KH &amp; NCC</strong>. Vui lòng nhập Tên hoặc SĐT khách.
         </div>
       )}
@@ -1321,17 +1321,17 @@ export default function PosPage({
     <div className={`space-y-2 ${compact ? '' : 'pt-2 border-t border-slate-100'}`}>
       <div className="grid grid-cols-3 gap-2">
         <div>
-          <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Khuyến mãi</span>
+          <span className="block text-[11px] font-light text-slate-900 mb-0.5">Khuyến mãi</span>
           <SaasSelect
             value={promoId}
             onChange={handleSelectPromo}
             options={PROMO_PRESETS.map((pr) => ({ value: pr.id, label: pr.label }))}
-            accentColor={activeTheme.primary}
+            accentColor="var(--fdl-primary, #059669)"
             dropUp
           />
         </div>
         <label className="block">
-          <span className="flex items-center justify-between text-[11px] font-medium text-slate-500 mb-0.5">
+          <span className="flex items-center justify-between text-[11px] font-light text-slate-900 mb-0.5">
             <span>Giảm ({discountType === 'percent' ? '%' : 'đ'})</span>
             <button
               type="button"
@@ -1341,8 +1341,7 @@ export default function PosPage({
                   discountType: discountType === 'amount' ? 'percent' : 'amount',
                 })
               }
-              style={{ color: activeTheme.text }}
-              className="text-[11px] font-semibold hover:underline"
+              className="text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline"
             >
               Đổi
             </button>
@@ -1358,17 +1357,17 @@ export default function PosPage({
                 discount: discountType === 'percent' ? Math.min(100, num) : num,
               });
             }}
-            className="w-full h-7 px-2 text-right rounded border border-slate-200 bg-white text-xs tabular-nums focus:outline-none focus:border-emerald-600"
+            className="w-full h-7 px-2 text-right rounded border border-slate-200 bg-white text-xs text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
           />
         </label>
         <label className="block">
-          <span className="block text-[11px] font-medium text-slate-500 mb-0.5">Phụ thu (đ)</span>
+          <span className="block text-[11px] font-light text-slate-900 mb-0.5">Phụ thu (đ)</span>
           <input
             type="text"
             inputMode="numeric"
             value={formatDigits(surcharge)}
             onChange={(e) => updateActiveInvoice({ surcharge: Number(parseDigits(e.target.value)) || 0 })}
-            className="w-full h-7 px-2 text-right rounded border border-slate-200 bg-white text-xs tabular-nums focus:outline-none focus:border-emerald-600"
+            className="w-full h-7 px-2 text-right rounded border border-slate-200 bg-white text-xs text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
           />
         </label>
       </div>
@@ -1378,15 +1377,15 @@ export default function PosPage({
         value={orderNote}
         onChange={(e) => updateActiveInvoice({ orderNote: e.target.value })}
         placeholder={preset?.orderTargetPlaceholder || 'Ghi chú đơn hàng...'}
-        className="w-full h-7 px-2.5 rounded border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-600"
+        className="w-full h-7 px-2.5 rounded border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
       />
 
       <div className="space-y-1 text-xs pt-1">
-        <div className="flex items-center justify-between text-slate-500">
+        <div className="flex items-center justify-between text-slate-900 font-light">
           <span>
             Tạm tính ({totalCartQty} {preset?.itemNoun || 'sản phẩm'})
           </span>
-          <span className="font-medium text-slate-700 tabular-nums">{formatVnd(totals.subtotal)}</span>
+          <span className="font-medium text-slate-900 tabular-nums">{formatVnd(totals.subtotal)}</span>
         </div>
         {totals.discount > 0 && (
           <div className="flex items-center justify-between text-rose-600">
@@ -1395,13 +1394,13 @@ export default function PosPage({
           </div>
         )}
         {totals.surcharge > 0 && (
-          <div className="flex items-center justify-between text-slate-600">
+          <div className="flex items-center justify-between text-slate-900 font-light">
             <span>{posMode === 'delivery' ? 'Phí ship thu khách' : 'Phụ thu'}</span>
-            <span className="font-medium tabular-nums">+{formatVnd(totals.surcharge)}</span>
+            <span className="font-medium text-slate-900 tabular-nums">+{formatVnd(totals.surcharge)}</span>
           </div>
         )}
         <div className="flex items-baseline justify-between pt-1.5 border-t border-slate-200">
-          <span className="text-xs font-semibold text-slate-700">Tổng thanh toán</span>
+          <span className="text-xs font-semibold text-slate-900">Tổng thanh toán</span>
           <span className="text-base font-bold text-slate-900 tabular-nums">{formatVnd(totals.total)}</span>
         </div>
       </div>
@@ -1429,14 +1428,14 @@ export default function PosPage({
               onKeyDown={handleSearchKeyDown}
               data-tour="pos-search"
               placeholder="Tìm hàng hóa (F3)"
-              className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-slate-50/70 focus:bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-600 transition"
+              className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-slate-50/70 focus:bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] transition"
             />
             {localQuery && (
               <button
                 type="button"
                 onClick={() => setLocalQuery('')}
                 aria-label="Xóa tìm kiếm"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -1455,24 +1454,24 @@ export default function PosPage({
                       setLocalQuery('');
                       setSearchOpen(false);
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg hover:bg-emerald-50 disabled:opacity-45 flex items-center justify-between gap-2 text-left transition"
+                    className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--fdl-primary-soft)] disabled:opacity-45 flex items-center justify-between gap-2 text-left transition"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <ProductThumb item={p} sizeClass="w-7 h-7" />
                       <div className="min-w-0">
                         <div className="text-xs font-medium text-slate-900 truncate">{p.displayName || p.name}</div>
-                        <div className="text-[11px] font-mono text-slate-400">
+                        <div className="text-[11px] font-mono font-light text-slate-900">
                           {p.id} • Tồn {p.stock ?? 0}
                         </div>
                       </div>
                     </div>
-                    <span className="text-xs font-semibold text-emerald-700 tabular-nums shrink-0">
+                    <span className="text-xs font-semibold text-[var(--fdl-primary-text)] tabular-nums shrink-0">
                       {formatVnd(p.price)}
                     </span>
                   </button>
                 ))}
                 {filtered.length === 0 && (
-                  <div className="py-4 text-center text-xs text-slate-400">Không tìm thấy hàng hóa.</div>
+                  <div className="py-4 text-center text-xs font-light text-slate-900">Không tìm thấy hàng hóa.</div>
                 )}
               </div>
             )}
@@ -1488,8 +1487,8 @@ export default function PosPage({
                   key={inv.id}
                   className={`h-8 rounded-lg border inline-flex items-center text-xs font-medium transition shrink-0 ${
                     active
-                      ? 'border-emerald-600 bg-emerald-50 text-emerald-800 font-semibold'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
                 >
                   <button
@@ -1499,7 +1498,7 @@ export default function PosPage({
                   >
                     <span>{inv.label}</span>
                     {qtySum > 0 && (
-                      <span className="px-1 py-0.5 rounded bg-emerald-600 text-white text-[11px] leading-none tabular-nums">
+                      <span className="px-1 py-0.5 rounded bg-[var(--fdl-primary)] text-white text-[11px] leading-none tabular-nums">
                         {qtySum}
                       </span>
                     )}
@@ -1509,7 +1508,7 @@ export default function PosPage({
                       type="button"
                       onClick={() => handleCloseInvoiceTab(inv.id)}
                       aria-label={`Đóng ${inv.label}`}
-                      className="pr-1.5 text-slate-400 hover:text-rose-600"
+                      className="pr-1.5 text-slate-500 hover:text-rose-600"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -1520,9 +1519,9 @@ export default function PosPage({
             <button
               type="button"
               onClick={handleAddInvoiceTab}
-              className="h-8 px-2.5 rounded-lg border border-dashed border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              className="h-8 px-2.5 rounded-lg border border-dashed border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
             >
-              <Plus className="w-3.5 h-3.5 text-emerald-600" />
+              <Plus className="w-3.5 h-3.5 text-[var(--fdl-primary)]" />
               <span className="hidden sm:inline">Thêm đơn</span>
             </button>
           </div>
@@ -1547,12 +1546,12 @@ export default function PosPage({
               title="Trạng thái máy in"
               className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5"
             >
-              <Printer className="w-3.5 h-3.5 text-emerald-600" />
+              <Printer className="w-3.5 h-3.5 text-[var(--fdl-primary)]" />
               <span className="hidden md:inline font-mono">{paperSize}</span>
             </button>
             {printerOpen && (
               <div className="absolute right-0 top-10 z-50 w-56 rounded-xl border border-slate-200 bg-white shadow-xl p-2 space-y-2 text-xs">
-                <div className="text-[11px] font-semibold text-slate-500 uppercase px-1">Khổ giấy in bill</div>
+                <div className="text-[11px] font-medium text-slate-900 px-1">Khổ giấy in bill</div>
                 <div className="grid grid-cols-4 gap-1">
                   {['K58', 'K80', 'A5', 'A4'].map((sz) => (
                     <button
@@ -1566,8 +1565,8 @@ export default function PosPage({
                       }}
                       className={`h-7 rounded-md border text-[11px] font-semibold ${
                         paperSize === sz
-                          ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
+                          : 'border-slate-200 text-slate-700 hover:bg-slate-50'
                       }`}
                     >
                       {sz}
@@ -1629,7 +1628,7 @@ export default function PosPage({
             onClick={() => setTourOpen(true)}
             title="Hướng dẫn nhanh POS"
             aria-label="Hướng dẫn nhanh POS"
-            className="hidden lg:inline-flex h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-emerald-700 items-center justify-center"
+            className="hidden lg:inline-flex h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-[var(--fdl-primary-text)] items-center justify-center"
           >
             <HelpCircle className="w-3.5 h-3.5" />
           </button>
@@ -1646,8 +1645,8 @@ export default function PosPage({
               key={inv.id}
               className={`h-7 rounded-md border inline-flex items-center text-[11px] font-medium transition shrink-0 ${
                 active
-                  ? 'border-emerald-600 bg-emerald-50 text-emerald-800 font-semibold'
-                  : 'border-slate-200 bg-white text-slate-600'
+                  ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                  : 'border-slate-200 bg-white text-slate-700'
               }`}
             >
               <button
@@ -1657,7 +1656,7 @@ export default function PosPage({
               >
                 <span>{inv.label}</span>
                 {qtySum > 0 && (
-                  <span className="px-1 py-0.5 rounded bg-emerald-600 text-white text-[11px] leading-none tabular-nums">
+                  <span className="px-1 py-0.5 rounded bg-[var(--fdl-primary)] text-white text-[11px] leading-none tabular-nums">
                     {qtySum}
                   </span>
                 )}
@@ -1667,7 +1666,7 @@ export default function PosPage({
                   type="button"
                   onClick={() => handleCloseInvoiceTab(inv.id)}
                   aria-label={`Đóng ${inv.label}`}
-                  className="pr-1.5 text-slate-400 hover:text-rose-600"
+                  className="pr-1.5 text-slate-500 hover:text-rose-600"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -1678,9 +1677,9 @@ export default function PosPage({
         <button
           type="button"
           onClick={handleAddInvoiceTab}
-          className="h-7 px-2.5 rounded-md border border-dashed border-slate-300 bg-white text-[11px] font-semibold text-slate-600 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+          className="h-7 px-2.5 rounded-md border border-dashed border-slate-300 bg-white text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
         >
-          <Plus className="w-3 h-3 text-emerald-600" />
+          <Plus className="w-3 h-3 text-[var(--fdl-primary)]" />
           <span>Thêm đơn</span>
         </button>
       </div>
@@ -1694,8 +1693,8 @@ export default function PosPage({
               onClick={() => setMobileStep('main')}
               className={`h-8 rounded-lg text-xs font-semibold border transition ${
                 mobileStep === 'main'
-                  ? 'bg-white border-emerald-600 text-emerald-700'
-                  : 'border-transparent text-slate-500'
+                  ? 'bg-white border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                  : 'border-transparent text-slate-700'
               }`}
             >
               1. Chọn {preset?.itemUnit || 'sản phẩm'}
@@ -1705,8 +1704,8 @@ export default function PosPage({
               onClick={() => setMobileStep('pay')}
               className={`h-8 rounded-lg text-xs font-semibold border transition ${
                 mobileStep === 'pay'
-                  ? 'bg-white border-emerald-600 text-emerald-700'
-                  : 'border-transparent text-slate-500'
+                  ? 'bg-white border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                  : 'border-transparent text-slate-700'
               }`}
             >
               2. Đơn ({totalCartQty}) &amp; Thanh toán
@@ -1719,8 +1718,8 @@ export default function PosPage({
               onClick={() => setMobileStep('main')}
               className={`h-8 rounded-lg text-xs font-semibold border transition ${
                 mobileStep === 'main'
-                  ? 'bg-white border-emerald-600 text-emerald-700'
-                  : 'border-transparent text-slate-500'
+                  ? 'bg-white border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                  : 'border-transparent text-slate-700'
               }`}
             >
               1. Giỏ hàng ({totalCartQty})
@@ -1730,8 +1729,8 @@ export default function PosPage({
               onClick={() => setMobileStep('pay')}
               className={`h-8 rounded-lg text-xs font-semibold border transition ${
                 mobileStep === 'pay'
-                  ? 'bg-white border-emerald-600 text-emerald-700'
-                  : 'border-transparent text-slate-500'
+                  ? 'bg-white border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                  : 'border-transparent text-slate-700'
               }`}
             >
               2. Thanh toán &amp; QR
@@ -1744,8 +1743,8 @@ export default function PosPage({
               onClick={() => setMobileStep('main')}
               className={`h-8 rounded-lg text-xs font-semibold border transition ${
                 mobileStep === 'main'
-                  ? 'bg-white border-emerald-600 text-emerald-700'
-                  : 'border-transparent text-slate-500'
+                  ? 'bg-white border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                  : 'border-transparent text-slate-700'
               }`}
             >
               1. Đơn ({totalCartQty}) &amp; Người nhận
@@ -1755,8 +1754,8 @@ export default function PosPage({
               onClick={() => setMobileStep('pay')}
               className={`h-8 rounded-lg text-xs font-semibold border transition ${
                 mobileStep === 'pay'
-                  ? 'bg-white border-emerald-600 text-emerald-700'
-                  : 'border-transparent text-slate-500'
+                  ? 'bg-white border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                  : 'border-transparent text-slate-700'
               }`}
             >
               2. ĐVVC &amp; Tạo đơn
@@ -1777,11 +1776,11 @@ export default function PosPage({
             >
               <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                   <span className="text-xs font-semibold text-slate-900">
                     {activeInvoice.label} — Quét &amp; Bán nhanh
                   </span>
-                  <span className="text-[11px] text-slate-400 font-mono">{draftOrderCode}</span>
+                  <span className="text-[11px] font-light text-slate-900 font-mono">{draftOrderCode}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -1809,14 +1808,14 @@ export default function PosPage({
 
               <div className="lg:hidden border-t border-slate-200 p-3 flex items-center justify-between gap-3 bg-slate-50/70 shrink-0">
                 <div>
-                  <div className="text-[11px] text-slate-500">{totalCartQty} sản phẩm</div>
+                  <div className="text-[11px] font-light text-slate-900">{totalCartQty} sản phẩm</div>
                   <div className="text-sm font-bold text-slate-900 tabular-nums">{formatVnd(totals.total)}</div>
                 </div>
                 <button
                   type="button"
                   disabled={!cart.length}
                   onClick={() => setMobileStep('pay')}
-                  className="h-9 px-4 rounded-lg bg-emerald-600 disabled:bg-slate-200 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <span>Thanh toán</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -1836,7 +1835,7 @@ export default function PosPage({
               </div>
               <div className="p-3.5 border-t border-slate-200 bg-slate-50/60 space-y-2 shrink-0">
                 {toast && (
-                  <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                  <div className="border-l-2 border-amber-500 pl-3 py-1 text-[11px] text-slate-900">
                     {toast}
                   </div>
                 )}
@@ -1844,7 +1843,7 @@ export default function PosPage({
                   type="button"
                   disabled={!cart.length || saving}
                   onClick={handleCheckout}
-                  className="w-full h-10 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                  className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
@@ -1856,72 +1855,10 @@ export default function PosPage({
           </>
         )}
 
-        {/* MODE 2: BÁN THƯỜNG */}
+        {/* MODE 2: BÁN THƯỜNG (Left: Product Grid, Right: Invoice Cart + Checkout) */}
         {posMode === 'standard' && (
           <>
-            {/* Left: Invoice Cart + Checkout */}
-            <aside
-              className={`${
-                mobileStep === 'pay' ? 'flex flex-1 lg:flex-none' : 'hidden lg:flex'
-              } w-full lg:w-[430px] min-h-0 flex-col border-b lg:border-b-0 lg:border-r border-slate-200 bg-white overflow-hidden shrink-0`}
-            >
-              <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                  <span className="text-xs font-semibold text-slate-900 truncate">{activeInvoice.label}</span>
-                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-600 tabular-nums">
-                    {totalCartQty}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    disabled={!cart.length}
-                    onClick={handlePrintProvisional}
-                    className="h-7 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1"
-                  >
-                    <FileText className="w-3 h-3" />
-                    <span>Tạm tính</span>
-                  </button>
-                  {cart.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => updateActiveInvoice({ cart: [] })}
-                      className="h-7 w-7 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center"
-                      title="Xóa giỏ hàng"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {renderCartLines(false)}
-
-              <div className="border-t border-slate-200 p-3 space-y-2.5 bg-slate-50/40 shrink-0 max-h-[54%] overflow-y-auto">
-                {renderCustomerInputs()}
-                {renderPaymentPanelBody()}
-                {renderDiscountAndTotals(true)}
-                {toast && (
-                  <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
-                    {toast}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  disabled={!cart.length || saving}
-                  onClick={handleCheckout}
-                  className="w-full h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
-                >
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>
-                    {cart.length > 0 ? `THANH TOÁN (F9) • ${formatVnd(totals.total)}` : 'Chọn hàng để thanh toán'}
-                  </span>
-                </button>
-              </div>
-            </aside>
-
-            {/* Right: Category Strip + Product Grid */}
+            {/* Left: Category Strip + Product Grid */}
             <section
               className={`${
                 mobileStep === 'main' ? 'flex' : 'hidden lg:flex'
@@ -1941,10 +1878,10 @@ export default function PosPage({
                         key={c}
                         type="button"
                         onClick={() => setSelectedCat(c)}
-                        className={`h-7 px-2.5 rounded-md text-xs font-medium whitespace-nowrap transition ${
+                        className={`h-7 px-2.5 rounded-md text-xs font-medium whitespace-nowrap transition border ${
                           selectedCat === c
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold'
-                            : 'text-slate-600 hover:bg-slate-100'
+                            ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] border-[var(--fdl-primary-border)] font-semibold'
+                            : 'border-transparent text-slate-700 hover:bg-slate-100'
                         }`}
                       >
                         {c}
@@ -1960,7 +1897,7 @@ export default function PosPage({
                       onClick={() => setViewMode('grid')}
                       title="Hiển thị dạng lưới"
                       className={`h-7 w-7 rounded-md inline-flex items-center justify-center transition ${
-                        viewMode === 'grid' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                        viewMode === 'grid' ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs' : 'text-slate-500 hover:text-slate-900'
                       }`}
                     >
                       <LayoutGrid className="w-3.5 h-3.5" />
@@ -1970,7 +1907,7 @@ export default function PosPage({
                       onClick={() => setViewMode('list')}
                       title="Hiển thị dạng danh sách"
                       className={`h-7 w-7 rounded-md inline-flex items-center justify-center transition ${
-                        viewMode === 'list' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                        viewMode === 'list' ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs' : 'text-slate-500 hover:text-slate-900'
                       }`}
                     >
                       <List className="w-3.5 h-3.5" />
@@ -1981,7 +1918,7 @@ export default function PosPage({
                     onClick={() => setShowQuickAdd(true)}
                     className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 whitespace-nowrap transition"
                   >
-                    <Plus className="w-3.5 h-3.5 text-emerald-600" />
+                    <Plus className="w-3.5 h-3.5 text-[var(--fdl-primary)]" />
                     <span>Thêm nhanh</span>
                   </button>
                 </div>
@@ -2012,7 +1949,7 @@ export default function PosPage({
                             p.isOutOfStock
                               ? 'border-slate-200 opacity-50 cursor-not-allowed'
                               : inCart
-                              ? 'border-emerald-500 bg-emerald-50/40'
+                              ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)]'
                               : 'border-slate-200 hover:border-slate-300'
                           }`}
                         >
@@ -2020,18 +1957,18 @@ export default function PosPage({
                             <ProductThumb item={p} sizeClass="w-9 h-9" />
                             <div className="min-w-0">
                               <div className="text-xs font-medium text-slate-900 truncate">{label}</div>
-                              <div className="text-[11px] text-slate-500">
+                              <div className="text-[11px] font-light text-slate-900">
                                 <span className="font-mono">{p.id}</span> • {isCombo ? `Ghép ${avail}` : `Còn ${avail}`}
                               </div>
                             </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             {inCart && (
-                              <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[11px] font-semibold tabular-nums">
+                              <span className="px-2 py-0.5 rounded-md bg-[var(--fdl-primary)] text-white text-[11px] font-semibold tabular-nums">
                                 x{inCart.qty}
                               </span>
                             )}
-                            <span className="text-xs font-semibold text-emerald-700 tabular-nums">
+                            <span className="text-xs font-semibold text-[var(--fdl-primary-text)] tabular-nums">
                               {formatVnd(p.price)}
                             </span>
                           </div>
@@ -2049,8 +1986,8 @@ export default function PosPage({
                           p.isOutOfStock
                             ? 'border-slate-200 bg-slate-50 opacity-55 cursor-not-allowed'
                             : inCart
-                            ? 'border-emerald-500 bg-emerald-50/35 ring-1 ring-emerald-500'
-                            : 'border-slate-200 bg-white hover:border-emerald-300'
+                            ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] ring-1 ring-[var(--fdl-primary)]'
+                            : 'border-slate-200 bg-white hover:border-[var(--fdl-primary-border)]'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -2060,23 +1997,23 @@ export default function PosPage({
                               Hết
                             </span>
                           ) : inCart ? (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-semibold tabular-nums">
+                            <span className="px-1.5 py-0.5 rounded bg-[var(--fdl-primary)] text-white text-[11px] font-semibold tabular-nums">
                               x{inCart.qty}
                             </span>
                           ) : (
-                            <span className="text-[11px] font-mono text-slate-400 truncate">{p.id}</span>
+                            <span className="text-[11px] font-mono font-light text-slate-900 truncate">{p.id}</span>
                           )}
                         </div>
                         <div className="text-xs font-medium text-slate-900 line-clamp-2 leading-snug min-h-[32px]">
                           {label}
                         </div>
                         <div className="flex items-baseline justify-between gap-1 pt-1 border-t border-slate-100">
-                          <span className="text-xs font-semibold text-emerald-700 tabular-nums">
+                          <span className="text-xs font-semibold text-[var(--fdl-primary-text)] tabular-nums">
                             {formatVnd(p.price)}
                           </span>
                           <span
                             className={`text-[11px] tabular-nums ${
-                              avail <= 5 ? 'text-amber-600 font-medium' : 'text-slate-400'
+                              avail <= 5 ? 'text-amber-700 font-medium' : 'font-light text-slate-900'
                             }`}
                           >
                             {isCombo ? `Ghép ${avail}` : `Còn ${avail}`}
@@ -2088,7 +2025,7 @@ export default function PosPage({
 
                   {filtered.length === 0 && (
                     <div className="col-span-full py-12 px-6 text-center rounded-xl border border-dashed border-slate-200 space-y-2">
-                      <div className="text-xs font-semibold text-slate-700">Không tìm thấy sản phẩm phù hợp</div>
+                      <div className="text-xs font-semibold text-slate-900">Không tìm thấy sản phẩm phù hợp</div>
                       <button
                         type="button"
                         onClick={onGoInventory}
@@ -2103,20 +2040,82 @@ export default function PosPage({
 
               <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
                 <div>
-                  <div className="text-[11px] text-slate-500">{totalCartQty} sản phẩm</div>
+                  <div className="text-[11px] font-light text-slate-900">{totalCartQty} sản phẩm</div>
                   <div className="text-sm font-bold text-slate-900 tabular-nums">{formatVnd(totals.total)}</div>
                 </div>
                 <button
                   type="button"
                   disabled={!cart.length}
                   onClick={() => setMobileStep('pay')}
-                  className="h-9 px-4 rounded-lg bg-emerald-600 disabled:bg-slate-200 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <span>Xem đơn &amp; Thanh toán</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             </section>
+
+            {/* Right: Invoice Cart + Checkout */}
+            <aside
+              className={`${
+                mobileStep === 'pay' ? 'flex flex-1 lg:flex-none' : 'hidden lg:flex'
+              } w-full lg:w-[430px] min-h-0 flex-col border-t lg:border-t-0 lg:border-l border-slate-200 bg-white overflow-hidden shrink-0`}
+            >
+              <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                  <span className="text-xs font-semibold text-slate-900 truncate">{activeInvoice.label}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-700 tabular-nums">
+                    {totalCartQty}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    disabled={!cart.length}
+                    onClick={handlePrintProvisional}
+                    className="h-7 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1"
+                  >
+                    <FileText className="w-3 h-3" />
+                    <span>Tạm tính</span>
+                  </button>
+                  {cart.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => updateActiveInvoice({ cart: [] })}
+                      className="h-7 w-7 rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center"
+                      title="Xóa giỏ hàng"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {renderCartLines(false)}
+
+              <div className="border-t border-slate-200 p-3 space-y-2.5 bg-slate-50/40 shrink-0 max-h-[54%] overflow-y-auto">
+                {renderCustomerInputs()}
+                {renderPaymentPanelBody()}
+                {renderDiscountAndTotals(true)}
+                {toast && (
+                  <div className="border-l-2 border-amber-500 pl-3 py-1 text-[11px] text-slate-900">
+                    {toast}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={!cart.length || saving}
+                  onClick={handleCheckout}
+                  className="w-full h-9 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>
+                    {cart.length > 0 ? `THANH TOÁN (F9) • ${formatVnd(totals.total)}` : 'Chọn hàng để thanh toán'}
+                  </span>
+                </button>
+              </div>
+            </aside>
           </>
         )}
 
@@ -2131,11 +2130,11 @@ export default function PosPage({
             >
               <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                   <span className="text-xs font-semibold text-slate-900">
                     {activeInvoice.label} — Giao hàng nội địa
                   </span>
-                  <span className="text-[11px] font-mono text-slate-400">{draftOrderCode}</span>
+                  <span className="text-[11px] font-mono font-light text-slate-900">{draftOrderCode}</span>
                 </div>
                 {cart.length > 0 && (
                   <button
@@ -2166,54 +2165,55 @@ export default function PosPage({
               <div className="space-y-2.5">
                 {renderCustomerInputs()}
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Địa chỉ giao hàng *</label>
+                  <label className="block text-[11px] font-medium text-slate-900 mb-0.5">Địa chỉ giao hàng *</label>
                   <textarea
                     rows={2}
                     value={shippingAddress}
                     onChange={(e) => updateActiveInvoice({ shippingAddress: e.target.value })}
                     placeholder="Số nhà, đường, phường/xã, quận/huyện..."
-                    className="w-full p-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-600"
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Phí ship thu khách (đ)</label>
+                  <label className="block text-[11px] font-medium text-slate-900 mb-0.5">Phí ship thu khách (đ)</label>
                   <input
                     type="text"
                     inputMode="numeric"
                     value={formatDigits(surcharge)}
                     onChange={(e) => updateActiveInvoice({ surcharge: Number(parseDigits(e.target.value)) || 0 })}
                     placeholder="0"
-                    className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-right font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                    className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 text-right font-semibold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                   />
                 </div>
 
                 <div className="pt-2 border-t border-slate-100 space-y-2">
                   <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
-                    <span className="text-xs font-medium text-slate-800">Thu hộ tiền (COD)</span>
+                    <span className="text-xs font-medium text-slate-900">Thu hộ tiền (COD)</span>
                     <input
                       type="checkbox"
                       checked={isCod}
                       onChange={(e) => updateActiveInvoice({ isCod: e.target.checked })}
-                      className="w-4 h-4 accent-emerald-600 rounded"
+                      className="w-4 h-4 accent-[var(--fdl-primary)] rounded"
                     />
                   </label>
                   {isCod ? (
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-0.5">Số tiền thu hộ (COD)</label>
+                      <label className="block text-[11px] font-light text-slate-900 mb-0.5">Số tiền thu hộ (COD)</label>
                       <input
                         type="text"
                         inputMode="numeric"
                         value={codAmountInput !== '' ? formatDigits(codAmountInput) : formatDigits(totals.total)}
                         onChange={(e) => updateActiveInvoice({ codAmountInput: parseDigits(e.target.value) })}
-                        className="w-full h-8 px-2.5 rounded-lg border border-emerald-200 bg-emerald-50/40 text-xs text-right font-bold text-emerald-800 tabular-nums focus:outline-none focus:border-emerald-600"
+                        className="w-full h-8 px-2.5 rounded-lg border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-xs text-right font-bold text-[var(--fdl-primary-text)] tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                       />
                     </div>
                   ) : (
                     <div className="space-y-1.5">
-                      <span className="block text-[11px] font-medium text-slate-500">Thanh toán trước qua</span>
+                      <span className="block text-[11px] font-light text-slate-900">Thanh toán trước qua</span>
                       <SaasSelect
                         value={paymentMethod === 'cod' ? 'cash' : paymentMethod}
                         onChange={(val) => updateActiveInvoice({ paymentMethod: val })}
+                        accentColor="var(--fdl-primary, #059669)"
                         options={PAYMENT_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
                       />
                     </div>
@@ -2226,7 +2226,7 @@ export default function PosPage({
                   type="button"
                   disabled={!cart.length}
                   onClick={() => setMobileStep('pay')}
-                  className="w-full h-9 rounded-lg bg-emerald-600 disabled:bg-slate-200 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  className="w-full h-9 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                 >
                   <span>Chọn ĐVVC &amp; Tạo đơn</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -2253,7 +2253,7 @@ export default function PosPage({
                         onClick={() => updateActiveInvoice({ carrier: c })}
                         className={`h-8 px-2 rounded-lg border text-xs font-medium truncate transition ${
                           active
-                            ? 'border-emerald-600 bg-emerald-50 text-emerald-800 font-semibold'
+                            ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
                             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                         }`}
                       >
@@ -2264,7 +2264,7 @@ export default function PosPage({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                  <label className="block text-[11px] font-medium text-slate-900 mb-0.5">
                     Mã vận đơn (nếu có)
                   </label>
                   <input
@@ -2272,29 +2272,30 @@ export default function PosPage({
                     value={trackingCode}
                     onChange={(e) => updateActiveInvoice({ trackingCode: e.target.value })}
                     placeholder="Nhập tay mã vận đơn..."
-                    className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+                    className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Kênh bán</label>
+                  <label className="block text-[11px] font-medium text-slate-900 mb-0.5">Kênh bán</label>
                   <SaasSelect
                     value={channel}
                     onChange={(val) => updateActiveInvoice({ channel: val })}
+                    accentColor="var(--fdl-primary, #059669)"
                     options={ECOM_CHANNELS.map((ch) => ({ value: ch, label: ch }))}
                   />
                 </div>
 
                 <div className="pt-2 border-t border-slate-100 space-y-1.5 text-xs">
-                  <div className="flex justify-between text-slate-500">
+                  <div className="flex justify-between text-slate-900 font-light">
                     <span>Trạng thái giao</span>
-                    <span className="font-medium text-slate-800">Chờ giao (Mới)</span>
+                    <span className="font-medium text-slate-900">Chờ giao (Mới)</span>
                   </div>
-                  <div className="flex justify-between text-slate-500">
+                  <div className="flex justify-between text-slate-900 font-light">
                     <span>Tổng đơn hàng</span>
                     <span className="font-semibold text-slate-900 tabular-nums">{formatVnd(totals.total)}</span>
                   </div>
-                  <div className="flex justify-between text-slate-700">
+                  <div className="flex justify-between text-slate-900">
                     <span>Thu hộ (COD)</span>
                     <span className="font-bold text-emerald-700 tabular-nums">{formatVnd(effectiveCodAmount)}</span>
                   </div>
@@ -2303,7 +2304,7 @@ export default function PosPage({
 
               <div className="p-3.5 border-t border-slate-200 bg-slate-50/60 space-y-2 shrink-0">
                 {toast && (
-                  <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                  <div className="border-l-2 border-amber-500 pl-3 py-1 text-[11px] text-slate-900">
                     {toast}
                   </div>
                 )}
@@ -2311,7 +2312,7 @@ export default function PosPage({
                   type="button"
                   disabled={!cart.length || saving}
                   onClick={handleCheckout}
-                  className="w-full h-10 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                  className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
                 >
                   <Truck className="w-4 h-4 shrink-0" />
                   <span>{saving ? 'Đang tạo đơn...' : 'TẠO ĐƠN & THANH TOÁN (F9)'}</span>
@@ -2342,8 +2343,8 @@ export default function PosPage({
                 onClick={() => setPosMode(m.id)}
                 className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap ${
                   active
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
+                    ? 'bg-[var(--fdl-primary)] text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70 hover:text-slate-900'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -2353,14 +2354,14 @@ export default function PosPage({
           })}
         </div>
 
-        <div className="hidden md:flex items-center gap-3 text-[11px] text-slate-500">
+        <div className="hidden md:flex items-center gap-3 text-[11px] font-light text-slate-900">
           {activeShift ? (
             <span className="inline-flex items-center gap-1.5 text-emerald-700 font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span>Ca mở: {activeShift.id}</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-slate-400">
+            <span className="inline-flex items-center gap-1.5 text-slate-900 font-light">
               <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
               <span>Chưa mở ca</span>
             </span>
@@ -2387,7 +2388,7 @@ export default function PosPage({
             </button>
             <button
               type="submit"
-              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold"
             >
               Lưu &amp; Thêm vào đơn
             </button>
@@ -2395,29 +2396,29 @@ export default function PosPage({
         }
       >
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Tên {preset?.itemUnit || 'sản phẩm'} *</label>
+          <label className="block text-xs font-medium text-slate-900 mb-1">Tên {preset?.itemUnit || 'sản phẩm'} *</label>
           <input
             type="text"
             required
             value={qaName}
             onChange={(e) => setQaName(e.target.value)}
             placeholder={preset?.itemPlaceholder || 'Nhập tên sản phẩm'}
-            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Danh mục</label>
+          <label className="block text-xs font-medium text-slate-900 mb-1">Danh mục</label>
           <input
             type="text"
             value={qaCat}
             onChange={(e) => setQaCat(e.target.value)}
             placeholder={categories.filter((c) => c !== 'Tất cả')[0] || 'Danh mục'}
-            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
           />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Giá bán (đ) *</label>
+            <label className="block text-xs font-medium text-slate-900 mb-1">Giá bán (đ) *</label>
             <input
               type="number"
               required
@@ -2425,21 +2426,21 @@ export default function PosPage({
               value={qaPrice}
               onChange={(e) => setQaPrice(e.target.value)}
               placeholder="25000"
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Tồn kho</label>
+            <label className="block text-xs font-medium text-slate-900 mb-1">Tồn kho</label>
             <input
               type="number"
               value={qaStock}
               onChange={(e) => setQaStock(e.target.value)}
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
             />
           </div>
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Hình ảnh (tùy chọn)</label>
+          <label className="block text-xs font-medium text-slate-900 mb-1">Hình ảnh (tùy chọn)</label>
           <div className="flex items-center gap-3">
             {qaImg && <img src={qaImg} alt="" className="w-12 h-12 rounded-xl object-cover border border-slate-200" />}
             <input
@@ -2474,7 +2475,7 @@ export default function PosPage({
                 setVariantModalProd(null);
                 addToCart(prod, { name: 'Mặc định', extraPrice: 0 });
               }}
-              className="w-full p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 flex items-center justify-between text-xs font-semibold text-slate-800"
+              className="w-full p-3 rounded-xl border border-slate-200 hover:border-[var(--fdl-primary-border)] hover:bg-[var(--fdl-primary-soft)] flex items-center justify-between text-xs font-semibold text-slate-900"
             >
               <span>Mặc định (Tiêu chuẩn)</span>
               <span className="font-bold tabular-nums">{formatVnd(variantModalProd.price)}</span>
@@ -2488,10 +2489,10 @@ export default function PosPage({
                   setVariantModalProd(null);
                   addToCart(prod, v);
                 }}
-                className="w-full p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 flex items-center justify-between text-xs font-semibold text-slate-800"
+                className="w-full p-3 rounded-xl border border-slate-200 hover:border-[var(--fdl-primary-border)] hover:bg-[var(--fdl-primary-soft)] flex items-center justify-between text-xs font-semibold text-slate-900"
               >
                 <span>{v.name}</span>
-                <span className="font-bold text-emerald-700 tabular-nums">
+                <span className="font-bold text-[var(--fdl-primary-text)] tabular-nums">
                   {formatVnd((Number(variantModalProd.price) || 0) + (Number(v.extraPrice) || 0))}
                 </span>
               </button>
