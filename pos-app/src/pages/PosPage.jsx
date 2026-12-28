@@ -1344,9 +1344,24 @@ export default function PosPage({
       setToast('Vui lòng nhập Tên hoặc SĐT khách hàng để lưu sổ Ghi nợ.');
       return;
     }
-    if (isDelivery && !customerName.trim() && !customerPhone.trim() && !shippingAddress.trim()) {
-      setToast('Vui lòng nhập tên / SĐT hoặc địa chỉ người nhận cho đơn giao hàng.');
-      return;
+    if (isDelivery) {
+      const phoneDigits = customerPhone.replace(/\D/g, '');
+      if (!/^0?\d{9,10}$/.test(phoneDigits)) {
+        setToast('Vui lòng nhập Số điện thoại người nhận hợp lệ (9–11 chữ số) cho đơn giao hàng.');
+        return;
+      }
+      const hasStructuredAddr = Boolean(
+        String(shippingProvince || '').trim() &&
+          String(shippingWard || '').trim() &&
+          String(shippingAddressDetail || '').trim()
+      );
+      const hasLegacyAddr = Boolean(
+        String(shippingAddress || '').trim() && !String(shippingProvince || '').trim()
+      );
+      if (!hasStructuredAddr && !hasLegacyAddr) {
+        setToast('Vui lòng chọn Tỉnh/Thành, Phường/Xã và nhập địa chỉ chi tiết cho đơn giao hàng.');
+        return;
+      }
     }
 
     const ordersCount = usage?.ordersCount || 0;
@@ -1872,9 +1887,13 @@ export default function PosPage({
           />
         </div>
         <div>
-          <label className="block text-[11px] font-medium text-slate-900 mb-0.5">Số điện thoại</label>
+          <label className="block text-[11px] font-medium text-slate-900 mb-0.5">
+            Số điện thoại{posMode === 'delivery' ? ' *' : ''}
+          </label>
           <input
-            type="text"
+            type="tel"
+            inputMode="tel"
+            required={posMode === 'delivery'}
             value={customerPhone}
             onChange={(e) => updateActiveInvoice({ customerPhone: e.target.value })}
             placeholder="09..."
