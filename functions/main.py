@@ -3316,11 +3316,19 @@ def _ghtk_fetch_pickup_addresses(token: str):
         pid = item.get("pick_address_id")
         if pid is None or str(pid).strip() == "":
             continue
+        raw_pick_addr = str(item.get("address") or item.get("pick_address") or "").strip()
+        addr_parts = [p.strip() for p in raw_pick_addr.split(",") if p.strip()]
+        pick_prov = str(item.get("pick_province") or item.get("province") or (addr_parts[-1] if len(addr_parts) >= 2 else "")).strip()
+        pick_dist = str(item.get("pick_district") or item.get("district") or (addr_parts[-2] if len(addr_parts) >= 3 else "")).strip()
+        pick_ward = str(item.get("pick_ward") or item.get("ward") or (addr_parts[-3] if len(addr_parts) >= 4 else "")).strip()
         addresses.append({
             "pickAddressId": str(pid).strip(),
             "pickName": str(item.get("pick_name") or "").strip(),
-            "pickAddress": str(item.get("address") or item.get("pick_address") or "").strip(),
+            "pickAddress": raw_pick_addr,
             "pickTel": str(item.get("pick_tel") or "").strip(),
+            "pickProvince": pick_prov,
+            "pickDistrict": pick_dist,
+            "pickWard": pick_ward,
         })
     return True, addresses, ""
 
@@ -6775,13 +6783,15 @@ def api(req: https_fn.Request) -> https_fn.Response:
             )
             if existing_tracking or push_st == "pushed" or lock_fresh:
                 return "CONFLICT", cur, existing_tracking
+            next_attempt = int(cur.get("carrierPushAttempt") or 0) + 1
             tx.update(order_ref, {
                 "carrierPushStatus": "pushing",
                 "carrierPushLockAt": now_utc,
+                "carrierPushAttempt": next_attempt,
                 "carrierPushError": "",
                 "updatedAt": firestore.SERVER_TIMESTAMP,
             })
-            return "LOCKED", cur, ""
+            return "LOCKED", {**cur, "carrierPushAttempt": next_attempt}, ""
 
         lock_state, cur_order, conflict_tracking = _acquire_push_lock(transaction)
         if lock_state == "NOT_FOUND":
@@ -7348,13 +7358,15 @@ def api(req: https_fn.Request) -> https_fn.Response:
             )
             if existing_tracking or push_st == "pushed" or lock_fresh:
                 return "CONFLICT", cur, existing_tracking
+            next_attempt = int(cur.get("carrierPushAttempt") or 0) + 1
             tx.update(order_ref, {
                 "carrierPushStatus": "pushing",
                 "carrierPushLockAt": now_utc,
+                "carrierPushAttempt": next_attempt,
                 "carrierPushError": "",
                 "updatedAt": firestore.SERVER_TIMESTAMP,
             })
-            return "LOCKED", cur, ""
+            return "LOCKED", {**cur, "carrierPushAttempt": next_attempt}, ""
 
         lock_state, cur_order, conflict_tracking = _acquire_ghn_lock(transaction)
         if lock_state == "NOT_FOUND":
@@ -7916,13 +7928,15 @@ def api(req: https_fn.Request) -> https_fn.Response:
             )
             if existing_tracking or push_st == "pushed" or lock_fresh:
                 return "CONFLICT", cur, existing_tracking
+            next_attempt = int(cur.get("carrierPushAttempt") or 0) + 1
             tx.update(order_ref, {
                 "carrierPushStatus": "pushing",
                 "carrierPushLockAt": now_utc,
+                "carrierPushAttempt": next_attempt,
                 "carrierPushError": "",
                 "updatedAt": firestore.SERVER_TIMESTAMP,
             })
-            return "LOCKED", cur, ""
+            return "LOCKED", {**cur, "carrierPushAttempt": next_attempt}, ""
 
         lock_state, cur_order, conflict_tracking = _acquire_ghtk_lock(transaction)
         if lock_state == "NOT_FOUND":
@@ -7980,11 +7994,45 @@ def api(req: https_fn.Request) -> https_fn.Response:
         pick_name_val = str((selected_pick or {}).get("pickName") or cfg.get("defaultPickName") or ws_data.get("shopName") or "Cửa hàng").strip()
         pick_addr_val = str((selected_pick or {}).get("pickAddress") or cfg.get("defaultPickAddress") or ws_data.get("shopAddress") or ws_data.get("address") or "").strip()
         pick_tel_val = str((selected_pick or {}).get("pickTel") or cfg.get("defaultPickTel") or ws_data.get("shopPhone") or ws_data.get("phone") or "").strip()
+        pick_addr_parts = [p.strip() for p in pick_addr_val.split(",") if p.strip()]
+        pick_province_val = str(
+            (selected_pick or {}).get("pickProvince")
+            or cfg.get("defaultPickProvince")
+            or ws_data.get("province")
+            or ws_data.get("shopProvince")
+            or (pick_addr_parts[-1] if len(pick_addr_parts) >= 2 else "")
+            or ghtk_province
+        ).strip()
+        pick_ward_val = str(
+            (selected_pick or {}).get("pickWard")
+            or cfg.get("defaultPickWard")
+            or ws_data.get("ward")
+            or ws_data.get("shopWard")
+            or ""
+        ).strip()
+        raw_pick_district = str(
+            (selected_pick or {}).get("pickDistrict")
+            or cfg.get("defaultPickDistrict")
+            or ws_data.get("district")
+            or ws_data.get("shopDistrict")
+            or (pick_addr_parts[-2] if len(pick_addr_parts) >= 3 else "")
+        ).strip()
+        pick_district_val = _resolve_ghtk_district(
+            pick_province_val,
+            raw_pick_district,
+            pick_ward_val,
+            pick_addr_val,
+        )
+
+        push_attempt = int(cur_order.get("carrierPushAttempt") or 1)
+        ghtk_client_order_id = order_id if push_attempt <= 1 else f"{order_id}-R{push_attempt}"
 
         ghtk_order_obj = {
-            "id": order_id,
+            "id": ghtk_client_order_id,
             "pick_name": pick_name_val,
-            "pick_address": pick_addr_val,
+            "pick_address": pick_addr_val or "Cửa hàng",
+            "pick_province": pick_province_val,
+            "pick_district": pick_district_val,
             "pick_tel": pick_tel_val,
             "name": customer_name,
             "address": shipping_address,
@@ -7999,6 +8047,8 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "note": str(cur_order.get("note") or data.get("note") or "").strip()[:500],
             "transport": transport,
         }
+        if pick_ward_val:
+            ghtk_order_obj["pick_ward"] = pick_ward_val
         if pick_id_val:
             ghtk_order_obj["pick_address_id"] = pick_id_val
 
