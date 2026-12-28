@@ -34,6 +34,7 @@ import {
   resolveIndustryEntitlement,
   summarizePeriodFinancials,
   computeStockInTotals,
+  computeStockCancelReversal,
   slugifyShopName,
   formatUserIdentity,
   resolveWeekIsoInfo,
@@ -2404,5 +2405,31 @@ describe('Phase IV M3: SidebarNav SX/DV gating across industries & v2.1.0 defaul
       'EMP-100002'
     );
     assert.equal(resolveMemberDisplayCode({ roleMode: 'staff', uid: 'u3', staffRecord: null }), '');
+  });
+
+  it('reverses stock quantities accurately when cancelling NHAP, XUAT, and KIEM_KE slips and excludes cancelled rows from PnL', () => {
+    assert.equal(computeStockCancelReversal({ slipType: 'NHAP', qty: 10, deltaQty: 10 }, 25), 15);
+    assert.equal(computeStockCancelReversal({ slipType: 'NHAP', qty: 10 }, 6), 0);
+    assert.equal(computeStockCancelReversal({ slipType: 'XUAT', qty: 4, deltaQty: -4 }, 12), 16);
+    assert.equal(computeStockCancelReversal({ slipType: 'XUAT', qty: 5 }, 10), 15);
+    assert.equal(computeStockCancelReversal({ slipType: 'KIEM_KE', diffQty: 3, deltaQty: 3 }, 20), 17);
+    assert.equal(computeStockCancelReversal({ slipType: 'KIEM_KE', diffQty: -4, deltaQty: -4 }, 10), 14);
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const fin = summarizePeriodFinancials({
+      orders: [
+        { id: 'POS-1', date: todayIso, total: 200000, status: 'paid', items: [] },
+        { id: 'POS-2', date: todayIso, total: 500000, status: 'paid', shippingStatus: 'cancelled', items: [] },
+      ],
+      cashbook: [
+        { id: 'TXN-1', date: todayIso, type: 'out', amount: 50000, includeInPnl: true, status: 'active' },
+        { id: 'TXN-2', date: todayIso, type: 'out', amount: 90000, includeInPnl: true, status: 'cancelled' },
+      ],
+      products: [],
+      period: '7d',
+    });
+    assert.equal(fin.orderTotal, 200000);
+    assert.equal(fin.totalOut, 50000);
+    assert.equal(fin.netCashflow, 150000);
   });
 });

@@ -135,7 +135,7 @@ export default function HelpChatDrawer({
           </span>
           <span className="text-[11px] font-mono font-light text-slate-900">Ctrl+/</span>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto pr-1">
           {HELP_SUGGESTION_CHIPS.map((chip) => (
             <button
               key={chip.id}

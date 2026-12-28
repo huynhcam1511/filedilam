@@ -551,30 +551,9 @@ export default function TopNavBar({
                   </div>
 
                   <div className="border-t border-slate-100 pt-1">
-                    {!staffSession ? (
-                      <div className="px-2 py-1">
-                        <label className="block text-[11px] font-light text-slate-900 mb-1">
-                          Ngành đang sử dụng
-                        </label>
-                        <SaaSSelect
-                          size="md"
-                          value={industryId}
-                          accentColor={activeTheme?.primary || 'var(--fdl-primary, #334155)'}
-                          onChange={(nextInd) => {
-                            onSwitchIndustry?.(nextInd);
-                            setProfileOpen(false);
-                          }}
-                          options={(planSummary?.allowedIndustries || []).map((ind) => ({
-                            value: ind.id,
-                            label: ind.name,
-                          }))}
-                        />
-                      </div>
-                    ) : (
-                      <div className="px-2 py-1 text-[11px] font-light text-slate-900">
-                        Ngành shop: <strong className="font-semibold text-slate-900">{preset?.name}</strong>
-                      </div>
-                    )}
+                    <div className="px-2 py-1 text-[11px] font-light text-slate-900">
+                      Ngành shop: <strong className="font-semibold text-slate-900">{preset?.name}</strong>
+                    </div>
                   </div>
 
                   <div className="border-t border-slate-100 pt-1">

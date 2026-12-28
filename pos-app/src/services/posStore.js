@@ -21,6 +21,7 @@ import {
   resolveWeekIsoInfo,
   canCreateOrder,
   computeStockDeductions,
+  computeStockCancelReversal,
   slugifyShopName,
 } from './quota';
 import {
@@ -1353,6 +1354,10 @@ export async function createStockInTransaction({
 
     tx.set(stockInRef, {
       ...record,
+      status: record.status || 'active',
+      stockRestored: false,
+      debtEntryId: debtEntry?.id || record.debtEntryId || '',
+      paidTxnEntryId: paidTxnEntry?.id || record.paidTxnEntryId || '',
       branchId: record.warehouseId || 'KHO-100001',
       staffId: record.staffId || user.uid,
       createdAt: serverTimestamp(),
@@ -1414,6 +1419,81 @@ export async function createStockInTransaction({
     if (partnerRef && partnerSnap?.exists() && Number(record.debtAmount) > 0) {
       tx.update(partnerRef, {
         debtBalance: increment(Number(record.debtAmount) || 0),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  });
+}
+
+export { computeStockCancelReversal };
+
+export async function cancelStockInTransaction({
+  user,
+  wsId,
+  record,
+  linkedCashbookIds = [],
+}) {
+  if (!user?.uid || !wsId || !record?.id) return;
+  const stockInRef = doc(db, 'webapp_workspaces', wsId, 'stock_ins', record.id);
+
+  await runTransaction(db, async (tx) => {
+    const stockSnap = await tx.get(stockInRef);
+    if (!stockSnap.exists()) throw new Error('STOCK_SLIP_NOT_FOUND');
+    const curRecord = stockSnap.data() || {};
+    if (curRecord.status === 'cancelled' || curRecord.stockRestored === true) {
+      throw new Error('ALREADY_CANCELLED');
+    }
+
+    const prodId = curRecord.productId || record.productId;
+    const prodRef = prodId ? doc(db, 'webapp_workspaces', wsId, 'products', prodId) : null;
+    const prodSnap = prodRef ? await tx.get(prodRef) : null;
+
+    const supId = curRecord.supplierId || record.supplierId || '';
+    const debtAmt = Math.max(0, Number(curRecord.debtAmount ?? record.debtAmount ?? 0) || 0);
+    const partnerRef = supId && debtAmt > 0 ? doc(db, 'webapp_workspaces', wsId, 'partners', supId) : null;
+    const partnerSnap = partnerRef ? await tx.get(partnerRef) : null;
+
+    const cbIds = Array.from(
+      new Set([
+        ...(Array.isArray(linkedCashbookIds) ? linkedCashbookIds : []),
+        ...(curRecord.debtEntryId ? [curRecord.debtEntryId] : []),
+        ...(curRecord.paidTxnEntryId ? [curRecord.paidTxnEntryId] : []),
+      ].filter(Boolean))
+    );
+    const cbSnaps = [];
+    for (const cid of cbIds) {
+      const cRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', cid);
+      const cSnap = await tx.get(cRef);
+      if (cSnap.exists()) cbSnaps.push(cRef);
+    }
+
+    tx.update(stockInRef, {
+      status: 'cancelled',
+      stockRestored: true,
+      cancelledAt: serverTimestamp(),
+      cancelledBy: user.uid,
+      cancelledByName: user.displayName || user.email || '',
+      updatedAt: serverTimestamp(),
+    });
+
+    if (prodRef && prodSnap?.exists()) {
+      const nextStock = computeStockCancelReversal(curRecord, prodSnap.data()?.stock || 0);
+      tx.update(prodRef, { stock: nextStock, updatedAt: serverTimestamp() });
+    }
+
+    for (const cRef of cbSnaps) {
+      tx.update(cRef, {
+        status: 'cancelled',
+        includeInPnl: false,
+        cancelledAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (partnerRef && partnerSnap?.exists() && debtAmt > 0) {
+      const curDebt = Math.max(0, Number(partnerSnap.data()?.debtBalance || 0));
+      tx.update(partnerRef, {
+        debtBalance: Math.max(0, curDebt - debtAmt),
         updatedAt: serverTimestamp(),
       });
     }

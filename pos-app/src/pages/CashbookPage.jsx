@@ -141,6 +141,7 @@ export default function CashbookPage({
 
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'cancelled' | 'all'
   const [catQuery, setCatQuery] = useState('');
   const [catTypeFilter, setCatTypeFilter] = useState('ALL');
   const [catPnlFilter, setCatPnlFilter] = useState('ALL');
@@ -254,6 +255,9 @@ export default function CashbookPage({
     const q = query.trim().toLowerCase();
     return (cashbook || []).filter((c) => {
       if (c.type !== 'in' && c.type !== 'out') return false;
+      const isCancelled = c.status === 'cancelled';
+      if (statusFilter === 'active' && isCancelled) return false;
+      if (statusFilter === 'cancelled' && !isCancelled) return false;
       const matchType = typeFilter === 'ALL' || c.type === typeFilter;
       const matchQ =
         !q ||
@@ -264,7 +268,7 @@ export default function CashbookPage({
         (c.refCode || '').toLowerCase().includes(q);
       return matchType && matchQ;
     });
-  }, [cashbook, query, typeFilter]);
+  }, [cashbook, query, typeFilter, statusFilter]);
 
   const cashTotals = useMemo(() => {
     const totalIn = filtered.filter((c) => c.type === 'in').reduce((s, c) => s + (Number(c.amount) || 0), 0);
@@ -569,7 +573,16 @@ export default function CashbookPage({
     }
     setPageError('');
     if (!isDemoMode && wsId && user?.uid) {
-      await deleteDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id));
+      await setDoc(
+        doc(db, 'webapp_workspaces', wsId, 'cashbook', id),
+        {
+          status: 'cancelled',
+          includeInPnl: false,
+          cancelledAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
     }
     onLocalDelete?.(id);
   };
@@ -609,6 +622,16 @@ export default function CashbookPage({
                   { value: 'ALL', label: 'Tất cả' },
                   { value: 'in', label: 'Sổ Thu' },
                   { value: 'out', label: 'Sổ Chi' },
+                ]}
+              />
+              <FilterDropdown
+                label="Trạng thái"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  { value: 'active', label: 'Đang hoạt động' },
+                  { value: 'cancelled', label: 'Đã hủy' },
+                  { value: 'all', label: 'Tất cả' },
                 ]}
               />
             </>
@@ -1362,7 +1385,7 @@ export default function CashbookPage({
       <ConfirmDialog
         open={Boolean(confirmDeleteRow)}
         tone="danger"
-        title="Xác nhận xóa giao dịch Thu – Chi"
+        title="Xác nhận hủy phiếu Thu – Chi"
         description={
           confirmDeleteRow
             ? `Bạn chắc chắn muốn xóa giao dịch ${confirmDeleteRow.id} ("${confirmDeleteRow.title}" — ${formatVnd(confirmDeleteRow.amount)})? Thao tác này không thể hoàn tác.`

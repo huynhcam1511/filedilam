@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { db } from '../firebase';
 import { getTodayKey, computeRecipeCost, validateProductionOrder, computeAttendanceHours, computeStockInTotals } from '../services/quota';
-import { createStockInTransaction } from '../services/posStore';
+import { cancelStockInTransaction, computeStockCancelReversal, createStockInTransaction } from '../services/posStore';
 import { DEFAULT_SHIFT_CHECKLISTS } from '../services/masterCatalogs';
 import { isDateLocked, loadSecurityConfig, normalizeDateToYmd } from '../services/auditLog';
 import FilterDropdown from '../components/FilterDropdown';
@@ -529,6 +529,16 @@ export function ShiftsPage({
                 : 'Chốt ngày & Kiểm đếm'}
             </span>
           )}
+          <FilterDropdown
+            label="Trạng thái"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: 'active', label: 'Đang hoạt động' },
+              { value: 'cancelled', label: 'Đã hủy' },
+              { value: 'all', label: 'Tất cả' },
+            ]}
+          />
           {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)] truncate">{msg}</span>}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -1380,12 +1390,14 @@ export function StockInPage({
   products = [],
   orders = [],
   stockIns = [],
+  cashbook = [],
   partners = [],
   catalogs,
   onGoMaterials,
   onGoInventory,
   onNavigateTab,
   onLocalStockIn,
+  onLocalCancelStockIn,
   onLocalProductPatch,
   onLocalCashbookAdd,
   onOpenTour,
@@ -1397,6 +1409,9 @@ export function StockInPage({
     [partners]
   );
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'cancelled' | 'all'
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancellingSlip, setCancellingSlip] = useState(false);
   const [kindFilter, setKindFilter] = useState(() => {
     if (isProductionMode || initialSlipType === 'SAN_XUAT') return 'san_xuat';
     if (initialSlipType === 'NHAP') return 'nhap';
@@ -1528,6 +1543,9 @@ export function StockInPage({
       const pid = String(s.productId || '').toUpperCase();
       if (isProductionMode && s.slipType !== 'SAN_XUAT') return false;
       if (!isProductionMode && s.slipType === 'SAN_XUAT' && kindFilter === 'all') return false;
+      const isCancelled = s.status === 'cancelled';
+      if (statusFilter === 'active' && isCancelled) return false;
+      if (statusFilter === 'cancelled' && !isCancelled) return false;
       const matchKind =
         kindFilter === 'all'
           ? true
@@ -1550,7 +1568,7 @@ export function StockInPage({
         (s.id || '').toLowerCase().includes(q);
       return matchKind && matchQ;
     });
-  }, [normalizedStockIns, query, kindFilter, isProductionMode]);
+  }, [normalizedStockIns, query, kindFilter, statusFilter, isProductionMode]);
 
   const selectedDrawerProduct = useMemo(
     () => products.find((p) => p.id === prodId) || drawerProducts[0] || products[0],
@@ -1609,6 +1627,47 @@ export function StockInPage({
 
   const handlePrintStockSlip = (s) => {
     setPrintStockRecord(s);
+  };
+
+  const handleConfirmCancelStockSlip = async () => {
+    if (!cancelTarget || cancellingSlip) return;
+    if (isDateLocked(cancelTarget.date, resolvedSecurityConfig)) {
+      setMsg(`Kỳ dữ liệu trước ngày ${formatLockYmdToDmy(resolvedSecurityConfig.lockBeforeDate)} đã được khóa sổ kế toán.`);
+      setCancelTarget(null);
+      return;
+    }
+    const linkedCbIds = (cashbook || [])
+      .filter((c) => c && c.refStockInId === cancelTarget.id)
+      .map((c) => c.id);
+    if (cancelTarget.debtEntryId) linkedCbIds.push(cancelTarget.debtEntryId);
+    if (cancelTarget.paidTxnEntryId) linkedCbIds.push(cancelTarget.paidTxnEntryId);
+    const uniqueCbIds = Array.from(new Set(linkedCbIds.filter(Boolean)));
+
+    setCancellingSlip(true);
+    try {
+      if (user?.uid && wsId && !isDemoMode) {
+        await cancelStockInTransaction({
+          user,
+          wsId,
+          record: cancelTarget,
+          linkedCashbookIds: uniqueCbIds,
+        });
+      } else {
+        const curProd = products.find((p) => p.id === cancelTarget.productId);
+        const reversedStock = curProd ? computeStockCancelReversal(cancelTarget, curProd.stock || 0) : undefined;
+        onLocalCancelStockIn?.(cancelTarget, reversedStock, uniqueCbIds);
+      }
+      setMsg(`Đã hủy phiếu ${cancelTarget.id} và hoàn ngược tồn kho.`);
+    } catch (err) {
+      if (err?.message === 'ALREADY_CANCELLED') {
+        setMsg(`Phiếu ${cancelTarget.id} đã được hủy trước đó.`);
+      } else {
+        setMsg('Lỗi hủy phiếu kho: ' + (err?.message || 'Thử lại sau'));
+      }
+    } finally {
+      setCancellingSlip(false);
+      setCancelTarget(null);
+    }
   };
 
   const handleSubmitStockIn = async (e) => {
@@ -1859,6 +1918,16 @@ export function StockInPage({
                     { value: 'debt', label: 'Ghi nợ NCC' },
                   ]
             }
+          />
+          <FilterDropdown
+            label="Trạng thái"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: 'active', label: 'Đang hoạt động' },
+              { value: 'cancelled', label: 'Đã hủy' },
+              { value: 'all', label: 'Tất cả' },
+            ]}
           />
           {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)] truncate">{msg}</span>}
         </div>
@@ -2145,10 +2214,26 @@ export function StockInPage({
                     </>
                   )}
                 </td>
-                <td className="px-4 py-3.5 text-right">
-                  <button type="button" onClick={() => handlePrintStockSlip(s)} title="In phiếu kho" className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100">
-                    <Printer className="w-3.5 h-3.5" />
-                  </button>
+                <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                  <div className="inline-flex items-center justify-end gap-1">
+                    {s.status === 'cancelled' && (
+                      <span className="text-[11px] font-semibold text-rose-600 mr-1">Đã hủy</span>
+                    )}
+                    <button type="button" onClick={() => handlePrintStockSlip(s)} title="In phiếu kho" className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100">
+                      <Printer className="w-3.5 h-3.5" />
+                    </button>
+                    {s.status !== 'cancelled' && (
+                      <button
+                        type="button"
+                        onClick={() => setCancelTarget(s)}
+                        title="Hủy phiếu & hoàn tồn kho"
+                        aria-label={`Hủy phiếu ${s.id}`}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -2625,6 +2710,20 @@ export function StockInPage({
           onClose={() => setPrintStockRecord(null)}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        tone="danger"
+        title={cancelTarget ? `Hủy phiếu kho ${cancelTarget.id}?` : 'Hủy phiếu kho?'}
+        description={
+          cancelTarget
+            ? `Phiếu ${cancelTarget.id} (${cancelTarget.productName}) sẽ chuyển sang trạng thái Đã hủy và ẩn khỏi danh sách mặc định, đồng thời tự động hoàn ngược tồn kho${Number(cancelTarget.debtAmount) > 0 ? ' và công nợ NCC' : ''}.`
+            : ''
+        }
+        confirmLabel={cancellingSlip ? 'Đang hủy...' : 'Xác nhận hủy phiếu'}
+        onClose={() => !cancellingSlip && setCancelTarget(null)}
+        onConfirm={handleConfirmCancelStockSlip}
+      />
     </div>
   );
 }

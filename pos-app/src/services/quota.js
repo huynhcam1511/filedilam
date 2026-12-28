@@ -503,8 +503,10 @@ function resolveAnchorDate(orders = [], cashbook = []) {
 
 export function summarizePeriodFinancials({ orders = [], cashbook = [], products = [], period = '7d' }) {
   const anchor = resolveAnchorDate(orders, cashbook);
-  const filteredOrders = filterByPeriod(orders, period, anchor).filter((o) => o.status !== 'refunded');
-  const filteredCashbook = filterByPeriod(cashbook, period, anchor);
+  const filteredOrders = filterByPeriod(orders, period, anchor).filter(
+    (o) => o.status !== 'refunded' && o.status !== 'cancelled' && o.shippingStatus !== 'cancelled'
+  );
+  const filteredCashbook = filterByPeriod(cashbook, period, anchor).filter((c) => c.status !== 'cancelled');
 
   const costMap = {};
   (products || []).forEach((p) => {
@@ -1164,4 +1166,17 @@ export function evaluateDeviceSessions(sessions = [], currentDeviceId = '', user
     }
   }
   return { allowed: true, reason: '' };
+}
+
+export function computeStockCancelReversal(record, currentStock = 0) {
+  const sType = String(record?.slipType || '').toUpperCase();
+  const rawQty = Number(record?.qty || 0);
+  let delta = Number(record?.deltaQty);
+  if (!Number.isFinite(delta)) {
+    if (sType === 'XUAT') delta = -Math.abs(rawQty);
+    else if (sType === 'KIEM_KE') delta = Number(record?.diffQty ?? rawQty);
+    else delta = Math.abs(rawQty);
+  }
+  const cur = Number(currentStock || 0);
+  return Math.max(0, Math.round((cur - delta) * 10000) / 10000);
 }

@@ -64,6 +64,61 @@ export const HELP_SUGGESTION_CHIPS = [
     label: 'Xóa dữ liệu mẫu',
     query: 'Xóa dữ liệu mẫu để bán thật ở đâu?',
   },
+  {
+    id: 'create_pos_order',
+    label: 'Cách tạo đơn bán hàng',
+    query: 'Thao tác tạo đơn bán hàng và giao hàng trên POS như thế nào?',
+  },
+  {
+    id: 'setup_shipping',
+    label: 'Thiết lập vận chuyển ở đâu?',
+    query: 'Thiết lập đối tác giao hàng GHN, GHTK, J&T, Viettel Post ở đâu?',
+  },
+  {
+    id: 'export_carrier_excel',
+    label: 'Xuất Excel đẩy đơn ĐVVC',
+    query: 'Xuất file Excel theo mẫu Viettel Post, GHN, GHTK, J&T ở đâu?',
+  },
+  {
+    id: 'stock_in_create',
+    label: 'Nhập hàng từ nhà cung cấp',
+    query: 'Cách lập phiếu nhập kho hàng hóa và công nợ NCC?',
+  },
+  {
+    id: 'stock_cancel',
+    label: 'Hủy phiếu kho lập nhầm',
+    query: 'Cách hủy phiếu xuất nhập kho để hoàn tồn và công nợ?',
+  },
+  {
+    id: 'add_product_bom',
+    label: 'Thêm sản phẩm & Định lượng',
+    query: 'Thêm sản phẩm mới, trọng lượng gram và công thức BOM ở đâu?',
+  },
+  {
+    id: 'hr_staff_roles',
+    label: 'Tạo tài khoản nhân viên',
+    query: 'Cách cấp tài khoản SĐT mật khẩu và phân quyền nhân viên?',
+  },
+  {
+    id: 'cashbook_entry',
+    label: 'Ghi phiếu Thu – Chi & Quỹ',
+    query: 'Cách lập phiếu thu chi ngoài bán hàng trong Sổ quỹ?',
+  },
+  {
+    id: 'reports_live',
+    label: 'Xem báo cáo doanh thu & lãi lỗ',
+    query: 'Xem báo cáo doanh thu, mặt hàng và lãi lỗ ở đâu?',
+  },
+  {
+    id: 'brand_logo_theme',
+    label: 'Đổi logo & màu thương hiệu',
+    query: 'Đổi logo, thông tin cửa hàng và màu thương hiệu ở đâu?',
+  },
+  {
+    id: 'verify_gmail',
+    label: 'Xác thực Gmail chủ tiệm',
+    query: 'Xác thực Gmail liên kết và đổi mật khẩu ở đâu?',
+  },
 ];
 
 function formatVnd(amount) {
@@ -445,7 +500,7 @@ const NAVIGATION_ROUTES = [
   },
   {
     id: 'nav-hr',
-    keywords: ['nhan vien', 'phan quyen', 'mat khau', 'nhan su', 'tai khoan nhan vien', 'vai tro'],
+    keywords: ['nhan vien', 'phan quyen', 'mat khau', 'nhan su', 'tai khoan nhan vien', 'vai tro', 'thu ngan'],
     title: 'Nhân viên, Mật khẩu & Phân quyền',
     answer:
       'Vào Nhân sự → Hồ sơ nhân sự để cấp tài khoản đăng nhập (SĐT + Mật khẩu khởi tạo) hoặc đổi mật khẩu. Bật/tắt quyền chi tiết theo vai trò tại Ma trận Phân quyền.',
@@ -490,6 +545,84 @@ const NAVIGATION_ROUTES = [
     secondaryActions: [
       { label: 'Chi phí định kỳ', targetTab: 'expenses' },
     ],
+  },
+  {
+    id: 'nav-pos-create',
+    keywords: ['tao don', 'ban hang', 'len don', 'giao hang', 'pos', 'thanh toan f9'],
+    title: 'Thao tác tạo đơn bán hàng & giao hàng (POS)',
+    answer:
+      'Nhấn nút "Bán hàng" trên thanh trên cùng để mở quầy POS. Chọn chế độ Bán nhanh, Bán thường hoặc Bán giao hàng, chạm sản phẩm để thêm vào giỏ, chọn khách/giảm giá và nhấn Thanh toán (F9).',
+    bullets: [
+      'Bán giao hàng tự động chọn sẵn ĐVVC mặc định và cho nhập địa chỉ 2 cấp.',
+      'Bấm "Hóa đơn cũ" ngay trên POS để xem lại hoặc in lại bill.',
+    ],
+    targetTab: 'pos',
+    settingsSubTab: null,
+    tourContext: 'pos',
+    secondaryActions: [
+      { label: 'Xem Hóa đơn & Vận đơn', targetTab: 'orders' },
+    ],
+  },
+  {
+    id: 'nav-stock-in-cancel',
+    keywords: ['nhap kho', 'nhap hang', 'huy phieu kho', 'huy phieu xuat', 'hoan ton'],
+    title: 'Nhập kho & Hủy phiếu xuất/nhập kho',
+    answer:
+      'Vào Kho hàng → Nhập kho (hoặc Xuất kho / Kiểm kê) để lập phiếu mới. Nếu lập nhầm, bấm biểu tượng thùng rác ở cuối dòng phiếu để Hủy phiếu — hệ thống giữ nguyên lịch sử và tự hoàn ngược tồn kho & công nợ NCC.',
+    bullets: [
+      'Phiếu đã hủy được ẩn mặc định; chọn bộ lọc Trạng thái → Đã hủy để tra cứu lại.',
+    ],
+    targetTab: 'stock_in',
+    settingsSubTab: null,
+    tourContext: 'stock_in',
+    secondaryActions: [
+      { label: 'Xem Lịch sử kho', targetTab: 'stock_history' },
+    ],
+  },
+  {
+    id: 'nav-reports-live',
+    keywords: ['bao cao', 'doanh thu', 'lai lo', 'mat hang ban chay', 'bao cao kho'],
+    title: 'Hệ thống 6 Báo cáo chuyên sâu (Live)',
+    answer:
+      'Mở nhóm Báo cáo trên Sidebar để xem Báo cáo doanh thu, Mặt hàng, Kho hàng, Tài chính (A–H), Khuyến mãi và Nhân viên. Số liệu đồng bộ theo thời gian thực và hỗ trợ Xuất Excel.',
+    bullets: [
+      'Góc trên báo cáo hiển thị trạng thái Live kèm giờ cập nhật mới nhất.',
+    ],
+    targetTab: 'report_revenue',
+    settingsSubTab: null,
+    tourContext: 'report_revenue',
+    secondaryActions: [
+      { label: 'Báo cáo mặt hàng', targetTab: 'report_products' },
+    ],
+  },
+  {
+    id: 'nav-settings-brand',
+    keywords: ['logo', 'mau thuong hieu', 'thong tin cua hang', 'ten shop', 'mau sac'],
+    title: 'Thông tin cửa hàng, Logo & Màu thương hiệu',
+    answer:
+      'Vào Thiết lập → Thông tin cửa hàng để đổi tên shop, địa chỉ, hotline, hoặc vào Giao diện & Thương hiệu để tải Logo và chọn tông màu chủ đạo cho toàn bộ app & hóa đơn.',
+    bullets: [
+      'Cấu hình được lưu tự động và đồng bộ ngay sang quầy POS.',
+    ],
+    targetTab: 'settings',
+    settingsSubTab: 'brand',
+    tourContext: 'settings_brand',
+    secondaryActions: [
+      { label: 'Thông tin cửa hàng', targetTab: 'settings', settingsSubTab: 'profile' },
+    ],
+  },
+  {
+    id: 'nav-account-verify',
+    keywords: ['xac thuc gmail', 'gmail lien ket', 'doi mat khau ca nhan', 'mat khau cua toi', 'ho so ca nhan'],
+    title: 'Xác thực Gmail & Đổi mật khẩu tài khoản',
+    answer:
+      'Bấm vào Tên / SĐT của bạn ở góc trên cùng bên phải → Tài khoản của tôi để nhập Gmail liên kết, bấm "Gửi xác thực" ngay cạnh ô nhập và đổi mật khẩu đăng nhập.',
+    bullets: [
+      'Chủ tiệm nên xác thực Gmail để nhận thông báo gói dịch vụ và khôi phục mật khẩu.',
+    ],
+    targetTab: 'account',
+    settingsSubTab: null,
+    tourContext: 'account',
   },
 ];
 

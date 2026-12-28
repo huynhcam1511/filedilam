@@ -714,6 +714,9 @@ video {
 .ml-auto {
   margin-left: auto;
 }
+.mr-1 {
+  margin-right: 0.25rem;
+}
 .mr-1\.5 {
   margin-right: 0.375rem;
 }
@@ -869,6 +872,9 @@ video {
 }
 .max-h-40 {
   max-height: 10rem;
+}
+.max-h-44 {
+  max-height: 11rem;
 }
 .max-h-48 {
   max-height: 12rem;

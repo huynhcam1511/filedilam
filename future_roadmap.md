@@ -34,3 +34,9 @@ Tài liệu này ghi nhận các hạng mục nâng cao **ngoài phạm vi phát
   - Gọi qua backend `functions/main.py` sử dụng `gemini-2.5-flash`, tuyệt đối không lộ API key ở frontend; xác thực Firebase ID Token & phân quyền `owner` / `manager` (ẩn giá vốn, lợi nhuận đối với vai trò nhân viên).
   - Chỉ tổng hợp snapshot số liệu cần thiết của đúng `workspaceId` đó (top tồn kho, tóm tắt đơn/doanh thu/công nợ) thay vì gửi toàn bộ collection lên AI.
   - Gắn hạn mức lượt hỏi AI mỗi tháng theo gói (`Nâng cao` / `Chuyên nghiệp`) để kiểm soát chi phí API.
+
+## 6. Micro-interactions, Animation & Âm thanh phản hồi nâng cao
+- **Mục tiêu:** Tạo cảm giác bấm "đã tay", chuyên nghiệp như phần mềm POS chuyên dụng mà vẫn nhẹ mượt trên máy cấu hình thấp và tôn trọng `prefers-reduced-motion`.
+- **Định hướng kỹ thuật:**
+  - **Âm thanh POS đa trạng thái (Web Audio API, bật/tắt trong Cài đặt thông báo):** Tiếng *tít* ngắn khi quét mã vạch / thêm món, tiếng *ting* khi thanh toán thành công (đã có nền tảng), tiếng báo lỗi nhẹ khi hết tồn kho / sai thao tác, và thông báo âm thanh khi nhận đơn giao mới hoặc COD đối soát.
+  - **Animation tinh tế (`150ms–200ms`):** Số liệu KPI `count-up` mượt khi chuyển kỳ lọc, badge số lượng giỏ hàng nảy nhẹ khi thêm món trên Mobile POS, rung nhẹ ô nhập khi sai mật khẩu, và chuyển cảnh tab mượt không giật khung.

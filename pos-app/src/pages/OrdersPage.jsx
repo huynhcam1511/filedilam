@@ -1592,6 +1592,14 @@ export default function OrdersPage({
                   </tr>
                   );
                 })}
+            {isLoading && filtered.length === 0 &&
+              [0, 1, 2, 3, 4].map((rowIdx) => (
+                <tr key={`ord-skel-${rowIdx}`} className="border-b border-slate-100">
+                  <td colSpan={showChannel || showShipping ? 13 : 7} className="px-4 py-3">
+                    <div className="h-4 w-full rounded bg-slate-100 animate-pulse" />
+                  </td>
+                </tr>
+              ))}
             {!isLoading && filtered.length === 0 && (
               <tr>
                 <td colSpan={showChannel || showShipping ? 13 : 7} className="px-4 py-12 text-center text-xs font-light text-slate-900">

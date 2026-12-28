@@ -132,6 +132,7 @@ function ProductThumbnail({ product }) {
 
 export default function InventoryPage({
   mode = 'commerce', // 'commerce' | 'materials'
+  isLoading = false,
   user,
   wsId,
   workspace,
@@ -1010,6 +1011,7 @@ export default function InventoryPage({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter((p) => {
+      if (p.active === false) return false;
       const idStr = String(p.id || '').toUpperCase();
       const catLow = String(p.category || '').toLowerCase();
       const isMat = p.isMaterial || idStr.startsWith('MAT-') || catLow === 'nguyên liệu';
@@ -1192,9 +1194,25 @@ export default function InventoryPage({
 
   const handleDeleteProduct = async (id) => {
     setOpenMenuId(null);
+    const hasUsedInOrders = (orders || []).some(
+      (o) => Array.isArray(o?.items) && o.items.some((it) => it?.id === id || it?.productId === id)
+    );
+    if (hasUsedInOrders) {
+      onLocalProductPatch?.(id, { active: false });
+      onLogAudit?.('ARCHIVE', 'Sản phẩm & Định lượng', `Ngừng kinh doanh mặt hàng đã phát sinh đơn ${id}`);
+      if (user?.uid && wsId && !isDemoMode) {
+        setDoc(
+          doc(db, 'webapp_workspaces', wsId, 'products', id),
+          { active: false, updatedAt: serverTimestamp() },
+          { merge: true }
+        ).catch(() => {});
+      }
+      setMsg(`Đã chuyển ${id} sang Ngừng kinh doanh (bảo toàn lịch sử đơn cũ).`);
+      return;
+    }
     onLocalProductDelete?.(id);
     onLogAudit?.('DELETE', 'Sản phẩm & Định lượng', `Xóa mặt hàng ${id}`);
-    if (user?.uid && wsId) {
+    if (user?.uid && wsId && !isDemoMode) {
       deleteDoc(doc(db, 'webapp_workspaces', wsId, 'products', id)).catch(() => {});
     }
     setMsg(`Đã xóa mặt hàng ${id}.`);
@@ -1770,7 +1788,18 @@ export default function InventoryPage({
                 </td>
               </tr>
             ))}
-            {filtered.length === 0 && (
+            {isLoading && filtered.length === 0 &&
+              [0, 1, 2, 3, 4].map((rowIdx) => (
+                <tr key={`inv-skel-${rowIdx}`} className="border-b border-slate-100">
+                  <td className="px-3.5 py-3"><div className="h-3.5 w-20 rounded bg-slate-100 animate-pulse" /></td>
+                  <td className="px-3.5 py-3"><div className="h-3.5 w-44 rounded bg-slate-100 animate-pulse" /></td>
+                  <td className="px-3.5 py-3"><div className="h-3.5 w-24 rounded bg-slate-100 animate-pulse" /></td>
+                  <td className="px-3.5 py-3"><div className="h-3.5 w-20 rounded bg-slate-100 animate-pulse ml-auto" /></td>
+                  <td className="px-3.5 py-3"><div className="h-3.5 w-14 rounded bg-slate-100 animate-pulse ml-auto" /></td>
+                  <td className="px-3.5 py-3"><div className="h-3.5 w-6 rounded bg-slate-100 animate-pulse ml-auto" /></td>
+                </tr>
+              ))}
+            {!isLoading && filtered.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-4 py-12 text-center text-xs font-light text-slate-900">
                   Không tìm thấy sản phẩm phù hợp.

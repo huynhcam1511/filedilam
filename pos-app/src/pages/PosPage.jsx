@@ -718,6 +718,7 @@ export default function PosPage({
 
   const isSellableProduct = (p) => {
     if (!p) return false;
+    if (p.active === false) return false;
     if (p.allowDirectSale === false) return false;
     if (
       p.isMaterial ||

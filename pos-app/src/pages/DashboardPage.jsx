@@ -827,62 +827,98 @@ export default function DashboardPage({
                 <div className="grid grid-cols-2 xl:grid-cols-4 divide-y xl:divide-y-0 xl:divide-x divide-slate-100">
                   <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">Doanh thu hôm nay</div>
-                    <div className="font-heading text-lg font-bold text-slate-900 tabular-nums truncate">
-                      {formatVnd(todayStats.todayRevenue)}
-                    </div>
-                    <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
-                      QR {formatShort(todayStats.todayQr)} • Mặt {formatShort(todayStats.todayCash)}
-                    </div>
+                    {isLoading && orders.length === 0 ? (
+                      <>
+                        <div className="h-6 w-28 rounded bg-slate-200 animate-pulse" />
+                        <div className="h-3.5 w-24 rounded bg-slate-100 animate-pulse" />
+                      </>
+                    ) : (
+                      <>
+                        <div className="font-heading text-lg font-bold text-slate-900 tabular-nums truncate">
+                          {formatVnd(todayStats.todayRevenue)}
+                        </div>
+                        <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
+                          QR {formatShort(todayStats.todayQr)} • Mặt {formatShort(todayStats.todayCash)}
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">Số đơn</div>
-                    <div className="font-heading text-lg font-bold text-slate-900 tabular-nums">
-                      {todayStats.todayOrderCount} đơn
-                    </div>
-                    <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
-                      TB/đơn: {formatVnd(todayStats.todayAvgOrder)}
-                    </div>
+                    {isLoading && orders.length === 0 ? (
+                      <>
+                        <div className="h-6 w-20 rounded bg-slate-200 animate-pulse" />
+                        <div className="h-3.5 w-24 rounded bg-slate-100 animate-pulse" />
+                      </>
+                    ) : (
+                      <>
+                        <div className="font-heading text-lg font-bold text-slate-900 tabular-nums">
+                          {todayStats.todayOrderCount} đơn
+                        </div>
+                        <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
+                          TB/đơn: {formatVnd(todayStats.todayAvgOrder)}
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">Lãi ròng ước tính</div>
-                    <div
-                      className={`font-heading text-lg font-bold tabular-nums truncate ${
-                        todayStats.todayNetProfit < 0 ? 'text-rose-600' : 'text-emerald-700' // semantic-status
-                      }`}
-                    >
-                      {formatVnd(todayStats.todayNetProfit)}
-                    </div>
-                    <div className="text-[11px] font-light text-slate-900 tabular-nums">
-                      Biên ước tính: {todayStats.todayMarginPct}%
-                    </div>
+                    {isLoading && orders.length === 0 ? (
+                      <>
+                        <div className="h-6 w-28 rounded bg-slate-200 animate-pulse" />
+                        <div className="h-3.5 w-24 rounded bg-slate-100 animate-pulse" />
+                      </>
+                    ) : (
+                      <>
+                        <div
+                          className={`font-heading text-lg font-bold tabular-nums truncate ${
+                            todayStats.todayNetProfit < 0 ? 'text-rose-600' : 'text-emerald-700' // semantic-status
+                          }`}
+                        >
+                          {formatVnd(todayStats.todayNetProfit)}
+                        </div>
+                        <div className="text-[11px] font-light text-slate-900 tabular-nums">
+                          Biên ước tính: {todayStats.todayMarginPct}%
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">So sánh kỳ trước</div>
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`font-heading text-lg font-bold tabular-nums ${
-                          todayStats.vsPriorState === 'up' || todayStats.vsPriorState === 'new'
-                            ? 'text-emerald-700' // semantic-status
-                            : todayStats.vsPriorState === 'down'
-                            ? 'text-rose-600'
-                            : 'text-slate-700'
-                        }`}
-                      >
-                        {todayStats.vsPriorText}
-                      </span>
-                      {todayStats.vsPriorState === 'new' && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                          <span>Phát sinh mới</span>
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
-                      Hôm qua: {formatVnd(todayStats.priorRevenue)}
-                    </div>
+                    {isLoading && orders.length === 0 ? (
+                      <>
+                        <div className="h-6 w-16 rounded bg-slate-200 animate-pulse" />
+                        <div className="h-3.5 w-24 rounded bg-slate-100 animate-pulse" />
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`font-heading text-lg font-bold tabular-nums ${
+                              todayStats.vsPriorState === 'up' || todayStats.vsPriorState === 'new'
+                                ? 'text-emerald-700' // semantic-status
+                                : todayStats.vsPriorState === 'down'
+                                ? 'text-rose-600'
+                                : 'text-slate-700'
+                            }`}
+                          >
+                            {todayStats.vsPriorText}
+                          </span>
+                          {todayStats.vsPriorState === 'new' && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)]">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                              <span>Phát sinh mới</span>
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
+                          Hôm qua: {formatVnd(todayStats.priorRevenue)}
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
               </section>

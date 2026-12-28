@@ -544,10 +544,22 @@ export default function App() {
       document.documentElement.classList.remove('fdl-app-locked');
       document.body.classList.remove('fdl-app-locked');
     }
+    if (!user) {
+      try {
+        localStorage.removeItem('fdl_needs_onboarding');
+      } catch {}
+      setLaunchContext(null);
+      if (typeof window.__FDL_BACK_TO_PORTAL__ === 'function') {
+        window.__FDL_BACK_TO_PORTAL__();
+        return;
+      }
+      window.location.assign('/');
+      return;
+    }
     if (typeof window.__FDL_BACK_TO_PORTAL__ === 'function') {
       window.__FDL_BACK_TO_PORTAL__();
     } else {
-      window.location.href = '/?view=portal';
+      window.location.assign('/?view=portal');
     }
   };
 
@@ -2435,14 +2447,7 @@ export default function App() {
   };
 
   const isGuestTrial = !user && Boolean(launchContext?.guestTrial || (launchContext?.industry && !launchContext?.shopLogin));
-  const isShellBootLoading =
-    user === undefined ||
-    (Boolean(user) &&
-      !staffSession &&
-      !previewTier &&
-      !inviteMismatch &&
-      !blockedInfo &&
-      (!wsId || !syncedFlags.products || !syncedFlags.orders || !syncedFlags.cashbook));
+  const isShellBootLoading = user === undefined;
   const isWorkspaceShellActive =
     !isShellBootLoading &&
     (Boolean(user) || isGuestTrial) &&
@@ -2798,7 +2803,7 @@ export default function App() {
   const handleLocalCashbookDelete = (id) => {
     if (!id) return;
     setCashbook((prev) => {
-      const next = prev.filter((c) => c.id !== id);
+      const next = prev.map((c) => (c.id === id ? { ...c, status: 'cancelled', includeInPnl: false } : c));
       persistGuestList('cashbook', next);
       return next;
     });
@@ -3148,7 +3153,17 @@ export default function App() {
               setLaunchContext(nextCtx);
             }}
             onBackToPortal={handleBackToPortal}
-            onSignInGoogle={() => signInWithPopup(auth, googleProvider).catch(() => {})}
+            onSignInGoogle={() => {
+              if (typeof document !== 'undefined') {
+                document.documentElement.classList.remove('fdl-app-locked');
+                document.body.classList.remove('fdl-app-locked');
+              }
+              try {
+                localStorage.removeItem('fdl_needs_onboarding');
+              } catch {}
+              setShowOnboarding(false);
+              setLaunchContext(null);
+            }}
             onSignOut={async () => {
               await signOut(auth);
               window.location.replace('/');
@@ -3421,7 +3436,7 @@ export default function App() {
               }}
               onLocalDelete={(id) => {
                 handleLocalCashbookDelete(id);
-                logAudit('DELETE', 'Sổ Thu – Chi', `Xóa phiếu ${id}`);
+                logAudit('CANCEL', 'Sổ Thu – Chi', `Hủy phiếu ${id} (ẩn khỏi dòng tiền & P&L)`);
               }}
             />
           )}
@@ -3454,6 +3469,7 @@ export default function App() {
           {['inventory', 'product_categories', 'product_options', 'product_combos', 'product_price_books', 'materials'].includes(tab) && (
             <InventoryPage
               mode={tab === 'materials' ? 'materials' : 'commerce'}
+              isLoading={!isWorkspaceHydrated}
               initialSubTab={
                 tab === 'product_categories'
                   ? 'categories'
@@ -3941,6 +3957,7 @@ export default function App() {
               products={products}
               orders={orders}
               stockIns={stockIns}
+              cashbook={cashbook}
               partners={partners}
               catalogs={masterCatalogs}
               preset={preset}
@@ -3951,6 +3968,29 @@ export default function App() {
               onNavigateTab={handleNavigateTab}
               onLocalProductPatch={handleLocalProductPatch}
               onLocalCashbookAdd={handleLocalCashbookAdd}
+              onLocalCancelStockIn={(rec, reversedStock, linkedCbIds = []) => {
+                setStockIns((prev) => {
+                  const next = prev.map((x) =>
+                    x.id === rec.id ? { ...x, status: 'cancelled', stockRestored: true } : x
+                  );
+                  persistGuestList('stockins', next);
+                  return next;
+                });
+                if (rec.productId && reversedStock !== undefined) {
+                  handleLocalProductPatch(rec.productId, { stock: reversedStock });
+                }
+                if (linkedCbIds.length > 0) {
+                  const idSet = new Set(linkedCbIds);
+                  setCashbook((prev) => {
+                    const next = prev.map((c) =>
+                      idSet.has(c.id) ? { ...c, status: 'cancelled', includeInPnl: false } : c
+                    );
+                    persistGuestList('cashbook', next);
+                    return next;
+                  });
+                }
+                logAudit('CANCEL', tab === 'production' ? 'Sản xuất' : 'Kho hàng', `Hủy phiếu kho ${rec.id} (${rec.slipType}) — hoàn tồn kho`);
+              }}
               onLocalStockIn={(rec, target, deltaQty, costVal) => {
                 setStockIns((prev) => {
                   const next = [rec, ...prev];
