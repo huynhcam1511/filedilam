@@ -5,25 +5,27 @@ import {
   AlertTriangle,
   Camera,
   ChevronDown,
-  ChevronRight,
   FileSpreadsheet,
+  HelpCircle,
   MoreVertical,
+  Pencil,
   Plus,
   Search,
   Settings,
   Shield,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { db } from '../firebase';
 import BankPicker from '../components/BankPicker';
 import ConfirmDialog from '../components/ConfirmDialog';
+import PasswordConfirmDialog from '../components/PasswordConfirmDialog';
 import SaasSelect from '../components/SaaSSelect';
 import FilterDropdown from '../components/FilterDropdown';
 import SideDrawer from '../components/SideDrawer';
-import GuidedSetupChecklist from '../components/GuidedSetupChecklist';
+import { loadSecurityConfig } from '../services/auditLog';
 import { canCreateProduct, computeMaxAssemblableQty, computeRecipeCost, computeRecipeRetailValue } from '../services/quota';
-import { evaluateBomSetup } from '../services/setupProgress';
 
 const fmtVndInput = (val) => {
   const n = Number(String(val ?? '').replace(/[^\d]/g, ''));
@@ -78,7 +80,13 @@ function MoneyInput({ value, onChange, readOnly = false, placeholder = '0', clas
 }
 import { encryptText } from '../services/crypto';
 import { getProductVisual, resizeImageToDataUrl } from '../services/shopTheme';
-import { deleteWorkspaceCompletely, trackQuotaHitTelemetry } from '../services/posStore';
+import {
+  deleteWorkspaceCompletely,
+  deleteWorkspaceSubdoc,
+  generateRecordId,
+  saveWorkspaceSubdoc,
+  trackQuotaHitTelemetry,
+} from '../services/posStore';
 
 function ProductThumbnail({ product }) {
   const src = product?.imageUrl || product?.image || '';
@@ -134,20 +142,88 @@ export default function InventoryPage({
   setPrivacyPin,
   preset,
   catalogs,
+  securityConfig = null,
+  staffSession = null,
+  isDemoMode = false,
+  roleMode = 'owner',
+  initialSubTab = 'all',
+  productCategories = [],
+  optionGroups = [],
+  combos = [],
+  priceBooks = [],
   onGoStockIn,
   onGoProduction,
   onNavigateTab,
+  onSaveSubdoc,
+  onDeleteSubdoc,
+  onOpenTour,
+  onToast,
   onLocalImageUpdate,
   onLocalProductAdd,
   onLocalProductPatch,
   onLocalProductDelete,
   onLogAudit,
 }) {
-  const isMaterialsMode = mode === 'materials';
-  const bomSetup = useMemo(
-    () => (isMaterialsMode ? evaluateBomSetup({ products, orders }) : null),
-    [isMaterialsMode, products, orders]
+  const resolvedSecurityConfig = useMemo(
+    () => securityConfig || loadSecurityConfig(wsId, user?.email || ''),
+    [securityConfig, wsId, user?.email]
   );
+  const isMaterialsMode = mode === 'materials';
+  const [activeTab, setActiveTab] = useState(() =>
+    ['all', 'categories', 'options', 'combos', 'price_books'].includes(initialSubTab) ? initialSubTab : 'all'
+  ); // 'all' | 'categories' | 'options' | 'combos' | 'price_books'
+  useEffect(() => {
+    if (['all', 'categories', 'options', 'combos', 'price_books'].includes(initialSubTab)) {
+      setActiveTab(initialSubTab);
+    }
+  }, [initialSubTab]);
+  const [priceBookChannelFilter, setPriceBookChannelFilter] = useState('ALL');
+  const [confirmDeleteAllOpen, setConfirmDeleteAllOpen] = useState(false);
+  const [confirmDeleteSubdoc, setConfirmDeleteSubdoc] = useState(null); // { subcol, item, label }
+  const excelImportInputRef = useRef(null);
+
+  // Local fallbacks when App doesn't pass subcollection state/callbacks yet
+  const [localCategories, setLocalCategories] = useState([]);
+  const [localOptionGroups, setLocalOptionGroups] = useState([]);
+  const [localCombos, setLocalCombos] = useState([]);
+  const [localPriceBooks, setLocalPriceBooks] = useState([]);
+
+  // Sub-tab Drawers (Categories / OptionGroups / Combos / PriceBooks)
+  const [catDrawerOpen, setCatDrawerOpen] = useState(false);
+  const [editingCat, setEditingCat] = useState(null);
+  const [catForm, setCatForm] = useState({ name: '', description: '', sortOrder: '1', active: true });
+
+  const [optDrawerOpen, setOptDrawerOpen] = useState(false);
+  const [editingOpt, setEditingOpt] = useState(null);
+  const [optForm, setOptForm] = useState({
+    name: '',
+    selectionType: 'single',
+    required: false,
+    active: true,
+    options: [{ name: '', extraPrice: '0' }],
+  });
+
+  const [comboDrawerOpen, setComboDrawerOpen] = useState(false);
+  const [editingCombo, setEditingCombo] = useState(null);
+  const [comboForm, setComboForm] = useState({
+    name: '',
+    category: 'Combo',
+    price: '',
+    active: true,
+    items: [],
+  });
+
+  const [pbDrawerOpen, setPbDrawerOpen] = useState(false);
+  const [editingPb, setEditingPb] = useState(null);
+  const [pbForm, setPbForm] = useState({
+    name: '',
+    channel: '',
+    note: '',
+    active: true,
+    items: [],
+  });
+  const [subSaving, setSubSaving] = useState(false);
+  const [subFormError, setSubFormError] = useState('');
   const catalogCategoryOptions = useMemo(() => {
     const base = Array.isArray(catalogs?.productCategories) && catalogs.productCategories.length
       ? catalogs.productCategories
@@ -201,6 +277,7 @@ export default function InventoryPage({
   const [showEditTier2, setShowEditTier2] = useState(false);
   const [createFeedback, setCreateFeedback] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [pwdExportOpen, setPwdExportOpen] = useState(false);
   const keepCreateOpenRef = useRef(false);
 
   const unitOptions = useMemo(
@@ -428,6 +505,419 @@ export default function InventoryPage({
     }
     setDrawerMode(null);
     setMsg(`Đã lưu ${preset?.recipeLabel || 'định lượng'} cho "${recipeTarget.displayName || recipeTarget.name}".`);
+  };
+
+  const internalSalesChannels = useMemo(
+    () =>
+      Array.isArray(catalogs?.salesChannels) && catalogs.salesChannels.length > 0
+        ? catalogs.salesChannels
+        : ['Tại quán (POS)', 'Mang đi', 'Giao tận nơi', 'Đặt lịch', 'Online', 'Khách sỉ'],
+    [catalogs]
+  );
+
+  const effectiveCategories = useMemo(() => {
+    const src = Array.isArray(productCategories) && productCategories.length > 0 ? productCategories : localCategories;
+    return src.filter((c) => c && c.active !== false);
+  }, [productCategories, localCategories]);
+
+  const effectiveOptionGroups = useMemo(() => {
+    const src = Array.isArray(optionGroups) && optionGroups.length > 0 ? optionGroups : localOptionGroups;
+    return src.filter((g) => g && g.active !== false);
+  }, [optionGroups, localOptionGroups]);
+
+  const effectiveCombos = useMemo(() => {
+    const src = Array.isArray(combos) && combos.length > 0 ? combos : localCombos;
+    return src.filter((c) => c && c.active !== false);
+  }, [combos, localCombos]);
+
+  const effectivePriceBooks = useMemo(() => {
+    const src = Array.isArray(priceBooks) && priceBooks.length > 0 ? priceBooks : localPriceBooks;
+    return src.filter((b) => b && b.active !== false);
+  }, [priceBooks, localPriceBooks]);
+
+  const sellableProducts = useMemo(
+    () =>
+      (products || []).filter(
+        (p) =>
+          p &&
+          !p.isMaterial &&
+          !p.isSemiFinished &&
+          !String(p.id || '').startsWith('MAT-') &&
+          !String(p.id || '').startsWith('SEM-')
+      ),
+    [products]
+  );
+
+  const persistSubdoc = async (subcol, payload) => {
+    if (typeof onSaveSubdoc === 'function') {
+      return onSaveSubdoc(subcol, payload);
+    }
+    const saved = await saveWorkspaceSubdoc(wsId, subcol, payload, { isDemoMode });
+    const updater = (prev) => {
+      const exists = prev.some((x) => x.id === saved.id);
+      return exists ? prev.map((x) => (x.id === saved.id ? { ...x, ...saved } : x)) : [saved, ...prev];
+    };
+    if (subcol === 'productCategories') setLocalCategories(updater);
+    else if (subcol === 'optionGroups') setLocalOptionGroups(updater);
+    else if (subcol === 'combos') setLocalCombos(updater);
+    else if (subcol === 'priceBooks') setLocalPriceBooks(updater);
+    return saved;
+  };
+
+  const removeSubdoc = async (subcol, docId) => {
+    const softArchive = roleMode !== 'owner' && !isDemoMode;
+    if (typeof onDeleteSubdoc === 'function') {
+      return onDeleteSubdoc(subcol, docId, { softArchive });
+    }
+    await deleteWorkspaceSubdoc(wsId, subcol, docId, { isDemoMode, softArchive });
+    const filterer = (prev) => prev.filter((x) => x.id !== docId);
+    if (subcol === 'productCategories') setLocalCategories(filterer);
+    else if (subcol === 'optionGroups') setLocalOptionGroups(filterer);
+    else if (subcol === 'combos') setLocalCombos(filterer);
+    else if (subcol === 'priceBooks') setLocalPriceBooks(filterer);
+  };
+
+  const handleSeedCategoriesFromCatalog = async () => {
+    const baseNames = Array.isArray(catalogs?.productCategories) && catalogs.productCategories.length
+      ? catalogs.productCategories
+      : ['Đồ uống', 'Đồ ăn', 'Đóng chai', 'Topping', 'Combo'];
+    setSubSaving(true);
+    try {
+      for (let i = 0; i < baseNames.length; i += 1) {
+        const cname = String(baseNames[i] || '').trim();
+        if (!cname) continue;
+        await persistSubdoc('productCategories', {
+          id: generateRecordId('CAT'),
+          name: cname,
+          description: '',
+          sortOrder: i + 1,
+          active: true,
+        });
+      }
+      setMsg(`Đã khởi tạo ${baseNames.length} danh mục từ bộ chuẩn.`);
+      onToast?.(`Đã khởi tạo ${baseNames.length} danh mục.`, 'success');
+    } catch (err) {
+      setMsg(`Không thể khởi tạo danh mục: ${err?.message || 'Thử lại sau'}`);
+    } finally {
+      setSubSaving(false);
+    }
+  };
+
+  const openCatDrawer = (cat = null) => {
+    setEditingCat(cat);
+    setCatForm({
+      name: cat?.name || '',
+      description: cat?.description || '',
+      sortOrder: String(cat?.sortOrder ?? effectiveCategories.length + 1),
+      active: cat?.active !== false,
+    });
+    setSubFormError('');
+    setCatDrawerOpen(true);
+  };
+
+  const handleSaveCategory = async (e) => {
+    e.preventDefault();
+    if (subSaving) return;
+    const cleanName = catForm.name.trim();
+    if (!cleanName) {
+      setSubFormError('Vui lòng nhập tên danh mục.');
+      return;
+    }
+    setSubSaving(true);
+    setSubFormError('');
+    try {
+      const catId = editingCat?.id || generateRecordId('CAT');
+      await persistSubdoc('productCategories', {
+        ...(editingCat || {}),
+        id: catId,
+        name: cleanName,
+        description: catForm.description.trim(),
+        sortOrder: Math.max(0, Number(catForm.sortOrder) || 0),
+        active: Boolean(catForm.active),
+      });
+      onLogAudit?.(editingCat ? 'UPDATE' : 'CREATE', 'Danh mục hàng hóa', `${editingCat ? 'Cập nhật' : 'Thêm'} danh mục "${cleanName}" (${catId})`);
+      setMsg(editingCat ? `Đã cập nhật danh mục "${cleanName}".` : `Đã thêm danh mục "${cleanName}".`);
+      setCatDrawerOpen(false);
+    } catch (err) {
+      setSubFormError(`Không thể lưu danh mục: ${err?.message || 'Thử lại sau.'}`);
+    } finally {
+      setSubSaving(false);
+    }
+  };
+
+  const openOptDrawer = (grp = null) => {
+    setEditingOpt(grp);
+    setOptForm({
+      name: grp?.name || '',
+      selectionType: grp?.selectionType === 'multi' ? 'multi' : 'single',
+      required: Boolean(grp?.required),
+      active: grp?.active !== false,
+      options:
+        Array.isArray(grp?.options) && grp.options.length > 0
+          ? grp.options.map((o) => ({ name: o.name || '', extraPrice: String(Number(o.extraPrice) || 0) }))
+          : [{ name: '', extraPrice: '0' }],
+    });
+    setSubFormError('');
+    setOptDrawerOpen(true);
+  };
+
+  const handleSaveOptionGroup = async (e) => {
+    e.preventDefault();
+    if (subSaving) return;
+    const cleanName = optForm.name.trim();
+    if (!cleanName) {
+      setSubFormError('Vui lòng nhập tên nhóm lựa chọn.');
+      return;
+    }
+    const cleanOpts = (optForm.options || [])
+      .filter((o) => String(o.name || '').trim())
+      .map((o) => ({ name: String(o.name).trim(), extraPrice: Math.max(0, Number(o.extraPrice) || 0) }));
+    if (cleanOpts.length === 0) {
+      setSubFormError('Vui lòng nhập ít nhất 1 lựa chọn (VD: Size L, Trân châu trắng...).');
+      return;
+    }
+    setSubSaving(true);
+    setSubFormError('');
+    try {
+      const optId = editingOpt?.id || generateRecordId('OPT');
+      await persistSubdoc('optionGroups', {
+        ...(editingOpt || {}),
+        id: optId,
+        name: cleanName,
+        selectionType: optForm.selectionType === 'multi' ? 'multi' : 'single',
+        required: Boolean(optForm.required),
+        options: cleanOpts,
+        active: Boolean(optForm.active),
+      });
+      onLogAudit?.(editingOpt ? 'UPDATE' : 'CREATE', 'Nhóm lựa chọn', `${editingOpt ? 'Cập nhật' : 'Thêm'} nhóm "${cleanName}" (${optId})`);
+      setMsg(editingOpt ? `Đã cập nhật nhóm "${cleanName}".` : `Đã thêm nhóm lựa chọn "${cleanName}".`);
+      setOptDrawerOpen(false);
+    } catch (err) {
+      setSubFormError(`Không thể lưu nhóm lựa chọn: ${err?.message || 'Thử lại sau.'}`);
+    } finally {
+      setSubSaving(false);
+    }
+  };
+
+  const openComboDrawer = (cmb = null) => {
+    setEditingCombo(cmb);
+    const firstProd = sellableProducts[0];
+    setComboForm({
+      name: cmb?.name || '',
+      category: cmb?.category || 'Combo',
+      price: cmb?.price !== undefined ? String(cmb.price) : '',
+      active: cmb?.active !== false,
+      items:
+        Array.isArray(cmb?.items) && cmb.items.length > 0
+          ? cmb.items.map((it) => ({
+              productId: it.productId || it.id,
+              name: it.name || '',
+              qty: String(Math.max(1, Number(it.qty) || 1)),
+            }))
+          : firstProd
+          ? [{ productId: firstProd.id, name: firstProd.displayName || firstProd.name, qty: '1' }]
+          : [],
+    });
+    setSubFormError('');
+    setComboDrawerOpen(true);
+  };
+
+  const handleSaveCombo = async (e) => {
+    e.preventDefault();
+    if (subSaving) return;
+    const cleanName = comboForm.name.trim();
+    if (!cleanName) {
+      setSubFormError('Vui lòng nhập tên Combo.');
+      return;
+    }
+    const cleanItems = (comboForm.items || [])
+      .filter((it) => it.productId && Number(it.qty) > 0)
+      .map((it) => {
+        const prod = sellableProducts.find((p) => p.id === it.productId);
+        return {
+          productId: it.productId,
+          name: prod?.displayName || prod?.name || it.name || it.productId,
+          unitPrice: Number(prod?.price) || 0,
+          qty: Math.max(1, Number(it.qty) || 1),
+        };
+      });
+    if (cleanItems.length === 0) {
+      setSubFormError('Vui lòng chọn ít nhất 1 mặt hàng thành phần cho Combo.');
+      return;
+    }
+    const retailTotal = cleanItems.reduce((s, it) => s + it.unitPrice * it.qty, 0);
+    setSubSaving(true);
+    setSubFormError('');
+    try {
+      const cmbId = editingCombo?.id || generateRecordId('CMB');
+      await persistSubdoc('combos', {
+        ...(editingCombo || {}),
+        id: cmbId,
+        name: cleanName,
+        category: comboForm.category.trim() || 'Combo',
+        price: Math.max(0, Number(comboForm.price) || 0),
+        retailTotal,
+        items: cleanItems,
+        active: Boolean(comboForm.active),
+      });
+      onLogAudit?.(editingCombo ? 'UPDATE' : 'CREATE', 'Combo', `${editingCombo ? 'Cập nhật' : 'Thêm'} Combo "${cleanName}" (${cmbId})`);
+      setMsg(editingCombo ? `Đã cập nhật Combo "${cleanName}".` : `Đã thêm Combo "${cleanName}".`);
+      setComboDrawerOpen(false);
+    } catch (err) {
+      setSubFormError(`Không thể lưu Combo: ${err?.message || 'Thử lại sau.'}`);
+    } finally {
+      setSubSaving(false);
+    }
+  };
+
+  const openPriceBookDrawer = (pb = null) => {
+    setEditingPb(pb);
+    const firstProd = sellableProducts[0];
+    setPbForm({
+      name: pb?.name || '',
+      channel: pb?.channel || internalSalesChannels[0] || 'Tại quán (POS)',
+      note: pb?.note || '',
+      active: pb?.active !== false,
+      items:
+        Array.isArray(pb?.items) && pb.items.length > 0
+          ? pb.items.map((it) => ({
+              productId: it.productId,
+              name: it.name || '',
+              customPrice: String(Number(it.customPrice) || 0),
+            }))
+          : firstProd
+          ? [{ productId: firstProd.id, name: firstProd.displayName || firstProd.name, customPrice: String(Number(firstProd.price) || 0) }]
+          : [],
+    });
+    setSubFormError('');
+    setPbDrawerOpen(true);
+  };
+
+  const handleSavePriceBook = async (e) => {
+    e.preventDefault();
+    if (subSaving) return;
+    const cleanName = pbForm.name.trim();
+    if (!cleanName) {
+      setSubFormError('Vui lòng nhập tên bảng giá / thực đơn.');
+      return;
+    }
+    const cleanItems = (pbForm.items || [])
+      .filter((it) => it.productId)
+      .map((it) => {
+        const prod = sellableProducts.find((p) => p.id === it.productId);
+        return {
+          productId: it.productId,
+          name: prod?.displayName || prod?.name || it.name || it.productId,
+          basePrice: Number(prod?.price) || 0,
+          customPrice: Math.max(0, Number(it.customPrice) || 0),
+        };
+      });
+    setSubSaving(true);
+    setSubFormError('');
+    try {
+      const pbId = editingPb?.id || generateRecordId('PRB');
+      await persistSubdoc('priceBooks', {
+        ...(editingPb || {}),
+        id: pbId,
+        name: cleanName,
+        channel: pbForm.channel || internalSalesChannels[0] || 'Tại quán (POS)',
+        note: pbForm.note.trim(),
+        items: cleanItems,
+        active: Boolean(pbForm.active),
+      });
+      onLogAudit?.(editingPb ? 'UPDATE' : 'CREATE', 'Bảng giá / Thực đơn', `${editingPb ? 'Cập nhật' : 'Thêm'} bảng giá "${cleanName}" (${pbId})`);
+      setMsg(editingPb ? `Đã cập nhật bảng giá "${cleanName}".` : `Đã thêm bảng giá "${cleanName}".`);
+      setPbDrawerOpen(false);
+    } catch (err) {
+      setSubFormError(`Không thể lưu bảng giá: ${err?.message || 'Thử lại sau.'}`);
+    } finally {
+      setSubSaving(false);
+    }
+  };
+
+  const handleImportExcelFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (e.target) e.target.value = '';
+    if (!file) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const firstSheetName = wb.SheetNames[0];
+      if (!firstSheetName) {
+        setMsg('File Excel không có dữ liệu.');
+        return;
+      }
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[firstSheetName], { defval: '' });
+      if (!Array.isArray(rows) || rows.length === 0) {
+        setMsg('Không tìm thấy dòng sản phẩm nào trong file Excel.');
+        return;
+      }
+      let importedCount = 0;
+      let skippedQuota = 0;
+      const prefix = isMaterialsMode ? 'MAT' : 'PRD';
+      for (let i = 0; i < rows.length; i += 1) {
+        const r = rows[i] || {};
+        const rawName = String(
+          r.TenSanPham || r['Tên sản phẩm'] || r['Ten'] || r['Tên'] || r.name || r.Name || ''
+        ).trim();
+        if (!rawName) continue;
+        if (!canCreateProduct(products.length + importedCount, limits)) {
+          skippedQuota += 1;
+          continue;
+        }
+        const rawCat = String(
+          r.DanhMuc || r['Danh mục'] || r.category || r.Category || (isMaterialsMode ? 'Nguyên liệu' : 'Sản phẩm')
+        ).trim();
+        const rawUnit = String(r.DonVi || r['Đơn vị'] || r.unit || r.Unit || 'Cái').trim() || 'Cái';
+        const rawPrice = Number(String(r.GiaBan ?? r['Giá bán'] ?? r.price ?? 0).replace(/[^\d.-]/g, '')) || 0;
+        const rawCost = Number(String(r.GiaVon ?? r['Giá vốn'] ?? r.cost ?? 0).replace(/[^\d.-]/g, '')) || 0;
+        const rawStock = Number(String(r.TonKho ?? r['Tồn kho'] ?? r.stock ?? 0).replace(/[^\d.-]/g, '')) || 0;
+        const rawBarcode = String(r.MaVach || r['Mã vạch'] || r.barcode || '').trim();
+        const rawSku = String(r.SKU || r.sku || r.Ma || '').trim();
+
+        const id = generateRecordId(prefix);
+        const storedName = privacyPin ? await encryptText(rawName, privacyPin) : rawName;
+        const newProd = {
+          id,
+          name: storedName,
+          category: isMaterialsMode ? 'Nguyên liệu' : rawCat || 'Sản phẩm',
+          unit: rawUnit,
+          sku: rawSku,
+          barcode: rawBarcode,
+          price: Math.max(0, rawPrice),
+          cost: Math.max(0, rawCost),
+          stock: Math.max(0, rawStock),
+          minStock: 5,
+          maxStock: 100,
+          allowDirectSale: !isMaterialsMode,
+          isMaterial: isMaterialsMode,
+          isSemiFinished: false,
+        };
+        onLocalProductAdd?.({ ...newProd, displayName: rawName });
+        if (user?.uid && wsId) {
+          await setDoc(doc(db, 'webapp_workspaces', wsId, 'products', id), {
+            ...newProd,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          }).catch(() => {});
+        }
+        importedCount += 1;
+      }
+      if (skippedQuota > 0 && user?.uid) {
+        await trackQuotaHitTelemetry(user.uid).catch(() => {});
+      }
+      onLogAudit?.('CREATE', 'Nhập Excel hàng hóa', `Nhập ${importedCount} mặt hàng từ "${file.name}"`);
+      const summary =
+        skippedQuota > 0
+          ? `Đã nhập ${importedCount} mặt hàng (${skippedQuota} dòng vượt hạn mức gói).`
+          : `Đã nhập thành công ${importedCount} mặt hàng từ Excel.`;
+      setMsg(summary);
+      onToast?.(summary, skippedQuota > 0 ? 'error' : 'success');
+    } catch (err) {
+      const errMsg = `Không thể đọc file Excel: ${err?.message || 'Vui lòng kiểm tra định dạng .xlsx'}`;
+      setMsg(errMsg);
+      onToast?.(errMsg, 'error');
+    }
   };
 
   const handleRowPhotoSelect = async (e) => {
@@ -688,7 +1178,7 @@ export default function InventoryPage({
     setMsg('Đã lưu thông tin cửa hàng, VietQR & Mã hóa.');
   };
 
-  const handleExportExcel = () => {
+  const runExportExcel = () => {
     const wb = XLSX.utils.book_new();
     const prodRows = products.map((p) => ({
       Ma: p.id,
@@ -709,10 +1199,19 @@ export default function InventoryPage({
     XLSX.writeFile(wb, `FileDiLam_POS_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
-  const handleDeleteAll = async () => {
-    if (!window.confirm('Xác nhận XÓA VĨNH VIỄN toàn bộ sản phẩm và đơn hàng của shop? Không thể hoàn tác!')) {
+  const handleExportExcel = () => {
+    if (resolvedSecurityConfig?.requirePwdOnExcelExport && user) {
+      setPwdExportOpen(true);
       return;
     }
+    runExportExcel();
+  };
+
+  const handleDeleteAll = async () => {
+    setConfirmDeleteAllOpen(true);
+  };
+
+  const executeDeleteAll = async () => {
     await deleteWorkspaceCompletely(user);
     window.location.reload();
   };
@@ -727,16 +1226,26 @@ export default function InventoryPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
+      {/* Unified Sticky Toolbar */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="relative w-56 sm:w-64">
+          <div className="relative w-56">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm tên, mã SP, mã vạch, hãng..."
+              placeholder={
+                !isMaterialsMode && activeTab === 'categories'
+                  ? 'Tìm tên, mã danh mục...'
+                  : !isMaterialsMode && activeTab === 'options'
+                  ? 'Tìm nhóm lựa chọn...'
+                  : !isMaterialsMode && activeTab === 'combos'
+                  ? 'Tìm tên, mã Combo...'
+                  : !isMaterialsMode && activeTab === 'price_books'
+                  ? 'Tìm tên bảng giá, kênh...'
+                  : 'Tìm tên, mã SP, mã vạch...'
+              }
               className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
             />
             {query && (
@@ -750,159 +1259,216 @@ export default function InventoryPage({
               </button>
             )}
           </div>
-          <FilterDropdown
-            label="Loại hàng"
-            value={stockKindFilter}
-            onChange={setStockKindFilter}
-            options={
-              isMaterialsMode
-                ? [
-                    { value: 'all', label: 'Tất cả nguyên liệu & bán thành phẩm' },
-                    { value: 'mat', label: 'Nguyên liệu' },
-                    { value: 'sem', label: 'Bán thành phẩm' },
-                  ]
-                : [
-                    { value: 'all', label: 'Tất cả' },
-                    { value: 'trade', label: 'Hàng mua bán' },
-                    { value: 'mfg', label: 'Hàng tự sản xuất' },
-                    { value: 'combo', label: 'Combo / Set' },
-                  ]
-            }
-          />
-          {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
+          {(isMaterialsMode || activeTab === 'all') && (
+            <FilterDropdown
+              label="Loại hàng"
+              value={stockKindFilter}
+              onChange={setStockKindFilter}
+              options={
+                isMaterialsMode
+                  ? [
+                      { value: 'all', label: 'Tất cả nguyên liệu & bán thành phẩm' },
+                      { value: 'mat', label: 'Nguyên liệu' },
+                      { value: 'sem', label: 'Bán thành phẩm' },
+                    ]
+                  : [
+                      { value: 'all', label: 'Tất cả' },
+                      { value: 'trade', label: 'Hàng mua bán' },
+                      { value: 'mfg', label: 'Hàng tự sản xuất' },
+                      { value: 'combo', label: 'Combo / Set' },
+                    ]
+              }
+            />
+          )}
+          {!isMaterialsMode && activeTab === 'price_books' && (
+            <FilterDropdown
+              label="Kênh áp dụng"
+              value={priceBookChannelFilter}
+              onChange={setPriceBookChannelFilter}
+              options={[
+                { value: 'ALL', label: 'Tất cả kênh' },
+                ...internalSalesChannels.map((ch) => ({ value: ch, label: ch })),
+              ]}
+            />
+          )}
+          {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)]">{msg}</span>}
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
-          {semiFinishedItems.length > 0 && (
+          {onOpenTour && (
             <button
               type="button"
-              onClick={() => {
-                setPrepTargetId(semiFinishedItems[0]?.id || '');
-                setPrepQty('5');
-                setDrawerMode('prep');
-              }}
-              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+              onClick={() =>
+                onOpenTour(
+                  isMaterialsMode
+                    ? 'materials'
+                    : activeTab === 'categories'
+                    ? 'product_categories'
+                    : activeTab === 'options'
+                    ? 'product_options'
+                    : activeTab === 'combos'
+                    ? 'product_combos'
+                    : activeTab === 'price_books'
+                    ? 'product_price_books'
+                    : 'inventory'
+                )
+              }
+              title="Hướng dẫn nhanh"
+              aria-label="Hướng dẫn nhanh"
+              className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-[var(--fdl-primary-text)] inline-flex items-center justify-center transition shrink-0"
             >
-              Sơ chế BTP
+              <HelpCircle className="w-4 h-4" />
             </button>
+          )}
+          {(isMaterialsMode || activeTab === 'all') && (
+            <>
+              {semiFinishedItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrepTargetId(semiFinishedItems[0]?.id || '');
+                    setPrepQty('5');
+                    setDrawerMode('prep');
+                  }}
+                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+                >
+                  Sơ chế BTP
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const first = products[0];
+                  setStocktakeId(first?.id || '');
+                  setStocktakeActual(String(first?.stock ?? 0));
+                  setDrawerMode('stocktake');
+                }}
+                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+              >
+                Kiểm kho
+              </button>
+              <button
+                type="button"
+                onClick={() => openWasteDrawer(null)}
+                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-500" /> Xuất hủy
+              </button>
+              <button
+                type="button"
+                onClick={() => excelImportInputRef.current?.click()}
+                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
+              >
+                <Upload className="w-3.5 h-3.5 text-slate-500" /> Nhập Excel
+              </button>
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" /> Xuất Excel
+              </button>
+              {isMaterialsMode && onGoStockIn && (
+                <button
+                  type="button"
+                  onClick={onGoStockIn}
+                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
+                >
+                  Nhập mua NVL
+                </button>
+              )}
+            </>
           )}
           <button
             type="button"
             onClick={() => {
-              const first = products[0];
-              setStocktakeId(first?.id || '');
-              setStocktakeActual(String(first?.stock ?? 0));
-              setDrawerMode('stocktake');
+              if (!isMaterialsMode && activeTab === 'categories') openCatDrawer(null);
+              else if (!isMaterialsMode && activeTab === 'options') openOptDrawer(null);
+              else if (!isMaterialsMode && activeTab === 'combos') openComboDrawer(null);
+              else if (!isMaterialsMode && activeTab === 'price_books') openPriceBookDrawer(null);
+              else handleOpenNewMaterialOrProduct();
             }}
-            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+            className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
           >
-            Kiểm kho
+            <Plus className="w-3.5 h-3.5" />{' '}
+            {isMaterialsMode
+              ? 'Thêm Nguyên liệu'
+              : activeTab === 'categories'
+              ? 'Thêm danh mục'
+              : activeTab === 'options'
+              ? 'Thêm nhóm lựa chọn'
+              : activeTab === 'combos'
+              ? 'Thêm Combo'
+              : activeTab === 'price_books'
+              ? 'Thêm bảng giá'
+              : 'Thêm sản phẩm'}
           </button>
-          <button
-            type="button"
-            onClick={() => openWasteDrawer(null)}
-            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
-          >
-            <AlertTriangle className="w-3.5 h-3.5 text-rose-500" /> Xuất hủy
-          </button>
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Xuất Excel
-          </button>
-            {isMaterialsMode && onGoStockIn && (
-              <button
-                type="button"
-                onClick={onGoStockIn}
-                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
-              >
-                Nhập mua NVL
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleOpenNewMaterialOrProduct}
-              className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" /> {isMaterialsMode ? 'Thêm Nguyên liệu' : 'Thêm sản phẩm'}
-            </button>
-          </div>
-        </header>
-
-      {isMaterialsMode && bomSetup && bomSetup.completed < bomSetup.total && (
-        <div className="px-5 pt-3 flex-shrink-0">
-          <GuidedSetupChecklist
-            title="Khởi tạo Kho định lượng (BOM)"
-            progress={bomSetup}
-            storageKey={`fdl_setup_bom_${wsId || 'demo'}`}
-            hideWhenComplete
-            compact
-            onStepAction={(step) => {
-              if (step.id === 'add_material') handleOpenNewMaterialOrProduct();
-              else if (step.id === 'attach_bom' || step.targetTab === 'production') {
-                if (onGoProduction) onGoProduction();
-                else onNavigateTab?.('production');
-              } else if (step.targetTab && onNavigateTab) onNavigateTab(step.targetTab);
-            }}
-          />
         </div>
-      )}
+      </header>
 
-      {/* KPI Strip */}
-      {(() => {
-        const kpiSource = products.filter((p) => {
-          const idStr = String(p.id || '').toUpperCase();
-          const catLow = String(p.category || '').toLowerCase();
-          const isMatOrSem =
-            p.isMaterial ||
-            p.isSemiFinished ||
-            idStr.startsWith('MAT-') ||
-            idStr.startsWith('SEM-') ||
-            catLow === 'nguyên liệu' ||
-            catLow === 'bán thành phẩm';
-          return isMaterialsMode ? isMatOrSem : !isMatOrSem;
-        });
-        const lowCount = kpiSource.filter((p) => Number(p.stock ?? 0) <= 5).length;
-        const totalVal = kpiSource.reduce((s, p) => s + (Number(p.cost) || 0) * Math.max(0, Number(p.stock) || 0), 0);
-        return (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
-            <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-              <p className="text-[11px] font-light text-slate-900">
-                {isMaterialsMode ? 'Tổng mã NVL & BTP' : 'Tổng mã sản phẩm'}
-              </p>
-              <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{kpiSource.length} mã</p>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-              <p className="text-[11px] font-light text-slate-900">
-                {isMaterialsMode ? 'Nguyên liệu (MAT-)' : 'Đang bán trên POS'}
-              </p>
-              <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">
-                {isMaterialsMode
-                  ? `${kpiSource.filter((p) => p.isMaterial || String(p.id || '').startsWith('MAT-')).length} NL`
-                  : `${kpiSource.filter((p) => !p.isOutOfStock).length} SP`}
-              </p>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-              <p className="text-[11px] font-light text-slate-900">
-                {isMaterialsMode ? 'NVL sắp hết (≤ 5)' : 'Sắp hết hàng (≤ 5)'}
-              </p>
-              <p className={`text-base font-bold tabular-nums mt-0.5 ${lowCount > 0 ? 'text-amber-600' : 'text-slate-700'}`}>
-                {lowCount} mã
-              </p>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-              <p className="text-[11px] font-light text-slate-900">
-                {isMaterialsMode ? 'Giá trị tồn NVL (giá vốn)' : 'Giá trị tồn kho (giá vốn)'}
-              </p>
-              <p className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
-                {formatVnd(totalVal)}
-              </p>
-            </div>
-          </div>
-        );
-      })()}
+      <input
+        ref={excelImportInputRef}
+        type="file"
+        accept=".xlsx,.xls,.csv"
+        onChange={handleImportExcelFile}
+        className="hidden"
+      />
+
+      {(isMaterialsMode || activeTab === 'all') && (
+        <>
+          {/* KPI Strip */}
+          {(() => {
+            const kpiSource = products.filter((p) => {
+              const idStr = String(p.id || '').toUpperCase();
+              const catLow = String(p.category || '').toLowerCase();
+              const isMatOrSem =
+                p.isMaterial ||
+                p.isSemiFinished ||
+                idStr.startsWith('MAT-') ||
+                idStr.startsWith('SEM-') ||
+                catLow === 'nguyên liệu' ||
+                catLow === 'bán thành phẩm';
+              return isMaterialsMode ? isMatOrSem : !isMatOrSem;
+            });
+            const lowCount = kpiSource.filter((p) => Number(p.stock ?? 0) <= 5).length;
+            const totalVal = kpiSource.reduce((s, p) => s + (Number(p.cost) || 0) * Math.max(0, Number(p.stock) || 0), 0);
+            return (
+              <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
+                <div className="px-5 py-3">
+                  <p className="text-[11px] font-light text-slate-900">
+                    {isMaterialsMode ? 'Tổng mã NVL & BTP' : 'Tổng mã sản phẩm'}
+                  </p>
+                  <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{kpiSource.length} mã</p>
+                </div>
+                <div className="px-5 py-3">
+                  <p className="text-[11px] font-light text-slate-900">
+                    {isMaterialsMode ? 'Nguyên liệu' : 'Đang bán trên POS'}
+                  </p>
+                  <p className="text-base font-bold font-heading text-[var(--fdl-primary-text)] tabular-nums mt-0.5">
+                    {isMaterialsMode
+                      ? `${kpiSource.filter((p) => p.isMaterial || String(p.id || '').startsWith('MAT-')).length} NL`
+                      : `${kpiSource.filter((p) => !p.isOutOfStock).length} SP`}
+                  </p>
+                </div>
+                <div className="px-5 py-3">
+                  <p className="text-[11px] font-light text-slate-900">
+                    {isMaterialsMode ? 'NVL sắp hết' : 'Sắp hết hàng'}
+                  </p>
+                  <p className={`text-base font-bold font-heading tabular-nums mt-0.5 ${lowCount > 0 ? 'text-amber-600' : 'text-slate-700'}`}>
+                    {lowCount} mã
+                  </p>
+                </div>
+                <div className="px-5 py-3">
+                  <p className="text-[11px] font-light text-slate-900">
+                    {isMaterialsMode ? 'Giá trị tồn NVL' : 'Giá trị tồn kho'}
+                  </p>
+                  <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">
+                    {formatVnd(totalVal)}
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
 
       {/* Full-Bleed Table */}
       <div className="flex-1 min-h-0 overflow-auto">
@@ -968,13 +1534,13 @@ export default function InventoryPage({
                     if (isComboItem) {
                       const canMake = computeMaxAssemblableQty(p.recipe, products);
                       return (
-                        <span className={p.isOutOfStock ? 'text-slate-400 line-through' : canMake <= 5 ? 'text-amber-600' : 'text-emerald-600'}>
+                        <span className={p.isOutOfStock ? 'text-slate-400 line-through' : canMake <= 5 ? 'text-amber-600' : 'text-[var(--fdl-primary-text)]'}>
                           {p.isOutOfStock ? 'Tạm hết' : `Ghép được ${canMake}`}
                         </span>
                       );
                     }
                     return (
-                      <span className={p.isOutOfStock ? 'text-slate-400 line-through' : Number(p.stock ?? 0) <= 5 ? 'text-rose-500' : 'text-emerald-600'}>
+                      <span className={p.isOutOfStock ? 'text-slate-400 line-through' : Number(p.stock ?? 0) <= 5 ? 'text-rose-500' : 'text-slate-900'}>
                         {p.isOutOfStock ? 'Tạm hết' : (p.stock ?? 0)}
                       </span>
                     );
@@ -1065,6 +1631,309 @@ export default function InventoryPage({
           </tbody>
         </table>
       </div>
+        </>
+      )}
+
+      {/* Tab 2: Danh mục */}
+      {!isMaterialsMode && activeTab === 'categories' && (() => {
+        const q = query.trim().toLowerCase();
+        const rows = effectiveCategories.filter(
+          (c) =>
+            !q ||
+            String(c.name || '').toLowerCase().includes(q) ||
+            String(c.id || '').toLowerCase().includes(q) ||
+            String(c.description || '').toLowerCase().includes(q)
+        );
+        return (
+          <div className="flex-1 min-h-0 overflow-auto">
+            {effectiveCategories.length === 0 && (
+              <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between gap-3 flex-wrap">
+                <p className="text-xs font-light text-slate-900">
+                  Chưa có danh mục tùy chỉnh — có thể khởi tạo nhanh từ bộ danh mục chuẩn ngành hàng.
+                </p>
+                <button
+                  type="button"
+                  disabled={subSaving}
+                  onClick={handleSeedCategoriesFromCatalog}
+                  className="h-8 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition"
+                >
+                  Khởi tạo từ bộ chuẩn
+                </button>
+              </div>
+            )}
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="text-xs font-semibold text-slate-700">
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã DM</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Tên danh mục</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mô tả</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Số mặt hàng</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thứ tự</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((cat) => {
+                  const itemCount = sellableProducts.filter(
+                    (p) => String(p.category || '').trim().toLowerCase() === String(cat.name || '').trim().toLowerCase()
+                  ).length;
+                  return (
+                    <tr
+                      key={cat.id}
+                      onClick={() => openCatDrawer(cat)}
+                      className="group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                    >
+                      <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">{cat.id}</td>
+                      <td className="px-4 py-2.5 text-[13px] font-medium text-slate-900">{cat.name}</td>
+                      <td className="px-4 py-2.5 text-xs font-light text-slate-900">{cat.description || '—'}</td>
+                      <td className="px-4 py-2.5 text-right text-xs font-semibold text-[var(--fdl-primary-text)] tabular-nums">{itemCount} SP</td>
+                      <td className="px-4 py-2.5 text-right text-xs font-normal text-slate-700 tabular-nums">{cat.sortOrder ?? 0}</td>
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => openCatDrawer(cat)}
+                          className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 mr-1.5"
+                        >
+                          Sửa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteSubdoc({ subcol: 'productCategories', item: cat, label: cat.name })}
+                          className="h-7 px-2 rounded-lg text-rose-600 hover:bg-rose-50 inline-flex items-center align-middle"
+                          title="Xóa danh mục"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-12 text-center text-xs font-light text-slate-900">
+                      Chưa có danh mục phù hợp. Bấm “Thêm danh mục” để tạo mới.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        );
+      })()}
+
+      {/* Tab 3: Nhóm lựa chọn (Topping / Biến thể) */}
+      {!isMaterialsMode && activeTab === 'options' && (() => {
+        const q = query.trim().toLowerCase();
+        const rows = effectiveOptionGroups.filter(
+          (g) =>
+            !q ||
+            String(g.name || '').toLowerCase().includes(q) ||
+            String(g.id || '').toLowerCase().includes(q) ||
+            (Array.isArray(g.options) && g.options.some((o) => String(o.name || '').toLowerCase().includes(q)))
+        );
+        return (
+          <div className="flex-1 min-h-0 overflow-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="text-xs font-semibold text-slate-700">
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã nhóm</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Tên nhóm lựa chọn</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Kiểu chọn</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Các lựa chọn &amp; Giá cộng thêm</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((grp) => (
+                  <tr
+                    key={grp.id}
+                    onClick={() => openOptDrawer(grp)}
+                    className="group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                  >
+                    <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">{grp.id}</td>
+                    <td className="px-4 py-2.5 text-[13px] font-medium text-slate-900">
+                      <div>{grp.name}</div>
+                      {grp.required && <div className="text-[11px] font-medium text-amber-700">Bắt buộc chọn</div>}
+                    </td>
+                    <td className="px-4 py-2.5 text-xs font-normal text-slate-700 whitespace-nowrap">
+                      {grp.selectionType === 'multi' ? 'Chọn nhiều' : 'Chọn 1'}
+                    </td>
+                    <td className="px-4 py-2.5 text-xs font-light text-slate-900">
+                      {(grp.options || []).map((o) => `${o.name}${Number(o.extraPrice) > 0 ? ` (+${formatVnd(o.extraPrice)})` : ''}`).join(' • ') || '—'}
+                    </td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => openOptDrawer(grp)}
+                        className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 mr-1.5"
+                      >
+                        Sửa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteSubdoc({ subcol: 'optionGroups', item: grp, label: grp.name })}
+                        className="h-7 px-2 rounded-lg text-rose-600 hover:bg-rose-50 inline-flex items-center align-middle"
+                        title="Xóa nhóm lựa chọn"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-12 text-center text-xs font-light text-slate-900">
+                      Chưa có nhóm lựa chọn nào (VD: Size ly, Topping, Mức đường đá...).
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        );
+      })()}
+
+      {/* Tab 4: Combo */}
+      {!isMaterialsMode && activeTab === 'combos' && (() => {
+        const q = query.trim().toLowerCase();
+        const rows = effectiveCombos.filter(
+          (c) =>
+            !q ||
+            String(c.name || '').toLowerCase().includes(q) ||
+            String(c.id || '').toLowerCase().includes(q) ||
+            (Array.isArray(c.items) && c.items.some((it) => String(it.name || '').toLowerCase().includes(q)))
+        );
+        return (
+          <div className="flex-1 min-h-0 overflow-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="text-xs font-semibold text-slate-700">
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã Combo</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Tên Combo</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Thành phần</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Tổng giá lẻ</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Giá Combo</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((cmb) => (
+                  <tr
+                    key={cmb.id}
+                    onClick={() => openComboDrawer(cmb)}
+                    className="group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                  >
+                    <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">{cmb.id}</td>
+                    <td className="px-4 py-2.5 text-[13px] font-medium text-slate-900">{cmb.name}</td>
+                    <td className="px-4 py-2.5 text-xs font-light text-slate-900">
+                      {(cmb.items || []).map((it) => `${it.qty}× ${it.name}`).join(' + ') || '—'}
+                    </td>
+                    <td className="px-4 py-2.5 text-right text-xs font-normal text-slate-500 line-through tabular-nums whitespace-nowrap">
+                      {formatVnd(cmb.retailTotal || 0)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right text-xs font-bold text-[var(--fdl-primary-text)] tabular-nums whitespace-nowrap">
+                      {formatVnd(cmb.price || 0)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => openComboDrawer(cmb)}
+                        className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 mr-1.5"
+                      >
+                        Sửa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteSubdoc({ subcol: 'combos', item: cmb, label: cmb.name })}
+                        className="h-7 px-2 rounded-lg text-rose-600 hover:bg-rose-50 inline-flex items-center align-middle"
+                        title="Xóa Combo"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-12 text-center text-xs font-light text-slate-900">
+                      Chưa có Combo nào. Bấm “Thêm Combo” để đóng gói nhiều mặt hàng với giá ưu đãi.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        );
+      })()}
+
+      {/* Tab 5: Bảng giá / Thực đơn */}
+      {!isMaterialsMode && activeTab === 'price_books' && (() => {
+        const q = query.trim().toLowerCase();
+        const rows = effectivePriceBooks.filter((b) => {
+          const matchChannel = priceBookChannelFilter === 'ALL' || b.channel === priceBookChannelFilter;
+          const matchQ =
+            !q ||
+            String(b.name || '').toLowerCase().includes(q) ||
+            String(b.id || '').toLowerCase().includes(q) ||
+            String(b.channel || '').toLowerCase().includes(q);
+          return matchChannel && matchQ;
+        });
+        return (
+          <div className="flex-1 min-h-0 overflow-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="text-xs font-semibold text-slate-700">
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã bảng giá</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Tên bảng giá / Thực đơn</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Kênh áp dụng</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Số món điều chỉnh giá</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Ghi chú</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((pb) => (
+                  <tr
+                    key={pb.id}
+                    onClick={() => openPriceBookDrawer(pb)}
+                    className="group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                  >
+                    <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">{pb.id}</td>
+                    <td className="px-4 py-2.5 text-[13px] font-medium text-slate-900">{pb.name}</td>
+                    <td className="px-4 py-2.5 text-xs font-semibold text-[var(--fdl-primary-text)] whitespace-nowrap">{pb.channel || internalSalesChannels[0]}</td>
+                    <td className="px-4 py-2.5 text-right text-xs font-semibold text-slate-900 tabular-nums">{(pb.items || []).length} món</td>
+                    <td className="px-4 py-2.5 text-xs font-light text-slate-900">{pb.note || '—'}</td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => openPriceBookDrawer(pb)}
+                        className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 mr-1.5"
+                      >
+                        Sửa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteSubdoc({ subcol: 'priceBooks', item: pb, label: pb.name })}
+                        className="h-7 px-2 rounded-lg text-rose-600 hover:bg-rose-50 inline-flex items-center align-middle"
+                        title="Xóa bảng giá"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-12 text-center text-xs font-light text-slate-900">
+                      Chưa có bảng giá riêng nào (VD: Giá khách sỉ, Giá mang đi, Thực đơn cuối tuần).
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        );
+      })()}
 
       <input
         ref={rowPhotoInputRef}
@@ -1197,7 +2066,7 @@ export default function InventoryPage({
         <div className="grid grid-cols-3 gap-2">
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {itemKind === 'MAT' ? 'Giá bán (tùy chọn)' : 'Giá bán lẻ'}
+              {itemKind === 'MAT' ? 'Giá bán' : 'Giá bán lẻ'}
             </label>
             <MoneyInput
               value={price}
@@ -1216,7 +2085,7 @@ export default function InventoryPage({
               onChange={setCost}
               placeholder="0"
               className={`w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums ${
-                newRecipeRows.length > 0 ? 'bg-slate-50 text-emerald-700' : ''
+                newRecipeRows.length > 0 ? 'bg-slate-50 text-[var(--fdl-primary-text)]' : ''
               }`}
             />
           </div>
@@ -1284,7 +2153,7 @@ export default function InventoryPage({
             className="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900"
           >
             <span className="inline-flex items-center gap-1.5">
-              {showCreateTier2 ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+              <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${showCreateTier2 ? 'rotate-180' : '-rotate-90'}`} />
               <span>Thông tin mở rộng</span>
             </span>
             <span className="text-[11px] font-light text-slate-900">
@@ -1319,7 +2188,7 @@ export default function InventoryPage({
               <div className="grid grid-cols-2 gap-2.5">
                 {itemKind !== 'MAT' && (
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Giá sỉ (tùy chọn)</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Giá sỉ</label>
                     <MoneyInput
                       value={wholesalePrice}
                       onChange={setWholesalePrice}
@@ -1432,7 +2301,7 @@ export default function InventoryPage({
                       <div className="pt-1.5 space-y-1.5 text-[11px] border-t border-slate-100">
                         <div className="flex items-center justify-between text-slate-900">
                           <span className="font-light">Giá vốn theo định lượng:</span>
-                          <span className="font-bold text-emerald-700 tabular-nums">
+                          <span className="font-bold text-[var(--fdl-primary-text)] tabular-nums">
                             {formatVnd(computeRecipeCost(newRecipeRows, products))}
                           </span>
                         </div>
@@ -1572,7 +2441,7 @@ export default function InventoryPage({
             type="password"
             value={pinInput}
             onChange={(e) => setPinInput(e.target.value)}
-            placeholder="Nhập mã PIN bí mật (tùy chọn)"
+            placeholder="Nhập mã PIN bí mật"
             className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
           />
         </div>
@@ -1639,7 +2508,7 @@ export default function InventoryPage({
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {editIsMat ? 'Giá bán (tùy chọn)' : 'Giá bán *'}
+                    {editIsMat ? 'Giá bán' : 'Giá bán *'}
                   </label>
                   <MoneyInput
                     value={price}
@@ -1708,7 +2577,7 @@ export default function InventoryPage({
                   className="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900"
                 >
                   <span className="inline-flex items-center gap-1.5">
-                    {showEditTier2 ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+                    <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${showEditTier2 ? 'rotate-180' : '-rotate-90'}`} />
                     <span>Thông tin mở rộng</span>
                   </span>
                   <span className="text-[11px] font-light text-slate-900">
@@ -1743,7 +2612,7 @@ export default function InventoryPage({
                     <div className="grid grid-cols-2 gap-2.5">
                       {!editIsMat && (
                         <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1">Giá sỉ (tùy chọn)</label>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">Giá sỉ</label>
                           <MoneyInput
                             value={wholesalePrice}
                             onChange={setWholesalePrice}
@@ -1923,24 +2792,26 @@ export default function InventoryPage({
 
             {recipeRows.map((row, idx) => (
               <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                <select
+                <SaasSelect
+                  size="md"
+                  className="col-span-7"
                   value={row.materialId}
-                  onChange={(e) =>
+                  placeholder="-- Chọn nguyên liệu --"
+                  onChange={(val) =>
                     setRecipeRows((prev) =>
-                      prev.map((r, i) => (i === idx ? { ...r, materialId: e.target.value } : r))
+                      prev.map((r, i) => (i === idx ? { ...r, materialId: val } : r))
                     )
                   }
-                  className="col-span-7 h-9 px-2 rounded-lg border border-slate-200 text-xs bg-white"
-                >
-                  <option value="">-- Chọn nguyên liệu --</option>
-                  {products
-                    .filter((p) => p.id !== recipeTarget.id)
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.displayName || m.name} (Tồn: {m.stock ?? 0})
-                      </option>
-                    ))}
-                </select>
+                  options={[
+                    { value: '', label: '-- Chọn nguyên liệu --' },
+                    ...products
+                      .filter((p) => p.id !== recipeTarget.id)
+                      .map((m) => ({
+                        value: m.id,
+                        label: `${m.displayName || m.name} • Tồn ${m.stock ?? 0}`,
+                      })),
+                  ]}
+                />
                 <input
                   type="number"
                   step="0.001"
@@ -1973,7 +2844,7 @@ export default function InventoryPage({
             {recipeRows.length > 0 && (
               <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-900">Giá vốn ước tính từ công thức:</span>
-                <span className="font-extrabold text-emerald-700 tabular-nums">
+                <span className="font-extrabold text-[var(--fdl-primary-text)] tabular-nums">
                   {formatVnd(computeRecipeCost(recipeRows, products))}
                 </span>
               </div>
@@ -2008,17 +2879,15 @@ export default function InventoryPage({
       >
         <div>
           <label className="block font-semibold text-slate-700 mb-1">Sản phẩm / Nguyên liệu</label>
-          <select
+          <SaasSelect
+            size="md"
             value={wasteProductId}
-            onChange={(e) => setWasteProductId(e.target.value)}
-            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white font-medium"
-          >
-            {products.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.displayName || p.name} (Tồn: {p.stock ?? 0})
-              </option>
-            ))}
-          </select>
+            onChange={setWasteProductId}
+            options={products.map((p) => ({
+              value: p.id,
+              label: `${p.displayName || p.name} • Tồn ${p.stock ?? 0}`,
+            }))}
+          />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -2035,20 +2904,21 @@ export default function InventoryPage({
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Lý do xuất hủy</label>
-            <select
+            <SaasSelect
+              size="md"
               value={wasteReason}
-              onChange={(e) => setWasteReason(e.target.value)}
-              className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white"
-            >
-              <option value="Hết hạn cuối ngày">Hết hạn cuối ngày</option>
-              <option value="Đổ vỡ / Pha hỏng">Đổ vỡ / Pha hỏng</option>
-              <option value="Hư hỏng bảo quản">Hư hỏng bảo quản</option>
-              <option value="Hao hụt khác">Hao hụt khác</option>
-            </select>
+              onChange={setWasteReason}
+              options={[
+                'Hết hạn cuối ngày',
+                'Đổ vỡ / Pha hỏng',
+                'Hư hỏng bảo quản',
+                'Hao hụt khác',
+              ]}
+            />
           </div>
         </div>
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">Ghi chú thêm (tùy chọn)</label>
+          <label className="block font-semibold text-slate-700 mb-1">Ghi chú thêm</label>
           <input
             type="text"
             value={wasteNote}
@@ -2081,17 +2951,15 @@ export default function InventoryPage({
       >
         <div>
           <label className="block font-semibold text-slate-700 mb-1">Chọn Bán thành phẩm</label>
-          <select
+          <SaasSelect
+            size="md"
             value={prepTargetId}
-            onChange={(e) => setPrepTargetId(e.target.value)}
-            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-semibold"
-          >
-            {semiFinishedItems.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.id} — {s.displayName || s.name} (Tồn: {s.stock})
-              </option>
-            ))}
-          </select>
+            onChange={setPrepTargetId}
+            options={semiFinishedItems.map((s) => ({
+              value: s.id,
+              label: `${s.id} — ${s.displayName || s.name} • Tồn ${s.stock}`,
+            }))}
+          />
         </div>
         <div>
           <label className="block font-semibold text-slate-700 mb-1">Số lượng sơ chế thêm</label>
@@ -2134,22 +3002,19 @@ export default function InventoryPage({
             <>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Chọn mặt hàng kiểm kê</label>
-                <select
+                <SaasSelect
+                  size="md"
                   value={stocktakeId}
-                  onChange={(e) => {
-                    const id = e.target.value;
+                  onChange={(id) => {
                     setStocktakeId(id);
                     const found = products.find((p) => p.id === id);
                     setStocktakeActual(String(found?.stock ?? 0));
                   }}
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-semibold"
-                >
-                  {products.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.id} — {p.displayName || p.name} (Phần mềm: {p.stock ?? 0})
-                    </option>
-                  ))}
-                </select>
+                  options={products.map((p) => ({
+                    value: p.id,
+                    label: `${p.id} — ${p.displayName || p.name} • Phần mềm ${p.stock ?? 0}`,
+                  }))}
+                />
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
@@ -2177,13 +3042,13 @@ export default function InventoryPage({
               <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-slate-100">
                 <div>
                   <div className="text-[11px] font-light text-slate-900">SL lệch</div>
-                  <div className={`text-sm font-bold tabular-nums mt-0.5 ${diffQty < 0 ? 'text-rose-600' : diffQty > 0 ? 'text-emerald-700' : 'text-slate-700'}`}>
+                  <div className={`text-sm font-bold tabular-nums mt-0.5 ${diffQty < 0 ? 'text-rose-600' : diffQty > 0 ? 'text-[var(--fdl-primary-text)]' : 'text-slate-700'}`}>
                     {diffQty > 0 ? `+${diffQty}` : diffQty}
                   </div>
                 </div>
                 <div className="text-right">
                   <div className="text-[11px] font-light text-slate-900">Giá trị lệch (VNĐ)</div>
-                  <div className={`text-sm font-bold tabular-nums mt-0.5 ${diffValue < 0 ? 'text-rose-600' : diffValue > 0 ? 'text-emerald-700' : 'text-slate-700'}`}>
+                  <div className={`text-sm font-bold tabular-nums mt-0.5 ${diffValue < 0 ? 'text-rose-600' : diffValue > 0 ? 'text-[var(--fdl-primary-text)]' : 'text-slate-700'}`}>
                     {diffValue > 0 ? `+${formatVnd(diffValue)}` : formatVnd(diffValue)}
                   </div>
                 </div>
@@ -2203,6 +3068,451 @@ export default function InventoryPage({
         })()}
       </SideDrawer>
 
+      {/* SideDrawer Danh mục */}
+      <SideDrawer
+        open={catDrawerOpen}
+        onClose={() => !subSaving && setCatDrawerOpen(false)}
+        title={editingCat ? `Sửa danh mục ${editingCat.id}` : 'Thêm danh mục hàng hóa'}
+        onSubmit={handleSaveCategory}
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={subSaving}
+              onClick={() => setCatDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={subSaving}
+              className="h-9 px-5 rounded-lg border border-[var(--fdl-primary)] bg-white text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition disabled:opacity-60"
+            >
+              {subSaving ? 'Đang lưu...' : editingCat ? 'Lưu danh mục' : 'Tạo danh mục'}
+            </button>
+          </>
+        }
+      >
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Tên danh mục *</label>
+          <input
+            type="text"
+            required
+            value={catForm.name}
+            onChange={(e) => setCatForm((f) => ({ ...f, name: e.target.value }))}
+            placeholder="VD: Trà sữa, Cà phê, Món ăn vặt..."
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Thứ tự hiển thị</label>
+          <input
+            type="number"
+            min="0"
+            value={catForm.sortOrder}
+            onChange={(e) => setCatForm((f) => ({ ...f, sortOrder: e.target.value }))}
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Mô tả ngắn</label>
+          <input
+            type="text"
+            value={catForm.description}
+            onChange={(e) => setCatForm((f) => ({ ...f, description: e.target.value }))}
+            placeholder="Ghi chú hiển thị nội bộ..."
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+          />
+        </div>
+        {subFormError && <p className="text-xs font-semibold text-rose-600">{subFormError}</p>}
+      </SideDrawer>
+
+      {/* SideDrawer Nhóm lựa chọn (Topping / Biến thể) */}
+      <SideDrawer
+        open={optDrawerOpen}
+        onClose={() => !subSaving && setOptDrawerOpen(false)}
+        title={editingOpt ? `Sửa nhóm ${editingOpt.id}` : 'Thêm nhóm lựa chọn'}
+        subtitle="Thiết lập các biến thể (Size, Mức đá/đường) hoặc Topping đi kèm món."
+        onSubmit={handleSaveOptionGroup}
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={subSaving}
+              onClick={() => setOptDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={subSaving}
+              className="h-9 px-5 rounded-lg border border-[var(--fdl-primary)] bg-white text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition disabled:opacity-60"
+            >
+              {subSaving ? 'Đang lưu...' : editingOpt ? 'Lưu nhóm' : 'Tạo nhóm lựa chọn'}
+            </button>
+          </>
+        }
+      >
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Tên nhóm lựa chọn *</label>
+          <input
+            type="text"
+            required
+            value={optForm.name}
+            onChange={(e) => setOptForm((f) => ({ ...f, name: e.target.value }))}
+            placeholder="VD: Size ly, Topping thêm, Mức đường..."
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Kiểu chọn</label>
+            <SaasSelect
+              size="md"
+              value={optForm.selectionType}
+              onChange={(val) => setOptForm((f) => ({ ...f, selectionType: val }))}
+              options={[
+                { value: 'single', label: 'Chọn 1' },
+                { value: 'multi', label: 'Chọn nhiều' },
+              ]}
+            />
+          </div>
+          <label className="flex items-center gap-2 pt-6 cursor-pointer text-xs font-semibold text-slate-800">
+            <input
+              type="checkbox"
+              checked={optForm.required}
+              onChange={(e) => setOptForm((f) => ({ ...f, required: e.target.checked }))}
+              className="accent-[var(--fdl-primary)] w-4 h-4"
+            />
+            <span>Bắt buộc chọn</span>
+          </label>
+        </div>
+        <div className="pt-2 border-t border-slate-100 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-700">Danh sách lựa chọn</span>
+            <button
+              type="button"
+              onClick={() =>
+                setOptForm((f) => ({
+                  ...f,
+                  options: [...(f.options || []), { name: '', extraPrice: '0' }],
+                }))
+              }
+              className="text-xs font-semibold text-[var(--fdl-primary-text)] hover:underline"
+            >
+              + Thêm lựa chọn
+            </button>
+          </div>
+          {(optForm.options || []).map((opt, idx) => (
+            <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+              <input
+                type="text"
+                value={opt.name}
+                onChange={(e) =>
+                  setOptForm((f) => ({
+                    ...f,
+                    options: f.options.map((o, i) => (i === idx ? { ...o, name: e.target.value } : o)),
+                  }))
+                }
+                placeholder="VD: Size L / Trân châu..."
+                className="col-span-6 h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
+              />
+              <MoneyInput
+                value={opt.extraPrice}
+                onChange={(val) =>
+                  setOptForm((f) => ({
+                    ...f,
+                    options: f.options.map((o, i) => (i === idx ? { ...o, extraPrice: val } : o)),
+                  }))
+                }
+                placeholder="Phụ thu"
+                className="col-span-4 h-8 px-2 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setOptForm((f) => ({
+                    ...f,
+                    options: f.options.filter((_, i) => i !== idx),
+                  }))
+                }
+                className="col-span-2 h-8 text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center justify-center"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+        {subFormError && <p className="text-xs font-semibold text-rose-600">{subFormError}</p>}
+      </SideDrawer>
+
+      {/* SideDrawer Combo */}
+      <SideDrawer
+        open={comboDrawerOpen}
+        onClose={() => !subSaving && setComboDrawerOpen(false)}
+        title={editingCombo ? `Sửa Combo ${editingCombo.id}` : 'Tạo Combo / Gói ưu đãi'}
+        onSubmit={handleSaveCombo}
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={subSaving}
+              onClick={() => setComboDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={subSaving}
+              className="h-9 px-5 rounded-lg border border-[var(--fdl-primary)] bg-white text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition disabled:opacity-60"
+            >
+              {subSaving ? 'Đang lưu...' : editingCombo ? 'Lưu Combo' : 'Tạo Combo'}
+            </button>
+          </>
+        }
+      >
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Tên Combo *</label>
+          <input
+            type="text"
+            required
+            value={comboForm.name}
+            onChange={(e) => setComboForm((f) => ({ ...f, name: e.target.value }))}
+            placeholder="VD: Combo Bữa Sáng, Combo Nhóm 2 người..."
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Giá bán Combo (đ) *</label>
+            <MoneyInput
+              required
+              value={comboForm.price}
+              onChange={(val) => setComboForm((f) => ({ ...f, price: val }))}
+              placeholder="0"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right font-bold tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Nhóm / Danh mục</label>
+            <input
+              type="text"
+              value={comboForm.category}
+              onChange={(e) => setComboForm((f) => ({ ...f, category: e.target.value }))}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+            />
+          </div>
+        </div>
+        <div className="pt-2 border-t border-slate-100 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-700">Mặt hàng trong Combo</span>
+            <button
+              type="button"
+              onClick={() => {
+                const firstProd = sellableProducts[0];
+                if (!firstProd) return;
+                setComboForm((f) => ({
+                  ...f,
+                  items: [
+                    ...(f.items || []),
+                    { productId: firstProd.id, name: firstProd.displayName || firstProd.name, qty: '1' },
+                  ],
+                }));
+              }}
+              className="text-xs font-semibold text-[var(--fdl-primary-text)] hover:underline"
+            >
+              + Thêm món
+            </button>
+          </div>
+          {(comboForm.items || []).map((it, idx) => (
+            <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+              <SaasSelect
+                size="xs"
+                className="col-span-7"
+                value={it.productId}
+                onChange={(pid) => {
+                  const found = sellableProducts.find((p) => p.id === pid);
+                  setComboForm((f) => ({
+                    ...f,
+                    items: f.items.map((row, i) =>
+                      i === idx
+                        ? { ...row, productId: pid, name: found?.displayName || found?.name || pid }
+                        : row
+                    ),
+                  }));
+                }}
+                options={sellableProducts.map((p) => ({
+                  value: p.id,
+                  label: `${p.displayName || p.name} • ${formatVnd(p.price)}`,
+                }))}
+              />
+              <input
+                type="number"
+                min="1"
+                value={it.qty}
+                onChange={(e) =>
+                  setComboForm((f) => ({
+                    ...f,
+                    items: f.items.map((row, i) => (i === idx ? { ...row, qty: e.target.value } : row)),
+                  }))
+                }
+                className="col-span-3 h-8 px-2 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setComboForm((f) => ({
+                    ...f,
+                    items: f.items.filter((_, i) => i !== idx),
+                  }))
+                }
+                className="col-span-2 h-8 text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center justify-center"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+        {subFormError && <p className="text-xs font-semibold text-rose-600">{subFormError}</p>}
+      </SideDrawer>
+
+      {/* SideDrawer Bảng giá / Thực đơn */}
+      <SideDrawer
+        open={pbDrawerOpen}
+        onClose={() => !subSaving && setPbDrawerOpen(false)}
+        title={editingPb ? `Sửa bảng giá ${editingPb.id}` : 'Thêm bảng giá / Thực đơn'}
+        subtitle="Thiết lập giá bán riêng theo kênh bán nội bộ (Tại quán, Mang đi, Giao tận nơi, Khách sỉ)."
+        onSubmit={handleSavePriceBook}
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={subSaving}
+              onClick={() => setPbDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={subSaving}
+              className="h-9 px-5 rounded-lg border border-[var(--fdl-primary)] bg-white text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition disabled:opacity-60"
+            >
+              {subSaving ? 'Đang lưu...' : editingPb ? 'Lưu bảng giá' : 'Tạo bảng giá'}
+            </button>
+          </>
+        }
+      >
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Tên bảng giá / Thực đơn *</label>
+          <input
+            type="text"
+            required
+            value={pbForm.name}
+            onChange={(e) => setPbForm((f) => ({ ...f, name: e.target.value }))}
+            placeholder="VD: Bảng giá Khách sỉ, Thực đơn Mang đi..."
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Kênh bán áp dụng</label>
+          <SaasSelect
+            size="md"
+            value={pbForm.channel}
+            onChange={(val) => setPbForm((f) => ({ ...f, channel: val }))}
+            options={internalSalesChannels}
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Ghi chú</label>
+          <input
+            type="text"
+            value={pbForm.note}
+            onChange={(e) => setPbForm((f) => ({ ...f, note: e.target.value }))}
+            placeholder="VD: Áp dụng từ thứ 2 – thứ 6..."
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+          />
+        </div>
+        <div className="pt-2 border-t border-slate-100 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-700">Mặt hàng áp dụng giá riêng</span>
+            <button
+              type="button"
+              onClick={() => {
+                const firstProd = sellableProducts[0];
+                if (!firstProd) return;
+                setPbForm((f) => ({
+                  ...f,
+                  items: [
+                    ...(f.items || []),
+                    { productId: firstProd.id, name: firstProd.displayName || firstProd.name, customPrice: String(Number(firstProd.price) || 0) },
+                  ],
+                }));
+              }}
+              className="text-xs font-semibold text-[var(--fdl-primary-text)] hover:underline"
+            >
+              + Thêm món
+            </button>
+          </div>
+          {(pbForm.items || []).map((it, idx) => (
+            <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+              <SaasSelect
+                size="xs"
+                className="col-span-6"
+                value={it.productId}
+                onChange={(pid) => {
+                  const found = sellableProducts.find((p) => p.id === pid);
+                  setPbForm((f) => ({
+                    ...f,
+                    items: f.items.map((row, i) =>
+                      i === idx
+                        ? {
+                            ...row,
+                            productId: pid,
+                            name: found?.displayName || found?.name || pid,
+                            customPrice: String(Number(found?.price) || 0),
+                          }
+                        : row
+                    ),
+                  }));
+                }}
+                options={sellableProducts.map((p) => ({
+                  value: p.id,
+                  label: `${p.displayName || p.name} • ${formatVnd(p.price)}`,
+                }))}
+              />
+              <MoneyInput
+                value={it.customPrice}
+                onChange={(val) =>
+                  setPbForm((f) => ({
+                    ...f,
+                    items: f.items.map((row, i) => (i === idx ? { ...row, customPrice: val } : row)),
+                  }))
+                }
+                placeholder="Giá mới"
+                className="col-span-4 h-8 px-2 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setPbForm((f) => ({
+                    ...f,
+                    items: f.items.filter((_, i) => i !== idx),
+                  }))
+                }
+                className="col-span-2 h-8 text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center justify-center"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+        {subFormError && <p className="text-xs font-semibold text-rose-600">{subFormError}</p>}
+      </SideDrawer>
+
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         tone="danger"
@@ -2218,6 +3528,60 @@ export default function InventoryPage({
           if (deleteTarget) handleDeleteProduct(deleteTarget.id);
         }}
         onClose={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteSubdoc)}
+        tone="danger"
+        title="Xóa cấu hình"
+        description={
+          confirmDeleteSubdoc
+            ? `Bạn có chắc chắn muốn xóa "${confirmDeleteSubdoc.label}" (${confirmDeleteSubdoc.item?.id})?`
+            : ''
+        }
+        confirmLabel="Xóa"
+        cancelLabel="Hủy"
+        onConfirm={async () => {
+          if (!confirmDeleteSubdoc) return;
+          const { subcol, item, label } = confirmDeleteSubdoc;
+          setConfirmDeleteSubdoc(null);
+          try {
+            await removeSubdoc(subcol, item.id);
+            onLogAudit?.('DELETE', subcol, `Xóa "${label}" (${item.id})`);
+            setMsg(`Đã xóa "${label}".`);
+          } catch (err) {
+            setMsg(`Không thể xóa: ${err?.message || 'Thử lại sau.'}`);
+          }
+        }}
+        onClose={() => setConfirmDeleteSubdoc(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteAllOpen}
+        tone="danger"
+        title="Xóa toàn bộ dữ liệu cửa hàng"
+        description="CẢNH BÁO: Toàn bộ sản phẩm, đơn hàng và lịch sử thu chi của cửa hàng sẽ bị xóa sạch vĩnh viễn và không thể khôi phục!"
+        confirmLabel="Xóa toàn bộ"
+        cancelLabel="Hủy"
+        onConfirm={() => {
+          setConfirmDeleteAllOpen(false);
+          executeDeleteAll();
+        }}
+        onClose={() => setConfirmDeleteAllOpen(false)}
+      />
+
+      <PasswordConfirmDialog
+        open={pwdExportOpen}
+        title="Xác nhận xuất Excel"
+        description="Nhập mật khẩu tài khoản để tải xuống dữ liệu sản phẩm và đơn hàng dạng Excel."
+        user={user}
+        staffSession={staffSession}
+        isDemoMode={isDemoMode}
+        onVerified={() => {
+          setPwdExportOpen(false);
+          runExportExcel();
+        }}
+        onCancel={() => setPwdExportOpen(false)}
       />
     </div>
   );

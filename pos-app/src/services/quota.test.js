@@ -1,7 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { build as esbuildBundle } from 'esbuild';
 import {
   getEffectiveLimits,
+  getEffectiveMaxBranches,
+  getEffectiveMaxWarehouses,
+  getLocationKind,
+  mergeGrandfatheredLimits,
   getTierDisplayName,
   applyAddonsToLimits,
   resolveEffectiveTier,
@@ -33,10 +39,33 @@ import {
   PLAN_LIMITS,
 } from './quota.js';
 import { VN_PROVINCES } from './vnProvinces.js';
-import { getIndustryPreset, getCodStatusInfo, getChannelDefaults, INDUSTRY_PRESETS } from './industryPresets.js';
-import { getDefaultCatalogs, DEFAULT_SHIFT_CHECKLISTS } from './masterCatalogs.js';
-import { getDemoDataset } from './demoData.js';
-import { getBrandStorageKey, darkenHex, buildThemeCssVars } from './shopTheme.js';
+import {
+  getIndustryPreset,
+  resolveIndustryPreset,
+  normalizeIndustryId,
+  LEGACY_INDUSTRY_ALIAS,
+  BUSINESS_TYPES,
+  getDefaultBusinessTypesForIndustry,
+  resolveWorkspaceBusinessTypes,
+  getCodStatusInfo,
+  getChannelDefaults,
+  INDUSTRY_PRESETS,
+} from './industryPresets.js';
+import { getDefaultCatalogs, DEFAULT_SHIFT_CHECKLISTS, DEFAULT_CASHBOOK_CATEGORIES } from './masterCatalogs.js';
+import { getDemoDataset, getExtraDemoCollections } from './demoData.js';
+import {
+  getBrandStorageKey,
+  getBrandPrefsKey,
+  darkenHex,
+  buildThemeCssVars,
+  loadShopBrand,
+  saveShopBrand,
+  initBrandThemeSync,
+  LAST_WS_STORAGE_KEY,
+} from './shopTheme.js';
+import { VN_ADMIN_LEVEL2, getProvincesLevel2, getWardsByProvince, searchWards } from './vnAddressData.js';
+import { numberToVietnameseWords } from './vnNumberWords.js';
+import { normalizeDateToYmd, isDateLocked, loadSecurityConfig, saveSecurityConfig, recordAuditLog } from './auditLog.js';
 import {
   isDemoRecordId,
   evaluateStoreSetup,
@@ -52,6 +81,9 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(free.maxProducts, 100);
     assert.equal(free.monthlyOrders, 300);
     assert.equal(free.weeklyOrders, 80);
+    assert.equal(free.monthlyProActions, 5);
+    assert.equal(canUseProAction(4, free), true);
+    assert.equal(canUseProAction(5, free), false);
     assert.equal(canCreateOrder(10, free, 79), true);
     assert.equal(canCreateOrder(10, free, 80), false);
     assert.equal(canCreateOrder(300, free, 10), false);
@@ -63,38 +95,52 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(canCreateProduct(300, go), false);
     assert.equal(canCreateOrder(1499, go), true);
     assert.equal(canCreateOrder(1500, go), false);
+    assert.equal(go.weeklyOrders, 450);
     assert.equal(go.maxStaff, 2);
     assert.equal(go.maxManagers, 0);
+    assert.equal(go.maxDevices, 3);
     assert.equal(canUseProAction(10, go), false);
 
     const plus = getEffectiveLimits('plus', false);
     assert.equal(canCreateProduct(999, plus), true);
     assert.equal(canCreateProduct(1000, plus), false);
-    assert.equal(canCreateOrder(2499, plus), true);
-    assert.equal(canCreateOrder(2500, plus), false);
-    assert.equal(plus.maxStaff, 5);
-    assert.equal(plus.maxManagers, 1);
+    assert.equal(canCreateOrder(2999, plus), true);
+    assert.equal(canCreateOrder(3000, plus), false);
+    assert.equal(canCreateOrder(10, plus, 899), true);
+    assert.equal(canCreateOrder(10, plus, 900), false);
+    assert.equal(plus.maxStaff, 10);
+    assert.equal(plus.maxManagers, 2);
+    assert.equal(plus.maxDevices, 8);
     assert.equal(canUseProAction(19, plus), true);
     assert.equal(canUseProAction(20, plus), false);
 
     const lifePlus = getEffectiveLimits('lifetime_plus', false);
     assert.equal(canCreateProduct(999, lifePlus), true);
-    assert.equal(canCreateOrder(2000, lifePlus), false);
+    assert.equal(canCreateOrder(2999, lifePlus), true);
+    assert.equal(canCreateOrder(3000, lifePlus), false);
     assert.equal(lifePlus.maxBranches, 1);
-    assert.equal(lifePlus.maxStaff, 5);
+    assert.equal(lifePlus.maxStaff, 10);
+    assert.equal(lifePlus.maxManagers, 2);
+    assert.equal(lifePlus.maxDevices, 8);
 
     const lifetime = getEffectiveLimits('lifetime_pro', false);
     assert.equal(canCreateProduct(4999, lifetime), true);
-    assert.equal(canCreateOrder(4999, lifetime), true);
-    assert.equal(canCreateOrder(5000, lifetime), false);
+    assert.equal(canCreateOrder(9999, lifetime), true);
+    assert.equal(canCreateOrder(10000, lifetime), false);
     assert.equal(lifetime.maxBranches, 5);
-    assert.equal(lifetime.maxStaff, 20);
+    assert.equal(lifetime.maxStaff, 40);
+    assert.equal(lifetime.maxManagers, 5);
+    assert.equal(lifetime.maxDevices, -1);
 
     const pro = getEffectiveLimits('pro', false);
     assert.equal(canCreateProduct(4999, pro), true);
     assert.equal(canCreateOrder(9999, pro), true);
     assert.equal(canCreateOrder(10000, pro), false);
     assert.equal(pro.maxBranches, 5);
+    assert.equal(pro.maxStaff, 40);
+    assert.equal(pro.maxManagers, 5);
+    assert.equal(pro.maxDevices, -1);
+    assert.equal(pro.weeklyOrders, -1);
     assert.equal(canUseProAction(5000, pro), true);
   });
 
@@ -357,17 +403,25 @@ describe('quota & POS calculation helpers', () => {
     ];
     assert.equal(canAssignStaffLogin(twoStaff, '', 'staff', PLAN_LIMITS.go).ok, false);
 
-    // Plus: up to 5 total (1 manager + 4 staff)
+    // Plus: up to 10 total (2 managers + 8 staff)
     assert.equal(canAssignStaffLogin(twoStaff, '', 'manager', PLAN_LIMITS.plus).ok, true);
-    const withOneMgr = [...twoStaff, { id: 'E3', loginEnabled: true, loginEmail: 'm@g.com', accessRole: 'manager' }];
-    assert.equal(canAssignStaffLogin(withOneMgr, '', 'manager', PLAN_LIMITS.plus).ok, false);
-    assert.equal(canAssignStaffLogin(withOneMgr, '', 'staff', PLAN_LIMITS.plus).ok, true);
+    const withOneMgr = [...twoStaff, { id: 'E3', loginEnabled: true, loginEmail: 'm1@g.com', accessRole: 'manager' }];
+    assert.equal(canAssignStaffLogin(withOneMgr, '', 'manager', PLAN_LIMITS.plus).ok, true);
+    const withTwoMgrs = [...withOneMgr, { id: 'E4', loginEnabled: true, loginEmail: 'm2@g.com', accessRole: 'manager' }];
+    assert.equal(canAssignStaffLogin(withTwoMgrs, '', 'manager', PLAN_LIMITS.plus).ok, false);
+    assert.equal(canAssignStaffLogin(withTwoMgrs, '', 'staff', PLAN_LIMITS.plus).ok, true);
 
-    // Pro: up to 20 total, 5 managers
-    assert.equal(canAssignStaffLogin(withOneMgr, '', 'manager', PLAN_LIMITS.pro).ok, true);
+    // Pro: up to 40 total, 5 managers
+    assert.equal(canAssignStaffLogin(withTwoMgrs, '', 'manager', PLAN_LIMITS.pro).ok, true);
 
-    // Custom role permissions
+    // Custom role permissions & new Item 32 keys
     assert.equal(hasPermission('owner', 'view_reports'), true);
+    assert.equal(hasPermission('owner', 'manage_roles'), true);
+    assert.equal(hasPermission('manager', 'view_reports'), true);
+    assert.equal(hasPermission('manager', 'manage_bookings'), true);
+    assert.equal(hasPermission('manager', 'manage_roles'), false);
+    assert.equal(hasPermission('staff', 'view_reports'), false);
+    assert.equal(hasPermission('staff', 'manage_bookings'), true);
     assert.equal(hasPermission('staff', 'manage_inventory'), false);
     assert.equal(hasPermission('staff', 'manage_inventory', { staff: { manage_inventory: true } }), true);
 
@@ -824,27 +878,48 @@ describe('Vietnamese tier display names, grandfathering & add-on quotas', () => 
     assert.equal(getTierDisplayName(''), 'Miễn phí');
   });
 
-  it('honors grandfathering lockedLimits when entitlement.grandfathering === true', () => {
+  it('honors grandfathering lockedLimits with upward Math.max and unlimited -1 merge', () => {
     const grandfatheredEnt = {
       tier: 'plus',
       grandfathering: true,
       lockedLimits: {
         maxProducts: 1500,
         monthlyOrders: 3200,
-        weeklyOrders: 900,
-        maxStaff: 6,
-        maxManagers: 2,
-        maxBranches: 2,
-        maxDevices: 8,
-        monthlyProActions: 30,
+        weeklyOrders: 700, // older lower limit -> automatically upgraded to 900
+        maxStaff: 5, // older lower limit -> automatically upgraded to 10
+        maxManagers: 1, // older lower limit -> automatically upgraded to 2
+        maxBranches: 2, // higher grandfathered limit -> kept as 2
+        maxDevices: 6, // older lower limit -> automatically upgraded to 8
+        monthlyProActions: 30, // higher grandfathered limit -> kept as 30
       },
     };
     const limits = getEffectiveLimits('plus', false, grandfatheredEnt);
     assert.equal(limits.maxProducts, 1500);
     assert.equal(limits.monthlyOrders, 3200);
-    assert.equal(limits.maxStaff, 6);
+    assert.equal(limits.weeklyOrders, 900);
+    assert.equal(limits.maxStaff, 10);
     assert.equal(limits.maxManagers, 2);
     assert.equal(limits.maxBranches, 2);
+    assert.equal(limits.maxDevices, 8);
+    assert.equal(limits.monthlyProActions, 30);
+
+    // Pro grandfathered subscriber with stale finite limits upgrades to -1 unlimited & 40 staff
+    const proGrandfathered = getEffectiveLimits('pro', false, {
+      tier: 'pro',
+      grandfathering: true,
+      lockedLimits: {
+        maxProducts: 5000,
+        monthlyOrders: 10000,
+        weeklyOrders: 2800,
+        maxStaff: 20,
+        maxManagers: 5,
+        maxBranches: 5,
+        maxDevices: 12,
+      },
+    });
+    assert.equal(proGrandfathered.maxStaff, 40);
+    assert.equal(proGrandfathered.weeklyOrders, -1);
+    assert.equal(proGrandfathered.maxDevices, -1);
 
     // Without grandfathering flag, lockedLimits is ignored and standard PLAN_LIMITS apply
     const nonGrandfathered = getEffectiveLimits('plus', false, {
@@ -900,7 +975,7 @@ describe('Vietnamese tier display names, grandfathering & add-on quotas', () => 
       extraStaff: 3,
     });
     assert.equal(gfCombo.maxBranches, 4);
-    assert.equal(gfCombo.maxStaff, 10);
+    assert.equal(gfCombo.maxStaff, 13); // max(10, 7) + 3 extraStaff
     assert.equal(gfCombo.maxProducts, 1800);
 
     const gfUnlim = getEffectiveLimits('pro', false, {
@@ -963,7 +1038,7 @@ describe('M1 helpers: normalizeVietQrName, buildVietQrUrl, loadPromotions & them
   it('builds dynamic CSS vars and darkens hex colors safely', () => {
     assert.equal(darkenHex('#059669', 0.15), '#048059');
     assert.equal(darkenHex('#abc', 0.2), '#8896a3');
-    assert.equal(darkenHex('invalid', 0.15), '#047857');
+    assert.equal(darkenHex('invalid', 0.15), '#1e293b');
 
     const vars = buildThemeCssVars('indigo', 'rose');
     assert.equal(vars['--fdl-primary'], '#4f46e5');
@@ -974,5 +1049,1056 @@ describe('M1 helpers: normalizeVietQrName, buildVietQrUrl, loadPromotions & them
     assert.ok(vars['--fdl-primary-text']);
     assert.ok(vars['--fdl-secondary-soft']);
     assert.ok(vars['--fdl-secondary-text']);
+  });
+});
+
+describe('Milestone 1 Foundation: vnNumberWords, vnAddressData, date lock & shopTheme/security defaults', () => {
+  it('converts amounts to grammatically accurate Vietnamese words', () => {
+    assert.equal(numberToVietnameseWords(0), 'Không đồng');
+    assert.equal(numberToVietnameseWords(1), 'Một đồng');
+    assert.equal(numberToVietnameseWords(5), 'Năm đồng');
+    assert.equal(numberToVietnameseWords(10), 'Mười đồng');
+    assert.equal(numberToVietnameseWords(11), 'Mười một đồng');
+    assert.equal(numberToVietnameseWords(14), 'Mười bốn đồng');
+    assert.equal(numberToVietnameseWords(15), 'Mười lăm đồng');
+    assert.equal(numberToVietnameseWords(20), 'Hai mươi đồng');
+    assert.equal(numberToVietnameseWords(21), 'Hai mươi mốt đồng');
+    assert.equal(numberToVietnameseWords(25), 'Hai mươi lăm đồng');
+    assert.equal(numberToVietnameseWords(100), 'Một trăm đồng');
+    assert.equal(numberToVietnameseWords(101), 'Một trăm linh một đồng');
+    assert.equal(numberToVietnameseWords(105), 'Một trăm linh năm đồng');
+    assert.equal(numberToVietnameseWords(115), 'Một trăm mười lăm đồng');
+    assert.equal(numberToVietnameseWords(121), 'Một trăm hai mươi mốt đồng');
+    assert.equal(numberToVietnameseWords(125), 'Một trăm hai mươi lăm đồng');
+    assert.equal(numberToVietnameseWords(1000), 'Một nghìn đồng');
+    assert.equal(numberToVietnameseWords(1005), 'Một nghìn không trăm linh năm đồng');
+    assert.equal(numberToVietnameseWords(1050), 'Một nghìn không trăm năm mươi đồng');
+    assert.equal(numberToVietnameseWords(1500), 'Một nghìn năm trăm đồng');
+    assert.equal(numberToVietnameseWords(1000000), 'Một triệu đồng');
+    assert.equal(numberToVietnameseWords(1000001), 'Một triệu không trăm linh một đồng');
+    assert.equal(numberToVietnameseWords(2050000), 'Hai triệu không trăm năm mươi nghìn đồng');
+    assert.equal(numberToVietnameseWords(1000000000), 'Một tỷ đồng');
+    assert.equal(numberToVietnameseWords(1000000000000), 'Một nghìn tỷ đồng');
+    assert.equal(numberToVietnameseWords(-125000), 'Âm một trăm hai mươi lăm nghìn đồng');
+  });
+
+  it('provides complete offline 2-level Vietnam address dataset with accent-insensitive ward search', () => {
+    const provinces = getProvincesLevel2();
+    assert.equal(VN_ADMIN_LEVEL2.length, 63);
+    assert.equal(provinces.length, 63);
+    VN_PROVINCES.forEach((p) => {
+      assert.ok(provinces.includes(p), `Missing province in level 2 dataset: ${p}`);
+      assert.ok(getWardsByProvince(p).length >= 5, `Expected wards for ${p}`);
+    });
+
+    assert.ok(getWardsByProvince('TP. Hà Nội').includes('Phường Hoàn Kiếm'));
+    assert.ok(getWardsByProvince('Hồ Chí Minh').includes('Phường Bến Nghé'));
+    assert.deepEqual(getWardsByProvince('Không tồn tại'), []);
+
+    const hcmSearch = searchWards('TP. Hồ Chí Minh', 'ben nghe');
+    assert.ok(hcmSearch.includes('Phường Bến Nghé'));
+    const hnSearch = searchWards('Hà Nội', 'hoan kiem');
+    assert.ok(hnSearch.includes('Phường Hoàn Kiếm'));
+    assert.equal(searchWards('Đà Nẵng', '').length, getWardsByProvince('Đà Nẵng').length);
+  });
+
+  it('normalizes dd/mm/yyyy, YYYY-MM-DD, ISO, Date and Firestore Timestamps and enforces lockBeforeDate', () => {
+    assert.equal(normalizeDateToYmd('25/12/2026'), '2026-12-25');
+    assert.equal(normalizeDateToYmd('5/1/2026'), '2026-01-05');
+    assert.equal(normalizeDateToYmd('25/12/2026 14:30:00'), '2026-12-25');
+    assert.equal(normalizeDateToYmd('2026-12-25'), '2026-12-25');
+    assert.equal(normalizeDateToYmd('2026-12-25T10:15:30.000Z'), '2026-12-25');
+    assert.equal(normalizeDateToYmd(new Date(2026, 11, 25)), '2026-12-25');
+    assert.equal(
+      normalizeDateToYmd({ seconds: Math.floor(new Date(2026, 11, 20, 12, 0, 0).getTime() / 1000) }),
+      '2026-12-20'
+    );
+    assert.equal(normalizeDateToYmd({ toDate: () => new Date(2026, 11, 21) }), '2026-12-21');
+    assert.equal(normalizeDateToYmd('31/02/2026'), '');
+    assert.equal(normalizeDateToYmd(''), '');
+    assert.equal(normalizeDateToYmd(null), '');
+
+    const cfgDisabled = { lockBeforeEnabled: false, lockBeforeDate: '2026-12-20' };
+    assert.equal(isDateLocked('19/12/2026', cfgDisabled), false);
+
+    const cfgEnabled = { lockBeforeEnabled: true, lockBeforeDate: '2026-12-20' };
+    assert.equal(isDateLocked('19/12/2026', cfgEnabled), true);
+    assert.equal(isDateLocked('2026-12-19T23:59:00Z', cfgEnabled), true);
+    assert.equal(isDateLocked({ toDate: () => new Date(2026, 11, 15) }, cfgEnabled), true);
+    assert.equal(isDateLocked('20/12/2026', cfgEnabled), false);
+    assert.equal(isDateLocked('21/12/2026', cfgEnabled), false);
+    assert.equal(isDateLocked('', cfgEnabled), false);
+  });
+
+  it('persists new shopTheme fields (province, ward, receiptWifi) and securityConfig flags', () => {
+    const prevStorage = globalThis.localStorage;
+    const store = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    };
+    try {
+      const defaults = loadShopBrand('ws_m1_test');
+      assert.equal(defaults.province, '');
+      assert.equal(defaults.ward, '');
+      assert.equal(defaults.receiptWifi, '');
+
+      saveShopBrand(
+        {
+          shopName: 'Tiệm Trà M1',
+          province: 'TP. Hồ Chí Minh',
+          ward: 'Phường Bến Nghé',
+          receiptWifi: 'TraM1_5G / 88888888',
+        },
+        'ws_m1_test'
+      );
+      const loaded = loadShopBrand('ws_m1_test');
+      assert.equal(loaded.shopName, 'Tiệm Trà M1');
+      assert.equal(loaded.province, 'TP. Hồ Chí Minh');
+      assert.equal(loaded.ward, 'Phường Bến Nghé');
+      assert.equal(loaded.receiptWifi, 'TraM1_5G / 88888888');
+
+      const secDefaults = loadSecurityConfig('ws_m1_test', 'owner@gmail.com');
+      assert.equal(secDefaults.lockBeforeEnabled, false);
+      assert.equal(secDefaults.lockBeforeDate, '');
+      assert.equal(secDefaults.requirePwdOnExcelExport, false);
+      assert.equal(secDefaults.requirePwdOnPosToAdmin, false);
+
+      saveSecurityConfig('ws_m1_test', {
+        ...secDefaults,
+        lockBeforeEnabled: true,
+        lockBeforeDate: '20/12/2026',
+        requirePwdOnExcelExport: true,
+        requirePwdOnPosToAdmin: true,
+      });
+      const secLoaded = loadSecurityConfig('ws_m1_test');
+      assert.equal(secLoaded.lockBeforeEnabled, true);
+      assert.equal(secLoaded.lockBeforeDate, '2026-12-20');
+      assert.equal(secLoaded.requirePwdOnExcelExport, true);
+      assert.equal(secLoaded.requirePwdOnPosToAdmin, true);
+    } finally {
+      if (prevStorage === undefined) delete globalThis.localStorage;
+      else globalThis.localStorage = prevStorage;
+    }
+  });
+
+  it('locks down boundary edge cases for vnNumberWords, vnAddressData, and auditLog date locks', () => {
+    // vnNumberWords: 1050000, floats/rounding, huge numbers, invalid/empty/string inputs
+    assert.equal(numberToVietnameseWords(1050000), 'Một triệu không trăm năm mươi nghìn đồng');
+    assert.equal(numberToVietnameseWords(1000000005), 'Một tỷ không trăm linh năm đồng');
+    assert.equal(numberToVietnameseWords(0.4), 'Không đồng');
+    assert.equal(numberToVietnameseWords(0.5), 'Một đồng');
+    assert.equal(numberToVietnameseWords(-0.4), 'Không đồng');
+    assert.equal(numberToVietnameseWords(1234.56), 'Một nghìn hai trăm ba mươi lăm đồng');
+    assert.equal(numberToVietnameseWords(999.9), 'Một nghìn đồng');
+    assert.equal(
+      numberToVietnameseWords(Number.MAX_SAFE_INTEGER),
+      'Chín triệu không trăm linh bảy nghìn một trăm chín mươi chín tỷ hai trăm năm mươi bốn triệu bảy trăm bốn mươi nghìn chín trăm chín mươi mốt đồng'
+    );
+    assert.equal(numberToVietnameseWords(NaN), 'Không đồng');
+    assert.equal(numberToVietnameseWords(Infinity), 'Không đồng');
+    assert.equal(numberToVietnameseWords(-Infinity), 'Không đồng');
+    assert.equal(numberToVietnameseWords(''), 'Không đồng');
+    assert.equal(numberToVietnameseWords('   '), 'Không đồng');
+    assert.equal(numberToVietnameseWords('1050000'), 'Một triệu không trăm năm mươi nghìn đồng');
+    assert.equal(numberToVietnameseWords('1,050,000'), 'Không đồng');
+    assert.equal(numberToVietnameseWords('abc'), 'Không đồng');
+    assert.equal(numberToVietnameseWords(null), 'Không đồng');
+    assert.equal(numberToVietnameseWords(undefined), 'Không đồng');
+
+    // vnAddressData: non-empty unique wards for all 63 provinces, mutation isolation, unknown province
+    for (const p of getProvincesLevel2()) {
+      const wards = getWardsByProvince(p);
+      assert.ok(wards.length > 0, `Expected non-empty wards for ${p}`);
+      assert.ok(wards.every((w) => typeof w === 'string' && w.trim().length > 0), `Expected non-blank ward names for ${p}`);
+      assert.equal(new Set(wards).size, wards.length, `Expected unique ward names for ${p}`);
+    }
+    const copy = getWardsByProvince('TP. Hồ Chí Minh');
+    const origLen = copy.length;
+    copy.push('Phường Giả');
+    assert.equal(getWardsByProvince('TP. Hồ Chí Minh').length, origLen);
+    assert.deepEqual(searchWards('Không tồn tại', 'ben'), []);
+    assert.ok(searchWards('TP. Hà Nội', 'dong anh').includes('Xã Đông Anh'));
+    assert.ok(searchWards('Đắk Lắk', 'ea tam').includes('Phường Ea Tam'));
+
+    // auditLog: leap-year & invalid calendar dates, Timestamp variants, exact lock boundary
+    assert.equal(normalizeDateToYmd('29/02/2024'), '2024-02-29');
+    assert.equal(normalizeDateToYmd('29/02/2026'), '');
+    assert.equal(normalizeDateToYmd('99/99/2026'), '');
+    assert.equal(normalizeDateToYmd('00/01/2026'), '');
+    assert.equal(normalizeDateToYmd('31/04/2026'), '');
+    assert.equal(normalizeDateToYmd('2026-02-31'), '');
+    assert.equal(normalizeDateToYmd('2026-99-99'), '');
+    assert.equal(normalizeDateToYmd(new Date('invalid')), '');
+    assert.equal(normalizeDateToYmd({ seconds: NaN }), '');
+    assert.equal(normalizeDateToYmd({ toDate: () => new Date('invalid') }), '');
+    assert.equal(
+      normalizeDateToYmd({ _seconds: Math.floor(new Date(2026, 11, 20, 12, 0, 0).getTime() / 1000) }),
+      '2026-12-20'
+    );
+
+    const lockCfg = { lockBeforeEnabled: true, lockBeforeDate: '2026-12-20' };
+    assert.equal(isDateLocked('2026-12-20', lockCfg), false);
+    assert.equal(isDateLocked('2026-12-20T00:00:00Z', lockCfg), false);
+    assert.equal(isDateLocked(new Date(2026, 11, 20), lockCfg), false);
+    assert.equal(isDateLocked({ toDate: () => new Date(2026, 11, 20) }, lockCfg), false);
+    assert.equal(isDateLocked('31/02/2026', lockCfg), false);
+    assert.equal(isDateLocked('19/12/2026', { lockBeforeEnabled: true, lockBeforeDate: '20/12/2026' }), true);
+
+    // Gate 2 regression: slash YYYY/MM/DD calendar validation, dd/mm/yyyyT... boundary, and same-ms LOG-XXXXXX uniqueness
+    assert.equal(normalizeDateToYmd('2026/02/31'), '');
+    assert.equal(normalizeDateToYmd('2026/12/25'), '2026-12-25');
+    assert.equal(normalizeDateToYmd('25/12/2026T23:59:59'), '2026-12-25');
+
+    const prevDateNow = Date.now;
+    const prevStorage = globalThis.localStorage;
+    const logStore = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (logStore.has(k) ? logStore.get(k) : null),
+      setItem: (k, v) => logStore.set(k, String(v)),
+      removeItem: (k) => logStore.delete(k),
+    };
+    Date.now = () => 1735326948123;
+    try {
+      const e1 = recordAuditLog('ws_log_uniq', { summary: 'A' }).entry;
+      const e2 = recordAuditLog('ws_log_uniq', { summary: 'B' }).entry;
+      const e3 = recordAuditLog('ws_log_uniq', { summary: 'C' }).entry;
+      assert.match(e1.id, /^LOG-\d{6}$/);
+      assert.match(e2.id, /^LOG-\d{6}$/);
+      assert.match(e3.id, /^LOG-\d{6}$/);
+      assert.equal(new Set([e1.id, e2.id, e3.id]).size, 3);
+    } finally {
+      Date.now = prevDateNow;
+      if (prevStorage === undefined) delete globalThis.localStorage;
+      else globalThis.localStorage = prevStorage;
+    }
+  });
+});
+
+describe('M1b Foundation: Hybrid Industry + BusinessTypes Engine, Catalogs & Zero-Flash Theme Sync', () => {
+  it('resolves legacy industry aliases cleanly and never drops existing presets', () => {
+    assert.equal(LEGACY_INDUSTRY_ALIAS.fnb, 'retail_fnb');
+    assert.equal(LEGACY_INDUSTRY_ALIAS.cafe, 'coffee_tea');
+    assert.equal(LEGACY_INDUSTRY_ALIAS.coffee, 'coffee_tea');
+    assert.equal(LEGACY_INDUSTRY_ALIAS.camera_rental, 'rental');
+    assert.equal(LEGACY_INDUSTRY_ALIAS.wedding_rental, 'wedding');
+    assert.equal(LEGACY_INDUSTRY_ALIAS.cleaning, 'spa_salon');
+    assert.equal(LEGACY_INDUSTRY_ALIAS.real_estate, 'construction');
+
+    assert.equal(normalizeIndustryId('CAFE'), 'coffee_tea');
+    assert.equal(resolveIndustryPreset('cafe').id, 'coffee_tea');
+    assert.equal(resolveIndustryPreset('fnb').id, 'retail_fnb');
+    assert.equal(resolveIndustryPreset('camera_rental').id, 'rental');
+    assert.equal(resolveIndustryPreset('unknown_xyz').id, 'retail_fnb');
+    assert.ok(resolveIndustryPreset('retail_fnb').shortDesc);
+  });
+
+  it('infers default businessTypes per industry and respects workspace overrides', () => {
+    assert.ok(BUSINESS_TYPES.commerce && BUSINESS_TYPES.production && BUSINESS_TYPES.service);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('retail_fnb'), ['commerce', 'production']);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('cafe'), ['commerce', 'production']);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('grocery'), ['commerce']);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('fashion'), ['commerce']);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('spa_salon'), ['service', 'commerce']);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('wedding_rental'), ['service', 'commerce']);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('construction'), ['commerce', 'production']);
+
+    // Workspace with explicit businessTypes keeps custom override
+    assert.deepEqual(
+      resolveWorkspaceBusinessTypes({ industryId: 'grocery', businessTypes: ['commerce', 'service'] }),
+      ['commerce', 'service']
+    );
+    // Legacy workspace without businessTypes infers from industryId/industry
+    assert.deepEqual(
+      resolveWorkspaceBusinessTypes({ industry: 'spa_salon' }),
+      ['service', 'commerce']
+    );
+  });
+
+  it('ensures internal sales channels only (zero GrabFood/ShopeeFood vaporware) and booking_deposit G1 category', () => {
+    Object.keys(INDUSTRY_PRESETS).forEach((ind) => {
+      const cat = getDefaultCatalogs(ind, {});
+      assert.equal(cat.salesChannels.some((ch) => /GrabFood|ShopeeFood|Xanh SM/i.test(ch)), false, `${ind} has vaporware channel`);
+    });
+    const depositCat = DEFAULT_CASHBOOK_CATEGORIES.find((c) => c.key === 'booking_deposit');
+    assert.ok(depositCat);
+    assert.equal(depositCat.pnlGroup, 'G1');
+    assert.equal(depositCat.includeInPnl, true);
+
+    const extraDemo = getExtraDemoCollections('spa_salon');
+    assert.ok(extraDemo.bookings.length >= 1);
+    assert.equal(isDemoRecordId('BOK-910001', 'booking'), true);
+    assert.equal(isDemoRecordId('BOK-482910', 'booking'), false);
+  });
+
+  it('synchronizes saved brand theme onto documentElement immediately via initBrandThemeSync', () => {
+    const prevStorage = globalThis.localStorage;
+    const prevDocument = globalThis.document;
+    const store = new Map();
+    const styleProps = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    };
+    globalThis.document = {
+      documentElement: {
+        style: {
+          setProperty: (k, v) => styleProps.set(k, v),
+        },
+      },
+    };
+    try {
+      store.set(LAST_WS_STORAGE_KEY, 'ws_red_123');
+      store.set(getBrandPrefsKey('ws_red_123'), JSON.stringify({ themeId: 'crimson', secondaryThemeId: 'slate' }));
+      const applied = initBrandThemeSync();
+      assert.ok(applied);
+      assert.equal(styleProps.get('--fdl-primary'), '#dc2626');
+      assert.equal(styleProps.get('--fdl-secondary'), '#475569');
+    } finally {
+      if (prevStorage === undefined) delete globalThis.localStorage;
+      else globalThis.localStorage = prevStorage;
+      if (prevDocument === undefined) delete globalThis.document;
+      else globalThis.document = prevDocument;
+    }
+  });
+});
+
+describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RBAC', () => {
+  it('enforces exact Plus (49k) and Pro (99k) order, staff, manager, addon, and grandfathering boundaries', () => {
+    const plus = getEffectiveLimits('plus', false);
+    assert.equal(canCreateOrder(2999, plus, 899), true);
+    assert.equal(canCreateOrder(3000, plus, 899), false);
+    assert.equal(canCreateOrder(3001, plus, 899), false);
+    assert.equal(canCreateOrder(2999, plus, 900), false);
+    assert.equal(canCreateOrder(2999, plus, 901), false);
+
+    // Plus: 2 managers + 8 staff = 10 total
+    const plusAtCapacity = [
+      { id: 'M1', loginEnabled: true, loginEmail: 'm1@g.com', accessRole: 'manager' },
+      { id: 'M2', loginEnabled: true, loginEmail: 'm2@g.com', accessRole: 'manager' },
+      ...Array.from({ length: 8 }, (_, i) => ({
+        id: `S${i + 1}`,
+        loginEnabled: true,
+        loginEmail: `s${i + 1}@g.com`,
+        accessRole: 'staff',
+      })),
+    ];
+    assert.equal(canAssignStaffLogin(plusAtCapacity, '', 'staff', plus).ok, false);
+    assert.equal(canAssignStaffLogin(plusAtCapacity, '', 'manager', plus).ok, false);
+    // Removing 1 manager leaves 9 total, 1 manager -> both manager and staff allowed
+    assert.equal(canAssignStaffLogin(plusAtCapacity.slice(1), '', 'manager', plus).ok, true);
+    assert.equal(canAssignStaffLogin(plusAtCapacity.slice(1), '', 'staff', plus).ok, true);
+    // 2 managers + 0 staff -> 3rd manager blocked, staff allowed
+    assert.equal(canAssignStaffLogin(plusAtCapacity.slice(0, 2), '', 'manager', plus).ok, false);
+    assert.equal(canAssignStaffLogin(plusAtCapacity.slice(0, 2), '', 'staff', plus).ok, true);
+    // Editing existing 10th staff keeps slot open
+    assert.equal(canAssignStaffLogin(plusAtCapacity, 'S8', 'staff', plus).ok, true);
+
+    // Plus 8 distinct single-device users allowed; staff 2nd device blocked
+    const plus8Sessions = Array.from({ length: 8 }, (_, i) => ({
+      deviceId: `PD-${i + 1}`,
+      email: `puser${i + 1}@g.com`,
+      lastActiveMs: 1000 + i,
+      revoked: false,
+    }));
+    assert.equal(evaluateDeviceSessions(plus8Sessions, 'PD-1', 'puser1@g.com', 'staff', plus).allowed, true);
+    assert.equal(evaluateDeviceSessions(plus8Sessions, 'PD-8', 'puser8@g.com', 'staff', plus).allowed, true);
+
+    // Pro: 5 managers + 35 staff = 40 total, unlimited (-1) devices, addon_staff > 40
+    const pro = getEffectiveLimits('pro', false);
+    assert.equal(pro.maxDevices, -1);
+    const proAtCapacity = [
+      ...Array.from({ length: 5 }, (_, i) => ({
+        id: `PM${i + 1}`,
+        loginEnabled: true,
+        loginEmail: `pm${i + 1}@g.com`,
+        accessRole: 'manager',
+      })),
+      ...Array.from({ length: 35 }, (_, i) => ({
+        id: `PS${i + 1}`,
+        loginEnabled: true,
+        loginEmail: `ps${i + 1}@g.com`,
+        accessRole: 'staff',
+      })),
+    ];
+    assert.equal(canAssignStaffLogin(proAtCapacity, '', 'staff', pro).ok, false);
+    assert.equal(canAssignStaffLogin(proAtCapacity, '', 'manager', pro).ok, false);
+
+    const proWithAddon = getEffectiveLimits('pro', false, { tier: 'pro', extraStaff: 3 });
+    assert.equal(proWithAddon.maxStaff, 43);
+    assert.equal(canAssignStaffLogin(proAtCapacity, '', 'staff', proWithAddon).ok, true);
+    // Manager ceiling remains 5 even when addon_staff adds staff capacity
+    assert.equal(canAssignStaffLogin(proAtCapacity, '', 'manager', proWithAddon).ok, false);
+
+    const proManySessions = Array.from({ length: 15 }, (_, i) => ({
+      deviceId: `PRO-${i + 1}`,
+      email: `pro${i + 1}@g.com`,
+      lastActiveMs: 2000 + i,
+      revoked: false,
+    }));
+    assert.equal(evaluateDeviceSessions(proManySessions, 'PRO-1', 'pro1@g.com', 'staff', pro).allowed, true);
+    assert.equal(evaluateDeviceSessions(proManySessions, 'PRO-15', 'pro15@g.com', 'staff', pro).allowed, true);
+
+    // Grandfathered legacy lockedLimits on Plus & Pro + unlimited (-1) monthlyOrders
+    const gfPlus = getEffectiveLimits('plus', false, {
+      tier: 'plus',
+      grandfathering: true,
+      lockedLimits: { maxStaff: 5, maxManagers: 1, monthlyOrders: 2500, maxDevices: 6 },
+    });
+    assert.equal(gfPlus.maxStaff, 10);
+    assert.equal(gfPlus.maxManagers, 2);
+    assert.equal(gfPlus.monthlyOrders, 3000);
+    assert.equal(gfPlus.maxDevices, 8);
+
+    const gfPlusUnlimOrders = getEffectiveLimits('plus', false, {
+      tier: 'plus',
+      grandfathering: true,
+      lockedLimits: { monthlyOrders: -1, maxStaff: 5 },
+    });
+    assert.equal(gfPlusUnlimOrders.monthlyOrders, -1);
+    assert.equal(gfPlusUnlimOrders.maxStaff, 10);
+    assert.equal(canCreateOrder(50000, gfPlusUnlimOrders, 899), true);
+
+    const gfPro = getEffectiveLimits('pro', false, {
+      tier: 'pro',
+      grandfathering: true,
+      lockedLimits: { maxStaff: 20, monthlyOrders: -1 },
+    });
+    assert.equal(gfPro.maxStaff, 40);
+    assert.equal(gfPro.monthlyOrders, -1);
+    assert.equal(canCreateOrder(99999, gfPro, 99999), true);
+  });
+
+  it('migrates unknown/null/empty/legacy industryId values and resolves workspace businessTypes', () => {
+    assert.equal(normalizeIndustryId(undefined), 'retail_fnb');
+    assert.equal(normalizeIndustryId(null), 'retail_fnb');
+    assert.equal(normalizeIndustryId(''), 'retail_fnb');
+    assert.equal(normalizeIndustryId('fnb'), 'retail_fnb');
+    assert.equal(normalizeIndustryId('cafe'), 'coffee_tea');
+    assert.equal(normalizeIndustryId('camera_rental'), 'rental');
+    assert.equal(normalizeIndustryId('wedding_rental'), 'wedding');
+    assert.equal(normalizeIndustryId('real_estate'), 'construction');
+
+    assert.equal(resolveIndustryPreset(undefined).id, 'retail_fnb');
+    assert.equal(resolveIndustryPreset('').id, 'retail_fnb');
+    assert.equal(resolveIndustryPreset('unknown_legacy').id, 'retail_fnb');
+    assert.equal(resolveIndustryPreset('fnb').id, 'retail_fnb');
+    assert.equal(resolveIndustryPreset('cafe').id, 'coffee_tea');
+    assert.equal(resolveIndustryPreset('camera_rental').id, 'rental');
+    assert.equal(resolveIndustryPreset('wedding_rental').id, 'wedding');
+    assert.equal(resolveIndustryPreset('real_estate').id, 'construction');
+
+    for (const legacyInd of [undefined, '', 'unknown_legacy', 'fnb', 'cafe', 'camera_rental', 'wedding_rental', 'real_estate']) {
+      const inferred = resolveWorkspaceBusinessTypes({ industryId: legacyInd });
+      assert.ok(Array.isArray(inferred) && inferred.length > 0, `Expected non-empty businessTypes for ${String(legacyInd)}`);
+      assert.ok(inferred.every((t) => ['commerce', 'production', 'service'].includes(t)));
+    }
+    assert.deepEqual(resolveWorkspaceBusinessTypes({ industry: 'fnb' }), ['commerce', 'production']);
+    assert.deepEqual(resolveWorkspaceBusinessTypes({ industry: 'camera_rental' }), ['service', 'commerce']);
+    assert.deepEqual(resolveWorkspaceBusinessTypes({ industry: 'wedding_rental' }), ['service', 'commerce']);
+    assert.deepEqual(resolveWorkspaceBusinessTypes({ industry: 'real_estate' }), ['commerce', 'production']);
+
+    // Explicit businessTypes override industry defaults; empty/invalid falls back to defaults
+    assert.deepEqual(
+      resolveWorkspaceBusinessTypes({ industryId: 'retail_fnb', businessTypes: ['service'] }),
+      ['service']
+    );
+    assert.deepEqual(
+      resolveWorkspaceBusinessTypes({ industryId: 'cafe', businessTypes: [] }),
+      ['commerce', 'production']
+    );
+    assert.deepEqual(
+      resolveWorkspaceBusinessTypes({ industryId: 'camera_rental', businessTypes: ['invalid_mode'] }),
+      ['service', 'commerce']
+    );
+
+    const blankCustom = buildBlankWorkspaceState({
+      shopName: 'Studio Thuê Máy',
+      industryId: 'camera_rental',
+      businessTypes: ['service'],
+    });
+    assert.equal(blankCustom.workspacePatch.industryId, 'rental');
+    assert.deepEqual(blankCustom.workspacePatch.businessTypes, ['service']);
+  });
+
+  it('guards cart bounds, date range boundaries, cashbook P&L anti-double-counting, and RBAC keys', () => {
+    // calculateCartTotals boundary clamping
+    const clampedCart = calculateCartTotals(
+      [{ price: 20000, qty: 2, itemDiscount: 99999 }],
+      150,
+      { discountType: 'percent', surcharge: -5000 }
+    );
+    assert.deepEqual(clampedCart, { subtotal: 0, discount: 0, surcharge: 0, total: 0 });
+
+    const pct150 = calculateCartTotals([{ price: 50000, qty: 1 }], 150, {
+      discountType: 'percent',
+      surcharge: 10000,
+    });
+    assert.deepEqual(pct150, { subtotal: 50000, discount: 50000, surcharge: 10000, total: 10000 });
+
+    // filterByPeriod exact day & custom range boundaries
+    const now = new Date(2026, 11, 27, 15, 0, 0);
+    const datedItems = [
+      { id: 'd0', dateStr: '27/12/2026' },
+      { id: 'd6', dateStr: '21/12/2026' },
+      { id: 'd7', dateStr: '20/12/2026' },
+      { id: 'future', dateStr: '28/12/2026' },
+      { id: 'endTs', createdAt: { seconds: Math.floor(new Date(2026, 11, 27, 23, 59, 59).getTime() / 1000) } },
+    ];
+    assert.deepEqual(filterByPeriod(datedItems, '7d', now).map((x) => x.id), ['d0', 'd6', 'endTs']);
+    assert.deepEqual(
+      filterByPeriod(datedItems, 'custom:2026-12-20..2026-12-27', now).map((x) => x.id),
+      ['d0', 'd6', 'd7', 'endTs']
+    );
+
+    // summarizePeriodFinancials: pos_order cashbook (includeInPnl: false) not double-counted; refunded excluded
+    const fin = summarizePeriodFinancials({
+      orders: [
+        { id: 'POS-1', total: 300000, paymentMethod: 'split', splitCashAmount: 100000, splitQrAmount: 200000, dateStr: '27/12/2026', items: [{ id: 'P1', price: 300000, qty: 1 }] },
+        { id: 'POS-2', total: 150000, paymentMethod: 'cash', status: 'refunded', dateStr: '27/12/2026', items: [{ id: 'P1', price: 150000, qty: 1 }] },
+      ],
+      cashbook: [
+        { id: 'TXN-1', type: 'in', source: 'pos_order', includeInPnl: false, amount: 300000, dateStr: '27/12/2026' },
+        { id: 'TXN-2', type: 'out', includeInPnl: true, amount: 50000, dateStr: '27/12/2026' },
+        { id: 'TXN-3', type: 'out', includeInPnl: false, amount: 100000, dateStr: '27/12/2026' },
+      ],
+      products: [{ id: 'P1', cost: 120000, price: 300000 }],
+      period: 'all',
+    });
+    assert.equal(fin.orderCount, 1);
+    assert.equal(fin.orderTotal, 300000);
+    assert.equal(fin.cashOrders, 100000);
+    assert.equal(fin.qrOrders, 200000);
+    assert.equal(fin.extraIn, 0);
+    assert.equal(fin.totalOut, 50000);
+    assert.equal(fin.totalIn, 300000);
+    assert.equal(fin.netCashflow, 250000);
+
+    // hasPermission: expenses -> view_cashbook, shifts -> manage_hr, report_* -> view_reports
+    assert.equal(hasPermission('manager', 'view_cashbook'), true);
+    assert.equal(hasPermission('manager', 'manage_hr'), true);
+    assert.equal(hasPermission('manager', 'view_reports'), true);
+    assert.equal(hasPermission('staff', 'view_cashbook'), false);
+    assert.equal(hasPermission('staff', 'manage_hr'), false);
+    assert.equal(hasPermission('staff', 'view_reports'), false);
+    assert.equal(
+      hasPermission('ROL-100001', 'view_cashbook', { 'ROL-100001': { view_cashbook: true, manage_hr: false } }),
+      true
+    );
+    assert.equal(
+      hasPermission('ROL-100001', 'manage_hr', { 'ROL-100001': { view_cashbook: true, manage_hr: false } }),
+      false
+    );
+  });
+});
+
+describe('M6: Warehouse quotas, location kind & add-on/grandfathering merge', () => {
+  it('defines maxWarehouses across all tiers in PLAN_LIMITS', () => {
+    assert.equal(PLAN_LIMITS.free.maxWarehouses, 1);
+    assert.equal(PLAN_LIMITS.go.maxWarehouses, 1);
+    assert.equal(PLAN_LIMITS.plus.maxWarehouses, 1);
+    assert.equal(PLAN_LIMITS.starter.maxWarehouses, 1);
+    assert.equal(PLAN_LIMITS.lifetime_plus.maxWarehouses, 1);
+    assert.equal(PLAN_LIMITS.pro.maxWarehouses, 5);
+    assert.equal(PLAN_LIMITS.lifetime.maxWarehouses, 5);
+    assert.equal(PLAN_LIMITS.lifetime_pro.maxWarehouses, 5);
+  });
+
+  it('computes getEffectiveMaxWarehouses with clamping and fallback', () => {
+    assert.equal(getEffectiveMaxWarehouses('free', 0), 1);
+    assert.equal(getEffectiveMaxWarehouses('go', 2), 3);
+    assert.equal(getEffectiveMaxWarehouses('plus', 1), 2);
+    assert.equal(getEffectiveMaxWarehouses('pro', 3), 8);
+    assert.equal(getEffectiveMaxWarehouses('lifetime_pro', 2), 7);
+    assert.equal(getEffectiveMaxWarehouses('go', -5), 1);
+    assert.equal(getEffectiveMaxWarehouses('go', 'invalid'), 1);
+    assert.equal(getEffectiveMaxWarehouses('go', null), 1);
+    assert.equal(getEffectiveMaxWarehouses('unknown_tier', 2), 3);
+    assert.equal(getEffectiveMaxBranches('go', -2), 1);
+  });
+
+  it('classifies locations via getLocationKind (explicit kind, CN-/BR- prefix, default warehouse)', () => {
+    assert.equal(getLocationKind({ id: 'KHO-01', kind: 'branch' }), 'branch');
+    assert.equal(getLocationKind({ id: 'CN-01', kind: 'warehouse' }), 'warehouse');
+    assert.equal(getLocationKind({ id: 'CN-100001' }), 'branch');
+    assert.equal(getLocationKind({ id: 'cn-200002' }), 'branch');
+    assert.equal(getLocationKind({ id: 'BR-001' }), 'branch');
+    assert.equal(getLocationKind({ id: 'br-south' }), 'branch');
+    assert.equal(getLocationKind({ id: 'KHO-100001' }), 'warehouse');
+    assert.equal(getLocationKind({ id: 'WH-01' }), 'warehouse');
+    assert.equal(getLocationKind({}), 'warehouse');
+    assert.equal(getLocationKind(null), 'warehouse');
+  });
+
+  it('applies extraWarehouses add-ons, -1 unlimited preservation, and grandfathered limits merge', () => {
+    const goAddons = applyAddonsToLimits(PLAN_LIMITS.go, { extraBranches: 2, extraWarehouses: 3 });
+    assert.equal(goAddons.maxBranches, 3);
+    assert.equal(goAddons.maxWarehouses, 4);
+
+    const clampedAddons = applyAddonsToLimits(PLAN_LIMITS.go, { extraWarehouses: -4, extraBranches: 'bad' });
+    assert.equal(clampedAddons.maxWarehouses, 1);
+    assert.equal(clampedAddons.maxBranches, 1);
+
+    const unlimAddons = applyAddonsToLimits(
+      { ...PLAN_LIMITS.pro, maxBranches: -1, maxWarehouses: -1 },
+      { extraBranches: 2, extraWarehouses: 4 }
+    );
+    assert.equal(unlimAddons.maxBranches, -1);
+    assert.equal(unlimAddons.maxWarehouses, -1);
+
+    const gfHigher = getEffectiveLimits('plus', false, {
+      tier: 'plus',
+      grandfathering: true,
+      lockedLimits: { maxWarehouses: 3, maxBranches: 2 },
+      extraWarehouses: 2,
+    });
+    assert.equal(gfHigher.maxWarehouses, 5);
+    assert.equal(gfHigher.maxBranches, 2);
+
+    const gfProUpgrade = mergeGrandfatheredLimits(PLAN_LIMITS.pro, { maxWarehouses: 2 });
+    assert.equal(gfProUpgrade.maxWarehouses, 5);
+
+    const gfUnlim = getEffectiveLimits('plus', false, {
+      tier: 'plus',
+      grandfathering: true,
+      lockedLimits: { maxWarehouses: -1 },
+      extraWarehouses: 3,
+    });
+    assert.equal(gfUnlim.maxWarehouses, -1);
+  });
+});
+
+describe('M6: SidebarNav permissions, groups, routing & enableShifts gating', async () => {
+  const sidebarPath = fileURLToPath(new URL('../components/SidebarNav.jsx', import.meta.url));
+  const bundled = await esbuildBundle({
+    entryPoints: [sidebarPath],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+  });
+  const sidebarMod = await import(
+    `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`
+  );
+  const { PERM_BY_TAB, buildSidebarGroups, resolveActiveRouteId, canAccessNavTab, getPageTitleByTab } = sidebarMod;
+
+  it('keeps pos out of sidebar sales group while preserving pos always permission', () => {
+    assert.equal(PERM_BY_TAB.pos, 'always');
+    const groups = buildSidebarGroups({
+      preset: { id: 'retail_fnb', enableShifts: true, hasBom: true },
+      industryId: 'retail_fnb',
+      roleMode: 'owner',
+    });
+    const allSidebarTabIds = groups.flatMap((g) => g.items.map((it) => it.id));
+    assert.equal(allSidebarTabIds.includes('pos'), false);
+
+    const salesGroup = groups.find((g) => g.id === 'sales');
+    assert.ok(salesGroup);
+    assert.deepEqual(
+      salesGroup.items.map((i) => i.id),
+      ['orders', 'bookings', 'promotions']
+    );
+  });
+
+  it('maps and resolves all 10 new tab IDs across PERM_BY_TAB, groups, titles & RBAC', () => {
+    const newTabs = [
+      { id: 'customer_groups', perm: 'manage_customers', group: 'customers' },
+      { id: 'customer_loyalty', perm: 'manage_customers', group: 'customers' },
+      { id: 'product_categories', perm: 'manage_inventory', group: 'goods' },
+      { id: 'product_options', perm: 'manage_inventory', group: 'goods' },
+      { id: 'product_combos', perm: 'manage_inventory', group: 'goods' },
+      { id: 'product_price_books', perm: 'manage_inventory', group: 'goods' },
+      { id: 'hr_roster', perm: 'manage_hr', group: 'hr' },
+      { id: 'shifts_checklist', perm: 'manage_hr', group: 'hr' },
+      { id: 'shifts_eod', perm: 'manage_hr', group: 'hr' },
+      { id: 'hr_attendance', perm: 'manage_hr', group: 'hr' },
+    ];
+
+    const ownerGroups = buildSidebarGroups({
+      preset: { id: 'retail_fnb', enableShifts: true, hasBom: true },
+      industryId: 'retail_fnb',
+      roleMode: 'owner',
+    });
+
+    for (const spec of newTabs) {
+      assert.equal(PERM_BY_TAB[spec.id], spec.perm);
+      assert.equal(resolveActiveRouteId({ tab: spec.id }), spec.id);
+      const title = getPageTitleByTab({ tab: spec.id });
+      assert.ok(title && title !== 'Trang chủ & Việc hôm nay', `Missing dedicated title for ${spec.id}`);
+      const grp = ownerGroups.find((g) => g.id === spec.group);
+      assert.ok(grp && grp.items.some((it) => it.id === spec.id), `${spec.id} missing in group ${spec.group}`);
+      assert.equal(canAccessNavTab(spec.id, { roleMode: 'owner', preset: { id: 'retail_fnb', enableShifts: true } }), true);
+      const expectedDefaultStaff = spec.perm === 'manage_customers';
+      assert.equal(
+        canAccessNavTab(spec.id, { roleMode: 'staff', preset: { id: 'retail_fnb', enableShifts: true } }),
+        expectedDefaultStaff
+      );
+      assert.equal(
+        canAccessNavTab(spec.id, {
+          roleMode: 'staff',
+          preset: { id: 'retail_fnb', enableShifts: true },
+          rolePermissions: { staff: { [spec.perm]: false } },
+        }),
+        false
+      );
+      assert.equal(
+        canAccessNavTab(spec.id, {
+          roleMode: 'staff',
+          preset: { id: 'retail_fnb', enableShifts: true },
+          rolePermissions: { staff: { [spec.perm]: true } },
+        }),
+        true
+      );
+    }
+  });
+
+  it('hides shifts, shifts_checklist, and shifts_eod when enableShifts === false unless customized', () => {
+    const noShiftCtx = {
+      preset: { id: 'rental', enableShifts: false },
+      industryId: 'rental',
+      roleMode: 'owner',
+      navPrefs: { customized: false },
+    };
+    assert.equal(canAccessNavTab('shifts', noShiftCtx), false);
+    assert.equal(canAccessNavTab('shifts_checklist', noShiftCtx), false);
+    assert.equal(canAccessNavTab('shifts_eod', noShiftCtx), false);
+    assert.equal(canAccessNavTab('hr_roster', noShiftCtx), true);
+    assert.equal(canAccessNavTab('hr_attendance', noShiftCtx), true);
+
+    const noShiftGroups = buildSidebarGroups(noShiftCtx);
+    const hrIds = noShiftGroups.find((g) => g.id === 'hr')?.items.map((i) => i.id) || [];
+    assert.equal(hrIds.includes('shifts'), false);
+    assert.equal(hrIds.includes('shifts_checklist'), false);
+    assert.equal(hrIds.includes('shifts_eod'), false);
+    assert.equal(hrIds.includes('hr_roster'), true);
+    assert.equal(hrIds.includes('hr_attendance'), true);
+
+    const customizedCtx = { ...noShiftCtx, navPrefs: { customized: true } };
+    assert.equal(canAccessNavTab('shifts', customizedCtx), true);
+    assert.equal(canAccessNavTab('shifts_checklist', customizedCtx), true);
+    assert.equal(canAccessNavTab('shifts_eod', customizedCtx), true);
+  });
+});
+
+describe('Phase IV M2: shopCode, CORE_VERSION v2.0.0 & pickNewerSemver', async () => {
+  const posStorePath = fileURLToPath(new URL('./posStore.js', import.meta.url));
+  const memDocs = new Map();
+  const mockDb = { __isMockDb: true };
+
+  const firestoreMockSrc = `
+    const store = globalThis.__FDL_TEST_MEM_DOCS__;
+    export function doc(_db, ...segments) {
+      return { path: segments.join('/'), id: segments[segments.length - 1] };
+    }
+    export function collection(_db, ...segments) {
+      return { path: segments.join('/') };
+    }
+    export async function getDoc(ref) {
+      const val = store.get(ref.path);
+      return {
+        id: ref.id,
+        exists: () => val !== undefined,
+        data: () => (val ? { ...val } : undefined),
+      };
+    }
+    export async function getDocs() { return { empty: true, docs: [] }; }
+    export async function setDoc(ref, data, opts = {}) {
+      const prev = store.get(ref.path);
+      if (opts && opts.merge && prev) {
+        store.set(ref.path, { ...prev, ...data });
+      } else {
+        store.set(ref.path, { ...data });
+      }
+    }
+    export async function deleteDoc(ref) { store.delete(ref.path); }
+    export async function addDoc() { return { id: 'mock' }; }
+    export function increment(n) { return n; }
+    export function onSnapshot() { return () => {}; }
+    export async function runTransaction() {}
+    export function serverTimestamp() { return { __serverTimestamp: true }; }
+    export function writeBatch() { return { set() {}, delete() {}, async commit() {} }; }
+  `;
+
+  globalThis.__FDL_TEST_MEM_DOCS__ = memDocs;
+  globalThis.__FDL_TEST_MOCK_DB__ = mockDb;
+
+  const bundledPosStore = await esbuildBundle({
+    entryPoints: [posStorePath],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    plugins: [
+      {
+        name: 'mock-firebase-for-m2',
+        setup(build) {
+          build.onResolve({ filter: /^firebase\/firestore$/ }, () => ({
+            path: 'firebase/firestore',
+            namespace: 'mock-fs',
+          }));
+          build.onLoad({ filter: /.*/, namespace: 'mock-fs' }, () => ({
+            contents: firestoreMockSrc,
+            loader: 'js',
+          }));
+          build.onResolve({ filter: /^\.\.\/firebase$/ }, () => ({
+            path: '../firebase',
+            namespace: 'mock-fb',
+          }));
+          build.onLoad({ filter: /.*/, namespace: 'mock-fb' }, () => ({
+            contents: 'export const db = globalThis.__FDL_TEST_MOCK_DB__;',
+            loader: 'js',
+          }));
+        },
+      },
+    ],
+  });
+
+  const posStoreMod = await import(
+    `data:text/javascript;base64,${Buffer.from(bundledPosStore.outputFiles[0].text).toString('base64')}`
+  );
+  const {
+    SHOP_CODE_ALPHABET,
+    isValidShopCode,
+    generateShopCode,
+    ensureWorkspaceShopCode,
+    regenerateWorkspaceShopCode,
+    syncShopCodeMetadata,
+    resolveShopCodeOrSlug,
+    CORE_VERSION,
+    DEFAULT_VERSIONS,
+    pickNewerSemver,
+  } = posStoreMod;
+
+  it('validates 10-char [A-Za-z0-9] shop codes and generates unbiased random codes', () => {
+    assert.equal(SHOP_CODE_ALPHABET.length, 62);
+    assert.equal(/^[A-Za-z0-9]{62}$/.test(SHOP_CODE_ALPHABET), true);
+
+    assert.equal(isValidShopCode('k9Xm2pQ8vR'), true);
+    assert.equal(isValidShopCode('  AbCdEf1234  '), true);
+    assert.equal(isValidShopCode('short9char'), true); // 10 chars
+    assert.equal(isValidShopCode('tooShort9'), false);
+    assert.equal(isValidShopCode('tooLong1234'), false);
+    assert.equal(isValidShopCode('bad-char12'), false);
+    assert.equal(isValidShopCode('bad_char12'), false);
+    assert.equal(isValidShopCode(''), false);
+    assert.equal(isValidShopCode(null), false);
+    assert.equal(isValidShopCode(1234567890), false);
+
+    const samples = new Set();
+    for (let i = 0; i < 50; i += 1) {
+      const code = generateShopCode();
+      assert.equal(code.length, 10);
+      assert.equal(/^[A-Za-z0-9]{10}$/.test(code), true);
+      assert.equal(isValidShopCode(code), true);
+      samples.add(code);
+    }
+    assert.equal(samples.size, 50);
+  });
+
+  it('upgrades CORE_VERSION and DEFAULT_VERSIONS to v2.0.0 and prevents stale semver downgrades', () => {
+    assert.equal(CORE_VERSION, 'v2.0.0');
+    assert.equal(DEFAULT_VERSIONS.coreVersion, 'v2.0.0');
+
+    assert.equal(pickNewerSemver('v1.2.0', 'v2.0.0'), 'v2.0.0');
+    assert.equal(pickNewerSemver('v2.0.0', 'v2.0.0'), 'v2.0.0');
+    assert.equal(pickNewerSemver('v2.0.1', 'v2.0.0'), 'v2.0.1');
+    assert.equal(pickNewerSemver('v2.1.0', 'v2.0.0'), 'v2.1.0');
+    assert.equal(pickNewerSemver('v10.0.0', 'v2.0.0'), 'v10.0.0');
+    assert.equal(pickNewerSemver('', 'v2.0.0'), 'v2.0.0');
+    assert.equal(pickNewerSemver(null, 'v2.0.0'), 'v2.0.0');
+  });
+
+  it('manages shop_codes lifecycle: claim, bounds, rotation, metadata sync & resolution', async () => {
+    memDocs.clear();
+    const owner = { uid: 'uid_owner_1' };
+    const wsId = 'uid_owner_1_pos_spa_salon';
+
+    // Claim candidate code from OnboardingModal + create workspace doc before shop_codes doc
+    const claimed = await ensureWorkspaceShopCode(owner, wsId, {
+      shopCode: 'AbC123xYz9',
+      shopName: '',
+      tagline: 'T'.repeat(250),
+      logoUrl: 'data:image/png;base64,' + 'A'.repeat(390001),
+      industry: 'spa_salon',
+      businessTypes: ['service', 'commerce', 'INVALID', 'service'],
+    });
+    assert.equal(claimed, 'AbC123xYz9');
+
+    const wsDoc = memDocs.get(`webapp_workspaces/${wsId}`);
+    assert.equal(wsDoc.ownerUid, owner.uid);
+    assert.equal(wsDoc.shopCode, 'AbC123xYz9');
+
+    const codeDoc = memDocs.get('shop_codes/AbC123xYz9');
+    assert.equal(codeDoc.code, 'AbC123xYz9');
+    assert.equal(codeDoc.wsId, wsId);
+    assert.equal(codeDoc.shopName, 'Cửa hàng của tôi');
+    assert.equal(codeDoc.tagline.length, 200);
+    assert.equal(codeDoc.logoUrl, '');
+    assert.deepEqual(codeDoc.businessTypes, ['service', 'commerce']);
+
+    // Resolving valid code returns metadata
+    const resolved = await resolveShopCodeOrSlug({ shopCode: 'AbC123xYz9' });
+    assert.equal(resolved.found, true);
+    assert.equal(resolved.kind, 'code');
+    assert.equal(resolved.wsId, wsId);
+    assert.equal(resolved.industry, 'spa_salon');
+
+    // Sync metadata respects shopName fallback and omits >390k logoUrl
+    await syncShopCodeMetadata(owner, wsId, 'AbC123xYz9', {
+      shopName: 'Spa Hoa Lan',
+      logoUrl: 'data:image/png;base64,shortlogo',
+    });
+    assert.equal(memDocs.get('shop_codes/AbC123xYz9').shopName, 'Spa Hoa Lan');
+    assert.equal(memDocs.get('shop_codes/AbC123xYz9').logoUrl, 'data:image/png;base64,shortlogo');
+
+    await syncShopCodeMetadata(owner, wsId, 'AbC123xYz9', {
+      shopName: '   ',
+      logoUrl: 'B'.repeat(390005),
+    });
+    assert.equal(memDocs.get('shop_codes/AbC123xYz9').shopName, 'Cửa hàng của tôi');
+    assert.equal(memDocs.get('shop_codes/AbC123xYz9').logoUrl, 'data:image/png;base64,shortlogo');
+
+    // Sanitize relative logoUrl to '' while preserving https:// and data:image/
+    await syncShopCodeMetadata(owner, wsId, 'AbC123xYz9', {
+      logoUrl: 'https://cdn.example.com/logo.png',
+    });
+    assert.equal(memDocs.get('shop_codes/AbC123xYz9').logoUrl, 'https://cdn.example.com/logo.png');
+
+    await syncShopCodeMetadata(owner, wsId, 'AbC123xYz9', {
+      logoUrl: '/assets/logo.jpg',
+    });
+    assert.equal(memDocs.get('shop_codes/AbC123xYz9').logoUrl, '');
+
+    const relativeCreateCode = await ensureWorkspaceShopCode(owner, 'uid_owner_1_pos_fashion', {
+      shopName: 'Shop Thời Trang',
+      logoUrl: '/assets/logo.jpg',
+      industry: 'fashion',
+    });
+    assert.equal(isValidShopCode(relativeCreateCode), true);
+    assert.equal(memDocs.get(`shop_codes/${relativeCreateCode}`).logoUrl, '');
+
+    // Rotate code: creates new code, updates workspace, deletes old code
+    const rotated = await regenerateWorkspaceShopCode(owner, wsId, 'AbC123xYz9', {
+      shopName: 'Spa Hoa Lan Mới',
+    });
+    assert.equal(isValidShopCode(rotated), true);
+    assert.notEqual(rotated, 'AbC123xYz9');
+    assert.equal(memDocs.get('shop_codes/AbC123xYz9'), undefined);
+    assert.equal(memDocs.get(`webapp_workspaces/${wsId}`).shopCode, rotated);
+
+    const expiredOld = await resolveShopCodeOrSlug({ shopCode: 'AbC123xYz9' });
+    assert.deepEqual(expiredOld, { found: false, kind: 'code', expired: true });
+
+    // Legacy slug fallback
+    memDocs.set('shop_slugs/tiem-tra-may', { slug: 'tiem-tra-may', wsId: 'uid_2_pos', shopName: 'Tiệm Trà Mây' });
+    const slugRes = await resolveShopCodeOrSlug({ shopSlug: 'tiem-tra-may' });
+    assert.deepEqual(slugRes, { found: true, kind: 'slug', slug: 'tiem-tra-may', wsId: 'uid_2_pos', shopName: 'Tiệm Trà Mây' });
+  });
+});
+
+describe('Phase IV M3: SidebarNav SX/DV gating across industries & v2.0.0 defaults', async () => {
+  const fs = await import('node:fs');
+  const sidebarPath = fileURLToPath(new URL('../components/SidebarNav.jsx', import.meta.url));
+  const pricingPath = fileURLToPath(new URL('../components/PricingSection.jsx', import.meta.url));
+  const bundled = await esbuildBundle({
+    entryPoints: [sidebarPath],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+  });
+  const sidebarMod = await import(
+    `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`
+  );
+  const { buildSidebarGroups, canAccessNavTab } = sidebarMod;
+
+  const hasSidebarItem = (groups, itemId) =>
+    groups.some((g) => g.items.some((it) => it.id === itemId));
+
+  it('gates bookings (DV) and materials/production (SX) strictly by explicit businessTypes across all industries', () => {
+    const targetIds = Array.from(
+      new Set(['retail_fnb', 'restaurant', 'spa_salon', 'fashion', ...Object.keys(INDUSTRY_PRESETS)])
+    );
+
+    for (const indId of targetIds) {
+      const preset = resolveIndustryPreset(indId);
+
+      // 1. Commerce-only: neither bookings nor materials/production
+      const tmOnlyCtx = { preset, industryId: indId, businessTypes: ['commerce'], roleMode: 'owner' };
+      const tmGroups = buildSidebarGroups(tmOnlyCtx);
+      assert.equal(hasSidebarItem(tmGroups, 'bookings'), false, `${indId} TM-only should hide bookings`);
+      assert.equal(hasSidebarItem(tmGroups, 'materials'), false, `${indId} TM-only should hide materials`);
+      assert.equal(canAccessNavTab('bookings', tmOnlyCtx), false, `${indId} TM-only canAccessNavTab(bookings)`);
+      assert.equal(canAccessNavTab('materials', tmOnlyCtx), false, `${indId} TM-only canAccessNavTab(materials)`);
+      assert.equal(canAccessNavTab('production', tmOnlyCtx), false, `${indId} TM-only canAccessNavTab(production)`);
+
+      // 2. Commerce + Production (SX): materials shown, bookings hidden
+      const sxCtx = { preset, industryId: indId, businessTypes: ['commerce', 'production'], roleMode: 'owner' };
+      const sxGroups = buildSidebarGroups(sxCtx);
+      assert.equal(hasSidebarItem(sxGroups, 'bookings'), false, `${indId} SX should hide bookings`);
+      assert.equal(hasSidebarItem(sxGroups, 'materials'), true, `${indId} SX should show materials`);
+      assert.equal(canAccessNavTab('bookings', sxCtx), false);
+      assert.equal(canAccessNavTab('materials', sxCtx), true);
+      assert.equal(canAccessNavTab('production', sxCtx), true);
+
+      // 3. Commerce + Service (DV): bookings shown, materials hidden
+      const dvCtx = { preset, industryId: indId, businessTypes: ['commerce', 'service'], roleMode: 'owner' };
+      const dvGroups = buildSidebarGroups(dvCtx);
+      assert.equal(hasSidebarItem(dvGroups, 'bookings'), true, `${indId} DV should show bookings`);
+      assert.equal(hasSidebarItem(dvGroups, 'materials'), false, `${indId} DV should hide materials`);
+      assert.equal(canAccessNavTab('bookings', dvCtx), true);
+      assert.equal(canAccessNavTab('materials', dvCtx), false);
+      assert.equal(canAccessNavTab('production', dvCtx), false);
+
+      // 4. All 3 business types: both shown
+      const allCtx = {
+        preset,
+        industryId: indId,
+        businessTypes: ['commerce', 'production', 'service'],
+        roleMode: 'owner',
+      };
+      const allGroups = buildSidebarGroups(allCtx);
+      assert.equal(hasSidebarItem(allGroups, 'bookings'), true);
+      assert.equal(hasSidebarItem(allGroups, 'materials'), true);
+      assert.equal(canAccessNavTab('bookings', allCtx), true);
+      assert.equal(canAccessNavTab('materials', allCtx), true);
+      assert.equal(canAccessNavTab('production', allCtx), true);
+    }
+  });
+
+  it('preserves backward compatibility when businessTypes is omitted for F&B and hasBom industries', () => {
+    for (const fnbInd of ['retail_fnb', 'restaurant', 'coffee_tea', 'central_kitchen']) {
+      const preset = resolveIndustryPreset(fnbInd);
+      const omittedCtx = { preset, industryId: fnbInd, roleMode: 'owner' };
+      const groups = buildSidebarGroups(omittedCtx);
+      assert.equal(hasSidebarItem(groups, 'bookings'), true, `${fnbInd} omitted should keep bookings`);
+      assert.equal(canAccessNavTab('bookings', omittedCtx), true);
+      assert.equal(hasSidebarItem(groups, 'materials'), Boolean(preset.hasBom));
+      assert.equal(canAccessNavTab('materials', omittedCtx), Boolean(preset.hasBom));
+    }
+
+    const fashionPreset = resolveIndustryPreset('fashion');
+    const fashionOmitted = { preset: fashionPreset, industryId: 'fashion', roleMode: 'owner' };
+    assert.equal(hasSidebarItem(buildSidebarGroups(fashionOmitted), 'bookings'), false);
+    assert.equal(hasSidebarItem(buildSidebarGroups(fashionOmitted), 'materials'), Boolean(fashionPreset.hasBom));
+
+    const spaPreset = resolveIndustryPreset('spa_salon');
+    const spaOmitted = { preset: spaPreset, industryId: 'spa_salon', roleMode: 'owner' };
+    assert.equal(hasSidebarItem(buildSidebarGroups(spaOmitted), 'bookings'), true);
+    assert.equal(hasSidebarItem(buildSidebarGroups(spaOmitted), 'materials'), Boolean(spaPreset.hasBom));
+  });
+
+  it('uses v2.0.0 version defaults in SidebarNav and PricingSection', () => {
+    const sidebarSrc = fs.readFileSync(sidebarPath, 'utf8');
+    const pricingSrc = fs.readFileSync(pricingPath, 'utf8');
+    assert.equal(sidebarSrc.includes("'v2.0.0'"), true);
+    assert.equal(sidebarSrc.includes("'v1.2.0'"), false);
+    assert.equal(pricingSrc.includes("coreVersion = 'v2.0.0'"), true);
+    assert.equal(pricingSrc.includes("industryVersion = 'v2.0.0'"), true);
+    assert.equal(pricingSrc.includes("coreVersion || 'v2.0.0'"), true);
+    assert.equal(pricingSrc.includes("industryVersion || 'v2.0.0'"), true);
+    assert.equal(pricingSrc.includes("'v1.2.0'"), false);
   });
 });

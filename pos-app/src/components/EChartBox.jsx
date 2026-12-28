@@ -29,7 +29,7 @@ export default function EChartBox({ option, className = 'w-full h-56', style }) 
         textStyle: { fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif' },
         ...opt,
       },
-      { notMerge: replay }
+      true
     );
   };
 

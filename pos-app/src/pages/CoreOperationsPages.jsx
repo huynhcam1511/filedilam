@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   Clock,
@@ -8,9 +8,10 @@ import {
   Truck,
   X,
   ArrowDownToLine,
-  ArrowRight,
   Trash2,
   CalendarClock,
+  Eye,
+  HelpCircle,
   Pencil,
   Printer,
   ListChecks,
@@ -21,13 +22,20 @@ import { db } from '../firebase';
 import { getTodayKey, computeRecipeCost, validateProductionOrder, computeAttendanceHours, computeStockInTotals } from '../services/quota';
 import { createStockInTransaction } from '../services/posStore';
 import { DEFAULT_SHIFT_CHECKLISTS } from '../services/masterCatalogs';
+import { isDateLocked, loadSecurityConfig, normalizeDateToYmd } from '../services/auditLog';
 import FilterDropdown from '../components/FilterDropdown';
 import SaaSSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
-import GuidedSetupChecklist from '../components/GuidedSetupChecklist';
-import { evaluateBomSetup } from '../services/setupProgress';
+import ConfirmDialog from '../components/ConfirmDialog';
+import ReceiptModal from '../components/ReceiptModal';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
+
+function formatLockYmdToDmy(ymd) {
+  const norm = normalizeDateToYmd(ymd);
+  if (!norm) return '';
+  return `${norm.slice(8, 10)}/${norm.slice(5, 7)}/${norm.slice(0, 4)}`;
+}
 
 /**
  * CORE 5: MỞ / CHỐT CA & BÀN GIAO KÉT TIỀN
@@ -35,24 +43,35 @@ const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) +
 export function ShiftsPage({
   user,
   wsId,
+  workspace = null,
+  shopBrand = null,
+  preset = null,
+  securityConfig = null,
+  initialSubTab = 'shifts',
   orders = [],
   cashbook = [],
   products = [],
   shifts = [],
   staffList = [],
-  roster = {},
   attendance = [],
   onLocalShiftAdd,
   onLocalShiftUpdate,
   onLocalCashbookAdd,
   onLocalProductPatch,
-  onLocalStaffAdd,
-  onLocalStaffDelete,
-  onLocalRosterChange,
   onLocalAttendanceAdd,
   onLocalAttendanceUpdate,
+  onOpenTour,
 }) {
-  const [subTab, setSubTab] = useState('cashier'); // 'cashier' | 'eod' | 'roster' | 'attendance' | 'staff'
+  const normalizeShiftsSubTab = (val) => {
+    if (val === 'checklist' || val === 'eod') return val;
+    return 'shifts';
+  };
+  const [subTab, setSubTab] = useState(() => normalizeShiftsSubTab(initialSubTab)); // 'shifts' | 'checklist' | 'eod'
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(normalizeShiftsSubTab(initialSubTab));
+    }
+  }, [initialSubTab]);
   const [eodCashCounted, setEodCashCounted] = useState('');
   const [eodAutoBalanceCash, setEodAutoBalanceCash] = useState(true);
   const [eodStockCounts, setEodStockCounts] = useState({});
@@ -66,11 +85,13 @@ export function ShiftsPage({
     }
   });
   const [query, setQuery] = useState('');
-  const [paidFilter, setPaidFilter] = useState('ALL');
+  const [shiftStatusFilter, setShiftStatusFilter] = useState('ALL'); // 'ALL' | 'open' | 'closed' | 'diff'
   const [openMenuId, setOpenMenuId] = useState(null);
+  const [detailShift, setDetailShift] = useState(null);
+  const [confirmCloseShiftOpen, setConfirmCloseShiftOpen] = useState(false);
+  const [confirmCloseEodOpen, setConfirmCloseEodOpen] = useState(false);
+  const [confirmDeleteChk, setConfirmDeleteChk] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [staffDrawerOpen, setStaffDrawerOpen] = useState(false);
-  const [attDrawerOpen, setAttDrawerOpen] = useState(false);
   const [openingCash, setOpeningCash] = useState('500000');
   const [staffName, setStaffName] = useState(() => staffList[0]?.name || user?.displayName || 'Thu ngân ca');
   const [shiftSlot, setShiftSlot] = useState('Ca Sáng (08:00–14:00)');
@@ -80,16 +101,6 @@ export function ShiftsPage({
   const [autoCheckIn, setAutoCheckIn] = useState(true);
   const [closingCash, setClosingCash] = useState('');
   const [closeNote, setCloseNote] = useState('');
-  const [newEmpName, setNewEmpName] = useState('');
-  const [newEmpPhone, setNewEmpPhone] = useState('');
-  const [newEmpRole, setNewEmpRole] = useState('Thu ngân');
-  const [newEmpPay, setNewEmpPay] = useState('180000');
-  const [newEmpOtRate, setNewEmpOtRate] = useState('35000');
-  const [newEmpAllowance, setNewEmpAllowance] = useState('400000');
-  const [newEmpBonus, setNewEmpBonus] = useState('0');
-  const [attStaffName, setAttStaffName] = useState(() => staffList[0]?.name || '');
-  const [attOtHours, setAttOtHours] = useState('0');
-  const [attNote, setAttNote] = useState('');
   const [msg, setMsg] = useState('');
   const [checklists, setChecklists] = useState(() => {
     try {
@@ -115,6 +126,36 @@ export function ShiftsPage({
     () => (shifts || []).find((s) => s.status === 'open') || null,
     [shifts]
   );
+
+  useEffect(() => {
+    if (!openMenuId) return undefined;
+    const onDocDown = () => setOpenMenuId(null);
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setOpenMenuId(null);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openMenuId]);
+
+  const filteredShifts = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (shifts || []).filter((s) => {
+      if (shiftStatusFilter === 'open' && s.status !== 'open') return false;
+      if (shiftStatusFilter === 'closed' && s.status === 'open') return false;
+      if (shiftStatusFilter === 'diff' && (s.status === 'open' || Number(s.diff || 0) === 0)) return false;
+      if (!q) return true;
+      return (
+        String(s.id || '').toLowerCase().includes(q) ||
+        String(s.staffName || '').toLowerCase().includes(q) ||
+        String(s.shiftSlot || '').toLowerCase().includes(q) ||
+        String(s.note || '').toLowerCase().includes(q)
+      );
+    });
+  }, [shifts, query, shiftStatusFilter]);
 
   const shiftStats = useMemo(() => {
     const shiftDate = activeShift?.date || getTodayKey();
@@ -217,8 +258,7 @@ export function ShiftsPage({
     setTimeout(() => setMsg(''), 2800);
   };
 
-  const handleCloseShift = async (e) => {
-    e.preventDefault();
+  const executeCloseShift = async () => {
     if (!activeShift) return;
     const now = new Date();
     const todayVn = getTodayKey(now).split('-').reverse().join('/');
@@ -267,102 +307,16 @@ export function ShiftsPage({
     setClosingCash('');
     setCloseNote('');
     setDrawerOpen(false);
+    setConfirmCloseShiftOpen(false);
     setMsg(`Đã chốt ca ${activeShift.id}${openAtt ? ' & ghi nhận Ra Ca chấm công' : ''}.`);
     setTimeout(() => setMsg(''), 3000);
   };
 
-  const handleAddStaff = async (e) => {
+  const handleCloseShift = (e) => {
     e.preventDefault();
-    if (!newEmpName.trim()) return;
-    const id = `EMP-${Date.now().toString().slice(-6)}`;
-    const emp = {
-      id,
-      name: newEmpName.trim(),
-      phone: newEmpPhone.trim(),
-      role: newEmpRole,
-      payPerShift: Math.max(0, Number(newEmpPay) || 0),
-      otRate: Math.max(0, Number(newEmpOtRate) || 0),
-      allowance: Math.max(0, Number(newEmpAllowance) || 0),
-      bonus: Math.max(0, Number(newEmpBonus) || 0),
-      deduction: 0,
-    };
-    if (typeof onLocalStaffAdd === 'function') onLocalStaffAdd(emp);
-    if (user?.uid && wsId) {
-      setDoc(doc(db, 'webapp_workspaces', wsId, 'staff', id), {
-        ...emp,
-        createdAt: serverTimestamp(),
-      }).catch(() => {});
-    }
-    setNewEmpName('');
-    setNewEmpPhone('');
-    setNewEmpBonus('0');
-    setStaffDrawerOpen(false);
-    setMsg(`Đã thêm nhân viên ${emp.name} (${id}).`);
-    setTimeout(() => setMsg(''), 2500);
+    if (!activeShift) return;
+    setConfirmCloseShiftOpen(true);
   };
-
-  const handleCheckIn = async (e) => {
-    e.preventDefault();
-    const targetEmp = staffList.find((s) => s.name === attStaffName) || staffList[0];
-    if (!targetEmp) return;
-    const now = new Date();
-    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const id = `ATT-${Date.now().toString().slice(-6)}`;
-    const rec = {
-      id,
-      staffId: targetEmp.id,
-      staffName: targetEmp.name,
-      date: now.toLocaleDateString('vi-VN'),
-      checkIn: hhmm,
-      checkOut: '',
-      hours: 0,
-      otHours: Math.max(0, Number(attOtHours) || 0),
-      note: attNote.trim() || 'Chấm công trên app',
-    };
-    if (typeof onLocalAttendanceAdd === 'function') onLocalAttendanceAdd(rec);
-    if (user?.uid && wsId) {
-      setDoc(doc(db, 'webapp_workspaces', wsId, 'attendance', id), {
-        ...rec,
-        createdAt: serverTimestamp(),
-      }).catch(() => {});
-    }
-    setAttOtHours('0');
-    setAttNote('');
-    setAttDrawerOpen(false);
-    setMsg(`Đã chấm công vào ca cho ${targetEmp.name} lúc ${hhmm}.`);
-    setTimeout(() => setMsg(''), 2500);
-  };
-
-  const handleCheckOut = (att) => {
-    const now = new Date();
-    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const [inH, inM] = String(att.checkIn || '08:00').split(':').map((x) => Number(x) || 0);
-    const diffHours = Math.max(1, Math.round(((now.getHours() * 60 + now.getMinutes() - (inH * 60 + inM)) / 60) * 10) / 10);
-    const autoOt = diffHours > 8 ? Math.round((diffHours - 8) * 10) / 10 : Number(att.otHours) || 0;
-    const patch = { checkOut: hhmm, hours: diffHours, otHours: autoOt };
-    if (typeof onLocalAttendanceUpdate === 'function') onLocalAttendanceUpdate(att.id, patch);
-    if (user?.uid && wsId) {
-      setDoc(doc(db, 'webapp_workspaces', wsId, 'attendance', att.id), { ...patch, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
-    }
-    setMsg(`Đã chấm công ra ca cho ${att.staffName} (${diffHours}h${autoOt > 0 ? `, OT ${autoOt}h` : ''}).`);
-    setTimeout(() => setMsg(''), 3000);
-  };
-
-  const handleAssignRoster = (slotKey, empName) => {
-    if (typeof onLocalRosterChange === 'function') {
-      onLocalRosterChange(slotKey, empName);
-    }
-    if (user?.uid && wsId) {
-      setDoc(
-        doc(db, 'webapp_workspaces', wsId, 'roster', 'week'),
-        { ...roster, [slotKey]: empName, updatedAt: serverTimestamp() },
-        { merge: true }
-      ).catch(() => {});
-    }
-  };
-
-  const weekDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-  const shiftSlots = ['Sáng', 'Chiều', 'Tối', 'Tăng ca OT'];
 
   const eodCashNum = eodCashCounted === '' ? shiftStats.expectedCash : Number(eodCashCounted) || 0;
   const eodCashDiff = eodCashNum - shiftStats.expectedCash;
@@ -379,8 +333,7 @@ export function ShiftsPage({
     }).length;
   }, [eodProducts, eodStockCounts]);
 
-  const handleCloseEndOfDay = async (e) => {
-    e.preventDefault();
+  const executeCloseEndOfDay = async () => {
     const todayIso = activeShift?.date || getTodayKey();
     const todayVn = todayIso.split('-').reverse().join('/');
     const eodId = `EOD-${todayIso.replace(/-/g, '').slice(2)}`;
@@ -458,8 +411,14 @@ export function ShiftsPage({
     setEodCashCounted('');
     setEodStockCounts({});
     setEodNote('');
+    setConfirmCloseEodOpen(false);
     setMsg(`Đã chốt kết thúc ngày ${todayVn} (${eodId}): Két ${eodCashDiff === 0 ? 'khớp 100%' : 'đã cân bằng'}, cập nhật ${stockAdjustments.length} mã kho.`);
     setTimeout(() => setMsg(''), 4000);
+  };
+
+  const handleCloseEndOfDay = (e) => {
+    e.preventDefault();
+    setConfirmCloseEodOpen(true);
   };
 
   const handleToggleChecklistItem = (itemId) => {
@@ -527,55 +486,78 @@ export function ShiftsPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 pt-2.5 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-5 flex-wrap">
-          {[
-            { id: 'cashier', label: 'Bàn giao Két Ca' },
-            { id: 'checklist', label: `Checklist Ca (${activeShift ? `${activeChecklistDoneCount}/${checklists.length}` : checklists.length})` },
-            { id: 'eod', label: 'Chốt ngày & Kiểm đếm' },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setSubTab(t.id)}
-              className={`pb-2.5 text-xs font-semibold border-b-2 transition whitespace-nowrap ${
-                subTab === t.id
-                  ? 'border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-          {msg && <span className="text-xs font-semibold text-emerald-700 pb-2.5">{msg}</span>}
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {subTab === 'shifts' ? (
+            <>
+              <div className="relative w-56">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Mã ca, tên nhân viên..."
+                  className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    aria-label="Xóa tìm kiếm ca"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <FilterDropdown
+                label="Trạng thái ca"
+                value={shiftStatusFilter}
+                onChange={setShiftStatusFilter}
+                options={[
+                  { value: 'ALL', label: 'Tất cả' },
+                  { value: 'open', label: 'Đang mở' },
+                  { value: 'closed', label: 'Đã chốt' },
+                  { value: 'diff', label: 'Chênh lệch két' },
+                ]}
+              />
+            </>
+          ) : (
+            <span className="text-xs font-semibold text-slate-900">
+              {subTab === 'checklist'
+                ? `Checklist ca làm • ${activeShift ? `${activeChecklistDoneCount}/${checklists.length} hoàn thành` : `${checklists.length} đầu việc`}`
+                : 'Chốt ngày & Kiểm đếm'}
+            </span>
+          )}
+          {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)]">{msg}</span>}
         </div>
-        <div className="flex items-center gap-2 pb-2">
+        <div className="flex items-center gap-2 shrink-0">
+          {onOpenTour && (
+            <button
+              type="button"
+              onClick={() => onOpenTour(subTab === 'checklist' ? 'shifts_checklist' : subTab === 'eod' ? 'shifts_eod' : 'shifts')}
+              title="Hướng dẫn nhanh"
+              aria-label="Hướng dẫn nhanh"
+              className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-[var(--fdl-primary-text)] inline-flex items-center justify-center transition shrink-0"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+          )}
           {subTab === 'checklist' ? (
             <button
               type="button"
               onClick={() => setChkDrawerOpen(true)}
-              className="h-8 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition"
             >
               <Plus className="w-3.5 h-3.5" /> Thêm đầu việc Checklist
             </button>
-          ) : subTab === 'staff' ? (
+          ) : subTab === 'eod' ? (
             <button
               type="button"
-              onClick={() => setStaffDrawerOpen(true)}
-              className="h-8 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              onClick={() => setConfirmCloseEodOpen(true)}
+              className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition"
             >
-              <Plus className="w-3.5 h-3.5" /> Thêm nhân viên
-            </button>
-          ) : subTab === 'attendance' ? (
-            <button
-              type="button"
-              onClick={() => {
-                if (!attStaffName && staffList[0]) setAttStaffName(staffList[0].name);
-                setAttDrawerOpen(true);
-              }}
-              className="h-8 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5"
-            >
-              <Clock className="w-3.5 h-3.5" /> Chấm công Vào Ca
+              <CheckCircle2 className="w-3.5 h-3.5" /> Chốt Kết Thúc Ngày
             </button>
           ) : activeShift ? (
             <button
@@ -584,7 +566,7 @@ export function ShiftsPage({
                 setClosingCash(String(shiftStats.expectedCash));
                 setDrawerOpen(true);
               }}
-              className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition"
             >
               <CheckCircle2 className="w-3.5 h-3.5" /> Chốt ca &amp; Bàn giao
             </button>
@@ -592,7 +574,7 @@ export function ShiftsPage({
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="h-8 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition"
             >
               <Clock className="w-3.5 h-3.5" /> Mở Ca Mới
             </button>
@@ -600,54 +582,67 @@ export function ShiftsPage({
         </div>
       </header>
 
-      {subTab === 'cashier' && (
+      {subTab === 'shifts' && (
       <div className="flex-1 min-h-0 overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="text-xs font-semibold text-slate-700">
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã Ca</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Nhân viên</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Trạng thái</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Đầu ca</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Bán tiền mặt</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">VietQR</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thực đếm</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Chênh lệch</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã ca</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Nhân viên</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Giờ mở / đóng</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Trạng thái</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Đầu ca</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Bán tiền mặt</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">VietQR</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Thực đếm</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Chênh lệch</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-10"></th>
             </tr>
           </thead>
           <tbody>
-            {shifts.map((s) => (
+            {filteredShifts.map((s) => {
+              const menuOpen = openMenuId === s.id;
+              return (
               <tr
                 key={s.id}
-                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                onClick={() => setDetailShift(s)}
+                className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
               >
-                <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">{s.id}</td>
-                <td className="px-4 py-3 text-xs font-medium text-slate-900">
+                <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">{s.id}</td>
+                <td className="px-3.5 py-2.5 text-xs font-medium text-slate-900">
                   <div>{s.staffName}</div>
-                  <div className="text-[11px] font-light text-slate-900">{s.openedAtStr || s.date}</div>
+                  {s.shiftSlot && <div className="text-[11px] font-light text-slate-900">{s.shiftSlot}</div>}
                 </td>
-                <td className="px-4 py-3 text-xs font-medium whitespace-nowrap">
+                <td className="px-3.5 py-2.5 text-xs whitespace-nowrap leading-tight">
+                  <div className="font-mono text-[11px] font-light text-slate-900">
+                    Mở: {s.openedAtStr || s.date || '—'}
+                  </div>
+                  <div className="font-mono text-[11px] font-light text-slate-900 mt-0.5">
+                    Đóng: {s.status === 'open' ? 'Đang hoạt động' : s.closedAtStr || '—'}
+                  </div>
+                </td>
+                <td className="px-3.5 py-2.5 text-xs font-medium whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5">
-                    <span className={`w-1.5 h-1.5 rounded-full ${s.status === 'open' ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                    <span className={`w-1.5 h-1.5 rounded-full ${s.status === 'open' ? 'bg-[var(--fdl-primary)]' : 'bg-slate-400'}`} />
                     <span>{s.status === 'open' ? 'Đang mở' : 'Đã chốt'}</span>
                   </span>
                 </td>
-                <td className="px-4 py-3 text-xs text-right tabular-nums">{formatVnd(s.openingCash ?? s.openCash ?? 0)}</td>
-                <td className="px-4 py-3 text-xs text-right tabular-nums">
+                <td className="px-3.5 py-2.5 text-xs text-right tabular-nums">{formatVnd(s.openingCash ?? s.openCash ?? 0)}</td>
+                <td className="px-3.5 py-2.5 text-xs text-right tabular-nums">
                   {s.status === 'open' ? formatVnd(shiftStats.cashSales) : formatVnd(s.cashSales)}
                 </td>
-                <td className="px-4 py-3 text-xs text-right tabular-nums text-blue-600">
+                <td className="px-3.5 py-2.5 text-xs text-right tabular-nums text-blue-600">
                   {s.status === 'open' ? formatVnd(shiftStats.qrSales) : formatVnd(s.qrSales)}
                 </td>
-                <td className="px-4 py-3 text-xs font-bold text-right tabular-nums">
+                <td className="px-3.5 py-2.5 text-xs font-bold text-right tabular-nums">
                   {s.status === 'open' ? '—' : formatVnd(s.closingCash)}
                 </td>
                 <td
-                  className={`px-4 py-3 text-xs font-bold text-right tabular-nums ${
+                  className={`px-3.5 py-2.5 text-xs font-bold text-right tabular-nums ${
                     s.status === 'open'
                       ? 'text-slate-400'
                       : Number(s.diff) === 0
-                      ? 'text-emerald-700'
+                      ? 'text-emerald-700' // semantic-status
                       : Number(s.diff) > 0
                       ? 'text-blue-600'
                       : 'text-rose-600'
@@ -655,12 +650,68 @@ export function ShiftsPage({
                 >
                   {s.status === 'open' ? '—' : Number(s.diff) === 0 ? 'Khớp' : formatVnd(s.diff)}
                 </td>
+                <td className="px-3.5 py-2.5 text-right whitespace-nowrap relative" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    aria-label="Thao tác ca làm việc"
+                    onClick={() => setOpenMenuId(menuOpen ? null : s.id)}
+                    className="p-1.5 rounded-lg text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-800 hover:bg-slate-100 transition"
+                  >
+                    <MoreVertical className="w-4 h-4" />
+                  </button>
+                  {menuOpen && (
+                    <div
+                      onMouseDown={(e) => e.stopPropagation()}
+                      className="absolute right-4 top-10 z-40 w-48 rounded-xl border border-slate-200 bg-white shadow-xl p-1 space-y-0.5 text-left animate-popover-in"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          setDetailShift(s);
+                        }}
+                        className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span>Xem chi tiết</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          handlePrintShiftSlip(s);
+                        }}
+                        className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <Printer className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span>In phiếu kết ca</span>
+                      </button>
+                      {s.status === 'open' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            setClosingCash(String(shiftStats.expectedCash));
+                            setDrawerOpen(true);
+                          }}
+                          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)]"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>Chốt ca</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </td>
               </tr>
-            ))}
-            {shifts.length === 0 && (
+              );
+            })}
+            {filteredShifts.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-12 text-center text-xs font-light text-slate-900">
-                  Chưa có ca làm việc nào được ghi nhận. Bấm "Mở Ca Mới" để bắt đầu kiểm soát tiền két.
+                <td colSpan={10} className="px-4 py-12 text-center text-xs font-light text-slate-900">
+                  {shifts.length === 0
+                    ? 'Chưa có ca làm việc nào được ghi nhận. Bấm "Mở Ca Mới" để bắt đầu kiểm soát tiền két.'
+                    : 'Không có ca làm việc nào phù hợp với bộ lọc.'}
                 </td>
               </tr>
             )}
@@ -699,7 +750,7 @@ export function ShiftsPage({
                   <td className="px-4 py-3.5 font-mono text-[11px] font-light text-slate-900 whitespace-nowrap">{chk.id}</td>
                   <td className="px-4 py-3.5 whitespace-nowrap">
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-900">
-                      <span className={`w-1.5 h-1.5 rounded-full ${chk.stage === 'Đầu ca' ? 'bg-emerald-500' : chk.stage === 'Đóng ca' ? 'bg-indigo-500' : 'bg-amber-500'}`} />
+                      <span className={`w-1.5 h-1.5 rounded-full ${chk.stage === 'Đầu ca' ? 'bg-[var(--fdl-primary)]' : chk.stage === 'Đóng ca' ? 'bg-indigo-500' : 'bg-amber-500'}`} />
                       {chk.stage}
                     </span>
                   </td>
@@ -710,7 +761,7 @@ export function ShiftsPage({
                   <td className="px-4 py-3.5 text-right">
                     <button
                       type="button"
-                      onClick={() => persistChecklists(checklists.filter((x) => x.id !== chk.id))}
+                      onClick={() => setConfirmDeleteChk(chk)}
                       className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                       title="Xóa đầu việc"
                     >
@@ -746,7 +797,7 @@ export function ShiftsPage({
                 </div>
                 <div className="py-2 flex justify-between">
                   <span className="font-light text-slate-900">+ Bán tiền mặt trong ngày</span>
-                  <span className="font-semibold text-emerald-700 tabular-nums">+{formatVnd(shiftStats.cashSales)}</span>
+                  <span className="font-semibold text-[var(--fdl-primary-text)] tabular-nums">+{formatVnd(shiftStats.cashSales)}</span>
                 </div>
                 <div className="py-2 flex justify-between">
                   <span className="font-light text-slate-900">+ Thu ngoài / - Chi tiền mặt</span>
@@ -754,7 +805,7 @@ export function ShiftsPage({
                 </div>
                 <div className="py-2.5 flex justify-between font-bold text-slate-900">
                   <span>Tiền mặt phải có trong két</span>
-                  <span className="text-sm text-emerald-700 tabular-nums">{formatVnd(shiftStats.expectedCash)}</span>
+                  <span className="text-sm text-[var(--fdl-primary-text)] tabular-nums">{formatVnd(shiftStats.expectedCash)}</span>
                 </div>
               </div>
 
@@ -770,7 +821,7 @@ export function ShiftsPage({
                 />
                 <div className="flex items-center justify-between text-xs pt-1">
                   <span className="font-light text-slate-900">Chênh lệch két:</span>
-                  <span className={`font-extrabold tabular-nums ${eodCashDiff === 0 ? 'text-emerald-700' : eodCashDiff > 0 ? 'text-blue-600' : 'text-rose-600'}`}>
+                  <span className={`font-extrabold tabular-nums ${eodCashDiff === 0 ? 'text-[var(--fdl-primary-text)]' : eodCashDiff > 0 ? 'text-blue-600' : 'text-rose-600'}`}>
                     {eodCashDiff === 0 ? 'Khớp két 100%' : eodCashDiff > 0 ? `+Dư ${formatVnd(eodCashDiff)}` : `-Thiếu ${formatVnd(Math.abs(eodCashDiff))}`}
                   </span>
                 </div>
@@ -878,7 +929,7 @@ export function ShiftsPage({
                       <td className="py-3 px-4 font-light text-slate-900">{h.date} ({h.closedAt})</td>
                       <td className="py-3 px-4 text-right tabular-nums">{formatVnd(h.expectedCash)}</td>
                       <td className="py-3 px-4 text-right font-bold tabular-nums">{formatVnd(h.countedCash)}</td>
-                      <td className={`py-3 px-4 text-right font-bold tabular-nums ${h.cashDiff === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      <td className={`py-3 px-4 text-right font-bold tabular-nums ${h.cashDiff === 0 ? 'text-[var(--fdl-primary-text)]' : 'text-amber-700'}`}>
                         {h.cashDiff === 0 ? 'Khớp' : formatVnd(h.cashDiff)}
                       </td>
                       <td className="py-3 px-4 text-right">{h.stockAdjustedCount} mã</td>
@@ -891,253 +942,6 @@ export function ShiftsPage({
           )}
         </form>
       )}
-
-      {subTab === 'roster' && (
-      <div className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="text-xs font-semibold text-slate-700">
-              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 w-36 whitespace-nowrap">Ca làm</th>
-              {weekDays.map((d) => (
-                <th key={d} className="sticky top-0 z-20 bg-white h-10 px-3 py-2.5 border-b border-slate-200 text-center whitespace-nowrap">
-                  {d}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {shiftSlots.map((slot) => (
-              <tr key={slot} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
-                <td className="px-4 py-3.5 text-xs font-semibold text-slate-900 whitespace-nowrap">
-                  Ca {slot}
-                </td>
-                {weekDays.map((d) => {
-                  const key = `${slot}_${d}`;
-                  const val = roster[key] || '';
-                  return (
-                    <td key={key} className="px-2 py-2.5">
-                      <SaaSSelect
-                        value={val}
-                        size="sm"
-                        onChange={(next) => handleAssignRoster(key, next)}
-                        placeholder="-- Trống --"
-                        options={[
-                          { value: '', label: '-- Trống --' },
-                          ...staffList.map((emp) => ({ value: emp.name, label: emp.name })),
-                        ]}
-                      />
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      )}
-
-      {subTab === 'attendance' && (
-      <div className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="text-xs font-semibold text-slate-700">
-              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã CC</th>
-              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Nhân viên</th>
-              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Ngày</th>
-              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Giờ vào / ra</th>
-              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Tổng giờ</th>
-              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Giờ OT</th>
-              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 whitespace-nowrap">Ghi chú</th>
-              <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 text-right w-28"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {attendance.length === 0 && (
-              <tr>
-                <td colSpan={8} className="px-4 py-12 text-center text-xs font-light text-slate-900">
-                  Chưa có lượt chấm công nào. Bấm &ldquo;Chấm công Vào Ca&rdquo; để ghi nhận giờ làm.
-                </td>
-              </tr>
-            )}
-            {attendance.map((att) => (
-              <tr key={att.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
-                <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">{att.id}</td>
-                <td className="px-4 py-3 text-xs font-semibold text-slate-900">{att.staffName}</td>
-                <td className="px-4 py-3 font-mono text-xs font-light text-slate-900">{att.date}</td>
-                <td className="px-4 py-3 font-mono text-xs text-slate-900">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span>{att.checkIn}</span>
-                    <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
-                    <span>{att.checkOut || <span className="text-emerald-700 font-bold">Đang làm</span>}</span>
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-xs font-semibold text-right tabular-nums">{att.hours || 0}h</td>
-                <td className="px-4 py-3 text-xs font-bold text-amber-600 text-right tabular-nums">+{att.otHours || 0}h</td>
-                <td className="px-4 py-3 text-xs font-light text-slate-900">{att.note || '-'}</td>
-                <td className="px-4 py-3 text-right">
-                  {!att.checkOut && (
-                    <button
-                      type="button"
-                      onClick={() => handleCheckOut(att)}
-                      className="h-7 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold"
-                    >
-                      Ra Ca
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      )}
-
-      {subTab === 'staff' && (
-      <div className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="text-xs font-semibold text-slate-700">
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã NV</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Họ tên &amp; Vai trò</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Lương Ca</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Số ca</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Tiền OT</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Phụ cấp &amp; Thưởng</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thực lĩnh tạm tính</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-12"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {staffList.map((emp) => {
-              const assignedCount = Object.values(roster || {}).filter((n) => n === emp.name).length;
-              const otHours = (attendance || [])
-                .filter((a) => a.staffName === emp.name)
-                .reduce((s, a) => s + (Number(a.otHours) || 0), 0);
-              const otPay = Math.round(otHours * (Number(emp.otRate) || 35000));
-              const allowance = Number(emp.allowance) || 0;
-              const bonusNet = (Number(emp.bonus) || 0) - (Number(emp.deduction) || 0);
-              const estPay = assignedCount * (Number(emp.payPerShift) || 0) + otPay + allowance + bonusNet;
-              return (
-                <tr key={emp.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
-                  <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">{emp.id}</td>
-                  <td className="px-4 py-3 text-xs font-semibold text-slate-900">
-                    <div>{emp.name}</div>
-                    <div className="text-[11px] font-light text-slate-900">{emp.role}{emp.phone ? ` • ${emp.phone}` : ''}</div>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-right tabular-nums">{formatVnd(emp.payPerShift)}</td>
-                  <td className="px-4 py-3 text-xs font-bold text-slate-800 text-right tabular-nums">{assignedCount} ca</td>
-                  <td className="px-4 py-3 text-xs text-right tabular-nums">
-                    <div className="font-semibold text-amber-600">{formatVnd(otPay)}</div>
-                    <div className="text-[11px] font-light text-slate-900">{otHours}h OT</div>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-right tabular-nums">
-                    <div>{formatVnd(allowance + bonusNet)}</div>
-                    {Number(emp.deduction) > 0 && <div className="text-[11px] text-rose-500">Trừ {formatVnd(emp.deduction)}</div>}
-                  </td>
-                  <td className="px-4 py-3 text-xs font-extrabold text-emerald-700 text-right tabular-nums">{formatVnd(estPay)}</td>
-                  <td className="px-4 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => typeof onLocalStaffDelete === 'function' && onLocalStaffDelete(emp.id)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                      title="Xóa nhân viên"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      )}
-
-      <SideDrawer
-        open={staffDrawerOpen}
-        onClose={() => setStaffDrawerOpen(false)}
-        title="Thêm nhân viên mới"
-        onSubmit={handleAddStaff}
-        footer={
-          <>
-            <button type="button" onClick={() => setStaffDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
-            <button type="submit" className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold">Lưu nhân viên</button>
-          </>
-        }
-      >
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1">Họ tên nhân viên *</label>
-          <input type="text" required value={newEmpName} onChange={(e) => setNewEmpName(e.target.value)} placeholder="VD: Nguyễn Văn B" className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]" />
-        </div>
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1">Số điện thoại</label>
-          <input type="text" value={newEmpPhone} onChange={(e) => setNewEmpPhone(e.target.value)} placeholder="090..." className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]" />
-        </div>
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1">Vai trò trong quán</label>
-          <SaaSSelect
-            size="md"
-            value={newEmpRole}
-            onChange={setNewEmpRole}
-            options={[
-              { value: 'Quản lý', label: 'Quản lý' },
-              { value: 'Thu ngân', label: 'Thu ngân' },
-              { value: 'Pha chế / Phục vụ', label: 'Pha chế / Phục vụ' },
-            ]}
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Mức lương / Ca (VNĐ)</label>
-            <input type="number" min="0" value={newEmpPay} onChange={(e) => setNewEmpPay(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums" />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Đơn giá OT / Giờ</label>
-            <input type="number" min="0" value={newEmpOtRate} onChange={(e) => setNewEmpOtRate(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums" />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Phụ cấp / Trợ cấp tháng</label>
-            <input type="number" min="0" value={newEmpAllowance} onChange={(e) => setNewEmpAllowance(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums" />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Thưởng / Trợ cấp thêm</label>
-            <input type="number" min="0" value={newEmpBonus} onChange={(e) => setNewEmpBonus(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums" />
-          </div>
-        </div>
-      </SideDrawer>
-
-      <SideDrawer
-        open={attDrawerOpen}
-        onClose={() => setAttDrawerOpen(false)}
-        title="Chấm công Vào Ca & Tăng ca OT"
-        onSubmit={handleCheckIn}
-        footer={
-          <>
-            <button type="button" onClick={() => setAttDrawerOpen(false)} className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold">Hủy</button>
-            <button type="submit" className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold">Xác nhận Vào Ca</button>
-          </>
-        }
-      >
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1">Chọn nhân viên *</label>
-          <SaaSSelect
-            size="md"
-            value={attStaffName}
-            onChange={setAttStaffName}
-            options={staffList.map((s) => ({ value: s.name, label: `${s.name} (${s.role})` }))}
-          />
-        </div>
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1">Số giờ OT đăng ký thêm (nếu có)</label>
-          <input type="number" step="0.5" min="0" value={attOtHours} onChange={(e) => setAttOtHours(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums" />
-        </div>
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1">Ghi chú ca làm</label>
-          <input type="text" value={attNote} onChange={(e) => setAttNote(e.target.value)} placeholder="VD: Trực thay ca tối..." className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
-        </div>
-      </SideDrawer>
 
       <SideDrawer
         open={drawerOpen}
@@ -1294,7 +1098,7 @@ export function ShiftsPage({
                     </div>
                     <div className="py-2 flex justify-between">
                       <span className="font-light text-slate-900">Bán hàng tiền mặt</span>
-                      <span className="font-bold text-emerald-700 tabular-nums">+{formatVnd(shiftStats.cashSales)}</span>
+                      <span className="font-bold text-[var(--fdl-primary-text)] tabular-nums">+{formatVnd(shiftStats.cashSales)}</span>
                     </div>
                     <div className="py-2 flex justify-between">
                       <span className="font-light text-slate-900">Chi tiền mặt trong ca</span>
@@ -1306,7 +1110,7 @@ export function ShiftsPage({
                     </div>
                     <div className="py-2 flex justify-between text-xs">
                       <span className="font-light text-slate-900">Tiến độ Checklist Ca</span>
-                      <span className={`font-bold ${activeChecklistDoneCount >= checklists.length ? 'text-emerald-700' : 'text-amber-600'}`}>
+                      <span className={`font-bold ${activeChecklistDoneCount >= checklists.length ? 'text-[var(--fdl-primary-text)]' : 'text-amber-600'}`}>
                         {activeChecklistDoneCount}/{checklists.length} đầu việc
                       </span>
                     </div>
@@ -1325,7 +1129,7 @@ export function ShiftsPage({
                     {closingCash !== '' && (() => {
                       const diff = (Number(closingCash) || 0) - shiftStats.expectedCash;
                       return (
-                        <div className={`mt-1.5 text-xs font-bold ${diff === 0 ? 'text-emerald-700' : diff > 0 ? 'text-blue-600' : 'text-rose-600'}`}>
+                        <div className={`mt-1.5 text-xs font-bold ${diff === 0 ? 'text-[var(--fdl-primary-text)]' : diff > 0 ? 'text-blue-600' : 'text-rose-600'}`}>
                           {diff === 0 ? '✓ Khớp hoàn toàn với tiền trong két' : diff > 0 ? `+ Dư két ${formatVnd(diff)}` : `- Thiếu két ${formatVnd(Math.abs(diff))}`}
                         </div>
                       );
@@ -1397,6 +1201,144 @@ export function ShiftsPage({
           </div>
         </div>
       </SideDrawer>
+      <SideDrawer
+        open={Boolean(detailShift)}
+        onClose={() => setDetailShift(null)}
+        title={detailShift ? `Chi tiết ca ${detailShift.id}` : ''}
+        subtitle={detailShift ? `${detailShift.staffName || ''} • ${detailShift.shiftSlot || ''}` : ''}
+        footer={
+          detailShift && (
+            <div className="w-full flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => handlePrintShiftSlip(detailShift)}
+                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5" /> In phiếu kết ca
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDetailShift(null)}
+                  className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Đóng
+                </button>
+                {detailShift.status === 'open' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailShift(null);
+                      setClosingCash(String(shiftStats.expectedCash));
+                      setDrawerOpen(true);
+                    }}
+                    className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold"
+                  >
+                    Chốt ca này
+                  </button>
+                )}
+              </div>
+            </div>
+          )
+        }
+      >
+        {detailShift && (
+          <div className="divide-y divide-slate-100 text-xs">
+            <div className="py-2.5 flex justify-between gap-2">
+              <span className="font-light text-slate-900">Trạng thái</span>
+              <span className="font-semibold text-slate-900">{detailShift.status === 'open' ? 'Đang mở' : 'Đã chốt'}</span>
+            </div>
+            <div className="py-2.5 flex justify-between gap-2">
+              <span className="font-light text-slate-900">Giờ mở ca</span>
+              <span className="font-mono font-light text-slate-900">{detailShift.openedAtStr || detailShift.date || '—'}</span>
+            </div>
+            <div className="py-2.5 flex justify-between gap-2">
+              <span className="font-light text-slate-900">Giờ đóng ca</span>
+              <span className="font-mono font-light text-slate-900">
+                {detailShift.status === 'open' ? 'Đang hoạt động' : detailShift.closedAtStr || '—'}
+              </span>
+            </div>
+            <div className="py-2.5 flex justify-between gap-2">
+              <span className="font-light text-slate-900">Tiền đầu ca</span>
+              <span className="font-semibold tabular-nums">{formatVnd(detailShift.openingCash ?? detailShift.openCash ?? 0)}</span>
+            </div>
+            <div className="py-2.5 flex justify-between gap-2">
+              <span className="font-light text-slate-900">Bán tiền mặt</span>
+              <span className="font-semibold text-[var(--fdl-primary-text)] tabular-nums">
+                +{formatVnd(detailShift.status === 'open' ? shiftStats.cashSales : detailShift.cashSales)}
+              </span>
+            </div>
+            <div className="py-2.5 flex justify-between gap-2">
+              <span className="font-light text-slate-900">Doanh thu VietQR</span>
+              <span className="font-semibold text-blue-600 tabular-nums">
+                {formatVnd(detailShift.status === 'open' ? shiftStats.qrSales : detailShift.qrSales)}
+              </span>
+            </div>
+            <div className="py-2.5 flex justify-between gap-2">
+              <span className="font-light text-slate-900">Thực đếm cuối ca</span>
+              <span className="font-bold tabular-nums">
+                {detailShift.status === 'open' ? '—' : formatVnd(detailShift.closingCash)}
+              </span>
+            </div>
+            <div className="py-2.5 flex justify-between gap-2">
+              <span className="font-light text-slate-900">Chênh lệch két</span>
+              <span className="font-bold tabular-nums">
+                {detailShift.status === 'open'
+                  ? '—'
+                  : Number(detailShift.diff) === 0
+                  ? 'Khớp'
+                  : formatVnd(detailShift.diff)}
+              </span>
+            </div>
+            {detailShift.note && (
+              <div className="py-2.5 flex justify-between gap-4">
+                <span className="font-light text-slate-900 shrink-0">Ghi chú</span>
+                <span className="text-slate-900 text-right">{detailShift.note}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </SideDrawer>
+
+      <ConfirmDialog
+        open={confirmCloseShiftOpen}
+        tone="primary"
+        title="Xác nhận Chốt ca & Bàn giao két"
+        description={
+          activeShift
+            ? `Chốt ca ${activeShift.id} (${activeShift.staffName}) với tiền mặt thực đếm ${formatVnd(
+                Number(closingCash || shiftStats.expectedCash) || 0
+              )} (Sổ sách: ${formatVnd(shiftStats.expectedCash)})?`
+            : ''
+        }
+        confirmLabel="Xác nhận Chốt Ca"
+        onClose={() => setConfirmCloseShiftOpen(false)}
+        onConfirm={executeCloseShift}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteChk)}
+        tone="danger"
+        title="Xóa đầu việc Checklist?"
+        description={confirmDeleteChk ? `Bạn chắc chắn muốn xóa đầu việc "${confirmDeleteChk.title}"?` : ''}
+        confirmLabel="Xóa đầu việc"
+        onClose={() => setConfirmDeleteChk(null)}
+        onConfirm={() => {
+          if (confirmDeleteChk) persistChecklists(checklists.filter((x) => x.id !== confirmDeleteChk.id));
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmCloseEodOpen}
+        tone="primary"
+        title="Xác nhận Chốt Kết Thúc Ngày"
+        description={`Khóa sổ két tiền thực đếm ${formatVnd(eodCashNum)} (Lệch: ${
+          eodCashDiff === 0 ? 'Khớp 100%' : formatVnd(eodCashDiff)
+        }) và cập nhật ${eodStockDiffCount} mã chênh lệch tồn kho?`}
+        confirmLabel="Chốt Kết Thúc Ngày"
+        onClose={() => setConfirmCloseEodOpen(false)}
+        onConfirm={executeCloseEndOfDay}
+      />
     </div>
   );
 }
@@ -1406,8 +1348,12 @@ export function ShiftsPage({
  */
 export function StockInPage({
   mode = 'commerce', // 'commerce' | 'production'
+  initialSlipType = '', // '' | 'NHAP' | 'XUAT' | 'KIEM_KE' | 'SAN_XUAT' | 'HISTORY'
   user,
   wsId,
+  workspace = null,
+  shopBrand = null,
+  securityConfig = null,
   isDemoMode = false,
   products = [],
   orders = [],
@@ -1420,21 +1366,48 @@ export function StockInPage({
   onLocalStockIn,
   onLocalProductPatch,
   onLocalCashbookAdd,
+  onOpenTour,
   preset,
 }) {
   const isProductionMode = mode === 'production';
-  const bomSetup = useMemo(
-    () => (isProductionMode ? evaluateBomSetup({ products, orders }) : null),
-    [isProductionMode, products, orders]
-  );
   const supplierPartners = useMemo(
     () => (partners || []).filter((p) => p && p.kind === 'supplier'),
     [partners]
   );
   const [query, setQuery] = useState('');
-  const [kindFilter, setKindFilter] = useState('all'); // 'all' | 'nhap' | 'xuat' | 'san_xuat' | 'kiem_ke' | 'mat' | 'debt'
+  const [kindFilter, setKindFilter] = useState(() => {
+    if (isProductionMode || initialSlipType === 'SAN_XUAT') return 'san_xuat';
+    if (initialSlipType === 'NHAP') return 'nhap';
+    if (initialSlipType === 'XUAT') return 'xuat';
+    if (initialSlipType === 'KIEM_KE') return 'kiem_ke';
+    return 'all';
+  }); // 'all' | 'nhap' | 'xuat' | 'san_xuat' | 'kiem_ke' | 'mat' | 'debt'
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [slipType, setSlipType] = useState(isProductionMode ? 'SAN_XUAT' : 'NHAP'); // 'NHAP' | 'XUAT' | 'SAN_XUAT' | 'KIEM_KE'
+  const [slipType, setSlipType] = useState(() => {
+    if (isProductionMode || initialSlipType === 'SAN_XUAT') return 'SAN_XUAT';
+    if (initialSlipType === 'XUAT') return 'XUAT';
+    if (initialSlipType === 'KIEM_KE') return 'KIEM_KE';
+    return 'NHAP';
+  }); // 'NHAP' | 'XUAT' | 'SAN_XUAT' | 'KIEM_KE'
+
+  useEffect(() => {
+    if (isProductionMode || initialSlipType === 'SAN_XUAT') {
+      setKindFilter('san_xuat');
+      setSlipType('SAN_XUAT');
+    } else if (initialSlipType === 'NHAP') {
+      setKindFilter('nhap');
+      setSlipType('NHAP');
+    } else if (initialSlipType === 'XUAT') {
+      setKindFilter('xuat');
+      setSlipType('XUAT');
+    } else if (initialSlipType === 'KIEM_KE') {
+      setKindFilter('kiem_ke');
+      setSlipType('KIEM_KE');
+    } else if (initialSlipType === 'HISTORY') {
+      setKindFilter('all');
+      setSlipType('NHAP');
+    }
+  }, [initialSlipType, isProductionMode]);
   const [warehouseId, setWarehouseId] = useState(() => catalogs?.warehouses?.[0]?.id || 'KHO-100001');
   const [exportReason, setExportReason] = useState('Xuất bán sỉ / đại lý');
   const [actualStockCount, setActualStockCount] = useState('');
@@ -1454,7 +1427,14 @@ export function StockInPage({
   const [importFee, setImportFee] = useState('');
   const [paidAmount, setPaidAmount] = useState('');
   const [showExtended, setShowExtended] = useState(false);
+  const [drawerError, setDrawerError] = useState('');
+  const [printStockRecord, setPrintStockRecord] = useState(null);
   const [msg, setMsg] = useState('');
+
+  const resolvedSecurityConfig = useMemo(
+    () => securityConfig || loadSecurityConfig(wsId, user?.email || ''),
+    [securityConfig, wsId, user?.email]
+  );
 
   const warehouseOptions = useMemo(
     () => (Array.isArray(catalogs?.warehouses) && catalogs.warehouses.length ? catalogs.warehouses : [{ id: 'KHO-100001', name: 'Kho chính cửa hàng' }]),
@@ -1581,35 +1561,26 @@ export function StockInPage({
     setImportFee('');
     setPaidAmount('');
     setShowExtended(false);
+    setDrawerError('');
     setDrawerOpen(true);
   };
 
   const handlePrintStockSlip = (s) => {
-    const win = window.open('', '_blank', 'width=520,height=640');
-    if (!win) return;
-    const label = s.slipType === 'SAN_XUAT' ? 'PHIẾU SẢN XUẤT / ĐÓNG GÓI' : s.slipType === 'XUAT' ? 'PHIẾU XUẤT KHO' : s.slipType === 'KIEM_KE' ? 'PHIẾU KIỂM KÊ KHO' : 'PHIẾU NHẬP KHO';
-    win.document.write(`
-      <html><head><title>${label} ${s.id}</title>
-      <style>body{font-family:system-ui,sans-serif;padding:24px;font-size:12px;color:#0f172a;max-width:480px;margin:auto}h2{margin:0 0 6px;font-size:16px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border-bottom:1px solid #e2e8f0;padding:8px 4px;text-align:left}th{font-size:11px;color:#64748b;text-transform:uppercase}.right{text-align:right}</style>
-      </head><body>
-        <h2>${label}</h2>
-        <div>Mã phiếu: <strong>${s.id}</strong> • Ngày: ${s.date}</div>
-        <div>Kho: ${s.warehouseName || 'Kho chính'} ${s.supplier ? `• Đối tác/Lý do: ${s.supplier}` : ''}</div>
-        <table>
-          <thead><tr><th>Mặt hàng</th><th class="right">SL</th><th class="right">Đơn giá</th><th class="right">Thành tiền</th></tr></thead>
-          <tbody><tr><td>${s.productName}</td><td class="right">${s.qty} ${s.unit || ''}</td><td class="right">${formatVnd(s.unitCost)}</td><td class="right"><strong>${formatVnd(s.totalAmount)}</strong></td></tr></tbody>
-        </table>
-        ${s.note ? `<p style="margin-top:12px">Ghi chú: ${s.note}</p>` : ''}
-        <script>window.print();</script>
-      </body></html>
-    `);
-    win.document.close();
+    setPrintStockRecord(s);
   };
 
   const handleSubmitStockIn = async (e) => {
     e.preventDefault();
+    setDrawerError('');
     const target = selectedDrawerProduct;
     if (!target) return;
+    const dateFormattedCheck = (stockDate || '').trim() || getTodayKey().split('-').reverse().join('/');
+    if (isDateLocked(dateFormattedCheck, resolvedSecurityConfig)) {
+      const lockMsg = `Kỳ dữ liệu trước ngày ${formatLockYmdToDmy(resolvedSecurityConfig.lockBeforeDate)} đã được khóa sổ kế toán.`;
+      setDrawerError(lockMsg);
+      setMsg(lockMsg);
+      return;
+    }
     const curStock = Number(target.stock || 0);
     const bomCost = Array.isArray(target.recipe) && target.recipe.length > 0 ? computeRecipeCost(target.recipe, products) : 0;
     const costVal = Math.max(0, slipType === 'SAN_XUAT' && bomCost > 0 ? bomCost : Number(unitCost !== '' ? unitCost : target.cost || 0));
@@ -1807,9 +1778,29 @@ export function StockInPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
+      {/* Unified Sticky Toolbar */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="relative w-56">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm mã phiếu, sản phẩm, NCC..."
+              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Xóa tìm kiếm"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
           <FilterDropdown
             label={isProductionMode ? 'Loại lệnh' : 'Loại phiếu'}
             value={kindFilter}
@@ -1827,10 +1818,31 @@ export function StockInPage({
                   ]
             }
           />
-          {msg && <span className="text-xs font-semibold text-emerald-700">{msg}</span>}
+          {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)]">{msg}</span>}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {onOpenTour && (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenTour(
+                  isProductionMode
+                    ? 'production'
+                    : kindFilter === 'xuat'
+                    ? 'stock_out'
+                    : kindFilter === 'kiem_ke'
+                    ? 'stock_audit'
+                    : 'stock_in'
+                )
+              }
+              title="Hướng dẫn nhanh"
+              aria-label="Hướng dẫn nhanh"
+              className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-[var(--fdl-primary-text)] inline-flex items-center justify-center transition shrink-0"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+          )}
           {isProductionMode ? (
             <>
               {onGoMaterials && (
@@ -1845,7 +1857,7 @@ export function StockInPage({
               <button
                 type="button"
                 onClick={() => handleOpenDrawer('SAN_XUAT')}
-                className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+                className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" /> Lập Lệnh Sản xuất
               </button>
@@ -1854,61 +1866,49 @@ export function StockInPage({
             <>
               <button
                 type="button"
-                onClick={() => handleOpenDrawer('XUAT')}
+                onClick={() => handleOpenDrawer(kindFilter === 'xuat' ? 'NHAP' : 'XUAT')}
                 className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
               >
-                + Xuất / Kiểm kho
+                {kindFilter === 'xuat' ? '+ Nhập / Kiểm kho' : '+ Xuất / Kiểm kho'}
               </button>
               <button
                 type="button"
-                onClick={() => handleOpenDrawer('NHAP')}
-                className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+                onClick={() =>
+                  handleOpenDrawer(
+                    kindFilter === 'xuat'
+                      ? 'XUAT'
+                      : kindFilter === 'kiem_ke'
+                      ? 'KIEM_KE'
+                      : 'NHAP'
+                  )
+                }
+                className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
               >
-                <Plus className="w-3.5 h-3.5" /> Tạo Phiếu Nhập
+                <Plus className="w-3.5 h-3.5" />{' '}
+                {kindFilter === 'xuat'
+                  ? 'Tạo Phiếu Xuất'
+                  : kindFilter === 'kiem_ke'
+                  ? 'Lập Phiếu Kiểm kê'
+                  : 'Tạo Phiếu Nhập'}
               </button>
             </>
           )}
         </div>
       </header>
 
-      {isProductionMode && bomSetup && bomSetup.completed < bomSetup.total && (
-        <div className="px-5 pt-3 flex-shrink-0">
-          <GuidedSetupChecklist
-            title="Khởi tạo Kho định lượng (BOM)"
-            progress={bomSetup}
-            storageKey={`fdl_setup_bom_${wsId || 'demo'}`}
-            hideWhenComplete
-            compact
-            onStepAction={(step) => {
-              if (step.id === 'add_material') {
-                if (onGoMaterials) onGoMaterials();
-                else onNavigateTab?.('materials');
-              } else if (step.id === 'attach_bom') {
-                if (onGoInventory) onGoInventory();
-                else onNavigateTab?.('inventory');
-              } else if (step.id === 'test_bom_sale') {
-                onNavigateTab?.('pos');
-              } else if (step.targetTab && onNavigateTab) {
-                onNavigateTab(step.targetTab);
-              }
-            }}
-          />
-        </div>
-      )}
-
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
+        <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Tổng phiếu nhập</p>
           <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{filtered.length} phiếu</p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+        <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Tổng giá trị nhập</p>
-          <p className="text-base font-bold font-heading text-emerald-700 tabular-nums mt-0.5">
+          <p className="text-base font-bold font-heading text-[var(--fdl-primary-text)] tabular-nums mt-0.5">
             {formatVnd(filtered.reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+        <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Đã thanh toán NCC</p>
           <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">
             {formatVnd(
@@ -1924,7 +1924,7 @@ export function StockInPage({
             )}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+        <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Công nợ NCC</p>
           <p className="text-base font-bold font-heading text-amber-600 tabular-nums mt-0.5">
             {formatVnd(
@@ -1965,7 +1965,7 @@ export function StockInPage({
               >
                 <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    <span className={`w-1.5 h-1.5 rounded-full ${s.slipType === 'XUAT' ? 'bg-amber-500' : s.slipType === 'KIEM_KE' ? 'bg-indigo-500' : 'bg-emerald-500'}`} />
+                    <span className={`w-1.5 h-1.5 rounded-full ${s.slipType === 'XUAT' ? 'bg-amber-500' : s.slipType === 'KIEM_KE' ? 'bg-indigo-500' : 'bg-[var(--fdl-primary)]'}`} />
                     <span>{s.id}</span>
                   </div>
                   <div className="text-[11px] font-sans font-light text-slate-900">
@@ -1987,7 +1987,7 @@ export function StockInPage({
                     <span>{s.supplier}</span>
                   </span>
                 </td>
-                <td className={`px-4 py-3.5 text-xs font-bold text-right tabular-nums whitespace-nowrap ${s.slipType === 'XUAT' ? 'text-amber-700' : s.slipType === 'KIEM_KE' ? 'text-indigo-700' : 'text-emerald-700'}`}>
+                <td className={`px-4 py-3.5 text-xs font-bold text-right tabular-nums whitespace-nowrap ${s.slipType === 'XUAT' ? 'text-amber-700' : s.slipType === 'KIEM_KE' ? 'text-indigo-700' : 'text-[var(--fdl-primary-text)]'}`}>
                   {s.slipType === 'KIEM_KE' ? (
                     <div>
                       <div>
@@ -2012,7 +2012,7 @@ export function StockInPage({
                 <td className="px-4 py-3.5 text-xs font-bold text-slate-900 text-right tabular-nums whitespace-nowrap">
                   {s.slipType === 'KIEM_KE' && s.diffValue !== undefined ? (
                     <div>
-                      <div className={s.diffValue < 0 ? 'text-rose-600' : s.diffValue > 0 ? 'text-emerald-700' : 'text-slate-700'}>
+                      <div className={s.diffValue < 0 ? 'text-rose-600' : s.diffValue > 0 ? 'text-[var(--fdl-primary-text)]' : 'text-slate-700'}>
                         {s.diffValue > 0 ? `+${formatVnd(s.diffValue)}` : formatVnd(s.diffValue)}
                       </div>
                       <div className="text-[11px] font-normal text-slate-500">Giá trị lệch</div>
@@ -2066,6 +2066,11 @@ export function StockInPage({
           </>
         }
       >
+              {drawerError && (
+                <div className="border-l-2 border-rose-600 pl-3 py-1 text-xs font-medium text-rose-700">
+                  {drawerError}
+                </div>
+              )}
               <div className="grid grid-cols-4 gap-0.5 rounded-lg bg-slate-100 p-0.5">
                 {[
                   { id: 'NHAP', label: 'Nhập kho' },
@@ -2173,7 +2178,7 @@ export function StockInPage({
                           stocktakePreview.diffQty < 0
                             ? 'text-rose-600'
                             : stocktakePreview.diffQty > 0
-                            ? 'text-emerald-700'
+                            ? 'text-[var(--fdl-primary-text)]'
                             : 'text-slate-700'
                         }`}
                       >
@@ -2187,7 +2192,7 @@ export function StockInPage({
                           stocktakePreview.diffValue < 0
                             ? 'text-rose-600'
                             : stocktakePreview.diffValue > 0
-                            ? 'text-emerald-700'
+                            ? 'text-[var(--fdl-primary-text)]'
                             : 'text-slate-700'
                         }`}
                       >
@@ -2241,7 +2246,7 @@ export function StockInPage({
                 <div className="pt-3 border-t border-slate-100 space-y-2">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-slate-900">Kiểm tra tồn Nguyên vật liệu</span>
-                    <span className="font-bold text-emerald-700 tabular-nums">
+                    <span className="font-bold text-[var(--fdl-primary-text)] tabular-nums">
                       Tối đa làm được: {productionValidation.maxQty} {unitName}
                     </span>
                   </div>
@@ -2255,7 +2260,7 @@ export function StockInPage({
                         return (
                           <div key={r.materialId} className="flex items-center justify-between gap-2 py-0.5 border-b border-slate-100 last:border-0">
                             <span className="text-slate-900 truncate">{mat?.displayName || mat?.name || r.materialId}</span>
-                            <span className={`font-mono tabular-nums whitespace-nowrap ${short > 0 ? 'text-rose-600 font-semibold' : 'text-emerald-700'}`}>
+                            <span className={`font-mono tabular-nums whitespace-nowrap ${short > 0 ? 'text-rose-600 font-semibold' : 'text-[var(--fdl-primary-text)]'}`}>
                               Cần {need} / Có {avail}{short > 0 ? ` (Thiếu ${short})` : ' (Đủ)'}
                             </span>
                           </div>
@@ -2280,7 +2285,6 @@ export function StockInPage({
                           className="underline text-[var(--fdl-primary-text)] whitespace-nowrap inline-flex items-center gap-1"
                         >
                           <span>Đi tới Kho nguyên liệu</span>
-                          <ArrowRight className="w-3 h-3 shrink-0" />
                         </button>
                       )}
                     </div>
@@ -2383,7 +2387,7 @@ export function StockInPage({
                   <div className="pt-3 border-t border-slate-100 space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-light text-slate-900">Phải trả NCC</span>
-                      <span className="font-bold text-emerald-700 tabular-nums">{formatVnd(stockInTotals.netPayable)}</span>
+                      <span className="font-bold text-[var(--fdl-primary-text)] tabular-nums">{formatVnd(stockInTotals.netPayable)}</span>
                     </div>
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-light text-slate-900">Còn nợ NCC</span>
@@ -2398,7 +2402,7 @@ export function StockInPage({
               {(slipType === 'XUAT' || slipType === 'SAN_XUAT') && (
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
                   <span className="text-xs font-light text-slate-900">Thành tiền phiếu:</span>
-                  <span className="text-sm font-extrabold text-emerald-700 tabular-nums">{formatVnd(previewTotal)}</span>
+                  <span className="text-sm font-extrabold text-[var(--fdl-primary-text)] tabular-nums">{formatVnd(previewTotal)}</span>
                 </div>
               )}
 
@@ -2493,6 +2497,17 @@ export function StockInPage({
                 )}
               </div>
       </SideDrawer>
+
+      {printStockRecord && (
+        <ReceiptModal
+          docType="stock_in"
+          docData={printStockRecord}
+          workspace={workspace}
+          shopBrand={shopBrand}
+          preset={preset}
+          onClose={() => setPrintStockRecord(null)}
+        />
+      )}
     </div>
   );
 }
@@ -2537,7 +2552,7 @@ export const EXPENSE_GROUP_COLORS = {
   'Mặt bằng': 'bg-indigo-500',
   'Điện nước': 'bg-sky-500',
   'Internet & POS': 'bg-violet-500',
-  'Nhân viên': 'bg-emerald-500',
+  'Nhân viên': 'bg-[var(--fdl-primary)]',
   'Bảo trì & Vệ sinh': 'bg-teal-500',
   'Nhập hàng': 'bg-amber-500',
   'Chi khác': 'bg-slate-400',
@@ -2554,6 +2569,7 @@ export function RecurringExpensesPage({
   isDemoMode,
   onLocalCashbookAdd,
   onGoCashbook,
+  onOpenTour,
 }) {
   const fixedExpenseGroupOptions = useMemo(() => {
     const fixedFromCat = (catalogs?.expenseCategories || [])
@@ -2605,6 +2621,8 @@ export function RecurringExpensesPage({
   const [payMethod, setPayMethod] = useState('transfer');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [confirmDeleteExp, setConfirmDeleteExp] = useState(null);
+  const [confirmPostTarget, setConfirmPostTarget] = useState(null); // null | { mode: 'single', item } | { mode: 'batch' }
 
   const persist = (next) => {
     setItems(next);
@@ -2837,6 +2855,26 @@ export function RecurringExpensesPage({
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="relative w-56">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm mã, tên khoản chi..."
+              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Xóa tìm kiếm"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
           <FilterDropdown
             label="Trạng thái"
             value={paidFilter}
@@ -2860,6 +2898,17 @@ export function RecurringExpensesPage({
               label: `Chi từ: ${acc.label}`,
             }))}
           />
+          {onOpenTour && (
+            <button
+              type="button"
+              onClick={() => onOpenTour('expenses')}
+              title="Hướng dẫn nhanh"
+              aria-label="Hướng dẫn nhanh"
+              className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-[var(--fdl-primary-text)] inline-flex items-center justify-center transition shrink-0"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+          )}
           {onGoCashbook && (
             <button
               type="button"
@@ -2879,8 +2928,8 @@ export function RecurringExpensesPage({
           <button
             type="button"
             disabled={busy || unpaidActiveItems.length === 0}
-            onClick={handlePostMonth}
-            className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold transition"
+            onClick={() => setConfirmPostTarget({ mode: 'batch' })}
+            className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-xs font-semibold transition"
           >
             {unpaidActiveItems.length === 0
               ? `Đã chi đủ tháng ${monthLabel}`
@@ -2897,22 +2946,22 @@ export function RecurringExpensesPage({
       )}
 
       {/* KPI Strip đồng bộ 3 tầng */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
+        <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Tổng dự kiến / tháng</p>
           <p className="text-base font-bold font-heading text-rose-600 tabular-nums mt-0.5">{formatVnd(totalMonthly)}</p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+        <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Định phí bình quân / ngày</p>
           <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{formatVnd(dailyBreakEven)}</p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+        <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Đã ghi vào Sổ Quỹ ({monthLabel})</p>
-          <p className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">{formatVnd(postedThisMonthTotal)}</p>
+          <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{formatVnd(postedThisMonthTotal)}</p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+        <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Nhóm chi lớn nhất</p>
-          <p className="text-base font-bold text-slate-900 mt-0.5 truncate">{topGroup ? `${topGroup.group} (${topGroup.pct}%)` : '—'}</p>
+          <p className="text-base font-bold font-heading text-slate-900 mt-0.5 truncate">{topGroup ? `${topGroup.group} (${topGroup.pct}%)` : '—'}</p>
         </div>
       </div>
 
@@ -2966,15 +3015,15 @@ export function RecurringExpensesPage({
                 </td>
                 <td className="px-4 py-3 text-center whitespace-nowrap">
                   {paid ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--fdl-primary-text)]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                       Đã chi
                     </span>
                   ) : (
                     <button
                       type="button"
                       disabled={busy || !it.active || Number(it.amount) <= 0}
-                      onClick={() => handlePostSingle(it)}
+                      onClick={() => setConfirmPostTarget({ mode: 'single', item: it })}
                       className="text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline disabled:opacity-40 transition"
                     >
                       Ghi chi
@@ -3007,7 +3056,7 @@ export function RecurringExpensesPage({
                         type="button"
                         onClick={() => {
                           setOpenMenuId(null);
-                          handleDelete(it.id);
+                          setConfirmDeleteExp(it);
                         }}
                         className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 whitespace-nowrap text-left"
                       >
@@ -3147,6 +3196,45 @@ export function RecurringExpensesPage({
                   />
                 </div>
       </SideDrawer>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteExp)}
+        tone="danger"
+        title="Xóa khoản chi định kỳ?"
+        description={
+          confirmDeleteExp
+            ? `Bạn chắc chắn muốn xóa khoản chi "${confirmDeleteExp.title}" (${formatVnd(confirmDeleteExp.amount)})?`
+            : ''
+        }
+        confirmLabel="Xóa khoản chi"
+        onClose={() => setConfirmDeleteExp(null)}
+        onConfirm={() => {
+          if (confirmDeleteExp) handleDelete(confirmDeleteExp.id);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmPostTarget)}
+        tone="primary"
+        title={
+          confirmPostTarget?.mode === 'batch'
+            ? `Ghi ${unpaidActiveItems.length} khoản chi tháng ${monthLabel}?`
+            : 'Xác nhận ghi chi vào Sổ Thu – Chi?'
+        }
+        description={
+          confirmPostTarget?.mode === 'batch'
+            ? `Hệ thống sẽ lập ${unpaidActiveItems.length} phiếu chi vào Sổ Thu – Chi cho tháng ${monthLabel}.`
+            : confirmPostTarget?.item
+            ? `Ghi nhận khoản chi "${confirmPostTarget.item.title}" (${formatVnd(confirmPostTarget.item.amount)}) vào Sổ Thu – Chi?`
+            : ''
+        }
+        confirmLabel="Xác nhận ghi chi"
+        onClose={() => setConfirmPostTarget(null)}
+        onConfirm={() => {
+          if (confirmPostTarget?.mode === 'batch') handlePostMonth();
+          else if (confirmPostTarget?.item) handlePostSingle(confirmPostTarget.item);
+        }}
+      />
     </div>
   );
 }

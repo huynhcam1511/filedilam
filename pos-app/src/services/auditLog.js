@@ -17,10 +17,22 @@ export function formatAuditTime(dateObj = new Date()) {
   return `${pad(dateObj.getDate())}/${pad(dateObj.getMonth() + 1)}/${dateObj.getFullYear()} ${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`;
 }
 
+let lastAuditLogSeq = 0;
+
 export function recordAuditLog(wsId, payload = {}) {
   const now = new Date();
+  const current = loadAuditLogs(wsId);
+  const existingIds = new Set(current.map((it) => it?.id).filter(Boolean));
+  lastAuditLogSeq = Math.max(Date.now(), lastAuditLogSeq + 1);
+  let logId = `LOG-${String(lastAuditLogSeq % 1000000).padStart(6, '0')}`;
+  let guard = 0;
+  while (existingIds.has(logId) && guard < 1000) {
+    lastAuditLogSeq += 1;
+    logId = `LOG-${String(lastAuditLogSeq % 1000000).padStart(6, '0')}`;
+    guard += 1;
+  }
   const entry = {
-    id: `LOG-${String(Date.now()).slice(-6)}`,
+    id: logId,
     ts: now.getTime(),
     timeStr: formatAuditTime(now),
     actorEmail: payload.actorEmail || 'chu-tiem@filedilam.vn',
@@ -31,7 +43,6 @@ export function recordAuditLog(wsId, payload = {}) {
     summary: payload.summary || '',
     geoNote: payload.geoNote || '',
   };
-  const current = loadAuditLogs(wsId);
   const next = [entry, ...current].slice(0, 300);
   try {
     localStorage.setItem(getAuditLogStorageKey(wsId), JSON.stringify(next));
@@ -51,7 +62,86 @@ export function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
   return Math.round(R * c);
 }
 
+export function normalizeDateToYmd(dateInput) {
+  if (dateInput === null || dateInput === undefined || dateInput === '') return '';
+
+  const formatLocalYmd = (d) => {
+    if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const makeValidYmd = (year, month, day) => {
+    const y = Number(year);
+    const m = Number(month);
+    const d = Number(day);
+    if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return '';
+    if (m < 1 || m > 12 || d < 1 || d > 31) return '';
+    const dt = new Date(y, m - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return '';
+    return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  };
+
+  if (dateInput instanceof Date) {
+    return formatLocalYmd(dateInput);
+  }
+
+  if (typeof dateInput === 'number' && Number.isFinite(dateInput)) {
+    return formatLocalYmd(new Date(dateInput));
+  }
+
+  if (typeof dateInput === 'object') {
+    if (typeof dateInput.toDate === 'function') {
+      return formatLocalYmd(dateInput.toDate());
+    }
+    const secs = typeof dateInput.seconds === 'number'
+      ? dateInput.seconds
+      : (typeof dateInput._seconds === 'number' ? dateInput._seconds : null);
+    if (secs !== null && Number.isFinite(secs)) {
+      return formatLocalYmd(new Date(secs * 1000));
+    }
+    return '';
+  }
+
+  const raw = String(dateInput).trim();
+  if (!raw) return '';
+
+  const dmyMatch = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:\b|$|[T\s])/);
+  if (dmyMatch) {
+    return makeValidYmd(dmyMatch[3], dmyMatch[2], dmyMatch[1]);
+  }
+
+  const ymdMatch = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s].*)?$/);
+  if (ymdMatch) {
+    return makeValidYmd(ymdMatch[1], ymdMatch[2], ymdMatch[3]);
+  }
+
+  const parsed = new Date(raw);
+  return formatLocalYmd(parsed);
+}
+
+export function isDateLocked(dateInput, securityConfig) {
+  if (!securityConfig || !securityConfig.lockBeforeEnabled) return false;
+  const lockYmd = normalizeDateToYmd(securityConfig.lockBeforeDate);
+  if (!lockYmd) return false;
+  const targetYmd = normalizeDateToYmd(dateInput);
+  if (!targetYmd) return false;
+  return targetYmd < lockYmd;
+}
+
 export function loadSecurityConfig(wsId, ownerEmailDefault = '') {
+  const defaults = {
+    ownerEmail: ownerEmailDefault || '',
+    staffMembers: [],
+    storeLocations: [],
+    requireGpsForStaff: false,
+    lockBeforeEnabled: false,
+    lockBeforeDate: '',
+    requirePwdOnExcelExport: false,
+    requirePwdOnPosToAdmin: false,
+  };
   try {
     const raw = localStorage.getItem(`fdl_security_cfg_${wsId || 'demo'}`);
     const parsed = raw ? JSON.parse(raw) : null;
@@ -61,19 +151,28 @@ export function loadSecurityConfig(wsId, ownerEmailDefault = '') {
         staffMembers: Array.isArray(parsed.staffMembers) ? parsed.staffMembers : [],
         storeLocations: Array.isArray(parsed.storeLocations) ? parsed.storeLocations : [],
         requireGpsForStaff: !!parsed.requireGpsForStaff,
+        lockBeforeEnabled: !!parsed.lockBeforeEnabled,
+        lockBeforeDate: normalizeDateToYmd(parsed.lockBeforeDate || ''),
+        requirePwdOnExcelExport: !!parsed.requirePwdOnExcelExport,
+        requirePwdOnPosToAdmin: !!parsed.requirePwdOnPosToAdmin,
       };
     }
   } catch {}
-  return {
-    ownerEmail: ownerEmailDefault || '',
-    staffMembers: [],
-    storeLocations: [],
-    requireGpsForStaff: false,
-  };
+  return defaults;
 }
 
 export function saveSecurityConfig(wsId, cfg) {
   try {
-    localStorage.setItem(`fdl_security_cfg_${wsId || 'demo'}`, JSON.stringify(cfg));
+    const next = {
+      ownerEmail: cfg?.ownerEmail || '',
+      staffMembers: Array.isArray(cfg?.staffMembers) ? cfg.staffMembers : [],
+      storeLocations: Array.isArray(cfg?.storeLocations) ? cfg.storeLocations : [],
+      requireGpsForStaff: !!cfg?.requireGpsForStaff,
+      lockBeforeEnabled: !!cfg?.lockBeforeEnabled,
+      lockBeforeDate: normalizeDateToYmd(cfg?.lockBeforeDate || ''),
+      requirePwdOnExcelExport: !!cfg?.requirePwdOnExcelExport,
+      requirePwdOnPosToAdmin: !!cfg?.requirePwdOnPosToAdmin,
+    };
+    localStorage.setItem(`fdl_security_cfg_${wsId || 'demo'}`, JSON.stringify(next));
   } catch {}
 }

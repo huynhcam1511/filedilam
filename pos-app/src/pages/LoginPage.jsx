@@ -1,5 +1,11 @@
-import React, { useState } from 'react';
-import { signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
+import React, { useEffect, useState } from 'react';
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  setPersistence,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+} from 'firebase/auth';
 import {
   ArrowLeft,
   Eye,
@@ -14,6 +20,7 @@ import {
 } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
 import PricingSection from '../components/PricingSection';
+import { resolveShopCodeOrSlug } from '../services/posStore';
 
 function mapFirebaseAuthError(err) {
   const code = String(err?.code || '').toLowerCase();
@@ -90,13 +97,28 @@ async function resolveAuthEmailAlias(identifier) {
 }
 
 export default function LoginPage({
+  shopCode = '',
   shopSlug = '',
   onEnterGuestTrial,
   onSelectPostLoginTab,
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [identifier, setIdentifier] = useState('');
+  const [rememberMe, setRememberMe] = useState(() => {
+    try {
+      return localStorage.getItem('fdl_remember_login') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [identifier, setIdentifier] = useState(() => {
+    try {
+      if (localStorage.getItem('fdl_remember_login') === '0') return '';
+      return localStorage.getItem('fdl_saved_login_id') || '';
+    } catch {
+      return '';
+    }
+  });
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
@@ -106,7 +128,42 @@ export default function LoginPage({
   const [forgotError, setForgotError] = useState('');
   const [forgotResult, setForgotResult] = useState(null); // { method, maskedEmail }
 
+  const cleanShopCode = String(shopCode || '').trim();
   const cleanShopSlug = String(shopSlug || '').trim();
+  const isShopScopedLogin = Boolean(cleanShopCode || cleanShopSlug);
+  const [shopMeta, setShopMeta] = useState(null);
+  const [shopMetaLoading, setShopMetaLoading] = useState(false);
+
+  useEffect(() => {
+    if (!cleanShopCode && !cleanShopSlug) {
+      setShopMeta(null);
+      setShopMetaLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setShopMetaLoading(true);
+    resolveShopCodeOrSlug({ shopCode: cleanShopCode, shopSlug: cleanShopSlug })
+      .then((res) => {
+        if (!cancelled) {
+          setShopMeta(res || null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setShopMeta(
+            cleanShopCode
+              ? { found: false, kind: 'code', expired: true }
+              : { found: false, kind: 'slug' }
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setShopMetaLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cleanShopCode, cleanShopSlug]);
 
   const openForgotView = () => {
     setError('');
@@ -158,6 +215,19 @@ export default function LoginPage({
     if (targetTab) onSelectPostLoginTab?.(targetTab);
 
     try {
+      localStorage.setItem('fdl_remember_login', rememberMe ? '1' : '0');
+      if (rememberMe) {
+        localStorage.setItem('fdl_saved_login_id', String(identifier || '').trim());
+      } else {
+        localStorage.removeItem('fdl_saved_login_id');
+      }
+    } catch {}
+
+    try {
+      await setPersistence(
+        auth,
+        rememberMe ? browserLocalPersistence : browserSessionPersistence
+      ).catch(() => {});
       await signInWithEmailAndPassword(auth, parsed.primaryAuthEmail, cleanPass);
     } catch (err) {
       const code = String(err?.code || '').toLowerCase();
@@ -390,11 +460,42 @@ export default function LoginPage({
             )}
           </button>
         </div>
+        <label className="inline-flex items-center gap-2 pt-0.5 text-xs text-slate-700 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={rememberMe}
+            onChange={(e) => setRememberMe(e.target.checked)}
+            disabled={loading}
+            className="w-3.5 h-3.5 rounded accent-[var(--fdl-primary)]"
+          />
+          <span>Ghi nhớ đăng nhập</span>
+        </label>
       </div>
     </>
   );
 
-  if (cleanShopSlug) {
+  if (isShopScopedLogin) {
+    const displayOrigin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://filedilam.web.app';
+    const displayLink = cleanShopCode
+      ? `${displayOrigin}/?s=${cleanShopCode}`
+      : `${displayOrigin}/?shop=${cleanShopSlug}`;
+    const resolvedShopName =
+      shopMeta?.found && shopMeta?.shopName
+        ? shopMeta.shopName
+        : 'Đăng nhập Cửa hàng';
+    const resolvedTagline =
+      shopMeta?.found && shopMeta?.tagline
+        ? shopMeta.tagline
+        : 'Vào thẳng quầy bán hàng hoặc màn hình quản lý';
+    const resolvedLogoUrl =
+      (shopMeta?.found && shopMeta?.logoUrl) || '/assets/logo.jpg';
+    const isExpiredCode = Boolean(
+      cleanShopCode && shopMeta && shopMeta.found === false && shopMeta.expired === true
+    );
+
     return (
       <div className="min-h-screen bg-white flex items-center justify-center py-10 px-4">
         <div className="max-w-md w-full mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
@@ -402,16 +503,21 @@ export default function LoginPage({
           <div className="space-y-3">
             <div className="flex items-center gap-3">
               <img
-                src="/assets/logo.jpg"
-                alt="File Đi Làm"
+                src={resolvedLogoUrl}
+                onError={(e) => {
+                  if (!e.currentTarget.src.endsWith('/assets/logo.jpg')) {
+                    e.currentTarget.src = '/assets/logo.jpg';
+                  }
+                }}
+                alt={resolvedShopName}
                 className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0"
               />
               <div className="min-w-0">
                 <h1 className="text-lg font-bold font-heading text-slate-900 tracking-tight truncate">
-                  Đăng nhập Cửa hàng
+                  {shopMetaLoading && !shopMeta ? 'Đang tải cửa hàng...' : resolvedShopName}
                 </h1>
-                <p className="text-xs font-light text-slate-900">
-                  Vào thẳng quầy bán hàng hoặc màn hình quản lý
+                <p className="text-xs font-light text-slate-900 truncate">
+                  {resolvedTagline}
                 </p>
               </div>
             </div>
@@ -420,9 +526,18 @@ export default function LoginPage({
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
               <Store className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
               <span className="truncate font-mono text-[11px]">
-                filedilam.web.app/?shop={cleanShopSlug}
+                {displayLink}
               </span>
             </div>
+
+            {isExpiredCode && (
+              <div
+                role="status"
+                className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900 leading-relaxed"
+              >
+                Link đăng nhập cửa hàng này đã thay đổi hoặc hết hạn. Vui lòng hỏi Chủ cửa hàng để nhận link mới.
+              </div>
+            )}
           </div>
 
           {viewMode === 'forgot' ? (

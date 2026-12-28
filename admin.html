@@ -3189,25 +3189,25 @@
           </ul>
         </div>
 
-        <!-- Group 3: TÀI CHÍNH, ĐƠN HÀNG & MARKETING -->
+        <!-- Group 3: TÀI CHÍNH, ĐƠN HÀNG & MARKETING (ECOM / GOOGLE SHEETS) -->
         <div class="sidebar-group">
           <button type="button" class="sidebar-group-toggle">
             <span class="sidebar-group-left">
               <svg class="sidebar-group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"></path><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"></path><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"></path></svg>
-              <span class="sidebar-group-label">Tài chính &amp; Marketing</span>
+              <span class="sidebar-group-label">Ecom &amp; Google Sheets</span>
             </span>
             <svg class="sidebar-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </button>
           <ul class="sidebar-menu">
             <li data-tab="ordersTab">
               <div class="menu-left">
-                <span>Quản lý đơn hàng</span>
+                <span>Đơn hàng Ecom</span>
               </div>
               <span class="sidebar-badge danger" id="sidebarPendingOrderCount" style="display:none;">0</span>
             </li>
             <li data-tab="customersTab">
               <div class="menu-left">
-                <span>Quản lý khách hàng</span>
+                <span>Khách hàng Ecom</span>
               </div>
               <span class="sidebar-badge mint" id="sidebarCustomerCount" style="display:none;">0</span>
             </li>
@@ -3219,13 +3219,13 @@
             </li>
             <li data-tab="postsTab">
               <div class="menu-left">
-                <span>Bài đăng MXH</span>
+                <span>Bài đăng MXH Ecom</span>
               </div>
               <span class="sidebar-badge mint" id="sidebarPostsCount" style="display:none;">0</span>
             </li>
             <li data-tab="adsTab">
               <div class="menu-left">
-                <span>Quản lý quảng cáo</span>
+                <span>Quảng cáo Ecom</span>
               </div>
               <span class="sidebar-badge mint" id="sidebarAdsCount" style="display:none;">0</span>
             </li>
@@ -3242,24 +3242,40 @@
             <svg class="sidebar-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </button>
           <ul class="sidebar-menu">
-            <li data-tab="webappMatrixTab">
+            <li data-tab="webappOrdersTab">
               <div class="menu-left">
-                <span>Ma trận &amp; Phiên bản</span>
+                <span>Đơn đăng ký gói</span>
               </div>
-            </li>
-            <li data-tab="webappTelemetryTab">
-              <div class="menu-left">
-                <span>Đo lường &amp; Free Beta</span>
-              </div>
+              <span class="sidebar-badge danger" id="sidebarWebAppOrdersCount" style="display:none;">0</span>
             </li>
             <li data-tab="webappEntitlementsTab">
               <div class="menu-left">
-                <span>Tài khoản &amp; Gói cước</span>
+                <span>Khách hàng Web App</span>
+              </div>
+            </li>
+            <li data-tab="webappMatrixTab">
+              <div class="menu-left">
+                <span>Ma trận Ngành &amp; Loại hình</span>
               </div>
             </li>
             <li data-tab="webappPricingTab">
               <div class="menu-left">
                 <span>Bảng giá &amp; Quota</span>
+              </div>
+            </li>
+            <li data-tab="webappAffiliatesTab">
+              <div class="menu-left">
+                <span>Thiết bị hỗ trợ (Affiliate)</span>
+              </div>
+            </li>
+            <li data-tab="webappMarketingTab">
+              <div class="menu-left">
+                <span>Marketing Web App</span>
+              </div>
+            </li>
+            <li data-tab="webappTelemetryTab">
+              <div class="menu-left">
+                <span>Đo lường &amp; Free Beta</span>
               </div>
             </li>
             <li data-tab="webappFeedbackTab">
@@ -3910,8 +3926,8 @@
           <!-- Canvas Top Header -->
           <div class="canvas-header-bar">
             <div>
-              <h2 class="canvas-title">Quản lý Đơn hàng</h2>
-              <p class="canvas-sub">Toàn bộ giao dịch đặt mua file trên cửa hàng.</p>
+              <h2 class="canvas-title">Đơn hàng Ecom (Google Sheets)</h2>
+              <p class="canvas-sub">Giao dịch đặt mua File &amp; Template trên /ecom (đã tách riêng khỏi đơn gói Web App).</p>
             </div>
             <div class="canvas-actions">
               <button type="button" id="btnCreateCustomOrder" onclick="window.openCustomOrderModal && window.openCustomOrderModal()" style="height: 34px; padding: 0 12px; border-radius: 6px; border: none; background: #059669; color: #ffffff; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
@@ -3923,11 +3939,12 @@
                 <input type="search" id="orderSearchInput" placeholder="Tìm theo Mã đơn, SĐT..." style="height: 34px; font-size: 0.80rem;" />
               </div>
               <select id="orderStatusFilter" class="pill-select">
-                <option value="REAL_ONLY" selected>Chỉ đơn khách thật</option>
-                <option value="ALL">Tất cả đơn hàng (gồm đơn test)</option>
-                <option value="PAID">Thanh toán thành công</option>
-                <option value="PENDING">Chờ thanh toán (PENDING)</option>
+                <option value="REAL_ONLY" selected>Đơn Ecom • Khách thật</option>
+                <option value="PAID">Ecom • Đã thanh toán</option>
+                <option value="PENDING">Ecom • Chờ thanh toán</option>
                 <option value="TEST_ONLY">Chỉ đơn test nội bộ</option>
+                <option value="ALL_WITH_WEBAPP">Gộp tất cả (Ecom + Web App)</option>
+                <option value="ALL">Tất cả đơn Ecom (gồm test)</option>
               </select>
               <button class="btn-icon-pill" id="btnExportOrdersExcel" onclick="window.exportOrdersOnlyToExcel && window.exportOrdersOnlyToExcel()" title="Xuất danh sách đơn hàng ra Excel (.xlsx)" style="width: 34px; height: 34px; border-radius: 6px; color: #047857;">
                 <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
@@ -4782,15 +4799,149 @@
         </div>
       </div>
 
-      <!-- NHÓM QUẢN LÝ WEB APP: 4 MODULE TÁCH BIỆT -->
+      <!-- NHÓM QUẢN LÝ WEB APP: ĐƠN GÓI, KHÁCH HÀNG, MA TRẬN, MARKETING, ĐO LƯỜNG -->
 
-      <!-- MODULE 1: MA TRẬN SẢN PHẨM & PHIÊN BẢN -->
+      <!-- MODULE 0A: ĐƠN ĐĂNG KÝ GÓI WEB APP -->
+      <div id="webappOrdersTab" class="tab-pane">
+        <div class="action-toolbar">
+          <div class="toolbar-left">
+            <div class="search-box-pill" style="min-width: 220px; max-width: 280px;">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+              <input type="search" id="waOrderSearchInput" placeholder="Tìm mã đơn, email, SĐT..." style="height: 34px; font-size: 0.80rem;" />
+            </div>
+            <select id="waOrderStatusFilter" class="pill-select">
+              <option value="ALL">Tất cả trạng thái</option>
+              <option value="PAID">Đã thanh toán</option>
+              <option value="PENDING">Chờ thanh toán</option>
+              <option value="REFUNDED">Đã hoàn tiền</option>
+            </select>
+            <select id="waOrderTierFilter" class="pill-select">
+              <option value="ALL">Tất cả gói &amp; Add-on</option>
+              <option value="go">Cơ bản (19k/th)</option>
+              <option value="plus">Nâng cao (49k/th)</option>
+              <option value="pro">Chuyên nghiệp (99k/th)</option>
+              <option value="addon">Tiện ích thêm CN / Kho</option>
+            </select>
+          </div>
+          <div class="toolbar-right">
+            <span id="waOrderCountSummary" class="status-counter-text"></span>
+            <button type="button" id="btnExportWaOrdersExcel" class="btn-create-pill" style="background:#fff; color:#047857; border:1px solid #cbd5e1; height:34px; font-size:0.80rem;">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+              <span>Xuất Excel gói</span>
+            </button>
+            <button type="button" id="btnRefreshWebAppOrders" class="btn-icon-pill" title="Làm mới đơn Web App" style="width: 34px; height: 34px; border-radius: 8px;">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="wa-kpi-strip" style="margin-bottom: 12px;">
+          <div class="wa-kpi-cell">
+            <div class="wa-kpi-label">Doanh thu gói Web App</div>
+            <div id="waOrdMetricRevTotal" class="wa-kpi-value" style="color: #059669;">0đ</div>
+            <div id="waOrdMetricRevMonth" class="wa-kpi-sub">Tháng này: 0đ</div>
+          </div>
+          <div class="wa-kpi-cell">
+            <div class="wa-kpi-label">Đơn đã thanh toán</div>
+            <div id="waOrdMetricPaidCount" class="wa-kpi-value">0</div>
+            <div class="wa-kpi-sub">Đã kích hoạt tự động</div>
+          </div>
+          <div class="wa-kpi-cell">
+            <div class="wa-kpi-label">Đơn chờ thanh toán</div>
+            <div id="waOrdMetricPendingCount" class="wa-kpi-value" style="color: #d97706;">0</div>
+            <div class="wa-kpi-sub">Chờ đối soát VietQR</div>
+          </div>
+          <div class="wa-kpi-cell">
+            <div class="wa-kpi-label">Gói chủ lực (Nâng cao / Pro)</div>
+            <div id="waOrdMetricProShare" class="wa-kpi-value" style="color: #2563eb;">0%</div>
+            <div class="wa-kpi-sub">Tỷ lệ đơn từ 49k trở lên</div>
+          </div>
+        </div>
+
+        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent; border-radius: 0;">
+          <div class="table-responsive">
+            <table class="alocal-table">
+              <thead>
+                <tr>
+                  <th style="width: 110px;">Mã đơn</th>
+                  <th style="width: 130px;">Thời gian</th>
+                  <th>Khách hàng &amp; Gmail</th>
+                  <th>Gói dịch vụ &amp; Ngành</th>
+                  <th style="text-align: right; width: 120px;">Số tiền</th>
+                  <th style="width: 140px;">Trạng thái</th>
+                  <th style="width: 120px; text-align: right;">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="waOrdersBody">
+                <tr><td colspan="7" style="text-align: center; padding: 36px; color: #64748b;">Đang tải đơn đăng ký gói Web App...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODULE 0B: MARKETING WEB APP ĐỘC LẬP -->
+      <div id="webappMarketingTab" class="tab-pane">
+        <div class="action-toolbar">
+          <div class="toolbar-left">
+            <div style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
+              <button type="button" id="btnWaMktTabPosts" style="padding: 6px 12px; font-size: 0.78rem; font-weight: 700; border: none; background: #0f172a; color: #fff; cursor: pointer;">Bài đăng MXH Web App</button>
+              <button type="button" id="btnWaMktTabAds" style="padding: 6px 12px; font-size: 0.78rem; font-weight: 700; border: none; background: #fff; color: #475569; cursor: pointer;">Chiến dịch Ads Web App</button>
+            </div>
+            <div class="search-box-pill" style="min-width: 220px; max-width: 280px;">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+              <input type="search" id="waMktSearchInput" placeholder="Tìm bài viết, chiến dịch Web App..." style="height: 34px; font-size: 0.80rem;" />
+            </div>
+          </div>
+          <div class="toolbar-right">
+            <span id="waMktCountSummary" class="status-counter-text"></span>
+            <button type="button" id="btnWaMktAddPost" class="btn-create-pill" style="background:#fff; color:#0f172a; border:1px solid #cbd5e1; height:34px; font-size:0.80rem;">+ Bài đăng Web App</button>
+            <button type="button" id="btnWaMktAddAds" class="btn-create-pill" style="height:34px; font-size:0.80rem;">+ Chiến dịch Ads Web App</button>
+          </div>
+        </div>
+
+        <div class="wa-kpi-strip" style="margin-bottom: 12px;">
+          <div class="wa-kpi-cell">
+            <div class="wa-kpi-label">Bài đăng Web App</div>
+            <div id="waMktMetricPosts" class="wa-kpi-value">0</div>
+            <div class="wa-kpi-sub">TikTok / Reels / YouTube</div>
+          </div>
+          <div class="wa-kpi-cell">
+            <div class="wa-kpi-label">Chiến dịch Ads Web App</div>
+            <div id="waMktMetricAds" class="wa-kpi-value">0</div>
+            <div class="wa-kpi-sub">Đang tách riêng với /ecom</div>
+          </div>
+          <div class="wa-kpi-cell">
+            <div class="wa-kpi-label">Tổng chi phí Ads Web App</div>
+            <div id="waMktMetricSpent" class="wa-kpi-value" style="color: #059669;">0đ</div>
+            <div class="wa-kpi-sub">Ngân sách đã chạy</div>
+          </div>
+          <div class="wa-kpi-cell">
+            <div class="wa-kpi-label">Tổng lượt xem Ads</div>
+            <div id="waMktMetricViews" class="wa-kpi-value" style="color: #2563eb;">0</div>
+            <div class="wa-kpi-sub">Lượt tiếp cận Web App</div>
+          </div>
+        </div>
+
+        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent; border-radius: 0;">
+          <div class="table-responsive">
+            <table class="alocal-table" id="waMktTable">
+              <thead id="waMktHead"></thead>
+              <tbody id="waMktBody">
+                <tr><td colspan="6" style="text-align: center; padding: 36px; color: #64748b;">Chưa có chiến dịch Marketing Web App nào.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODULE 1: MA TRẬN NGÀNH & LOẠI HÌNH (TM / SX / DV) -->
       <div id="webappMatrixTab" class="tab-pane" style="padding: 14px 24px 10px;">
         <div class="tab-header-bar" style="position: sticky; top: 0; z-index: 25; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0;">
           <div id="waOrgSubModeWrap" style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
-            <button type="button" id="btnOrgModeUnified" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #059669; color: #fff; cursor: pointer;">1 Core &rarr; 10 Ngành</button>
+            <button type="button" id="btnOrgModeUnified" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #059669; color: #fff; cursor: pointer;">1 Core &rarr; Ngành &amp; TM/SX/DV</button>
             <button type="button" id="btnOrgModeHub" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #fff; color: #475569; cursor: pointer;">Tâm tròn Vệ tinh</button>
-            <button type="button" id="btnOrgModeCore" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #fff; color: #475569; cursor: pointer;">Chi tiết 5 Khối Core</button>
+            <button type="button" id="btnOrgModeCore" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #fff; color: #475569; cursor: pointer;">Chi tiết 8 Core</button>
           </div>
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto;">
             <div style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
@@ -4997,17 +5148,23 @@
           <div class="toolbar-left">
             <div class="search-box-pill" style="min-width: 240px; max-width: 300px;">
               <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-              <input type="search" id="waEntSearchInput" placeholder="Tìm email hoặc mã USR..." style="height: 34px; font-size: 0.80rem;" />
+              <input type="search" id="waEntSearchInput" placeholder="Tìm cửa hàng, SĐT, email hoặc USR..." style="height: 34px; font-size: 0.80rem;" />
             </div>
             <select id="waEntTierFilter" class="pill-select">
               <option value="all">Tất cả gói</option>
               <option value="free">Miễn phí (0đ)</option>
-              <option value="go">Cơ bản (Tháng)</option>
-              <option value="go_yearly">Cơ bản (Năm)</option>
-              <option value="plus">Nâng cao (Tháng)</option>
-              <option value="plus_yearly">Nâng cao (Năm)</option>
-              <option value="pro">Chuyên nghiệp (Tháng)</option>
-              <option value="pro_yearly">Chuyên nghiệp (Năm)</option>
+              <option value="go">Cơ bản (Tất cả kỳ)</option>
+              <option value="go_3month">Cơ bản (3 tháng)</option>
+              <option value="go_6month">Cơ bản (6 tháng + 1)</option>
+              <option value="go_yearly">Cơ bản (12 tháng + 2)</option>
+              <option value="plus">Nâng cao (Tất cả kỳ)</option>
+              <option value="plus_3month">Nâng cao (3 tháng)</option>
+              <option value="plus_6month">Nâng cao (6 tháng + 1)</option>
+              <option value="plus_yearly">Nâng cao (12 tháng + 2)</option>
+              <option value="pro">Chuyên nghiệp (Tất cả kỳ)</option>
+              <option value="pro_3month">Chuyên nghiệp (3 tháng)</option>
+              <option value="pro_6month">Chuyên nghiệp (6 tháng + 1)</option>
+              <option value="pro_yearly">Chuyên nghiệp (12 tháng + 2)</option>
               <option value="expired">Đã hết hạn</option>
               <option value="blocked">Đã khóa (Blocked)</option>
             </select>
@@ -5034,10 +5191,10 @@
             <table class="alocal-table">
               <thead>
                 <tr>
-                  <th>Tài khoản &amp; Mã</th>
-                  <th>Đăng ký &amp; Hoạt động</th>
-                  <th>Ngành nghề &amp; Core</th>
-                  <th>Gói &amp; Thanh toán</th>
+                  <th>Cửa hàng &amp; Chủ tiệm</th>
+                  <th>Email &amp; Hoạt động</th>
+                  <th>Ngành &amp; Loại hình</th>
+                  <th>Gói &amp; Mức dùng %</th>
                   <th>Thời hạn</th>
                   <th style="width: 52px;"></th>
                 </tr>
@@ -5072,16 +5229,29 @@
                 </select>
               </div>
               <div>
-                <label class="wa-drawer-label" for="waGrantTier">Gói cước</label>
+                <label class="wa-drawer-label" for="waGrantTier">Gói cước &amp; Chu kỳ (Cách 2)</label>
                 <select id="waGrantTier" class="wa-drawer-select">
                   <option value="free">Miễn phí — 0đ (Dùng thử)</option>
-                  <option value="go">Cơ bản — Tháng (19k)</option>
-                  <option value="go_yearly">Cơ bản — Năm (190k • Tiết kiệm 2 tháng)</option>
-                  <option value="plus">Nâng cao — Tháng (49k)</option>
-                  <option value="plus_yearly">Nâng cao — Năm (490k • Tiết kiệm 2 tháng)</option>
-                  <option value="pro">Chuyên nghiệp — Tháng (99k)</option>
-                  <option value="pro_yearly">Chuyên nghiệp — Năm (990k • Tiết kiệm 2 tháng)</option>
+                  <option value="go_3month">Cơ bản — 3 tháng (57.000đ)</option>
+                  <option value="go_6month">Cơ bản — 6 tháng + 1 tháng (114.000đ)</option>
+                  <option value="go_yearly">Cơ bản — 12 tháng + 2 tháng (228.000đ)</option>
+                  <option value="plus_3month">Nâng cao — 3 tháng (147.000đ)</option>
+                  <option value="plus_6month">Nâng cao — 6 tháng + 1 tháng (294.000đ)</option>
+                  <option value="plus_yearly">Nâng cao — 12 tháng + 2 tháng (588.000đ)</option>
+                  <option value="pro_3month">Chuyên nghiệp — 3 tháng (297.000đ)</option>
+                  <option value="pro_6month">Chuyên nghiệp — 6 tháng + 1 tháng (594.000đ)</option>
+                  <option value="pro_yearly">Chuyên nghiệp — 12 tháng + 2 tháng (1.188.000đ)</option>
                 </select>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                <div>
+                  <label class="wa-drawer-label" for="waGrantExtraBranches">Chi nhánh mua thêm (49k/th)</label>
+                  <input type="number" min="0" step="1" id="waGrantExtraBranches" value="0" class="wa-drawer-input" />
+                </div>
+                <div>
+                  <label class="wa-drawer-label" for="waGrantExtraWarehouses">Kho hàng mua thêm (29k/th)</label>
+                  <input type="number" min="0" step="1" id="waGrantExtraWarehouses" value="0" class="wa-drawer-input" />
+                </div>
               </div>
               <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
                 <div>
@@ -5104,9 +5274,9 @@
               <div>
                 <label class="wa-drawer-label" for="waGrantExpiresAt">Thời hạn sử dụng</label>
                 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
-                  <button type="button" class="wa-exp-preset" data-days="30">+1 Tháng</button>
-                  <button type="button" class="wa-exp-preset" data-days="90">+3 Tháng</button>
-                  <button type="button" class="wa-exp-preset" data-days="365">+1 Năm</button>
+                  <button type="button" class="wa-exp-preset" data-days="90">3 tháng (90d)</button>
+                  <button type="button" class="wa-exp-preset" data-days="210">6+1 tháng (210d)</button>
+                  <button type="button" class="wa-exp-preset" data-days="420">12+2 tháng (420d)</button>
                   <button type="button" class="wa-exp-preset is-active" data-days="0">Vĩnh viễn</button>
                 </div>
                 <div style="position:relative; width:100%; height:38px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; display:flex; align-items:center; padding:0 12px; box-sizing:border-box;">
@@ -5170,11 +5340,12 @@
           <div class="tab-header-bar" style="position: sticky; top: 0; z-index: 25; background: #fff; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
             <div style="display: inline-flex; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #f8fafc; padding: 2px; gap: 2px;">
               <button type="button" id="btnPricingViewOverview" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 600; border: none; border-radius: 6px; background: #0f172a; color: #fff; cursor: pointer;">Tương quan 4 Gói</button>
-              <button type="button" id="btnPricingViewIndustries" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 600; border: none; border-radius: 6px; background: transparent; color: #475569; cursor: pointer;">Bảng giá 11 Ngành</button>
+              <button type="button" id="btnPricingViewIndustries" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 600; border: none; border-radius: 6px; background: transparent; color: #475569; cursor: pointer;">Bảng giá theo Ngành</button>
             </div>
             <div style="display: inline-flex; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #f1f5f9; padding: 2px; gap: 2px;">
-              <button type="button" id="btnAdminBillMonthly" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 700; border: none; border-radius: 6px; background: #fff; color: #0f172a; cursor: pointer;">Trả theo tháng</button>
-              <button type="button" id="btnAdminBillLifetime" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 700; border: none; border-radius: 6px; background: transparent; color: #475569; cursor: pointer;">Trả theo năm (Tiết kiệm 2 tháng)</button>
+              <button type="button" id="btnAdminBill3Month" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 700; border: none; border-radius: 6px; background: #fff; color: #0f172a; cursor: pointer;">3 tháng</button>
+              <button type="button" id="btnAdminBill6Month" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 700; border: none; border-radius: 6px; background: transparent; color: #475569; cursor: pointer;">6 tháng (+1 tháng)</button>
+              <button type="button" id="btnAdminBillLifetime" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 700; border: none; border-radius: 6px; background: transparent; color: #475569; cursor: pointer;">12 tháng (+2 tháng)</button>
             </div>
             <div style="display: flex; align-items: center; gap: 10px;">
               <button type="button" id="btnJumpToMatrixFromPricing" class="btn-create-pill" style="background: #059669; height: 34px; padding: 0 14px; font-size: 0.78rem;">Sửa giá ở Ma trận ↗</button>
@@ -5192,9 +5363,9 @@
                 <thead>
                   <tr style="background: #f8fafc;">
                     <th style="padding: 10px 14px;">Ngành nghề</th>
-                    <th style="padding: 10px 14px; text-align: right;">Miễn phí</th>
-                    <th style="padding: 10px 14px; text-align: right;">Nâng cao (Tháng / Năm)</th>
-                    <th style="padding: 10px 14px; text-align: right; color: #059669;">Chuyên nghiệp (Tháng / Năm)</th>
+                    <th style="padding: 10px 14px; text-align: right;">Cơ bản (19k/th)</th>
+                    <th style="padding: 10px 14px; text-align: right;">Nâng cao (49k/th)</th>
+                    <th style="padding: 10px 14px; text-align: right; color: #059669;">Chuyên nghiệp (99k/th)</th>
                     <th style="padding: 10px 14px;">Mốc nâng cấp lên Chuyên nghiệp</th>
                   </tr>
                 </thead>
@@ -5205,6 +5376,146 @@
             </div>
           </div>
         </div>
+
+      <!-- MODULE 5B: THIẾT BỊ HỖ TRỢ (AFFILIATE TIKTOK SHOP) -->
+      <div id="webappAffiliatesTab" class="tab-pane">
+        <div class="tab-header-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 24px 12px; border-bottom: 1px solid #e2e8f0; background: #fff;">
+          <div>
+            <h2 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: #0f172a;">Thiết bị hỗ trợ (Affiliate TikTok Shop)</h2>
+            <p style="margin: 3px 0 0; font-size: 0.80rem; color: #64748b;">Quản lý danh mục phần cứng POS hiển thị trên màn hình Nâng cấp gói (chỉ hiện thiết bị đang Bật và có link TikTok Shop <code>https://...</code> hợp lệ).</p>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <button type="button" id="btnSeedHardwareAffiliates" class="btn-create-pill" style="background: #fff; color: #334155; border: 1px solid #cbd5e1; height: 34px; padding: 0 12px; font-size: 0.78rem;">Nạp 10 mẫu thiết bị</button>
+            <button type="button" id="btnAddHardwareAffiliate" class="btn-create-pill" style="background: #fff; color: #0f172a; border: 1px solid #cbd5e1; height: 34px; padding: 0 12px; font-size: 0.78rem;">+ Thêm thiết bị</button>
+            <button type="button" id="btnSaveHardwareAffiliates" class="btn-create-pill" style="background: #059669; color: #fff; height: 34px; padding: 0 16px; font-size: 0.78rem;">Lưu thay đổi</button>
+          </div>
+        </div>
+
+        <div class="action-toolbar">
+          <div class="toolbar-left">
+            <div class="search-box-pill" style="min-width: 240px; max-width: 320px;">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+              <input type="search" id="waAffSearchInput" placeholder="Tìm mã HW-, tên thiết bị, badge, link..." style="height: 34px; font-size: 0.80rem;" />
+            </div>
+            <select id="waAffCategoryFilter" class="pill-select">
+              <option value="all">Tất cả nhóm thiết bị</option>
+              <option value="printer">Máy in hóa đơn &amp; tem</option>
+              <option value="scanner">Đầu đọc mã vạch</option>
+              <option value="drawer">Ngăn kéo đựng tiền</option>
+              <option value="pos_terminal">Máy POS &amp; Giá đỡ</option>
+              <option value="paper">Giấy in &amp; Phụ kiện</option>
+              <option value="other">Thiết bị khác</option>
+            </select>
+          </div>
+          <div class="toolbar-right">
+            <span id="waAffCountSummary" class="status-counter-text"></span>
+            <button type="button" id="btnRefreshWebAppAffiliates" class="btn-icon-pill" title="Tải lại từ Firestore" style="width: 34px; height: 34px; border-radius: 8px;">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent; border-radius: 0;">
+          <div class="table-responsive">
+            <table class="alocal-table">
+              <thead>
+                <tr>
+                  <th style="width: 64px; text-align: center;">STT</th>
+                  <th>Thiết bị &amp; Mô tả</th>
+                  <th style="width: 150px;">Nhóm</th>
+                  <th style="width: 110px; text-align: right;">Giá tham khảo</th>
+                  <th style="min-width: 240px;">Link TikTok Shop (Affiliate URL)</th>
+                  <th style="width: 100px; text-align: center;">Hiển thị</th>
+                  <th style="width: 110px; text-align: right;">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="waAffiliatesBody">
+                <tr><td colspan="7" style="text-align: center; padding: 40px; color: #64748b;">Đang tải danh sách thiết bị hỗ trợ...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Side Drawer Thêm / Sửa Thiết bị hỗ trợ (Affiliate) -->
+        <div id="waAffiliateDrawer" style="display:none; position:fixed; inset:0; z-index:2147483647; background:rgba(15,23,42,0.35); backdrop-filter: blur(2px); justify-content:flex-end;">
+          <div style="background:#fff; width:480px; max-width:100vw; height:100%; border-left:1px solid #e2e8f0; box-shadow:-12px 0 36px rgba(15,23,42,0.12); display:flex; flex-direction:column; overflow:hidden;">
+            <div style="padding:14px 20px; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
+              <div>
+                <strong id="waAffDrawerTitle" style="font-size:0.96rem; color:#0f172a; display:block;">Thêm thiết bị hỗ trợ</strong>
+                <span style="font-size:0.74rem; color:#64748b;">Lưu vào Firestore <code>webapp_catalog/hardware_affiliates</code></span>
+              </div>
+              <button type="button" id="btnCloseWaAffDrawer" style="border:1px solid #e2e8f0; background:#fff; color:#64748b; width:30px; height:30px; border-radius:8px; cursor:pointer; font-weight:600; display:inline-flex; align-items:center; justify-content:center;">✕</button>
+            </div>
+            <form id="waAffiliateForm" autocomplete="off" style="padding:16px 20px; display:flex; flex-direction:column; gap:12px; font-size:0.84rem; flex:1; overflow-y:auto;">
+              <input type="hidden" id="waAffEditIdx" value="-1" />
+              <div style="display:grid; grid-template-columns:1fr 110px; gap:12px;">
+                <div>
+                  <label class="wa-drawer-label" for="waAffId">Mã thiết bị (HW-XXXXXX) *</label>
+                  <input type="text" id="waAffId" required placeholder="HW-100001" class="wa-drawer-input" style="font-family:ui-monospace,monospace;" />
+                </div>
+                <div>
+                  <label class="wa-drawer-label" for="waAffSortOrder">Thứ tự</label>
+                  <input type="number" min="1" step="1" id="waAffSortOrder" value="1" class="wa-drawer-input" />
+                </div>
+              </div>
+              <div>
+                <label class="wa-drawer-label" for="waAffName">Tên thiết bị *</label>
+                <input type="text" id="waAffName" required placeholder="VD: Máy in hóa đơn nhiệt Xprinter XP-N160II (K80)" class="wa-drawer-input" />
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                <div>
+                  <label class="wa-drawer-label" for="waAffCategory">Nhóm thiết bị *</label>
+                  <select id="waAffCategory" class="wa-drawer-select">
+                    <option value="printer">Máy in hóa đơn &amp; tem</option>
+                    <option value="scanner">Đầu đọc mã vạch</option>
+                    <option value="drawer">Ngăn kéo đựng tiền</option>
+                    <option value="pos_terminal">Máy POS &amp; Giá đỡ</option>
+                    <option value="paper">Giấy in &amp; Phụ kiện</option>
+                    <option value="other">Thiết bị khác</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="wa-drawer-label" for="waAffPrice">Giá tham khảo</label>
+                  <div class="wa-amount-wrap">
+                    <input type="text" inputmode="numeric" id="waAffPrice" placeholder="0" class="wa-drawer-input" />
+                    <span class="wa-amount-suffix">VNĐ</span>
+                  </div>
+                </div>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                <div>
+                  <label class="wa-drawer-label" for="waAffBadge">Nhãn nổi bật (Badge)</label>
+                  <input type="text" id="waAffBadge" placeholder="VD: Bán chạy, Mới, Tiết kiệm" class="wa-drawer-input" />
+                </div>
+                <div>
+                  <label class="wa-drawer-label" for="waAffImageUrl">URL Ảnh sản phẩm</label>
+                  <input type="url" id="waAffImageUrl" placeholder="https://..." class="wa-drawer-input" />
+                </div>
+              </div>
+              <div>
+                <label class="wa-drawer-label" for="waAffDescription">Mô tả ngắn</label>
+                <textarea id="waAffDescription" rows="2" placeholder="VD: In khổ K80 USB/LAN, tự cắt giấy, tương thích RawBT & Web App" class="wa-drawer-input" style="height:auto; padding:8px 12px; resize:vertical;"></textarea>
+              </div>
+              <div>
+                <label class="wa-drawer-label" for="waAffUrl">Link TikTok Shop (Affiliate URL)</label>
+                <input type="url" id="waAffUrl" placeholder="https://vt.tiktok.com/... hoặc https://shop.tiktok.com/..." class="wa-drawer-input" />
+                <div style="font-size:0.72rem; color:#64748b; margin-top:4px;">Bắt buộc bắt đầu bằng <code>https://</code> hoặc <code>http://</code>. Chặn link trống hoặc <code>javascript:</code> khi bật hiển thị.</div>
+              </div>
+              <label style="display:flex; align-items:center; gap:8px; padding:10px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; cursor:pointer; user-select:none;">
+                <input type="checkbox" id="waAffActive" style="width:16px; height:16px; accent-color:#059669;" />
+                <div>
+                  <div style="font-weight:600; color:#0f172a; font-size:0.82rem;">Bật hiển thị trên Web App</div>
+                  <div style="font-size:0.72rem; color:#64748b;">Chỉ cho phép bật khi đã gắn link TikTok Shop hợp lệ</div>
+                </div>
+              </label>
+              <div style="margin-top:auto; display:flex; justify-content:flex-end; gap:10px; padding-top:16px; border-top:1px solid #e2e8f0;">
+                <button type="button" id="btnCancelWaAffDrawer" style="height:38px; padding:0 16px; border-radius:8px; border:1px solid #e2e8f0; background:#fff; color:#475569; font-weight:600; cursor:pointer; font-size:0.82rem;">Hủy</button>
+                <button type="submit" style="height:38px; padding:0 20px; border-radius:8px; border:none; background:#059669; color:#fff; font-weight:600; cursor:pointer; font-size:0.82rem;">Áp dụng &amp; Lưu</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
 
       <!-- MODULE 4: HỘP THƯ GÓP Ý BETA -->
       <div id="webappFeedbackTab" class="tab-pane" style="padding: 20px 24px;">
@@ -5300,6 +5611,7 @@
               <option value="UNBLOCK_USER">Mở khóa tài khoản</option>
               <option value="TOGGLE_FREE_BETA">Bật/tắt Free Beta</option>
               <option value="PREVIEW_VIEW">Mô phỏng góc nhìn</option>
+              <option value="UPDATE_HARDWARE_AFFILIATES">Cập nhật Thiết bị Affiliate</option>
             </select>
           </div>
           <div class="toolbar-right">
@@ -5343,7 +5655,7 @@
   
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="./storefront-products.generated.js?v=20261209_02"></script>
-  <script src="./admin.js?v=20261225_05"></script>
+  <script src="./admin.js?v=20261228_01"></script>
   <!-- Agentation: Visual Feedback & Annotation for AI agents -->
   <script src="./agentation-vanilla.js"></script>
 
@@ -5367,6 +5679,7 @@
               <input type="hidden" id="adsDocId" value="" />
               <input type="hidden" id="adsPostIdInput" value="" />
               <input type="hidden" id="adsCampaignTypeInput" value="single" />
+              <input type="hidden" id="adsChannelScopeInput" value="ecom" />
 
               <!-- NHÓM 1: Cấu hình cơ bản & Liên kết -->
               <div style="display: flex; flex-direction: column; gap: 14px;">
@@ -5702,6 +6015,7 @@
             <!-- Drawer Body -->
             <form id="postForm" style="flex: 1; overflow-y: auto; padding: 22px 24px; display: flex; flex-direction: column; gap: 20px; background: #ffffff;">
               <input type="hidden" id="postDocId" value="" />
+              <input type="hidden" id="postScopeInput" value="ecom" />
 
               <!-- NHÓM 1: Nền tảng & Định dạng -->
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">

@@ -86,7 +86,7 @@ export default function PeriodFilterBar({
               period === opt.id
                 ? {
                     backgroundColor: '#ffffff',
-                    color: activeTheme?.text || 'var(--fdl-primary-text, #047857)',
+                    color: activeTheme?.text || 'var(--fdl-primary-text, #0f172a)',
                     boxShadow: '0 1px 2px rgba(0,0,0,0.06)',
                   }
                 : undefined
@@ -111,16 +111,20 @@ export default function PeriodFilterBar({
           style={
             isMonthSelected
               ? {
-                  borderColor: activeTheme?.primary || 'var(--fdl-primary, #059669)',
-                  color: activeTheme?.text || 'var(--fdl-primary-text, #047857)',
+                  borderColor: activeTheme?.primary || 'var(--fdl-primary, #334155)',
+                  color: activeTheme?.text || 'var(--fdl-primary-text, #0f172a)',
                   backgroundColor: activeTheme?.light || 'var(--fdl-primary-soft)',
                 }
               : undefined
           }
-          className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap transition"
+          className="group h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap transition"
         >
           <span>{isMonthSelected ? formatPeriodLabel(period) : 'Chọn tháng'}</span>
-          <ChevronDown className="w-3 h-3 text-slate-500 shrink-0" />
+          <ChevronDown
+            className={`w-3 h-3 text-slate-500 shrink-0 transition-all duration-150 ${
+              monthOpen ? 'rotate-180 opacity-100' : 'opacity-0 group-hover:opacity-100'
+            }`}
+          />
         </button>
 
         {monthOpen && (
@@ -158,7 +162,7 @@ export default function PeriodFilterBar({
                     }}
                     style={
                       selected
-                        ? { backgroundColor: activeTheme?.primary || 'var(--fdl-primary, #059669)', color: '#ffffff' }
+                        ? { backgroundColor: activeTheme?.primary || 'var(--fdl-primary, #334155)', color: '#ffffff' }
                         : undefined
                     }
                     className={`h-8 rounded-lg text-[11px] font-semibold relative flex items-center justify-center transition ${
@@ -173,7 +177,7 @@ export default function PeriodFilterBar({
                     {hasData && !selected && (
                       <span
                         className="w-1.5 h-1.5 rounded-full absolute bottom-1"
-                        style={{ backgroundColor: activeTheme?.primary || 'var(--fdl-primary, #059669)' }}
+                        style={{ backgroundColor: activeTheme?.primary || 'var(--fdl-primary, #334155)' }}
                       />
                     )}
                   </button>
@@ -184,7 +188,7 @@ export default function PeriodFilterBar({
               <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
                 <span
                   className="w-1.5 h-1.5 rounded-full inline-block shrink-0"
-                  style={{ backgroundColor: activeTheme?.primary || 'var(--fdl-primary, #059669)' }}
+                  style={{ backgroundColor: activeTheme?.primary || 'var(--fdl-primary, #334155)' }}
                 />
                 <span>Có dữ liệu</span>
               </span>
@@ -196,7 +200,7 @@ export default function PeriodFilterBar({
                     onChange(latestMonthWithData);
                     setMonthOpen(false);
                   }}
-                  style={{ color: activeTheme?.text || 'var(--fdl-primary-text, #047857)' }}
+                  style={{ color: activeTheme?.text || 'var(--fdl-primary-text, #0f172a)' }}
                   className="font-semibold hover:underline whitespace-nowrap shrink-0"
                 >
                   Tháng mới nhất ({latestMonthWithData.slice(5, 7)}/{latestMonthWithData.slice(0, 4)})
@@ -218,8 +222,8 @@ export default function PeriodFilterBar({
           style={
             isCustomSelected
               ? {
-                  borderColor: activeTheme?.primary || 'var(--fdl-primary, #059669)',
-                  color: activeTheme?.text || 'var(--fdl-primary-text, #047857)',
+                  borderColor: activeTheme?.primary || 'var(--fdl-primary, #334155)',
+                  color: activeTheme?.text || 'var(--fdl-primary-text, #0f172a)',
                   backgroundColor: activeTheme?.light || 'var(--fdl-primary-soft)',
                 }
               : undefined
@@ -292,7 +296,7 @@ export default function PeriodFilterBar({
               </button>
               <button
                 type="submit"
-                style={{ backgroundColor: activeTheme?.primary || 'var(--fdl-primary, #059669)' }}
+                style={{ backgroundColor: activeTheme?.primary || 'var(--fdl-primary, #334155)' }}
                 className="flex-1 h-7 rounded-lg text-white text-[11px] font-semibold hover:brightness-105"
               >
                 Áp dụng

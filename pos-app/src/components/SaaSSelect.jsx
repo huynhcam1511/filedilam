@@ -6,9 +6,10 @@ export default function SaasSelect({
   onChange,
   options = [],
   placeholder = '—',
-  accentColor = 'var(--fdl-primary, #059669)',
+  accentColor = 'var(--fdl-primary, #334155)',
   dropUp = false,
   size = 'xs',
+  hoverChevron = true,
   className = '',
 }) {
   const [open, setOpen] = useState(false);
@@ -42,7 +43,7 @@ export default function SaasSelect({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`w-full ${size === 'md' ? 'h-9 px-3 rounded-lg' : 'h-7 px-2 rounded'} border bg-white text-xs text-left flex items-center justify-between gap-1.5 transition focus:outline-none ${
+        className={`group w-full ${size === 'md' ? 'h-9 px-3 rounded-lg' : 'h-7 px-2 rounded'} border bg-white text-xs text-left flex items-center justify-between gap-1.5 transition focus:outline-none ${
           open ? 'border-slate-400 ring-1 ring-slate-200' : 'border-slate-200 hover:border-slate-300'
         }`}
       >
@@ -50,7 +51,7 @@ export default function SaasSelect({
           {current ? current.label : placeholder}
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+          className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-all duration-150 ${open ? 'rotate-180 opacity-100' : hoverChevron ? 'opacity-0 group-hover:opacity-100' : ''}`}
         />
       </button>
 

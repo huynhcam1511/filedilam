@@ -9,8 +9,10 @@ from webapp_plans import (
     get_plan_limits,
     should_upgrade_tier,
     build_plan_snapshot,
+    merge_grandfathered_limits,
     WEBAPP_PLAN_SKUS,
     BASE_PLAN_TIERS,
+    ADDON_PLAN_TIERS,
 )
 from html import escape
 import json
@@ -26,6 +28,7 @@ import base64
 import hashlib
 import os
 import hmac
+import secrets
 
 SMTP_USER = "kiencam.work@gmail.com"
 SMTP_PASS = "eohmiuavreukunhk"
@@ -143,6 +146,40 @@ def extract_combo_items(order_data):
     if not isinstance(order_data, dict):
         return []
 
+    def _build_combo_entry(src, c_name, c_url, c_type):
+        pid = str(src.get("product_id") or src.get("id") or "").strip()
+        sku_cfg = WEBAPP_PLAN_SKUS.get(pid.lower()) if pid else None
+        resolved_type = "web_app" if sku_cfg else c_type
+        resolved_name = c_name if (c_name and c_name != "File Đã Mua") else (sku_cfg["name"] if sku_cfg else c_name)
+        entry = {
+            "product_id": pid,
+            "product_name": resolved_name,
+            "product_file_url": c_url,
+            "product_type": resolved_type,
+        }
+        webapp_keys = (
+            "webapp_app_id",
+            "webapp_tier",
+            "tier",
+            "webapp_billing_cycle",
+            "billing_cycle",
+            "webapp_duration_days",
+            "webapp_industry",
+            "webapp_version",
+            "webapp_url",
+        )
+        if resolved_type == "web_app" or any(src.get(k) not in (None, "") for k in webapp_keys):
+            for k in webapp_keys:
+                if src.get(k) not in (None, ""):
+                    entry[k] = src.get(k)
+            if sku_cfg:
+                entry.setdefault("webapp_app_id", sku_cfg["appId"])
+                entry.setdefault("webapp_tier", sku_cfg["tier"])
+                entry.setdefault("webapp_billing_cycle", sku_cfg["billing_cycle"])
+                entry.setdefault("webapp_duration_days", sku_cfg["duration_days"])
+                entry.setdefault("webapp_url", sku_cfg["appUrl"])
+        return entry
+
     # 1. Bóc tách và chuẩn hóa danh sách combo_items cấp cao nhất (nếu có)
     raw_combo = order_data.get("combo_items")
     normalized_combo = []
@@ -152,12 +189,7 @@ def extract_combo_items(order_data):
                 c_name = it.get("product_name") or it.get("name") or it.get("title") or "File Đã Mua"
                 c_url = ensure_copy_link(it.get("product_file_url") or it.get("sheetUrl") or it.get("delivery_link") or it.get("file_url") or "")
                 c_type = normalize_product_type(it.get("product_type") or it.get("type"), c_name)
-                normalized_combo.append({
-                    "product_id": str(it.get("product_id") or it.get("id") or ""),
-                    "product_name": c_name,
-                    "product_file_url": c_url,
-                    "product_type": c_type
-                })
+                normalized_combo.append(_build_combo_entry(it, c_name, c_url, c_type))
             elif isinstance(it, str) and it.strip():
                 cid = it.strip()
                 try:
@@ -192,12 +224,7 @@ def extract_combo_items(order_data):
                         c_name = c.get("product_name") or c.get("name") or c.get("title") or "File Đã Mua"
                         c_url = ensure_copy_link(c.get("product_file_url") or c.get("sheetUrl") or c.get("delivery_link") or c.get("file_url") or "")
                         c_type = normalize_product_type(c.get("product_type") or c.get("type"), c_name)
-                        expanded_from_items.append({
-                            "product_id": str(c.get("product_id") or c.get("id") or ""),
-                            "product_name": c_name,
-                            "product_file_url": c_url,
-                            "product_type": c_type
-                        })
+                        expanded_from_items.append(_build_combo_entry(c, c_name, c_url, c_type))
                     elif isinstance(c, str) and c.strip():
                         cid = c.strip()
                         try:
@@ -282,22 +309,12 @@ def extract_combo_items(order_data):
                         c_name = it_name or "File Đã Mua"
                         c_url = ensure_copy_link(it.get("product_file_url") or it.get("sheetUrl") or it.get("delivery_link") or it.get("file_url") or "")
                         c_type = normalize_product_type(it.get("product_type") or it.get("type"), c_name)
-                        expanded_from_items.append({
-                            "product_id": str(it.get("product_id") or it.get("id") or ""),
-                            "product_name": c_name,
-                            "product_file_url": c_url,
-                            "product_type": c_type
-                        })
+                        expanded_from_items.append(_build_combo_entry(it, c_name, c_url, c_type))
                 else:
                     c_name = it_name or "File Đã Mua"
                     c_url = ensure_copy_link(it.get("product_file_url") or it.get("sheetUrl") or it.get("delivery_link") or it.get("file_url") or "")
                     c_type = normalize_product_type(it.get("product_type") or it.get("type"), c_name)
-                    expanded_from_items.append({
-                        "product_id": str(it.get("product_id") or it.get("id") or ""),
-                        "product_name": c_name,
-                        "product_file_url": c_url,
-                        "product_type": c_type
-                    })
+                    expanded_from_items.append(_build_combo_entry(it, c_name, c_url, c_type))
 
     # Quyết định kết quả bóc tách tối ưu nhất:
     # Ưu tiên danh sách có nhiều file thực tế hơn (tránh trường hợp items chứa combo chưa mở rộng lấn át combo_items đã mở rộng)
@@ -1204,6 +1221,32 @@ def send_order_invoice_email(customer_email, customer_name, order_id, order_data
         return False
 
 
+def _send_smtp_html_email(to_email: str, subject: str, html_body: str, plain_body: str = "") -> bool:
+    if not to_email or "@" not in str(to_email):
+        return False
+    if not SMTP_USER or not SMTP_PASS:
+        return False
+    try:
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = str(subject or "")
+        msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
+        msg["To"] = str(to_email)
+        msg["Reply-To"] = SMTP_USER
+        msg["Date"] = email.utils.formatdate(localtime=True)
+        msg["Message-ID"] = email.utils.make_msgid(domain="gmail.com")
+        msg.attach(MIMEText(str(plain_body or ""), "plain", "utf-8"))
+        msg.attach(MIMEText(str(html_body or ""), "html", "utf-8"))
+
+        server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15)
+        server.login(SMTP_USER, SMTP_PASS)
+        server.sendmail(SMTP_USER, [to_email], msg.as_string())
+        server.quit()
+        return True
+    except Exception as exc:
+        print(f"[Email SMTP] Failed sending to {to_email}: {exc}")
+        return False
+
+
 def send_webapp_activation_email(customer_email, customer_name, order_id, webapp_items, order_data=None):
     """Gửi email xác nhận thanh toán & hướng dẫn kích hoạt gói Web App SaaS (tách biệt hoàn toàn với Google Sheets)."""
     if not customer_email or "@" not in customer_email or not webapp_items:
@@ -1234,18 +1277,48 @@ def send_webapp_activation_email(customer_email, customer_name, order_id, webapp
 
         cards_html = []
         plain_parts = []
-        primary_tier = "PRO"
+        addon_tier_labels = {
+            "addon_branch": "Mở rộng Chi nhánh",
+            "addon_warehouse": "Mở rộng Kho hàng",
+            "addon_staff": "Mở rộng Nhân viên",
+        }
+        resolved_base_tiers = [
+            str(it.get("webapp_tier") or it.get("tier") or "").strip().lower()
+            for it in webapp_items
+            if str(it.get("webapp_tier") or it.get("tier") or "").strip().lower() in BASE_PLAN_TIERS
+            and str(it.get("webapp_tier") or it.get("tier") or "").strip().lower() != "free"
+        ]
+        fallback_tier_raw = str(
+            order_data.get("webapp_tier")
+            or (webapp_items[0].get("webapp_tier") or webapp_items[0].get("tier") if webapp_items else "")
+            or "go"
+        ).strip().lower()
+        if resolved_base_tiers:
+            primary_tier_label = f"Gói {resolved_base_tiers[0].upper()}"
+        elif fallback_tier_raw in addon_tier_labels:
+            primary_tier_label = addon_tier_labels[fallback_tier_raw]
+        else:
+            primary_tier_label = f"Gói {fallback_tier_raw.upper()}"
         for it in webapp_items:
             p_name = escape(str(it.get("product_name") or order_data.get("product_name") or "Gói Web App File Đi Làm"))
-            tier = str(it.get("webapp_tier") or it.get("tier") or order_data.get("webapp_tier") or "go").upper()
-            primary_tier = tier
-            cycle = str(it.get("webapp_billing_cycle") or order_data.get("webapp_billing_cycle") or "monthly").lower()
-            cycle_label = "1 Năm (Tiết kiệm 2 tháng)" if cycle == "yearly" else "1 Tháng"
-            ver_label = escape(str(it.get("webapp_version") or order_data.get("webapp_version") or "v1.2.0"))
+            tier_raw = str(it.get("webapp_tier") or it.get("tier") or order_data.get("webapp_tier") or "go").strip().lower()
+            tier_badge_label = addon_tier_labels.get(tier_raw) or f"Gói {tier_raw.upper()}"
+            cycle = str(it.get("webapp_billing_cycle") or it.get("billing_cycle") or order_data.get("webapp_billing_cycle") or "monthly").lower()
+            if cycle == "3month":
+                cycle_label = "3 Tháng"
+            elif cycle == "6month":
+                cycle_label = "6 Tháng (Tặng +1 tháng)"
+            elif cycle == "yearly":
+                cycle_label = "12 Tháng (Tặng +2 tháng)"
+            elif cycle == "biennial":
+                cycle_label = "2 Năm"
+            else:
+                cycle_label = "1 Tháng"
+            ver_label = escape(str(it.get("webapp_version") or order_data.get("webapp_version") or "v2.0.0"))
             cards_html.append(f"""
             <div style="margin: 18px 0; padding: 20px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px;">
               <div style="font-size: 12px; font-weight: 700; color: #059669; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
-                Đã kích hoạt thành công &bull; Gói {escape(tier)}
+                Đã kích hoạt thành công &bull; {escape(tier_badge_label)}
               </div>
               <div style="font-size: 16px; font-weight: 700; color: #0f172a; margin-bottom: 12px;">{p_name}</div>
               <table style="width: 100%; border-collapse: collapse; font-size: 13.5px; color: #334155;">
@@ -1261,9 +1334,9 @@ def send_webapp_activation_email(customer_email, customer_name, order_id, webapp
               </div>
             </div>
             """)
-            plain_parts.append(f"- {p_name} (Gói {tier} • {cycle_label} • {amount_str}): {target_app_url}")
+            plain_parts.append(f"- {p_name} ({tier_badge_label} • {cycle_label} • {amount_str}): {target_app_url}")
 
-        subject = f"[FILE ĐI LÀM] Kích hoạt thành công Gói {primary_tier} — Đơn #{safe_order_id}"
+        subject = f"[FILE ĐI LÀM] Kích hoạt thành công {primary_tier_label} — Đơn #{safe_order_id}"
         html_body = f"""
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #0f172a; line-height: 1.6; padding: 16px;">
           <h2 style="color: #059669; margin: 0 0 8px; font-size: 20px;">Chào mừng {cust_name}! Gói Web App đã sẵn sàng</h2>
@@ -2237,6 +2310,69 @@ def _send_password_reset_email(to_email: str, reset_link: str, display_name: str
         print(f"[Auth Reset Email] Failed sending to {to_email}: {exc}")
         return False
 
+def _send_email_verification_email(to_email: str, verify_link: str, display_name: str = "") -> bool:
+    if not _is_valid_real_email(to_email) or not verify_link:
+        return False
+    if not SMTP_USER or not SMTP_PASS:
+        return False
+    try:
+        greeting = escape(display_name.strip() or "bạn")
+        safe_link = escape(verify_link, quote=True)
+        html_content = f"""<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:16px 8px;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;line-height:1.6;">
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+    <div style="padding:20px 24px;border-bottom:1px solid #f1f5f9;">
+      <div style="font-size:17px;font-weight:700;color:#0f172a;">File Đi Làm</div>
+      <div style="font-size:13px;color:#64748b;margin-top:2px;">Xác thực địa chỉ Email tài khoản</div>
+    </div>
+    <div style="padding:24px;">
+      <p style="font-size:14.5px;margin:0 0 14px 0;color:#334155;">Xin chào <strong>{greeting}</strong>,</p>
+      <p style="font-size:14px;margin:0 0 20px 0;color:#334155;">
+        Bạn vừa yêu cầu xác thực địa chỉ Email <strong>{escape(to_email)}</strong> cho tài khoản File Đi Làm để nhận thông báo kích hoạt gói dịch vụ và hóa đơn. Liên kết có hiệu lực trong 30 phút:
+      </p>
+      <div style="text-align:center;margin:22px 0;">
+        <a href="{safe_link}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:12px 24px;border-radius:8px;">
+          Xác thực Email ngay
+        </a>
+      </div>
+      <div style="font-size:12px;color:#64748b;line-height:1.5;word-break:break-all;margin-bottom:18px;">
+        Hoặc copy đường dẫn sau vào trình duyệt:<br>
+        <a href="{safe_link}" target="_blank" style="color:#059669;">{safe_link}</a>
+      </div>
+      <div style="padding-top:14px;border-top:1px solid #f1f5f9;font-size:12.5px;color:#64748b;">
+        Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này. Hỗ trợ Zalo/Hotline: <strong style="color:#0f172a;">0938 134 576</strong>.
+      </div>
+    </div>
+  </div>
+</body>
+</html>"""
+        plain_text = (
+            f"Xin chao {display_name.strip() or 'ban'},\n\n"
+            f"Vui long mo lien ket sau trong vong 30 phut de xac thuc email {to_email} tai File Di Lam:\n"
+            f"{verify_link}\n\n"
+            "Neu ban khong thuc hien yeu cau nay, hay bo qua email nay.\n"
+            "Ho tro Zalo/Hotline: 0938 134 576\n"
+        )
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = "[File Đi Làm] Xác thực địa chỉ Email tài khoản"
+        msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
+        msg["To"] = to_email
+        msg["Reply-To"] = SMTP_USER
+        msg["Date"] = email.utils.formatdate(localtime=True)
+        msg["Message-ID"] = email.utils.make_msgid(domain="gmail.com")
+        msg.attach(MIMEText(plain_text, "plain", "utf-8"))
+        msg.attach(MIMEText(html_content, "html", "utf-8"))
+        server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15)
+        server.login(SMTP_USER, SMTP_PASS)
+        server.sendmail(SMTP_USER, [to_email], msg.as_string())
+        server.quit()
+        return True
+    except Exception as exc:
+        print(f"[Verify Email] Failed sending to {to_email}: {exc}")
+        return False
+
 def _resolve_owner_pos_limits(db_conn, owner_uid: str, industry_id: str = "") -> dict:
     ent_doc = db_conn.collection("webapp_entitlements").document(owner_uid).get()
     ent_data = ent_doc.to_dict() if ent_doc.exists else {}
@@ -2251,14 +2387,11 @@ def _resolve_owner_pos_limits(db_conn, owner_uid: str, industry_id: str = "") ->
         exp = parse_to_utc_datetime(active_ent.get("expiresAt"))
         if exp and exp < datetime.now(timezone.utc):
             tier = "free"
+    standard_base = get_plan_limits("pos", tier)
     if tier != "free" and active_ent.get("grandfathering") is True and isinstance(active_ent.get("lockedLimits"), dict):
-        base = dict(active_ent["lockedLimits"])
-    elif tier == "lifetime_plus":
-        base = dict(get_plan_limits("pos", "plus"))
-    elif tier == "lifetime_pro":
-        base = dict(get_plan_limits("pos", "pro"))
+        base = merge_grandfathered_limits(standard_base, active_ent["lockedLimits"])
     else:
-        base = dict(get_plan_limits("pos", tier))
+        base = dict(standard_base)
     extra_staff = max(
         0,
         int(active_ent.get("extraStaff") or pos_app.get("extraStaff") or ent_data.get("extraStaff") or 0),
@@ -2267,13 +2400,20 @@ def _resolve_owner_pos_limits(db_conn, owner_uid: str, industry_id: str = "") ->
         0,
         int(active_ent.get("extraBranches") or pos_app.get("extraBranches") or ent_data.get("extraBranches") or 0),
     )
+    extra_warehouses = max(
+        0,
+        int(active_ent.get("extraWarehouses") or pos_app.get("extraWarehouses") or ent_data.get("extraWarehouses") or 0),
+    )
     if base.get("maxStaff", 0) != -1:
         base["maxStaff"] = int(base.get("maxStaff", 0)) + extra_staff
     if base.get("maxBranches", 1) != -1:
         base["maxBranches"] = int(base.get("maxBranches", 1)) + extra_branches
+    if base.get("maxWarehouses", 1) != -1:
+        base["maxWarehouses"] = int(base.get("maxWarehouses", 1)) + extra_warehouses
     base["tier"] = tier
     base["extraStaff"] = extra_staff
     base["extraBranches"] = extra_branches
+    base["extraWarehouses"] = extra_warehouses
     return base
 
 def _verify_staff_admin_caller(db_conn, caller_uid: str, ws_id: str):
@@ -2806,11 +2946,43 @@ def api(req: https_fn.Request) -> https_fn.Response:
             profile_doc["totalSpent"] = existing["totalSpent"]
 
         ent_ref.set(profile_doc, merge=True)
+
+        synced_linked_email = str(existing.get("linkedEmail") or "").strip().lower()
+        synced_verified = bool(existing.get("linkedEmailVerified"))
+        synced_verified_for = str(existing.get("linkedEmailVerifiedFor") or "").strip().lower()
+        if not synced_linked_email:
+            try:
+                ws_snaps = list(db.collection("webapp_workspaces").where("ownerUid", "==", uid).limit(1).stream())
+                if ws_snaps:
+                    op = (ws_snaps[0].to_dict() or {}).get("ownerProfile") or {}
+                    if isinstance(op, dict):
+                        synced_linked_email = str(op.get("linkedEmail") or "").strip().lower()
+                        synced_verified = bool(op.get("linkedEmailVerified"))
+                        synced_verified_for = str(op.get("linkedEmailVerifiedFor") or "").strip().lower()
+                else:
+                    smap = db.collection("staffWorkspaceMap").document(uid).get()
+                    if smap.exists:
+                        sd = smap.to_dict() or {}
+                        synced_linked_email = str(sd.get("linkedEmail") or "").strip().lower()
+                        synced_verified = bool(sd.get("linkedEmailVerified"))
+                        synced_verified_for = str(sd.get("linkedEmailVerifiedFor") or "").strip().lower()
+            except Exception:
+                pass
+        is_verified_match = bool(
+            synced_linked_email
+            and _is_valid_real_email(synced_linked_email)
+            and synced_verified
+            and synced_verified_for == synced_linked_email
+        )
+
         return json_response({
             "ok": True,
             "uid": uid,
             "tier": (apps_map.get("pos") or {}).get("tier", "free"),
             "claimedPending": claimed_pending,
+            "linkedEmail": synced_linked_email,
+            "linkedEmailVerified": is_verified_match,
+            "linkedEmailVerifiedFor": synced_verified_for if is_verified_match else "",
         })
 
     if path == "/admin/generate-magic-link" and method == "POST":
@@ -2879,6 +3051,39 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 return json_response({"error": "AUTH_REQUIRED"}, 401)
             guest_hash = hashlib.sha256(guest_email.encode("utf-8")).hexdigest()[:20]
             user = {"uid": f"guest_{guest_hash}", "email": guest_email, "is_guest": True}
+
+        req_product_id = str(data.get("product_id") or "")
+        codes = data.get("coupon_codes") or ([data["coupon_code"]] if data.get("coupon_code") else [])
+        if not isinstance(codes, list):
+            return json_response({"error": "Mã giảm giá không hợp lệ."}, 400)
+
+        # Khóa mã giảm giá Google Sheets (MEMBER40, v.v.) tuyệt đối không áp cho gói Web App SaaS
+        raw_items_check = data.get("items") if isinstance(data.get("items"), list) else []
+        is_webapp_order = (
+            req_product_id.lower() in WEBAPP_PLAN_SKUS
+            or str(data.get("product_type") or "").strip().lower() == "web_app"
+            or any(
+                isinstance(it, dict) and (
+                    str(it.get("product_id") or "").strip().lower() in WEBAPP_PLAN_SKUS
+                    or str(it.get("product_type") or "").strip().lower() == "web_app"
+                )
+                for it in raw_items_check
+            )
+        )
+        if is_webapp_order:
+            raw_req_email = str(data.get("customer_email") or "").strip().lower()
+            candidate_webapp_email = raw_req_email if raw_req_email else str(user.get("email") or "").strip().lower()
+            if not _is_valid_real_email(candidate_webapp_email) or candidate_webapp_email.endswith("@phone.filedilam.vn"):
+                return json_response({
+                    "error": "Vui lòng nhập địa chỉ Email thật để nhận thông báo kích hoạt và hóa đơn."
+                }, 400)
+            codes = []
+            data["coupon_code"] = None
+            data["coupon_codes"] = []
+            data["discount_amount"] = 0
+        else:
+            candidate_webapp_email = ""
+
         profile_ref = db.collection("customer_profiles").document(user["uid"])
         profile_doc = profile_ref.get()
         
@@ -2907,7 +3112,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
             now = datetime.now(timezone.utc)
             profile_payload = {
                 "user_id": user["uid"],
-                "email": data.get("customer_email") or user.get("email", ""),
+                "email": candidate_webapp_email if is_webapp_order else (data.get("customer_email") or user.get("email", "")),
                 "phone": phone,
                 "auth_provider": data.get("auth_provider", "quick_checkout"),
                 "updated_at": now,
@@ -2917,33 +3122,9 @@ def api(req: https_fn.Request) -> https_fn.Response:
             profile_ref.set(profile_payload, merge=True)
 
         now = datetime.now(timezone.utc)
-        req_product_id = str(data.get("product_id") or "")
         req_amount = int(data.get("amount") or 0)
         req_package_type = str(data.get("package_type") or "standard")
         req_package_name = str(data.get("package_name") or ("Bản Kèm 1-1 (1 buổi 1 tiếng)" if req_package_type == "coaching" else "Bản Tự Dùng"))
-
-        codes = data.get("coupon_codes") or ([data["coupon_code"]] if data.get("coupon_code") else [])
-        if not isinstance(codes, list):
-            return json_response({"error": "Mã giảm giá không hợp lệ."}, 400)
-
-        # Khóa mã giảm giá Google Sheets (MEMBER40, v.v.) tuyệt đối không áp cho gói Web App SaaS
-        raw_items_check = data.get("items") if isinstance(data.get("items"), list) else []
-        is_webapp_order = (
-            req_product_id.lower() in WEBAPP_PLAN_SKUS
-            or str(data.get("product_type") or "").strip().lower() == "web_app"
-            or any(
-                isinstance(it, dict) and (
-                    str(it.get("product_id") or "").strip().lower() in WEBAPP_PLAN_SKUS
-                    or str(it.get("product_type") or "").strip().lower() == "web_app"
-                )
-                for it in raw_items_check
-            )
-        )
-        if is_webapp_order:
-            codes = []
-            data["coupon_code"] = None
-            data["coupon_codes"] = []
-            data["discount_amount"] = 0
 
         quoted_items = None
         quoted_discount = 0
@@ -2955,6 +3136,25 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 return json_response({"error": str(error)}, 400)
 
         # Check for existing PENDING order to reuse (prevents lost/duplicate orders on mobile app-switching)
+        def _normalize_order_items_sig(item_list, fallback_pid=""):
+            if isinstance(item_list, list) and len(item_list) > 0:
+                sig = []
+                for it in item_list:
+                    if not isinstance(it, dict):
+                        continue
+                    pid = str(it.get("product_id") or "").strip()
+                    raw_qty = it.get("quantity") if it.get("quantity") is not None else it.get("qty")
+                    try:
+                        qty = 1 if raw_qty is None else int(raw_qty)
+                    except (ValueError, TypeError):
+                        qty = 0
+                    sig.append((pid, qty))
+                return sorted(sig)
+            fp = str(fallback_pid or "").strip()
+            return [(fp, 1)] if fp else []
+
+        incoming_items_sig = _normalize_order_items_sig(raw_items_check, req_product_id)
+
         user_orders = db.collection("orders").where("user_id", "==", user["uid"]).stream()
         for doc in user_orders:
             o_data = doc.to_dict()
@@ -2962,6 +3162,9 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 if (o_data.get("coupon_codes") or []) != codes:
                     continue
                 if quoted_items is not None and (o_data.get("items") != quoted_items or o_data.get("package_type") != req_package_type):
+                    continue
+                existing_items_sig = _normalize_order_items_sig(o_data.get("items"), o_data.get("product_id"))
+                if existing_items_sig != incoming_items_sig:
                     continue
                 if str(o_data.get("product_id") or "") == req_product_id and int(o_data.get("amount") or 0) == req_amount:
                     c_at = o_data.get("created_at")
@@ -2976,12 +3179,13 @@ def api(req: https_fn.Request) -> https_fn.Response:
                         except Exception:
                             pass
                     if age_sec <= 600:
+                        reused_email = candidate_webapp_email if is_webapp_order else (data.get("customer_email") or user.get("email", ""))
                         reused_update = {
                             "customer_name": str(data.get("customer_name") or ""),
-                            "customer_email": data.get("customer_email") or user.get("email", ""),
+                            "customer_email": reused_email,
                             "customer_phone": phone,
                         }
-                        reused_combo = extract_combo_items(data)
+                        reused_combo = extract_combo_items({**data, "items": o_data.get("items") or data.get("items")})
                         if reused_combo:
                             reused_update["combo_items"] = reused_combo
                             reused_update["is_combo"] = True
@@ -3004,8 +3208,9 @@ def api(req: https_fn.Request) -> https_fn.Response:
             for it in raw_items:
                 if isinstance(it, dict):
                     it_pid = str(it.get("product_id") or "").strip()
+                    raw_qty = it.get("quantity") if it.get("quantity") is not None else it.get("qty")
                     try:
-                        it_qty = int(it.get("quantity") or it.get("qty") or 1)
+                        it_qty = 1 if raw_qty is None else int(raw_qty)
                     except (ValueError, TypeError):
                         it_qty = 0
                     if it_qty <= 0:
@@ -3048,6 +3253,8 @@ def api(req: https_fn.Request) -> https_fn.Response:
                         item_dict["webapp_industry"] = str(it.get("webapp_industry") or "all_industries")
                         if sku_cfg.get("extra_branches"):
                             item_dict["extra_branches"] = int(sku_cfg["extra_branches"])
+                        if sku_cfg.get("extra_warehouses"):
+                            item_dict["extra_warehouses"] = int(sku_cfg["extra_warehouses"])
                         if sku_cfg.get("extra_staff"):
                             item_dict["extra_staff"] = int(sku_cfg["extra_staff"])
                     elif resolved_type == "web_app":
@@ -3059,6 +3266,8 @@ def api(req: https_fn.Request) -> https_fn.Response:
                         item_dict["webapp_industry"] = str(it.get("webapp_industry") or "all_industries")
                         if it.get("extra_branches") or it.get("extraBranches"):
                             item_dict["extra_branches"] = int(it.get("extra_branches") or it.get("extraBranches") or 0)
+                        if it.get("extra_warehouses") or it.get("extraWarehouses"):
+                            item_dict["extra_warehouses"] = int(it.get("extra_warehouses") or it.get("extraWarehouses") or 0)
                         if it.get("extra_staff") or it.get("extraStaff"):
                             item_dict["extra_staff"] = int(it.get("extra_staff") or it.get("extraStaff") or 0)
                     if it.get("combo_items"):
@@ -3074,7 +3283,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
             quoted_sum = sum(max(0, int(q.get("price") or 0)) * max(1, int(q.get("qty") or q.get("quantity") or 1)) for q in quoted_items)
             if quoted_sum > 0:
                 verified_amount = max(0, quoted_sum - max(0, int(quoted_discount or 0)))
-        elif items and server_items_total > 0:
+        elif items:
             verified_amount = server_items_total
         elif req_product_id:
             single_sku_cfg = WEBAPP_PLAN_SKUS.get(req_product_id.lower())
@@ -3096,7 +3305,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
             return json_response({"error": "INVALID_ORDER_AMOUNT"}, 400)
         req_amount = verified_amount
 
-        customer_email = data.get("customer_email") or user.get("email", "")
+        customer_email = candidate_webapp_email if is_webapp_order else (data.get("customer_email") or user.get("email", ""))
         order_id = generate_order_id(phone)
         while db.collection("orders").document(order_id).get().exists:
             order_id = generate_order_id(phone)
@@ -3122,11 +3331,6 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "status": "PENDING",
             "created_at": now
         }
-        order_combo_items = extract_combo_items(data)
-        if order_combo_items:
-            order_doc_data["combo_items"] = order_combo_items
-            order_doc_data["is_combo"] = True
-
         if quoted_items is not None:
             order_doc_data.update(product_id=quoted_items[0]["product_id"],
                                   product_file_url=quoted_items[0]["product_file_url"],
@@ -3136,10 +3340,16 @@ def api(req: https_fn.Request) -> https_fn.Response:
         elif items:
             order_doc_data["items"] = items
 
+        order_combo_items = extract_combo_items({**data, "items": order_doc_data.get("items") or data.get("items")})
+        if order_combo_items:
+            order_doc_data["combo_items"] = order_combo_items
+            order_doc_data["is_combo"] = True
+
         top_sku = WEBAPP_PLAN_SKUS.get(req_product_id.lower())
         if top_sku:
             order_doc_data["product_type"] = "web_app"
-            order_doc_data["product_name"] = top_sku["name"]
+            if len(items) <= 1 or not str(order_doc_data.get("product_name") or "").strip():
+                order_doc_data["product_name"] = top_sku["name"]
             order_doc_data["webapp_app_id"] = top_sku["appId"]
             order_doc_data["webapp_tier"] = top_sku["tier"]
             order_doc_data["webapp_billing_cycle"] = top_sku["billing_cycle"]
@@ -3147,15 +3357,17 @@ def api(req: https_fn.Request) -> https_fn.Response:
             order_doc_data["webapp_url"] = top_sku["appUrl"]
             if top_sku.get("extra_branches"):
                 order_doc_data["extra_branches"] = int(top_sku["extra_branches"])
+            if top_sku.get("extra_warehouses"):
+                order_doc_data["extra_warehouses"] = int(top_sku["extra_warehouses"])
             if top_sku.get("extra_staff"):
                 order_doc_data["extra_staff"] = int(top_sku["extra_staff"])
             order_doc_data["webapp_industry"] = str(data.get("webapp_industry") or "all_industries").strip().lower()
-            order_doc_data["webapp_version"] = str(data.get("webapp_version") or "v1.2.0").strip()
-            order_doc_data["webapp_core_version"] = str(data.get("webapp_core_version") or "v1.2.0").strip()
+            order_doc_data["webapp_version"] = str(data.get("webapp_version") or "v2.0.0").strip()
+            order_doc_data["webapp_core_version"] = str(data.get("webapp_core_version") or "v2.0.0").strip()
             order_doc_data["order_source"] = str(data.get("order_source") or "ecom_checkout").strip()
         elif is_webapp_order:
             order_doc_data["webapp_industry"] = str(data.get("webapp_industry") or "all_industries").strip().lower()
-            order_doc_data["webapp_version"] = str(data.get("webapp_version") or "v1.2.0").strip()
+            order_doc_data["webapp_version"] = str(data.get("webapp_version") or "v2.0.0").strip()
             order_doc_data["order_source"] = str(data.get("order_source") or "ecom_checkout").strip()
 
         if is_webapp_order:
@@ -3168,7 +3380,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
             ]
             snap_src = next(
                 (it for it in webapp_order_items if str(it.get("webapp_tier") or "").strip().lower() in BASE_PLAN_TIERS),
-                webapp_order_items[0] if webapp_order_items else None,
+                None,
             )
             if snap_src:
                 snap_app = str(snap_src.get("webapp_app_id") or "pos").strip().lower()
@@ -3178,25 +3390,37 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 snap_amt = int(snap_src.get("price") or 0) * max(1, int(snap_src.get("qty") or 1))
                 if snap_amt <= 0:
                     snap_amt = req_amount
-            elif top_sku:
-                snap_app = top_sku["appId"]
-                snap_tier = top_sku["tier"]
-                snap_cycle = top_sku["billing_cycle"]
-                snap_days = top_sku["duration_days"]
-                snap_amt = req_amount
-            else:
-                snap_app = str(order_doc_data.get("webapp_app_id") or data.get("webapp_app_id") or "pos").strip().lower()
-                snap_tier = str(order_doc_data.get("webapp_tier") or data.get("webapp_tier") or "plus").strip().lower()
-                snap_cycle = str(order_doc_data.get("webapp_billing_cycle") or data.get("webapp_billing_cycle") or "monthly").strip().lower()
-                snap_days = int(order_doc_data.get("webapp_duration_days") or data.get("webapp_duration_days") or 30)
-                snap_amt = req_amount
-            order_doc_data["planSnapshot"] = build_plan_snapshot(
-                snap_app,
-                snap_tier,
-                snap_cycle,
-                snap_amt,
-                snap_days,
-            )
+                order_doc_data["planSnapshot"] = build_plan_snapshot(
+                    snap_app,
+                    snap_tier,
+                    snap_cycle,
+                    snap_amt,
+                    snap_days,
+                )
+            elif not webapp_order_items:
+                candidate_tier = (
+                    top_sku["tier"]
+                    if top_sku
+                    else str(order_doc_data.get("webapp_tier") or data.get("webapp_tier") or "").strip().lower()
+                )
+                if candidate_tier in BASE_PLAN_TIERS:
+                    if top_sku:
+                        snap_app = top_sku["appId"]
+                        snap_tier = top_sku["tier"]
+                        snap_cycle = top_sku["billing_cycle"]
+                        snap_days = top_sku["duration_days"]
+                    else:
+                        snap_app = str(order_doc_data.get("webapp_app_id") or data.get("webapp_app_id") or "pos").strip().lower()
+                        snap_tier = candidate_tier
+                        snap_cycle = str(order_doc_data.get("webapp_billing_cycle") or data.get("webapp_billing_cycle") or "monthly").strip().lower()
+                        snap_days = int(order_doc_data.get("webapp_duration_days") or data.get("webapp_duration_days") or 30)
+                    order_doc_data["planSnapshot"] = build_plan_snapshot(
+                        snap_app,
+                        snap_tier,
+                        snap_cycle,
+                        req_amount,
+                        snap_days,
+                    )
 
         doc_ref.set(order_doc_data)
 
@@ -3614,6 +3838,13 @@ def api(req: https_fn.Request) -> https_fn.Response:
             ws_id = str(map_data["wsId"]).strip()
             staff_id = str(map_data.get("staffId") or "").strip()
             ws_ref = db.collection("webapp_workspaces").document(ws_id)
+        else:
+            ws_snaps = list(db.collection("webapp_workspaces").where("ownerUid", "==", uid).limit(1).stream())
+            if ws_snaps:
+                is_owner = True
+                ws_id = ws_snaps[0].id
+                ws_ref = ws_snaps[0].reference
+                ws_data = ws_snaps[0].to_dict() or {}
 
         old_linked_email = ""
         old_phone = ""
@@ -3626,9 +3857,45 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 print(f"[Account Profile] Auth update_user failed for {uid}: {exc}")
 
         resolved_display_name = display_name or str(getattr(auth_user, "display_name", "") or "")
+        next_linked_verified = False
+        next_linked_verified_for = ""
+        if is_owner and ws_ref is not None:
+            prev_op = ws_data.get("ownerProfile") if isinstance(ws_data.get("ownerProfile"), dict) else {}
+            old_linked_email = str(prev_op.get("linkedEmail") or "").strip().lower()
+            old_phone = normalize_vietnam_phone(str(prev_op.get("phone") or ""))
+            prev_verified = bool(prev_op.get("linkedEmailVerified"))
+            prev_verified_for = str(prev_op.get("linkedEmailVerifiedFor") or "").strip().lower()
+            if linked_email and linked_email == old_linked_email and prev_verified and prev_verified_for == linked_email:
+                next_linked_verified = True
+                next_linked_verified_for = linked_email
+            else:
+                next_linked_verified = False
+                next_linked_verified_for = ""
+        elif is_staff and ws_ref is not None and staff_id:
+            st_ref_pre = ws_ref.collection("staff").document(staff_id)
+            st_doc_pre = st_ref_pre.get()
+            st_data_pre = st_doc_pre.to_dict() if st_doc_pre.exists else {}
+            old_linked_email = str(st_data_pre.get("linkedEmail") or map_data.get("linkedEmail") or "").strip().lower()
+            old_phone = normalize_vietnam_phone(str(st_data_pre.get("phone") or map_data.get("phone") or ""))
+            prev_verified = bool(st_data_pre.get("linkedEmailVerified") or map_data.get("linkedEmailVerified"))
+            prev_verified_for = str(st_data_pre.get("linkedEmailVerifiedFor") or map_data.get("linkedEmailVerifiedFor") or "").strip().lower()
+            if linked_email and linked_email == old_linked_email and prev_verified and prev_verified_for == linked_email:
+                next_linked_verified = True
+                next_linked_verified_for = linked_email
+        else:
+            ent_snap_pre = db.collection("webapp_entitlements").document(uid).get()
+            if ent_snap_pre.exists:
+                ed_pre = ent_snap_pre.to_dict() or {}
+                old_linked_email = str(ed_pre.get("linkedEmail") or "").strip().lower()
+                if linked_email and linked_email == old_linked_email and bool(ed_pre.get("linkedEmailVerified")) and str(ed_pre.get("linkedEmailVerifiedFor") or "").strip().lower() == linked_email:
+                    next_linked_verified = True
+                    next_linked_verified_for = linked_email
+
         profile_out = {
             "displayName": resolved_display_name,
             "linkedEmail": linked_email,
+            "linkedEmailVerified": next_linked_verified,
+            "linkedEmailVerifiedFor": next_linked_verified_for,
             "birthday": birthday,
             "address": address,
             "notes": notes,
@@ -3636,9 +3903,6 @@ def api(req: https_fn.Request) -> https_fn.Response:
         }
 
         if is_owner and ws_ref is not None:
-            prev_op = ws_data.get("ownerProfile") if isinstance(ws_data.get("ownerProfile"), dict) else {}
-            old_linked_email = str(prev_op.get("linkedEmail") or "").strip().lower()
-            old_phone = normalize_vietnam_phone(str(prev_op.get("phone") or ""))
             ws_ref.set({
                 "ownerProfile": {
                     **profile_out,
@@ -3648,24 +3912,34 @@ def api(req: https_fn.Request) -> https_fn.Response:
             }, merge=True)
         elif is_staff and ws_ref is not None and staff_id:
             st_ref = ws_ref.collection("staff").document(staff_id)
-            st_doc = st_ref.get()
-            st_data = st_doc.to_dict() if st_doc.exists else {}
-            old_linked_email = str(st_data.get("linkedEmail") or map_data.get("linkedEmail") or "").strip().lower()
-            old_phone = normalize_vietnam_phone(str(st_data.get("phone") or map_data.get("phone") or ""))
             st_patch = {
                 "birthday": birthday,
                 "address": address,
                 "notes": notes,
                 "linkedEmail": linked_email,
+                "linkedEmailVerified": next_linked_verified,
+                "linkedEmailVerifiedFor": next_linked_verified_for,
                 "updatedAt": firestore.SERVER_TIMESTAMP,
             }
             if display_name:
                 st_patch["name"] = display_name
             st_ref.set(st_patch, merge=True)
-            map_patch = {"linkedEmail": linked_email, "updatedAt": firestore.SERVER_TIMESTAMP}
+            map_patch = {
+                "linkedEmail": linked_email,
+                "linkedEmailVerified": next_linked_verified,
+                "linkedEmailVerifiedFor": next_linked_verified_for,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }
             if effective_phone:
                 map_patch["phone"] = effective_phone
             map_ref.set(map_patch, merge=True)
+
+        db.collection("webapp_entitlements").document(uid).set({
+            "linkedEmail": linked_email,
+            "linkedEmailVerified": next_linked_verified,
+            "linkedEmailVerifiedFor": next_linked_verified_for,
+            "updatedAt": now,
+        }, merge=True)
 
         if old_linked_email and old_linked_email != linked_email:
             old_alias_ref = db.collection("accountAliases").document(_alias_key_email(old_linked_email))
@@ -3703,6 +3977,239 @@ def api(req: https_fn.Request) -> https_fn.Response:
             })
 
         return json_response({"ok": True, "profile": profile_out})
+
+    elif path == "/webapp/send-email-verification" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"error": "AUTH_REQUIRED"}, 401)
+        uid = str(caller["uid"]).strip()
+        try:
+            auth_user = auth.get_user(uid)
+        except Exception:
+            return json_response({"error": "USER_NOT_FOUND"}, 404)
+
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("workspaceId") or data.get("wsId") or "").strip()
+        target_email = str(data.get("email") or "").strip().lower()[:150]
+
+        if not ws_id:
+            try:
+                ws_snaps = list(db.collection("webapp_workspaces").where("ownerUid", "==", uid).limit(1).stream())
+                if ws_snaps:
+                    ws_id = ws_snaps[0].id
+                else:
+                    smap = db.collection("staffWorkspaceMap").document(uid).get()
+                    if smap.exists:
+                        smap_d = smap.to_dict() or {}
+                        if smap_d.get("active", True) is True and smap_d.get("wsId"):
+                            ws_id = str(smap_d["wsId"]).strip()
+            except Exception:
+                pass
+        else:
+            ws_doc = db.collection("webapp_workspaces").document(ws_id).get()
+            if not ws_doc.exists:
+                return json_response({"error": "WORKSPACE_NOT_FOUND"}, 404)
+            ws_d = ws_doc.to_dict() or {}
+            if ws_d.get("ownerUid") != uid:
+                smap = db.collection("staffWorkspaceMap").document(uid).get()
+                smap_d = smap.to_dict() if smap.exists else {}
+                if not (smap.exists and smap_d.get("wsId") == ws_id and smap_d.get("active", True) is True):
+                    return json_response({"error": "FORBIDDEN"}, 403)
+
+        if not target_email:
+            if ws_id:
+                ws_doc = db.collection("webapp_workspaces").document(ws_id).get()
+                if ws_doc.exists:
+                    op = (ws_doc.to_dict() or {}).get("ownerProfile") or {}
+                    if isinstance(op, dict):
+                        target_email = str(op.get("linkedEmail") or "").strip().lower()
+            if not target_email:
+                ent_snap = db.collection("webapp_entitlements").document(uid).get()
+                if ent_snap.exists:
+                    target_email = str((ent_snap.to_dict() or {}).get("linkedEmail") or "").strip().lower()
+            if not target_email:
+                auth_em = str(getattr(auth_user, "email", "") or "").strip().lower()
+                if _is_valid_real_email(auth_em):
+                    target_email = auth_em
+
+        if not _is_valid_real_email(target_email) or target_email.endswith("@phone.filedilam.vn"):
+            return json_response({
+                "error": "Vui lòng nhập địa chỉ Email thật hợp lệ để xác thực."
+            }, 400)
+
+        existing_alias = db.collection("accountAliases").document(_alias_key_email(target_email)).get()
+        if existing_alias.exists:
+            ea = existing_alias.to_dict() or {}
+            if ea.get("uid") and ea.get("uid") != uid:
+                return json_response({"error": "LINKED_EMAIL_ALREADY_IN_USE"}, 409)
+        try:
+            other_u = auth.get_user_by_email(target_email)
+            if other_u and other_u.uid != uid:
+                return json_response({"error": "LINKED_EMAIL_ALREADY_IN_USE"}, 409)
+        except Exception:
+            pass
+
+        now = datetime.now(timezone.utc)
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        db.collection("webapp_email_verifications").document(token_hash).set({
+            "uid": uid,
+            "workspaceId": ws_id,
+            "email": target_email,
+            "expiresAt": now + timedelta(minutes=30),
+            "used": False,
+            "createdAt": now,
+        })
+
+        req_host = str(req.headers.get("X-Forwarded-Host") or req.host or "").strip()
+        if req_host.startswith("localhost") or req_host.startswith("127.0.0.1"):
+            base_url = f"http://{req_host}"
+        elif "filedilam" in req_host and "cloudfunctions.net" not in req_host:
+            base_url = f"https://{req_host}"
+        else:
+            base_url = "https://filedilam.web.app"
+        verify_link = f"{base_url}/api/webapp/confirm-email-verification?token={urllib.parse.quote(raw_token)}"
+
+        if not SMTP_USER or not SMTP_PASS:
+            return json_response({
+                "ok": True,
+                "mode": "dev_link",
+                "email": target_email,
+                "verificationLink": verify_link,
+                "message": "Máy chủ chưa cấu hình SMTP, vui lòng mở liên kết xác thực trực tiếp.",
+            })
+
+        display_name = str(getattr(auth_user, "display_name", "") or "").strip()
+        sent = _send_email_verification_email(target_email, verify_link, display_name)
+        if not sent:
+            return json_response({
+                "ok": False,
+                "error": "FAILED_TO_SEND_EMAIL",
+                "message": "Không thể gửi email xác thực lúc này. Vui lòng kiểm tra lại địa chỉ Email hoặc thử lại sau.",
+            }, 500)
+
+        return json_response({
+            "ok": True,
+            "mode": "email_sent",
+            "email": target_email,
+            "maskedEmail": _mask_email(target_email),
+        })
+
+    elif path == "/webapp/confirm-email-verification" and method == "GET":
+        raw_token = str(req.args.get("token") or "").strip()
+
+        def _render_verify_html(ok_flag: bool, title_txt: str, body_txt: str, status_code: int = 200):
+            badge_bg = "#ecfdf5" if ok_flag else "#fef2f2"
+            badge_fg = "#047857" if ok_flag else "#b91c1c"
+            badge_txt = "Xác thực thành công" if ok_flag else "Không thể xác thực"
+            html_page = f"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{escape(title_txt)} - File Đi Làm</title>
+</head>
+<body style="margin:0;padding:24px 16px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100vh;box-sizing:border-box;">
+  <div style="max-width:440px;width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:28px 24px;text-align:center;">
+    <div style="display:inline-block;padding:4px 10px;border-radius:6px;background:{badge_bg};color:{badge_fg};font-size:12px;font-weight:600;margin-bottom:14px;">{escape(badge_txt)}</div>
+    <h1 style="margin:0 0 10px 0;font-size:18px;font-weight:700;color:#0f172a;">{escape(title_txt)}</h1>
+    <p style="margin:0 0 22px 0;font-size:14px;color:#475569;line-height:1.6;">{escape(body_txt)}</p>
+    <a href="/" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 20px;border-radius:8px;">Quay lại File Đi Làm</a>
+  </div>
+</body>
+</html>"""
+            return https_fn.Response(html_page, status=status_code, content_type="text/html; charset=utf-8")
+
+        if not raw_token:
+            return _render_verify_html(False, "Liên kết không hợp lệ", "Thiếu mã xác thực Email. Vui lòng yêu cầu gửi lại email xác thực trong ứng dụng.", 400)
+
+        token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        ver_ref = db.collection("webapp_email_verifications").document(token_hash)
+        ver_doc = ver_ref.get()
+        if not ver_doc.exists:
+            return _render_verify_html(False, "Liên kết không tồn tại", "Mã xác thực không hợp lệ hoặc đã bị thu hồi. Vui lòng gửi lại email xác thực mới.", 404)
+
+        vd = ver_doc.to_dict() or {}
+        if vd.get("used") is True:
+            return _render_verify_html(False, "Liên kết đã được sử dụng", "Liên kết xác thực này đã được dùng trước đó. Bạn có thể quay lại ứng dụng để kiểm tra trạng thái.", 410)
+
+        now = datetime.now(timezone.utc)
+        exp_dt = parse_to_utc_datetime(vd.get("expiresAt"))
+        if not exp_dt or exp_dt < now:
+            return _render_verify_html(False, "Liên kết đã hết hạn", "Mã xác thực đã quá hạn 30 phút. Vui lòng quay lại ứng dụng và bấm gửi lại email xác thực.", 410)
+
+        uid = str(vd.get("uid") or "").strip()
+        ws_id = str(vd.get("workspaceId") or "").strip()
+        verified_email = str(vd.get("email") or "").strip().lower()
+        if not uid or not _is_valid_real_email(verified_email):
+            return _render_verify_html(False, "Dữ liệu xác thực không hợp lệ", "Không thể xác nhận tài khoản hoặc email liên kết.", 400)
+
+        ver_ref.set({"used": True, "usedAt": now}, merge=True)
+
+        db.collection("webapp_entitlements").document(uid).set({
+            "linkedEmail": verified_email,
+            "linkedEmailVerified": True,
+            "linkedEmailVerifiedFor": verified_email,
+            "updatedAt": now,
+        }, merge=True)
+
+        if not ws_id:
+            ws_snaps = list(db.collection("webapp_workspaces").where("ownerUid", "==", uid).limit(1).stream())
+            if ws_snaps:
+                ws_id = ws_snaps[0].id
+
+        if ws_id:
+            ws_ref = db.collection("webapp_workspaces").document(ws_id)
+            ws_doc = ws_ref.get()
+            if ws_doc.exists:
+                ws_d = ws_doc.to_dict() or {}
+                if ws_d.get("ownerUid") == uid:
+                    ws_ref.set({
+                        "ownerProfile": {
+                            "linkedEmail": verified_email,
+                            "linkedEmailVerified": True,
+                            "linkedEmailVerifiedFor": verified_email,
+                            "updatedAt": firestore.SERVER_TIMESTAMP,
+                        },
+                        "updatedAt": firestore.SERVER_TIMESTAMP,
+                    }, merge=True)
+                else:
+                    smap_ref = db.collection("staffWorkspaceMap").document(uid)
+                    smap_doc = smap_ref.get()
+                    if smap_doc.exists:
+                        smap_d = smap_doc.to_dict() or {}
+                        staff_id = str(smap_d.get("staffId") or "").strip()
+                        if smap_d.get("wsId") == ws_id and staff_id:
+                            ws_ref.collection("staff").document(staff_id).set({
+                                "linkedEmail": verified_email,
+                                "linkedEmailVerified": True,
+                                "linkedEmailVerifiedFor": verified_email,
+                                "updatedAt": firestore.SERVER_TIMESTAMP,
+                            }, merge=True)
+                        smap_ref.set({
+                            "linkedEmail": verified_email,
+                            "linkedEmailVerified": True,
+                            "linkedEmailVerifiedFor": verified_email,
+                            "updatedAt": firestore.SERVER_TIMESTAMP,
+                        }, merge=True)
+
+        db.collection("accountAliases").document(_alias_key_email(verified_email)).set({
+            "uid": uid,
+            "hasRealEmail": True,
+            "linkedEmail": verified_email,
+            "linkedEmailVerified": True,
+            "aliasType": "email",
+            "aliasValue": verified_email,
+            "active": True,
+            "updatedAt": now,
+        }, merge=True)
+
+        return _render_verify_html(
+            True,
+            f"Đã xác thực Email {verified_email}",
+            "Địa chỉ Email của bạn đã được liên kết và xác thực thành công. Bạn có thể quay lại File Đi Làm để tiếp tục sử dụng hoặc thanh toán nâng cấp gói.",
+            200,
+        )
 
     elif path == "/webapp/staff-account" and method in ("POST", "PATCH"):
         caller = require_user(req)
@@ -4172,9 +4679,9 @@ def api(req: https_fn.Request) -> https_fn.Response:
 
     elif path == "/admin/orders" and method == "GET":
         user = require_user(req)
-        if not user or user.get("email") != "huynhkiencam151102@gmail.com":
+        if not is_admin_user(user):
             return json_response({"error": "ADMIN_AUTH_REQUIRED"}, 403)
-            
+
         orders_stream = db.collection("orders").stream()
         orders = []
         for doc in orders_stream:
@@ -4182,6 +4689,9 @@ def api(req: https_fn.Request) -> https_fn.Response:
             orders.append({
                 "order_id": doc.id,
                 "amount": o.get("amount", 0),
+                "expected_amount": int(o.get("expected_amount") or 0),
+                "paid_amount": int(o.get("paid_amount") or 0),
+                "order_type": o.get("order_type") or "",
                 "status": o.get("status", "PENDING"),
                 "product_id": o.get("product_id", ""),
                 "product_name": o.get("product_name", ""),
@@ -4190,6 +4700,12 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "flow_type": o.get("flow_type") or "",
                 "product_file_url": o.get("product_file_url", ""),
                 "product_type": o.get("product_type", "excel"),
+                "webapp_app_id": o.get("webapp_app_id") or "",
+                "webapp_tier": o.get("webapp_tier") or "",
+                "webapp_billing_cycle": o.get("webapp_billing_cycle") or "",
+                "webapp_industry": o.get("webapp_industry") or "",
+                "webapp_extra_branches": int(o.get("webapp_extra_branches") or 0),
+                "webapp_extra_staff": int(o.get("webapp_extra_staff") or 0),
                 "items": o.get("items") or [],
                 "customer_name": o.get("customer_name", ""),
                 "customer_phone": o.get("customer_phone", ""),
@@ -4206,6 +4722,198 @@ def api(req: https_fn.Request) -> https_fn.Response:
             })
         orders.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
         return json_response(orders)
+
+    elif path == "/admin/webapp-summary" and method == "GET":
+        user = require_user(req)
+        if not is_admin_user(user):
+            return json_response({"error": "ADMIN_AUTH_REQUIRED"}, 403)
+
+        app_id = str(req.args.get("appId") or "pos").strip().lower() or "pos"
+        now = datetime.now(timezone.utc)
+        month_key = now.strftime("%Y-%m")
+
+        legacy_ind_alias = {
+            "fnb": "retail_fnb",
+            "cafe": "retail_fnb",
+            "coffee": "retail_fnb",
+            "retail": "grocery",
+            "beauty": "spa_salon",
+            "spa": "spa_salon",
+            "salon": "spa_salon",
+            "bridal": "wedding",
+            "wedding_rental": "wedding",
+            "camera": "rental",
+            "camera_rental": "rental",
+            "real_estate": "construction",
+            "bds": "construction",
+            "bakery": "central_kitchen",
+            "laundry": "spa_salon",
+            "flower": "fashion",
+        }
+        valid_btypes = ("commerce", "production", "service")
+
+        def infer_default_btypes(ind_id):
+            norm = legacy_ind_alias.get(ind_id, ind_id) or "retail_fnb"
+            if norm in ("retail_fnb", "coffee_tea", "restaurant", "central_kitchen"):
+                return ["commerce", "production"]
+            if norm in ("grocery", "fashion", "ecom", "cosmetics", "pharmacy", "electronics", "mom_baby"):
+                return ["commerce"]
+            if norm in ("spa_salon", "garage", "rental", "wedding", "hotel_homestay", "clinic", "transport"):
+                return ["service", "commerce"]
+            if norm in ("construction", "interior", "workshop"):
+                return ["commerce", "production"]
+            return ["commerce"]
+
+        accounts_map = {}
+
+        def ensure_acc(uid_val):
+            u_clean = str(uid_val or "").strip()
+            if not u_clean:
+                return None
+            if u_clean not in accounts_map:
+                accounts_map[u_clean] = {
+                    "uid": u_clean,
+                    "email": "",
+                    "linkedEmail": "",
+                    "linkedEmailVerified": False,
+                    "phone": "",
+                    "displayName": "",
+                    "shopName": "",
+                    "wsId": "",
+                    "industry": "",
+                    "businessTypes": [],
+                    "blocked": False,
+                    "apps": {},
+                    "sessionsCount": 0,
+                    "activated": False,
+                    "firstSeenDate": "",
+                    "lastActiveDate": "",
+                    "firstSeenMs": 0,
+                    "lastLoginMs": 0,
+                    "monthlyOrdersCount": 0,
+                    "monthlyProActionsCount": 0,
+                    "productsCount": 0,
+                    "staffCount": 0,
+                    "branchesCount": 1,
+                }
+            return accounts_map[u_clean]
+
+        def to_ms(val):
+            if val is None:
+                return 0
+            try:
+                if hasattr(val, "timestamp"):
+                    return int(val.timestamp() * 1000)
+                dt = parse_to_utc_datetime(val)
+                if dt:
+                    return int(dt.timestamp() * 1000)
+            except Exception:
+                pass
+            return 0
+
+        # 1. Entitlements
+        for doc in db.collection("webapp_entitlements").limit(350).stream():
+            d = doc.to_dict() or {}
+            acc = ensure_acc(doc.id)
+            if not acc:
+                continue
+            raw_email = str(d.get("email") or "").strip().lower()
+            if raw_email and not raw_email.endswith("@phone.filedilam.vn"):
+                acc["email"] = raw_email
+            acc["displayName"] = str(d.get("displayName") or acc["displayName"] or "").strip()
+            acc["linkedEmail"] = str(d.get("linkedEmail") or acc["linkedEmail"] or "").strip().lower()
+            v_for = str(d.get("linkedEmailVerifiedFor") or "").strip().lower()
+            if d.get("linkedEmailVerified") and acc["linkedEmail"] and (not v_for or v_for == acc["linkedEmail"]):
+                acc["linkedEmailVerified"] = True
+            apps = d.get("apps") if isinstance(d.get("apps"), dict) else {}
+            app_info = apps.get(app_id) if isinstance(apps.get(app_id), dict) else {}
+            acc["blocked"] = bool(d.get("blocked") or app_info.get("blocked"))
+            # Serialize app_info safely
+            safe_app = {}
+            for k, v in app_info.items():
+                if k in ("createdAt", "updatedAt"):
+                    safe_app[k] = serialize_datetime(v)
+                else:
+                    safe_app[k] = v
+            acc["apps"][app_id] = safe_app
+            acc["lastLoginMs"] = max(acc["lastLoginMs"], to_ms(d.get("lastLoginAt")), to_ms(app_info.get("updatedAt")))
+            acc["firstSeenMs"] = acc["firstSeenMs"] or to_ms(d.get("firstLoginAt")) or to_ms(d.get("createdAt"))
+
+        # 2. Telemetry
+        for doc in db.collection("webapp_telemetry").where("appId", "==", app_id).limit(400).stream():
+            t = doc.to_dict() or {}
+            uid_val = str(t.get("uid") or doc.id).replace(f"_{app_id}", "").strip()
+            acc = ensure_acc(uid_val)
+            if not acc:
+                continue
+            meta = t.get("meta") if isinstance(t.get("meta"), dict) else {}
+            m_email = str(t.get("email") or meta.get("email") or "").strip().lower()
+            if m_email and not m_email.endswith("@phone.filedilam.vn") and not acc["email"]:
+                acc["email"] = m_email
+            if not acc["displayName"]:
+                acc["displayName"] = str(t.get("displayName") or meta.get("displayName") or "").strip()
+            acc["sessionsCount"] = max(acc["sessionsCount"], int(t.get("sessionsCount") or 0))
+            acc["activated"] = acc["activated"] or bool(t.get("activated"))
+            acc["firstSeenDate"] = acc["firstSeenDate"] or str(meta.get("firstSeenDate") or "")
+            acc["lastActiveDate"] = str(meta.get("lastActiveDate") or acc["lastActiveDate"] or "")
+            acc["lastLoginMs"] = max(acc["lastLoginMs"], to_ms(t.get("lastSeenAt")), to_ms(t.get("updatedAt")))
+            acc["firstSeenMs"] = acc["firstSeenMs"] or to_ms(t.get("firstSeenAt"))
+            if isinstance(meta.get("productsCount"), (int, float)):
+                acc["productsCount"] = max(acc["productsCount"], int(meta.get("productsCount") or 0))
+
+        # 3. Usage counters for current month
+        for doc in db.collection("webapp_usage").where("monthKey", "==", month_key).limit(400).stream():
+            u = doc.to_dict() or {}
+            if str(u.get("appId") or "pos").strip().lower() != app_id:
+                continue
+            acc = ensure_acc(u.get("uid"))
+            if not acc:
+                continue
+            acc["monthlyOrdersCount"] = max(acc["monthlyOrdersCount"], int(u.get("ordersCount") or 0))
+            acc["monthlyProActionsCount"] = max(acc["monthlyProActionsCount"], int(u.get("proActionsCount") or 0))
+
+        # 4. Workspaces metadata ONLY (Zero-Snooping: NO operational subcollections accessed)
+        for doc in db.collection("webapp_workspaces").limit(350).stream():
+            ws = doc.to_dict() or {}
+            owner_uid = str(ws.get("ownerUid") or "").strip()
+            if not owner_uid:
+                continue
+            acc = ensure_acc(owner_uid)
+            if not acc:
+                continue
+            acc["wsId"] = acc["wsId"] or doc.id
+            s_name = str(ws.get("shopName") or ws.get("name") or "").strip()
+            if s_name:
+                acc["shopName"] = s_name
+            raw_ind = str(ws.get("industryId") or ws.get("industry") or "").strip().lower()
+            if raw_ind:
+                acc["industry"] = legacy_ind_alias.get(raw_ind, raw_ind)
+            raw_btypes = ws.get("businessTypes")
+            if isinstance(raw_btypes, list):
+                cleaned_bt = [str(x).strip().lower() for x in raw_btypes if str(x).strip().lower() in valid_btypes]
+                if cleaned_bt:
+                    acc["businessTypes"] = list(dict.fromkeys(cleaned_bt))
+            if not acc["businessTypes"]:
+                ind_fallback = acc["industry"] or (acc["apps"].get(app_id, {}).get("industries") or ["retail_fnb"])[0]
+                acc["businessTypes"] = infer_default_btypes(ind_fallback)
+            op = ws.get("ownerProfile") if isinstance(ws.get("ownerProfile"), dict) else {}
+            if op:
+                acc["phone"] = acc["phone"] or str(op.get("phone") or "").strip()
+                op_email = str(op.get("linkedEmail") or "").strip().lower()
+                if op_email:
+                    acc["linkedEmail"] = op_email
+                    v_for = str(op.get("linkedEmailVerifiedFor") or "").strip().lower()
+                    if op.get("linkedEmailVerified") and (not v_for or v_for == op_email):
+                        acc["linkedEmailVerified"] = True
+            acc["phone"] = acc["phone"] or str(ws.get("shopPhone") or ws.get("phone") or "").strip()
+            staff_emails = ws.get("staffEmails") if isinstance(ws.get("staffEmails"), list) else []
+            staff_uids = ws.get("staffUids") if isinstance(ws.get("staffUids"), list) else []
+            acc["staffCount"] = max(acc["staffCount"], len(set([*staff_emails, *staff_uids])))
+            branches = ws.get("branches") if isinstance(ws.get("branches"), list) else []
+            acc["branchesCount"] = max(acc["branchesCount"], len(branches) if len(branches) > 0 else 1)
+
+        accounts = sorted(accounts_map.values(), key=lambda x: int(x.get("lastLoginMs") or 0), reverse=True)
+        return json_response({"accounts": accounts, "monthKey": month_key})
 
     elif path == "/track" and method == "POST":
         payload = req.get_json(silent=True) or {}

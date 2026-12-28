@@ -1,0 +1,29 @@
+# Lộ trình mở rộng tương lai — FILE ĐI LÀM SaaS Web App
+
+Tài liệu này ghi nhận các hạng mục nâng cao **ngoài phạm vi phát hành hiện tại** để giữ giao diện vận hành gọn sạch, tập trung vào 8 phân hệ cốt lõi, và làm cơ sở triển khai ở các giai đoạn tiếp theo.
+
+---
+
+## 1. Cân điện tử
+- **Mục tiêu:** Đọc trực tiếp trọng lượng sản phẩm từ cân điện tử (qua Web Serial API / USB HID / cầu nối in-mã-vạch) ngay tại quầy POS cho các ngành thực phẩm tươi sống, nông sản, trái cây, tạp hóa bán lẻ theo kg/gram.
+- **Định hướng kỹ thuật:**
+  - Cấu hình cổng kết nối (Serial baud rate, chuẩn giao tiếp ổn định trọng lượng) trong Cài đặt phần cứng.
+  - Hỗ trợ đọc mã vạch cân in sẵn (EAN-13 nhúng mã hàng + trọng lượng/giá tiền) và truyền trọng lượng trực tiếp vào dòng giỏ hàng POS.
+
+## 2. Màn hình phụ (Customer Display)
+- **Mục tiêu:** Hiển thị đồng bộ giỏ hàng, chiết khấu, tổng thanh toán và mã VietQR động trên màn hình thứ hai hướng về phía khách hàng.
+- **Định hướng kỹ thuật:**
+  - Sử dụng `BroadcastChannel` / Window Placement API trên trình duyệt desktop để mở cửa sổ màn hình phụ không cần cài thêm phần mềm trung gian.
+  - Tự động hiển thị trạng thái chờ (banner cửa hàng), danh sách món đang quét, mã QR thanh toán và màn hình cảm ơn sau khi hoàn tất đơn.
+
+## 3. Hóa đơn điện tử (e-Invoice)
+- **Mục tiêu:** Cho phép cửa hàng/hộ kinh doanh phát hành hóa đơn điện tử có mã của cơ quan thuế trực tiếp từ hóa đơn POS hoặc đơn hàng.
+- **Định hướng kỹ thuật:**
+  - Tích hợp thông qua nhà cung cấp hóa đơn điện tử đối tác (VNPT, Viettel S-Invoice, MISA meInvoice, EasyInvoice) qua Cloud Functions backend.
+  - Hỗ trợ ký số/phát hành theo từng đơn hoặc xuất gộp cuối ngày, lưu trữ mã tra cứu & link PDF hóa đơn trên từng bản ghi `POS-XXXXXX`.
+
+## 4. Kết nối API / Webhook mở rộng
+- **Mục tiêu:** Cho phép gói Pro / doanh nghiệp đồng bộ dữ liệu đơn hàng, tồn kho, công nợ với hệ thống kế toán, phần mềm vận chuyển, sàn TMĐT hoặc công cụ BI bên ngoài.
+- **Định hướng kỹ thuật:**
+  - Cấp API Key theo Workspace (phân quyền chỉ đọc / ghi có giới hạn rate limit), quản lý tại `/admin` hoặc Cài đặt nâng cao.
+  - Webhook sự kiện thời gian thực (`order.created`, `order.paid`, `stock_in.completed`, `shift.closed`) có chữ ký HMAC-SHA256 và nhật ký gửi lại (retry log).

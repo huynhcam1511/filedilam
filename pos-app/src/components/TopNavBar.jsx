@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ChevronDown,
-  ChevronRight,
   HelpCircle,
   LogOut,
   Menu,
@@ -13,15 +12,16 @@ import {
   Printer,
   Settings,
   Sparkles,
+  Store,
   User,
 } from 'lucide-react';
 import { formatUserIdentity } from '../services/quota';
-import { getPageTitleByTab } from './SidebarNav';
-import MasterSearch from './MasterSearch';
+import { canAccessNavTab } from './SidebarNav';
 import SaaSSelect from './SaaSSelect';
 
 export default function TopNavBar({
   user,
+  wsId,
   workspace,
   shopBrand,
   activeTheme,
@@ -43,11 +43,18 @@ export default function TopNavBar({
   shifts = [],
   auditLogs = [],
   navItems = [],
+  sidebarCollapsed = false,
+  onToggleSidebar,
+  onGoPos,
+  onBackFromFullpage,
+  linkedEmailStatus = null,
+  onSendEmailVerification,
   onOpenMobileMenu,
   onOpenGuide,
   onOpenFeedback,
   onOpenAccount,
   onOpenSettings,
+  onOpenPricing,
   onOpenThemeSettings,
   onSwitchIndustry,
   onBackToPortal,
@@ -58,6 +65,7 @@ export default function TopNavBar({
   const [supportOpen, setSupportOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
+  const [logoError, setLogoError] = useState(false);
 
   const supportRef = useRef(null);
   const profileRef = useRef(null);
@@ -67,6 +75,10 @@ export default function TopNavBar({
   useEffect(() => {
     setAvatarError(false);
   }, [user?.photoURL]);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [shopBrand?.logoUrl, workspace?.logoUrl]);
 
   useEffect(() => {
     const onDocDown = (e) => {
@@ -94,24 +106,24 @@ export default function TopNavBar({
     onSelectTab?.(normalized);
   };
 
-  const activePageTitle = useMemo(
-    () =>
-      getPageTitleByTab({
-        tab,
-        ordersPreset,
-        customersInitialKind,
-        settingsInitialTab,
-        preset,
-      }),
-    [tab, ordersPreset, customersInitialKind, settingsInitialTab, preset]
-  );
-
   const displayShopName =
     shopBrand?.shopName && shopBrand.shopName !== 'Cửa hàng của tôi'
       ? shopBrand.shopName
       : workspace?.shopName && workspace.shopName !== 'Cửa hàng của tôi'
       ? workspace.shopName
       : preset?.defaultShopName || 'File Đi Làm';
+
+  const shopLogoUrl = shopBrand?.logoUrl || workspace?.logoUrl || '/assets/logo.jpg';
+
+  const shopSubtitle =
+    shopBrand?.tagline ||
+    workspace?.tagline ||
+    shopBrand?.address ||
+    shopBrand?.phone ||
+    workspace?.address ||
+    workspace?.phone ||
+    preset?.shortDesc ||
+    'Quản lý bán hàng, kho và tài chính';
 
   const roleLabel =
     roleMode === 'owner'
@@ -122,22 +134,70 @@ export default function TopNavBar({
 
   const cleanIdentity = formatUserIdentity(user?.email);
   const displayName = user?.displayName || cleanIdentity || roleLabel;
-  const avatarInitial = (displayName || 'U')[0].toUpperCase();
+
+  const resolvedEmailStatus = useMemo(() => {
+    if (linkedEmailStatus && typeof linkedEmailStatus === 'object') {
+      return linkedEmailStatus;
+    }
+    const rawEmail = String(user?.email || '').trim();
+    const isSyntheticPhone = /@phone\.filedilam\.vn$/i.test(rawEmail);
+    if (!isSyntheticPhone && rawEmail) {
+      return {
+        email: rawEmail,
+        verified: Boolean(user?.emailVerified),
+        isSyntheticPhone: false,
+        source: 'firebase',
+      };
+    }
+    const linked = String(
+      workspace?.ownerProfile?.linkedEmail || staffSession?.linkedEmail || ''
+    ).trim();
+    const verified = Boolean(
+      linked &&
+        workspace?.ownerProfile?.linkedEmailVerified &&
+        workspace?.ownerProfile?.linkedEmailVerifiedFor === linked
+    );
+    return {
+      email: linked,
+      verified,
+      isSyntheticPhone,
+      source: linked ? 'linked' : 'none',
+    };
+  }, [linkedEmailStatus, user, workspace, staffSession]);
+
+  const canGoPos =
+    !isPosMode &&
+    canAccessNavTab('pos', {
+      preset,
+      roleMode,
+    });
 
   return (
-    <div className="flex-shrink-0 z-40 bg-white">
-      <header className="h-12 border-b border-slate-200 bg-white px-4 flex items-center justify-between gap-3">
-        {/* Left: Mobile Drawer Trigger (< lg) + Shop Name + Active Page Subtitle */}
-        <div className="flex items-center gap-2.5 min-w-0">
+    <div className="w-full flex-shrink-0 z-40 bg-white">
+      <header className="w-full h-12 shrink-0 border-b border-slate-200 bg-white pl-1.5 pr-3 sm:pr-4 flex items-center justify-between gap-3">
+        {/* Left: Flat Burger (aligned with Sidebar icons) + Store Logo + Shop Name + Subtitle */}
+        <div className="flex items-center gap-2 min-w-0">
           {!isPosMode && (
-            <button
-              type="button"
-              onClick={() => onOpenMobileMenu?.()}
-              aria-label="Mở menu điều hướng"
-              className="lg:hidden w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => onOpenMobileMenu?.()}
+                aria-label="Mở menu điều hướng"
+                className="lg:hidden w-8 h-8 rounded-md border-0 bg-transparent hover:bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 transition"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleSidebar?.()}
+                aria-label={sidebarCollapsed ? 'Mở menu trái' : 'Thu gọn menu trái'}
+                aria-expanded={!sidebarCollapsed}
+                title={sidebarCollapsed ? 'Mở menu trái' : 'Thu gọn menu trái'}
+                className="hidden lg:inline-flex w-8 h-8 rounded-md border-0 bg-transparent hover:bg-slate-100 text-slate-700 items-center justify-center shrink-0 transition"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+            </>
           )}
 
           {isPosMode && (
@@ -151,32 +211,49 @@ export default function TopNavBar({
             </button>
           )}
 
-          <div className="min-w-0 leading-tight max-w-[190px] sm:max-w-[280px]">
+          {!logoError && shopLogoUrl ? (
+            <img
+              src={shopLogoUrl}
+              alt={displayShopName}
+              onError={() => setLogoError(true)}
+              className="w-7 h-7 rounded-md object-cover border border-slate-200/80 shrink-0"
+            />
+          ) : (
+            <div className="w-7 h-7 rounded-md bg-slate-100 border border-slate-200/80 text-slate-600 flex items-center justify-center shrink-0">
+              <Store className="w-3.5 h-3.5" />
+            </div>
+          )}
+
+          <div className="min-w-0 leading-tight max-w-[180px] sm:max-w-[300px]">
             <h1 className="text-[13px] font-semibold tracking-tight text-slate-900 truncate">
               {displayShopName}
             </h1>
-            <div className="text-[11px] font-light text-slate-900 truncate">
-              {isPosMode ? 'Quầy thu ngân (POS)' : activePageTitle}
-            </div>
+            {shopSubtitle && (
+              <div className="text-[11px] font-light text-slate-900 truncate">
+                {shopSubtitle}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Center: Master Search (Ctrl+K) */}
-        <MasterSearch
-          products={products}
-          orders={orders}
-          cashbook={cashbook}
-          stockIns={stockIns}
-          shifts={shifts}
-          auditLogs={auditLogs}
-          navItems={navItems}
-          preset={preset}
-          onSelectTab={handleNavigate}
-          onInspectOrder={onInspectOrder}
-        />
-
-        {/* Right: Support + Clean 2-Line Avatar Trigger */}
+        {/* Right: White+Brand Bán hàng CTA + Support + Clean Account Dropdown */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {canGoPos && (
+            <button
+              type="button"
+              onClick={() => {
+                setSupportOpen(false);
+                setProfileOpen(false);
+                if (onGoPos) onGoPos();
+                else handleNavigate('pos');
+              }}
+              className="h-8 px-2.5 sm:px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition shrink-0"
+            >
+              <Monitor className="w-3.5 h-3.5 shrink-0" />
+              <span>Bán hàng</span>
+            </button>
+          )}
+
           {/* Support Dropdown */}
           <div ref={supportRef} className="relative">
             <button
@@ -186,7 +263,7 @@ export default function TopNavBar({
                 setSupportOpen((v) => !v);
               }}
               aria-expanded={supportOpen}
-              className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition whitespace-nowrap ${
+              className={`group h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition whitespace-nowrap ${
                 supportOpen
                   ? 'border-slate-300 bg-slate-50 text-slate-900'
                   : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900'
@@ -194,7 +271,11 @@ export default function TopNavBar({
             >
               <HelpCircle className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               <span className="hidden md:inline">Hỗ trợ</span>
-              <ChevronDown className="w-3 h-3 text-slate-500 hidden md:block shrink-0" />
+              <ChevronDown
+                className={`w-3 h-3 text-slate-500 hidden md:block shrink-0 transition-all duration-150 ${
+                  supportOpen ? 'rotate-180 opacity-100' : 'opacity-0 group-hover:opacity-100'
+                }`}
+              />
             </button>
 
             {supportOpen && (
@@ -205,13 +286,10 @@ export default function TopNavBar({
                     setSupportOpen(false);
                     onOpenGuide?.();
                   }}
-                  className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
+                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <HelpCircle className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
-                    <span>Hướng dẫn sử dụng</span>
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                  <HelpCircle className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
+                  <span>Hướng dẫn sử dụng</span>
                 </button>
                 <a
                   href="https://zalo.me/0938134576"
@@ -232,13 +310,10 @@ export default function TopNavBar({
                     setSupportOpen(false);
                     onOpenFeedback?.();
                   }}
-                  className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
+                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <MessageSquarePlus className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span>Gửi góp ý cải tiến</span>
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                  <MessageSquarePlus className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>Gửi góp ý cải tiến</span>
                 </button>
                 <div className="my-1 border-t border-slate-100" />
                 <a
@@ -293,7 +368,7 @@ export default function TopNavBar({
               <button
                 type="button"
                 onClick={() => onSignInGoogle?.()}
-                className="h-8 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition"
+                className="h-8 px-2.5 sm:px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition shrink-0"
               >
                 <span>Đăng nhập</span>
               </button>
@@ -307,7 +382,7 @@ export default function TopNavBar({
                   setProfileOpen((v) => !v);
                 }}
                 aria-expanded={profileOpen}
-                className="h-9 px-1.5 rounded-lg hover:bg-slate-50 flex items-center gap-2 text-left transition whitespace-nowrap"
+                className="group h-9 px-1.5 rounded-lg hover:bg-slate-50 flex items-center gap-2 text-left transition whitespace-nowrap"
               >
                 {user?.photoURL && !avatarError ? (
                   <img
@@ -318,11 +393,9 @@ export default function TopNavBar({
                     className="w-8 h-8 rounded-full object-cover shrink-0"
                   />
                 ) : (
-                  <div className="w-8 h-8 rounded-full bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold text-xs flex items-center justify-center shrink-0">
-                    {avatarInitial}
-                  </div>
+                  <User className="w-4 h-4 text-slate-600 sm:hidden shrink-0" />
                 )}
-                <div className="hidden sm:block min-w-0 max-w-[160px]">
+                <div className="hidden sm:block min-w-0 max-w-[150px]">
                   <div className="text-xs font-medium text-slate-900 truncate leading-tight">
                     {displayName}
                   </div>
@@ -332,12 +405,16 @@ export default function TopNavBar({
                     </div>
                   )}
                 </div>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-all duration-150 ${
+                    profileOpen ? 'rotate-180 opacity-100' : 'opacity-0 group-hover:opacity-100'
+                  }`}
+                />
               </button>
 
               {profileOpen && (
-                <div className="absolute right-0 top-11 z-50 w-72 rounded-xl border border-slate-200 bg-white shadow-xl p-2 space-y-1.5 animate-popover-in">
-                  <div className="px-2.5 py-2 space-y-1.5">
+                <div className="absolute right-0 top-11 z-50 w-60 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 space-y-0.5 animate-popover-in">
+                  <div className="px-2 py-1.5 space-y-1">
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-900 truncate">
                         {displayName}
@@ -349,17 +426,43 @@ export default function TopNavBar({
                       )}
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-0.5">
-                      <span className="text-xs font-semibold text-slate-900">
+                      <span className="text-[11px] font-semibold text-slate-900 truncate">
                         {planSummary?.name || 'Gói Miễn phí'}
                       </span>
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-900">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-900 shrink-0">
                         <span
                           className="w-1.5 h-1.5 rounded-full"
-                          style={{ backgroundColor: 'var(--fdl-primary, #059669)' }}
+                          style={{ backgroundColor: 'var(--fdl-primary, #334155)' }}
                         />
                         <span>{roleLabel}</span>
                       </span>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        if (onOpenAccount) onOpenAccount();
+                        else handleNavigate('account');
+                      }}
+                      className="w-full flex items-center gap-1.5 pt-0.5 text-left hover:opacity-80 transition"
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium min-w-0">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            resolvedEmailStatus.verified ? 'bg-emerald-500' : 'bg-amber-500' // semantic-status
+                          }`}
+                        />
+                        <span
+                          className={`truncate ${
+                            resolvedEmailStatus.verified ? 'text-emerald-700' : 'text-amber-700' // semantic-status
+                          }`}
+                        >
+                          {resolvedEmailStatus.verified
+                            ? 'Đã xác thực Email'
+                            : 'Chưa xác thực Email'}
+                        </span>
+                      </span>
+                    </button>
                   </div>
 
                   <div className="border-t border-slate-100 pt-1 space-y-0.5">
@@ -370,7 +473,7 @@ export default function TopNavBar({
                         if (onOpenAccount) onOpenAccount();
                         else handleNavigate('account');
                       }}
-                      className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
+                      className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
                     >
                       <User className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>Tài khoản của tôi</span>
@@ -385,7 +488,7 @@ export default function TopNavBar({
                             if (onOpenSettings) onOpenSettings('profile');
                             else handleNavigate('settings');
                           }}
-                          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
+                          className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
                         >
                           <Settings className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                           <span>Cài đặt cửa hàng</span>
@@ -398,7 +501,7 @@ export default function TopNavBar({
                             else if (onOpenSettings) onOpenSettings('theme');
                             else handleNavigate('settings');
                           }}
-                          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
+                          className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
                         >
                           <Palette className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                           <span>Chủ đề &amp; Màu thương hiệu</span>
@@ -407,10 +510,11 @@ export default function TopNavBar({
                           type="button"
                           onClick={() => {
                             setProfileOpen(false);
-                            if (onOpenSettings) onOpenSettings('subscription');
+                            if (onOpenPricing) onOpenPricing();
+                            else if (onOpenSettings) onOpenSettings('subscription');
                             else handleNavigate('settings');
                           }}
-                          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
+                          className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
                         >
                           <Sparkles className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
                           <span>Gói dịch vụ &amp; Hạn mức</span>
@@ -419,7 +523,7 @@ export default function TopNavBar({
                     )}
                   </div>
 
-                  <div className="border-t border-slate-100 pt-1.5">
+                  <div className="border-t border-slate-100 pt-1">
                     {!staffSession ? (
                       <div className="px-2 py-1">
                         <label className="block text-[11px] font-light text-slate-900 mb-1">
@@ -428,7 +532,7 @@ export default function TopNavBar({
                         <SaaSSelect
                           size="md"
                           value={industryId}
-                          accentColor={activeTheme?.primary || 'var(--fdl-primary, #059669)'}
+                          accentColor={activeTheme?.primary || 'var(--fdl-primary, #334155)'}
                           onChange={(nextInd) => {
                             onSwitchIndustry?.(nextInd);
                             setProfileOpen(false);
@@ -440,7 +544,7 @@ export default function TopNavBar({
                         />
                       </div>
                     ) : (
-                      <div className="px-2.5 py-1 text-[11px] font-light text-slate-900">
+                      <div className="px-2 py-1 text-[11px] font-light text-slate-900">
                         Ngành shop: <strong className="font-semibold text-slate-900">{preset?.name}</strong>
                       </div>
                     )}
@@ -453,7 +557,7 @@ export default function TopNavBar({
                         setProfileOpen(false);
                         onSignOut?.();
                       }}
-                      className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 text-left"
+                      className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 text-left"
                     >
                       <LogOut className="w-3.5 h-3.5 shrink-0" />
                       <span>Đăng xuất</span>

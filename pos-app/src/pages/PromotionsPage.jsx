@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { MoreVertical, Pencil, Plus, Power, Search, Trash2, X } from 'lucide-react';
+import { HelpCircle, MoreVertical, Pencil, Plus, Power, Search, Trash2, X } from 'lucide-react';
 import { db } from '../firebase';
 import ConfirmDialog from '../components/ConfirmDialog';
 import FilterDropdown from '../components/FilterDropdown';
@@ -46,6 +46,7 @@ export default function PromotionsPage({
   isDemoMode = false,
   roleMode = 'owner',
   onWorkspaceUpdate,
+  onOpenTour,
   onLogAudit,
   onToast,
 }) {
@@ -327,17 +328,30 @@ export default function PromotionsPage({
           />
         </div>
 
-        {canEdit && (
-          <button
-            type="button"
-            disabled={saving}
-            onClick={openCreateDrawer}
-            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white text-xs font-semibold transition whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Thêm khuyến mãi</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {onOpenTour && (
+            <button
+              type="button"
+              onClick={() => onOpenTour('promotions')}
+              title="Hướng dẫn nhanh"
+              aria-label="Hướng dẫn nhanh"
+              className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-[var(--fdl-primary-text)] inline-flex items-center justify-center transition shrink-0"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+          )}
+          {canEdit && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={openCreateDrawer}
+              className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] disabled:opacity-60 text-xs font-semibold transition whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Thêm khuyến mãi</span>
+            </button>
+          )}
+        </div>
       </header>
 
       {!canEdit && (
@@ -570,7 +584,7 @@ export default function PromotionsPage({
             </label>
             <SaasSelect
               size="md"
-              accentColor="var(--fdl-primary, #059669)"
+              accentColor="var(--fdl-primary, #334155)"
               value={formTarget}
               onChange={setFormTarget}
               options={TARGET_OPTIONS}
@@ -585,7 +599,7 @@ export default function PromotionsPage({
             <div className="flex gap-1.5">
               <SaasSelect
                 size="md"
-                accentColor="var(--fdl-primary, #059669)"
+                accentColor="var(--fdl-primary, #334155)"
                 value={formType}
                 onChange={setFormType}
                 options={[

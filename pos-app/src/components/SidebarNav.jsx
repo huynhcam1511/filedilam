@@ -2,68 +2,126 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
   ArrowLeft,
+  ArrowUpFromLine,
+  Award,
+  BarChart3,
+  BookOpen,
   Boxes,
   Building2,
+  CalendarCheck2,
   CalendarClock,
+  CalendarDays,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
+  ClipboardCheck,
   Clock,
-  Factory,
   FileBarChart2,
+  FolderTree,
+  History,
+  Layers,
   LayoutDashboard,
+  ListChecks,
   Package,
   PackageMinus,
   Receipt,
-  RotateCcw,
   Settings,
-  ShoppingCart,
+  ShieldCheck,
+  SlidersHorizontal,
   Tag,
+  Tags,
   TrendingUp,
-  Truck,
+  UserCheck,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
-import { getIndustryPreset } from '../services/industryPresets';
+import {
+  getDefaultBusinessTypesForIndustry,
+  normalizeIndustryId,
+} from '../services/industryPresets';
 import { hasPermission } from '../services/quota';
-
-const SIDEBAR_COLLAPSED_KEY = 'fdl_sidebar_collapsed';
 
 export const PERM_BY_TAB = {
   dashboard: 'view_cashbook',
   report: 'view_reports',
   report_list: 'view_reports',
+  reports: 'view_reports',
+  report_revenue: 'view_reports',
+  report_products: 'view_reports',
+  report_inventory: 'view_reports',
+  report_finance: 'view_reports',
+  report_promotions: 'view_reports',
+  report_staff: 'view_reports',
   pos: 'always',
   orders: 'always',
   orders_cod: 'always',
   orders_returns: 'always',
-  shifts: 'always',
+  bookings: 'manage_bookings',
+  customers: 'manage_customers',
+  customer_groups: 'manage_customers',
+  customer_loyalty: 'manage_customers',
+  promotions: 'manage_promotions',
   inventory: 'manage_inventory',
+  product_categories: 'manage_inventory',
+  product_options: 'manage_inventory',
+  product_combos: 'manage_inventory',
+  product_price_books: 'manage_inventory',
   lowstock: 'manage_inventory',
-  promotions: 'manage_inventory',
   stock_in: 'manage_inventory',
+  stock_out: 'manage_inventory',
+  stock_audit: 'manage_inventory',
+  stock_history: 'manage_inventory',
   materials: 'manage_inventory',
   production: 'manage_inventory',
   suppliers: 'manage_inventory',
-  cashbook: 'view_cashbook',
-  expenses: 'view_reports',
-  customers: 'always',
   hr_staff: 'manage_hr',
+  hr_roles: 'manage_roles',
+  hr_roster: 'manage_hr',
+  shifts: 'manage_hr',
+  shifts_checklist: 'manage_hr',
+  shifts_eod: 'manage_hr',
+  hr_attendance: 'manage_hr',
   hr_payroll: 'manage_hr',
+  cashbook: 'view_cashbook',
+  cashbook_categories: 'view_cashbook',
+  expenses: 'view_cashbook',
 };
+
+const FNB_BOOKING_INDUSTRIES = new Set([
+  'retail_fnb',
+  'restaurant',
+  'coffee_tea',
+  'central_kitchen',
+]);
 
 export function canAccessNavTab(
   tabId,
-  { hiddenNavSet, preset, navPrefs, roleMode = 'owner', rolePermissions } = {}
+  { hiddenNavSet, preset, navPrefs, roleMode = 'owner', rolePermissions, businessTypes, industryId } = {}
 ) {
   if (tabId !== 'dashboard' && hiddenNavSet?.has?.(tabId)) return false;
-  if (tabId === 'shifts' && preset?.enableShifts === false && !navPrefs?.customized) return false;
-  if (tabId === 'production' && preset?.enableRecipe === false) return false;
+  if (tabId === 'settings') return roleMode === 'owner';
+  if (roleMode === 'staff' && (tabId === 'report' || tabId === 'report_list' || tabId === 'reports' || tabId.startsWith('report_'))) {
+    return false;
+  }
+
+  const hasExplicitTypes = Array.isArray(businessTypes) && businessTypes.length > 0;
+  const activeTypes = hasExplicitTypes
+    ? businessTypes
+    : getDefaultBusinessTypesForIndustry(industryId || preset?.id || 'retail_fnb');
+  const normInd = normalizeIndustryId(industryId || preset?.id || 'retail_fnb');
+  const showBookings = activeTypes.includes('service') || (!hasExplicitTypes && FNB_BOOKING_INDUSTRIES.has(normInd));
+  const showMaterials = activeTypes.includes('production') || (!hasExplicitTypes && Boolean(preset?.hasBom));
+
+  if (tabId === 'bookings' && !showBookings) {
+    return false;
+  }
+  if ((tabId === 'materials' || tabId === 'production') && !showMaterials) {
+    return false;
+  }
+  if ((tabId === 'shifts' || tabId === 'shifts_checklist' || tabId === 'shifts_eod') && preset?.enableShifts === false && !navPrefs?.customized) return false;
+
   if (roleMode === 'owner') return true;
   const perm = PERM_BY_TAB[tabId] || 'always';
   if (perm === 'always') return true;
-  if (tabId === 'dashboard' && roleMode === 'manager') return true;
   return hasPermission(roleMode, perm, rolePermissions);
 }
 
@@ -71,15 +129,22 @@ export function resolveActiveRouteId({
   tab,
   ordersPreset = 'all',
   customersInitialKind = 'customer',
-  settingsInitialTab = 'brand',
+  settingsInitialTab = 'hub',
 } = {}) {
+  if (tab === 'report' || tab === 'report_list' || tab === 'reports') {
+    return 'report_revenue';
+  }
   if (tab === 'orders') {
-    if (ordersPreset === 'cod') return 'orders_cod';
-    if (ordersPreset === 'returns') return 'orders_returns';
     return 'orders';
   }
   if (tab === 'customers') {
     return customersInitialKind === 'supplier' ? 'suppliers' : 'customers';
+  }
+  if (tab === 'suppliers') {
+    return 'suppliers';
+  }
+  if (tab === 'production') {
+    return 'stock_in';
   }
   if (tab === 'promotions') {
     return 'promotions';
@@ -94,7 +159,7 @@ export function getPageTitleByTab({
   tab,
   ordersPreset = 'all',
   customersInitialKind = 'customer',
-  settingsInitialTab = 'brand',
+  settingsInitialTab = 'hub',
   preset,
 } = {}) {
   const routeId = resolveActiveRouteId({
@@ -105,26 +170,43 @@ export function getPageTitleByTab({
   });
   const titles = {
     dashboard: 'Trang chủ & Việc hôm nay',
-    pos: 'Bán hàng (POS)',
-    inventory: 'Sản phẩm & Combo',
-    lowstock: 'Sắp hết hàng',
-    promotions: 'Khuyến mãi & Giảm giá',
-    stock_in: preset?.stockInLabel || 'Nhập – Xuất – Kiểm kho',
-    materials: 'Nguyên vật liệu',
-    production: 'Công thức định lượng',
-    suppliers: 'Nhà cung cấp & Nợ NCC',
-    orders: preset?.ordersLabel || 'Danh sách đơn hàng',
-    orders_cod: 'Vận đơn & Đối soát COD',
-    orders_returns: 'Trả hàng / Đơn hoàn',
-    shifts: preset?.shiftsLabel || 'Mở / Chốt ca',
+    report_revenue: 'Báo cáo doanh thu',
+    report_products: 'Báo cáo mặt hàng',
+    report_inventory: 'Báo cáo kho hàng',
+    report_finance: 'Báo cáo tài chính',
+    report_promotions: 'Báo cáo khuyến mãi',
+    report_staff: 'Báo cáo nhân viên',
+    pos: 'Quầy Thu ngân (POS)',
+    orders: preset?.ordersLabel || 'Hóa đơn & Vận đơn',
+    bookings: 'Đặt lịch & Lịch hẹn',
     customers: 'Danh sách khách hàng',
-    hr_staff: 'Nhân viên & Lịch ca',
-    hr_payroll: 'Chấm công & Bảng lương',
-    cashbook: preset?.cashbookLabel || 'Sổ Thu – Chi',
-    expenses: 'Chi phí định kỳ & Lương',
-    report: 'Tổng quan Lời / Lỗ',
-    report_list: 'Danh sách báo cáo',
-    settings: 'Cài đặt cửa hàng',
+    customer_groups: 'Nhóm khách hàng',
+    customer_loyalty: 'Thẻ thành viên & Tích điểm',
+    promotions: 'Khuyến mãi & Giảm giá',
+    inventory: 'Tất cả mặt hàng',
+    product_categories: 'Danh mục',
+    product_options: 'Nhóm lựa chọn & Topping',
+    product_combos: 'Combo',
+    product_price_books: 'Bảng giá / Thực đơn',
+    lowstock: 'Tồn kho & Sắp hết hàng',
+    stock_in: 'Nhập kho',
+    stock_out: 'Xuất kho',
+    stock_audit: 'Kiểm kê kho',
+    stock_history: 'Lịch sử kho',
+    materials: 'Nguyên vật liệu & BOM',
+    suppliers: 'Nhà cung cấp',
+    hr_staff: 'Danh sách nhân viên',
+    hr_roles: 'Vai trò & Phân quyền',
+    hr_roster: 'Lịch làm việc & OT',
+    shifts: preset?.shiftsLabel || 'Bàn giao Két ca',
+    shifts_checklist: 'Checklist ca làm',
+    shifts_eod: 'Chốt ngày & Kiểm đếm',
+    hr_attendance: 'Chấm công',
+    hr_payroll: 'Bảng lương tháng',
+    cashbook: 'Danh sách phiếu (Sổ quỹ)',
+    cashbook_categories: 'Loại phiếu Thu – Chi',
+    expenses: 'Chi phí định kỳ & Cố định',
+    settings: 'Thiết lập cửa hàng',
     account: 'Tài khoản của tôi',
   };
   return titles[routeId] || 'Trang chủ & Việc hôm nay';
@@ -132,46 +214,59 @@ export function getPageTitleByTab({
 
 export function buildSidebarGroups({
   preset,
+  industryId,
+  businessTypes,
   hiddenNavSet,
   navPrefs,
   roleMode = 'owner',
   rolePermissions,
 } = {}) {
-  const accessCtx = { hiddenNavSet, preset, navPrefs, roleMode, rolePermissions };
+  const hasExplicitTypes = Array.isArray(businessTypes) && businessTypes.length > 0;
+  const activeTypes = hasExplicitTypes
+    ? businessTypes
+    : getDefaultBusinessTypesForIndustry(industryId || preset?.id || 'retail_fnb');
+  const normInd = normalizeIndustryId(industryId || preset?.id || 'retail_fnb');
+  const showBookings = activeTypes.includes('service') || (!hasExplicitTypes && FNB_BOOKING_INDUSTRIES.has(normInd));
+  const showMaterials = activeTypes.includes('production') || (!hasExplicitTypes && Boolean(preset?.hasBom));
+
+  const accessCtx = {
+    hiddenNavSet,
+    preset,
+    navPrefs,
+    roleMode,
+    rolePermissions,
+    businessTypes: hasExplicitTypes ? businessTypes : undefined,
+    industryId: normInd,
+  };
+
   const rawGroups = [
     {
       id: 'overview',
       label: 'Tổng quan',
       icon: LayoutDashboard,
-      items: [{ id: 'dashboard', label: 'Trang chủ & Việc hôm nay', icon: LayoutDashboard }],
+      items: [{ id: 'dashboard', label: 'Trang chủ', icon: LayoutDashboard }],
     },
     {
-      id: 'goods',
-      label: 'Hàng hóa',
-      icon: Package,
+      id: 'report',
+      label: 'Báo cáo',
+      icon: TrendingUp,
       items: [
-        { id: 'inventory', label: 'Sản phẩm & Combo', icon: Package },
-        { id: 'lowstock', label: 'Sắp hết hàng', icon: PackageMinus },
-        { id: 'promotions', label: 'Khuyến mãi & Giảm giá', icon: Tag },
-        { id: 'stock_in', label: 'Nhập – Xuất – Kiểm kho', icon: ArrowDownToLine },
-        { id: 'materials', label: 'Nguyên vật liệu', icon: Boxes },
-        { id: 'production', label: 'Công thức định lượng', icon: Factory },
-        { id: 'suppliers', label: 'Nhà cung cấp', icon: Building2 },
+        { id: 'report_revenue', label: 'Báo cáo doanh thu', icon: TrendingUp },
+        { id: 'report_products', label: 'Báo cáo mặt hàng', icon: BarChart3 },
+        { id: 'report_inventory', label: 'Báo cáo kho hàng', icon: Boxes },
+        { id: 'report_finance', label: 'Báo cáo tài chính', icon: FileBarChart2 },
+        { id: 'report_promotions', label: 'Báo cáo khuyến mãi', icon: Tag },
+        { id: 'report_staff', label: 'Báo cáo nhân viên', icon: UserCheck },
       ],
     },
     {
-      id: 'orders',
-      label: 'Đơn hàng',
+      id: 'sales',
+      label: 'Bán hàng & Vận đơn',
       icon: Receipt,
       items: [
-        { id: 'orders', label: preset?.ordersLabel || 'Danh sách đơn hàng', icon: Receipt },
-        ...(preset?.enableShipping
-          ? [{ id: 'orders_cod', label: 'Vận đơn & Đối soát COD', icon: Truck }]
-          : []),
-        ...(preset?.enableShipping || preset?.enableChannel
-          ? [{ id: 'orders_returns', label: 'Trả hàng / Đơn hoàn', icon: RotateCcw }]
-          : []),
-        { id: 'shifts', label: preset?.shiftsLabel || 'Mở / Chốt ca', icon: Clock },
+        { id: 'orders', label: 'Hóa đơn & Vận đơn', icon: Receipt },
+        ...(showBookings ? [{ id: 'bookings', label: 'Đặt lịch & Lịch hẹn', icon: CalendarCheck2 }] : []),
+        { id: 'promotions', label: 'Khuyến mãi & Giảm giá', icon: Tag },
       ],
     },
     {
@@ -180,7 +275,34 @@ export function buildSidebarGroups({
       icon: Users,
       items: [
         { id: 'customers', label: 'Danh sách khách hàng', icon: Users },
-        { id: 'suppliers', label: 'Nhà cung cấp & Nợ NCC', icon: Building2 },
+        { id: 'customer_groups', label: 'Nhóm khách hàng', icon: Tags },
+        { id: 'customer_loyalty', label: 'Thẻ thành viên & Tích điểm', icon: Award },
+      ],
+    },
+    {
+      id: 'goods',
+      label: 'Hàng hóa',
+      icon: Package,
+      items: [
+        { id: 'inventory', label: 'Tất cả mặt hàng', icon: Package },
+        { id: 'product_categories', label: 'Danh mục', icon: FolderTree },
+        { id: 'product_options', label: 'Nhóm lựa chọn & Topping', icon: SlidersHorizontal },
+        { id: 'product_combos', label: 'Combo', icon: Layers },
+        { id: 'product_price_books', label: 'Bảng giá / Thực đơn', icon: BookOpen },
+      ],
+    },
+    {
+      id: 'warehouse',
+      label: 'Kho hàng',
+      icon: Boxes,
+      items: [
+        { id: 'lowstock', label: 'Tồn kho & Sắp hết hàng', icon: PackageMinus },
+        { id: 'stock_in', label: 'Nhập kho', icon: ArrowDownToLine },
+        { id: 'stock_out', label: 'Xuất kho', icon: ArrowUpFromLine },
+        { id: 'stock_audit', label: 'Kiểm kê kho', icon: ClipboardCheck },
+        { id: 'stock_history', label: 'Lịch sử kho', icon: History },
+        ...(showMaterials ? [{ id: 'materials', label: 'Nguyên vật liệu & BOM', icon: Boxes }] : []),
+        { id: 'suppliers', label: 'Nhà cung cấp', icon: Building2 },
       ],
     },
     {
@@ -188,8 +310,14 @@ export function buildSidebarGroups({
       label: 'Nhân sự',
       icon: Users,
       items: [
-        { id: 'hr_staff', label: 'Nhân viên & Lịch ca', icon: Users },
-        { id: 'hr_payroll', label: 'Chấm công & Bảng lương', icon: Clock },
+        { id: 'hr_staff', label: 'Danh sách nhân viên', icon: Users },
+        { id: 'hr_roles', label: 'Vai trò & Phân quyền', icon: ShieldCheck },
+        { id: 'hr_roster', label: 'Lịch làm việc & OT', icon: CalendarDays },
+        { id: 'shifts', label: 'Bàn giao Két ca', icon: Clock },
+        { id: 'shifts_checklist', label: 'Checklist ca làm', icon: ListChecks },
+        { id: 'shifts_eod', label: 'Chốt ngày & Kiểm đếm', icon: ClipboardCheck },
+        { id: 'hr_attendance', label: 'Chấm công', icon: UserCheck },
+        { id: 'hr_payroll', label: 'Bảng lương tháng', icon: CalendarClock },
       ],
     },
     {
@@ -197,17 +325,9 @@ export function buildSidebarGroups({
       label: 'Tài chính',
       icon: Wallet,
       items: [
-        { id: 'cashbook', label: preset?.cashbookLabel || 'Sổ Thu – Chi', icon: Wallet },
-        { id: 'expenses', label: 'Chi phí định kỳ & Lương', icon: CalendarClock },
-      ],
-    },
-    {
-      id: 'report',
-      label: 'Báo cáo',
-      icon: TrendingUp,
-      items: [
-        { id: 'report', label: 'Tổng quan Lời / Lỗ', icon: TrendingUp },
-        { id: 'report_list', label: 'Danh sách báo cáo', icon: FileBarChart2 },
+        { id: 'cashbook', label: 'Danh sách phiếu', icon: Wallet },
+        { id: 'cashbook_categories', label: 'Loại phiếu Thu – Chi', icon: Tags },
+        { id: 'expenses', label: 'Chi phí định kỳ & Cố định', icon: CalendarClock },
       ],
     },
   ];
@@ -226,38 +346,34 @@ export default function SidebarNav({
   shopBrand,
   preset,
   industryId,
+  businessTypes,
   tab,
   ordersPreset = 'all',
   customersInitialKind = 'customer',
-  settingsInitialTab = 'brand',
+  settingsInitialTab = 'hub',
   onSelectTab,
   roleMode = 'owner',
   rolePermissions,
   hiddenNavSet,
   navPrefs,
   versionInfo,
+  collapsed = false,
   mobileOpen = false,
   onCloseMobile,
   onBackToPortal,
 }) {
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-
   const groups = useMemo(
     () =>
       buildSidebarGroups({
         preset,
+        industryId,
+        businessTypes,
         hiddenNavSet,
         navPrefs,
         roleMode,
         rolePermissions,
       }),
-    [preset, hiddenNavSet, navPrefs, roleMode, rolePermissions]
+    [preset, industryId, businessTypes, hiddenNavSet, navPrefs, roleMode, rolePermissions]
   );
 
   const activeRouteId = useMemo(
@@ -271,27 +387,20 @@ export default function SidebarNav({
     [tab, ordersPreset, customersInitialKind, settingsInitialTab]
   );
 
-  const preferredSupplierGroupRef = useRef('customers');
-
-  const [openGroupId, setOpenGroupId] = useState(() => {
+  const [openGroups, setOpenGroups] = useState(() => {
     const match = groups.find((g) => g.items.some((it) => it.id === activeRouteId));
-    return match?.id || 'overview';
+    return match ? [match.id] : ['overview'];
   });
 
+  const prevRouteRef = useRef(activeRouteId);
   useEffect(() => {
-    const matching = groups.filter((g) => g.items.some((it) => it.id === activeRouteId));
-    if (matching.length === 0) return;
-    if (activeRouteId === 'suppliers') {
-      const pref = matching.find((g) => g.id === preferredSupplierGroupRef.current);
-      if (pref) {
-        setOpenGroupId(pref.id);
-        return;
-      }
-      const cust = matching.find((g) => g.id === 'customers');
-      setOpenGroupId((cust || matching[0]).id);
-      return;
+    if (prevRouteRef.current === activeRouteId) return;
+    prevRouteRef.current = activeRouteId;
+    if (activeRouteId === 'settings' || activeRouteId === 'account') return;
+    const match = groups.find((g) => g.items.some((it) => it.id === activeRouteId));
+    if (match) {
+      setOpenGroups((prev) => (prev.includes(match.id) ? prev : [...prev, match.id]));
     }
-    setOpenGroupId(matching[0].id);
   }, [activeRouteId, groups]);
 
   useEffect(() => {
@@ -305,14 +414,6 @@ export default function SidebarNav({
 
   if (tab === 'pos') return null;
 
-  const canPos = canAccessNavTab('pos', {
-    hiddenNavSet,
-    preset,
-    navPrefs,
-    roleMode,
-    rolePermissions,
-  });
-
   const displayShopName =
     shopBrand?.shopName && shopBrand.shopName !== 'Cửa hàng của tôi'
       ? shopBrand.shopName
@@ -320,64 +421,54 @@ export default function SidebarNav({
       ? workspace.shopName
       : preset?.defaultShopName || 'File Đi Làm';
 
-  const handleToggleCollapse = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
-      } catch {}
-      return next;
-    });
+  const handleToggleGroup = (groupId) => {
+    setOpenGroups((prev) =>
+      prev.includes(groupId)
+        ? prev.filter((id) => id !== groupId)
+        : [...prev, groupId]
+    );
   };
 
   const handleNavigate = (nextTab, sourceGroupId = null) => {
-    if (nextTab === 'suppliers' && sourceGroupId) {
-      preferredSupplierGroupRef.current = sourceGroupId;
-    }
     const normalized = nextTab === 'stockin' ? 'stock_in' : nextTab;
+    if (sourceGroupId) {
+      setOpenGroups((prev) => (prev.includes(sourceGroupId) ? prev : [...prev, sourceGroupId]));
+    }
     onCloseMobile?.();
+    if (normalized === 'settings') {
+      onSelectTab?.('settings', { settingsSubTab: 'hub' });
+      return;
+    }
     onSelectTab?.(normalized);
   };
 
-  const renderAccordionList = (isCompact) => (
+  const openGroupSet = new Set(openGroups);
+  const versionLabel = versionInfo?.latestCoreVer || versionInfo?.currentCoreVer || 'v2.0.0';
+  const showSettingsBtn = roleMode === 'owner';
+
+  const renderAccordionList = () => (
     <nav aria-label="Điều hướng phân hệ" className="space-y-1">
       {groups.map((grp) => {
         const GroupIcon = grp.icon;
-        const isGroupOpen = openGroupId === grp.id;
+        const isSingleItem = grp.items.length === 1;
+        const isGroupOpen = openGroupSet.has(grp.id);
         const hasActiveChild = grp.items.some((it) => it.id === activeRouteId);
-
-        if (isCompact) {
-          return (
-            <button
-              key={grp.id}
-              type="button"
-              title={grp.label}
-              onClick={() => {
-                setOpenGroupId(grp.id);
-                if (grp.items[0]) handleNavigate(grp.items[0].id, grp.id);
-              }}
-              className={`relative w-full h-10 rounded-lg flex items-center justify-center transition ${
-                hasActiveChild
-                  ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-              }`}
-            >
-              <GroupIcon className="w-4 h-4 shrink-0" />
-              {hasActiveChild && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] absolute top-1.5 right-1.5" />
-              )}
-            </button>
-          );
-        }
 
         return (
           <div key={grp.id} className="space-y-0.5">
             <button
               type="button"
-              aria-expanded={isGroupOpen}
-              onClick={() => setOpenGroupId((cur) => (cur === grp.id ? null : grp.id))}
-              className={`w-full h-9 px-2 rounded-lg flex items-center justify-between gap-2 text-xs transition ${
-                hasActiveChild
+              aria-expanded={isSingleItem ? undefined : isGroupOpen}
+              aria-current={isSingleItem && hasActiveChild ? 'page' : undefined}
+              onClick={() =>
+                isSingleItem
+                  ? handleNavigate(grp.items[0].id, grp.id)
+                  : handleToggleGroup(grp.id)
+              }
+              className={`group w-full h-9 px-2 rounded-lg flex items-center justify-between gap-2 text-xs transition ${
+                isSingleItem && hasActiveChild
+                  ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                  : hasActiveChild
                   ? 'text-slate-900 font-semibold bg-slate-50/80'
                   : 'text-slate-700 font-medium hover:bg-slate-50 hover:text-slate-900'
               }`}
@@ -390,47 +481,58 @@ export default function SidebarNav({
                 />
                 <span className="truncate">{grp.label}</span>
               </span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                {hasActiveChild && !isGroupOpen && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                )}
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-150 ${
-                    isGroupOpen ? 'rotate-180 text-slate-700' : ''
-                  }`}
-                />
-              </span>
+              {!isSingleItem && (
+                <span className="flex items-center gap-1.5 shrink-0">
+                  {hasActiveChild && !isGroupOpen && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                  )}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-500 transition-all duration-150 ${
+                      isGroupOpen
+                        ? 'rotate-180 opacity-0 group-hover:opacity-100 text-slate-700'
+                        : 'opacity-0 group-hover:opacity-100'
+                    }`}
+                  />
+                </span>
+              )}
             </button>
 
-            {isGroupOpen && (
-              <div className="pl-2 space-y-0.5 py-0.5">
-                {grp.items.map((item) => {
-                  const ItemIcon = item.icon;
-                  const isItemActive =
-                    activeRouteId === item.id &&
-                    (item.id !== 'suppliers' ||
-                      !groups.some((g) => g.id === openGroupId && g.id !== grp.id && g.items.some((x) => x.id === 'suppliers')));
-                  return (
-                    <button
-                      key={`${grp.id}:${item.id}`}
-                      type="button"
-                      aria-current={isItemActive ? 'page' : undefined}
-                      onClick={() => handleNavigate(item.id, grp.id)}
-                      className={`w-full h-8 px-2 rounded-lg flex items-center gap-2 text-xs transition text-left ${
-                        isItemActive
-                          ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                          : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900 font-medium'
-                      }`}
-                    >
-                      <ItemIcon
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          isItemActive ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
-                        }`}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  );
-                })}
+            {!isSingleItem && (
+              <div
+                aria-hidden={!isGroupOpen}
+                className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                  isGroupOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 invisible'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="pl-2 space-y-0.5 py-0.5">
+                    {grp.items.map((item) => {
+                      const ItemIcon = item.icon;
+                      const isItemActive = activeRouteId === item.id;
+                      return (
+                        <button
+                          key={`${grp.id}:${item.id}`}
+                          type="button"
+                          tabIndex={isGroupOpen ? 0 : -1}
+                          aria-current={isItemActive ? 'page' : undefined}
+                          onClick={() => handleNavigate(item.id, grp.id)}
+                          className={`w-full h-8 px-2 rounded-lg flex items-center gap-2 text-xs transition text-left ${
+                            isItemActive
+                              ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                              : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900 font-medium'
+                          }`}
+                        >
+                          <ItemIcon
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              isItemActive ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
+                            }`}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -439,101 +541,73 @@ export default function SidebarNav({
     </nav>
   );
 
+  const renderBottomSettingsAndFooter = () => (
+    <div className="shrink-0 bg-white">
+      {(showSettingsBtn || !user) && (
+        <div className="px-1.5 py-1.5 border-t border-slate-100 space-y-1">
+          {showSettingsBtn && (
+            <button
+              type="button"
+              onClick={() => handleNavigate('settings')}
+              aria-current={tab === 'settings' ? 'page' : undefined}
+              className={`w-full h-9 px-2 rounded-lg flex items-center justify-between gap-2 text-xs transition ${
+                tab === 'settings'
+                  ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                  : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900 font-medium'
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Settings
+                  className={`w-4 h-4 shrink-0 ${
+                    tab === 'settings' ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
+                  }`}
+                />
+                <span className="truncate">Thiết lập</span>
+              </span>
+              {versionInfo?.hasUpdate && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
+              )}
+            </button>
+          )}
+          {!user && (
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile?.();
+                onBackToPortal?.();
+              }}
+              className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-2 transition"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <span className="truncate">Về trang chủ</span>
+            </button>
+          )}
+        </div>
+      )}
+      <div className="px-3.5 py-2 border-t border-slate-200/80 text-[11px] font-light text-slate-900 tabular-nums truncate">
+        Phiên bản {versionLabel}
+      </div>
+    </div>
+  );
+
   return (
     <>
       {/* Desktop Left Sidebar Accordion */}
       <aside
         aria-label="Thanh điều hướng chính"
-        className={`hidden lg:flex flex-col h-full shrink-0 border-r border-slate-200 bg-white select-none transition-[width] duration-200 ${
-          collapsed ? 'w-16' : 'w-56'
+        aria-hidden={collapsed || undefined}
+        className={`hidden lg:flex flex-col h-full shrink-0 bg-white select-none transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          collapsed
+            ? 'w-0 overflow-hidden opacity-0 pointer-events-none border-r-0'
+            : 'w-56 opacity-100 border-r border-slate-200'
         }`}
       >
-        {/* Top Brand Row (matches h-12 Topbar) */}
-        <div
-          className={`h-12 border-b border-slate-200 flex items-center shrink-0 ${
-            collapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3'
-          }`}
-        >
-          {!collapsed && (
-            <button
-              type="button"
-              onClick={() => handleNavigate('dashboard')}
-              className="flex items-center gap-2 min-w-0 text-left hover:opacity-85 transition"
-              title="Về Trang chủ & Tổng quan"
-            >
-              <img
-                src={shopBrand?.logoUrl || '/assets/logo.jpg'}
-                alt={displayShopName}
-                className="w-7 h-7 rounded-md object-cover border border-slate-200 shrink-0"
-              />
-              <span className="font-semibold text-xs text-slate-900 truncate">
-                {displayShopName}
-              </span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleToggleCollapse}
-            title={collapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-            aria-label={collapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-            className="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-900 flex items-center justify-center shrink-0 transition"
-          >
-            {collapsed ? (
-              <ChevronRight className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronLeft className="w-3.5 h-3.5" />
-            )}
-          </button>
-        </div>
-
-        {/* Pinned POS CTA + 7 Single-Open Accordion Groups */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-1.5 py-2 space-y-3">
-          {canPos && (
-            <button
-              type="button"
-              onClick={() => handleNavigate('pos')}
-              title="Bán hàng (POS)"
-              className={`w-full rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold flex items-center justify-center gap-2 transition ${
-                collapsed ? 'h-10 px-0' : 'h-9 px-3'
-              }`}
-            >
-              <ShoppingCart className="w-4 h-4 shrink-0" />
-              {!collapsed && <span className="truncate">Bán hàng (POS)</span>}
-            </button>
-          )}
-
-          {renderAccordionList(collapsed)}
-        </div>
-
-        {/* Footer Version / Guest Return */}
-        {!collapsed && (
-          <div className="px-3 py-2.5 border-t border-slate-200 bg-slate-50/50 text-[11px] font-light text-slate-900 space-y-1 shrink-0">
-            {!user && (
-              <button
-                type="button"
-                onClick={() => onBackToPortal?.()}
-                className="w-full h-8 px-2.5 mb-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-2 transition"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                <span className="truncate">Về trang chủ</span>
-              </button>
-            )}
-            <div className="flex items-center justify-between gap-2 tabular-nums">
-              <span>Core</span>
-              <span className="font-mono font-normal text-slate-900 tabular-nums">
-                {versionInfo?.latestCoreVer || versionInfo?.currentCoreVer || 'v1.2.0'}
-              </span>
-            </div>
-            {preset?.id !== 'core' && (
-              <div className="flex items-center justify-between gap-2 tabular-nums">
-                <span className="truncate">{preset?.name || getIndustryPreset(industryId).name}</span>
-                <span className="font-mono font-normal text-slate-900 tabular-nums shrink-0">
-                  {versionInfo?.latestIndVer || versionInfo?.currentIndVer || preset?.version || 'v1.0.0'}
-                </span>
-              </div>
-            )}
+        <div className="w-56 min-w-[14rem] h-full flex flex-col">
+          <div className="flex-1 min-h-0 overflow-y-auto px-1.5 py-2 space-y-2">
+            {renderAccordionList()}
           </div>
-        )}
+          {renderBottomSettingsAndFooter()}
+        </div>
       </aside>
 
       {/* Mobile Navigation Slide-Over Drawer (< lg) */}
@@ -569,78 +643,10 @@ export default function SidebarNav({
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto px-2 py-3 space-y-3">
-              {canPos && (
-                <button
-                  type="button"
-                  onClick={() => handleNavigate('pos')}
-                  className="w-full h-10 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold flex items-center justify-center gap-2 transition"
-                >
-                  <ShoppingCart className="w-4 h-4 shrink-0" />
-                  <span>Bán hàng (POS)</span>
-                </button>
-              )}
-
-              {renderAccordionList(false)}
-
-              {roleMode === 'owner' && (
-                <div className="pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate('settings')}
-                    className={`w-full px-2 py-2 rounded-lg text-xs flex items-center justify-between gap-2 transition ${
-                      tab === 'settings'
-                        ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                        : 'text-slate-700 hover:bg-slate-50 font-medium'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <Settings
-                        className={`w-4 h-4 shrink-0 ${
-                          tab === 'settings' ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
-                        }`}
-                      />
-                      <span className="truncate">Cài đặt cửa hàng</span>
-                    </span>
-                    {versionInfo?.hasUpdate && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
-                    )}
-                  </button>
-                </div>
-              )}
-
-              {!user && (
-                <div className="pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onCloseMobile?.();
-                      onBackToPortal?.();
-                    }}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 flex items-center gap-2"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span>Về trang chủ</span>
-                  </button>
-                </div>
-              )}
+              {renderAccordionList()}
             </div>
 
-            <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/60 text-[11px] font-light text-slate-900 space-y-0.5 tabular-nums shrink-0">
-              <div className="flex items-center justify-between gap-2">
-                <span>Core Platform</span>
-                <span className="font-mono font-normal text-slate-900 tabular-nums">
-                  {versionInfo?.latestCoreVer || versionInfo?.currentCoreVer || 'v1.2.0'}
-                </span>
-              </div>
-              {preset?.id !== 'core' && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate">{preset?.name || getIndustryPreset(industryId).name}</span>
-                  <span className="font-mono font-normal text-slate-900 tabular-nums shrink-0">
-                    {versionInfo?.latestIndVer || versionInfo?.currentIndVer || preset?.version || 'v1.0.0'}
-                  </span>
-                </div>
-              )}
-            </div>
+            {renderBottomSettingsAndFooter()}
           </aside>
         </div>
       )}

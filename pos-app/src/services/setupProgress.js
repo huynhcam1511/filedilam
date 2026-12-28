@@ -1,3 +1,5 @@
+import { getDefaultBusinessTypesForIndustry, normalizeIndustryId, VALID_BUSINESS_TYPE_IDS } from './industryPresets.js';
+
 const DEMO_PRODUCT_PATTERNS = [
   /^(PRD|MAT|SEM)-1000\d{2}$/,
   /^(PRD|MAT|SEM)-2\d{5}$/,
@@ -28,12 +30,17 @@ const DEMO_ATTENDANCE_PATTERNS = [
   /^ATD-(100\d{3}|200\d{3}|600\d{3}|61\d{4}|910\d{3})$/,
 ];
 
+const DEMO_BOOKING_PATTERNS = [
+  /^BOK-910\d{3}$/,
+];
+
 const PATTERN_BY_KIND = {
   product: DEMO_PRODUCT_PATTERNS,
   order: DEMO_ORDER_PATTERNS,
   staff: DEMO_STAFF_PATTERNS,
   cashbook: DEMO_CASHBOOK_PATTERNS,
   attendance: DEMO_ATTENDANCE_PATTERNS,
+  booking: DEMO_BOOKING_PATTERNS,
 };
 
 export function isDemoRecordId(id, kind) {
@@ -104,7 +111,7 @@ export function evaluateStoreSetup({
       done: storeInfoDone,
       actionLabel: 'Cập nhật',
       targetTab: 'settings',
-      settingsSubTab: 'brand',
+      settingsSubTab: 'profile',
     },
     {
       id: 'vietqr',
@@ -255,7 +262,7 @@ export function evaluateBomSetup({ products = [], orders = [] } = {}) {
     {
       id: 'add_material',
       number: 1,
-      title: 'Nhập nguyên vật liệu (MAT-)',
+      title: 'Nhập nguyên vật liệu',
       done: addMaterialDone,
       actionLabel: 'Thêm nguyên liệu',
       targetTab: 'materials',
@@ -263,7 +270,7 @@ export function evaluateBomSetup({ products = [], orders = [] } = {}) {
     {
       id: 'attach_bom',
       number: 2,
-      title: 'Gắn định lượng vào món (BOM)',
+      title: 'Gắn định lượng vào món',
       done: attachBomDone,
       actionLabel: 'Gắn định lượng',
       targetTab: 'production',
@@ -273,7 +280,7 @@ export function evaluateBomSetup({ products = [], orders = [] } = {}) {
       number: 3,
       title: 'Bán thử để tự trừ kho',
       done: testBomSaleDone,
-      actionLabel: 'Bán thử (POS)',
+      actionLabel: 'Bán thử ngay',
       targetTab: 'pos',
     },
   ];
@@ -361,12 +368,17 @@ export function evaluateCodSetup({
 export function buildBlankWorkspaceState({
   shopName = '',
   industryId = 'retail_fnb',
+  businessTypes = null,
   salutation = '',
   province = '',
   channels = [],
 } = {}) {
   const cleanName = String(shopName || '').trim() || 'Cửa hàng của tôi';
   const cleanChannels = Array.isArray(channels) ? channels.filter(Boolean) : [];
+  const normInd = normalizeIndustryId(industryId || 'retail_fnb');
+  const resolvedTypes = Array.isArray(businessTypes) && businessTypes.length > 0
+    ? Array.from(new Set(businessTypes.map((t) => String(t || '').trim().toLowerCase()).filter((t) => VALID_BUSINESS_TYPE_IDS.includes(t))))
+    : getDefaultBusinessTypesForIndustry(normInd);
   return {
     demoCleared: true,
     products: [],
@@ -379,11 +391,14 @@ export function buildBlankWorkspaceState({
     rosterByWeek: {},
     attendance: [],
     recurringExpenses: [],
+    bookings: [],
     workspacePatch: {
       demoCleared: true,
       shopName: cleanName,
       name: cleanName,
-      industry: industryId || 'retail_fnb',
+      industry: normInd,
+      industryId: normInd,
+      businessTypes: resolvedTypes.length > 0 ? resolvedTypes : ['commerce'],
       province: String(province || '').trim(),
       salutation: String(salutation || '').trim(),
       onboardingChannels: cleanChannels,

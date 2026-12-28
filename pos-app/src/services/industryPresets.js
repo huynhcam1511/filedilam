@@ -282,7 +282,8 @@ export const INDUSTRY_PRESETS = {
 };
 
 const SUB_INDUSTRY_SPECS = [
-  { id: 'cosmetics', demoBaseId: 'fashion', name: 'Mỹ phẩm & Nước hoa', defaultShopName: 'Shop Mỹ Phẩm & Nước Hoa', itemPlaceholder: 'VD: Serum Vitamin C 30ml', variantPlaceholder: 'VD: Chai 30ml / Lô HSD 12/2027' },
+  { id: 'coffee_tea', demoBaseId: 'retail_fnb', name: 'Cà phê & Trà sữa', defaultShopName: 'Tiệm Cà Phê & Trà Sữa', shortDesc: 'Quán cà phê, trà sữa, đồ uống mang đi', itemPlaceholder: 'VD: Trà sữa Oolong kem cheese', variantPlaceholder: 'VD: Size L / 50% đường / Ít đá' },
+  { id: 'cosmetics', demoBaseId: 'fashion', name: 'Mỹ phẩm & Nước hoa', defaultShopName: 'Shop Mỹ Phẩm & Nước Hoa', shortDesc: 'Mỹ phẩm, skincare, nước hoa chính hãng', itemPlaceholder: 'VD: Serum Vitamin C 30ml', variantPlaceholder: 'VD: Chai 30ml / Lô HSD 12/2027' },
   { id: 'pharmacy', demoBaseId: 'grocery', name: 'Nhà thuốc & Quầy thuốc', defaultShopName: 'Nhà Thuốc & Quầy Thuốc', itemPlaceholder: 'VD: Vitamin C 500mg Hộp 100v', variantPlaceholder: 'VD: Vỉ 10 viên / Cảnh báo cận date' },
   { id: 'electronics', demoBaseId: 'grocery', name: 'Điện tử & Điện máy', defaultShopName: 'Cửa Hàng Điện Tử & Điện Máy', itemPlaceholder: 'VD: Tai nghe Bluetooth TWS', variantPlaceholder: 'VD: IMEI / Bảo hành 12 tháng' },
   { id: 'mom_baby', demoBaseId: 'fashion', name: 'Mẹ & Bé', defaultShopName: 'Shop Mẹ & Bé', itemPlaceholder: 'VD: Sữa bột công thức 800g', variantPlaceholder: 'VD: Số 1 (0–6 tháng) / Lon 800g' },
@@ -317,7 +318,7 @@ export const CHANNEL_BRAND_STYLES = {
   'TikTok Shop': { badge: 'bg-slate-900 text-white border border-slate-900', hex: '#111827' },
   'Zalo / FB': { badge: 'bg-blue-50 text-[#0068FF] border border-blue-200', hex: '#0068FF' },
   Lazada: { badge: 'bg-indigo-50 text-indigo-700 border border-indigo-200', hex: '#4F46E5' },
-  'Khách sỉ / Đại lý': { badge: 'bg-emerald-50 text-emerald-700 border border-emerald-200', hex: '#059669' },
+  'Khách sỉ / Đại lý': { badge: 'bg-slate-100 text-slate-800 border border-slate-200', hex: '#334155' },
   Website: { badge: 'bg-violet-50 text-violet-700 border border-violet-200', hex: '#7C3AED' },
   'Tại quầy': { badge: 'bg-slate-100 text-slate-700 border border-slate-200', hex: '#64748b' },
 };
@@ -375,13 +376,145 @@ export function getCodStatusInfo(order, todayKey = new Date().toISOString().slic
   return { code: 'pending', label: 'COD chờ về', tone: 'sky' };
 }
 
+export const BUSINESS_TYPES = {
+  commerce: {
+    id: 'commerce',
+    shortTag: 'TM',
+    label: 'Thương mại',
+    description: 'Bật POS bán hàng, Kho thành phẩm, Nhập NCC, Đối soát giao hàng / COD.',
+    features: ['pos', 'inventory', 'stock_in', 'orders'],
+  },
+  production: {
+    id: 'production',
+    shortTag: 'SX',
+    label: 'Sản xuất',
+    description: 'Bật Nguyên vật liệu & Công thức Định lượng (BOM) tự trừ kho.',
+    features: ['materials', 'bom', 'production'],
+  },
+  service: {
+    id: 'service',
+    shortTag: 'DV',
+    label: 'Dịch vụ',
+    description: 'Bật tính Hoa hồng nhân viên/KTV, dịch vụ/gói liệu trình, Đặt lịch / Lịch hẹn & Tiền cọc.',
+    features: ['bookings', 'commission', 'service_packages'],
+  },
+};
+
+export const BUSINESS_TYPE_LIST = Object.values(BUSINESS_TYPES);
+
+export const VALID_BUSINESS_TYPE_IDS = ['commerce', 'production', 'service'];
+
+export const LEGACY_INDUSTRY_ALIAS = {
+  fnb: 'retail_fnb',
+  food_beverage: 'retail_fnb',
+  cafe: 'coffee_tea',
+  coffee: 'coffee_tea',
+  tea: 'coffee_tea',
+  milk_tea: 'coffee_tea',
+  bakery: 'retail_fnb',
+  snacks: 'retail_fnb',
+  fastfood: 'retail_fnb',
+  flower: 'retail_fnb',
+  camera_rental: 'rental',
+  suit_rental: 'rental',
+  apartment_rental: 'rental',
+  room_rental: 'rental',
+  wedding_rental: 'wedding',
+  bridal: 'wedding',
+  cleaning: 'spa_salon',
+  laundry: 'spa_salon',
+  salon: 'spa_salon',
+  nail: 'spa_salon',
+  real_estate: 'construction',
+  bds: 'construction',
+  auto: 'garage',
+  moto: 'garage',
+  online: 'ecom',
+  retail: 'grocery',
+  mini_mart: 'grocery',
+  hotel: 'hotel_homestay',
+  homestay: 'hotel_homestay',
+  dental: 'clinic',
+  manufacturing: 'workshop',
+};
+
+const INDUSTRY_SHORT_DESCS = {
+  core: 'Quản lý bán hàng, kho và sổ quỹ',
+  retail_fnb: 'Quán ăn, đồ uống, tiệm bánh & bán lẻ',
+  coffee_tea: 'Quán cà phê, trà sữa, đồ uống mang đi',
+  fashion: 'Cửa hàng quần áo, giày dép, phụ kiện',
+  construction: 'Vật liệu xây dựng, điện nước, công trình',
+  transport: 'Chành xe, vận chuyển & điều phối tuyến',
+  rental: 'Nhà trọ, phòng cho thuê & thiết bị',
+  grocery: 'Tạp hóa, siêu thị mini & hàng tiêu dùng',
+  spa_salon: 'Spa, tiệm tóc, nail & chăm sóc sắc đẹp',
+  garage: 'Gara ô tô, sửa xe máy & phụ tùng',
+  wedding: 'Studio áo cưới, chụp ảnh & sự kiện',
+  interior: 'Xưởng nội thất, gỗ & thi công trọn gói',
+  ecom: 'Bán hàng Online, đơn giao & đối soát COD',
+  restaurant: 'Nhà hàng, quán ăn & đặt bàn',
+  hotel_homestay: 'Khách sạn, homestay & lưu trú',
+  clinic: 'Phòng khám, nha khoa & chăm sóc sức khỏe',
+  workshop: 'Xưởng sản xuất, gia công & định mức BOM',
+  central_kitchen: 'Xưởng bánh, bếp trung tâm & chi nhánh',
+};
+
+export function normalizeIndustryId(industryId) {
+  const clean = String(industryId || '').trim().toLowerCase();
+  if (!clean) return 'retail_fnb';
+  return LEGACY_INDUSTRY_ALIAS[clean] || clean;
+}
+
 export function getIndustryPreset(industryId) {
-  const base = INDUSTRY_PRESETS[industryId] || INDUSTRY_PRESETS.core;
-  const resolvedBase = base.demoBaseId || industryId;
+  const raw = String(industryId || '').trim().toLowerCase();
+  const mapped = LEGACY_INDUSTRY_ALIAS[raw] || raw;
+  const base = INDUSTRY_PRESETS[raw] || INDUSTRY_PRESETS[mapped] || INDUSTRY_PRESETS.core;
+  const resolvedBase = base.demoBaseId || base.id || mapped || 'core';
+  const hasBom = base.hasBom ?? base.enableRecipe !== false;
+  const shortDesc = base.shortDesc || INDUSTRY_SHORT_DESCS[base.id] || INDUSTRY_SHORT_DESCS[resolvedBase] || 'Quản lý bán hàng, kho và tài chính';
   return {
     enableShifts: true,
     enableChannel: resolvedBase === 'fashion' || resolvedBase === 'ecom',
     enableShipping: resolvedBase === 'fashion' || resolvedBase === 'ecom',
+    hasBom,
+    shortDesc,
     ...base,
   };
+}
+
+export function resolveIndustryPreset(industryId) {
+  const normalized = normalizeIndustryId(industryId);
+  if (INDUSTRY_PRESETS[normalized]) {
+    return getIndustryPreset(normalized);
+  }
+  return getIndustryPreset('retail_fnb');
+}
+
+export function getDefaultBusinessTypesForIndustry(industryId) {
+  const norm = normalizeIndustryId(industryId);
+  if (['retail_fnb', 'coffee_tea', 'restaurant', 'central_kitchen'].includes(norm)) {
+    return ['commerce', 'production'];
+  }
+  if (['grocery', 'fashion', 'ecom', 'cosmetics', 'pharmacy', 'electronics', 'mom_baby'].includes(norm)) {
+    return ['commerce'];
+  }
+  if (['spa_salon', 'garage', 'rental', 'wedding', 'hotel_homestay', 'clinic', 'transport'].includes(norm)) {
+    return ['service', 'commerce'];
+  }
+  if (['construction', 'interior', 'workshop'].includes(norm)) {
+    const preset = resolveIndustryPreset(norm);
+    return preset.hasBom ? ['commerce', 'production'] : ['commerce', 'service'];
+  }
+  return ['commerce'];
+}
+
+export function resolveWorkspaceBusinessTypes(workspace) {
+  const raw = workspace?.businessTypes;
+  if (Array.isArray(raw)) {
+    const cleaned = Array.from(
+      new Set(raw.map((t) => String(t || '').trim().toLowerCase()).filter((t) => VALID_BUSINESS_TYPE_IDS.includes(t)))
+    );
+    if (cleaned.length > 0) return cleaned;
+  }
+  return getDefaultBusinessTypesForIndustry(workspace?.industryId || workspace?.industry);
 }

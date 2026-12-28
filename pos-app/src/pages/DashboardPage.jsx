@@ -4,12 +4,11 @@ import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
-  ChevronRight,
   CreditCard,
+  Headphones,
   MessageCircle,
   PhoneCall,
   Receipt,
-  ShoppingCart,
   Sparkles,
   Truck,
   Users,
@@ -278,21 +277,36 @@ export default function DashboardPage({
   }, [orders]);
 
   const expenseBreakdown = useMemo(() => {
-    const map = {};
-    EXPENSE_GROUPS.forEach((g) => {
-      map[g] = 0;
-    });
+    const BUCKETS = ['Nhập hàng', 'Lương', 'Mặt bằng', 'Phí sàn', 'Khác'];
+    const map = Object.fromEntries(BUCKETS.map((k) => [k, 0]));
     (filteredCashbook || [])
       .filter((c) => c.type === 'out' && c.includeInPnl !== false)
       .forEach((c) => {
+        const raw = `${c.expenseGroup || ''} ${c.category || ''} ${c.title || ''}`.toLowerCase();
         const grp = classifyExpenseGroup(c);
-        map[grp] = (map[grp] || 0) + (Number(c.amount) || 0);
+        const amt = Math.max(0, Number(c.amount) || 0);
+        if (!amt) return;
+        if (grp === 'Nhập hàng' || raw.includes('nhập hàng') || raw.includes('ncc')) {
+          map['Nhập hàng'] += amt;
+        } else if (grp === 'Nhân viên' || raw.includes('lương') || raw.includes('hoa hồng') || raw.includes('thưởng')) {
+          map['Lương'] += amt;
+        } else if (grp === 'Mặt bằng' || raw.includes('mặt bằng') || raw.includes('thuê nhà')) {
+          map['Mặt bằng'] += amt;
+        } else if (raw.includes('phí sàn') || raw.includes('chiết khấu kênh') || raw.includes('shopee') || raw.includes('tiktok')) {
+          map['Phí sàn'] += amt;
+        } else {
+          map['Khác'] += amt;
+        }
       });
-    return Object.entries(map)
-      .filter(([, value]) => value > 0)
-      .map(([name, value]) => ({ name, value }))
+    (filteredOrders || []).forEach((o) => {
+      const fee = Math.max(0, Number(o.platformFee) || 0);
+      if (fee > 0) map['Phí sàn'] += fee;
+    });
+    return BUCKETS
+      .map((name) => ({ name, value: map[name] }))
+      .filter((e) => e.value > 0)
       .sort((a, b) => b.value - a.value);
-  }, [filteredCashbook]);
+  }, [filteredCashbook, filteredOrders]);
 
   // Top 10 Best-selling Products
   const topProducts = useMemo(() => {
@@ -408,7 +422,7 @@ export default function DashboardPage({
         title: `Đơn ${o.id}${cust}`,
         meta: `${actor} • ${pmLabel}`,
         amountText: `+${formatVnd(o.total)}`,
-        amountTone: 'text-emerald-700',
+        amountTone: 'text-emerald-700', // semantic-status
         timeLabel: formatTimelineHmDm(new Date(ts)),
         ts,
       });
@@ -464,7 +478,7 @@ export default function DashboardPage({
           title: c.title || c.id,
           meta: `${actor} • ${c.id}`,
           amountText: `${isOut ? '-' : '+'}${formatVnd(c.amount)}`,
-          amountTone: isOut ? 'text-rose-600' : isDebt ? 'text-amber-600' : 'text-emerald-700',
+          amountTone: isOut ? 'text-rose-600' : isDebt ? 'text-amber-600' : 'text-emerald-700', // semantic-status
           timeLabel: formatTimelineHmDm(new Date(ts)),
           ts,
         });
@@ -473,32 +487,104 @@ export default function DashboardPage({
     return events.sort((a, b) => b.ts - a.ts).slice(0, 12);
   }, [auditLogs, orders, stockIns, shifts, cashbook]);
 
-  // Primary Chart: ECharts Dynamic Brand Doanh thu thuần Bar Chart
-  const primaryColor = activeTheme?.primary || '#059669';
+  // Primary Chart: ECharts Dynamic Brand Doanh thu (Rounded-top bars + smooth average line)
+  const domPrimary =
+    typeof document !== 'undefined'
+      ? getComputedStyle(document.documentElement).getPropertyValue('--fdl-primary').trim()
+      : '';
+  const domSecondary =
+    typeof document !== 'undefined'
+      ? getComputedStyle(document.documentElement).getPropertyValue('--fdl-secondary').trim()
+      : '';
+  const primaryColor = domPrimary || activeTheme?.primary || '#334155';
+  const secondaryColor = domSecondary || secondaryTheme?.primary || '#d97706';
   const primaryHoverColor = darkenHex(primaryColor, 0.15);
 
-  const revenueBarOption = useMemo(() => ({
+  const revenueBarOption = useMemo(() => {
+    const avgVal = chartSeries.length
+      ? Math.round(chartSeries.reduce((s, d) => s + (Number(d.inc) || 0), 0) / chartSeries.length)
+      : 0;
+    return {
+      animationDuration: 550,
+      animationEasing: 'cubicOut',
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        backgroundColor: '#0f172a',
+        borderWidth: 0,
+        textStyle: { color: '#fff', fontSize: 11 },
+        formatter: (params) => {
+          const idx = params?.[0]?.dataIndex ?? 0;
+          const row = chartSeries[idx];
+          if (!row) return '';
+          return [
+            `<div style="font-weight:700;margin-bottom:3px">${row.label}</div>`,
+            `<div>Doanh thu thuần: <b>${formatVnd(row.inc)}</b></div>`,
+            `<div>Trung bình kỳ: <b>${formatVnd(avgVal)}</b></div>`,
+            `<div>Lãi ròng: <b>${formatVnd(row.net)}</b></div>`,
+          ].join('');
+        },
+      },
+      legend: {
+        top: 0,
+        right: 0,
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { fontSize: 11, color: '#64748b' },
+      },
+      grid: { top: 30, right: 16, bottom: 26, left: 52 },
+      xAxis: {
+        type: 'category',
+        data: chartSeries.map((d) => d.label),
+        axisLine: { lineStyle: { color: '#e2e8f0' } },
+        axisTick: { show: false },
+        axisLabel: { color: '#64748b', fontSize: 11 },
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+        axisLabel: { color: '#94a3b8', fontSize: 11, formatter: (v) => formatShort(v) },
+      },
+      series: [
+        {
+          name: 'Doanh thu',
+          type: 'bar',
+          barMaxWidth: 32,
+          itemStyle: {
+            color: primaryColor,
+            borderRadius: [5, 5, 0, 0],
+          },
+          emphasis: {
+            itemStyle: { color: primaryHoverColor },
+          },
+          data: chartSeries.map((d) => d.inc),
+        },
+        {
+          name: 'Trung bình',
+          type: 'line',
+          smooth: true,
+          symbol: 'none',
+          lineStyle: { width: 2, type: 'dashed', color: secondaryColor },
+          itemStyle: { color: secondaryColor },
+          data: chartSeries.map(() => avgVal),
+        },
+      ],
+    };
+  }, [chartSeries, primaryColor, primaryHoverColor, secondaryColor]);
+
+  // Secondary Chart 1: Grouped Bars Doanh thu vs Lãi ròng / Chi phí
+  const trendAreaOption = useMemo(() => ({
     animationDuration: 550,
-    animationEasing: 'cubicOut',
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
       backgroundColor: '#0f172a',
       borderWidth: 0,
       textStyle: { color: '#fff', fontSize: 11 },
-      formatter: (params) => {
-        const idx = params?.[0]?.dataIndex ?? 0;
-        const row = chartSeries[idx];
-        if (!row) return '';
-        return [
-          `<div style="font-weight:700;margin-bottom:3px">${row.label}</div>`,
-          `<div>Doanh thu thuần: <b>${formatVnd(row.inc)}</b></div>`,
-          `<div>Chi phí: <b>${formatVnd(row.exp)}</b></div>`,
-          `<div>Lãi ròng: <b>${formatVnd(row.net)}</b></div>`,
-        ].join('');
-      },
+      valueFormatter: (v) => formatVnd(v),
     },
-    grid: { top: 20, right: 16, bottom: 26, left: 52 },
+    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11, color: '#64748b' } },
+    grid: { top: 30, right: 16, bottom: 26, left: 52 },
     xAxis: {
       type: 'category',
       data: chartSeries.map((d) => d.label),
@@ -513,23 +599,31 @@ export default function DashboardPage({
     },
     series: [
       {
-        name: 'Doanh thu thuần',
+        name: 'Doanh thu',
         type: 'bar',
-        barMaxWidth: 36,
-        itemStyle: {
-          color: primaryColor,
-          borderRadius: [4, 4, 0, 0],
-        },
-        emphasis: {
-          itemStyle: { color: primaryHoverColor },
-        },
+        barMaxWidth: 20,
+        itemStyle: { color: primaryColor, borderRadius: [4, 4, 0, 0] },
         data: chartSeries.map((d) => d.inc),
       },
+      {
+        name: 'Lãi ròng',
+        type: 'bar',
+        barMaxWidth: 20,
+        itemStyle: { color: secondaryColor, borderRadius: [4, 4, 0, 0] },
+        data: chartSeries.map((d) => d.net),
+      },
+      {
+        name: 'Chi phí',
+        type: 'bar',
+        barMaxWidth: 20,
+        itemStyle: { color: '#cbd5e1', borderRadius: [4, 4, 0, 0] },
+        data: chartSeries.map((d) => d.exp),
+      },
     ],
-  }), [chartSeries, primaryColor, primaryHoverColor]);
+  }), [chartSeries, secondaryColor, primaryColor]);
 
-  // Secondary Chart 1: Smooth Area Thu & Lời
-  const trendAreaOption = useMemo(() => ({
+  // Secondary Chart 2: Smooth Area Line Dòng tiền (Tiền vào vs Tiền ra)
+  const waterfallOption = useMemo(() => ({
     animationDuration: 550,
     tooltip: {
       trigger: 'axis',
@@ -539,7 +633,7 @@ export default function DashboardPage({
       valueFormatter: (v) => formatVnd(v),
     },
     legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11, color: '#64748b' } },
-    grid: { top: 28, right: 16, bottom: 26, left: 52 },
+    grid: { top: 30, right: 16, bottom: 26, left: 52 },
     xAxis: {
       type: 'category',
       boundaryGap: false,
@@ -555,19 +649,10 @@ export default function DashboardPage({
     },
     series: [
       {
-        name: 'Tổng Thu',
+        name: 'Tiền vào',
         type: 'line',
         smooth: true,
         symbolSize: 5,
-        lineStyle: { width: 2, type: 'dashed', color: secondaryTheme.primary },
-        itemStyle: { color: secondaryTheme.primary },
-        data: chartSeries.map((d) => d.inc),
-      },
-      {
-        name: 'Tiền Lời',
-        type: 'line',
-        smooth: true,
-        symbolSize: 6,
         lineStyle: { width: 2.5, color: primaryColor },
         itemStyle: { color: primaryColor },
         areaStyle: {
@@ -576,98 +661,85 @@ export default function DashboardPage({
             { offset: 1, color: `${primaryColor}05` },
           ]),
         },
-        data: chartSeries.map((d) => d.net),
+        data: chartSeries.map((d) => Math.max(0, Number(d.inc) || 0)),
+      },
+      {
+        name: 'Tiền ra',
+        type: 'line',
+        smooth: true,
+        symbolSize: 5,
+        lineStyle: { width: 2, color: secondaryColor },
+        itemStyle: { color: secondaryColor },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: `${secondaryColor}28` },
+            { offset: 1, color: `${secondaryColor}04` },
+          ]),
+        },
+        data: chartSeries.map((d) => Math.max(0, Number(d.exp) || 0)),
       },
     ],
-  }), [chartSeries, secondaryTheme, primaryColor]);
+  }), [chartSeries, primaryColor, secondaryColor]);
 
-  // Secondary Chart 2: Waterfall Cashflow
-  const waterfallOption = useMemo(() => {
-    const net = Math.max(0, periodSummary.netCashflow);
+  // Secondary Chart 3: Clean Expense Breakdown Donut (positive values & clean legend)
+  const expenseChartOption = useMemo(() => {
+    const palette = [
+      primaryColor,
+      secondaryColor,
+      '#475569',
+      '#94a3b8',
+      '#cbd5e1',
+    ];
+    const pieData = expenseBreakdown.length
+      ? expenseBreakdown.map((e, idx) => ({
+          name: e.name,
+          value: Math.max(0, Number(e.value) || 0),
+          itemStyle: { color: palette[idx % palette.length] },
+        }))
+      : [{ name: 'Chưa có chi phí', value: 1, itemStyle: { color: '#e2e8f0' } }];
+
     return {
       tooltip: {
-        trigger: 'axis',
-        axisPointer: { type: 'shadow' },
+        trigger: 'item',
         backgroundColor: '#0f172a',
         borderWidth: 0,
         textStyle: { color: '#fff', fontSize: 11 },
+        formatter: (p) =>
+          expenseBreakdown.length
+            ? `${p.name}: <b>${formatVnd(p.value)}</b> (${p.percent}%)`
+            : 'Chưa có phát sinh chi phí trong kỳ',
       },
-      grid: { top: 24, right: 16, bottom: 26, left: 52 },
-      xAxis: {
-        type: 'category',
-        data: ['Tổng Thu', 'Chi & Nhập', 'Tiền Lời'],
-        axisLine: { lineStyle: { color: '#e2e8f0' } },
-        axisTick: { show: false },
-        axisLabel: { color: '#334155', fontSize: 11, fontWeight: 600 },
-      },
-      yAxis: {
-        type: 'value',
-        splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
-        axisLabel: { color: '#94a3b8', fontSize: 11, formatter: (v) => formatShort(v) },
+      legend: {
+        orient: 'vertical',
+        right: 12,
+        top: 'middle',
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { fontSize: 11, color: '#334155' },
+        formatter: (name) => {
+          const found = expenseBreakdown.find((e) => e.name === name);
+          return found ? `${name} (${formatShort(found.value)})` : name;
+        },
       },
       series: [
         {
-          type: 'bar',
-          stack: 'wf',
-          silent: true,
-          itemStyle: { borderColor: 'transparent', color: 'transparent' },
-          data: [0, net, 0],
-        },
-        {
-          name: 'Dòng tiền',
-          type: 'bar',
-          stack: 'wf',
-          barWidth: '42%',
+          name: 'Chi phí',
+          type: 'pie',
+          radius: ['48%', '74%'],
+          center: ['36%', '50%'],
+          avoidLabelOverlap: true,
+          itemStyle: { borderColor: '#ffffff', borderWidth: 2 },
           label: {
-            show: true,
-            position: 'top',
+            show: expenseBreakdown.length > 0,
+            formatter: (p) => `${p.percent}%`,
             fontSize: 11,
-            fontWeight: 700,
-            color: '#0f172a',
-            formatter: (p) => (p.dataIndex === 1 ? `-${formatShort(p.value)}` : formatShort(p.value)),
+            color: '#334155',
           },
-          data: [
-            { value: periodSummary.totalIn, itemStyle: { color: primaryColor, borderRadius: [4, 4, 0, 0] } },
-            { value: periodSummary.totalOut, itemStyle: { color: '#94a3b8', borderRadius: [4, 4, 0, 0] } },
-            { value: net, itemStyle: { color: primaryHoverColor, borderRadius: [4, 4, 0, 0] } },
-          ],
+          data: pieData,
         },
       ],
     };
-  }, [periodSummary, primaryColor, primaryHoverColor]);
-
-  // Secondary Chart 3: Expense Breakdown
-  const expenseChartOption = useMemo(() => ({
-    tooltip: {
-      trigger: 'item',
-      backgroundColor: '#0f172a',
-      borderWidth: 0,
-      textStyle: { color: '#fff', fontSize: 11 },
-      formatter: (p) => `${p.name}: <b>${formatVnd(p.value)}</b> (${p.percent}%)`,
-    },
-    grid: { top: 16, right: 24, bottom: 24, left: 110 },
-    xAxis: {
-      type: 'value',
-      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
-      axisLabel: { color: '#94a3b8', fontSize: 11, formatter: (v) => formatShort(v) },
-    },
-    yAxis: {
-      type: 'category',
-      inverse: true,
-      data: expenseBreakdown.length ? expenseBreakdown.map((e) => e.name) : ['Chưa có chi phí'],
-      axisLine: { lineStyle: { color: '#e2e8f0' } },
-      axisTick: { show: false },
-      axisLabel: { color: '#334155', fontSize: 11 },
-    },
-    series: [
-      {
-        type: 'bar',
-        barMaxWidth: 22,
-        itemStyle: { color: '#475569', borderRadius: [0, 4, 4, 0] },
-        data: expenseBreakdown.length ? expenseBreakdown.map((e) => e.value) : [0],
-      },
-    ],
-  }), [expenseBreakdown]);
+  }, [expenseBreakdown, primaryColor, secondaryColor]);
 
   const activeChartOption =
     chartTab === 'trend'
@@ -694,7 +766,7 @@ export default function DashboardPage({
   };
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-slate-50/40 overflow-hidden">
+    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">
         {isLoading ? (
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.85fr)_minmax(260px,1fr)] gap-4 animate-pulse">
@@ -724,14 +796,14 @@ export default function DashboardPage({
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.85fr)_minmax(260px,1fr)] gap-4 items-start">
             {/* LEFT COLUMN (~74%) */}
             <div className="min-w-0 space-y-4">
-              {/* 1. Kết quả hôm nay */}
-              <section className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+              {/* 1. Kết quả hôm nay (Flat Grid — Zero Nested Cards) */}
+              <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
                     <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                       Kết quả hôm nay
                     </h2>
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-900">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-900">
                       <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                       <span>{todayStats.anchorLabel}</span>
                     </span>
@@ -741,28 +813,16 @@ export default function DashboardPage({
                       <button
                         type="button"
                         onClick={onGoCashbook}
-                        className="text-xs font-medium text-slate-900 hover:text-[var(--fdl-primary-text)] inline-flex items-center gap-1 transition"
+                        className="text-xs font-semibold text-[var(--fdl-primary-text)] hover:underline transition"
                       >
-                        <span>Sổ Thu – Chi</span>
-                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                      </button>
-                    )}
-                    {onGoPos && (
-                      <button
-                        type="button"
-                        onClick={onGoPos}
-                        className="h-8 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
-                      >
-                        <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
-                        <span>Bán hàng</span>
+                        Sổ Thu – Chi
                       </button>
                     )}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-                  {/* Card 1: Doanh thu hôm nay */}
-                  <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-3.5 py-3 space-y-1">
+                <div className="grid grid-cols-2 xl:grid-cols-4 divide-y xl:divide-y-0 xl:divide-x divide-slate-100">
+                  <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">Doanh thu hôm nay</div>
                     <div className="font-heading text-lg font-bold text-slate-900 tabular-nums truncate">
                       {formatVnd(todayStats.todayRevenue)}
@@ -772,8 +832,7 @@ export default function DashboardPage({
                     </div>
                   </div>
 
-                  {/* Card 2: Số đơn */}
-                  <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-3.5 py-3 space-y-1">
+                  <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">Số đơn</div>
                     <div className="font-heading text-lg font-bold text-slate-900 tabular-nums">
                       {todayStats.todayOrderCount} đơn
@@ -783,12 +842,11 @@ export default function DashboardPage({
                     </div>
                   </div>
 
-                  {/* Card 3: Lãi ròng ước tính */}
-                  <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-3.5 py-3 space-y-1">
+                  <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">Lãi ròng ước tính</div>
                     <div
                       className={`font-heading text-lg font-bold tabular-nums truncate ${
-                        todayStats.todayNetProfit < 0 ? 'text-rose-600' : 'text-emerald-700'
+                        todayStats.todayNetProfit < 0 ? 'text-rose-600' : 'text-emerald-700' // semantic-status
                       }`}
                     >
                       {formatVnd(todayStats.todayNetProfit)}
@@ -798,14 +856,13 @@ export default function DashboardPage({
                     </div>
                   </div>
 
-                  {/* Card 4: So sánh kỳ trước */}
-                  <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-3.5 py-3 space-y-1">
+                  <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">So sánh kỳ trước</div>
                     <div className="flex items-center gap-2">
                       <span
                         className={`font-heading text-lg font-bold tabular-nums ${
                           todayStats.vsPriorState === 'up' || todayStats.vsPriorState === 'new'
-                            ? 'text-emerald-700'
+                            ? 'text-emerald-700' // semantic-status
                             : todayStats.vsPriorState === 'down'
                             ? 'text-rose-600'
                             : 'text-slate-700'
@@ -827,19 +884,19 @@ export default function DashboardPage({
                 </div>
               </section>
 
-              {/* 1.5. Cần xử lý (Clickable Action Blocks) */}
-              <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
+              {/* 1.5. Cần xử lý (Flat 2-Cell Row — Zero Nested Cards) */}
+              <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
                   <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                     Cần xử lý
                   </h2>
                   <span className="text-[11px] font-light text-slate-900">Bấm vào từng mục để mở danh sách lọc sẵn</span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
                   <button
                     type="button"
                     onClick={() => onGoOrders?.('debt')}
-                    className="rounded-lg border border-slate-200 bg-slate-50/40 hover:bg-amber-50/40 hover:border-amber-300 px-3.5 py-3 text-left flex items-center justify-between gap-3 transition"
+                    className="px-4 py-3.5 hover:bg-slate-50/70 text-left flex items-center justify-between gap-3 transition"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
@@ -855,13 +912,12 @@ export default function DashboardPage({
                         </div>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => onGoOrders?.('pending')}
-                    className="rounded-lg border border-slate-200 bg-slate-50/40 hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary-border)] px-3.5 py-3 text-left flex items-center justify-between gap-3 transition"
+                    className="px-4 py-3.5 hover:bg-slate-50/70 text-left flex items-center justify-between gap-3 transition"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-lg bg-[var(--fdl-primary-soft)] border border-[var(--fdl-primary-border)] text-[var(--fdl-primary-text)] flex items-center justify-center shrink-0">
@@ -877,7 +933,6 @@ export default function DashboardPage({
                         </div>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                   </button>
                 </div>
               </section>
@@ -892,7 +947,13 @@ export default function DashboardPage({
                       </h2>
                       <div className="text-[11px] font-light text-slate-900 tabular-nums">
                         {formatPeriodLabel(period)} • Tổng thu {formatVnd(periodSummary.totalIn)} • Lãi ròng{' '}
-                        <strong className={periodSummary.netCashflow < 0 ? 'text-rose-600' : 'text-emerald-700'}>
+                        <strong
+                          className={
+                            periodSummary.netCashflow < 0
+                              ? 'text-rose-600'
+                              : 'text-emerald-700' // semantic-status
+                          }
+                        >
                           {formatVnd(periodSummary.netCashflow)}
                         </strong>
                       </div>
@@ -930,7 +991,7 @@ export default function DashboardPage({
                   />
                 </div>
 
-                <EChartBox option={activeChartOption} className="w-full h-72" />
+                <EChartBox key={chartTab} option={activeChartOption} className="w-full h-72" />
               </section>
 
               {/* 3. Top 10 hàng bán chạy & Top 10 khách mua nhiều nhất */}
@@ -1067,23 +1128,23 @@ export default function DashboardPage({
 
             {/* RIGHT COLUMN (~26%) */}
             <aside className="min-w-0 space-y-4">
-              {/* 0. Banner "Có người thật hỗ trợ" */}
+              {/* 0. Banner "Hỗ trợ triển khai 1-1" */}
               <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                     <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                    <span>Có người thật hỗ trợ</span>
+                    <span>Hỗ trợ triển khai 1-1</span>
                   </span>
-                  <span className="text-[11px] font-medium text-[var(--fdl-primary-text)]">Hỗ trợ 1-1</span>
+                  <span className="text-[11px] font-medium text-[var(--fdl-primary-text)]">Trực tiếp</span>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-[var(--fdl-primary-soft)] border border-[var(--fdl-primary-border)] text-[var(--fdl-primary-text)] font-semibold text-xs flex items-center justify-center shrink-0">
-                    HC
+                  <div className="w-9 h-9 rounded-lg bg-[var(--fdl-primary-soft)] border border-[var(--fdl-primary-border)] text-[var(--fdl-primary-text)] flex items-center justify-center shrink-0">
+                    <Headphones className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-slate-900 truncate">
-                      Chuyên viên hỗ trợ: Huỳnh Cẩm
+                      Chuyên viên hỗ trợ: Huỳnh Kiến Cẩm
                     </div>
                     <div className="text-[11px] font-light text-slate-900 truncate">
                       Cài đặt menu, máy in &amp; sổ sách cửa hàng
@@ -1114,7 +1175,7 @@ export default function DashboardPage({
                   <button
                     type="button"
                     onClick={onOpenPricing}
-                    className="w-full h-9 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
                   >
                     <Sparkles className="w-3.5 h-3.5 shrink-0" />
                     <span>Kích hoạt gói dịch vụ</span>
@@ -1124,7 +1185,10 @@ export default function DashboardPage({
 
               {/* 1. Thẻ nhắc Khởi tạo nhanh */}
               {setupProgress.completed < setupProgress.total && (
-                <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                <section
+                  data-tour="quick-setup"
+                  className="rounded-xl border border-slate-200 bg-white p-4 space-y-3"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                       Khởi tạo nhanh
@@ -1170,7 +1234,7 @@ export default function DashboardPage({
                             {s.title}
                           </span>
                         </span>
-                        {!s.done && <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+                        {!s.done && <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">{s.actionLabel}</span>}
                       </button>
                     ))}
                   </div>
@@ -1179,7 +1243,7 @@ export default function DashboardPage({
                     <button
                       type="button"
                       onClick={() => handleSetupAction(nextSetupStep)}
-                      className="w-full h-9 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center justify-center transition"
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center justify-center transition"
                     >
                       <span>{nextSetupStep.actionLabel}</span>
                     </button>
@@ -1204,7 +1268,6 @@ export default function DashboardPage({
                       <CreditCard className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
                       <span className="text-xs font-medium text-slate-900 truncate">Cài đặt VietQR</span>
                     </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   </button>
 
                   <button
@@ -1229,7 +1292,6 @@ export default function DashboardPage({
                         />
                         <span>{lowStockItems.length}</span>
                       </span>
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                     </span>
                   </button>
 
@@ -1242,7 +1304,6 @@ export default function DashboardPage({
                       <CalendarClock className="w-4 h-4 text-slate-500 shrink-0" />
                       <span className="text-xs font-medium text-slate-900 truncate">Chi phí định kỳ</span>
                     </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   </button>
                 </div>
               </section>

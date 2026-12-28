@@ -15,13 +15,13 @@ const INDUSTRY_CATALOG_OVERRIDES = {
   retail_fnb: {
     productCategories: ['Đồ uống', 'Đồ ăn', 'Đóng chai', 'Topping', 'Combo', 'Nguyên liệu'],
     units: ['Ly', 'Phần', 'Cái', 'Chai', 'Lon', 'kg', 'g', 'ml', 'Hộp'],
-    salesChannels: ['Tại quầy (POS)', 'Mang về', 'GrabFood', 'ShopeeFood', 'Facebook / Zalo', 'Khách sỉ / Đặt tiệc'],
-    incomeSources: ['Thu nợ khách', 'Thu đặt tiệc / ship', 'Hoàn tiền NCC', 'Thu khác'],
+    salesChannels: ['Tại quán (POS)', 'Mang đi', 'Giao tận nơi', 'Đặt lịch / Đặt bàn', 'Online (Facebook / Zalo)', 'Khách sỉ / Đặt tiệc'],
+    incomeSources: ['Thu nợ khách', 'Thu đặt cọc / đặt tiệc', 'Hoàn tiền NCC', 'Thu khác'],
   },
   fashion: {
     productCategories: ['Áo', 'Quần / Váy', 'Phụ kiện', 'Mỹ phẩm', 'Set / Combo'],
     units: ['Cái', 'Bộ', 'Đôi', 'Hộp', 'Chai', 'Túi'],
-    salesChannels: ['Tại cửa hàng (POS)', 'Facebook / Fanpage', 'Instagram', 'TikTok Shop', 'Shopee', 'Zalo', 'Khách sỉ'],
+    salesChannels: ['Tại cửa hàng (POS)', 'Online', 'Facebook / Zalo', 'Giao tận nơi', 'Khách sỉ'],
     incomeSources: ['Thu nợ khách', 'Thu cọc giữ hàng', 'Hoàn tiền xưởng / NCC', 'Thu khác'],
   },
   grocery: {
@@ -93,13 +93,13 @@ const INDUSTRY_CATALOG_OVERRIDES = {
   ecom: {
     productCategories: ['Kẽm nhung', 'Combo Set', 'Phụ kiện', 'Giá sỉ', 'Nguyên liệu', 'Bán thành phẩm', 'Quà tặng'],
     units: ['Cái', 'Bó', 'Bộ', 'Hộp', 'Cuộn', 'Xấp', 'Thùng', 'Túi', 'Kiện'],
-    salesChannels: ['Shopee', 'TikTok Shop', 'Lazada', 'Facebook / Fanpage', 'Zalo', 'Khách sỉ / Đại lý', 'Tại kho (POS)'],
+    salesChannels: ['Tại kho (POS)', 'Online', 'Facebook / Zalo', 'Giao tận nơi', 'Khách sỉ / Đại lý'],
     extraExpenses: [
-      { id: 'EXP-200006', name: 'Phí sàn TMĐT', kind: 'variable', color: 'bg-rose-500' },
+      { id: 'EXP-200006', name: 'Phí giao hàng / Chiết khấu kênh', kind: 'variable', color: 'bg-rose-500' },
       { id: 'EXP-200007', name: 'Quảng cáo', kind: 'variable', color: 'bg-pink-500' },
       { id: 'EXP-200008', name: 'Đóng gói', kind: 'variable', color: 'bg-orange-500' },
     ],
-    incomeSources: ['Đối soát tiền sàn / COD', 'Hoàn phí ĐVVC', 'Hoàn tiền NCC', 'Thu khác'],
+    incomeSources: ['Thu tiền giao hàng / COD', 'Hoàn phí vận chuyển', 'Hoàn tiền NCC', 'Thu khác'],
   },
 };
 
@@ -109,19 +109,45 @@ const DEFAULT_PAYMENT_METHODS = [
   'Ví điện tử (MoMo / ZaloPay)',
   'Quẹt thẻ POS',
   'Ghi nợ / Công nợ',
-  'COD sàn TMĐT',
+  'Thu hộ khi giao (COD)',
 ];
 
 const DEFAULT_SALES_CHANNELS = [
-  'Tại quầy (POS)',
-  'Facebook / Fanpage',
-  'Zalo',
-  'TikTok Shop',
-  'Shopee',
-  'Lazada',
-  'GrabFood / ShopeeFood',
-  'Khách sỉ / Đại lý',
+  'Tại quán (POS)',
+  'Mang đi',
+  'Giao tận nơi',
+  'Đặt lịch',
+  'Online',
+  'Khách sỉ',
 ];
+
+export const DEFAULT_CASHBOOK_CATEGORIES = [
+  { id: 'CBC-100001', key: 'booking_deposit', name: 'Đặt cọc / Giữ lịch', type: 'in', pnlGroup: 'G1', pnlLabel: 'G1. Đặt cọc', includeInPnl: true, system: true },
+  { id: 'CBC-100002', key: 'customer_debt_collect', name: 'Thu nợ khách hàng', type: 'in', pnlGroup: 'cashflow', pnlLabel: 'Thu công nợ', includeInPnl: false, system: true },
+  { id: 'CBC-100003', key: 'other_income', name: 'Thu nhập khác (Thưởng / Hoàn tiền)', type: 'in', pnlGroup: 'G2', pnlLabel: 'G2. Thu khác', includeInPnl: true, system: false },
+  { id: 'CBC-100004', key: 'owner_capital_in', name: 'Chủ tiệm góp thêm vốn quỹ', type: 'in', pnlGroup: 'non_pnl', pnlLabel: 'Ngoài P&L', includeInPnl: false, system: false },
+  { id: 'CBC-200001', key: 'operating_expense', name: 'Chi phí vận hành (Mặt bằng, Điện nước...)', type: 'out', pnlGroup: 'F', pnlLabel: 'F. Chi phí vận hành', includeInPnl: true, system: true },
+  { id: 'CBC-200002', key: 'payroll_expense', name: 'Chi lương & Hoa hồng nhân viên', type: 'out', pnlGroup: 'F', pnlLabel: 'F. Chi phí nhân sự', includeInPnl: true, system: true },
+  { id: 'CBC-200003', key: 'supplier_import', name: 'Chi nhập hàng / Trả nợ NCC', type: 'out', pnlGroup: 'cashflow', pnlLabel: 'Nhập kho / Trả NCC', includeInPnl: false, system: true },
+  { id: 'CBC-200004', key: 'owner_withdraw', name: 'Rút vốn / Chuyển quỹ nội bộ', type: 'out', pnlGroup: 'non_pnl', pnlLabel: 'Ngoài P&L', includeInPnl: false, system: false },
+];
+
+export const DEFAULT_CUSTOMER_GROUPS = [
+  { id: 'CGR-100001', name: 'Khách lẻ', discountPercent: 0, minSpend: 0, note: 'Nhóm mặc định' },
+  { id: 'CGR-100002', name: 'Khách thân thiết', discountPercent: 5, minSpend: 2000000, note: 'Giảm 5% tự động tại POS' },
+  { id: 'CGR-100003', name: 'Khách VIP', discountPercent: 10, minSpend: 5000000, note: 'Giảm 10% tự động tại POS' },
+  { id: 'CGR-100004', name: 'Khách sỉ / Đại lý', discountPercent: 15, minSpend: 10000000, note: 'Áp dụng giá/chiết khấu sỉ' },
+];
+
+export const DEFAULT_LOYALTY_CONFIG = {
+  id: 'default',
+  enabled: false,
+  earnAmountPerPoint: 10000,
+  pointValueVnd: 1000,
+  minRedeemPoints: 10,
+  maxRedeemPercent: 50,
+  applyOnDiscountedOrder: false,
+};
 
 const DEFAULT_WAREHOUSES = [
   { id: 'KHO-100001', code: 'KHO-CHINH', name: 'Kho chính cửa hàng', address: '', manager: 'Chủ tiệm' },
@@ -188,6 +214,9 @@ export function getDefaultCatalogs(industryId = 'retail_fnb', workspace = {}) {
     salesChannels: [...(ov.salesChannels || DEFAULT_SALES_CHANNELS)],
     warehouses: DEFAULT_WAREHOUSES.map((w) => ({ ...w })),
     zaloTemplates: DEFAULT_ZALO_TEMPLATES.map((z) => ({ ...z })),
+    cashbookCategories: DEFAULT_CASHBOOK_CATEGORIES.map((c) => ({ ...c })),
+    customerGroups: DEFAULT_CUSTOMER_GROUPS.map((g) => ({ ...g })),
+    loyaltyConfig: { ...DEFAULT_LOYALTY_CONFIG },
   };
 }
 
@@ -211,6 +240,9 @@ export function loadWorkspaceCatalogs(wsId, industryId, workspace = {}) {
       salesChannels: Array.isArray(parsed.salesChannels) && parsed.salesChannels.length ? parsed.salesChannels : defaults.salesChannels,
       warehouses: Array.isArray(parsed.warehouses) && parsed.warehouses.length ? parsed.warehouses : defaults.warehouses,
       zaloTemplates: Array.isArray(parsed.zaloTemplates) && parsed.zaloTemplates.length ? parsed.zaloTemplates : defaults.zaloTemplates,
+      cashbookCategories: Array.isArray(parsed.cashbookCategories) && parsed.cashbookCategories.length ? parsed.cashbookCategories : defaults.cashbookCategories,
+      customerGroups: Array.isArray(parsed.customerGroups) && parsed.customerGroups.length ? parsed.customerGroups : defaults.customerGroups,
+      loyaltyConfig: parsed.loyaltyConfig && typeof parsed.loyaltyConfig === 'object' ? { ...defaults.loyaltyConfig, ...parsed.loyaltyConfig } : defaults.loyaltyConfig,
     };
   } catch {
     return defaults;

@@ -27,14 +27,18 @@ rules_version = '2';
 //               createdAt (timestamp, optional, immutable), updatedAt (timestamp, optional).
 //   - webapp_workspaces/{workspaceId}: Multi-tenant workspace doc.
 //       Fields: ownerUid (string, required, immutable), appId (string, optional),
-//               name/shopName (string <= 200, optional), industry (string <= 64, optional),
-//               staffEmails (list <= 50, optional), staffUids (list <= 50, optional),
-//               staffRoles (map <= 50 keys, optional), ownerProfile (map <= 15 keys, optional),
+//               name/shopName (string <= 200, optional),
+//               shopCode (string '' or 10-char [A-Za-z0-9], optional),
+//               industry (string <= 64, optional),
+//               staffEmails (list <= 80, optional), staffUids (list <= 80, optional),
+//               staffRoles (map <= 80 keys, optional), ownerProfile (map <= 15 keys, optional),
 //               acknowledgedVersions (map <= 20 keys, optional),
 //               createdAt/updatedAt (timestamp, optional).
 //       Zero-snooping: ONLY ownerUid (read/write) or active staff (staffEmails / staffWorkspaceMap, get only) can access (no admin bypass).
 //   - webapp_workspaces/{workspaceId}/{subcol}/{docId}: Operational workspace data
-//       (products, orders, shifts, cashbook, stock_ins, audit_logs, partners, roster, attendance).
+//       (products, orders, shifts, cashbook, stock_ins, audit_logs, partners, roster, attendance,
+//        bookings, productCategories, optionGroups, combos, priceBooks, customerGroups,
+//        loyaltyConfig, cashbookCategories, roles).
 //       Zero-snooping: ONLY parent workspace's ownerUid (full CRUD) or active workspace staff
 //       (read/create/update; no delete).
 //   - webapp_workspaces/{workspaceId}/staff/{staffId}: Staff HR & Auth metadata.
@@ -74,6 +78,22 @@ rules_version = '2';
 //       Create: authenticated, non-existent slug, ownerUid == auth.uid, schema validated.
 //       Update: owner only, schema validated, ownerUid/slug/createdAt immutable.
 //       Delete: owner only.
+//   - shop_codes/{code}: Public login lookup by 10-char random code (^[A-Za-z0-9]{10}$), Zero PII.
+//       Fields: code (string 10-char == doc ID, immutable),
+//               ownerUid (string 1..128, == auth.uid, immutable),
+//               wsId (string 1..128, immutable, owned by ownerUid),
+//               shopName (string 1..200, required),
+//               tagline (string <= 200, optional),
+//               logoUrl (string <= 400000, optional, '' or https?:// or data:image/...),
+//               industry (string <= 64, optional),
+//               businessTypes (list <= 5 of ['commerce', 'production', 'service'], optional),
+//               createdAt (timestamp, optional, immutable),
+//               updatedAt (timestamp, optional).
+//       Get: public for valid 10-char [A-Za-z0-9] code (62^10 keyspace prevents guessing).
+//       List: denied (zero merchant directory enumeration).
+//       Create: authenticated owner of wsId, non-existent doc, schema validated.
+//       Update: authenticated owner of wsId, schema validated, ownerUid/code/wsId/createdAt immutable.
+//       Delete: authenticated owner (resource.data.ownerUid == auth.uid).
 //   - webapp_telemetry/{telemetryId}: Doc ID {uid}_{appId}.
 //       Fields: uid (string, immutable), appId (string, immutable),
 //               optional bounded telemetry fields (event, platform, version,
@@ -85,6 +105,8 @@ rules_version = '2';
 //       Authenticated create only; admin-only read/update/delete.
 //   - webapp_catalog/{docId}: Publicly readable module versions & industry presets;
 //       admin create/update (<= 30 keys) and delete only.
+//   - webapp_industry_matrix/{docId}: Publicly readable industry matrix & businessTypes presets;
+//       admin create/update (<= 40 keys, type/size validated, createdAt immutable) and delete only.
 //   - webapp_errors/{errorId}: Client error telemetry submission.
 //       Fields: uid (string, required), appId (string, required),
 //               message (string 1..1000, required), optional email, page, action,
@@ -200,10 +222,11 @@ service cloud.firestore {
              (!('appId' in data) || (data.appId is string && data.appId.size() > 0 && data.appId.size() <= 64)) &&
              (!('name' in data) || (data.name is string && data.name.size() <= 200)) &&
              (!('shopName' in data) || (data.shopName is string && data.shopName.size() <= 200)) &&
+             (!('shopCode' in data) || (data.shopCode is string && (data.shopCode == '' || data.shopCode.matches('^[A-Za-z0-9]{10}$')))) &&
              (!('industry' in data) || (data.industry is string && data.industry.size() <= 64)) &&
-             (!('staffEmails' in data) || (data.staffEmails is list && data.staffEmails.size() <= 50)) &&
-             (!('staffUids' in data) || (data.staffUids is list && data.staffUids.size() <= 50)) &&
-             (!('staffRoles' in data) || (data.staffRoles is map && data.staffRoles.keys().size() <= 50)) &&
+             (!('staffEmails' in data) || (data.staffEmails is list && data.staffEmails.size() <= 80)) &&
+             (!('staffUids' in data) || (data.staffUids is list && data.staffUids.size() <= 80)) &&
+             (!('staffRoles' in data) || (data.staffRoles is map && data.staffRoles.keys().size() <= 80)) &&
              (!('ownerProfile' in data) || (data.ownerProfile is map && data.ownerProfile.keys().size() <= 15)) &&
              (!('acknowledgedVersions' in data) || (data.acknowledgedVersions is map && data.acknowledgedVersions.keys().size() <= 20)) &&
              (!('createdAt' in data) || data.createdAt is timestamp) &&
@@ -238,6 +261,40 @@ service cloud.firestore {
              data.shopName is string &&
              data.shopName.size() >= 1 && data.shopName.size() <= 200 &&
              (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    function isValidShopCode(code, data) {
+      return hasRequiredFields(['code', 'ownerUid', 'wsId', 'shopName']) &&
+             hasOnlyAllowedFields([
+               'code', 'ownerUid', 'wsId', 'shopName',
+               'tagline', 'logoUrl', 'industry', 'businessTypes',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.code is string &&
+             data.code == code &&
+             data.code.matches('^[A-Za-z0-9]{10}$') &&
+             data.ownerUid is string &&
+             data.ownerUid == request.auth.uid &&
+             data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.wsId is string &&
+             data.wsId.size() >= 1 && data.wsId.size() <= 128 &&
+             data.shopName is string &&
+             data.shopName.size() >= 1 && data.shopName.size() <= 200 &&
+             (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200)) &&
+             (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 400000 && (data.logoUrl == '' || data.logoUrl.matches('^https?://.*') || data.logoUrl.matches('^data:image/.*')))) &&
+             (!('industry' in data) || (data.industry is string && data.industry.size() <= 64)) &&
+             (!('businessTypes' in data) || (data.businessTypes is list && data.businessTypes.size() <= 5 && data.businessTypes.hasOnly(['commerce', 'production', 'service']))) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isAllowedWorkspaceSubcol(subcol) {
+      return subcol in [
+        'products', 'orders', 'shifts', 'cashbook', 'stock_ins',
+        'audit_logs', 'partners', 'roster', 'attendance',
+        'bookings', 'productCategories', 'optionGroups', 'combos',
+        'priceBooks', 'customerGroups', 'loyaltyConfig', 'cashbookCategories', 'roles'
+      ];
     }
 
     function isValidWorkspaceSubdoc(data) {
@@ -348,6 +405,23 @@ service cloud.firestore {
 
     function isValidCatalogDoc(data) {
       return data.keys().size() <= 30;
+    }
+
+    function isValidIndustryMatrixDoc(data) {
+      return data.keys().size() > 0 &&
+             data.keys().size() <= 40 &&
+             (!('id' in data) || (data.id is string && data.id.size() > 0 && data.id.size() <= 64)) &&
+             (!('industryId' in data) || (data.industryId is string && data.industryId.size() > 0 && data.industryId.size() <= 64)) &&
+             (!('name' in data) || (data.name is string && data.name.size() <= 200)) &&
+             (!('label' in data) || (data.label is string && data.label.size() <= 200)) &&
+             (!('businessTypes' in data) || (data.businessTypes is list && data.businessTypes.size() <= 10)) &&
+             (!('items' in data) || (data.items is list && data.items.size() <= 200)) &&
+             (!('modules' in data) || (data.modules is map && data.modules.keys().size() <= 50) || (data.modules is list && data.modules.size() <= 50)) &&
+             (!('features' in data) || (data.features is map && data.features.keys().size() <= 50) || (data.features is list && data.features.size() <= 50)) &&
+             (!('active' in data) || data.active is bool) &&
+             (!('order' in data) || data.order is int || data.order is float) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidWebappError(data) {
@@ -519,18 +593,18 @@ service cloud.firestore {
       // Operational subcollections
       match /{subcol}/{docId} {
         allow read: if isActiveWorkspaceMember(workspaceId) &&
-                       subcol in ['products', 'orders', 'shifts', 'cashbook', 'stock_ins', 'audit_logs', 'partners', 'roster', 'attendance'];
+                       isAllowedWorkspaceSubcol(subcol);
         allow create: if isActiveWorkspaceMember(workspaceId) &&
-                         subcol in ['products', 'orders', 'shifts', 'cashbook', 'stock_ins', 'audit_logs', 'partners', 'roster', 'attendance'] &&
+                         isAllowedWorkspaceSubcol(subcol) &&
                          subcol.size() <= 64 &&
                          isValidWorkspaceSubdoc(request.resource.data);
         allow update: if isActiveWorkspaceMember(workspaceId) &&
-                         subcol in ['products', 'orders', 'shifts', 'cashbook', 'stock_ins', 'audit_logs', 'partners', 'roster', 'attendance'] &&
+                         isAllowedWorkspaceSubcol(subcol) &&
                          subcol.size() <= 64 &&
                          isValidWorkspaceSubdoc(request.resource.data) &&
                          (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
         allow delete: if isWorkspaceOwner(workspaceId) &&
-                         subcol in ['products', 'orders', 'shifts', 'cashbook', 'stock_ins', 'audit_logs', 'partners', 'roster', 'attendance'];
+                         isAllowedWorkspaceSubcol(subcol);
       }
     }
 
@@ -580,6 +654,26 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
     }
 
+    // 4d. Public 10-char shop login code lookup (exact get only, zero directory listing, zero PII)
+    match /shop_codes/{code} {
+      allow get: if code.matches('^[A-Za-z0-9]{10}$');
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+                       code.matches('^[A-Za-z0-9]{10}$') &&
+                       !exists(/databases/$(database)/documents/shop_codes/$(code)) &&
+                       isValidShopCode(code, request.resource.data) &&
+                       isWorkspaceOwner(request.resource.data.wsId);
+      allow update: if isAuthenticated() &&
+                       resource.data.ownerUid == request.auth.uid &&
+                       isValidShopCode(code, request.resource.data) &&
+                       isWorkspaceOwner(request.resource.data.wsId) &&
+                       request.resource.data.ownerUid == resource.data.ownerUid &&
+                       request.resource.data.code == resource.data.code &&
+                       request.resource.data.wsId == resource.data.wsId &&
+                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+    }
+
     // 5. Anonymous retention/activation telemetry ({uid}_{appId})
     match /webapp_telemetry/{telemetryId} {
       allow get: if isAdmin() || (
@@ -606,6 +700,19 @@ service cloud.firestore {
     match /webapp_catalog/{docId} {
       allow read: if true;
       allow create, update: if isAdmin() && isValidCatalogDoc(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // 7a. Web App industry matrix (industry presets & TM/SX/DV defaults)
+    match /webapp_industry_matrix/{docId} {
+      allow read: if true;
+      allow create: if isAdmin() &&
+                       docId.size() <= 128 &&
+                       isValidIndustryMatrixDoc(request.resource.data);
+      allow update: if isAdmin() &&
+                       docId.size() <= 128 &&
+                       isValidIndustryMatrixDoc(request.resource.data) &&
+                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
       allow delete: if isAdmin();
     }
 

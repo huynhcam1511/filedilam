@@ -2267,15 +2267,94 @@
         .sol-grid-2, .online-acc-wrap { grid-template-columns: 1fr; }
         .ind-spec-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
+      :root {
+        --fdl-primary: #334155;
+        --fdl-primary-hover: #1e293b;
+        --fdl-primary-soft: rgba(51, 65, 85, 0.08);
+        --fdl-primary-border: rgba(51, 65, 85, 0.24);
+        --fdl-primary-text: #0f172a;
+      }
       @media (max-width: 560px) {
         .ind-spec-cols { grid-template-columns: 1fr; }
+      }
+      .fdl-btype-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 18px;
+      }
+      .fdl-btype-card {
+        width: 100%;
+        text-align: left;
+        padding: 11px 13px;
+        border-radius: 8px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        cursor: pointer;
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+      }
+      .fdl-btype-card:hover {
+        border-color: #cbd5e1;
+        background: #f8fafc;
+      }
+      .fdl-btype-card.is-checked {
+        border-color: #059669;
+        background: rgba(16, 185, 129, 0.05);
+      }
+      .fdl-btype-box {
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        border: 1.5px solid #cbd5e1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        margin-top: 2px;
+        color: transparent;
+        background: #ffffff;
+        transition: all 0.15s ease;
+      }
+      .fdl-btype-card.is-checked .fdl-btype-box {
+        border-color: #059669;
+        background: #059669;
+        color: #ffffff;
+      }
+      @media (max-width: 920px) {
+        .fdl-btype-grid {
+          grid-template-columns: 1fr;
+        }
       }
     </style>
   </head>
   <body>
-    <div id="root" style="display:none;">
-      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:Inter,sans-serif;font-size:14px;color:#64748b;background:#ffffff;">
-        Đang tải không gian làm việc File Đi Làm...
+    <div id="root" style="display:none;background:#ffffff;">
+      <div style="height:100dvh;width:100%;display:flex;flex-direction:column;background:#ffffff;">
+        <div style="height:48px;border-bottom:1px solid #e2e8f0;padding:0 16px;display:flex;align-items:center;justify-content:space-between;background:#ffffff;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div style="width:28px;height:28px;border-radius:6px;background:#f1f5f9;"></div>
+            <div style="width:140px;height:14px;border-radius:4px;background:#f1f5f9;"></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <div style="width:84px;height:30px;border-radius:8px;background:#f1f5f9;"></div>
+            <div style="width:96px;height:30px;border-radius:8px;background:#f1f5f9;"></div>
+          </div>
+        </div>
+        <div style="flex:1;display:flex;min-height:0;">
+          <div style="width:224px;border-right:1px solid #e2e8f0;padding:12px;display:flex;flex-direction:column;gap:8px;background:#ffffff;">
+            <div style="height:32px;border-radius:8px;background:#f8fafc;"></div>
+            <div style="height:32px;border-radius:8px;background:#f1f5f9;"></div>
+            <div style="height:32px;border-radius:8px;background:#f8fafc;"></div>
+            <div style="height:32px;border-radius:8px;background:#f8fafc;"></div>
+          </div>
+          <div style="flex:1;padding:20px;background:#ffffff;">
+            <div style="height:40px;border-radius:8px;background:#f8fafc;margin-bottom:16px;"></div>
+            <div style="height:180px;border-radius:10px;background:#f8fafc;"></div>
+          </div>
+        </div>
       </div>
     </div>
     <div id="portalShell">
@@ -2772,7 +2851,7 @@
               <span>Hạn mức thiết bị không giới hạn ở gói Chuyên nghiệp được hiểu như thế nào?</span>
               <svg class="gw-faq-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
             </button>
-            <div class="gw-faq-ans">Cửa hàng có thể vận hành đồng thời trên nhiều máy tính, điện thoại tại tối đa 5 chi nhánh cùng 5 Quản lý và 15 Nhân viên đăng nhập riêng biệt, kèm khóa GPS và nhật ký thao tác chống gian lận.</div>
+            <div class="gw-faq-ans">Cửa hàng có thể vận hành đồng thời trên nhiều máy tính, điện thoại tại tối đa 5 chi nhánh cùng 5 Quản lý và 35 Nhân viên đăng nhập riêng biệt, kèm khóa GPS và nhật ký thao tác chống gian lận.</div>
           </div>
         </div>
       </section>
@@ -2942,8 +3021,8 @@
                 highlight: true,
                 lead: 'Mọi quyền lợi gói Cơ bản, cộng thêm:',
                 items: [
-                  '2.500 đơn / tháng • Tối đa 1.000 sản phẩm',
-                  '1 Quản lý & 4 Nhân viên • 6 thiết bị đồng thời',
+                  '3.000 đơn / tháng • Tối đa 1.000 sản phẩm',
+                  '2 Quản lý & 8 Nhân viên • 8 thiết bị đồng thời',
                 ].concat(cfg.plusSpecial, [
                   '20 lượt/tháng xuất Excel & báo cáo nâng cao',
                 ]),
@@ -2962,7 +3041,7 @@
                 items: [
                   '10.000 đơn / tháng • Tối đa 5.000 sản phẩm',
                   cfg.proBranch,
-                  '5 Quản lý & 15 Nhân viên • Không giới hạn thiết bị',
+                  '5 Quản lý & 35 Nhân viên • Không giới hạn thiết bị',
                   'Khóa định vị GPS chấm công & bán hàng tại tiệm',
                   'Nhật ký hệ thống chống sửa, xóa đơn & két',
                   'Không giới hạn xuất Excel & tiện ích mới',
@@ -3239,7 +3318,7 @@
               </div>
 
               <label class="fdl-trial-terms">
-                <input id="fdlTrialTermsChk" type="checkbox" checked />
+                <input id="fdlTrialTermsChk" type="checkbox" />
                 <span>Tôi đồng ý với <a href="/chinh-sach.html#dieu-khoan-su-dung" target="_blank" rel="noopener">Điều khoản sử dụng</a> &amp; <a href="/chinh-sach.html#bao-mat-thong-tin" target="_blank" rel="noopener">Chính sách bảo mật</a> của File Đi Làm.</span>
               </label>
 
@@ -3264,113 +3343,130 @@
           </div>
         </section>
 
-        <!-- STEP 2: CHỌN NGÀNH HÀNG (3 CỘT) -->
+        <!-- STEP 2: CHỌN NGÀNH CỤ THỂ + 3 LOẠI HÌNH HOẠT ĐỘNG -->
         <section id="fdlTrialStep2" class="fdl-trial-step">
           <div class="fdl-trial-step-container">
             <div class="fdl-trial-step-head">
               <div>
-                <h2 class="fdl-trial-title">Chọn ngành hàng kinh doanh của bạn</h2>
-                <p class="fdl-trial-sub" style="margin-bottom:0;">Hệ thống sẽ tự động cài sẵn từ ngữ chuyên ngành, danh mục mẫu và bộ 8 phân hệ phù hợp nhất.</p>
+                <h2 class="fdl-trial-title">Chọn ngành cụ thể &amp; Loại hình hoạt động</h2>
+                <p class="fdl-trial-sub" style="margin-bottom:0;">Chọn ngành kinh doanh gần nhất để cài sẵn từ ngữ, mẫu in và chọn 1 hoặc nhiều loại hình phù hợp (Thương mại / Sản xuất / Dịch vụ).</p>
               </div>
             </div>
 
-            <div class="fdl-trial-ind-cols">
-              <!-- Cột 1: Thương mại -->
-              <div class="fdl-trial-ind-group">
-                <h3 class="fdl-trial-ind-group-title">Thương mại</h3>
-                <div class="fdl-trial-ind-list">
-                  <button type="button" class="fdl-trial-ind-card" data-industry="ecom">
-                    <div>
-                      <div class="fdl-trial-ind-card-name">Bán hàng Online &amp; Sàn TMĐT</div>
-                      <div class="fdl-trial-ind-card-desc">Shopee, TikTok Shop, Zalo, đối soát COD &amp; phí sàn</div>
-                    </div>
-                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                  </button>
-                  <button type="button" class="fdl-trial-ind-card" data-industry="fashion">
-                    <div>
-                      <div class="fdl-trial-ind-card-name">Thời trang &amp; Mỹ phẩm</div>
-                      <div class="fdl-trial-ind-card-desc">Quản lý biến thể Size / Màu, bán sỉ &amp; lẻ</div>
-                    </div>
-                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                  </button>
-                  <button type="button" class="fdl-trial-ind-card" data-industry="grocery">
-                    <div>
-                      <div class="fdl-trial-ind-card-name">Tạp hóa &amp; Siêu thị mini</div>
-                      <div class="fdl-trial-ind-card-desc">Quét mã vạch, đơn vị thùng/lẻ, cảnh báo hết hàng</div>
-                    </div>
-                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                  </button>
-                </div>
+            <div style="margin-bottom:10px;">
+              <div class="fdl-trial-ind-group-title" style="margin-bottom:10px;">1. Ngành hàng cụ thể</div>
+              <div class="fdl-trial-ind-cols" style="gap:10px;">
+                <button type="button" class="fdl-trial-ind-card" data-industry="grocery">
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Tạp hóa &amp; Siêu thị mini</div>
+                    <div class="fdl-trial-ind-card-desc">Quét mã vạch, đơn vị thùng/lẻ, cảnh báo hết hàng</div>
+                  </div>
+                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                </button>
+                <button type="button" class="fdl-trial-ind-card" data-industry="coffee_tea">
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Cà phê &amp; Trà sữa</div>
+                    <div class="fdl-trial-ind-card-desc">Size / Topping, định lượng nguyên liệu pha chế</div>
+                  </div>
+                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                </button>
+                <button type="button" class="fdl-trial-ind-card" data-industry="retail_fnb">
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Bán lẻ &amp; F&amp;B / Quán ăn</div>
+                    <div class="fdl-trial-ind-card-desc">Quán ăn, tiệm bánh, đặt bàn &amp; trừ kho tự động</div>
+                  </div>
+                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                </button>
+                <button type="button" class="fdl-trial-ind-card" data-industry="fashion">
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Thời trang &amp; Mỹ phẩm</div>
+                    <div class="fdl-trial-ind-card-desc">Quản lý biến thể Size / Màu, bán sỉ &amp; lẻ</div>
+                  </div>
+                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                </button>
+                <button type="button" class="fdl-trial-ind-card" data-industry="ecom">
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Bán hàng Online &amp; Sàn TMĐT</div>
+                    <div class="fdl-trial-ind-card-desc">Kênh bán, đối soát thu hộ COD &amp; phí vận chuyển</div>
+                  </div>
+                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                </button>
+                <button type="button" class="fdl-trial-ind-card" data-industry="spa_salon">
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Spa / Tiệm tóc / Nail</div>
+                    <div class="fdl-trial-ind-card-desc">Đặt lịch hẹn, gói liệu trình, hoa hồng KTV</div>
+                  </div>
+                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                </button>
+                <button type="button" class="fdl-trial-ind-card" data-industry="garage">
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Gara &amp; Sửa xe</div>
+                    <div class="fdl-trial-ind-card-desc">Phiếu sửa chữa, phụ tùng thay thế &amp; công thợ</div>
+                  </div>
+                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                </button>
+                <button type="button" class="fdl-trial-ind-card" data-industry="rental">
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Nhà trọ &amp; Phòng cho thuê</div>
+                    <div class="fdl-trial-ind-card-desc">Thu tiền phòng, điện nước, tiền cọc &amp; công nợ</div>
+                  </div>
+                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                </button>
+                <button type="button" class="fdl-trial-ind-card" data-industry="wedding">
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Cưới hỏi &amp; Studio</div>
+                    <div class="fdl-trial-ind-card-desc">Hợp đồng gói chụp, cho thuê váy &amp; theo dõi cọc</div>
+                  </div>
+                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                </button>
+                <button type="button" class="fdl-trial-ind-card" data-industry="construction">
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Xây dựng &amp; Vật tư công trình</div>
+                    <div class="fdl-trial-ind-card-desc">Xuất vật tư theo công trình, định mức &amp; công nợ thầu</div>
+                  </div>
+                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                </button>
+                <button type="button" class="fdl-trial-ind-card" data-industry="interior">
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Nội thất &amp; Thi công</div>
+                    <div class="fdl-trial-ind-card-desc">Báo giá hạng mục, tạm ứng tiến độ &amp; nhập gỗ xưởng</div>
+                  </div>
+                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                </button>
+                <button type="button" class="fdl-trial-ind-card" data-industry="transport">
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Vận tải &amp; Chành xe</div>
+                    <div class="fdl-trial-ind-card-desc">Lập vận đơn, chi phí nhiên liệu &amp; công nợ khách gửi</div>
+                  </div>
+                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                </button>
               </div>
+            </div>
 
-              <!-- Cột 2: Dịch vụ -->
-              <div class="fdl-trial-ind-group">
-                <h3 class="fdl-trial-ind-group-title">Dịch vụ</h3>
-                <div class="fdl-trial-ind-list">
-                  <button type="button" class="fdl-trial-ind-card" data-industry="retail_fnb">
-                    <div>
-                      <div class="fdl-trial-ind-card-name">Bán lẻ &amp; F&amp;B</div>
-                      <div class="fdl-trial-ind-card-desc">Quán ăn, Cà phê, Trà sữa — định lượng tự trừ kho</div>
-                    </div>
-                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                  </button>
-                  <button type="button" class="fdl-trial-ind-card" data-industry="spa_salon">
-                    <div>
-                      <div class="fdl-trial-ind-card-name">Spa / Tiệm tóc / Nail</div>
-                      <div class="fdl-trial-ind-card-desc">Liệu trình, hoa hồng KTV &amp; vật tư tiêu hao</div>
-                    </div>
-                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                  </button>
-                  <button type="button" class="fdl-trial-ind-card" data-industry="rental">
-                    <div>
-                      <div class="fdl-trial-ind-card-name">Nhà trọ &amp; Phòng cho thuê</div>
-                      <div class="fdl-trial-ind-card-desc">Thu tiền phòng, điện nước, tiền cọc &amp; công nợ</div>
-                    </div>
-                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                  </button>
-                  <button type="button" class="fdl-trial-ind-card" data-industry="garage">
-                    <div>
-                      <div class="fdl-trial-ind-card-name">Gara &amp; Sửa xe</div>
-                      <div class="fdl-trial-ind-card-desc">Phiếu sửa chữa, phụ tùng thay thế &amp; công thợ</div>
-                    </div>
-                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                  </button>
-                  <button type="button" class="fdl-trial-ind-card" data-industry="wedding">
-                    <div>
-                      <div class="fdl-trial-ind-card-name">Cưới hỏi &amp; Studio</div>
-                      <div class="fdl-trial-ind-card-desc">Hợp đồng gói chụp, cho thuê váy &amp; theo dõi cọc</div>
-                    </div>
-                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                  </button>
-                </div>
-              </div>
-
-              <!-- Cột 3: Sản xuất & Vận hành -->
-              <div class="fdl-trial-ind-group">
-                <h3 class="fdl-trial-ind-group-title">Sản xuất &amp; Vận hành</h3>
-                <div class="fdl-trial-ind-list">
-                  <button type="button" class="fdl-trial-ind-card" data-industry="construction">
-                    <div>
-                      <div class="fdl-trial-ind-card-name">Xây dựng &amp; Vật tư công trình</div>
-                      <div class="fdl-trial-ind-card-desc">Xuất vật tư theo công trình, định mức BOM &amp; công nợ thầu</div>
-                    </div>
-                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                  </button>
-                  <button type="button" class="fdl-trial-ind-card" data-industry="interior">
-                    <div>
-                      <div class="fdl-trial-ind-card-name">Nội thất &amp; Thi công</div>
-                      <div class="fdl-trial-ind-card-desc">Báo giá hạng mục, tạm ứng tiến độ &amp; nhập gỗ xưởng</div>
-                    </div>
-                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                  </button>
-                  <button type="button" class="fdl-trial-ind-card" data-industry="transport">
-                    <div>
-                      <div class="fdl-trial-ind-card-name">Vận tải &amp; Chành xe</div>
-                      <div class="fdl-trial-ind-card-desc">Lập vận đơn, chi phí nhiên liệu &amp; công nợ khách gửi</div>
-                    </div>
-                    <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                  </button>
-                </div>
+            <div style="margin-top:20px; padding-top:16px; border-top:1px solid #f1f5f9;">
+              <div class="fdl-trial-ind-group-title" style="margin-bottom:6px;">2. Loại hình hoạt động (có thể chọn nhiều)</div>
+              <div class="fdl-btype-grid" style="margin-top:10px;">
+                <button type="button" class="fdl-btype-card is-checked" data-btype="commerce" aria-pressed="true">
+                  <span class="fdl-btype-box"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Thương mại</div>
+                    <div class="fdl-trial-ind-card-desc">Bật POS bán hàng, Kho thành phẩm, Nhập NCC, Đối soát giao hàng / COD.</div>
+                  </div>
+                </button>
+                <button type="button" class="fdl-btype-card" data-btype="production" aria-pressed="false">
+                  <span class="fdl-btype-box"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Sản xuất</div>
+                    <div class="fdl-trial-ind-card-desc">Bật Nguyên vật liệu &amp; Công thức Định lượng (BOM) tự trừ kho.</div>
+                  </div>
+                </button>
+                <button type="button" class="fdl-btype-card" data-btype="service" aria-pressed="false">
+                  <span class="fdl-btype-box"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  <div>
+                    <div class="fdl-trial-ind-card-name">Dịch vụ</div>
+                    <div class="fdl-trial-ind-card-desc">Bật Hoa hồng KTV, gói liệu trình, Đặt lịch / Lịch hẹn &amp; Tiền cọc.</div>
+                  </div>
+                </button>
               </div>
             </div>
 
@@ -3613,7 +3709,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798334746546';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798450093616';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -4121,6 +4217,7 @@
 
           // Step 2 controls
           var indCards = document.querySelectorAll('#fdlTrialModal .fdl-trial-ind-card');
+          var btypeCards = document.querySelectorAll('#fdlTrialModal .fdl-btype-card');
           var step2BackBtn = document.getElementById('fdlStep2BackBtn');
           var step2NextBtn = document.getElementById('fdlStep2NextBtn');
 
@@ -4151,6 +4248,7 @@
             ecom: './assets/hero-slide-ecom.jpg',
             fashion: './assets/hero-slide-fashion.jpg',
             grocery: './assets/grocery-merchant-vn.jpg',
+            coffee_tea: './assets/hero-slide-fnb.jpg',
             retail_fnb: './assets/hero-slide-fnb.jpg',
             spa_salon: './assets/spa-merchant-vn.jpg',
             rental: './assets/rental-merchant-vn.jpg',
@@ -4165,6 +4263,7 @@
             ecom: 'Bán hàng Online & Sàn TMĐT',
             fashion: 'Thời trang & Mỹ phẩm',
             grocery: 'Tạp hóa & Siêu thị mini',
+            coffee_tea: 'Cà phê & Trà sữa',
             retail_fnb: 'Bán lẻ & F&B (Quán ăn, Cà phê)',
             spa_salon: 'Spa / Tiệm tóc / Nail',
             rental: 'Nhà trọ & Phòng cho thuê',
@@ -4173,6 +4272,27 @@
             construction: 'Xây dựng & Vật tư công trình',
             interior: 'Nội thất & Thi công',
             transport: 'Vận tải & Chành xe'
+          };
+
+          var DEFAULT_BTYPE_BY_IND = {
+            ecom: ['commerce'],
+            fashion: ['commerce'],
+            grocery: ['commerce'],
+            coffee_tea: ['commerce', 'production'],
+            retail_fnb: ['commerce', 'production'],
+            spa_salon: ['service', 'commerce'],
+            rental: ['service', 'commerce'],
+            garage: ['service', 'commerce'],
+            wedding: ['service', 'commerce'],
+            construction: ['commerce', 'production'],
+            interior: ['commerce', 'production'],
+            transport: ['service', 'commerce']
+          };
+
+          var BTYPE_LABELS = {
+            commerce: 'Thương mại',
+            production: 'Sản xuất',
+            service: 'Dịch vụ'
           };
 
           var VN_PROVINCES = [
@@ -4204,6 +4324,7 @@
             phone: '',
             email: '',
             industry: 'retail_fnb',
+            businessTypes: ['commerce', 'production'],
             shopName: '',
             shopSlug: 'cua-hang-cua-toi',
             province: 'TP. Hồ Chí Minh'
@@ -4362,13 +4483,25 @@
             }, 350);
           }
 
+          function syncBusinessTypeCards() {
+            var activeSet = wizardState.businessTypes || ['commerce'];
+            btypeCards.forEach(function (card) {
+              var bt = card.getAttribute('data-btype');
+              var checked = activeSet.indexOf(bt) !== -1;
+              card.classList.toggle('is-checked', checked);
+              card.setAttribute('aria-pressed', checked ? 'true' : 'false');
+            });
+          }
+
           function selectIndustry(indId) {
             wizardState.industry = INDUSTRY_LABELS[indId] ? indId : 'retail_fnb';
+            wizardState.businessTypes = (DEFAULT_BTYPE_BY_IND[wizardState.industry] || ['commerce']).slice();
             indCards.forEach(function (card) {
               var active = card.getAttribute('data-industry') === wizardState.industry;
               card.classList.toggle('is-selected', active);
               card.setAttribute('aria-pressed', active ? 'true' : 'false');
             });
+            syncBusinessTypeCards();
             if (visualImg) {
               visualImg.src = VISUAL_BY_IND[wizardState.industry] || './assets/hero-slide-fnb.jpg';
             }
@@ -4595,10 +4728,25 @@
             });
           }
 
-          // Step 2: Chọn ngành hàng
+          // Step 2: Chọn ngành hàng & Loại hình
           indCards.forEach(function (card) {
             card.addEventListener('click', function () {
               selectIndustry(card.getAttribute('data-industry') || 'retail_fnb');
+            });
+          });
+          btypeCards.forEach(function (card) {
+            card.addEventListener('click', function () {
+              var bt = card.getAttribute('data-btype');
+              if (!bt) return;
+              var cur = (wizardState.businessTypes || ['commerce']).slice();
+              var idx = cur.indexOf(bt);
+              if (idx !== -1) {
+                if (cur.length > 1) cur.splice(idx, 1);
+              } else {
+                cur.push(bt);
+              }
+              wizardState.businessTypes = cur;
+              syncBusinessTypeCards();
             });
           });
           if (step2BackBtn) {
@@ -4681,6 +4829,8 @@
                     phone: wizardState.phone,
                     email: wizardState.email,
                     industry: wizardState.industry,
+                    industryId: wizardState.industry,
+                    businessTypes: (wizardState.businessTypes && wizardState.businessTypes.length) ? wizardState.businessTypes : ['commerce'],
                     shopName: shopName,
                     shopSlug: shopSlug,
                     province: province,
@@ -4694,14 +4844,16 @@
                     localStorage.setItem('fdl_launch_ctx', JSON.stringify({
                       appId: 'pos',
                       industry: wizardState.industry,
+                      businessTypes: metaPayload.businessTypes,
                       guestTrial: wizardState.guest,
                       shopSlug: shopSlug
                     }));
                   } catch (e) {}
 
+                  var btSummary = metaPayload.businessTypes.map(function (b) { return BTYPE_LABELS[b] || b; }).join(', ');
                   if (sumShopName) sumShopName.textContent = shopName;
                   if (sumShopLink) sumShopLink.textContent = 'filedilam.web.app/?shop=' + shopSlug;
-                  if (sumIndustry) sumIndustry.textContent = INDUSTRY_LABELS[wizardState.industry] || wizardState.industry;
+                  if (sumIndustry) sumIndustry.textContent = (INDUSTRY_LABELS[wizardState.industry] || wizardState.industry) + (btSummary ? ' (' + btSummary + ')' : '');
                   if (sumProvince) sumProvince.textContent = province;
                   if (copySummaryLabel) copySummaryLabel.textContent = 'Sao chép thông tin';
 
@@ -4759,6 +4911,7 @@
             var ctx = {
               appId: 'pos',
               industry: wizardState.industry,
+              businessTypes: wizardState.businessTypes,
               initialTab: initialTab,
               guestTrial: wizardState.guest,
               shopSlug: wizardState.shopSlug
@@ -4858,16 +5011,18 @@
 
           var params = new URLSearchParams(window.location.search || '');
           var urlIndustry = params.get('industry');
+          var sParam = params.get('s');
           var shopParam = params.get('shop');
           var modeParam = params.get('mode');
           var wantPortal = params.get('view') === 'portal';
 
           if (!user) {
-            if (shopParam && !wantPortal) {
+            if ((sParam || shopParam) && !wantPortal) {
               mountWebApp({
                 appId: 'pos',
-                shopSlug: shopParam,
-                industry: urlIndustry || 'retail_fnb',
+                shopCode: sParam || '',
+                shopSlug: shopParam || '',
+                industry: urlIndustry || '',
                 initialTab: modeParam === 'pos' ? 'pos' : 'dashboard',
                 shopLogin: true
               });
@@ -4898,12 +5053,27 @@
             if (rawCtx) savedCtx = JSON.parse(rawCtx);
           } catch (e) {}
 
-          var launchCtx = urlIndustry
-            ? { appId: 'pos', industry: urlIndustry }
-            : savedCtx;
+          var launchCtx = null;
+          if ((sParam || shopParam) && !wantPortal) {
+            launchCtx = {
+              appId: 'pos',
+              shopCode: sParam || '',
+              shopSlug: shopParam || '',
+              industry: urlIndustry || '',
+              shopLogin: false,
+              guestTrial: false
+            };
+            if (modeParam === 'pos') {
+              launchCtx.initialTab = 'pos';
+            }
+          } else {
+            launchCtx = urlIndustry
+              ? { appId: 'pos', industry: urlIndustry }
+              : savedCtx;
 
-          if (modeParam === 'pos') {
-            launchCtx = Object.assign({}, launchCtx || { appId: 'pos', industry: 'retail_fnb' }, { initialTab: 'pos' });
+            if (modeParam === 'pos') {
+              launchCtx = Object.assign({}, launchCtx || { appId: 'pos', industry: 'retail_fnb' }, { initialTab: 'pos' });
+            }
           }
 
           user.getIdToken().then(function (token) {

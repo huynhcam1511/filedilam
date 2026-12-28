@@ -6,6 +6,7 @@ import {
   getDoc,
   getDocs,
   increment,
+  onSnapshot,
   runTransaction,
   serverTimestamp,
   setDoc,
@@ -23,7 +24,395 @@ import {
   DEMO_ATTENDANCE,
   getDemoDataset,
 } from './demoData';
-import { INDUSTRY_PRESETS } from './industryPresets';
+import {
+  INDUSTRY_PRESETS,
+  VALID_BUSINESS_TYPE_IDS,
+  getDefaultBusinessTypesForIndustry,
+  resolveIndustryPreset,
+} from './industryPresets';
+import { LAST_WS_STORAGE_KEY } from './shopTheme';
+
+export const CORE_VERSION = 'v2.0.0';
+export const DEFAULT_VERSIONS = {
+  coreVersion: CORE_VERSION,
+  industryVersions: {},
+  releaseHistory: [],
+};
+
+function parseSemverParts(ver) {
+  const s = String(ver || '').trim();
+  const m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/i.exec(s);
+  if (!m) return null;
+  return [Number(m[1]) || 0, Number(m[2]) || 0, Number(m[3]) || 0];
+}
+
+export function pickNewerSemver(candidateVer, floorVer = CORE_VERSION) {
+  const floorStr = String(floorVer || CORE_VERSION).trim() || CORE_VERSION;
+  const candStr = String(candidateVer || '').trim();
+  const candParts = parseSemverParts(candStr);
+  if (!candParts) return floorStr;
+  const floorParts = parseSemverParts(floorStr);
+  if (!floorParts) {
+    return candStr.startsWith('v') || candStr.startsWith('V') ? `v${candStr.slice(1)}` : `v${candStr}`;
+  }
+  for (let i = 0; i < 3; i += 1) {
+    if (candParts[i] > floorParts[i]) {
+      return candStr.startsWith('v') || candStr.startsWith('V') ? `v${candStr.slice(1)}` : `v${candStr}`;
+    }
+    if (candParts[i] < floorParts[i]) {
+      return floorStr;
+    }
+  }
+  return floorStr;
+}
+
+export const SHOP_CODE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+const SHOP_CODE_RE = /^[A-Za-z0-9]{10}$/;
+
+export function isValidShopCode(code) {
+  return typeof code === 'string' && SHOP_CODE_RE.test(code.trim());
+}
+
+export function generateShopCode(length = 10) {
+  const targetLen = Number.isFinite(Number(length)) && Number(length) > 0 ? Math.floor(Number(length)) : 10;
+  const alphabetLen = SHOP_CODE_ALPHABET.length; // 62
+  const maxUnbiasedByte = Math.floor(256 / alphabetLen) * alphabetLen; // 248 = 62 * 4
+  let out = '';
+
+  if (typeof globalThis !== 'undefined' && globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function') {
+    const buf = new Uint8Array(64);
+    while (out.length < targetLen) {
+      globalThis.crypto.getRandomValues(buf);
+      for (let i = 0; i < buf.length && out.length < targetLen; i += 1) {
+        if (buf[i] < maxUnbiasedByte) {
+          out += SHOP_CODE_ALPHABET[buf[i] % alphabetLen];
+        }
+      }
+    }
+    return out;
+  }
+
+  while (out.length < targetLen) {
+    out += SHOP_CODE_ALPHABET[Math.floor(Math.random() * alphabetLen)];
+  }
+  return out;
+}
+
+function normalizeShopCodeBusinessTypes(rawTypes, fallbackIndustry = 'retail_fnb') {
+  const list = Array.isArray(rawTypes) ? rawTypes : [];
+  const cleaned = Array.from(
+    new Set(
+      list
+        .map((t) => String(t || '').trim().toLowerCase())
+        .filter((t) => VALID_BUSINESS_TYPE_IDS.includes(t))
+    )
+  ).slice(0, 5);
+  return cleaned.length > 0 ? cleaned : getDefaultBusinessTypesForIndustry(fallbackIndustry).slice(0, 5);
+}
+
+function sanitizeShopCodeLogoUrl(raw) {
+  const val = String(raw || '').trim();
+  if (!val || val.length > 390000) return '';
+  if (!/^(https?:\/\/|data:image\/)/i.test(val)) return '';
+  return val;
+}
+
+function buildShopCodeDocPayload(meta = {}) {
+  const industry = String(meta.industry || meta.industryId || 'retail_fnb').trim().slice(0, 64) || 'retail_fnb';
+  const shopName = String(meta.shopName || '').trim().slice(0, 200) || 'Cửa hàng của tôi';
+  const tagline = String(meta.tagline || '').trim().slice(0, 200);
+  const logoUrl = sanitizeShopCodeLogoUrl(meta.logoUrl);
+  const businessTypes = normalizeShopCodeBusinessTypes(meta.businessTypes, industry);
+  return {
+    shopName,
+    tagline,
+    logoUrl,
+    industry,
+    businessTypes,
+  };
+}
+
+async function ensureWorkspaceDocExistsForShopCode(user, wsId, normalizedMeta) {
+  const wsRef = doc(db, 'webapp_workspaces', wsId);
+  const wsSnap = await getDoc(wsRef);
+  if (wsSnap.exists()) {
+    const wsData = wsSnap.data() || {};
+    if (wsData.ownerUid && wsData.ownerUid !== user.uid) {
+      return { ok: false, wsRef, wsData };
+    }
+    return { ok: true, wsRef, wsData };
+  }
+  await setDoc(
+    wsRef,
+    {
+      ownerUid: user.uid,
+      appId: APP_ID,
+      shopName: normalizedMeta.shopName,
+      industry: normalizedMeta.industry,
+      industryId: normalizedMeta.industry,
+      businessTypes: normalizedMeta.businessTypes,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+  return { ok: true, wsRef, wsData: {} };
+}
+
+export async function ensureWorkspaceShopCode(user, wsId, meta = {}) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!user?.uid || !cleanWsId) return '';
+  try {
+    const preNormalized = buildShopCodeDocPayload(meta);
+    const { ok, wsRef, wsData } = await ensureWorkspaceDocExistsForShopCode(user, cleanWsId, preNormalized);
+    if (!ok) return '';
+
+    const mergedMeta = {
+      ...wsData,
+      ...meta,
+      shopName: String(meta.shopName || wsData.shopName || '').trim() || 'Cửa hàng của tôi',
+      tagline: meta.tagline !== undefined ? meta.tagline : wsData.tagline || '',
+      logoUrl: meta.logoUrl !== undefined ? meta.logoUrl : wsData.logoUrl || '',
+      industry: meta.industry || meta.industryId || wsData.industry || wsData.industryId || 'retail_fnb',
+      businessTypes:
+        Array.isArray(meta.businessTypes) && meta.businessTypes.length > 0
+          ? meta.businessTypes
+          : Array.isArray(wsData.businessTypes) && wsData.businessTypes.length > 0
+          ? wsData.businessTypes
+          : undefined,
+    };
+    const payload = buildShopCodeDocPayload(mergedMeta);
+
+    const candidateFromMeta = isValidShopCode(meta?.shopCode)
+      ? meta.shopCode.trim()
+      : isValidShopCode(wsData?.shopCode)
+      ? wsData.shopCode.trim()
+      : '';
+
+    if (candidateFromMeta) {
+      const candidateRef = doc(db, 'shop_codes', candidateFromMeta);
+      const candidateSnap = await getDoc(candidateRef);
+      if (candidateSnap.exists()) {
+        if (candidateSnap.data()?.wsId === cleanWsId) {
+          if (wsData?.shopCode !== candidateFromMeta) {
+            await setDoc(
+              wsRef,
+              { shopCode: candidateFromMeta, updatedAt: serverTimestamp() },
+              { merge: true }
+            );
+          }
+          return candidateFromMeta;
+        }
+      } else {
+        await setDoc(candidateRef, {
+          code: candidateFromMeta,
+          ownerUid: user.uid,
+          wsId: cleanWsId,
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        await setDoc(
+          wsRef,
+          { shopCode: candidateFromMeta, updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+        return candidateFromMeta;
+      }
+    }
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const code = generateShopCode(10);
+      const codeRef = doc(db, 'shop_codes', code);
+      const snap = await getDoc(codeRef);
+      if (!snap.exists()) {
+        await setDoc(codeRef, {
+          code,
+          ownerUid: user.uid,
+          wsId: cleanWsId,
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        await setDoc(
+          wsRef,
+          { shopCode: code, updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+        return code;
+      }
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+export async function regenerateWorkspaceShopCode(user, wsId, oldCode = '', meta = {}) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!user?.uid || !cleanWsId) return '';
+  const cleanOld = isValidShopCode(oldCode) ? oldCode.trim() : '';
+  const preNormalized = buildShopCodeDocPayload(meta);
+  const { ok, wsRef, wsData } = await ensureWorkspaceDocExistsForShopCode(user, cleanWsId, preNormalized);
+  if (!ok) return '';
+
+  const effectiveOld = cleanOld || (isValidShopCode(wsData?.shopCode) ? wsData.shopCode.trim() : '');
+  const payload = buildShopCodeDocPayload({
+    ...wsData,
+    ...meta,
+    shopName: String(meta.shopName || wsData.shopName || '').trim() || 'Cửa hàng của tôi',
+    tagline: meta.tagline !== undefined ? meta.tagline : wsData.tagline || '',
+    logoUrl: meta.logoUrl !== undefined ? meta.logoUrl : wsData.logoUrl || '',
+    industry: meta.industry || meta.industryId || wsData.industry || wsData.industryId || 'retail_fnb',
+    businessTypes:
+      Array.isArray(meta.businessTypes) && meta.businessTypes.length > 0
+        ? meta.businessTypes
+        : Array.isArray(wsData.businessTypes) && wsData.businessTypes.length > 0
+        ? wsData.businessTypes
+        : undefined,
+  });
+
+  let newCode = '';
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const candidate = generateShopCode(10);
+    if (candidate === effectiveOld) continue;
+    const snap = await getDoc(doc(db, 'shop_codes', candidate));
+    if (!snap.exists()) {
+      newCode = candidate;
+      break;
+    }
+  }
+  if (!newCode) return '';
+
+  await setDoc(doc(db, 'shop_codes', newCode), {
+    code: newCode,
+    ownerUid: user.uid,
+    wsId: cleanWsId,
+    ...payload,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await setDoc(
+    wsRef,
+    { shopCode: newCode, updatedAt: serverTimestamp() },
+    { merge: true }
+  );
+
+  if (effectiveOld && effectiveOld !== newCode) {
+    const oldRef = doc(db, 'shop_codes', effectiveOld);
+    try {
+      await deleteDoc(oldRef);
+    } catch (firstErr) {
+      try {
+        await deleteDoc(oldRef);
+      } catch (secondErr) {
+        console.warn('Failed to delete old shop_codes doc after rotation:', effectiveOld, secondErr || firstErr);
+      }
+    }
+  }
+  return newCode;
+}
+
+export async function syncShopCodeMetadata(user, wsId, shopCode, patch = {}) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!user?.uid || !cleanWsId || !isValidShopCode(shopCode)) return false;
+  const cleanCode = shopCode.trim();
+  try {
+    const codeRef = doc(db, 'shop_codes', cleanCode);
+    const snap = await getDoc(codeRef);
+    if (!snap.exists()) {
+      await ensureWorkspaceShopCode(user, cleanWsId, { ...patch, shopCode: cleanCode });
+      return true;
+    }
+    const existing = snap.data() || {};
+    if (existing.ownerUid !== user.uid || existing.wsId !== cleanWsId) return false;
+
+    const updateFields = {
+      updatedAt: serverTimestamp(),
+    };
+    if ('shopName' in patch) {
+      updateFields.shopName = String(patch.shopName || '').trim().slice(0, 200) || 'Cửa hàng của tôi';
+    } else if (!String(existing.shopName || '').trim()) {
+      updateFields.shopName = 'Cửa hàng của tôi';
+    }
+    if ('tagline' in patch) {
+      updateFields.tagline = String(patch.tagline || '').trim().slice(0, 200);
+    }
+    if ('industry' in patch || 'industryId' in patch) {
+      updateFields.industry = String(patch.industry || patch.industryId || 'retail_fnb').trim().slice(0, 64) || 'retail_fnb';
+    }
+    if ('businessTypes' in patch && Array.isArray(patch.businessTypes)) {
+      updateFields.businessTypes = normalizeShopCodeBusinessTypes(
+        patch.businessTypes,
+        updateFields.industry || existing.industry || 'retail_fnb'
+      );
+    }
+    if ('logoUrl' in patch) {
+      const rawLogo = String(patch.logoUrl || '').trim();
+      if (rawLogo.length <= 390000) {
+        updateFields.logoUrl = sanitizeShopCodeLogoUrl(rawLogo);
+      }
+    }
+
+    await setDoc(codeRef, updateFields, { merge: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function resolveShopCodeOrSlug({ shopCode = '', shopSlug = '' } = {}) {
+  const cleanCode = String(shopCode || '').trim();
+  const cleanSlug = String(shopSlug || '').trim().toLowerCase();
+
+  if (isValidShopCode(cleanCode)) {
+    try {
+      const snap = await getDoc(doc(db, 'shop_codes', cleanCode));
+      if (!snap.exists()) {
+        return { found: false, kind: 'code', expired: true };
+      }
+      const d = snap.data() || {};
+      return {
+        found: true,
+        kind: 'code',
+        code: cleanCode,
+        wsId: d.wsId || '',
+        shopName: d.shopName || '',
+        tagline: d.tagline || '',
+        logoUrl: d.logoUrl || '',
+        industry: d.industry || '',
+        businessTypes: Array.isArray(d.businessTypes) ? d.businessTypes : [],
+      };
+    } catch {
+      return { found: false, kind: 'code', expired: true };
+    }
+  }
+
+  if (cleanSlug) {
+    try {
+      const snap = await getDoc(doc(db, 'shop_slugs', cleanSlug));
+      if (!snap.exists()) {
+        return { found: false, kind: 'slug' };
+      }
+      const d = snap.data() || {};
+      return {
+        found: true,
+        kind: 'slug',
+        slug: cleanSlug,
+        wsId: d.wsId || '',
+        shopName: d.shopName || '',
+      };
+    } catch {
+      return { found: false, kind: 'slug' };
+    }
+  }
+
+  if (cleanCode) {
+    return { found: false, kind: 'code', expired: true };
+  }
+
+  return { found: false, kind: 'none' };
+}
 
 export function getWorkspaceId(uid, industryId = 'retail_fnb') {
   const ind = String(industryId || '').trim();
@@ -63,8 +452,14 @@ export async function claimShopSlug(user, wsId, shopName = '', customSlug = '') 
 }
 
 export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
-  const ind = String(industryId || 'retail_fnb').trim() || 'retail_fnb';
+  const presetInfo = resolveIndustryPreset(industryId || 'retail_fnb');
+  const ind = presetInfo.id || 'retail_fnb';
   const wsId = getWorkspaceId(user.uid, ind);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(LAST_WS_STORAGE_KEY, wsId);
+    }
+  } catch {}
   const wsRef = doc(db, 'webapp_workspaces', wsId);
   const snap = await getDoc(wsRef);
 
@@ -81,8 +476,18 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
     trialMeta = null;
   }
 
+  const rawTrialTypes = Array.isArray(trialMeta?.businessTypes) ? trialMeta.businessTypes : [];
+  const normalizedTrialTypes = Array.from(
+    new Set(
+      rawTrialTypes
+        .map((t) => String(t || '').trim().toLowerCase())
+        .filter((t) => VALID_BUSINESS_TYPE_IDS.includes(t))
+    )
+  );
+  const resolvedBusinessTypes =
+    normalizedTrialTypes.length > 0 ? normalizedTrialTypes : getDefaultBusinessTypesForIndustry(ind);
+
   if (!snap.exists()) {
-    const presetInfo = INDUSTRY_PRESETS[ind] || INDUSTRY_PRESETS.retail_fnb;
     const hasTrialMeta = Boolean(
       trialMeta &&
         (trialMeta.shopName ||
@@ -100,6 +505,8 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
       ownerUid: user.uid,
       appId: APP_ID,
       industry: ind,
+      industryId: ind,
+      businessTypes: resolvedBusinessTypes,
       shopName: resolvedShopName,
       industryTitle: presetInfo?.name || 'Bán lẻ & F&B',
       bankBin: '970422',
@@ -113,6 +520,7 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
               province: trialMeta.province || '',
               phone: trialMeta.phone || '',
               fullName: trialMeta.fullName || '',
+              businessTypes: resolvedBusinessTypes,
             },
           }
         : {}),
@@ -137,10 +545,21 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
       }
       await batch.commit();
     }
-  } else if (trialMeta && (trialMeta.shopSlug || trialMeta.shopName)) {
+  } else {
     const existingData = snap.data() || {};
-    if (!existingData.trialSetup?.shopSlug) {
+    if (trialMeta && (trialMeta.shopSlug || trialMeta.shopName) && !existingData.trialSetup?.shopSlug) {
       await claimShopSlug(user, wsId, trialMeta.shopName || existingData.shopName || '', trialMeta.shopSlug || '');
+    }
+    if (!Array.isArray(existingData.businessTypes) || existingData.businessTypes.length === 0) {
+      await setDoc(
+        wsRef,
+        {
+          industryId: existingData.industryId || existingData.industry || ind,
+          businessTypes: resolvedBusinessTypes,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      ).catch(() => {});
     }
   }
 
@@ -272,7 +691,7 @@ export async function trackSignInTelemetry(user) {
       appId: APP_ID,
       event: 'sign_in',
       platform: 'web',
-      version: '1.1.0',
+      version: '2.0.0',
       sessionsCount: increment(1),
       lastSeenAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -435,6 +854,13 @@ export async function checkoutOrderTransaction({
   shippingStatus = '',
   expectedCodDate = '',
   platformFee = 0,
+  bookingId = '',
+  depositApplied = 0,
+  pointsEarned = 0,
+  pointsRedeemed = 0,
+  pointsDiscountAmount = 0,
+  customerGroupId = '',
+  customerGroupDiscount = 0,
 }) {
   const monthKey = getMonthKey();
   const usageId = `${user.uid}_${APP_ID}_${monthKey}`;
@@ -497,6 +923,13 @@ export async function checkoutOrderTransaction({
       partnerSnap = await tx.get(partnerRef);
     }
 
+    let bookingRef = null;
+    let bookingSnap = null;
+    if (bookingId) {
+      bookingRef = doc(db, 'webapp_workspaces', wsId, 'bookings', bookingId);
+      bookingSnap = await tx.get(bookingRef);
+    }
+
     const deductions = computeStockDeductions(cartItems, productDocsMap);
     for (const [targetId, deductQty] of Object.entries(deductions)) {
       const entry = snapMap.get(targetId);
@@ -522,16 +955,18 @@ export async function checkoutOrderTransaction({
           ? 'failed'
           : 'pending'
         : 'none';
+    const appliedDeposit = Math.max(0, Math.min(Number(totals.total) || 0, Number(depositApplied) || 0));
+    const netAfterDeposit = Math.max(0, (Number(totals.total) || 0) - appliedDeposit);
     const resolvedDebtAmount =
       paymentMethod === 'debt'
-        ? Math.max(0, Number(debtAmount) > 0 ? Number(debtAmount) : Number(totals.total) || 0)
+        ? Math.max(0, Number(debtAmount) > 0 ? Math.min(netAfterDeposit, Number(debtAmount)) : netAfterDeposit)
         : Math.max(0, Number(debtAmount) || 0);
     const paidPortion =
       paymentMethod === 'debt'
-        ? Math.max(0, (Number(totals.total) || 0) - resolvedDebtAmount)
+        ? Math.max(0, netAfterDeposit - resolvedDebtAmount)
         : paymentMethod === 'cod'
-        ? Math.max(0, (Number(totals.total) || 0) - resolvedCodAmount)
-        : Math.max(0, Number(totals.total) || 0);
+        ? Math.max(0, netAfterDeposit - resolvedCodAmount)
+        : netAfterDeposit;
 
     tx.set(orderRef, {
       id: orderId,
@@ -555,6 +990,13 @@ export async function checkoutOrderTransaction({
       debtAmount: resolvedDebtAmount,
       codAmount: resolvedCodAmount,
       paidAmount: paidPortion,
+      depositApplied: appliedDeposit,
+      bookingId: bookingId || '',
+      pointsEarned: Math.max(0, Number(pointsEarned) || 0),
+      pointsRedeemed: Math.max(0, Number(pointsRedeemed) || 0),
+      pointsDiscountAmount: Math.max(0, Number(pointsDiscountAmount) || 0),
+      customerGroupId: customerGroupId || '',
+      customerGroupDiscount: Math.max(0, Number(customerGroupDiscount) || 0),
       splitCashAmount: Number(splitCashAmount) || 0,
       splitQrAmount: Number(splitQrAmount) || 0,
       channel: channel || '',
@@ -642,11 +1084,21 @@ export async function checkoutOrderTransaction({
     }
 
     if (partnerRef && partnerSnap?.exists()) {
+      const ptsDelta = (Math.max(0, Number(pointsEarned) || 0)) - (Math.max(0, Number(pointsRedeemed) || 0));
       tx.update(partnerRef, {
         totalSpent: increment(Math.max(0, Number(totals.total) || 0)),
         ...(resolvedDebtAmount > 0 ? { debtBalance: increment(resolvedDebtAmount) } : {}),
+        ...(ptsDelta !== 0 ? { loyaltyPoints: increment(ptsDelta) } : {}),
         lastOrderId: orderId,
         updatedAtStr: todayVn,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (bookingRef && bookingSnap?.exists()) {
+      tx.update(bookingRef, {
+        status: 'arrived',
+        convertedOrderId: orderId,
         updatedAt: serverTimestamp(),
       });
     }
@@ -1112,4 +1564,187 @@ export async function deleteWorkspaceCompletely(user) {
     await deleteDoc(d.ref);
   }
   await deleteDoc(doc(db, 'webapp_workspaces', wsId));
+}
+
+export const SUBCOL_ID_PREFIX = {
+  bookings: 'BOK',
+  productCategories: 'CAT',
+  optionGroups: 'OPT',
+  combos: 'CMB',
+  priceBooks: 'PRB',
+  customerGroups: 'CGR',
+  loyaltyConfig: 'LOY',
+  cashbookCategories: 'CBC',
+  roles: 'ROL',
+};
+
+export const WORKSPACE_EXTRA_SUBCOLLECTIONS = Object.keys(SUBCOL_ID_PREFIX);
+
+let lastGenSeq = 0;
+export function generateRecordId(prefix = 'REC') {
+  const cleanPrefix = String(prefix || 'REC').trim().toUpperCase().slice(0, 3) || 'REC';
+  lastGenSeq = Math.max(Date.now(), lastGenSeq + 1);
+  const suffix = String(lastGenSeq % 1000000).padStart(6, '0');
+  return `${cleanPrefix}-${suffix}`;
+}
+
+export function getDemoSubcollectionStorageKey(wsId, subcol) {
+  return `fdl_demo_${subcol}_${wsId || 'demo'}`;
+}
+
+export function loadDemoSubcollection(wsId, subcol, fallback = []) {
+  try {
+    if (typeof localStorage === 'undefined') return fallback;
+    const raw = localStorage.getItem(getDemoSubcollectionStorageKey(wsId, subcol));
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveDemoSubcollection(wsId, subcol, list = []) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(getDemoSubcollectionStorageKey(wsId, subcol), JSON.stringify(Array.isArray(list) ? list : []));
+  } catch {}
+}
+
+export function subscribeWorkspaceSubcollection(wsId, subcol, onData, onError) {
+  if (!wsId || !subcol) return () => {};
+  const colRef = collection(db, 'webapp_workspaces', wsId, subcol);
+  return onSnapshot(
+    colRef,
+    (snap) => {
+      const items = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+      onData?.(items);
+    },
+    (err) => {
+      onError?.(err);
+    }
+  );
+}
+
+export async function saveWorkspaceSubdoc(wsId, subcol, record = {}, { isDemoMode = false } = {}) {
+  const prefix = SUBCOL_ID_PREFIX[subcol] || 'REC';
+  const docId = String(record?.id || '').trim() || (subcol === 'loyaltyConfig' ? 'default' : generateRecordId(prefix));
+  const cleanRecord = { ...record, id: docId };
+
+  if (isDemoMode || !wsId) {
+    const cur = loadDemoSubcollection(wsId || 'demo', subcol, []);
+    const exists = cur.some((it) => it?.id === docId);
+    const nextItem = { ...cleanRecord, updatedAtMs: Date.now() };
+    const next = exists ? cur.map((it) => (it?.id === docId ? { ...it, ...nextItem } : it)) : [nextItem, ...cur];
+    saveDemoSubcollection(wsId || 'demo', subcol, next);
+    return nextItem;
+  }
+
+  const ref = doc(db, 'webapp_workspaces', wsId, subcol, docId);
+  const payload = {
+    ...cleanRecord,
+    updatedAt: serverTimestamp(),
+  };
+  if (!cleanRecord.createdAt) {
+    payload.createdAt = serverTimestamp();
+  }
+  await setDoc(ref, payload, { merge: true });
+  return cleanRecord;
+}
+
+export async function deleteWorkspaceSubdoc(wsId, subcol, docId, { isDemoMode = false, softArchive = false } = {}) {
+  if (!subcol || !docId) return;
+  if (isDemoMode || !wsId) {
+    const cur = loadDemoSubcollection(wsId || 'demo', subcol, []);
+    const next = softArchive
+      ? cur.map((it) => (it?.id === docId ? { ...it, active: false, status: 'cancelled' } : it))
+      : cur.filter((it) => it?.id !== docId);
+    saveDemoSubcollection(wsId || 'demo', subcol, next);
+    return;
+  }
+
+  const ref = doc(db, 'webapp_workspaces', wsId, subcol, docId);
+  if (softArchive) {
+    await setDoc(ref, { active: false, status: 'cancelled', updatedAt: serverTimestamp() }, { merge: true });
+  } else {
+    await deleteDoc(ref);
+  }
+}
+
+export async function createBookingWithDepositTransaction({ user, wsId, booking = {}, isDemoMode = false }) {
+  const bookingId = String(booking?.id || '').trim() || generateRecordId('BOK');
+  const depositAmount = Math.max(0, Number(booking?.depositAmount) || 0);
+  const needsDepositTxn = depositAmount > 0 && !booking?.depositTxnId;
+  const txnId = needsDepositTxn ? generateRecordId('TXN') : (booking?.depositTxnId || '');
+  const now = new Date();
+  const todayIso = getTodayKey(now);
+  const todayVn = todayIso.split('-').reverse().join('/');
+  const timeHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  const savedBooking = {
+    ...booking,
+    id: bookingId,
+    depositAmount,
+    depositTxnId: txnId,
+    status: booking?.status || 'confirmed',
+  };
+
+  const depositTxn = needsDepositTxn
+    ? {
+        id: txnId,
+        type: 'in',
+        source: 'booking_deposit',
+        bookingId,
+        categoryId: 'booking_deposit',
+        category: 'G1. Đặt cọc',
+        pnlGroup: 'G1',
+        includeInPnl: true,
+        accountId: booking?.depositMethod === 'vietqr' ? 'bank' : 'cash',
+        accountLabel: booking?.depositMethod === 'vietqr' ? 'Tài khoản VietQR chính' : 'Tiền mặt tại két',
+        paymentMethod: booking?.depositMethod || 'cash',
+        title: `Tiền cọc đặt lịch ${bookingId}${booking?.customerName ? ` • ${booking.customerName}` : ''}`,
+        partnerType: 'customer',
+        partnerId: booking?.customerId || '',
+        partner: booking?.customerName || booking?.customerPhone || 'Khách đặt lịch',
+        phone: booking?.customerPhone || '',
+        amount: depositAmount,
+        date: todayIso,
+        dateStr: todayVn,
+        time: timeHm,
+      }
+    : null;
+
+  if (isDemoMode || !wsId || !user?.uid) {
+    const curBookings = loadDemoSubcollection(wsId || 'demo', 'bookings', []);
+    const exists = curBookings.some((b) => b?.id === bookingId);
+    const nextBookings = exists
+      ? curBookings.map((b) => (b?.id === bookingId ? { ...b, ...savedBooking } : b))
+      : [savedBooking, ...curBookings];
+    saveDemoSubcollection(wsId || 'demo', 'bookings', nextBookings);
+    return { booking: savedBooking, depositTxn };
+  }
+
+  const bookingRef = doc(db, 'webapp_workspaces', wsId, 'bookings', bookingId);
+  await runTransaction(db, async (tx) => {
+    const bSnap = await tx.get(bookingRef);
+    tx.set(
+      bookingRef,
+      {
+        ...savedBooking,
+        updatedAt: serverTimestamp(),
+        ...(!bSnap.exists() ? { createdAt: serverTimestamp() } : {}),
+      },
+      { merge: true }
+    );
+    if (depositTxn) {
+      const txnRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', depositTxn.id);
+      tx.set(txnRef, {
+        ...depositTxn,
+        staffId: booking?.staffId || user.uid,
+        createdAt: serverTimestamp(),
+      });
+    }
+  });
+
+  return { booking: savedBooking, depositTxn };
 }

@@ -189,6 +189,10 @@ document.addEventListener('DOMContentLoaded', () => {
       loadSocialPosts();
     } else if (tabId === 'adsTab') {
       loadAdsCampaigns();
+    } else if (tabId === 'webappOrdersTab') {
+      if (typeof window.loadWebAppOrdersTab === 'function') window.loadWebAppOrdersTab();
+    } else if (tabId === 'webappMarketingTab') {
+      if (typeof window.loadWebAppMarketingTab === 'function') window.loadWebAppMarketingTab();
     } else if (tabId === 'webappMatrixTab') {
       if (typeof window.loadWebAppMatrixTab === 'function') window.loadWebAppMatrixTab();
     } else if (tabId === 'webappTelemetryTab') {
@@ -197,6 +201,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (typeof window.loadWebAppEntitlementsTab === 'function') window.loadWebAppEntitlementsTab();
     } else if (tabId === 'webappPricingTab') {
       if (typeof window.loadWebAppPricingTab === 'function') window.loadWebAppPricingTab();
+    } else if (tabId === 'webappAffiliatesTab') {
+      if (typeof window.loadWebAppAffiliatesTab === 'function') window.loadWebAppAffiliatesTab();
     } else if (tabId === 'webappFeedbackTab') {
       if (typeof window.loadWebAppFeedbackTab === 'function') window.loadWebAppFeedbackTab();
     } else if (tabId === 'webappErrorsTab') {
@@ -6694,16 +6700,30 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
 
       renderFilteredOrders();
 
-      // Cập nhật badge số đơn PENDING trong Sidebar
-      const pendingCount = cachedOrders.filter(o => (o.status || '').toUpperCase() === 'PENDING').length;
+      // Cập nhật badge số đơn PENDING tách riêng Ecom vs Web App
+      const isWaFn = typeof window.isWebAppOrder === 'function' ? window.isWebAppOrder : (o) => String(o?.product_type || '').toLowerCase() === 'web_app';
+      const ecomPendingCount = cachedOrders.filter(o => !isWaFn(o) && (o.status || '').toUpperCase() === 'PENDING').length;
       const pendingBadge = document.getElementById('sidebarPendingOrderCount');
       if (pendingBadge) {
-        if (pendingCount > 0) {
-          pendingBadge.textContent = pendingCount;
+        if (ecomPendingCount > 0) {
+          pendingBadge.textContent = ecomPendingCount;
           pendingBadge.style.display = 'inline-flex';
         } else {
           pendingBadge.style.display = 'none';
         }
+      }
+      const waPendingCount = cachedOrders.filter(o => isWaFn(o) && (o.status || '').toUpperCase() === 'PENDING').length;
+      const waPendingBadge = document.getElementById('sidebarWebAppOrdersCount');
+      if (waPendingBadge) {
+        if (waPendingCount > 0) {
+          waPendingBadge.textContent = waPendingCount;
+          waPendingBadge.style.display = 'inline-flex';
+        } else {
+          waPendingBadge.style.display = 'none';
+        }
+      }
+      if (typeof window.renderWebAppOrdersTable === 'function') {
+        try { window.renderWebAppOrdersTable(); } catch (e) {}
       }
 
     } catch (err) {
@@ -6728,6 +6748,11 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
   window.loadAdminOrders = loadAdminOrders;
   window.selectOrder = selectOrder;
   window.renderFilteredOrders = renderFilteredOrders;
+  window.__fdlGetOrders = () => cachedOrders || [];
+  window.__fdlGetPosts = () => currentSocialPosts || [];
+  window.__fdlGetAds = () => currentAds || [];
+  window.__fdlAdminFetch = adminFetch;
+  window.__fdlSwitchTab = switchTab;
   window.prependAdminOrder = function (ord) {
     if (!ord) return;
     if (!Array.isArray(cachedOrders)) cachedOrders = [];
@@ -7279,6 +7304,20 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     });
   }
 
+  function isWebAppOrderRecord(order) {
+    if (!order || typeof order !== 'object') return false;
+    if (String(order.product_type || '').trim().toLowerCase() === 'web_app') return true;
+    const pid = String(order.product_id || '').trim().toLowerCase();
+    if (pid.startsWith('webapp_')) return true;
+    if (order.webapp_tier || order.webapp_app_id) return true;
+    const items = Array.isArray(order.items) ? order.items : [];
+    return items.some((it) => {
+      if (!it || typeof it !== 'object') return false;
+      return String(it.product_type || '').trim().toLowerCase() === 'web_app' || String(it.product_id || '').trim().toLowerCase().startsWith('webapp_');
+    });
+  }
+  window.isWebAppOrder = isWebAppOrderRecord;
+
     function renderFilteredOrders() {
     const orderListBody = document.getElementById('orderListBody');
     if (!orderListBody) return;
@@ -7287,17 +7326,14 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
 
     const filtered = (cachedOrders || []).filter(order => {
       const isTest = isInternalTestOrder(order);
+      const isWa = isWebAppOrderRecord(order);
 
-      // Bộ lọc nguồn đơn & trạng thái:
-      // 'REAL_ONLY': Chỉ đơn khách thật (ẩn đơn test nội bộ)
-      // 'ALL': Tất cả đơn hàng (gồm cả đơn test)
-      // 'TEST_ONLY': Chỉ đơn test nội bộ
-      // 'PAID': Chỉ đơn đã thanh toán
-      // 'PENDING': Chỉ đơn chờ thanh toán
+      // Tách rạch ròi đơn Ecom/Sheets khỏi đơn gói Web App (trừ khi chọn ALL_WITH_WEBAPP)
+      if (statusVal !== 'ALL_WITH_WEBAPP' && isWa) return false;
       if (statusVal === 'REAL_ONLY' && isTest) return false;
       if (statusVal === 'TEST_ONLY' && !isTest) return false;
-      if (statusVal === 'PAID' && (order.status || '').toUpperCase() !== 'PAID') return false;
-      if (statusVal === 'PENDING' && (order.status || '').toUpperCase() !== 'PENDING') return false;
+      if (statusVal === 'PAID' && (isTest || (order.status || '').toUpperCase() !== 'PAID')) return false;
+      if (statusVal === 'PENDING' && (isTest || (order.status || '').toUpperCase() !== 'PENDING')) return false;
 
       if (!searchVal) return true;
       const oId = String(order.order_id || '').toLowerCase();
@@ -8768,7 +8804,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
   function updateAdsSidebarBadge() {
     const badge = document.getElementById('sidebarAdsCount');
     if (!badge) return;
-    const activeAds = currentAds.filter(a => a.status === 'ACTIVE').length;
+    const activeAds = currentAds.filter(a => (a.channel_scope || 'ecom') !== 'web_app' && a.status === 'ACTIVE').length;
     if (activeAds > 0) {
       badge.textContent = activeAds;
       badge.style.display = 'inline-flex';
@@ -8786,6 +8822,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     const statusVal = document.getElementById('adsStatusFilter')?.value || 'ALL';
 
     const filtered = currentAds.filter(a => {
+      if ((a.channel_scope || 'ecom') === 'web_app') return false;
       const matchSearch = !searchVal || 
         String(a.title || '').toLowerCase().includes(searchVal) || 
         String(a.url || '').toLowerCase().includes(searchVal) ||
@@ -9416,7 +9453,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     return items;
   }
 
-  function openAddAdsModal() {
+  function openAddAdsModal(scopeOverride = 'ecom') {
     const backdrop = document.getElementById('adsDrawerBackdrop');
     const form = document.getElementById('adsForm');
     if (!backdrop || !form) {
@@ -9424,13 +9461,16 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       return;
     }
     form.reset();
+    const resolvedScope = scopeOverride === 'web_app' ? 'web_app' : 'ecom';
+    const scopeInp = document.getElementById('adsChannelScopeInput');
+    if (scopeInp) scopeInp.value = resolvedScope;
     document.getElementById('adsDocId').value = '';
     const adsPostIdInp = document.getElementById('adsPostIdInput');
     if (adsPostIdInp) adsPostIdInp.value = '';
     const adsPostSel = document.getElementById('adsPostSelect');
     if (adsPostSel) adsPostSel.value = '';
     const titleModal = document.getElementById('adsModalTitle');
-    if (titleModal) titleModal.textContent = 'Thêm chiến dịch quảng cáo';
+    if (titleModal) titleModal.textContent = resolvedScope === 'web_app' ? 'Thêm chiến dịch Ads Web App' : 'Thêm chiến dịch quảng cáo';
     
     try { populateAdsProductDropdowns(); } catch (e) {}
     try { populateAdsPostDropdown(); } catch (e) {}
@@ -9475,8 +9515,10 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     try { populateAdsPostDropdown(); } catch (e) {}
 
     document.getElementById('adsDocId').value = item.id;
+    const scopeInp = document.getElementById('adsChannelScopeInput');
+    if (scopeInp) scopeInp.value = item.channel_scope === 'web_app' ? 'web_app' : 'ecom';
     const titleModal = document.getElementById('adsModalTitle');
-    if (titleModal) titleModal.textContent = 'Chỉnh sửa chiến dịch quảng cáo';
+    if (titleModal) titleModal.textContent = item.channel_scope === 'web_app' ? 'Chỉnh sửa Ads Web App' : 'Chỉnh sửa chiến dịch quảng cáo';
 
     const setField = (idEl, val) => {
       const el = document.getElementById(idEl);
@@ -9676,7 +9718,9 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
           ? `TikTok Promote gộp: ${sub_videos.length} video` 
           : (product_name ? `Ads: ${product_name}` : 'Chiến dịch'));
 
+        const adsScope = document.getElementById('adsChannelScopeInput')?.value === 'web_app' ? 'web_app' : 'ecom';
         const data = {
+          channel_scope: adsScope,
           title: finalTitle,
           channel,
           objective,
@@ -9726,7 +9770,8 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         }
 
         closeAdsModal();
-        loadAdsCampaigns();
+        await loadAdsCampaigns();
+        if (typeof window.renderWebAppMarketingTab === 'function') window.renderWebAppMarketingTab();
       } catch (err) {
         console.error('Lỗi lưu ads campaign:', err);
         showToast('Lỗi: ' + err.message, true);
@@ -9798,7 +9843,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
   function updatePostsSidebarBadge() {
     const badge = document.getElementById('sidebarPostsCount');
     if (!badge) return;
-    const cnt = currentSocialPosts.length;
+    const cnt = currentSocialPosts.filter(p => (p.channel_scope || 'ecom') !== 'web_app').length;
     if (cnt > 0) {
       badge.textContent = cnt;
       badge.style.display = 'inline-flex';
@@ -10009,6 +10054,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     const productVal = document.getElementById('postsProductFilter')?.value || 'ALL';
 
     const filtered = currentSocialPosts.filter(p => {
+      if ((p.channel_scope || 'ecom') === 'web_app') return false;
       const matchSearch = !searchVal ||
         String(p.title || '').toLowerCase().includes(searchVal) ||
         String(p.url || '').toLowerCase().includes(searchVal) ||
@@ -10206,12 +10252,15 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     });
   }
 
-  function openAddPostModal(post = null) {
+  function openAddPostModal(post = null, scopeOverride = 'ecom') {
     if (!postDrawerBackdrop) return;
     populatePostProductDropdowns();
 
     const titleEl = document.getElementById('postModalTitle');
     const docIdInp = document.getElementById('postDocId');
+    const scopeInp = document.getElementById('postScopeInput');
+    const resolvedScope = (post && post.channel_scope) ? (post.channel_scope === 'web_app' ? 'web_app' : 'ecom') : (scopeOverride === 'web_app' ? 'web_app' : 'ecom');
+    if (scopeInp) scopeInp.value = resolvedScope;
     const platformSelect = document.getElementById('postPlatformSelect');
     const typeSelect = document.getElementById('postTypeSelect');
     const titleInp = document.getElementById('postTitleInput');
@@ -10253,6 +10302,10 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
   }
 
   window.openAddPostModal = openAddPostModal;
+  window.deleteSocialPost = deleteSocialPost;
+  window.deleteAdsCampaign = deleteAds;
+  window.loadSocialPosts = loadSocialPosts;
+  window.loadAdsCampaigns = loadAdsCampaigns;
 
   if (postForm) {
     postForm.addEventListener('submit', async (e) => {
@@ -10267,7 +10320,9 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         const targetProd = (currentProducts || []).find(p => p.id === document.getElementById('postProductSelect')?.value);
         const autoTitle = rawTitle || (targetProd ? ('Video: ' + targetProd.name) : (rawUrl ? ('Bài đăng ' + rawUrl.slice(0, 30)) : 'Bài đăng MXH'));
 
+        const postScope = document.getElementById('postScopeInput')?.value === 'web_app' ? 'web_app' : 'ecom';
         const payload = {
+          channel_scope: postScope,
           platform: document.getElementById('postPlatformSelect')?.value || 'tiktok',
           type: document.getElementById('postTypeSelect')?.value || 'video',
           title: autoTitle,
@@ -10291,7 +10346,8 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         }
 
         closePostModal();
-        loadSocialPosts();
+        await loadSocialPosts();
+        if (typeof window.renderWebAppMarketingTab === 'function') window.renderWebAppMarketingTab();
       } catch (err) {
         console.error('Lỗi lưu social post:', err);
         showToast('Lỗi: ' + err.message, true);
@@ -11009,6 +11065,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       const customerMap = {};
 
       cachedOrders.forEach(o => {
+        if (isWebAppOrderRecord(o)) return;
         const rawPhone = String(o.customer_phone || '').trim();
         const cleanPhone = normalizePhoneNumber(rawPhone) || rawPhone;
         const rawEmail = String(o.customer_email || '').trim().toLowerCase();
@@ -11729,29 +11786,72 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     if (entAppFilter && entAppFilter !== sourceEl) entAppFilter.value = val;
   }
 
-  let coreMasterVersion = 'v1.2.0';
+  function parseSemverTuple(ver) {
+    const m = String(ver || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)/i);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  }
+
+  function pickNewerSemver(candidate, floor = 'v2.0.0') {
+    const c = parseSemverTuple(candidate);
+    const f = parseSemverTuple(floor) || [2, 0, 0];
+    if (!c) return floor;
+    for (let i = 0; i < 3; i++) {
+      if (c[i] > f[i]) return String(candidate).trim();
+      if (c[i] < f[i]) return floor;
+    }
+    return floor;
+  }
+
+  let coreMasterVersion = 'v2.0.0';
   let releaseHistory = [];
   try {
     const cachedVer = JSON.parse(localStorage.getItem('fdl_admin_wa_versions_v1') || 'null');
     if (cachedVer && typeof cachedVer === 'object') {
-      if (cachedVer.coreVersion) coreMasterVersion = cachedVer.coreVersion;
+      if (cachedVer.coreVersion) coreMasterVersion = pickNewerSemver(cachedVer.coreVersion, 'v2.0.0');
       if (Array.isArray(cachedVer.releaseHistory)) releaseHistory = cachedVer.releaseHistory;
     }
   } catch {}
   const CORE_MASTER_VERSION = coreMasterVersion;
 
+  const BUSINESS_TYPE_DEFS = [
+    { id: 'commerce', label: 'Thương mại', shortLabel: 'TM', color: '#0284c7' },
+    { id: 'production', label: 'Sản xuất', shortLabel: 'SX', color: '#d97706' },
+    { id: 'service', label: 'Dịch vụ', shortLabel: 'DV', color: '#059669' },
+  ];
+
+  function inferDefaultBusinessTypes(ind) {
+    const id = String((typeof ind === 'string' ? ind : ind?.id) || '').trim().toLowerCase();
+    const macro = String((typeof ind === 'object' ? ind?.macroId : '') || '').trim().toLowerCase();
+    if (['retail_fnb', 'coffee_tea', 'restaurant', 'central_kitchen'].includes(id)) return ['commerce', 'production'];
+    if (['grocery', 'fashion', 'ecom', 'cosmetics', 'pharmacy', 'electronics', 'mom_baby'].includes(id)) return ['commerce'];
+    if (['spa_salon', 'garage', 'rental', 'wedding', 'hotel_homestay', 'clinic', 'transport'].includes(id)) return ['service', 'commerce'];
+    if (['construction', 'interior', 'workshop'].includes(id)) return ['commerce', 'production'];
+    if (macro === 'production') return ['commerce', 'production'];
+    if (macro === 'service') return ['service', 'commerce'];
+    return ['commerce'];
+  }
+
+  function normalizeIndustryCatalogItem(ind, defItem = null) {
+    const base = { ...(defItem || {}), ...(ind || {}) };
+    const validIds = BUSINESS_TYPE_DEFS.map((b) => b.id);
+    const rawBt = Array.isArray(ind?.businessTypes) ? ind.businessTypes : (Array.isArray(defItem?.businessTypes) ? defItem.businessTypes : []);
+    const cleanBt = Array.from(new Set(rawBt.map((x) => String(x || '').trim().toLowerCase()).filter((x) => validIds.includes(x))));
+    base.businessTypes = cleanBt.length > 0 ? cleanBt : inferDefaultBusinessTypes(base);
+    return base;
+  }
+
   const DEFAULT_CORE_MODULES = [
-    { id: 'dashboard', group: 'Core 1 • Tổng quan & Báo cáo', name: 'Trang chủ & Việc hôm nay', subfeatures: ['10 biểu đồ ECharts', 'Lọc 4 kỳ', 'Mục tiêu tuần'], active: true },
-    { id: 'report', group: 'Core 1 • Tổng quan & Báo cáo', name: 'Báo cáo Lời / Lỗ (P&L)', subfeatures: ['Waterfall Thu-Chi', 'Cơ cấu Lời/Vốn', 'Sổ chi tiết'], active: true },
-    { id: 'pos', group: 'Core 2 • Bán hàng & Ca', name: 'Quầy Thu tiền (POS) & VietQR', subfeatures: ['Chạm 0s', 'Tìm viết tắt', 'Giữ đơn', 'Tạm thu QR'], active: true },
-    { id: 'orders', group: 'Core 2 • Bán hàng & Ca', name: 'Hóa đơn cũ & In K58/K80/A4', subfeatures: ['In K58/K80/A5/A4', 'ESC/POS', 'RawBT'], active: true },
-    { id: 'shifts', group: 'Core 2 • Bán hàng & Ca', name: 'Mở / Chốt Ca & Két + Nhân sự', subfeatures: ['Kiểm két SHF-', 'Lịch phân ca', 'OT & Chấm công', 'Bảng lương'], active: true },
-    { id: 'inventory', group: 'Core 3 • Kho & Định lượng', name: 'Kho hàng & Định lượng (BOM)', subfeatures: ['Tồn kho', 'Biến thể', 'Trừ nguyên liệu BOM'], active: true },
-    { id: 'stock_in', group: 'Core 3 • Kho & Định lượng', name: 'Nhập hàng & Nhà cung cấp', subfeatures: ['Phiếu nhập STK-', 'Giá vốn bình quân', 'Công nợ NCC'], active: true },
-    { id: 'cashbook', group: 'Core 4 • Tài chính & Khách hàng', name: 'Sổ Thu – Chi & Công nợ', subfeatures: ['Thu/Chi TXN-', 'Phân nhóm chi phí'], active: true },
-    { id: 'expenses', group: 'Core 4 • Tài chính & Khách hàng', name: 'Chi phí định kỳ & Lương', subfeatures: ['Mặt bằng/Điện nước', 'Chốt lương tháng'], active: true },
-    { id: 'customers', group: 'Core 4 • Tài chính & Khách hàng', name: 'Sổ Khách quen & Ghi nợ', subfeatures: ['Theo dõi DEB-', 'Nhắc nợ & Thu nợ'], active: true },
-    { id: 'settings', group: 'Core 5 • Hệ thống & Phân quyền', name: 'Trang trí Tiệm, VietQR & 3 Cấp PIN', subfeatures: ['Logo & Theme', 'PIN Chủ/QL/NV', 'Khổ giấy in'], active: true },
+    { id: 'dashboard', group: 'Core 1 • Tổng quan & Báo cáo', name: 'Trang chủ & Việc hôm nay', subfeatures: ['4 biểu đồ ECharts', 'Lọc 4 kỳ', 'Khởi tạo nhanh'], active: true },
+    { id: 'report', group: 'Core 1 • Tổng quan & Báo cáo', name: '6 Báo cáo chuyên sâu', subfeatures: ['Doanh thu & Mặt hàng', 'Kho & Tài chính P&L', 'Khuyến mãi & NV'], active: true },
+    { id: 'pos', group: 'Core 2 • Bán hàng & Ca', name: 'Quầy Thu tiền (POS) & VietQR', subfeatures: ['Chạm 0s', 'Tìm viết tắt', 'Giữ đơn', '2 bước Thanh toán'], active: true },
+    { id: 'orders', group: 'Core 2 • Bán hàng & Ca', name: 'Hóa đơn & In K58/K80/A4', subfeatures: ['In K58/K80/A5/A4', 'ESC/POS', 'Khách hàng & Thẻ'], active: true },
+    { id: 'shifts', group: 'Core 2 • Bán hàng & Ca', name: 'Nhân sự, Ca làm & Đặt lịch', subfeatures: ['Kiểm két SHF-', 'Vai trò & Chuỗi CN', 'OT & Bảng lương', 'Đặt lịch & Cọc'], active: true },
+    { id: 'inventory', group: 'Core 3 • Kho & Định lượng', name: 'Hàng hóa, Kho & Định lượng (BOM)', subfeatures: ['Tồn kho & Danh mục', 'Nhóm lựa chọn / Combo', 'Trừ nguyên liệu BOM'], active: true },
+    { id: 'stock_in', group: 'Core 3 • Kho & Định lượng', name: 'Nhập – Xuất – Kiểm kho & NCC', subfeatures: ['Phiếu nhập STK-', 'Giá vốn bình quân', 'Công nợ NCC'], active: true },
+    { id: 'cashbook', group: 'Core 4 • Tài chính & Khách hàng', name: 'Sổ Thu – Chi & Loại phiếu', subfeatures: ['Thu/Chi TXN-', 'Loại phiếu P&L', 'Chi phí cố định'], active: true },
+    { id: 'expenses', group: 'Core 4 • Tài chính & Khách hàng', name: 'Chi phí định kỳ & Cố định', subfeatures: ['Mặt bằng / Điện nước', 'Theo dõi định kỳ'], active: true },
+    { id: 'customers', group: 'Core 4 • Tài chính & Khách hàng', name: 'Khách hàng, Nhóm & Tích điểm', subfeatures: ['Công nợ DEB-', 'Nhóm KH chiết khấu', 'Tích/Đổi điểm POS'], active: true },
+    { id: 'settings', group: 'Core 5 • Hệ thống & Phân quyền', name: 'Thiết lập Hub, SĐT+Gmail & Phân quyền', subfeatures: ['Logo & Chủ đề', 'SĐT + Gmail Verified', 'Khóa GPS & Nhật ký'], active: true },
   ];
 
   const FIXED_IND_CODES = {
@@ -12039,33 +12139,23 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             </div>
           </div>
         </div>
-        <div class="wa-org-branches wa-org-macro-row">
-          ${ADMIN_MACRO_PILLARS.map((pillar) => {
-            const pillarIndustries = catalogIndustries.filter((ind) => {
-              const def = DEFAULT_INDUSTRIES.find(d => d.id === ind.id);
-              const mId = ind.macroId || def?.macroId || 'service';
-              return mId === pillar.id;
-            });
-            return `
-              <div class="wa-org-branch wa-org-macro-branch">
-                <div class="wa-org-card" style="width: auto; min-width: 240px; padding: 10px 14px; border-bottom: 3px solid ${pillar.accent}; display:flex; align-items:center; justify-content:space-between; gap:14px;">
-                  <div class="wa-org-title" style="margin-top:0; font-size:14px;">${escapeHtml(pillar.name)}</div>
-                  <span style="font-size:11.5px; color:${pillar.accent}; font-weight:700; white-space:nowrap;">${pillarIndustries.length} ngành</span>
-                </div>
-                ${pillarIndustries.length ? (() => {
-                  const splitAt = pillarIndustries.length > 4 ? Math.ceil(pillarIndustries.length / 2) : pillarIndustries.length;
-                  const row1 = pillarIndustries.slice(0, splitAt);
-                  const row2 = pillarIndustries.slice(splitAt);
-                  const renderIndBranch = (ind) => {
+        <div class="wa-org-branches" style="flex-wrap:wrap; max-width: 1480px; justify-content: center; gap: 18px 14px;">
+          ${catalogIndustries.map((rawInd) => {
+            const defaultInd = DEFAULT_INDUSTRIES.find(d => d.id === rawInd.id);
+            const ind = normalizeIndustryCatalogItem(rawInd, defaultInd);
             const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
             const stage = ind.stage || bp.stage || 'Sẵn sàng';
             const isReady = stage === 'Sẵn sàng';
             const activeForInd = catalogModules.filter(m => getIndustryModuleMeta(ind, m).enabled);
             const disabledMods = catalogModules.filter(m => !getIndustryModuleMeta(ind, m).enabled);
-            const defaultInd = DEFAULT_INDUSTRIES.find(d => d.id === ind.id);
             const extList = Array.isArray(ind.extensions) && ind.extensions.length
               ? ind.extensions
               : (defaultInd && Array.isArray(defaultInd.extensions) ? defaultInd.extensions : []);
+            const btypesHtml = ind.businessTypes.map((bt) => {
+              const defBt = BUSINESS_TYPE_DEFS.find((b) => b.id === bt);
+              if (!defBt) return '';
+              return `<span style="display:inline-flex; align-items:center; gap:3px; padding:2px 7px; border-radius:4px; border:1px solid ${defBt.color}33; background:${defBt.color}12; color:${defBt.color}; font-size:10.5px; font-weight:700;">${escapeHtml(defBt.label)}</span>`;
+            }).join('');
             const customModules = catalogModules
               .map(m => ({ mod: m, meta: getIndustryModuleMeta(ind, m) }))
               .filter(({ mod, meta }) => meta.enabled && meta.label !== mod.name);
@@ -12077,6 +12167,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#64748b'}; font-weight:700; text-decoration:none;">Mở xem ↗</a>
                   </div>
                   <div class="wa-org-title">${escapeHtml(ind.name)}</div>
+                  <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:7px;">${btypesHtml}</div>
                   <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 6px; flex: 1;">
                     <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
                       <span style="color:#64748b;">Phạm vi:</span>
@@ -12088,7 +12179,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     </div>
                     <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
                       <span style="color:#64748b;">BOM:</span>
-                      <span style="font-weight:${String(bp.bom || '').startsWith('Bật') ? '600' : '500'}; color:${String(bp.bom || '').startsWith('Bật') ? '#059669' : '#64748b'}; text-align:right;">${escapeHtml(bp.bom || 'Tắt')}</span>
+                      <span style="font-weight:${ind.businessTypes.includes('production') || String(bp.bom || '').startsWith('Bật') ? '600' : '500'}; color:${ind.businessTypes.includes('production') || String(bp.bom || '').startsWith('Bật') ? '#059669' : '#64748b'}; text-align:right;">${escapeHtml(bp.bom || (ind.businessTypes.includes('production') ? 'Bật (Sản xuất)' : 'Tắt'))}</span>
                     </div>
                     ${extList.length > 0 ? `
                       <div style="padding-top: 6px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 4px;">
@@ -12121,18 +12212,6 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     ` : ''}
                   </div>
                 </div>
-              </div>
-            `;
-                  };
-                  return `
-                    <div class="wa-org-stem-down"></div>
-                    <div class="wa-org-branches" style="align-items:stretch;">${row1.map(renderIndBranch).join('')}</div>
-                    ${row2.length ? `
-                      <div class="wa-org-stem-down" style="height:14px;"></div>
-                      <div class="wa-org-branches" style="align-items:stretch;">${row2.map(renderIndBranch).join('')}</div>
-                    ` : ''}
-                  `;
-                })() : ''}
               </div>
             `;
           }).join('')}
@@ -12210,7 +12289,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const btnModeHub = document.getElementById('btnOrgModeHub');
     const btnModeCore = document.getElementById('btnOrgModeCore');
     if (btnModeUnified) {
-      btnModeUnified.textContent = `1 Core → ${ADMIN_MACRO_PILLARS.length} Nhóm → ${catalogIndustries.length} Ngành`;
+      btnModeUnified.textContent = `1 Core → ${catalogIndustries.length} Ngành & TM/SX/DV`;
       btnModeUnified.style.background = orgChartMode === 'unified' ? '#059669' : '#fff';
       btnModeUnified.style.color = orgChartMode === 'unified' ? '#fff' : '#475569';
       btnModeUnified.onclick = () => { orgChartMode = 'unified'; renderMatrixPlanView(); };
@@ -12221,7 +12300,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       btnModeHub.onclick = () => { orgChartMode = 'hub'; renderMatrixPlanView(); };
     }
     if (btnModeCore) {
-      btnModeCore.textContent = `Chi tiết 5 Khối Core (${totalMods} phân hệ)`;
+      btnModeCore.textContent = `Chi tiết 8 Core (${totalMods} module)`;
       btnModeCore.style.background = orgChartMode === 'core' ? '#059669' : '#fff';
       btnModeCore.style.color = orgChartMode === 'core' ? '#fff' : '#475569';
       btnModeCore.onclick = () => { orgChartMode = 'core'; renderMatrixPlanView(); };
@@ -12245,24 +12324,33 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           <div style="font-weight:700; color:#0f172a;">Trục Core &amp; Phân hệ con (Rows)</div>
           <div style="font-size:0.72rem; font-weight:500; color:#64748b;">Core Version &amp; danh sách tính năng bên trong</div>
         </th>
-        ${catalogIndustries.map((ind, j) => {
+        ${catalogIndustries.map((rawInd, j) => {
+          const defaultInd = DEFAULT_INDUSTRIES.find(d => d.id === rawInd.id);
+          const ind = normalizeIndustryCatalogItem(rawInd, defaultInd);
           const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
-          const stage = ind.stage || bp.stage || 'Sẵn sàng';
-          const isReady = stage === 'Sẵn sàng';
-          const activeCount = catalogModules.filter(m => getIndustryModuleMeta(ind, m).enabled).length;
           const existingFull = webAppProds.find(p =>
             p.webapp_industry === ind.id &&
             Array.isArray(p.webapp_modules) &&
             p.webapp_modules.length > 1
           );
+          const btChips = BUSINESS_TYPE_DEFS.map((bt) => {
+            const on = ind.businessTypes.includes(bt.id);
+            return `<label style="display:inline-flex; align-items:center; gap:3px; padding:2px 5px; border-radius:4px; border:1px solid ${on ? bt.color : '#e2e8f0'}; background:${on ? `${bt.color}12` : '#fff'}; color:${on ? bt.color : '#64748b'}; font-size:10.5px; font-weight:700; cursor:pointer; margin:0;" title="Loại hình ${escapeHtml(bt.label)}">
+              <input type="checkbox" class="wa-ind-btype" data-idx="${j}" data-btype="${bt.id}" ${on ? 'checked' : ''} style="width:11px; height:11px; accent-color:${bt.color}; cursor:pointer;" />
+              <span>${bt.shortLabel}</span>
+            </label>`;
+          }).join('');
           return `
-          <th style="min-width: 145px; vertical-align: top; text-align: center; padding: 10px 8px;">
+          <th style="min-width: 165px; vertical-align: top; text-align: center; padding: 10px 8px;">
             <label style="display:inline-flex; align-items:center; gap:5px; font-weight:700; font-size:12.5px; color:#0f172a; cursor:pointer; margin:0;">
               <input type="checkbox" class="wa-ind-active" data-idx="${j}" ${ind.active !== false ? 'checked' : ''} style="accent-color:#059669;" />
               <span>${escapeHtml(ind.name)}</span>
             </label>
             <div style="font-size:11px; margin-top:3px; color:#64748b; font-weight:500;">
               ${escapeHtml(ind.version || 'v1.0.0')} &bull; ${Math.round((Number(ind.fullPrice) || 0) / 1000)}k
+            </div>
+            <div style="display:flex; justify-content:center; gap:4px; flex-wrap:wrap; margin-top:5px;">
+              ${btChips}
             </div>
             <div style="margin-top:6px;">
               ${existingFull
@@ -12334,6 +12422,22 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     `;
 
     bodyEl.innerHTML = moduleRows + extensionsRow;
+
+    headEl.querySelectorAll('.wa-ind-btype').forEach(chk => {
+      chk.addEventListener('change', () => {
+        const indIdx = Number(chk.getAttribute('data-idx'));
+        const btId = chk.getAttribute('data-btype');
+        const targetInd = catalogIndustries[indIdx];
+        if (!targetInd || !btId) return;
+        const normalized = normalizeIndustryCatalogItem(targetInd, DEFAULT_INDUSTRIES.find(d => d.id === targetInd.id));
+        const cur = new Set(normalized.businessTypes || []);
+        if (chk.checked) cur.add(btId);
+        else if (cur.size > 1) cur.delete(btId); // Luôn giữ tối thiểu 1 loại hình
+        targetInd.businessTypes = Array.from(cur);
+        renderMatrixCatalog();
+        if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
+      });
+    });
 
     bodyEl.querySelectorAll('.btn-matrix-toggle-cell').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -12637,42 +12741,63 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   }
 
   function getIndustryPricing(industryId) {
-    if (industryId === 'all_industries') {
-      return { name: 'Tất cả ngành (Full)', goMo: 19000, goYr: 190000, plusMo: 49000, proMo: 99000, plusYr: 490000, proYr: 990000 };
-    }
-    const ind = catalogIndustries.find(c => c.id === industryId) || catalogIndustries[0] || {};
+    const ind = industryId && industryId !== 'all_industries'
+      ? (catalogIndustries.find(c => c.id === industryId) || catalogIndustries[0] || {})
+      : null;
     const goMo = 19000;
     const plusMo = 49000;
     const proMo = 99000;
     return {
-      name: ind.name || 'Mặc định',
+      name: ind ? (ind.name || 'Mặc định') : 'Tất cả ngành (Full)',
       goMo,
-      goYr: 190000,
+      go3m: goMo * 3,
+      go6m: goMo * 6,
+      goYr: goMo * 12,
       plusMo,
+      plus3m: plusMo * 3,
+      plus6m: plusMo * 6,
+      plusYr: plusMo * 12,
       proMo,
-      plusYr: 490000,
-      proYr: 990000,
+      pro3m: proMo * 3,
+      pro6m: proMo * 6,
+      proYr: proMo * 12,
+      addonBranchMo: 49000,
+      addonWarehouseMo: 29000,
     };
   }
 
-  function getSuggestedTierAmount(tier, industryId) {
+  function parsePlanSelectionKey(planKey) {
+    const raw = String(planKey || 'free').trim().toLowerCase();
+    if (raw === 'free') return { baseTier: 'free', cycle: 'free', paidMonths: 0, durationDays: 0 };
+    const m = raw.match(/^(go|plus|pro)_(3month|6month|yearly)$/);
+    if (m) {
+      const cycle = m[2];
+      const paidMonths = cycle === '3month' ? 3 : (cycle === '6month' ? 6 : 12);
+      const durationDays = cycle === '3month' ? 90 : (cycle === '6month' ? 210 : 420);
+      return { baseTier: m[1], cycle, paidMonths, durationDays };
+    }
+    if (raw.startsWith('lifetime')) {
+      return { baseTier: raw, cycle: 'lifetime', paidMonths: 0, durationDays: 0 };
+    }
+    const baseTier = raw === 'starter' ? 'plus' : raw;
+    return { baseTier, cycle: 'monthly', paidMonths: 1, durationDays: 30 };
+  }
+
+  function getSuggestedTierAmount(tier, industryId, extraBranches = 0, extraWarehouses = 0) {
     const p = getIndustryPricing(industryId);
-    const t = String(tier || 'free').toLowerCase();
-    if (t === 'free') return 0;
-    if (t === 'go') return p.goMo;
-    if (t === 'go_yearly') return p.goYr;
-    if (t === 'plus') return p.plusMo;
-    if (t === 'plus_yearly') return p.plusYr;
-    if (t === 'pro') return p.proMo;
-    if (t === 'pro_yearly') return p.proYr;
-    if (t === 'lifetime') return 149000;
-    if (t === 'lifetime_plus') return 299000;
-    if (t === 'lifetime_pro') return 690000;
-    return 0;
+    const { baseTier, paidMonths } = parsePlanSelectionKey(tier);
+    if (baseTier === 'free') return 0;
+    if (baseTier === 'lifetime') return 149000;
+    if (baseTier === 'lifetime_plus') return 299000;
+    if (baseTier === 'lifetime_pro') return 690000;
+    const unitMo = baseTier === 'go' ? p.goMo : (baseTier === 'pro' ? p.proMo : p.plusMo);
+    const addB = Math.max(0, Number(extraBranches || 0) || 0) * p.addonBranchMo;
+    const addW = Math.max(0, Number(extraWarehouses || 0) || 0) * p.addonWarehouseMo;
+    return (unitMo + addB + addW) * Math.max(1, paidMonths || 1);
   }
 
   function getAdminTierDisplayName(tier) {
-    const key = String(tier || 'free').trim().toLowerCase().replace(/_yearly$/, '');
+    const key = String(tier || 'free').trim().toLowerCase().replace(/_(3month|6month|yearly)$/, '');
     const map = {
       free: 'Miễn phí',
       go: 'Cơ bản',
@@ -12686,32 +12811,64 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     return map[key] || 'Miễn phí';
   }
 
-  function updateGrantTierLabelsAndHint(industryId, selectedTier) {
+  function getAdminCycleBadgeLabel(cycle) {
+    const c = String(cycle || '').toLowerCase();
+    if (c === '3month') return '3 tháng';
+    if (c === '6month') return '6T+1T';
+    if (c === 'yearly') return '12T+2T';
+    if (c === 'monthly') return 'Tháng';
+    return '';
+  }
+
+  function updateGrantTierLabelsAndHint(industryId, selectedTier, extraBranches = 0, extraWarehouses = 0) {
     const p = getIndustryPricing(industryId);
     const fmt = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + 'đ';
     const tierEl = document.getElementById('waGrantTier');
+    const curVal = selectedTier || (tierEl && tierEl.value) || 'plus_3month';
     if (tierEl) {
-      const curVal = selectedTier || tierEl.value || 'plus';
       const labelMap = {
         free: 'Miễn phí — 0đ (Dùng thử)',
-        go: `Cơ bản — Tháng (${fmt(p.goMo)}/th)`,
-        go_yearly: `Cơ bản — Năm (${fmt(p.goYr)}/năm • Tiết kiệm ${fmt(p.goMo * 2)})`,
-        plus: `Nâng cao — Tháng (${fmt(p.plusMo)}/th)`,
-        plus_yearly: `Nâng cao — Năm (${fmt(p.plusYr)}/năm • Tiết kiệm ${fmt(p.plusMo * 2)})`,
-        pro: `Chuyên nghiệp — Tháng (${fmt(p.proMo)}/th)`,
-        pro_yearly: `Chuyên nghiệp — Năm (${fmt(p.proYr)}/năm • Tiết kiệm ${fmt(p.proMo * 2)})`,
-        lifetime: 'Chuyên nghiệp Trọn đời (Gói cũ)',
+        go_3month: `Cơ bản — 3 tháng (${fmt(p.go3m)})`,
+        go_6month: `Cơ bản — 6 tháng + 1 tháng (${fmt(p.go6m)})`,
+        go_yearly: `Cơ bản — 12 tháng + 2 tháng (${fmt(p.goYr)})`,
+        plus_3month: `Nâng cao — 3 tháng (${fmt(p.plus3m)})`,
+        plus_6month: `Nâng cao — 6 tháng + 1 tháng (${fmt(p.plus6m)})`,
+        plus_yearly: `Nâng cao — 12 tháng + 2 tháng (${fmt(p.plusYr)})`,
+        pro_3month: `Chuyên nghiệp — 3 tháng (${fmt(p.pro3m)})`,
+        pro_6month: `Chuyên nghiệp — 6 tháng + 1 tháng (${fmt(p.pro6m)})`,
+        pro_yearly: `Chuyên nghiệp — 12 tháng + 2 tháng (${fmt(p.proYr)})`,
       };
-      const orderedKeys = ['free', 'go', 'go_yearly', 'plus', 'plus_yearly', 'pro', 'pro_yearly'];
-      tierEl.innerHTML = orderedKeys
-        .map((k) => `<option value="${k}">${escapeHtml(labelMap[k])}</option>`)
+      const orderedKeys = [
+        'free',
+        'go_3month', 'go_6month', 'go_yearly',
+        'plus_3month', 'plus_6month', 'plus_yearly',
+        'pro_3month', 'pro_6month', 'pro_yearly',
+      ];
+      const legacyLabels = {
+        go: `Cơ bản — Gói tháng cũ (${fmt(p.goMo)}/th)`,
+        plus: `Nâng cao — Gói tháng cũ (${fmt(p.plusMo)}/th)`,
+        starter: `Nâng cao — Gói tháng cũ (${fmt(p.plusMo)}/th)`,
+        pro: `Chuyên nghiệp — Gói tháng cũ (${fmt(p.proMo)}/th)`,
+        lifetime: 'Chuyên nghiệp Trọn đời (Gói cũ)',
+        lifetime_plus: 'Nâng cao Trọn đời (Gói cũ)',
+        lifetime_pro: 'Chuyên nghiệp Trọn đời (Gói cũ)',
+      };
+      const keysToRender = orderedKeys.includes(curVal) || !legacyLabels[curVal]
+        ? orderedKeys
+        : [...orderedKeys, curVal];
+      tierEl.innerHTML = keysToRender
+        .map((k) => `<option value="${k}">${escapeHtml(labelMap[k] || legacyLabels[k] || k)}</option>`)
         .join('');
-      tierEl.value = orderedKeys.includes(curVal) ? curVal : 'plus';
+      tierEl.value = keysToRender.includes(curVal) ? curVal : 'plus_3month';
       syncSaasSelect(tierEl);
     }
     const hintEl = document.getElementById('waGrantPriceHint');
     if (hintEl) {
-      hintEl.innerHTML = `Đơn giá <b>${escapeHtml(p.name)}</b>: Cơ bản <b>${fmt(p.goMo)}</b>/th (${fmt(p.goYr)}/năm) &bull; Nâng cao <b>${fmt(p.plusMo)}</b>/th (${fmt(p.plusYr)}/năm) &bull; Chuyên nghiệp <b>${fmt(p.proMo)}</b>/th (${fmt(p.proYr)}/năm).`;
+      const parsed = parsePlanSelectionKey(curVal);
+      const baseLoc = ['pro', 'lifetime', 'lifetime_pro'].includes(parsed.baseTier) ? 5 : 1;
+      const effB = baseLoc + Math.max(0, Number(extraBranches || 0) || 0);
+      const effW = baseLoc + Math.max(0, Number(extraWarehouses || 0) || 0);
+      hintEl.innerHTML = `Cách 2 (<b>${escapeHtml(p.name)}</b>): Cơ bản <b>19k</b>/th &bull; Nâng cao <b>49k</b>/th &bull; Pro <b>99k</b>/th.<br/>Add-on: <b>+1 CN = 49k/th</b> &bull; <b>+1 Kho = 29k/th</b> &bull; Hạn mức sau lưu: <b>${effB} Chi nhánh</b> &bull; <b>${effW} Kho hàng</b>.`;
     }
   }
 
@@ -12739,23 +12896,32 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     emailEl.value = item ? (item.email || '') : '';
     emailEl.readOnly = Boolean(item && item.email);
     const tierSelectEl = document.getElementById('waGrantTier');
-    const rawTier = (appInfo.tier || 'plus').toLowerCase();
-    const resolvedTier = (appInfo.billingCycle === 'yearly' && (rawTier === 'go' || rawTier === 'plus' || rawTier === 'pro'))
-      ? `${rawTier}_yearly`
-      : rawTier;
-    if (tierSelectEl) {
-      if (!Array.from(tierSelectEl.options).some(o => o.value === resolvedTier)) {
-        const opt = document.createElement('option');
-        opt.value = resolvedTier;
-        opt.textContent = getAdminTierDisplayName(resolvedTier);
-        tierSelectEl.appendChild(opt);
+    const rawTier = String(appInfo.tier || (item ? 'free' : 'plus')).toLowerCase();
+    const normBase = rawTier === 'starter' ? 'plus' : rawTier;
+    const rawCycle = String(appInfo.billingCycle || '').toLowerCase();
+    let resolvedTier = rawTier;
+    if (!item) {
+      resolvedTier = 'plus_3month';
+    } else if (normBase === 'go' || normBase === 'plus' || normBase === 'pro') {
+      if (rawCycle === '3month' || rawCycle === '6month' || rawCycle === 'yearly') {
+        resolvedTier = `${normBase}_${rawCycle}`;
+      } else {
+        resolvedTier = rawTier;
       }
-      tierSelectEl.value = resolvedTier;
     }
+    const extraBranchesVal = Math.max(0, Number(appInfo.extraBranches || 0) || 0);
+    const extraWarehousesVal = Math.max(0, Number(appInfo.extraWarehouses || 0) || 0);
+    const extraBranchesEl = document.getElementById('waGrantExtraBranches');
+    const extraWarehousesEl = document.getElementById('waGrantExtraWarehouses');
+    if (extraBranchesEl) extraBranchesEl.value = String(extraBranchesVal);
+    if (extraWarehousesEl) extraWarehousesEl.value = String(extraWarehousesVal);
     const firstInd = Array.isArray(appInfo.industries) && appInfo.industries.length ? appInfo.industries[0] : 'all_industries';
     document.getElementById('waGrantIndustry').value = firstInd;
-    updateGrantTierLabelsAndHint(firstInd, resolvedTier);
-    const initialAmt = appInfo.amountPaid ? Number(appInfo.amountPaid) : (!item ? getSuggestedTierAmount(resolvedTier, firstInd) : 0);
+    updateGrantTierLabelsAndHint(firstInd, resolvedTier, extraBranchesVal, extraWarehousesVal);
+    if (tierSelectEl) {
+      tierSelectEl.value = resolvedTier;
+    }
+    const initialAmt = appInfo.amountPaid ? Number(appInfo.amountPaid) : (!item ? getSuggestedTierAmount(resolvedTier, firstInd, extraBranchesVal, extraWarehousesVal) : 0);
     document.getElementById('waGrantAmount').value = initialAmt > 0 ? formatVndDigits(initialAmt) : '';
     document.getElementById('waGrantPayStatus').value = appInfo.paymentStatus || (resolvedTier === 'free' ? 'trial' : 'paid');
     const expMs = parseExpMs(appInfo.expiresAt);
@@ -12763,9 +12929,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     let matchedPreset = expMs ? '' : '0';
     if (expMs) {
       const dLeft = Math.round((expMs - Date.now()) / 86400000);
-      if (dLeft >= 27 && dLeft <= 33) matchedPreset = '30';
-      else if (dLeft >= 87 && dLeft <= 93) matchedPreset = '90';
-      else if (dLeft >= 360 && dLeft <= 368) matchedPreset = '365';
+      if (dLeft >= 85 && dLeft <= 95) matchedPreset = '90';
+      else if (dLeft >= 205 && dLeft <= 215) matchedPreset = '210';
+      else if (dLeft >= 415 && dLeft <= 425) matchedPreset = '420';
     }
     syncExpPresetActive(matchedPreset);
     document.getElementById('waGrantOrderNote').value = appInfo.lastOrderId && appInfo.lastOrderId !== '-' ? appInfo.lastOrderId : '';
@@ -12792,18 +12958,23 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const filtered = cachedEntitlements.filter(item => {
       const appInfo = (item.apps && item.apps[appId]) || { tier: 'free' };
       const itemTier = (appInfo.tier || 'free').toLowerCase();
+      const normBaseTier = itemTier === 'starter' ? 'plus' : itemTier;
       const itemCycle = (appInfo.billingCycle || '').toLowerCase();
-      const effectiveFilterTier = (itemCycle === 'yearly' && (itemTier === 'go' || itemTier === 'plus' || itemTier === 'pro'))
-        ? `${itemTier}_yearly`
-        : itemTier;
       const expMs = parseExpMs(appInfo.expiresAt);
       const isExpired = Boolean(expMs && expMs < nowMs && itemTier !== 'free' && !itemTier.startsWith('lifetime'));
       if (tierFilterVal === 'blocked') {
         if (!item.blocked) return false;
       } else if (tierFilterVal === 'expired') {
         if (!isExpired) return false;
-      } else if (tierFilterVal !== 'all' && effectiveFilterTier !== tierFilterVal) {
-        return false;
+      } else if (tierFilterVal !== 'all') {
+        const cycleMatch = tierFilterVal.match(/^(go|plus|pro)_(3month|6month|yearly)$/);
+        if (cycleMatch) {
+          if (normBaseTier !== cycleMatch[1] || itemCycle !== cycleMatch[2]) return false;
+        } else if (tierFilterVal === 'go' || tierFilterVal === 'plus' || tierFilterVal === 'pro') {
+          if (normBaseTier !== tierFilterVal) return false;
+        } else if (itemTier !== tierFilterVal) {
+          return false;
+        }
       }
       if (indFilterVal !== 'all') {
         const inds = Array.isArray(appInfo.industries) ? appInfo.industries : [];
@@ -12855,13 +13026,45 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         : ((itemTier === 'plus' || itemTier === 'lifetime_plus')
           ? '#2563eb'
           : (itemTier === 'lifetime' ? '#059669' : '#64748b'));
-      const inds = Array.isArray(appInfo.industries) && appInfo.industries.length ? appInfo.industries : [];
+      const inds = Array.isArray(appInfo.industries) && appInfo.industries.length
+        ? appInfo.industries
+        : (item.industry ? [item.industry] : []);
       const indLabels = inds.map(id => {
         if (id === 'all_industries') return 'Tất cả ngành';
         const found = catalogIndustries.find(c => c.id === id);
         return found ? found.name : id;
       });
-      const unlockedMods = Array.isArray(appInfo.modules) && appInfo.modules.length ? appInfo.modules.join(', ') : 'Full 8 Core';
+      const resolvedBtypes = Array.isArray(item.businessTypes) && item.businessTypes.length
+        ? item.businessTypes
+        : inferDefaultBusinessTypes(inds[0] || 'retail_fnb');
+      const btTagHtml = resolvedBtypes.map((bt) => {
+        const defBt = BUSINESS_TYPE_DEFS.find((b) => b.id === bt);
+        return defBt ? `<span style="font-size:10.5px; font-weight:700; color:${defBt.color}; background:${defBt.color}12; padding:1px 6px; border-radius:4px;">${defBt.shortLabel}</span>` : '';
+      }).join(' ');
+      const quotaTable = {
+        free: { maxProd: 100, maxOrd: 300, maxStaff: 1, maxBranch: 1, maxWarehouse: 1 },
+        go: { maxProd: 300, maxOrd: 1500, maxStaff: 3, maxBranch: 1, maxWarehouse: 1 },
+        plus: { maxProd: 1000, maxOrd: 3000, maxStaff: 11, maxBranch: 1, maxWarehouse: 1 },
+        starter: { maxProd: 1000, maxOrd: 3000, maxStaff: 11, maxBranch: 1, maxWarehouse: 1 },
+        lifetime_plus: { maxProd: 1000, maxOrd: 3000, maxStaff: 11, maxBranch: 1, maxWarehouse: 1 },
+        pro: { maxProd: 5000, maxOrd: 10000, maxStaff: 41, maxBranch: 5, maxWarehouse: 5 },
+        lifetime: { maxProd: 5000, maxOrd: 10000, maxStaff: 41, maxBranch: 5, maxWarehouse: 5 },
+        lifetime_pro: { maxProd: 5000, maxOrd: 10000, maxStaff: 41, maxBranch: 5, maxWarehouse: 5 },
+      };
+      const qLim = quotaTable[itemTier] || quotaTable.free;
+      const extraBranches = Math.max(0, Number(appInfo.extraBranches || 0) || 0);
+      const extraWarehouses = Math.max(0, Number(appInfo.extraWarehouses || 0) || 0);
+      const lockedMaxB = Number(appInfo.limits?.maxBranches);
+      const lockedMaxW = Number(appInfo.limits?.maxWarehouses);
+      const effMaxBranch = lockedMaxB === -1 ? '∞' : Math.max(qLim.maxBranch + extraBranches, Number.isFinite(lockedMaxB) ? lockedMaxB : 0);
+      const effMaxWarehouse = lockedMaxW === -1 ? '∞' : Math.max(qLim.maxWarehouse + extraWarehouses, Number.isFinite(lockedMaxW) ? lockedMaxW : 0);
+      const ordUsed = Number(item.monthlyOrdersCount || 0);
+      const ordPct = qLim.maxOrd > 0 ? Math.min(100, Math.round((ordUsed / qLim.maxOrd) * 100)) : 0;
+      const prodUsed = Number(item.productsCount || 0);
+      const staffUsed = Number(item.staffCount || 0);
+      const branchUsed = Math.max(1, Number(item.branchesCount || 1));
+      const warehouseUsed = Math.max(1, Number(item.warehousesCount || 1));
+      const usageSummaryTxt = `Đơn/th: ${ordUsed}/${qLim.maxOrd} (${ordPct}%) • SP: ${prodUsed}/${qLim.maxProd} • NS: ${staffUsed}/${qLim.maxStaff} • CN: ${branchUsed}/${effMaxBranch} • Kho: ${warehouseUsed}/${effMaxWarehouse}`;
 
       const expMs = parseExpMs(appInfo.expiresAt);
       let expHtml = '<div style="display:inline-flex; align-items:center; gap:6px;"><span class="wa-status-dot" style="background:#10b981;"></span><span style="color:#0f172a; font-weight:600;">Vĩnh viễn</span></div>';
@@ -12879,20 +13082,25 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       }
 
       const pStatus = payStatusLabel[appInfo.paymentStatus] || (Number(appInfo.amountPaid) > 0 ? 'Đã thanh toán' : '-');
+      const cycleSuffix = getAdminCycleBadgeLabel(appInfo.billingCycle);
       const tierDisplayMap = {
         free: 'Miễn phí',
-        go: appInfo.billingCycle === 'yearly' ? 'Cơ bản (Năm)' : 'Cơ bản (Tháng)',
-        go_yearly: 'Cơ bản (Năm)',
-        plus: appInfo.billingCycle === 'yearly' ? 'Nâng cao (Năm)' : 'Nâng cao (Tháng)',
-        starter: appInfo.billingCycle === 'yearly' ? 'Nâng cao (Năm)' : 'Nâng cao (Tháng)',
-        plus_yearly: 'Nâng cao (Năm)',
+        go: `Cơ bản${cycleSuffix ? ` (${cycleSuffix})` : ''}`,
+        go_yearly: 'Cơ bản (12T+2T)',
+        plus: `Nâng cao${cycleSuffix ? ` (${cycleSuffix})` : ''}`,
+        starter: `Nâng cao${cycleSuffix ? ` (${cycleSuffix})` : ''}`,
+        plus_yearly: 'Nâng cao (12T+2T)',
         lifetime: 'Chuyên nghiệp Trọn đời',
         lifetime_plus: 'Nâng cao Trọn đời',
-        pro: appInfo.billingCycle === 'yearly' ? 'Chuyên nghiệp (Năm)' : 'Chuyên nghiệp (Tháng)',
-        pro_yearly: 'Chuyên nghiệp (Năm)',
+        pro: `Chuyên nghiệp${cycleSuffix ? ` (${cycleSuffix})` : ''}`,
+        pro_yearly: 'Chuyên nghiệp (12T+2T)',
         lifetime_pro: 'Chuyên nghiệp Trọn đời',
       };
       const tierLabel = tierDisplayMap[itemTier] || itemTier;
+      const addonTags = [
+        extraBranches > 0 ? `+${extraBranches} CN` : '',
+        extraWarehouses > 0 ? `+${extraWarehouses} Kho` : '',
+      ].filter(Boolean).join(' • ');
       const rawUid = String(item.uid || '');
       let displayUid = rawUid;
       if (!/^USR-\d{6}$/.test(rawUid)) {
@@ -12905,34 +13113,49 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const orderNoteLabel = appInfo.lastOrderId === 'ADMIN_MANUAL'
         ? 'Admin cấp tay'
         : (appInfo.lastOrderId && appInfo.lastOrderId !== '-' ? appInfo.lastOrderId : '');
-      const payMeta = orderNoteLabel === 'Admin cấp tay' && !(Number(appInfo.amountPaid) > 0)
-        ? 'Admin cấp tay'
-        : `${pStatus}${orderNoteLabel ? ` • ${orderNoteLabel}` : ''}`;
+      const payMeta = [
+        orderNoteLabel === 'Admin cấp tay' && !(Number(appInfo.amountPaid) > 0)
+          ? 'Admin cấp tay'
+          : `${pStatus}${orderNoteLabel ? ` • ${orderNoteLabel}` : ''}`,
+        addonTags,
+      ].filter(Boolean).join(' • ');
 
       const firstInd = inds[0] || 'retail_fnb';
       const signedUpLabel = item.signedUpMs ? fmtDate24(item.signedUpMs) : (item.firstSeenDate ? item.firstSeenDate.split('-').reverse().join('/') : '-');
       const lastLoginLabel = item.lastLoginMs ? fmtRelDay(item.lastLoginMs) : (item.lastActiveDate ? item.lastActiveDate.split('-').reverse().join('/') : '-');
       const sessionsTxt = item.sessionsCount ? `${item.sessionsCount} phiên` : '';
+      const displayContactEmail = item.linkedEmail || (item.email && !String(item.email).endsWith('@phone.filedilam.vn') ? item.email : '') || '';
+      const emailVerDot = displayContactEmail
+        ? (item.linkedEmailVerified
+            ? '<span style="display:inline-flex; align-items:center; gap:4px; font-size:0.70rem; font-weight:600; color:#059669; margin-left:6px;"><span class="wa-status-dot" style="background:#10b981;"></span>Đã xác thực</span>'
+            : '<span style="display:inline-flex; align-items:center; gap:4px; font-size:0.70rem; font-weight:600; color:#d97706; margin-left:6px;"><span class="wa-status-dot" style="background:#f59e0b;"></span>Chưa xác thực</span>')
+        : '';
 
       return `
         <tr>
           <td>
-            <div style="font-weight:600; color:${item.blocked ? '#dc2626' : '#0f172a'}; font-size:0.86rem; white-space:nowrap;">
-              ${escapeHtml(item.email || displayUid)}
+            <div style="font-weight:700; color:${item.blocked ? '#dc2626' : '#0f172a'}; font-size:0.86rem; white-space:nowrap;">
+              ${escapeHtml(item.shopName || item.displayName || displayContactEmail || displayUid)}
               ${item.blocked ? '<span style="margin-left:6px; font-size:0.70rem; font-weight:700; color:#dc2626;">• ĐÃ KHÓA</span>' : ''}
               ${item.isDemoSample ? '<span style="margin-left:6px; font-size:0.68rem; font-weight:700; color:#b45309;">[MẪU]</span>' : ''}
             </div>
-            <div style="font-size:0.74rem; color:#64748b; margin-top:2px; white-space:nowrap;" title="UID: ${escapeHtml(rawUid)}"><span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:600; color:#475569;">${escapeHtml(displayUid)}</span>${item.displayName ? ` &bull; ${escapeHtml(item.displayName)}` : ''}</div>
+            <div style="font-size:0.74rem; color:#64748b; margin-top:2px; white-space:nowrap;" title="UID: ${escapeHtml(rawUid)}">
+              <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:600; color:#475569;">${escapeHtml(displayUid)}</span>
+              ${item.displayName && item.shopName ? ` &bull; ${escapeHtml(item.displayName)}` : ''}
+              ${item.phone ? ` &bull; <span style="font-weight:600; color:#334155;">${escapeHtml(item.phone)}</span>` : ''}
+            </div>
           </td>
           <td style="white-space:nowrap;">
-            <div style="font-weight:600; color:#0f172a; font-size:0.82rem;">${escapeHtml(lastLoginLabel)}</div>
-            <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">ĐK: ${escapeHtml(signedUpLabel)}${sessionsTxt ? ` &bull; ${sessionsTxt}` : ''}</div>
+            <div style="font-weight:600; color:#0f172a; font-size:0.82rem;">
+              ${escapeHtml(displayContactEmail || 'Chưa liên kết Email')} ${emailVerDot}
+            </div>
+            <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">ĐN: ${escapeHtml(lastLoginLabel)} &bull; ĐK: ${escapeHtml(signedUpLabel)}${sessionsTxt ? ` &bull; ${sessionsTxt}` : ''}</div>
           </td>
           <td>
             <div style="font-weight:600; color:#0f172a; font-size:0.84rem; white-space:nowrap;">
               ${escapeHtml((indLabels.length ? indLabels : ['Chưa gắn ngành']).join(' • '))}
             </div>
-            <div style="font-size:0.74rem; color:#64748b; margin-top:2px; white-space:nowrap;">${escapeHtml(unlockedMods)}</div>
+            <div style="font-size:0.74rem; color:#64748b; margin-top:3px; display:flex; align-items:center; gap:4px; flex-wrap:wrap;">${btTagHtml}</div>
           </td>
           <td style="white-space:nowrap;">
             <div style="display:inline-flex; align-items:center; gap:6px;">
@@ -12941,7 +13164,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               <span style="color:#cbd5e1;">&bull;</span>
               <span style="font-weight:600; color:#334155; font-size:0.82rem; font-variant-numeric:tabular-nums;">${fmtMoney(appInfo.amountPaid)}</span>
             </div>
-            <div style="font-size:0.74rem; color:#64748b; margin-top:2px; padding-left:12px;">${escapeHtml(payMeta)}</div>
+            <div style="font-size:0.72rem; color:${ordPct >= 85 ? '#d97706' : '#64748b'}; font-weight:${ordPct >= 85 ? '600' : '500'}; margin-top:2px; padding-left:12px;">${escapeHtml(usageSummaryTxt)}</div>
+            <div style="font-size:0.70rem; color:#94a3b8; margin-top:1px; padding-left:12px;">${escapeHtml(payMeta)}</div>
           </td>
           <td style="font-size:0.82rem; white-space:nowrap;">${expHtml}</td>
           <td style="text-align:right; white-space:nowrap;">
@@ -12989,14 +13213,15 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const defMap = new Map(DEFAULT_INDUSTRIES.map((d) => [d.id, d]));
     const normalized = arr.map((item) => {
       const def = defMap.get(item.id);
-      if (!def) return item;
-      const isLegacyPricing = Number(item.proPrice || 0) < 100000;
+      const baseItem = normalizeIndustryCatalogItem(item, def);
+      if (!def) return baseItem;
+      const isLegacyPricing = Number(baseItem.proPrice || 0) < 100000;
       return isLegacyPricing
-        ? { ...item, plusPrice: def.plusPrice, proPrice: def.proPrice, fullPrice: def.fullPrice }
-        : item;
+        ? { ...baseItem, plusPrice: def.plusPrice, proPrice: def.proPrice, fullPrice: def.fullPrice }
+        : baseItem;
     });
     const seen = new Set(normalized.map((x) => x.id));
-    const missing = DEFAULT_INDUSTRIES.filter((d) => !seen.has(d.id));
+    const missing = DEFAULT_INDUSTRIES.filter((d) => !seen.has(d.id)).map((d) => normalizeIndustryCatalogItem(d, d));
     return [...normalized, ...missing];
   }
 
@@ -13017,11 +13242,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     try {
       const timeoutPromise = new Promise((_, rej) => setTimeout(() => rej(new Error('Firestore timeout')), 4000));
       const appId = getSelectedAppId();
-      const [modSnap, indSnap, cfgSnap] = await Promise.race([
+      const [modSnap, indSnap, cfgSnap, matSnap] = await Promise.race([
         Promise.all([
           db.collection('webapp_catalog').doc('core_modules').get(),
           db.collection('webapp_catalog').doc('industries').get(),
           db.collection('webapp_config').doc(appId).get(),
+          db.collection('webapp_industry_matrix').doc('default').get().catch(() => ({ exists: false })),
         ]),
         timeoutPromise,
       ]);
@@ -13031,9 +13257,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       if (indSnap.exists && Array.isArray(indSnap.data().items)) {
         catalogIndustries = mergeWithDefaultIndustries(indSnap.data().items);
       }
+      if (matSnap && matSnap.exists && Array.isArray(matSnap.data().industries)) {
+        catalogIndustries = mergeWithDefaultIndustries(matSnap.data().industries);
+      }
       if (cfgSnap && cfgSnap.exists) {
         const cfgData = cfgSnap.data() || {};
-        if (cfgData.coreVersion) coreMasterVersion = cfgData.coreVersion;
+        if (cfgData.coreVersion) coreMasterVersion = pickNewerSemver(cfgData.coreVersion, 'v2.0.0');
         if (Array.isArray(cfgData.releaseHistory)) releaseHistory = cfgData.releaseHistory;
         if (cfgData.industryVersions && typeof cfgData.industryVersions === 'object') {
           catalogIndustries = catalogIndustries.map((ind) => ({
@@ -13211,6 +13440,39 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const entBody = document.getElementById('waEntitlementsBody');
     renderSkeletonRows(entBody, 6);
     try {
+      const adminApi = window.__fdlAdminFetch;
+      if (typeof adminApi === 'function') {
+        try {
+          const summaryRes = await adminApi(`/admin/webapp-summary?appId=${encodeURIComponent(appId)}`);
+          if (summaryRes && Array.isArray(summaryRes.accounts)) {
+            cachedEntitlements = summaryRes.accounts.map((acc) => {
+              const appInfo = (acc.apps && acc.apps[appId]) || {};
+              const dtStr = acc.lastActiveDate
+                ? String(acc.lastActiveDate).split('-').reverse().join('/')
+                : '-';
+              return {
+                ...acc,
+                updatedAtLabel: dtStr,
+                signedUpMs: acc.firstSeenMs || 0,
+                lastLoginMs: acc.lastLoginMs || 0,
+                apps: {
+                  ...acc.apps,
+                  [appId]: {
+                    tier: 'free',
+                    industries: acc.industry ? [acc.industry] : ['retail_fnb'],
+                    ...appInfo,
+                  },
+                },
+              };
+            });
+            renderEntitlementsTable();
+            return;
+          }
+        } catch (apiErr) {
+          console.warn('[WebApp Summary API fallback]:', apiErr?.message || apiErr);
+        }
+      }
+
       const [entSnap, telSnap] = await Promise.all([
         db.collection('webapp_entitlements').limit(150).get(),
         db.collection('webapp_telemetry').where('appId', '==', appId).limit(200).get().catch(() => ({ forEach: () => {} })),
@@ -13402,6 +13664,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       UNBLOCK_USER: 'Mở khóa tài khoản',
       TOGGLE_FREE_BETA: 'Bật/tắt Free Beta',
       PREVIEW_VIEW: 'Mô phỏng góc nhìn',
+      UPDATE_HARDWARE_AFFILIATES: 'Cập nhật Thiết bị Affiliate',
     };
     body.innerHTML = filtered.map(item => `
       <tr>
@@ -13735,6 +13998,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   const waGrantTierEl = document.getElementById('waGrantTier');
   const waGrantIndEl = document.getElementById('waGrantIndustry');
   const waGrantPayEl = document.getElementById('waGrantPayStatus');
+  const waGrantExtraBranchesEl = document.getElementById('waGrantExtraBranches');
+  const waGrantExtraWarehousesEl = document.getElementById('waGrantExtraWarehouses');
   if (waGrantAmountEl) {
     waGrantAmountEl.addEventListener('input', () => {
       waGrantAmountEl.value = formatVndDigits(waGrantAmountEl.value);
@@ -13743,8 +14008,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   const syncSuggestedGrantPrice = (source) => {
     const t = waGrantTierEl?.value || 'free';
     const ind = waGrantIndEl?.value || 'all_industries';
-    updateGrantTierLabelsAndHint(ind, t);
-    const suggested = getSuggestedTierAmount(t, ind);
+    const extraB = Math.max(0, parseInt(waGrantExtraBranchesEl?.value || '0', 10) || 0);
+    const extraW = Math.max(0, parseInt(waGrantExtraWarehousesEl?.value || '0', 10) || 0);
+    updateGrantTierLabelsAndHint(ind, t, extraB, extraW);
+    const suggested = getSuggestedTierAmount(t, ind, extraB, extraW);
 
     if (source === 'tier' && waGrantPayEl) {
       const nextPay = t === 'free' ? 'trial' : 'paid';
@@ -13759,21 +14026,22 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
     if (source === 'tier' || source === 'industry') {
       const expEl = document.getElementById('waGrantExpiresAt');
-      if (t === 'free' || t.startsWith('lifetime')) {
+      const parsed = parsePlanSelectionKey(t);
+      if (parsed.baseTier === 'free' || parsed.cycle === 'lifetime') {
         if (expEl) expEl.value = '';
         syncExpPresetActive('0');
-      } else if (t.endsWith('_yearly')) {
-        if (expEl) expEl.value = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
-        syncExpPresetActive('365');
       } else {
-        if (expEl) expEl.value = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
-        syncExpPresetActive('30');
+        const days = parsed.durationDays || 30;
+        if (expEl) expEl.value = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+        syncExpPresetActive(String(days));
       }
     }
   };
   if (waGrantTierEl) waGrantTierEl.addEventListener('change', () => syncSuggestedGrantPrice('tier'));
   if (waGrantIndEl) waGrantIndEl.addEventListener('change', () => syncSuggestedGrantPrice('industry'));
   if (waGrantPayEl) waGrantPayEl.addEventListener('change', () => syncSuggestedGrantPrice('payStatus'));
+  if (waGrantExtraBranchesEl) waGrantExtraBranchesEl.addEventListener('input', () => syncSuggestedGrantPrice('addons'));
+  if (waGrantExtraWarehousesEl) waGrantExtraWarehousesEl.addEventListener('input', () => syncSuggestedGrantPrice('addons'));
   if (btnOpenWaGrantModal) btnOpenWaGrantModal.addEventListener('click', () => openWaGrantModal(null));
   if (btnCloseWaGrantModal) btnCloseWaGrantModal.addEventListener('click', closeWaGrantModal);
   if (btnCancelWaGrant) btnCancelWaGrant.addEventListener('click', closeWaGrantModal);
@@ -13786,10 +14054,13 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       if (!email) return;
       const existingUid = (document.getElementById('waGrantUid')?.value || '').trim();
       const docId = existingUid || `email_${email.replace(/[^a-z0-9@._-]/g, '')}`;
-      const selectedTier = document.getElementById('waGrantTier')?.value || 'plus';
-      const isYearly = selectedTier.endsWith('_yearly');
-      const tier = isYearly ? selectedTier.replace('_yearly', '') : selectedTier;
-      const billingCycle = isYearly ? 'yearly' : (tier === 'free' ? 'free' : 'monthly');
+      const selectedTier = document.getElementById('waGrantTier')?.value || 'plus_3month';
+      const parsedPlan = parsePlanSelectionKey(selectedTier);
+      const tier = parsedPlan.baseTier;
+      const billingCycle = parsedPlan.cycle;
+      const extraBranches = Math.max(0, parseInt(document.getElementById('waGrantExtraBranches')?.value || '0', 10) || 0);
+      const extraWarehouses = Math.max(0, parseInt(document.getElementById('waGrantExtraWarehouses')?.value || '0', 10) || 0);
+      const baseLoc = ['pro', 'lifetime', 'lifetime_pro'].includes(tier) ? 5 : 1;
       const indId = document.getElementById('waGrantIndustry')?.value || 'all_industries';
       const amountPaid = parseVndDigits(document.getElementById('waGrantAmount')?.value);
       const paymentStatus = document.getElementById('waGrantPayStatus')?.value || 'paid';
@@ -13801,10 +14072,19 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         const snap = await docRef.get();
         const existing = snap.exists ? snap.data() : {};
         const apps = Object.assign({}, existing.apps || {});
+        const prevApp = apps[appId] || {};
+        const prevLimits = (prevApp.limits && typeof prevApp.limits === 'object') ? prevApp.limits : {};
         apps[appId] = {
-          ...(apps[appId] || {}),
+          ...prevApp,
           tier,
           billingCycle,
+          extraBranches,
+          extraWarehouses,
+          limits: {
+            ...prevLimits,
+            maxBranches: baseLoc + extraBranches,
+            maxWarehouses: baseLoc + extraWarehouses,
+          },
           industries: [indId],
           amountPaid,
           paymentStatus,
@@ -13813,15 +14093,20 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
         };
         await docRef.set({ uid: docId, email, apps, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
-        const tierLabelVi = `${getAdminTierDisplayName(tier)}${isYearly ? ' (Năm)' : ''}`;
+        const cycleLabel = getAdminCycleBadgeLabel(billingCycle);
+        const tierLabelVi = `${getAdminTierDisplayName(tier)}${cycleLabel ? ` (${cycleLabel})` : ''}`;
+        const addonSummary = [
+          extraBranches > 0 ? `+${extraBranches} CN` : '',
+          extraWarehouses > 0 ? `+${extraWarehouses} Kho` : '',
+        ].filter(Boolean).join(', ');
         logAdminAction({
           action: 'GRANT_PLAN',
           targetUid: docId,
           targetEmail: email,
-          summary: `Cấp gói ${tierLabelVi} • Ngành ${indId} • ${formatVndDigits(amountPaid) || '0'}đ`,
+          summary: `Cấp gói ${tierLabelVi}${addonSummary ? ` (${addonSummary})` : ''} • Ngành ${indId} • ${formatVndDigits(amountPaid) || '0'}đ`,
         });
         closeWaGrantModal();
-        if (typeof showToast === 'function') showToast(`Đã lưu quyền ${getAdminTierDisplayName(tier)} cho ${email}`);
+        if (typeof showToast === 'function') showToast(`Đã lưu quyền ${tierLabelVi} cho ${email}`);
         loadWebAppEntitlementsTab();
       } catch (err) {
         if (typeof showToast === 'function') showToast('Lỗi lưu quyền: ' + err.message, true);
@@ -13838,14 +14123,19 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         ...m,
         active: document.querySelector(`.wa-mod-active[data-idx="${i}"]`)?.checked ?? m.active,
       }));
-      const updatedInds = catalogIndustries.map((ind, i) => ({
-        ...ind,
-        active: document.querySelector(`.wa-ind-active[data-idx="${i}"]`)?.checked ?? ind.active,
-        version: document.querySelector(`.wa-ind-ver[data-idx="${i}"]`)?.value.trim() || ind.version,
-        fullPrice: parseInt(document.querySelector(`.wa-ind-price[data-idx="${i}"]`)?.value, 10) || 0,
-        plusPrice: parseInt(document.querySelector(`.wa-ind-plus-price[data-idx="${i}"]`)?.value, 10) || 49000,
-        proPrice: parseInt(document.querySelector(`.wa-ind-pro-price[data-idx="${i}"]`)?.value, 10) || 139000,
-      }));
+      const updatedInds = catalogIndustries.map((rawInd, i) => {
+        const ind = normalizeIndustryCatalogItem(rawInd, DEFAULT_INDUSTRIES.find(d => d.id === rawInd.id));
+        const checkedBts = Array.from(document.querySelectorAll(`.wa-ind-btype[data-idx="${i}"]:checked`)).map((el) => el.getAttribute('data-btype')).filter(Boolean);
+        return {
+          ...ind,
+          active: document.querySelector(`.wa-ind-active[data-idx="${i}"]`)?.checked ?? ind.active,
+          businessTypes: checkedBts.length > 0 ? checkedBts : ind.businessTypes,
+          version: document.querySelector(`.wa-ind-ver[data-idx="${i}"]`)?.value.trim() || ind.version,
+          fullPrice: parseInt(document.querySelector(`.wa-ind-price[data-idx="${i}"]`)?.value, 10) || 0,
+          plusPrice: parseInt(document.querySelector(`.wa-ind-plus-price[data-idx="${i}"]`)?.value, 10) || 49000,
+          proPrice: parseInt(document.querySelector(`.wa-ind-pro-price[data-idx="${i}"]`)?.value, 10) || 99000,
+        };
+      });
       catalogModules = updatedMods;
       catalogIndustries = updatedInds;
       const appId = getSelectedAppId();
@@ -13854,16 +14144,36 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       await Promise.all([
         db.collection('webapp_catalog').doc('core_modules').set({ items: updatedMods, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
         db.collection('webapp_catalog').doc('industries').set({ items: updatedInds, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
+        db.collection('webapp_industry_matrix').doc('default').set({
+          appId,
+          schemaVersion: 'v2_business_types',
+          industries: updatedInds.map((ind) => ({
+            id: ind.id,
+            name: ind.name,
+            active: ind.active !== false,
+            businessTypes: ind.businessTypes,
+            version: ind.version || 'v1.0.0',
+            disabledModules: ind.disabledModules || [],
+          })),
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true }),
         db.collection('webapp_config').doc(appId).set({
           coreVersion: coreMasterVersion,
           industryVersions,
           updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
         }, { merge: true }),
       ]);
+      try {
+        localStorage.setItem('fdl_admin_wa_catalog_v4', JSON.stringify({ modules: updatedMods, industries: updatedInds }));
+      } catch {}
+      logAdminAction({
+        action: 'UPDATE_INDUSTRY_MATRIX',
+        summary: `Cập nhật ${updatedInds.length} ngành (TM/SX/DV) & ${updatedMods.length} module Core`,
+      });
       renderMatrixCatalog();
       if (typeof renderWebAppPricingTab === 'function') renderWebAppPricingTab();
       if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
-      if (typeof showToast === 'function') showToast('Đã lưu toàn bộ Phiên bản & Giá Ma trận!');
+      if (typeof showToast === 'function') showToast('Đã lưu Ma trận Ngành & Loại hình (TM/SX/DV)!');
     });
   }
 
@@ -14199,42 +14509,67 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     });
   }
 
-  let adminPricingBillingMode = 'monthly';
+  let adminPricingBillingMode = '3month';
 
   function renderWebAppPricingTab() {
     const cardsGrid = document.getElementById('waPricingCardsGrid');
     const matrixWrap = document.getElementById('waPricingMatrixWrap');
     const bodyEl = document.getElementById('waPricingIndustryBody');
-    const mBtn = document.getElementById('btnAdminBillMonthly');
+    const b3Btn = document.getElementById('btnAdminBill3Month');
+    const b6Btn = document.getElementById('btnAdminBill6Month');
     const lBtn = document.getElementById('btnAdminBillLifetime');
-    const isYear = adminPricingBillingMode === 'yearly';
 
-    if (mBtn && lBtn) {
-      mBtn.style.background = isYear ? 'transparent' : '#fff';
-      mBtn.style.color = isYear ? '#475569' : '#0f172a';
-      lBtn.style.background = isYear ? '#059669' : 'transparent';
-      lBtn.style.color = isYear ? '#fff' : '#475569';
-    }
+    const cycleMetaMap = {
+      '3month': {
+        label: '3 tháng',
+        badge: '3 tháng • 90 ngày',
+        suffix: '/ 3 tháng',
+        shortSuffix: '/3T',
+        goPrice: '57k',
+        plusPrice: '147k',
+        proPrice: '297k',
+        branchAddonPrice: '147k',
+        warehouseAddonPrice: '87k',
+        paidMonths: 3,
+      },
+      '6month': {
+        label: '6 tháng (+1 tháng)',
+        badge: 'Tặng +1 tháng (7T)',
+        suffix: '/ 7 tháng',
+        shortSuffix: '/6T+1',
+        goPrice: '114k',
+        plusPrice: '294k',
+        proPrice: '594k',
+        branchAddonPrice: '294k',
+        warehouseAddonPrice: '174k',
+        paidMonths: 6,
+      },
+      yearly: {
+        label: '12 tháng (+2 tháng)',
+        badge: 'Tặng +2 tháng (14T)',
+        suffix: '/ 14 tháng',
+        shortSuffix: '/12T+2',
+        goPrice: '228k',
+        plusPrice: '588k',
+        proPrice: '1.188k',
+        branchAddonPrice: '588k',
+        warehouseAddonPrice: '348k',
+        paidMonths: 12,
+      },
+    };
+    const cm = cycleMetaMap[adminPricingBillingMode] || cycleMetaMap['3month'];
+
+    [
+      [b3Btn, adminPricingBillingMode === '3month', false],
+      [b6Btn, adminPricingBillingMode === '6month', false],
+      [lBtn, adminPricingBillingMode === 'yearly', true],
+    ].forEach(([btn, isActive, isGreen]) => {
+      if (!btn) return;
+      btn.style.background = isActive ? (isGreen ? '#059669' : '#fff') : 'transparent';
+      btn.style.color = isActive ? (isGreen ? '#fff' : '#0f172a') : '#475569';
+    });
 
     const fmt = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + 'đ';
-    const fmtK = (n) => {
-      const num = Number(n) || 0;
-      if (num >= 1000000) return `${(num / 1000000).toFixed(2).replace(/\.?0+$/, '')}tr`;
-      return `${Math.round(num / 1000)}k`;
-    };
-    const plusArr = catalogIndustries.map((i) => Number(i.plusPrice) || 49000);
-    const proArr = catalogIndustries.map((i) => Number(i.proPrice) || 139000);
-    const yearPlusArr = plusArr.map((p) => Math.round((p * 10) / 10000) * 10000);
-    const yearProArr = proArr.map((p) => Math.round((p * 10) / 10000) * 10000);
-    const rangeStr = (arr) => {
-      const mn = Math.min(...arr);
-      const mx = Math.max(...arr);
-      return mn === mx ? fmtK(mn) : `${fmtK(mn)}–${fmtK(mx)}`;
-    };
-
-    const goPriceStr = isYear ? '190k' : '19k';
-    const plusPriceStr = isYear ? '490k' : '49k';
-    const proPriceStr = isYear ? '990k' : '99k';
 
     if (cardsGrid) {
       cardsGrid.innerHTML = `
@@ -14244,60 +14579,60 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               <span style="font-size:0.72rem; font-weight:700; color:#64748b; text-transform:uppercase;">Miễn phí</span>
               <span style="font-size:0.68rem; font-weight:600; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#475569;">Dùng thử 0đ</span>
             </div>
-            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">0đ</span> <span style="font-size:0.74rem; color:#64748b;">/ tháng</span></div>
+            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">0đ</span> <span style="font-size:0.74rem; color:#64748b;">/ mãi mãi</span></div>
             <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">Trải nghiệm đầy đủ công cụ cho 1 chủ cửa hàng.</div>
           </div>
           <div style="border-top:1px solid #f1f5f9; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem; color:#334155;">
             <div>✓ Full 8 Core vận hành</div>
             <div>✓ 100 SP • 300 đơn/tháng</div>
-            <div>✓ 1 Chủ • 1 CN • 1 thiết bị</div>
+            <div>✓ 1 Chủ • 1 CN • 1 Kho • 1 thiết bị</div>
           </div>
         </div>
 
         <div style="border:1px solid #e2e8f0; border-radius:10px; padding:16px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
-              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">${isYear ? 'Cơ bản (Năm)' : 'Cơ bản'}</span>
-              <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#334155;">${isYear ? 'Tiết kiệm 2 tháng' : 'Khởi đầu'}</span>
+              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">Cơ bản (19k/th)</span>
+              <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#334155;">${escapeHtml(cm.badge)}</span>
             </div>
-            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">${goPriceStr}</span> <span style="font-size:0.74rem; color:#64748b;">${isYear ? '/ năm' : '/ tháng'}</span></div>
+            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">${cm.goPrice}</span> <span style="font-size:0.74rem; color:#64748b;">${cm.suffix}</span></div>
             <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">Gọn nhẹ cho tiệm nhỏ bán hằng ngày.</div>
           </div>
           <div style="border-top:1px solid #f1f5f9; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem; color:#334155;">
             <div>✓ 300 SP • 1.500 đơn/tháng</div>
-            <div>✓ 1 Chủ + 2 Nhân viên • 3 thiết bị</div>
-            <div>✓ 10 lượt tiện ích mở rộng/th</div>
+            <div>✓ 1 Chủ + 2 Nhân viên • 1 CN • 1 Kho</div>
+            <div>✓ 3 thiết bị • 10 lượt tiện ích/th</div>
           </div>
         </div>
 
         <div style="border:1px solid #e2e8f0; border-radius:10px; padding:16px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
-              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">${isYear ? 'Nâng cao (Năm)' : 'Nâng cao'}</span>
-              <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#ecfdf5; color:#065f46;">${isYear ? 'Tiết kiệm 2 tháng' : 'Phổ biến nhất'}</span>
+              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">Nâng cao (49k/th)</span>
+              <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#ecfdf5; color:#065f46;">${escapeHtml(cm.badge)}</span>
             </div>
-            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">${plusPriceStr}</span> <span style="font-size:0.74rem; color:#64748b;">${isYear ? '/ năm' : '/ tháng'}</span></div>
+            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">${cm.plusPrice}</span> <span style="font-size:0.74rem; color:#64748b;">${cm.suffix}</span></div>
             <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">Cho 1 cửa hàng chạy đều, nhiều mã &amp; COD.</div>
           </div>
           <div style="border-top:1px solid #f1f5f9; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem; color:#334155;">
-            <div>✓ 1.000 SP • 2.500 đơn/tháng</div>
-            <div>✓ 1 QL + 4 NV • 6 thiết bị</div>
-            <div>✓ 20 lượt tiện ích mở rộng/th</div>
+            <div>✓ 1.000 SP • 3.000 đơn/tháng</div>
+            <div>✓ 2 QL + 8 NV • 1 CN • 1 Kho</div>
+            <div>✓ 8 thiết bị • 20 lượt tiện ích/th</div>
           </div>
         </div>
 
         <div style="border:1.5px solid #059669; border-radius:10px; padding:16px; background:#fff; color:#0f172a; display:flex; flex-direction:column; justify-content:space-between; gap:12px; box-shadow:0 4px 16px rgba(5,150,105,0.08);">
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
-              <span style="font-size:0.72rem; font-weight:700; color:#059669; text-transform:uppercase;">${isYear ? 'Chuyên nghiệp (Năm)' : 'Chuyên nghiệp'}</span>
-              <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:4px; background:#ecfdf5; color:#065f46;">${isYear ? 'Tiết kiệm 198k' : 'Đa chi nhánh'}</span>
+              <span style="font-size:0.72rem; font-weight:700; color:#059669; text-transform:uppercase;">Chuyên nghiệp (99k/th)</span>
+              <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:4px; background:#ecfdf5; color:#065f46;">${escapeHtml(cm.badge)}</span>
             </div>
-            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#059669;">${proPriceStr}</span> <span style="font-size:0.74rem; color:#64748b;">${isYear ? '/ năm' : '/ tháng'}</span></div>
-            <div style="margin-top:6px; font-size:0.76rem; color:#475569;">Đa chi nhánh, phân quyền nhân sự &amp; khóa GPS.</div>
+            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#059669;">${cm.proPrice}</span> <span style="font-size:0.74rem; color:#64748b;">${cm.suffix}</span></div>
+            <div style="margin-top:6px; font-size:0.76rem; color:#475569;">Đa chi nhánh, đa kho, phân quyền nhân sự &amp; khóa GPS.</div>
           </div>
           <div style="border-top:1px solid #e2e8f0; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem;">
             <div><span style="color:#059669; font-weight:700;">✓</span> 5.000 SP • 10.000 đơn/tháng</div>
-            <div><span style="color:#059669; font-weight:700;">✓</span> Tới 5 CN • 5 QL &amp; 15 NV</div>
+            <div><span style="color:#059669; font-weight:700;">✓</span> Tới 5 CN • 5 Kho • 5 QL &amp; 35 NV</div>
             <div><span style="color:#059669; font-weight:700;">✓</span> Không giới hạn thiết bị • Khóa GPS</div>
           </div>
         </div>
@@ -14309,24 +14644,26 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         <table class="alocal-table" style="margin:0; font-size:0.81rem; border-collapse:collapse;">
           <thead>
             <tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;">
-              <th style="width:36%; padding:12px 16px; text-align:left; font-size:0.74rem; color:#64748b;">Chi tiết Quy mô, Phân quyền &amp; Hạn mức</th>
+              <th style="width:36%; padding:12px 16px; text-align:left; font-size:0.74rem; color:#64748b;">Chi tiết Quy mô, Kho hàng, Phân quyền &amp; Add-on (Cách 2)</th>
               <th style="width:16%; padding:12px 10px; text-align:center;">Miễn phí <span style="display:block; font-weight:500; font-size:0.72rem; color:#64748b;">0đ</span></th>
-              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">${isYear ? 'Cơ bản (Năm)' : 'Cơ bản'} <span style="display:block; font-weight:500; font-size:0.72rem;">${goPriceStr}${isYear ? '/năm' : '/th'}</span></th>
-              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">${isYear ? 'Nâng cao (Năm)' : 'Nâng cao'} <span style="display:block; font-weight:500; font-size:0.72rem;">${plusPriceStr}${isYear ? '/năm' : '/th'}</span></th>
-              <th style="width:16%; padding:12px 10px; text-align:center; color:#059669;">${isYear ? 'Chuyên nghiệp (Năm)' : 'Chuyên nghiệp'} <span style="display:block; font-weight:500; font-size:0.72rem;">${proPriceStr}${isYear ? '/năm' : '/th'}</span></th>
+              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">Cơ bản <span style="display:block; font-weight:500; font-size:0.72rem;">${cm.goPrice}${cm.shortSuffix} (19k/th)</span></th>
+              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">Nâng cao <span style="display:block; font-weight:500; font-size:0.72rem;">${cm.plusPrice}${cm.shortSuffix} (49k/th)</span></th>
+              <th style="width:16%; padding:12px 10px; text-align:center; color:#059669;">Chuyên nghiệp <span style="display:block; font-weight:500; font-size:0.72rem;">${cm.proPrice}${cm.shortSuffix} (99k/th)</span></th>
             </tr>
           </thead>
           <tbody>
             <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">1. Hạn mức Đơn hàng &amp; Sản phẩm</td></tr>
-            <tr><td style="padding:10px 16px;">Số đơn hàng / tháng</td><td style="text-align:center;">300 đơn</td><td style="text-align:center; font-weight:600;">1.500 đơn</td><td style="text-align:center; font-weight:600;">2.500 đơn</td><td style="text-align:center; font-weight:700; color:#059669;">10.000 đơn</td></tr>
+            <tr><td style="padding:10px 16px;">Số đơn hàng / tháng</td><td style="text-align:center;">300 đơn</td><td style="text-align:center; font-weight:600;">1.500 đơn</td><td style="text-align:center; font-weight:600;">3.000 đơn</td><td style="text-align:center; font-weight:700; color:#059669;">10.000 đơn</td></tr>
             <tr><td style="padding:10px 16px;">Số Sản phẩm / Nguyên liệu</td><td style="text-align:center;">100 SP</td><td style="text-align:center; font-weight:600;">300 SP</td><td style="text-align:center; font-weight:600;">1.000 SP</td><td style="text-align:center; font-weight:700; color:#059669;">5.000 SP</td></tr>
-            <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">2. Số Chi nhánh &amp; Tài khoản nhân sự</td></tr>
-            <tr><td style="padding:10px 16px;">Số Chi nhánh hoạt động</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center; font-weight:700; color:#059669;">Tới 5 CN</td></tr>
-            <tr><td style="padding:10px 16px;">Tài khoản nhân sự</td><td style="text-align:center;">1 Chủ</td><td style="text-align:center;">+2 NV</td><td style="text-align:center;">+1 QL &amp; 4 NV</td><td style="text-align:center; font-weight:700; color:#059669;">+5 QL &amp; 15 NV</td></tr>
-            <tr><td style="padding:10px 16px;">Thiết bị đồng thời &amp; Khóa GPS</td><td style="text-align:center;">1 thiết bị</td><td style="text-align:center;">3 thiết bị</td><td style="text-align:center;">6 thiết bị</td><td style="text-align:center; font-weight:700; color:#059669;">Không giới hạn • GPS</td></tr>
-            <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">3. Bộ công cụ vận hành &amp; Tiện ích mở rộng</td></tr>
-            <tr><td style="padding:10px 16px;">Bán hàng, VietQR, Kho định lượng, Thu–Chi &amp; Báo cáo</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td></tr>
-            <tr><td style="padding:10px 16px;">Tiện ích mở rộng &amp; Cập nhật tự động</td><td style="text-align:center;">5 lượt/th</td><td style="text-align:center;">10 lượt/th</td><td style="text-align:center;">20 lượt/th</td><td style="text-align:center; font-weight:700; color:#059669;">Không giới hạn</td></tr>
+            <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">2. Số Chi nhánh, Kho hàng &amp; Tài khoản nhân sự</td></tr>
+            <tr><td style="padding:10px 16px;">Số Chi nhánh hoạt động (maxBranches)</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center; font-weight:700; color:#059669;">Tới 5 CN</td></tr>
+            <tr><td style="padding:10px 16px;">Số Kho hàng (maxWarehouses)</td><td style="text-align:center;">1 Kho</td><td style="text-align:center;">1 Kho</td><td style="text-align:center;">1 Kho</td><td style="text-align:center; font-weight:700; color:#059669;">Tới 5 Kho</td></tr>
+            <tr><td style="padding:10px 16px;">Tài khoản nhân sự (SĐT + Gmail)</td><td style="text-align:center;">1 Chủ</td><td style="text-align:center;">1 Chủ + 2 NV</td><td style="text-align:center;">1 Chủ + 2 QL &amp; 8 NV</td><td style="text-align:center; font-weight:700; color:#059669;">1 Chủ + 5 QL &amp; 35 NV</td></tr>
+            <tr><td style="padding:10px 16px;">Thiết bị đồng thời &amp; Khóa GPS</td><td style="text-align:center;">1 thiết bị</td><td style="text-align:center;">3 thiết bị</td><td style="text-align:center;">8 thiết bị</td><td style="text-align:center; font-weight:700; color:#059669;">Không giới hạn • GPS</td></tr>
+            <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">3. Bộ công cụ vận hành &amp; Add-on mở rộng (Cách 2)</td></tr>
+            <tr><td style="padding:10px 16px;">Full 8 Core, Báo cáo chuyên sâu, Thu–Chi &amp; Đặt lịch</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td></tr>
+            <tr><td style="padding:10px 16px;">+1 Chi nhánh (49.000đ/tháng) • Kỳ hiện tại: <b>${cm.branchAddonPrice}${cm.shortSuffix}</b></td><td style="text-align:center;" colspan="4">3 tháng: <b>147.000đ</b> &bull; 6 tháng (+1T): <b>294.000đ</b> &bull; 12 tháng (+2T): <b>588.000đ</b></td></tr>
+            <tr><td style="padding:10px 16px;">+1 Kho hàng (29.000đ/tháng) • Kỳ hiện tại: <b>${cm.warehouseAddonPrice}${cm.shortSuffix}</b></td><td style="text-align:center;" colspan="4">3 tháng: <b>87.000đ</b> &bull; 6 tháng (+1T): <b>174.000đ</b> &bull; 12 tháng (+2T): <b>348.000đ</b></td></tr>
           </tbody>
         </table>
       `;
@@ -14334,7 +14671,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
     if (bodyEl) {
       const proUpgradeReason = {
-        retail_fnb: 'Thêm nhân viên thu ngân / bếp (3 cấp PIN) hoặc mở chi nhánh 2',
+        retail_fnb: 'Thêm nhân viên thu ngân / bếp (SĐT + Gmail) hoặc mở chi nhánh 2',
         fashion: 'Nhiều nhân viên bán hàng & đồng bộ kho nhiều chi nhánh',
         grocery: 'Nhiều quầy thu ngân & kiểm kho đa chi nhánh',
         construction: 'Nhiều kế toán / thủ kho & theo dõi công trình đồng thời',
@@ -14346,36 +14683,38 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         interior: 'Nhiều đội thi công / giám sát công trình',
         ecom: 'Nhiều nhân viên chốt đơn & đồng bộ đa kênh realtime',
       };
-      bodyEl.innerHTML = catalogIndustries.map((ind) => {
-        const plusP = ind.plusPrice || 49000;
-        const yearPlusP = Math.round((plusP * 10) / 10000) * 10000;
-        const proP = ind.proPrice || 139000;
-        const yearProP = Math.round((proP * 10) / 10000) * 10000;
-        return `
-          <tr>
-            <td style="padding: 10px 14px;">
-              <div style="font-weight:700; color:#0f172a;">${escapeHtml(ind.name)}</div>
-              <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(ind.id)} • ${escapeHtml(ind.version || 'v1.0.0')}</div>
-            </td>
-            <td style="padding: 10px 14px; text-align:right; font-weight:600; color:#64748b; font-variant-numeric:tabular-nums;">0đ</td>
-            <td style="padding: 10px 14px; text-align:right; font-variant-numeric:tabular-nums;">
-              <div style="font-weight:700; color:#0f172a;">${fmt(plusP)}/th</div>
-              <div style="font-size:0.72rem; color:#64748b;">Năm: ${fmt(yearPlusP)}</div>
-            </td>
-            <td style="padding: 10px 14px; text-align:right; font-variant-numeric:tabular-nums;">
-              <div style="font-weight:700; color:#059669;">${fmt(proP)}/th</div>
-              <div style="font-size:0.72rem; color:#0f172a; font-weight:600;">Năm: ${fmt(yearProP)}</div>
-            </td>
-            <td style="padding: 10px 14px; font-size:0.8rem; color:#475569;">${escapeHtml(proUpgradeReason[ind.id] || 'Mở 2+ Chi nhánh & Nhiều nhân viên 3 cấp PIN')}</td>
-          </tr>
-        `;
-      }).join('');
+      const goUnit = 19000;
+      const plusUnit = 49000;
+      const proUnit = 99000;
+      bodyEl.innerHTML = catalogIndustries.map((ind) => `
+        <tr>
+          <td style="padding: 10px 14px;">
+            <div style="font-weight:700; color:#0f172a;">${escapeHtml(ind.name)}</div>
+            <div style="font-size:0.72rem; color:#64748b;">${escapeHtml(ind.id)} • ${escapeHtml(ind.version || 'v1.0.0')}</div>
+          </td>
+          <td style="padding: 10px 14px; text-align:right; font-variant-numeric:tabular-nums;">
+            <div style="font-weight:700; color:#0f172a;">${fmt(goUnit * cm.paidMonths)}${cm.shortSuffix}</div>
+            <div style="font-size:0.72rem; color:#64748b;">3T: 57k • 6T+1: 114k • 12T+2: 228k</div>
+          </td>
+          <td style="padding: 10px 14px; text-align:right; font-variant-numeric:tabular-nums;">
+            <div style="font-weight:700; color:#0f172a;">${fmt(plusUnit * cm.paidMonths)}${cm.shortSuffix}</div>
+            <div style="font-size:0.72rem; color:#64748b;">3T: 147k • 6T+1: 294k • 12T+2: 588k</div>
+          </td>
+          <td style="padding: 10px 14px; text-align:right; font-variant-numeric:tabular-nums;">
+            <div style="font-weight:700; color:#059669;">${fmt(proUnit * cm.paidMonths)}${cm.shortSuffix}</div>
+            <div style="font-size:0.72rem; color:#0f172a; font-weight:600;">3T: 297k • 6T+1: 594k • 12T+2: 1.188k</div>
+          </td>
+          <td style="padding: 10px 14px; font-size:0.8rem; color:#475569;">${escapeHtml(proUpgradeReason[ind.id] || 'Mở 2+ Chi nhánh / Kho & Nhiều nhân viên (SĐT + Gmail)')}</td>
+        </tr>
+      `).join('');
     }
   }
 
-  const btnAdminBillMonthly = document.getElementById('btnAdminBillMonthly');
+  const btnAdminBill3Month = document.getElementById('btnAdminBill3Month');
+  const btnAdminBill6Month = document.getElementById('btnAdminBill6Month');
   const btnAdminBillLifetime = document.getElementById('btnAdminBillLifetime');
-  if (btnAdminBillMonthly) btnAdminBillMonthly.addEventListener('click', () => { adminPricingBillingMode = 'monthly'; renderWebAppPricingTab(); });
+  if (btnAdminBill3Month) btnAdminBill3Month.addEventListener('click', () => { adminPricingBillingMode = '3month'; renderWebAppPricingTab(); });
+  if (btnAdminBill6Month) btnAdminBill6Month.addEventListener('click', () => { adminPricingBillingMode = '6month'; renderWebAppPricingTab(); });
   if (btnAdminBillLifetime) btnAdminBillLifetime.addEventListener('click', () => { adminPricingBillingMode = 'yearly'; renderWebAppPricingTab(); });
 
   const btnPricingViewOverview = document.getElementById('btnPricingViewOverview');
@@ -14404,11 +14743,841 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     });
   }
 
+  // =========================================================================
+  // MODULE 0A: ĐƠN ĐĂNG KÝ GÓI WEB APP (TÁCH RIÊNG VỚI ECOM)
+  // =========================================================================
+  function getWaOrdersList() {
+    const allOrders = typeof window.__fdlGetOrders === 'function' ? window.__fdlGetOrders() : [];
+    const isWa = typeof window.isWebAppOrder === 'function'
+      ? window.isWebAppOrder
+      : (o) => String(o?.product_type || '').toLowerCase() === 'web_app' || String(o?.product_id || '').toLowerCase().startsWith('webapp_');
+    return (allOrders || []).filter(isWa);
+  }
+
+  function renderWebAppOrdersTable() {
+    const body = document.getElementById('waOrdersBody');
+    if (!body) return;
+    const kw = (document.getElementById('waOrderSearchInput')?.value || '').trim().toLowerCase();
+    const stFilter = document.getElementById('waOrderStatusFilter')?.value || 'ALL';
+    const tierFilter = document.getElementById('waOrderTierFilter')?.value || 'ALL';
+    const waOrders = getWaOrdersList();
+
+    const curMonthPrefix = new Date().toISOString().slice(0, 7);
+    let revTotal = 0;
+    let revMonth = 0;
+    let paidCnt = 0;
+    let pendingCnt = 0;
+    let proOrPlusPaid = 0;
+
+    waOrders.forEach((o) => {
+      const st = String(o.status || '').toUpperCase();
+      const amt = Number(o.amount || 0);
+      const tVal = String(o.webapp_tier || o.product_id || '').toLowerCase();
+      if (st === 'PAID') {
+        paidCnt += 1;
+        revTotal += amt;
+        if (String(o.paid_at || o.created_at || '').startsWith(curMonthPrefix)) revMonth += amt;
+        if (tVal.includes('plus') || tVal.includes('pro')) proOrPlusPaid += 1;
+      } else if (st === 'PENDING') {
+        pendingCnt += 1;
+      }
+    });
+
+    const fmtM = (n) => `${new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0))}đ`;
+    const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    setTxt('waOrdMetricRevTotal', fmtM(revTotal));
+    setTxt('waOrdMetricRevMonth', `Tháng này: ${fmtM(revMonth)}`);
+    setTxt('waOrdMetricPaidCount', String(paidCnt));
+    setTxt('waOrdMetricPendingCount', String(pendingCnt));
+    setTxt('waOrdMetricProShare', `${paidCnt > 0 ? Math.round((proOrPlusPaid / paidCnt) * 100) : 0}%`);
+
+    const filtered = waOrders.filter((o) => {
+      const st = String(o.status || 'PENDING').toUpperCase();
+      if (stFilter !== 'ALL' && st !== stFilter) return false;
+      const pid = String(o.product_id || '').toLowerCase();
+      const tierStr = String(o.webapp_tier || '').toLowerCase();
+      if (tierFilter === 'addon' && !pid.includes('addon') && !tierStr.includes('addon')) return false;
+      if (tierFilter !== 'ALL' && tierFilter !== 'addon' && !tierStr.includes(tierFilter) && !pid.includes(`_${tierFilter}`)) return false;
+      if (!kw) return true;
+      return String(o.order_id || '').toLowerCase().includes(kw) ||
+        String(o.customer_email || '').toLowerCase().includes(kw) ||
+        String(o.customer_phone || '').toLowerCase().includes(kw) ||
+        String(o.customer_name || '').toLowerCase().includes(kw) ||
+        String(o.product_name || '').toLowerCase().includes(kw);
+    });
+
+    const sumEl = document.getElementById('waOrderCountSummary');
+    if (sumEl) sumEl.innerHTML = `Hiển thị <b>${filtered.length}</b> / ${waOrders.length} đơn gói`;
+
+    if (!filtered.length) {
+      body.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:40px; color:#64748b;">Chưa có đơn đăng ký gói Web App nào phù hợp bộ lọc.</td></tr>';
+      return;
+    }
+
+    body.innerHTML = filtered.map((o) => {
+      const st = String(o.status || 'PENDING').toUpperCase();
+      const stHtml = st === 'PAID'
+        ? '<span style="display:inline-flex; align-items:center; gap:5px; font-size:0.78rem; font-weight:600; color:#059669;"><span class="wa-status-dot" style="background:#10b981;"></span>Đã thanh toán</span>'
+        : st === 'REFUNDED'
+          ? '<span style="display:inline-flex; align-items:center; gap:5px; font-size:0.78rem; font-weight:600; color:#dc2626;"><span class="wa-status-dot" style="background:#dc2626;"></span>Đã hoàn tiền</span>'
+          : '<span style="display:inline-flex; align-items:center; gap:5px; font-size:0.78rem; font-weight:600; color:#d97706;"><span class="wa-status-dot" style="background:#f59e0b;"></span>Chờ thanh toán</span>';
+      const dtRaw = String(o.paid_at || o.created_at || '');
+      const dtLabel = dtRaw ? dtRaw.slice(0, 10).split('-').reverse().join('/') : '-';
+      const indName = catalogIndustries.find((x) => x.id === o.webapp_industry)?.name || o.webapp_industry || 'Toàn hệ thống';
+      const safeOrderId = escapeHtml(o.order_id || '');
+      return `
+        <tr>
+          <td><span style="font-family:ui-monospace,monospace; font-weight:700; color:#0f172a; font-size:0.82rem;">${safeOrderId}</span></td>
+          <td style="font-size:0.8rem; color:#475569;">${escapeHtml(dtLabel)}</td>
+          <td>
+            <div style="font-weight:600; color:#0f172a; font-size:0.84rem;">${escapeHtml(o.customer_name || 'Khách Web App')}</div>
+            <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">${escapeHtml(o.customer_email || '')}${o.customer_phone ? ` • ${escapeHtml(o.customer_phone)}` : ''}</div>
+          </td>
+          <td>
+            <div style="font-weight:600; color:#0f172a; font-size:0.83rem;">${escapeHtml(o.product_name || o.package_name || 'Gói Web App')}</div>
+            <div style="font-size:0.73rem; color:#64748b; margin-top:2px;">Ngành: ${escapeHtml(indName)}</div>
+          </td>
+          <td style="text-align:right; font-weight:700; color:#0f172a; font-variant-numeric:tabular-nums;">${fmtM(o.amount)}</td>
+          <td>${stHtml}</td>
+          <td style="text-align:right; white-space:nowrap;">
+            ${st === 'PENDING' ? `<button type="button" class="btn-wa-ord-confirm" data-id="${safeOrderId}" style="height:28px; padding:0 10px; border-radius:6px; border:1px solid #059669; background:#fff; color:#059669; font-size:0.74rem; font-weight:600; cursor:pointer; margin-right:4px;">Xác nhận CK</button>` : ''}
+            <button type="button" class="btn-wa-ord-inspect" data-id="${safeOrderId}" style="height:28px; padding:0 10px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-size:0.74rem; font-weight:600; cursor:pointer;">Chi tiết</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  async function loadWebAppOrdersTab() {
+    if (getWaOrdersList().length === 0 && typeof window.loadAdminOrders === 'function') {
+      await window.loadAdminOrders();
+    }
+    renderWebAppOrdersTable();
+  }
+
+  document.getElementById('waOrderSearchInput')?.addEventListener('input', renderWebAppOrdersTable);
+  document.getElementById('waOrderStatusFilter')?.addEventListener('change', renderWebAppOrdersTable);
+  document.getElementById('waOrderTierFilter')?.addEventListener('change', renderWebAppOrdersTable);
+  document.getElementById('btnRefreshWebAppOrders')?.addEventListener('click', async () => {
+    if (typeof window.loadAdminOrders === 'function') await window.loadAdminOrders();
+    renderWebAppOrdersTable();
+  });
+  document.getElementById('btnExportWaOrdersExcel')?.addEventListener('click', () => {
+    const waOrders = getWaOrdersList();
+    if (!waOrders.length || typeof XLSX === 'undefined') {
+      showToast('Chưa có đơn Web App để xuất Excel.', true);
+      return;
+    }
+    const rows = waOrders.map((o) => ({
+      'Mã đơn': o.order_id || '',
+      'Ngày tạo': String(o.created_at || '').slice(0, 10),
+      'Khách hàng': o.customer_name || '',
+      'SĐT': o.customer_phone || '',
+      'Email': o.customer_email || '',
+      'Gói / Sản phẩm': o.product_name || o.package_name || '',
+      'Ngành': o.webapp_industry || '',
+      'Số tiền (VNĐ)': Number(o.amount || 0),
+      'Trạng thái': o.status || '',
+      'Ngày thanh toán': String(o.paid_at || '').slice(0, 10),
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Don Goi Web App');
+    XLSX.writeFile(wb, `DON_GOI_WEB_APP_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    showToast(`Đã xuất ${rows.length} đơn gói Web App!`);
+  });
+  document.getElementById('waOrdersBody')?.addEventListener('click', async (e) => {
+    const inspectBtn = e.target.closest('.btn-wa-ord-inspect');
+    if (inspectBtn) {
+      const oId = inspectBtn.dataset.id;
+      const selEl = document.getElementById('orderStatusFilter');
+      if (selEl) selEl.value = 'ALL_WITH_WEBAPP';
+      if (typeof window.__fdlSwitchTab === 'function') window.__fdlSwitchTab('ordersTab');
+      if (typeof window.renderFilteredOrders === 'function') window.renderFilteredOrders();
+      if (typeof window.selectOrder === 'function') window.selectOrder(oId);
+      return;
+    }
+    const confirmBtn = e.target.closest('.btn-wa-ord-confirm');
+    if (confirmBtn) {
+      const oId = confirmBtn.dataset.id;
+      if (!oId || !confirm(`Xác nhận đã nhận tiền VietQR và mở khóa gói cho đơn #${oId}?`)) return;
+      try {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'Đang xử lý...';
+        await window.__fdlAdminFetch('/admin/confirm-payment', {
+          method: 'POST',
+          body: JSON.stringify({ order_id: oId }),
+        });
+        showToast(`Đã xác nhận thanh toán & mở gói cho #${oId}!`);
+        if (typeof window.loadAdminOrders === 'function') await window.loadAdminOrders();
+        renderWebAppOrdersTable();
+      } catch (err) {
+        showToast('Lỗi xác nhận đơn: ' + (err.message || err), true);
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Xác nhận CK';
+      }
+    }
+  });
+
+  // =========================================================================
+  // MODULE 0B: MARKETING WEB APP ĐỘC LẬP (CHANNEL_SCOPE === 'web_app')
+  // =========================================================================
+  let waMktSubMode = 'posts'; // 'posts' | 'ads'
+
+  function renderWebAppMarketingTab() {
+    const headEl = document.getElementById('waMktHead');
+    const bodyEl = document.getElementById('waMktBody');
+    if (!headEl || !bodyEl) return;
+
+    const allPosts = typeof window.__fdlGetPosts === 'function' ? window.__fdlGetPosts() : [];
+    const allAds = typeof window.__fdlGetAds === 'function' ? window.__fdlGetAds() : [];
+    const waPosts = (allPosts || []).filter((p) => p && p.channel_scope === 'web_app');
+    const waAds = (allAds || []).filter((a) => a && a.channel_scope === 'web_app');
+    const kw = (document.getElementById('waMktSearchInput')?.value || '').trim().toLowerCase();
+
+    const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    const totalSpent = waAds.reduce((s, a) => s + (Number(a.spent) || 0), 0);
+    const totalViews = waAds.reduce((s, a) => s + (Number(a.views) || 0), 0);
+    setTxt('waMktMetricPosts', String(waPosts.length));
+    setTxt('waMktMetricAds', String(waAds.length));
+    setTxt('waMktMetricSpent', `${new Intl.NumberFormat('vi-VN').format(totalSpent)}đ`);
+    setTxt('waMktMetricViews', new Intl.NumberFormat('vi-VN').format(totalViews));
+
+    const bP = document.getElementById('btnWaMktTabPosts');
+    const bA = document.getElementById('btnWaMktTabAds');
+    if (bP && bA) {
+      bP.style.background = waMktSubMode === 'posts' ? '#0f172a' : '#fff';
+      bP.style.color = waMktSubMode === 'posts' ? '#fff' : '#475569';
+      bA.style.background = waMktSubMode === 'ads' ? '#0f172a' : '#fff';
+      bA.style.color = waMktSubMode === 'ads' ? '#fff' : '#475569';
+    }
+
+    if (waMktSubMode === 'posts') {
+      const rows = waPosts.filter((p) => !kw || String(p.title || '').toLowerCase().includes(kw) || String(p.url || '').toLowerCase().includes(kw));
+      setTxt('waMktCountSummary', `${rows.length} bài đăng Web App`);
+      headEl.innerHTML = '<tr><th>Nền tảng</th><th>Mã & Chủ đề bài đăng Web App</th><th>Ngày đăng</th><th>Trạng thái</th><th style="text-align:right; width:130px;">Thao tác</th></tr>';
+      if (!rows.length) {
+        bodyEl.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:40px; color:#64748b;">Chưa có bài đăng MXH nào cho Web App. Bấm <b>+ Bài đăng Web App</b> để thêm mới.</td></tr>';
+        return;
+      }
+      bodyEl.innerHTML = rows.map((p) => `
+        <tr>
+          <td style="font-weight:600; text-transform:capitalize;">${escapeHtml(p.platform || 'tiktok')}</td>
+          <td>
+            <div style="font-weight:600; color:#0f172a;">${escapeHtml(p.title || '-')}</div>
+            <div style="font-size:0.73rem; color:#64748b;">${escapeHtml(p.id || '')}${p.url ? ` • <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener" style="color:#059669;">Mở link ↗</a>` : ''}</div>
+          </td>
+          <td style="font-size:0.8rem; color:#475569;">${escapeHtml((p.posted_at || String(p.created_at || '').slice(0, 10)).split('-').reverse().join('/') || '-')}</td>
+          <td><span style="font-size:0.78rem; font-weight:600; color:#059669;">${escapeHtml(p.status || 'PUBLISHED')}</span></td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button type="button" class="btn-wamkt-edit-post" data-id="${escapeHtml(p.id)}" style="height:28px; padding:0 9px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-size:0.74rem; font-weight:600; cursor:pointer; margin-right:4px;">Sửa</button>
+            <button type="button" class="btn-wamkt-del-post" data-id="${escapeHtml(p.id)}" style="height:28px; padding:0 9px; border-radius:6px; border:1px solid #fecaca; background:#fff; color:#dc2626; font-size:0.74rem; font-weight:600; cursor:pointer;">Xóa</button>
+          </td>
+        </tr>
+      `).join('');
+    } else {
+      const rows = waAds.filter((a) => !kw || String(a.title || '').toLowerCase().includes(kw) || String(a.url || '').toLowerCase().includes(kw));
+      setTxt('waMktCountSummary', `${rows.length} chiến dịch Ads Web App`);
+      headEl.innerHTML = '<tr><th>Ngày chạy</th><th>Kênh & Chiến dịch Web App</th><th style="text-align:right;">Chi phí</th><th style="text-align:right;">Lượt xem / Click</th><th>Trạng thái</th><th style="text-align:right; width:130px;">Thao tác</th></tr>';
+      if (!rows.length) {
+        bodyEl.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:40px; color:#64748b;">Chưa có chiến dịch Ads nào riêng cho Web App. Bấm <b>+ Chiến dịch Ads Web App</b> để thêm mới.</td></tr>';
+        return;
+      }
+      bodyEl.innerHTML = rows.map((a) => `
+        <tr>
+          <td style="font-size:0.8rem; color:#475569;">${escapeHtml(String(a.start_date || a.date || '').split('-').reverse().join('/') || '-')}</td>
+          <td>
+            <div style="font-weight:600; color:#0f172a;">${escapeHtml(a.title || '-')}</div>
+            <div style="font-size:0.73rem; color:#64748b; text-transform:capitalize;">${escapeHtml(a.channel || 'tiktok')}</div>
+          </td>
+          <td style="text-align:right; font-weight:700; color:#0f172a; font-variant-numeric:tabular-nums;">${new Intl.NumberFormat('vi-VN').format(Number(a.spent) || 0)}đ</td>
+          <td style="text-align:right; font-size:0.8rem; color:#334155;">${new Intl.NumberFormat('vi-VN').format(Number(a.views) || 0)} xem • ${new Intl.NumberFormat('vi-VN').format(Number(a.button_clicks) || 0)} click</td>
+          <td><span style="font-size:0.78rem; font-weight:600; color:${a.status === 'ACTIVE' ? '#059669' : '#64748b'};">${escapeHtml(a.status || 'ACTIVE')}</span></td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button type="button" class="btn-wamkt-edit-ads" data-id="${escapeHtml(a.id)}" style="height:28px; padding:0 9px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-size:0.74rem; font-weight:600; cursor:pointer; margin-right:4px;">Sửa</button>
+            <button type="button" class="btn-wamkt-del-ads" data-id="${escapeHtml(a.id)}" style="height:28px; padding:0 9px; border-radius:6px; border:1px solid #fecaca; background:#fff; color:#dc2626; font-size:0.74rem; font-weight:600; cursor:pointer;">Xóa</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+  }
+
+  async function loadWebAppMarketingTab() {
+    if (typeof window.loadSocialPosts === 'function' && (!window.__fdlGetPosts || window.__fdlGetPosts().length === 0)) {
+      await window.loadSocialPosts();
+    }
+    if (typeof window.loadAdsCampaigns === 'function' && (!window.__fdlGetAds || window.__fdlGetAds().length === 0)) {
+      await window.loadAdsCampaigns();
+    }
+    renderWebAppMarketingTab();
+  }
+
+  document.getElementById('btnWaMktTabPosts')?.addEventListener('click', () => { waMktSubMode = 'posts'; renderWebAppMarketingTab(); });
+  document.getElementById('btnWaMktTabAds')?.addEventListener('click', () => { waMktSubMode = 'ads'; renderWebAppMarketingTab(); });
+  document.getElementById('waMktSearchInput')?.addEventListener('input', renderWebAppMarketingTab);
+  document.getElementById('btnWaMktAddPost')?.addEventListener('click', () => {
+    if (typeof window.openAddPostModal === 'function') window.openAddPostModal(null, 'web_app');
+  });
+  document.getElementById('btnWaMktAddAds')?.addEventListener('click', () => {
+    if (typeof window.openAddAdsModal === 'function') window.openAddAdsModal('web_app');
+  });
+  document.getElementById('waMktBody')?.addEventListener('click', async (e) => {
+    const ep = e.target.closest('.btn-wamkt-edit-post');
+    if (ep) {
+      const post = (window.__fdlGetPosts?.() || []).find((x) => x.id === ep.dataset.id);
+      if (post && typeof window.openAddPostModal === 'function') window.openAddPostModal(post, 'web_app');
+      return;
+    }
+    const dp = e.target.closest('.btn-wamkt-del-post');
+    if (dp && typeof window.deleteSocialPost === 'function') {
+      await window.deleteSocialPost(dp.dataset.id);
+      renderWebAppMarketingTab();
+      return;
+    }
+    const ea = e.target.closest('.btn-wamkt-edit-ads');
+    if (ea && typeof window.openEditAdsModal === 'function') {
+      window.openEditAdsModal(ea.dataset.id);
+      return;
+    }
+    const da = e.target.closest('.btn-wamkt-del-ads');
+    if (da && typeof window.deleteAdsCampaign === 'function') {
+      await window.deleteAdsCampaign(da.dataset.id);
+      renderWebAppMarketingTab();
+    }
+  });
+
+  // =========================================================================
+  // MODULE 5B: THIẾT BỊ HỖ TRỢ (AFFILIATE TIKTOK SHOP)
+  // =========================================================================
+  const HARDWARE_AFF_CATEGORIES = {
+    printer: 'Máy in hóa đơn & tem',
+    scanner: 'Đầu đọc mã vạch',
+    drawer: 'Ngăn kéo đựng tiền',
+    pos_terminal: 'Máy POS & Giá đỡ',
+    paper: 'Giấy in & Phụ kiện',
+    other: 'Thiết bị khác',
+  };
+
+  const DEFAULT_HARDWARE_AFFILIATES = [
+    {
+      id: 'HW-100001',
+      name: 'Máy in hóa đơn nhiệt Xprinter XP-N160II (K80)',
+      category: 'printer',
+      categoryLabel: HARDWARE_AFF_CATEGORIES.printer,
+      price: 1150000,
+      imageUrl: '',
+      badge: 'Bán chạy',
+      description: 'In khổ K80 USB/LAN, tự cắt giấy, tương thích RawBT & Web App',
+      affiliateUrl: '',
+      active: false,
+      sortOrder: 1,
+    },
+    {
+      id: 'HW-100002',
+      name: 'Máy in tem mã vạch nhiệt Xprinter XP-350B',
+      category: 'printer',
+      categoryLabel: HARDWARE_AFF_CATEGORIES.printer,
+      price: 1350000,
+      imageUrl: '',
+      badge: 'Phổ biến',
+      description: 'In tem dán ly trà sữa, tem mã vạch sản phẩm không cần mực',
+      affiliateUrl: '',
+      active: false,
+      sortOrder: 2,
+    },
+    {
+      id: 'HW-100003',
+      name: 'Đầu đọc mã vạch 2D có dây / QR Code',
+      category: 'scanner',
+      categoryLabel: HARDWARE_AFF_CATEGORIES.scanner,
+      price: 490000,
+      imageUrl: '',
+      badge: 'Đề xuất',
+      description: 'Quét nhanh mã vạch 1D/2D và mã QR trên màn hình điện thoại',
+      affiliateUrl: '',
+      active: false,
+      sortOrder: 3,
+    },
+    {
+      id: 'HW-100004',
+      name: 'Ngăn kéo đựng tiền thu ngân 4-5 ngăn kẹp',
+      category: 'drawer',
+      categoryLabel: HARDWARE_AFF_CATEGORIES.drawer,
+      price: 650000,
+      imageUrl: '',
+      badge: '',
+      description: 'Thép sơn tĩnh điện chắc chắn, tự bật mở khi in bill qua cổng RJ11',
+      affiliateUrl: '',
+      active: false,
+      sortOrder: 4,
+    },
+    {
+      id: 'HW-100005',
+      name: 'Giá đỡ máy POS / iPad xoay 360 độ hợp kim',
+      category: 'pos_terminal',
+      categoryLabel: HARDWARE_AFF_CATEGORIES.pos_terminal,
+      price: 320000,
+      imageUrl: '',
+      badge: '',
+      description: 'Xoay linh hoạt cho khách xem QR, hỗ trợ máy tính bảng 7-13 inch',
+      affiliateUrl: '',
+      active: false,
+      sortOrder: 5,
+    },
+    {
+      id: 'HW-100006',
+      name: 'Thùng 50 cuộn giấy in nhiệt K80x45mm',
+      category: 'paper',
+      categoryLabel: HARDWARE_AFF_CATEGORIES.paper,
+      price: 295000,
+      imageUrl: '',
+      badge: 'Tiết kiệm',
+      description: 'Giấy cảm nhiệt rõ nét, ít bụi giấy, bảo vệ đầu in máy K80',
+      affiliateUrl: '',
+      active: false,
+      sortOrder: 6,
+    },
+    {
+      id: 'HW-100007',
+      name: 'Cuộn giấy in tem decal nhiệt 50x30mm / 35x22mm',
+      category: 'paper',
+      categoryLabel: HARDWARE_AFF_CATEGORIES.paper,
+      price: 65000,
+      imageUrl: '',
+      badge: '',
+      description: 'Keo dính chắc cho tem dán ly F&B và tem giá siêu thị mini',
+      affiliateUrl: '',
+      active: false,
+      sortOrder: 7,
+    },
+    {
+      id: 'HW-100008',
+      name: 'Máy POS Android cầm tay tích hợp in bill 58mm',
+      category: 'pos_terminal',
+      categoryLabel: HARDWARE_AFF_CATEGORIES.pos_terminal,
+      price: 2650000,
+      imageUrl: '',
+      badge: 'All-in-one',
+      description: 'Màn hình cảm ứng 5.5 inch, pin trâu, in hóa đơn trực tiếp tại quầy',
+      affiliateUrl: '',
+      active: false,
+      sortOrder: 8,
+    },
+    {
+      id: 'HW-100009',
+      name: 'Cân điện tử in tem mã vạch siêu thị / thực phẩm',
+      category: 'other',
+      categoryLabel: HARDWARE_AFF_CATEGORIES.other,
+      price: 3450000,
+      imageUrl: '',
+      badge: '',
+      description: 'Cân tính tiền kết hợp in tem trọng lượng & mã vạch tự động',
+      affiliateUrl: '',
+      active: false,
+      sortOrder: 9,
+    },
+    {
+      id: 'HW-100010',
+      name: 'Loa thông báo chuyển khoản VietQR đọc số tiền',
+      category: 'other',
+      categoryLabel: HARDWARE_AFF_CATEGORIES.other,
+      price: 390000,
+      imageUrl: '',
+      badge: 'Mới',
+      description: 'Phát âm thanh báo tiền về tài khoản tức thì khi khách quét mã QR',
+      affiliateUrl: '',
+      active: false,
+      sortOrder: 10,
+    },
+  ];
+
+  let cachedHardwareAffiliates = [];
+  let hardwareAffiliatesDirty = false;
+
+  function sanitizeAffiliateUrl(rawUrl) {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) return '';
+    if (!/^https?:\/\//i.test(trimmed)) return null;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      if (!parsed.hostname) return null;
+      return trimmed;
+    } catch {
+      return null;
+    }
+  }
+
+  function normalizeHardwareAffiliateItem(raw, idx = 0) {
+    const cat = HARDWARE_AFF_CATEGORIES[raw?.category] ? raw.category : 'other';
+    const rawUrl = String(raw?.affiliateUrl || '').trim();
+    const safeUrl = rawUrl ? (sanitizeAffiliateUrl(rawUrl) || '') : '';
+    const canActivate = Boolean(raw?.active) && Boolean(safeUrl);
+    return {
+      id: String(raw?.id || `HW-${String(100001 + idx).padStart(6, '0')}`).trim().toUpperCase(),
+      name: String(raw?.name || '').trim(),
+      category: cat,
+      categoryLabel: HARDWARE_AFF_CATEGORIES[cat],
+      price: Math.max(0, Number(raw?.price || 0) || 0),
+      imageUrl: sanitizeAffiliateUrl(raw?.imageUrl || '') || '',
+      badge: String(raw?.badge || '').trim(),
+      description: String(raw?.description || '').trim(),
+      affiliateUrl: safeUrl,
+      active: canActivate,
+      sortOrder: Math.max(1, Number(raw?.sortOrder || idx + 1) || idx + 1),
+    };
+  }
+
+  function setHardwareAffiliatesDirty(isDirty) {
+    hardwareAffiliatesDirty = Boolean(isDirty);
+    const saveBtn = document.getElementById('btnSaveHardwareAffiliates');
+    if (saveBtn) {
+      saveBtn.textContent = hardwareAffiliatesDirty ? 'Lưu thay đổi *' : 'Lưu thay đổi';
+      saveBtn.style.background = hardwareAffiliatesDirty ? '#d97706' : '#059669';
+    }
+  }
+
+  function getNextHardwareId() {
+    let maxNum = 100000;
+    cachedHardwareAffiliates.forEach((it) => {
+      const m = String(it.id || '').match(/^HW-(\d{6,})$/i);
+      if (m) maxNum = Math.max(maxNum, Number(m[1]));
+    });
+    return `HW-${String(maxNum + 1).padStart(6, '0')}`;
+  }
+
+  function renderWebAppAffiliatesTable() {
+    const body = document.getElementById('waAffiliatesBody');
+    if (!body) return;
+    const kw = (document.getElementById('waAffSearchInput')?.value || '').trim().toLowerCase();
+    const catFilter = document.getElementById('waAffCategoryFilter')?.value || 'all';
+    const sorted = [...cachedHardwareAffiliates].sort((a, b) => (Number(a.sortOrder) || 999) - (Number(b.sortOrder) || 999));
+    const filtered = sorted.filter((it) => {
+      if (catFilter !== 'all' && it.category !== catFilter) return false;
+      if (!kw) return true;
+      return String(it.id || '').toLowerCase().includes(kw) ||
+        String(it.name || '').toLowerCase().includes(kw) ||
+        String(it.badge || '').toLowerCase().includes(kw) ||
+        String(it.description || '').toLowerCase().includes(kw) ||
+        String(it.affiliateUrl || '').toLowerCase().includes(kw);
+    });
+    const activeCount = cachedHardwareAffiliates.filter((it) => it.active && sanitizeAffiliateUrl(it.affiliateUrl)).length;
+    const sumEl = document.getElementById('waAffCountSummary');
+    if (sumEl) {
+      sumEl.innerHTML = `Hiển thị <b>${filtered.length}</b> / ${cachedHardwareAffiliates.length} thiết bị &bull; Đang bật: <b style="color:#059669;">${activeCount}</b>`;
+    }
+    if (!filtered.length) {
+      body.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:40px; color:#64748b;">Chưa có thiết bị nào phù hợp. Bấm <b>Nạp 10 mẫu thiết bị</b> hoặc <b>+ Thêm thiết bị</b> để bắt đầu.</td></tr>';
+      return;
+    }
+    const fmtM = (n) => `${new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0))}đ`;
+    body.innerHTML = filtered.map((it) => {
+      const idx = cachedHardwareAffiliates.indexOf(it);
+      const validUrl = sanitizeAffiliateUrl(it.affiliateUrl);
+      const isReady = Boolean(validUrl);
+      return `
+        <tr>
+          <td style="text-align:center; font-weight:700; color:#475569; font-variant-numeric:tabular-nums;">${Number(it.sortOrder) || idx + 1}</td>
+          <td>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span style="font-family:ui-monospace,monospace; font-size:0.72rem; font-weight:700; color:#475569; background:#f1f5f9; padding:1px 6px; border-radius:4px;">${escapeHtml(it.id)}</span>
+              <span style="font-weight:700; color:#0f172a; font-size:0.84rem;">${escapeHtml(it.name)}</span>
+              ${it.badge ? `<span style="font-size:0.68rem; font-weight:700; color:#047857; background:#ecfdf5; padding:1px 6px; border-radius:4px;">${escapeHtml(it.badge)}</span>` : ''}
+            </div>
+            ${it.description ? `<div style="font-size:0.74rem; color:#64748b; margin-top:3px; line-height:1.35;">${escapeHtml(it.description)}</div>` : ''}
+          </td>
+          <td style="font-size:0.78rem; color:#334155; font-weight:600;">${escapeHtml(HARDWARE_AFF_CATEGORIES[it.category] || it.categoryLabel || 'Thiết bị khác')}</td>
+          <td style="text-align:right; font-weight:700; color:#0f172a; font-variant-numeric:tabular-nums;">${fmtM(it.price)}</td>
+          <td>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <input type="url" class="wa-aff-inline-url wa-drawer-input" data-idx="${idx}" value="${escapeHtml(it.affiliateUrl || '')}" placeholder="Dán link TikTok Shop (https://...)" style="height:32px; font-size:0.76rem; padding:0 9px; flex:1; border-color:${it.affiliateUrl && !isReady ? '#dc2626' : '#cbd5e1'};" />
+              ${isReady ? `<a href="${escapeHtml(validUrl)}" target="_blank" rel="noopener noreferrer" title="Mở thử link" style="height:32px; padding:0 8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; color:#059669; font-size:0.74rem; font-weight:700; text-decoration:none; display:inline-flex; align-items:center;">↗</a>` : ''}
+            </div>
+            ${!it.affiliateUrl ? '<div style="font-size:0.70rem; color:#d97706; margin-top:2px;">Chưa gắn link — chưa thể bật hiển thị</div>' : (!isReady ? '<div style="font-size:0.70rem; color:#dc2626; margin-top:2px;">Link không hợp lệ (cần https://...)</div>' : '')}
+          </td>
+          <td style="text-align:center;">
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:0.76rem; font-weight:600; color:${it.active ? '#059669' : '#64748b'};">
+              <input type="checkbox" class="wa-aff-inline-active" data-idx="${idx}" ${it.active && isReady ? 'checked' : ''} style="width:16px; height:16px; accent-color:#059669; cursor:pointer;" />
+              <span>${it.active && isReady ? 'Đang bật' : 'Đang tắt'}</span>
+            </label>
+          </td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button type="button" class="btn-wa-aff-edit" data-idx="${idx}" style="height:28px; padding:0 9px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-size:0.74rem; font-weight:600; cursor:pointer; margin-right:4px;">Sửa</button>
+            <button type="button" class="btn-wa-aff-del" data-idx="${idx}" style="height:28px; padding:0 9px; border-radius:6px; border:1px solid #fecaca; background:#fff; color:#dc2626; font-size:0.74rem; font-weight:600; cursor:pointer;">Xóa</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  async function loadWebAppAffiliatesTab() {
+    if (typeof firebase === 'undefined' || !firebase.firestore) return;
+    const body = document.getElementById('waAffiliatesBody');
+    renderSkeletonRows(body, 7);
+    try {
+      const snap = await firebase.firestore().collection('webapp_catalog').doc('hardware_affiliates').get();
+      if (snap.exists && Array.isArray(snap.data()?.items)) {
+        cachedHardwareAffiliates = snap.data().items.map((item, idx) => normalizeHardwareAffiliateItem(item, idx));
+      } else {
+        cachedHardwareAffiliates = [];
+      }
+      setHardwareAffiliatesDirty(false);
+      syncSaasSelect(document.getElementById('waAffCategoryFilter'));
+      renderWebAppAffiliatesTable();
+    } catch (err) {
+      console.error('[WebApp Affiliates Tab]', err);
+      if (typeof showToast === 'function') showToast('Lỗi tải Thiết bị hỗ trợ: ' + (err.message || err), true);
+      if (body) body.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:36px; color:#64748b;">Không tải được danh mục thiết bị. Vui lòng bấm Làm mới.</td></tr>';
+    }
+  }
+
+  async function saveHardwareAffiliates() {
+    if (typeof firebase === 'undefined' || !firebase.firestore) return false;
+    const cleanItems = [];
+    for (let i = 0; i < cachedHardwareAffiliates.length; i += 1) {
+      const raw = cachedHardwareAffiliates[i];
+      const rawUrl = String(raw.affiliateUrl || '').trim();
+      const validatedUrl = sanitizeAffiliateUrl(rawUrl);
+      if (rawUrl && validatedUrl === null) {
+        if (typeof showToast === 'function') showToast(`Link TikTok Shop của "${raw.name || raw.id}" không hợp lệ (chỉ chấp nhận https:// hoặc http://).`, true);
+        return false;
+      }
+      if (raw.active && !validatedUrl) {
+        if (typeof showToast === 'function') showToast(`Không thể bật "${raw.name || raw.id}" khi chưa có link TikTok Shop hợp lệ.`, true);
+        return false;
+      }
+      cleanItems.push(normalizeHardwareAffiliateItem({ ...raw, affiliateUrl: validatedUrl || '' }, i));
+    }
+    cleanItems.sort((a, b) => a.sortOrder - b.sortOrder);
+
+    try {
+      const db = firebase.firestore();
+      const adminUser = firebase.auth && firebase.auth().currentUser;
+      const updatedBy = (adminUser && adminUser.email) || 'admin@filedilam.vn';
+      await db.collection('webapp_catalog').doc('hardware_affiliates').set({
+        items: cleanItems,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        updatedBy,
+      });
+      cachedHardwareAffiliates = cleanItems;
+      setHardwareAffiliatesDirty(false);
+      renderWebAppAffiliatesTable();
+      const activeCount = cleanItems.filter((x) => x.active && x.affiliateUrl).length;
+      logAdminAction({
+        action: 'UPDATE_HARDWARE_AFFILIATES',
+        targetUid: 'hardware_affiliates',
+        targetEmail: updatedBy,
+        summary: `Lưu ${cleanItems.length} thiết bị hỗ trợ Affiliate (${activeCount} thiết bị đang bật)`,
+      });
+      if (typeof showToast === 'function') showToast(`Đã lưu ${cleanItems.length} thiết bị hỗ trợ (${activeCount} đang hiển thị)!`);
+      return true;
+    } catch (err) {
+      console.error('[Save Hardware Affiliates]', err);
+      if (typeof showToast === 'function') showToast('Lỗi lưu danh mục thiết bị: ' + (err.message || err), true);
+      return false;
+    }
+  }
+
+  function openWaAffiliateDrawer(idx = -1) {
+    const drawer = document.getElementById('waAffiliateDrawer');
+    if (!drawer) return;
+    const isEdit = idx >= 0 && cachedHardwareAffiliates[idx];
+    const item = isEdit
+      ? cachedHardwareAffiliates[idx]
+      : {
+          id: getNextHardwareId(),
+          name: '',
+          category: 'printer',
+          price: 0,
+          imageUrl: '',
+          badge: '',
+          description: '',
+          affiliateUrl: '',
+          active: false,
+          sortOrder: cachedHardwareAffiliates.length + 1,
+        };
+    document.getElementById('waAffDrawerTitle').textContent = isEdit ? `Chỉnh sửa: ${item.id}` : 'Thêm thiết bị hỗ trợ mới';
+    document.getElementById('waAffEditIdx').value = String(isEdit ? idx : -1);
+    document.getElementById('waAffId').value = item.id || '';
+    document.getElementById('waAffSortOrder').value = String(item.sortOrder || cachedHardwareAffiliates.length + 1);
+    document.getElementById('waAffName').value = item.name || '';
+    document.getElementById('waAffCategory').value = item.category || 'printer';
+    syncSaasSelect(document.getElementById('waAffCategory'));
+    document.getElementById('waAffPrice').value = item.price ? formatVndDigits(item.price) : '';
+    document.getElementById('waAffBadge').value = item.badge || '';
+    document.getElementById('waAffImageUrl').value = item.imageUrl || '';
+    document.getElementById('waAffDescription').value = item.description || '';
+    document.getElementById('waAffUrl').value = item.affiliateUrl || '';
+    document.getElementById('waAffActive').checked = Boolean(item.active && sanitizeAffiliateUrl(item.affiliateUrl));
+    drawer.style.display = 'flex';
+  }
+
+  function closeWaAffiliateDrawer() {
+    const drawer = document.getElementById('waAffiliateDrawer');
+    if (drawer) drawer.style.display = 'none';
+  }
+
+  document.getElementById('waAffSearchInput')?.addEventListener('input', renderWebAppAffiliatesTable);
+  document.getElementById('waAffCategoryFilter')?.addEventListener('change', renderWebAppAffiliatesTable);
+  document.getElementById('btnRefreshWebAppAffiliates')?.addEventListener('click', loadWebAppAffiliatesTab);
+  document.getElementById('btnAddHardwareAffiliate')?.addEventListener('click', () => openWaAffiliateDrawer(-1));
+  document.getElementById('btnCloseWaAffDrawer')?.addEventListener('click', closeWaAffiliateDrawer);
+  document.getElementById('btnCancelWaAffDrawer')?.addEventListener('click', closeWaAffiliateDrawer);
+  document.getElementById('waAffPrice')?.addEventListener('input', (ev) => {
+    ev.target.value = formatVndDigits(ev.target.value);
+  });
+
+  document.getElementById('btnSeedHardwareAffiliates')?.addEventListener('click', () => {
+    const existingIds = new Set(cachedHardwareAffiliates.map((x) => String(x.id || '').toUpperCase()));
+    let added = 0;
+    DEFAULT_HARDWARE_AFFILIATES.forEach((tpl) => {
+      if (!existingIds.has(tpl.id)) {
+        cachedHardwareAffiliates.push(normalizeHardwareAffiliateItem(tpl, cachedHardwareAffiliates.length));
+        added += 1;
+      }
+    });
+    if (added > 0) setHardwareAffiliatesDirty(true);
+    renderWebAppAffiliatesTable();
+    if (typeof showToast === 'function') {
+      showToast(added > 0
+        ? `Đã nạp ${added} mẫu thiết bị POS (trạng thái Tắt, chưa gắn link). Dán link TikTok Shop và bấm Lưu thay đổi!`
+        : 'Tất cả 10 mẫu thiết bị đã có sẵn trong danh sách.');
+    }
+  });
+
+  document.getElementById('btnSaveHardwareAffiliates')?.addEventListener('click', saveHardwareAffiliates);
+
+  document.getElementById('waAffiliatesBody')?.addEventListener('input', (e) => {
+    const urlInput = e.target.closest('.wa-aff-inline-url');
+    if (!urlInput) return;
+    const idx = Number(urlInput.dataset.idx);
+    if (!Number.isInteger(idx) || !cachedHardwareAffiliates[idx]) return;
+    const rawVal = String(urlInput.value || '').trim();
+    cachedHardwareAffiliates[idx].affiliateUrl = rawVal;
+    const valid = sanitizeAffiliateUrl(rawVal);
+    if (!valid && cachedHardwareAffiliates[idx].active) {
+      cachedHardwareAffiliates[idx].active = false;
+    }
+    urlInput.style.borderColor = rawVal && !valid ? '#dc2626' : '#cbd5e1';
+    setHardwareAffiliatesDirty(true);
+  });
+
+  document.getElementById('waAffiliatesBody')?.addEventListener('change', (e) => {
+    const urlInput = e.target.closest('.wa-aff-inline-url');
+    if (urlInput) {
+      renderWebAppAffiliatesTable();
+      return;
+    }
+    const chk = e.target.closest('.wa-aff-inline-active');
+    if (!chk) return;
+    const idx = Number(chk.dataset.idx);
+    if (!Number.isInteger(idx) || !cachedHardwareAffiliates[idx]) return;
+    const item = cachedHardwareAffiliates[idx];
+    const validUrl = sanitizeAffiliateUrl(item.affiliateUrl);
+    if (chk.checked && !validUrl) {
+      chk.checked = false;
+      item.active = false;
+      if (typeof showToast === 'function') {
+        showToast('Vui lòng nhập link TikTok Shop hợp lệ (https://...) trước khi bật hiển thị!', true);
+      }
+      renderWebAppAffiliatesTable();
+      return;
+    }
+    item.affiliateUrl = validUrl || '';
+    item.active = Boolean(chk.checked);
+    setHardwareAffiliatesDirty(true);
+    renderWebAppAffiliatesTable();
+  });
+
+  document.getElementById('waAffiliatesBody')?.addEventListener('click', (e) => {
+    const editBtn = e.target.closest('.btn-wa-aff-edit');
+    if (editBtn) {
+      openWaAffiliateDrawer(Number(editBtn.dataset.idx));
+      return;
+    }
+    const delBtn = e.target.closest('.btn-wa-aff-del');
+    if (delBtn) {
+      const idx = Number(delBtn.dataset.idx);
+      const target = cachedHardwareAffiliates[idx];
+      if (!target) return;
+      if (!confirm(`Xóa thiết bị "${target.name || target.id}" khỏi danh sách?`)) return;
+      cachedHardwareAffiliates.splice(idx, 1);
+      setHardwareAffiliatesDirty(true);
+      renderWebAppAffiliatesTable();
+    }
+  });
+
+  document.getElementById('waAffiliateForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const idx = Number(document.getElementById('waAffEditIdx')?.value ?? -1);
+    const id = String(document.getElementById('waAffId')?.value || '').trim().toUpperCase();
+    const name = String(document.getElementById('waAffName')?.value || '').trim();
+    const category = document.getElementById('waAffCategory')?.value || 'other';
+    const price = parseVndDigits(document.getElementById('waAffPrice')?.value);
+    const badge = String(document.getElementById('waAffBadge')?.value || '').trim();
+    const rawImg = String(document.getElementById('waAffImageUrl')?.value || '').trim();
+    const description = String(document.getElementById('waAffDescription')?.value || '').trim();
+    const rawUrl = String(document.getElementById('waAffUrl')?.value || '').trim();
+    const wantsActive = Boolean(document.getElementById('waAffActive')?.checked);
+    const sortOrder = Math.max(1, parseInt(document.getElementById('waAffSortOrder')?.value || '1', 10) || 1);
+
+    if (!id || !name) {
+      if (typeof showToast === 'function') showToast('Vui lòng nhập đầy đủ Mã và Tên thiết bị.', true);
+      return;
+    }
+    const duplicate = cachedHardwareAffiliates.findIndex((it, i) => i !== idx && String(it.id || '').toUpperCase() === id);
+    if (duplicate >= 0) {
+      if (typeof showToast === 'function') showToast(`Mã thiết bị ${id} đã tồn tại.`, true);
+      return;
+    }
+    const validatedUrl = sanitizeAffiliateUrl(rawUrl);
+    if (rawUrl && validatedUrl === null) {
+      if (typeof showToast === 'function') showToast('Link TikTok Shop phải bắt đầu bằng https:// hoặc http:// (không chấp nhận javascript:).', true);
+      return;
+    }
+    if (wantsActive && !validatedUrl) {
+      if (typeof showToast === 'function') showToast('Không thể bật hiển thị khi link TikTok Shop đang trống hoặc không hợp lệ.', true);
+      return;
+    }
+    const validatedImg = sanitizeAffiliateUrl(rawImg);
+    if (rawImg && validatedImg === null) {
+      if (typeof showToast === 'function') showToast('URL ảnh sản phẩm phải bắt đầu bằng https:// hoặc http://.', true);
+      return;
+    }
+
+    const nextItem = normalizeHardwareAffiliateItem({
+      id,
+      name,
+      category,
+      price,
+      imageUrl: validatedImg || '',
+      badge,
+      description,
+      affiliateUrl: validatedUrl || '',
+      active: wantsActive && Boolean(validatedUrl),
+      sortOrder,
+    }, idx >= 0 ? idx : cachedHardwareAffiliates.length);
+
+    if (idx >= 0 && cachedHardwareAffiliates[idx]) {
+      cachedHardwareAffiliates[idx] = nextItem;
+    } else {
+      cachedHardwareAffiliates.push(nextItem);
+    }
+    closeWaAffiliateDrawer();
+    renderWebAppAffiliatesTable();
+    await saveHardwareAffiliates();
+  });
+
+  window.loadWebAppOrdersTab = loadWebAppOrdersTab;
+  window.renderWebAppOrdersTable = renderWebAppOrdersTable;
+  window.loadWebAppMarketingTab = loadWebAppMarketingTab;
+  window.renderWebAppMarketingTab = renderWebAppMarketingTab;
   window.loadWebAppMatrixTab = loadWebAppMatrixTab;
   window.loadWebAppTelemetryTab = loadWebAppTelemetryTab;
   window.__fdlRefreshMatrixCatalog = renderMatrixCatalog;
   window.loadWebAppEntitlementsTab = loadWebAppEntitlementsTab;
   window.loadWebAppPricingTab = renderWebAppPricingTab;
+  window.loadWebAppAffiliatesTab = loadWebAppAffiliatesTab;
   window.loadWebAppFeedbackTab = loadWebAppFeedbackTab;
   window.loadWebAppErrorsTab = loadWebAppErrorsTab;
   window.loadWebAppAuditLogTab = loadWebAppAuditLogTab;

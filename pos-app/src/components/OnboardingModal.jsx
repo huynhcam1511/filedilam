@@ -13,8 +13,14 @@ import {
 } from 'lucide-react';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import { INDUSTRY_PRESETS } from '../services/industryPresets';
+import {
+  BUSINESS_TYPE_LIST,
+  getDefaultBusinessTypesForIndustry,
+  INDUSTRY_PRESETS,
+  resolveIndustryPreset,
+} from '../services/industryPresets';
 import { slugifyShopName } from '../services/quota';
+import { generateShopCode } from '../services/posStore';
 
 const SALUTATIONS = ['Anh', 'Chị', 'Bạn', 'Shop'];
 
@@ -51,8 +57,10 @@ const INDUSTRY_GROUPS = [
 
 export default function OnboardingModal({
   open = false,
+  hasTrialSetup = false,
   initialShopName = '',
   initialIndustryId = 'retail_fnb',
+  initialBusinessTypes = null,
   initialOwnerName = '',
   initialProvince = '',
   onClose,
@@ -64,10 +72,16 @@ export default function OnboardingModal({
   const [industryId, setIndustryId] = useState(
     initialIndustryId && INDUSTRY_PRESETS[initialIndustryId] ? initialIndustryId : 'retail_fnb'
   );
+  const [businessTypes, setBusinessTypes] = useState(() =>
+    Array.isArray(initialBusinessTypes) && initialBusinessTypes.length > 0
+      ? initialBusinessTypes
+      : getDefaultBusinessTypesForIndustry(initialIndustryId || 'retail_fnb')
+  );
   const [openHours, setOpenHours] = useState('07:00 – 22:00');
   const [channels, setChannels] = useState(['Tại quầy (POS)']);
   const [mode, setMode] = useState('sample');
   const [shopName, setShopName] = useState(initialShopName || '');
+  const [shopCode, setShopCode] = useState(() => generateShopCode());
   const [slugStatus, setSlugStatus] = useState('idle'); // 'idle' | 'checking' | 'available' | 'owned' | 'taken' | 'error'
   const [slugError, setSlugError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -85,14 +99,18 @@ export default function OnboardingModal({
     setSalutation('Anh');
     setOwnerName(initialOwnerName || '');
     setShopName(initialShopName || '');
+    setShopCode(generateShopCode());
     setSlugStatus('idle');
     setSlugError('');
     setSubmitting(false);
-    const resolvedInd =
-      initialIndustryId && INDUSTRY_PRESETS[initialIndustryId] && initialIndustryId !== 'core'
-        ? initialIndustryId
-        : 'retail_fnb';
+    const resolvedPreset = resolveIndustryPreset(initialIndustryId || 'retail_fnb');
+    const resolvedInd = resolvedPreset.id && resolvedPreset.id !== 'core' ? resolvedPreset.id : 'retail_fnb';
     setIndustryId(resolvedInd);
+    setBusinessTypes(
+      Array.isArray(initialBusinessTypes) && initialBusinessTypes.length > 0
+        ? initialBusinessTypes
+        : getDefaultBusinessTypesForIndustry(resolvedInd)
+    );
     setOpenHours('07:00 – 22:00');
     setChannels(
       resolvedInd === 'ecom'
@@ -100,7 +118,7 @@ export default function OnboardingModal({
         : ['Tại quầy (POS)']
     );
     setMode('sample');
-  }, [open, initialIndustryId, initialOwnerName, initialShopName]);
+  }, [open, initialIndustryId, initialBusinessTypes, initialOwnerName, initialShopName]);
 
   useEffect(() => {
     if (!open || step !== 3) return undefined;
@@ -248,16 +266,222 @@ export default function OnboardingModal({
         salutation,
         ownerName: String(ownerName || '').trim(),
         industryId,
+        businessTypes: businessTypes.length > 0 ? businessTypes : ['commerce'],
         openHours: String(openHours || '').trim() || '07:00 – 22:00',
         channels: channels.length > 0 ? channels : ['Tại quầy (POS)'],
         mode,
         shopName: cleanShopName,
         shopSlug: slug,
+        shopCode,
       });
     } finally {
       setSubmitting(false);
     }
   };
+
+  const toggleBusinessType = (btId) => {
+    setBusinessTypes((prev) => {
+      if (prev.includes(btId)) {
+        return prev.length > 1 ? prev.filter((x) => x !== btId) : prev;
+      }
+      return [...prev, btId];
+    });
+  };
+
+  const handleQuickTrialComplete = () => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const resolvedName = cleanShopName || initialShopName || selectedPreset.defaultShopName || 'Cửa hàng của tôi';
+      onComplete?.({
+        salutation,
+        ownerName: String(ownerName || initialOwnerName || '').trim(),
+        industryId,
+        businessTypes: businessTypes.length > 0 ? businessTypes : getDefaultBusinessTypesForIndustry(industryId),
+        openHours: '07:00 – 22:00',
+        channels: ['Tại quầy (POS)'],
+        mode,
+        shopName: resolvedName,
+        shopSlug: slugifyShopName(resolvedName),
+        shopCode,
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (hasTrialSetup) {
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 animate-fade-in"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onboarding-modal-title"
+      >
+        <div className="max-w-xl w-full bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+          <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-slate-200 bg-white">
+            <div className="flex items-center justify-between gap-3 mb-2.5">
+              <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                {(cleanShopName || initialShopName) && (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 truncate">
+                    <Store className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
+                    <span className="truncate">{cleanShopName || initialShopName}</span>
+                  </span>
+                )}
+                {initialProvince ? (
+                  <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-light text-slate-900 shrink-0">
+                    <MapPin className="w-3 h-3 text-slate-500" />
+                    <span>{initialProvince}</span>
+                  </span>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={() => onClose?.()}
+                aria-label="Bỏ qua thiết lập nhanh"
+                className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-900 inline-flex items-center justify-center transition shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <h2
+              id="onboarding-modal-title"
+              className="text-lg font-bold font-heading text-slate-900 tracking-tight"
+            >
+              Chọn dữ liệu bắt đầu
+            </h2>
+            <p className="text-xs font-light text-slate-900 mt-1 leading-relaxed">
+              Dùng bộ dữ liệu mẫu để trải nghiệm hay Bắt đầu cửa hàng trống?
+            </p>
+          </div>
+
+          <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-4 bg-white">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setMode('sample')}
+                className={`text-left rounded-xl border p-4 transition flex flex-col justify-between gap-3 ${
+                  mode === 'sample'
+                    ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)]'
+                    : 'border-slate-200 bg-white hover:border-slate-300'
+                }`}
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center border ${
+                        mode === 'sample'
+                          ? 'bg-[var(--fdl-primary)] border-[var(--fdl-primary)] text-white'
+                          : 'bg-slate-50 border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      <Database className="w-4 h-4" />
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                      <span>Dùng thử nhanh</span>
+                    </span>
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold font-heading text-slate-900 flex items-center gap-1.5">
+                      <span>Dùng bộ dữ liệu mẫu</span>
+                      <Sparkles className="w-3.5 h-3.5 text-[var(--fdl-primary)]" />
+                    </div>
+                    <p className="text-xs font-light text-slate-900 mt-1 leading-relaxed">
+                      Nạp sẵn sản phẩm, đơn hàng &amp; thu chi mẫu theo ngành {selectedPreset.name}.
+                    </p>
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold">
+                  <span className={mode === 'sample' ? 'text-[var(--fdl-primary-text)]' : 'text-slate-700'}>
+                    {mode === 'sample' ? 'Đang chọn phương án này' : 'Nhấn để chọn'}
+                  </span>
+                  {mode === 'sample' ? <Check className="w-4 h-4 text-[var(--fdl-primary)]" /> : null}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMode('blank')}
+                className={`text-left rounded-xl border p-4 transition flex flex-col justify-between gap-3 ${
+                  mode === 'blank'
+                    ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)]'
+                    : 'border-slate-200 bg-white hover:border-slate-300'
+                }`}
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center border ${
+                        mode === 'blank'
+                          ? 'bg-[var(--fdl-primary)] border-[var(--fdl-primary)] text-white'
+                          : 'bg-slate-50 border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      <FilePlus2 className="w-4 h-4" />
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-900">
+                      <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
+                      <span>Bán hàng thật</span>
+                    </span>
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold font-heading text-slate-900">
+                      Bắt đầu cửa hàng trống
+                    </div>
+                    <p className="text-xs font-light text-slate-900 mt-1 leading-relaxed">
+                      Gian hàng sạch 0 dữ liệu mẫu, tự nhập sản phẩm và giao dịch thực tế.
+                    </p>
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold">
+                  <span className={mode === 'blank' ? 'text-[var(--fdl-primary-text)]' : 'text-slate-700'}>
+                    {mode === 'blank' ? 'Đang chọn phương án này' : 'Nhấn để chọn'}
+                  </span>
+                  {mode === 'blank' ? <Check className="w-4 h-4 text-[var(--fdl-primary)]" /> : null}
+                </div>
+              </button>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 text-[11px] font-light text-slate-900 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                Ngành: <strong className="font-semibold text-slate-900">{selectedPreset.name}</strong>
+              </span>
+              <span>•</span>
+              <span>
+                Loại hình:{' '}
+                <strong className="font-semibold text-slate-900">
+                  {BUSINESS_TYPE_LIST.filter((bt) => businessTypes.includes(bt.id))
+                    .map((bt) => bt.label)
+                    .join(', ') || 'Thương mại'}
+                </strong>
+              </span>
+            </div>
+          </div>
+
+          <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200 bg-white flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => onClose?.()}
+              className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
+            >
+              Bỏ qua
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={handleQuickTrialComplete}
+              className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            >
+              {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+              <span>{submitting ? 'Đang khởi tạo...' : 'Vào cửa hàng ngay'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const stepHeading =
     step === 1
@@ -410,7 +634,10 @@ export default function OnboardingModal({
                             <button
                               key={presetItem.id}
                               type="button"
-                              onClick={() => setIndustryId(presetItem.id)}
+                              onClick={() => {
+                                setIndustryId(presetItem.id);
+                                setBusinessTypes(getDefaultBusinessTypesForIndustry(presetItem.id));
+                              }}
                               className={`text-left px-3 py-2 rounded-lg border transition flex items-center justify-between gap-2 ${
                                 selected
                                   ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-slate-900'
@@ -434,6 +661,48 @@ export default function OnboardingModal({
                       </div>
                     </div>
                   ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-slate-900">
+                    Loại hình hoạt động (có thể chọn nhiều)
+                  </label>
+                  <span className="text-[11px] font-light text-slate-900">Tự động gợi ý theo ngành</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {BUSINESS_TYPE_LIST.map((bt) => {
+                    const checked = businessTypes.includes(bt.id);
+                    return (
+                      <button
+                        key={bt.id}
+                        type="button"
+                        onClick={() => toggleBusinessType(bt.id)}
+                        className={`text-left px-3 py-2 rounded-lg border transition flex items-start gap-2 ${
+                          checked
+                            ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-slate-900'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                            checked
+                              ? 'bg-[var(--fdl-primary)] border-[var(--fdl-primary)] text-white'
+                              : 'border-slate-300 bg-white'
+                          }`}
+                        >
+                          {checked ? <Check className="w-3 h-3" /> : null}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-xs font-semibold text-slate-900">{bt.label}</span>
+                          <span className="block text-[11px] font-light text-slate-900 leading-snug mt-0.5">
+                            {bt.description}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </>
@@ -544,7 +813,7 @@ export default function OnboardingModal({
                   <span className="font-light text-slate-900">
                     Link gian hàng:{' '}
                     <span className="font-mono font-semibold text-slate-900">
-                      filedilam.web.app/?shop={derivedSlug || 'cua-hang-cua-toi'}
+                      {`${typeof window !== 'undefined' && window.location?.host ? window.location.host : 'filedilam.web.app'}/?s=${shopCode}`}
                     </span>
                   </span>
                   {slugStatus === 'checking' && (
@@ -554,14 +823,14 @@ export default function OnboardingModal({
                     </span>
                   )}
                   {slugStatus === 'available' && (
-                    <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span className="inline-flex items-center gap-1.5 text-[var(--fdl-primary-text)] font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                       <span>Tên miền hợp lệ &amp; khả dụng</span>
                     </span>
                   )}
                   {slugStatus === 'owned' && (
-                    <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span className="inline-flex items-center gap-1.5 text-[var(--fdl-primary-text)] font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                       <span>Tên miền hợp lệ (thuộc tài khoản của bạn)</span>
                     </span>
                   )}

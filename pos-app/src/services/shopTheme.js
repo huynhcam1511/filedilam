@@ -315,7 +315,7 @@ export const SHOP_THEMES = COLOR_FAMILIES.reduce((acc, fam) => {
 }, {});
 
 function buildCustomTheme(hex) {
-  const clean = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : '#059669';
+  const clean = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : '#334155';
   return {
     id: `custom:${clean}`,
     familyId: 'custom',
@@ -339,46 +339,86 @@ export const COLOR_PAIR_PRESETS = [
 ];
 
 const STORAGE_KEY = 'fdl_shop_brand_v1';
+export const BRAND_PREFS_PREFIX = 'fdl_brand_prefs_';
+export const LAST_WS_STORAGE_KEY = 'fdl_last_ws_id';
 
 export function getBrandStorageKey(scopeKey = '') {
   const clean = String(scopeKey || '').trim();
   return clean ? `${STORAGE_KEY}_${clean}` : STORAGE_KEY;
 }
 
-export function loadShopBrand(scopeKey = '') {
+export function getBrandPrefsKey(scopeKey = '') {
+  const clean = String(scopeKey || '').trim();
+  return `${BRAND_PREFS_PREFIX}${clean || 'default'}`;
+}
+
+function readBrandJson(key) {
   try {
-    const key = getBrandStorageKey(scopeKey);
+    if (typeof localStorage === 'undefined') return null;
     const raw = localStorage.getItem(key);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      const tid = parsed.themeId || 'mint';
-      const stid = parsed.secondaryThemeId || 'amber';
-      const isValid = Boolean(SHOP_THEMES[tid]) || String(tid).startsWith('custom:#');
-      const isSecValid = Boolean(SHOP_THEMES[stid]) || String(stid).startsWith('custom:#');
-      return {
-        shopName: parsed.shopName || '',
-        tagline: parsed.tagline || '',
-        ownerName: parsed.ownerName || '',
-        taxCode: parsed.taxCode || '',
-        fiscalYear: parsed.fiscalYear || '',
-        logoUrl: parsed.logoUrl || '',
-        phone: parsed.phone || '',
-        address: parsed.address || '',
-        receiptFooter: parsed.receiptFooter || '',
-        themeId: isValid ? tid : 'mint',
-        secondaryThemeId: isSecValid ? stid : 'amber',
-        posShowImages: parsed.posShowImages !== false,
-      };
-    }
-  } catch {}
-  return { shopName: '', tagline: '', ownerName: '', taxCode: '', fiscalYear: '', logoUrl: '', phone: '', address: '', receiptFooter: '', themeId: 'mint', secondaryThemeId: 'amber', posShowImages: true };
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadShopBrand(scopeKey = '') {
+  const parsed = readBrandJson(getBrandStorageKey(scopeKey)) || readBrandJson(getBrandPrefsKey(scopeKey));
+  if (parsed) {
+    const tid = parsed.themeId || 'mint';
+    const stid = parsed.secondaryThemeId || 'amber';
+    const isValid = Boolean(SHOP_THEMES[tid]) || String(tid).startsWith('custom:#');
+    const isSecValid = Boolean(SHOP_THEMES[stid]) || String(stid).startsWith('custom:#');
+    return {
+      shopName: parsed.shopName || '',
+      tagline: parsed.tagline || '',
+      ownerName: parsed.ownerName || '',
+      taxCode: parsed.taxCode || '',
+      fiscalYear: parsed.fiscalYear || '',
+      logoUrl: parsed.logoUrl || '',
+      phone: parsed.phone || '',
+      province: parsed.province || '',
+      ward: parsed.ward || '',
+      address: parsed.address || '',
+      receiptFooter: parsed.receiptFooter || '',
+      receiptWifi: parsed.receiptWifi || '',
+      themeId: isValid ? tid : 'mint',
+      secondaryThemeId: isSecValid ? stid : 'amber',
+      posShowImages: parsed.posShowImages !== false,
+    };
+  }
+  return {
+    shopName: '',
+    tagline: '',
+    ownerName: '',
+    taxCode: '',
+    fiscalYear: '',
+    logoUrl: '',
+    phone: '',
+    province: '',
+    ward: '',
+    address: '',
+    receiptFooter: '',
+    receiptWifi: '',
+    themeId: 'mint',
+    secondaryThemeId: 'amber',
+    posShowImages: true,
+  };
 }
 
 export function saveShopBrand(brand, scopeKey = '') {
   try {
     const key = getBrandStorageKey(scopeKey);
+    const prefsKey = getBrandPrefsKey(scopeKey);
     const merged = { ...loadShopBrand(scopeKey), ...(brand || {}) };
-    localStorage.setItem(key, JSON.stringify(merged));
+    const serialized = JSON.stringify(merged);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, serialized);
+      localStorage.setItem(prefsKey, serialized);
+    }
+    applyBrandCssVars(merged.themeId, merged.secondaryThemeId);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('fdl-brand-updated', { detail: { ...merged, _scopeKey: scopeKey || '' } }));
     }
@@ -397,7 +437,7 @@ export function darkenHex(hex, ratio = 0.15) {
   const full = /^#([0-9a-f]{3})$/i.test(raw)
     ? `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`
     : raw;
-  if (!/^#[0-9a-f]{6}$/i.test(full)) return '#047857';
+  if (!/^#[0-9a-f]{6}$/i.test(full)) return '#1e293b';
   const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
   const r = Math.max(0, Math.min(255, Math.round(parseInt(full.slice(1, 3), 16) * (1 - clamped))));
   const g = Math.max(0, Math.min(255, Math.round(parseInt(full.slice(3, 5), 16) * (1 - clamped))));
@@ -418,6 +458,41 @@ export function buildThemeCssVars(themeId = 'mint', secondaryThemeId = 'amber') 
     '--fdl-secondary-soft': secTheme.light,
     '--fdl-secondary-text': secTheme.text,
   };
+}
+
+export function applyBrandCssVars(themeId = 'mint', secondaryThemeId = 'amber') {
+  if (typeof document === 'undefined' || !document.documentElement?.style) return null;
+  const vars = buildThemeCssVars(themeId, secondaryThemeId);
+  Object.entries(vars).forEach(([k, v]) => {
+    document.documentElement.style.setProperty(k, v);
+  });
+  return vars;
+}
+
+export function initBrandThemeSync() {
+  if (typeof document === 'undefined' || typeof localStorage === 'undefined') return null;
+  try {
+    const lastWsId = String(localStorage.getItem(LAST_WS_STORAGE_KEY) || '').trim();
+    const candidateKeys = [];
+    if (lastWsId) {
+      candidateKeys.push(getBrandPrefsKey(lastWsId), getBrandStorageKey(lastWsId));
+    }
+    candidateKeys.push(getBrandPrefsKey('default'), STORAGE_KEY);
+    for (const key of candidateKeys) {
+      const parsed = readBrandJson(key);
+      if (parsed && parsed.themeId) {
+        const isValid = Boolean(SHOP_THEMES[parsed.themeId]) || String(parsed.themeId).startsWith('custom:#');
+        if (isValid) {
+          return applyBrandCssVars(parsed.themeId, parsed.secondaryThemeId || 'amber');
+        }
+      }
+    }
+  } catch {}
+  return null;
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  initBrandThemeSync();
 }
 
 export function resizeImageToDataUrl(file, maxSize = 180) {

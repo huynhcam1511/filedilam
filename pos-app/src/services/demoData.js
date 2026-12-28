@@ -1105,7 +1105,193 @@ const INDUSTRY_DEMO_CONFIGS = {
   },
 };
 
-import { getIndustryPreset } from './industryPresets.js';
+import { getIndustryPreset, normalizeIndustryId } from './industryPresets.js';
+import {
+  DEFAULT_CASHBOOK_CATEGORIES,
+  DEFAULT_CUSTOMER_GROUPS,
+  DEFAULT_LOYALTY_CONFIG,
+  getDefaultCatalogs,
+} from './masterCatalogs.js';
+
+export function getExtraDemoCollections(industryId = 'retail_fnb') {
+  const normInd = normalizeIndustryId(industryId);
+  const catalogs = getDefaultCatalogs(normInd, {});
+  const productCategories = (catalogs.productCategories || []).map((name, idx) => ({
+    id: `CAT-${910001 + idx}`,
+    name,
+    sortOrder: idx + 1,
+    active: true,
+  }));
+
+  const isServiceInd = ['spa_salon', 'garage', 'wedding', 'rental', 'hotel_homestay', 'clinic'].includes(normInd);
+  const isEcomInd = normInd === 'ecom';
+  const optionGroups = isEcomInd
+    ? [
+        {
+          id: 'OPT-910001',
+          name: 'Quy cách đóng gói / Quà tặng',
+          multiSelect: true,
+          required: false,
+          options: [
+            { id: 'opt_giftbox', name: 'Hộp quà tặng + Ruy băng', priceDelta: 15000 },
+            { id: 'opt_card', name: 'Thiệp viết tay theo yêu cầu', priceDelta: 5000 },
+            { id: 'opt_shockproof', name: 'Bọc chống sốc 3 lớp', priceDelta: 0 },
+          ],
+          active: true,
+        },
+        {
+          id: 'OPT-910002',
+          name: 'Phân loại / Tông màu',
+          multiSelect: false,
+          required: false,
+          options: [
+            { id: 'opt_pastel', name: 'Tông Pastel hỗn hợp', priceDelta: 0 },
+            { id: 'opt_festive', name: 'Tông Đỏ – Vàng lễ hội', priceDelta: 0 },
+          ],
+          active: true,
+        },
+      ]
+    : isServiceInd
+    ? [
+        {
+          id: 'OPT-910001',
+          name: 'Gói kèm / Phụ thu dịch vụ',
+          multiSelect: true,
+          required: false,
+          options: [
+            { id: 'opt_vip', name: 'Phòng VIP / Riêng tư', priceDelta: 50000 },
+            { id: 'opt_home', name: 'Phục vụ tận nơi', priceDelta: 100000 },
+          ],
+          active: true,
+        },
+      ]
+    : [
+        {
+          id: 'OPT-910001',
+          name: 'Kích cỡ (Size)',
+          multiSelect: false,
+          required: true,
+          options: [
+            { id: 'opt_m', name: 'Size M (Tiêu chuẩn)', priceDelta: 0 },
+            { id: 'opt_l', name: 'Size L (Lớn)', priceDelta: 6000 },
+          ],
+          active: true,
+        },
+        {
+          id: 'OPT-910002',
+          name: 'Topping / Tùy chọn thêm',
+          multiSelect: true,
+          required: false,
+          options: [
+            { id: 'opt_tc', name: 'Trân châu đường đen', priceDelta: 8000 },
+            { id: 'opt_kc', name: 'Kem cheese béo', priceDelta: 10000 },
+          ],
+          active: true,
+        },
+      ];
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const bookings = isEcomInd
+    ? [
+        {
+          id: 'BOK-910001',
+          customerName: 'Chị Ngọc Hân (CTV)',
+          customerPhone: '0977112233',
+          date: todayIso,
+          time: '14:30',
+          serviceSummary: 'Đặt trước 10 Set Hoa Tulip + Túi kính (Nhận tại kho)',
+          items: [],
+          staffId: 'EMP-200001',
+          staffName: 'Nguyễn Ngọc Trâm',
+          depositAmount: 300000,
+          depositTxnId: 'TXN-910001',
+          status: 'confirmed',
+          note: 'Đóng gói sẵn theo thùng sỉ để khách qua lấy chiều nay',
+        },
+        {
+          id: 'BOK-910002',
+          customerName: 'Anh Minh Hoàng',
+          customerPhone: '0913445782',
+          date: todayIso,
+          time: '16:00',
+          serviceSummary: 'Hẹn xem mẫu Kẽm nhung ánh kim & Chốt đơn sỉ',
+          items: [],
+          staffId: 'EMP-200002',
+          staffName: 'Phạm Hoàng Nam',
+          depositAmount: 0,
+          status: 'pending',
+          note: 'Chờ xác nhận khung giờ ghé kho',
+        },
+      ]
+    : [
+        {
+          id: 'BOK-910001',
+          customerName: 'Chị Ngọc Hân',
+          customerPhone: '0977112233',
+          date: todayIso,
+          time: '14:30',
+          serviceSummary: isServiceInd ? 'Gói dịch vụ tiêu chuẩn (Đặt trước)' : 'Đặt bàn 4 người + 2 phần nước',
+          items: [],
+          staffId: 'EMP-100001',
+          staffName: 'Nguyễn Minh Anh',
+          depositAmount: 200000,
+          depositTxnId: 'TXN-910001',
+          status: 'confirmed',
+          note: 'Khách hẹn đúng giờ chiều nay',
+        },
+        {
+          id: 'BOK-910002',
+          customerName: 'Anh Minh Hoàng',
+          customerPhone: '0913445782',
+          date: todayIso,
+          time: '16:00',
+          serviceSummary: isServiceInd ? 'Lịch hẹn tư vấn / bảo dưỡng' : 'Đặt trước đơn mang về',
+          items: [],
+          staffId: 'EMP-100002',
+          staffName: 'Trần Quốc Bảo',
+          depositAmount: 0,
+          status: 'pending',
+          note: 'Chờ xác nhận khung giờ',
+        },
+      ];
+
+  const combos = isEcomInd
+    ? [
+        {
+          id: 'CMB-910001',
+          name: 'Combo Set Tulip + Túi Kính & Thiệp Chúc Mừng',
+          price: 89000,
+          items: [
+            { productId: 'PRD-200002', name: 'Set Làm Hoa Tulip Kẽm Nhung (Đủ Phụ Kiện)', qty: 1 },
+            { productId: 'PRD-200012', name: 'Túi Kính Trong Đựng Bó Hoa + Thiệp Chúc Mừng (10 Cái)', qty: 1 },
+          ],
+          active: true,
+        },
+      ]
+    : [];
+
+  const priceBooks = isEcomInd
+    ? [
+        { id: 'PRB-910001', name: 'Bảng giá Bán lẻ chuẩn', channel: 'Tại kho (POS)', adjustmentType: 'percent', adjustmentVal: 0, active: true, isDefault: true },
+        { id: 'PRB-910002', name: 'Bảng giá Online / Livestream', channel: 'Online', adjustmentType: 'percent', adjustmentVal: -5, active: true, isDefault: false },
+        { id: 'PRB-910003', name: 'Bảng giá Khách sỉ / CTV', channel: 'Khách sỉ / Đại lý', adjustmentType: 'percent', adjustmentVal: -15, active: true, isDefault: false },
+      ]
+    : [
+        { id: 'PRB-910001', name: 'Bảng giá tiêu chuẩn', channel: 'Tại quán (POS)', adjustmentType: 'percent', adjustmentVal: 0, active: true, isDefault: true },
+        { id: 'PRB-910002', name: 'Bảng giá Khách sỉ / Đặt nhóm', channel: 'Khách sỉ', adjustmentType: 'percent', adjustmentVal: -10, active: true, isDefault: false },
+      ];
+
+  return {
+    bookings,
+    productCategories,
+    optionGroups,
+    combos,
+    priceBooks,
+    customerGroups: DEFAULT_CUSTOMER_GROUPS.map((g) => ({ ...g })),
+    cashbookCategories: DEFAULT_CASHBOOK_CATEGORIES.map((c) => ({ ...c })),
+    loyaltyConfig: { ...DEFAULT_LOYALTY_CONFIG },
+  };
+}
 
 export function getDemoDataset(industryId) {
   if (industryId === 'ecom') {

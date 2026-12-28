@@ -1,12 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
-import { ChevronDown, MoreVertical, Plus, Printer, Search, Trash2 } from 'lucide-react';
+import { ChevronDown, HelpCircle, MoreVertical, Pencil, Plus, Printer, Search, Trash2, X } from 'lucide-react';
 import { db } from '../firebase';
 import { EXPENSE_GROUPS } from './CoreOperationsPages';
+import { isDateLocked, loadSecurityConfig, normalizeDateToYmd } from '../services/auditLog';
+import { DEFAULT_CASHBOOK_CATEGORIES } from '../services/masterCatalogs';
+import { deleteWorkspaceSubdoc, generateRecordId, saveWorkspaceSubdoc } from '../services/posStore';
 import SaasSelect from '../components/SaaSSelect';
 import FilterDropdown from '../components/FilterDropdown';
 import SideDrawer from '../components/SideDrawer';
 import ConfirmDialog from '../components/ConfirmDialog';
+import ReceiptModal from '../components/ReceiptModal';
 
 const PARTNER_TYPE_OPTIONS = [
   { value: 'customer', label: 'Khách hàng' },
@@ -70,36 +74,97 @@ function parseDmyStrict(val) {
   return null;
 }
 
-function escapeHtml(val) {
-  return String(val ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+function formatLockYmdToDmy(ymd) {
+  const norm = normalizeDateToYmd(ymd);
+  if (!norm) return '';
+  return `${norm.slice(8, 10)}/${norm.slice(5, 7)}/${norm.slice(0, 4)}`;
+}
+
+const PNL_GROUP_OPTIONS = {
+  in: [
+    { value: 'G1', label: 'G1. Đặt cọc' },
+    { value: 'G2', label: 'G2. Thu nhập khác' },
+    { value: 'cashflow', label: 'Thu công nợ (Ngoài P&L)' },
+    { value: 'non_pnl', label: 'Không tính P&L' },
+  ],
+  out: [
+    { value: 'F', label: 'F. Chi phí vận hành' },
+    { value: 'cashflow', label: 'Nhập kho / Trả NCC (Ngoài P&L)' },
+    { value: 'non_pnl', label: 'Không tính P&L' },
+  ],
+};
+
+function getPnlLabelByGroup(type, pnlGroup, includeInPnl) {
+  if (!includeInPnl) return 'Ngoài P&L';
+  const list = PNL_GROUP_OPTIONS[type] || PNL_GROUP_OPTIONS.out;
+  return list.find((it) => it.value === pnlGroup)?.label || (type === 'in' ? 'G2. Thu nhập khác' : 'F. Chi phí vận hành');
 }
 
 export default function CashbookPage({
   user = null,
   wsId,
+  workspace = null,
+  shopBrand = null,
+  preset = null,
+  securityConfig = null,
   cashbook,
+  cashbookCategories = [],
   catalogs,
   partners = [],
   orders = [],
   stockIns = [],
   branchId = '',
   isDemoMode,
+  roleMode = 'owner',
+  initialSubTab = 'list',
   onLocalAdd,
   onLocalDelete,
+  onSaveSubdoc,
+  onDeleteSubdoc,
+  onOpenTour,
+  onLogAudit,
+  onToast,
   defaultCollectorName = '',
 }) {
   const resolvedDefaultCollector = (defaultCollectorName || '').trim() || 'Chủ cửa hàng';
+  const resolvedSecurityConfig = useMemo(
+    () => securityConfig || loadSecurityConfig(wsId, user?.email || ''),
+    [securityConfig, wsId, user?.email]
+  );
+
+  const [subTab, setSubTab] = useState(initialSubTab === 'categories' ? 'categories' : 'list');
+  useEffect(() => {
+    if (initialSubTab === 'list' || initialSubTab === 'categories') {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab]);
 
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
+  const [catQuery, setCatQuery] = useState('');
+  const [catTypeFilter, setCatTypeFilter] = useState('ALL');
+  const [catPnlFilter, setCatPnlFilter] = useState('ALL');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState(null);
   const [confirmDeleteRow, setConfirmDeleteRow] = useState(null);
+  const [printCashTx, setPrintCashTx] = useState(null);
+  const [pageError, setPageError] = useState('');
+  const [selectedCashbookCatId, setSelectedCashbookCatId] = useState('');
+
+  // Cashbook Categories CRUD state
+  const [catDrawerOpen, setCatDrawerOpen] = useState(false);
+  const [editingCat, setEditingCat] = useState(null);
+  const [catName, setCatName] = useState('');
+  const [catType, setCatType] = useState('out');
+  const [catPnlGroup, setCatPnlGroup] = useState('F');
+  const [catIncludeInPnl, setCatIncludeInPnl] = useState(true);
+  const [catNote, setCatNote] = useState('');
+  const [catFormError, setCatFormError] = useState('');
+  const [catSaving, setCatSaving] = useState(false);
+  const [confirmDeleteCat, setConfirmDeleteCat] = useState(null);
+  const [localCatsFallback, setLocalCatsFallback] = useState(() =>
+    DEFAULT_CASHBOOK_CATEGORIES.map((c) => ({ ...c }))
+  );
 
   const [type, setType] = useState('in');
   const [expenseGroup, setExpenseGroup] = useState('Nhập hàng');
@@ -191,67 +256,159 @@ export default function CashbookPage({
   }, [filtered]);
 
   const printCashVoucher = (entry) => {
-    const win = window.open('', '_blank', 'width=460,height=680');
-    if (!win) return;
-    const isOut = entry.type === 'out';
-    const voucherHeading = isOut ? 'PHIẾU CHI TIỀN' : 'PHIẾU THU TIỀN';
-    const partnerRole = PARTNER_TYPE_LABELS[entry.partnerType] || 'Đối tượng';
-    const pnlLabel = entry.includeInPnl === false ? 'Không hạch toán Lãi / Lỗ' : 'Có hạch toán Lãi / Lỗ';
+    if (!entry) return;
+    setPrintCashTx(entry);
+  };
 
-    win.document.write(`<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8" />
-  <title>${escapeHtml(voucherHeading)} ${escapeHtml(entry.id)}</title>
-  <style>
-    body { font-family: system-ui, -apple-system, sans-serif; padding: 24px; font-size: 12px; color: #0f172a; max-width: 420px; margin: 0 auto; }
-    .header { text-align: center; border-bottom: 1px dashed #cbd5e1; padding-bottom: 12px; margin-bottom: 12px; }
-    .header h2 { margin: 0 0 4px; font-size: 16px; letter-spacing: 0.4px; }
-    .meta { font-size: 11px; color: #475569; }
-    .row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
-    .label { color: #64748b; }
-    .value { font-weight: 600; text-align: right; }
-    .amount-box { margin: 12px 0; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; }
-    .amount-val { font-size: 16px; font-weight: 700; }
-    .signs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; text-align: center; font-size: 11px; color: #475569; }
-    .sign-line { margin-top: 42px; font-weight: 600; color: #0f172a; }
-    hr { border: none; border-top: 1px dashed #cbd5e1; margin: 10px 0; }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <h2>${escapeHtml(voucherHeading)}</h2>
-    <div class="meta">Mã phiếu: <strong>${escapeHtml(entry.id)}</strong> • Ngày: ${escapeHtml(entry.date)}</div>
-  </div>
-  <div class="row"><span class="label">Nội dung:</span><span class="value">${escapeHtml(entry.title)}</span></div>
-  ${entry.expenseGroup ? `<div class="row"><span class="label">Nhóm chi phí:</span><span class="value">${escapeHtml(entry.expenseGroup)}</span></div>` : ''}
-  <div class="row"><span class="label">${escapeHtml(partnerRole)}:</span><span class="value">${escapeHtml(entry.partner || 'Khách lẻ')}</span></div>
-  <div class="row"><span class="label">Người lập phiếu:</span><span class="value">${escapeHtml(entry.collectorName || 'Chủ cửa hàng')}</span></div>
-  <div class="row"><span class="label">Quỹ / Tài khoản:</span><span class="value">${escapeHtml(entry.accountLabel || 'Tiền mặt tại két')}</span></div>
-  <div class="row"><span class="label">Hạch toán P&amp;L:</span><span class="value">${escapeHtml(pnlLabel)}</span></div>
-  ${entry.refCode ? `<div class="row"><span class="label">Mã tham chiếu:</span><span class="value">${escapeHtml(entry.refCode)}</span></div>` : ''}
-  ${entry.note ? `<div class="row"><span class="label">Ghi chú:</span><span class="value">${escapeHtml(entry.note)}</span></div>` : ''}
-  <div class="amount-box">
-    <span class="label">Số tiền (${isOut ? 'Chi' : 'Thu'}):</span>
-    <span class="amount-val">${escapeHtml(formatVnd(entry.amount))}</span>
-  </div>
-  <div class="signs">
-    <div>
-      <div>Người ${isOut ? 'nhận tiền' : 'nộp tiền'}</div>
-      <div class="sign-line">${escapeHtml(entry.partner || '')}</div>
-    </div>
-    <div>
-      <div>Người lập phiếu</div>
-      <div class="sign-line">${escapeHtml(entry.collectorName || 'Chủ cửa hàng')}</div>
-    </div>
-  </div>
-  <script>window.print();</script>
-</body>
-</html>`);
-    win.document.close();
+  const effectiveCategories = useMemo(() => {
+    const remote = Array.isArray(cashbookCategories) && cashbookCategories.length > 0
+      ? cashbookCategories.filter((c) => c && c.active !== false)
+      : localCatsFallback;
+    return remote;
+  }, [cashbookCategories, localCatsFallback]);
+
+  const filteredCategories = useMemo(() => {
+    const q = catQuery.trim().toLowerCase();
+    return effectiveCategories.filter((c) => {
+      if (catTypeFilter !== 'ALL' && c.type !== catTypeFilter) return false;
+      const inPnl = c.includeInPnl !== false;
+      if (catPnlFilter === 'pnl' && !inPnl) return false;
+      if (catPnlFilter === 'non_pnl' && inPnl) return false;
+      if (!q) return true;
+      return (
+        String(c.id || '').toLowerCase().includes(q) ||
+        String(c.name || '').toLowerCase().includes(q) ||
+        String(c.pnlLabel || '').toLowerCase().includes(q)
+      );
+    });
+  }, [effectiveCategories, catQuery, catTypeFilter, catPnlFilter]);
+
+  const saveCategoryDoc = async (payload) => {
+    if (typeof onSaveSubdoc === 'function') {
+      return onSaveSubdoc('cashbookCategories', payload);
+    }
+    const saved = await saveWorkspaceSubdoc(wsId, 'cashbookCategories', payload, { isDemoMode });
+    setLocalCatsFallback((prev) => {
+      const exists = prev.some((x) => x.id === saved.id);
+      return exists ? prev.map((x) => (x.id === saved.id ? { ...x, ...saved } : x)) : [saved, ...prev];
+    });
+    return saved;
+  };
+
+  const deleteCategoryDoc = async (catId) => {
+    const softArchive = roleMode !== 'owner' && !isDemoMode;
+    if (typeof onDeleteSubdoc === 'function') {
+      return onDeleteSubdoc('cashbookCategories', catId, { softArchive });
+    }
+    await deleteWorkspaceSubdoc(wsId, 'cashbookCategories', catId, { isDemoMode, softArchive });
+    setLocalCatsFallback((prev) => prev.filter((x) => x.id !== catId));
+  };
+
+  const openCreateCatDrawer = () => {
+    setEditingCat(null);
+    setCatName('');
+    setCatType('out');
+    setCatPnlGroup('F');
+    setCatIncludeInPnl(true);
+    setCatNote('');
+    setCatFormError('');
+    setCatDrawerOpen(true);
+  };
+
+  const openEditCatDrawer = (cat) => {
+    if (!cat) return;
+    setEditingCat(cat);
+    setCatName(cat.name || '');
+    const t = cat.type === 'in' ? 'in' : 'out';
+    setCatType(t);
+    setCatPnlGroup(cat.pnlGroup || (t === 'in' ? 'G2' : 'F'));
+    setCatIncludeInPnl(cat.includeInPnl !== false);
+    setCatNote(cat.note || '');
+    setCatFormError('');
+    setCatDrawerOpen(true);
+  };
+
+  const handleSaveCategory = async (e) => {
+    e.preventDefault();
+    if (catSaving) return;
+    const cleanName = catName.trim();
+    if (!cleanName) {
+      setCatFormError('Vui lòng nhập tên loại phiếu Thu – Chi.');
+      return;
+    }
+    setCatFormError('');
+    setCatSaving(true);
+    try {
+      const nextId = editingCat?.id || generateRecordId('CBC');
+      const payload = {
+        ...(editingCat || {}),
+        id: nextId,
+        key: editingCat?.key || nextId.toLowerCase(),
+        name: cleanName,
+        type: catType,
+        pnlGroup: catIncludeInPnl ? catPnlGroup : 'non_pnl',
+        pnlLabel: getPnlLabelByGroup(catType, catPnlGroup, catIncludeInPnl),
+        includeInPnl: Boolean(catIncludeInPnl),
+        note: catNote.trim(),
+        active: true,
+      };
+      await saveCategoryDoc(payload);
+      onLogAudit?.(
+        editingCat ? 'UPDATE' : 'CREATE',
+        'Loại phiếu Thu – Chi',
+        `${editingCat ? 'Cập nhật' : 'Thêm'} loại phiếu "${cleanName}" (${nextId}) • ${
+          payload.includeInPnl ? 'Tính vào P&L' : 'Ngoài P&L'
+        }`
+      );
+      onToast?.(
+        editingCat ? `Đã cập nhật loại phiếu "${cleanName}".` : `Đã thêm loại phiếu "${cleanName}".`,
+        'success'
+      );
+      setCatDrawerOpen(false);
+    } catch (err) {
+      setCatFormError(`Không thể lưu loại phiếu: ${err?.message || 'Vui lòng thử lại.'}`);
+    } finally {
+      setCatSaving(false);
+    }
+  };
+
+  const handleToggleCatPnl = async (cat) => {
+    if (!cat || catSaving) return;
+    setCatSaving(true);
+    try {
+      const nextInclude = cat.includeInPnl === false;
+      const nextGroup = nextInclude
+        ? cat.pnlGroup && cat.pnlGroup !== 'non_pnl'
+          ? cat.pnlGroup
+          : cat.type === 'in'
+          ? 'G2'
+          : 'F'
+        : 'non_pnl';
+      const payload = {
+        ...cat,
+        includeInPnl: nextInclude,
+        pnlGroup: nextGroup,
+        pnlLabel: getPnlLabelByGroup(cat.type, nextGroup, nextInclude),
+      };
+      await saveCategoryDoc(payload);
+      onLogAudit?.(
+        'UPDATE',
+        'Loại phiếu Thu – Chi',
+        `${nextInclude ? 'Bật' : 'Tắt'} hạch toán P&L cho "${cat.name}" (${cat.id})`
+      );
+      onToast?.(
+        `Đã ${nextInclude ? 'bật' : 'tắt'} hạch toán P&L cho "${cat.name}".`,
+        'success'
+      );
+    } catch (err) {
+      onToast?.(`Lỗi cập nhật loại phiếu: ${err?.message || 'Thử lại sau'}`, 'error');
+    } finally {
+      setCatSaving(false);
+    }
   };
 
   const resetForm = () => {
+    setSelectedCashbookCatId('');
     setTitle('');
     setAmount('');
     setPartnerType('customer');
@@ -293,6 +450,12 @@ export default function CashbookPage({
       setShowExtended(true);
       return;
     }
+    if (isDateLocked(parsedDate, resolvedSecurityConfig)) {
+      setFormError(
+        `Kỳ dữ liệu trước ngày ${formatLockYmdToDmy(resolvedSecurityConfig.lockBeforeDate)} đã được khóa sổ kế toán.`
+      );
+      return;
+    }
 
     setFormError('');
     setSaving(true);
@@ -312,10 +475,14 @@ export default function CashbookPage({
           (p) => partner.trim() && String(p.name || '').toLowerCase() === partner.trim().toLowerCase()
         );
 
+      const matchedCatObj = effectiveCategories.find((c) => c.id === selectedCashbookCatId);
       const entry = {
         id,
         type,
-        ...(type === 'out' ? { expenseGroup, categoryId: matchedExpCat?.id || expenseGroup } : { categoryId: title.trim() || 'CAT-THU-KHAC' }),
+        ...(matchedCatObj ? { pnlGroup: matchedCatObj.pnlGroup || '', category: matchedCatObj.name } : {}),
+        ...(type === 'out'
+          ? { expenseGroup, categoryId: matchedCatObj?.id || matchedExpCat?.id || expenseGroup }
+          : { categoryId: matchedCatObj?.id || title.trim() || 'CAT-THU-KHAC' }),
         accountId: matchedAccount?.id || (accountLabel.toLowerCase().includes('vietqr') ? 'bank' : 'cash'),
         accountLabel,
         title: cleanTitle,
@@ -362,8 +529,28 @@ export default function CashbookPage({
     await saveEntry({ shouldPrint: false });
   };
 
-  const handleDelete = async (id) => {
+  const handleDelete = async (rowOrId) => {
     setOpenMenuId(null);
+    const targetRow =
+      rowOrId && typeof rowOrId === 'object'
+        ? rowOrId
+        : (cashbook || []).find((c) => c.id === rowOrId);
+    const id = targetRow?.id || rowOrId;
+    if (!id) return;
+    if (
+      targetRow &&
+      isDateLocked(
+        targetRow.dateStr || targetRow.date || targetRow.createdAt,
+        resolvedSecurityConfig
+      )
+    ) {
+      setPageError(
+        `Kỳ dữ liệu trước ngày ${formatLockYmdToDmy(resolvedSecurityConfig.lockBeforeDate)} đã được khóa sổ kế toán.`
+      );
+      setTimeout(() => setPageError(''), 4000);
+      return;
+    }
+    setPageError('');
     if (!isDemoMode && wsId && user?.uid) {
       await deleteDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', id));
     }
@@ -372,61 +559,234 @@ export default function CashbookPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
+      {/* Unified Sticky Toolbar */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="relative w-64">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm mã phiếu, nội dung, đối tượng..."
-              className="w-full h-9 pl-8 pr-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
-            />
-          </div>
-          <FilterDropdown
-            label="Phân loại"
-            value={typeFilter}
-            onChange={setTypeFilter}
-            options={[
-              { value: 'ALL', label: 'Tất cả' },
-              { value: 'in', label: 'Sổ Thu' },
-              { value: 'out', label: 'Sổ Chi' },
-            ]}
-          />
+          {subTab === 'list' ? (
+            <>
+              <div className="relative w-56">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Tìm mã phiếu, nội dung..."
+                  className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    aria-label="Xóa tìm kiếm"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <FilterDropdown
+                label="Phân loại"
+                value={typeFilter}
+                onChange={setTypeFilter}
+                options={[
+                  { value: 'ALL', label: 'Tất cả' },
+                  { value: 'in', label: 'Sổ Thu' },
+                  { value: 'out', label: 'Sổ Chi' },
+                ]}
+              />
+            </>
+          ) : (
+            <>
+              <div className="relative w-56">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={catQuery}
+                  onChange={(e) => setCatQuery(e.target.value)}
+                  placeholder="Tìm tên loại phiếu, mã..."
+                  className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                />
+                {catQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setCatQuery('')}
+                    aria-label="Xóa tìm kiếm"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <FilterDropdown
+                label="Loại"
+                value={catTypeFilter}
+                onChange={setCatTypeFilter}
+                options={[
+                  { value: 'ALL', label: 'Tất cả' },
+                  { value: 'in', label: 'Phiếu Thu' },
+                  { value: 'out', label: 'Phiếu Chi' },
+                ]}
+              />
+              <FilterDropdown
+                label="Hạch toán P&L"
+                value={catPnlFilter}
+                onChange={setCatPnlFilter}
+                options={[
+                  { value: 'ALL', label: 'Tất cả' },
+                  { value: 'pnl', label: 'Tính vào P&L' },
+                  { value: 'non_pnl', label: 'Ngoài P&L' },
+                ]}
+              />
+            </>
+          )}
+
+          {pageError && (
+            <span className="text-xs font-medium text-rose-600">{pageError}</span>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={openNewDrawer}
-          className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" /> Ghi Thu / Chi
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {onOpenTour && (
+            <button
+              type="button"
+              onClick={() => onOpenTour(subTab === 'categories' ? 'cashbook_categories' : 'cashbook')}
+              title="Hướng dẫn nhanh"
+              aria-label="Hướng dẫn nhanh"
+              className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-[var(--fdl-primary-text)] inline-flex items-center justify-center transition shrink-0"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={subTab === 'categories' ? openCreateCatDrawer : openNewDrawer}
+            className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{subTab === 'categories' ? 'Thêm loại phiếu' : 'Ghi Thu / Chi'}</span>
+          </button>
+        </div>
       </header>
 
+      {subTab === 'categories' ? (
+        <div className="flex-1 min-h-0 overflow-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="text-xs font-semibold text-slate-700">
+                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-32">Mã</th>
+                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Tên loại phiếu Thu – Chi</th>
+                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-28">Phân loại</th>
+                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Nhóm báo cáo P&amp;L</th>
+                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-44">Tính vào Lãi / Lỗ (P&amp;L)</th>
+                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right w-24">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredCategories.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-5 py-12 text-center text-xs font-light text-slate-900">
+                    Không tìm thấy loại phiếu Thu – Chi phù hợp.
+                  </td>
+                </tr>
+              ) : (
+                filteredCategories.map((cat) => {
+                  const inPnl = cat.includeInPnl !== false;
+                  const isIn = cat.type === 'in';
+                  return (
+                    <tr
+                      key={cat.id}
+                      onClick={() => openEditCatDrawer(cat)}
+                      className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                    >
+                      <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                        {cat.id}
+                      </td>
+                      <td className="px-3.5 py-2.5">
+                        <div className="text-[13px] font-medium text-slate-900">{cat.name}</div>
+                        {cat.note && <div className="text-[11px] font-light text-slate-900">{cat.note}</div>}
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+                          <span className={`w-1.5 h-1.5 rounded-full ${isIn ? 'bg-[var(--fdl-primary)]' : 'bg-rose-500'}`} />
+                          <span className={isIn ? 'text-[var(--fdl-primary-text)]' : 'text-rose-600'}>
+                            {isIn ? 'Phiếu Thu' : 'Phiếu Chi'}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-2.5 text-xs font-light text-slate-900 whitespace-nowrap">
+                        {cat.pnlLabel || getPnlLabelByGroup(cat.type, cat.pnlGroup, inPnl)}
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            disabled={catSaving}
+                            checked={inPnl}
+                            onChange={() => handleToggleCatPnl(cat)}
+                            className="w-4 h-4 accent-[var(--fdl-primary)] cursor-pointer"
+                          />
+                          <span className={`text-xs font-medium ${inPnl ? 'text-slate-900' : 'text-slate-500'}`}>
+                            {inPnl ? 'Có tính P&L' : 'Ngoài P&L'}
+                          </span>
+                        </label>
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openEditCatDrawer(cat)}
+                            title="Chỉnh sửa"
+                            className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          {!cat.system && (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteCat(cat)}
+                              title="Xóa loại phiếu"
+                              className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <>
+
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
+        <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Tổng Thu</p>
-          <p className="text-base font-bold font-heading text-emerald-700 tabular-nums mt-0.5">
+          <p
+            className={
+              'text-base font-bold font-heading text-emerald-700 tabular-nums mt-0.5' // semantic-status
+            }
+          >
             {formatVnd(cashTotals.totalIn)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+        <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Tổng Chi</p>
           <p className="text-base font-bold font-heading text-rose-600 tabular-nums mt-0.5">
             {formatVnd(cashTotals.totalOut)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+        <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Chênh lệch Thu – Chi</p>
           <p className={`text-base font-bold font-heading tabular-nums mt-0.5 ${cashTotals.net >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
             {formatVnd(cashTotals.net)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+        <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Số phiếu Thu / Chi</p>
           <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{filtered.length} phiếu</p>
         </div>
@@ -463,7 +823,7 @@ export default function CashbookPage({
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
                         c.type === 'in'
-                          ? 'bg-emerald-600'
+                          ? 'bg-emerald-600' // semantic-status
                           : c.type === 'out'
                           ? 'bg-rose-500'
                           : 'bg-amber-500'
@@ -472,7 +832,7 @@ export default function CashbookPage({
                     <span
                       className={
                         c.type === 'in'
-                          ? 'text-emerald-700'
+                          ? 'text-emerald-700' // semantic-status
                           : c.type === 'out'
                           ? 'text-rose-600'
                           : 'text-amber-600'
@@ -505,7 +865,7 @@ export default function CashbookPage({
                 <td
                   className={`px-3.5 py-2.5 text-right text-xs font-medium tabular-nums whitespace-nowrap ${
                     c.type === 'in'
-                      ? 'text-emerald-700'
+                      ? 'text-emerald-700' // semantic-status
                       : c.type === 'out'
                       ? 'text-rose-600'
                       : 'text-amber-600'
@@ -561,6 +921,8 @@ export default function CashbookPage({
           </tbody>
         </table>
       </div>
+        </>
+      )}
 
       <SideDrawer
         open={drawerOpen}
@@ -625,6 +987,34 @@ export default function CashbookPage({
             ))}
           </div>
         </div>
+
+        {effectiveCategories.filter((c) => c.type === type).length > 0 && (
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Loại phiếu Thu – Chi</label>
+            <SaasSelect
+              value={selectedCashbookCatId}
+              size="md"
+              placeholder="Chọn loại phiếu Thu – Chi..."
+              onChange={(cid) => {
+                setSelectedCashbookCatId(cid);
+                const found = effectiveCategories.find((c) => c.id === cid);
+                if (found) {
+                  setIncludeInPnl(found.includeInPnl !== false);
+                  if (!title.trim()) setTitle(found.name);
+                }
+              }}
+              options={[
+                { value: '', label: '-- Chọn loại phiếu --' },
+                ...effectiveCategories
+                  .filter((c) => c.type === type)
+                  .map((c) => ({
+                    value: c.id,
+                    label: `${c.name}${c.includeInPnl === false ? ' (Ngoài P&L)' : ''}`,
+                  })),
+              ]}
+            />
+          </div>
+        )}
 
         {type === 'out' && (
           <div>
@@ -819,6 +1209,138 @@ export default function CashbookPage({
         </div>
       </SideDrawer>
 
+      {/* SideDrawer Thêm / Sửa Loại phiếu Thu – Chi */}
+      <SideDrawer
+        open={catDrawerOpen}
+        onClose={() => !catSaving && setCatDrawerOpen(false)}
+        title={editingCat ? `Sửa loại phiếu (${editingCat.id})` : 'Thêm loại phiếu Thu – Chi'}
+        subtitle="Cấu hình nhóm sổ quỹ & tự động hạch toán vào Báo cáo Lãi / Lỗ"
+        onSubmit={handleSaveCategory}
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={catSaving}
+              onClick={() => setCatDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={catSaving}
+              className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white text-xs font-semibold"
+            >
+              {catSaving ? 'Đang lưu...' : editingCat ? 'Lưu thay đổi' : 'Lưu loại phiếu'}
+            </button>
+          </>
+        }
+      >
+        {catFormError && (
+          <div role="alert" className="border-l-2 border-rose-600 pl-3 py-1 text-xs font-medium text-rose-600">
+            {catFormError}
+          </div>
+        )}
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Tên loại phiếu Thu – Chi *</label>
+          <input
+            type="text"
+            required
+            value={catName}
+            onChange={(e) => setCatName(e.target.value)}
+            placeholder="VD: Thu tiền đặt cọc, Chi sửa chữa thiết bị..."
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">Phân loại</label>
+          <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-slate-100 p-0.5">
+            {[
+              { id: 'in', label: 'Phiếu Thu' },
+              { id: 'out', label: 'Phiếu Chi' },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={Boolean(editingCat?.system)}
+                onClick={() => {
+                  setCatType(opt.id);
+                  setCatPnlGroup(opt.id === 'in' ? 'G2' : 'F');
+                }}
+                className={`h-8 rounded-md text-xs font-semibold transition ${
+                  catType === opt.id
+                    ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <label className="flex items-center gap-2.5 pt-3 border-t border-slate-100 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={catIncludeInPnl}
+            onChange={(e) => setCatIncludeInPnl(e.target.checked)}
+            className="w-4 h-4 accent-[var(--fdl-primary)]"
+          />
+          <span className="text-xs font-medium text-slate-900">
+            Hạch toán vào Báo cáo Lãi / Lỗ (P&amp;L)
+          </span>
+        </label>
+
+        {catIncludeInPnl && (
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Nhóm trên Báo cáo P&amp;L</label>
+            <SaasSelect
+              size="md"
+              value={catPnlGroup}
+              onChange={setCatPnlGroup}
+              options={PNL_GROUP_OPTIONS[catType] || PNL_GROUP_OPTIONS.out}
+            />
+          </div>
+        )}
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Ghi chú</label>
+          <input
+            type="text"
+            value={catNote}
+            onChange={(e) => setCatNote(e.target.value)}
+            placeholder="Mô tả ngắn quy tắc sử dụng..."
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+          />
+        </div>
+      </SideDrawer>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteCat)}
+        tone="danger"
+        title="Xóa loại phiếu Thu – Chi?"
+        description={
+          confirmDeleteCat
+            ? `Bạn chắc chắn muốn xóa loại phiếu "${confirmDeleteCat.name}" (${confirmDeleteCat.id})? Các phiếu Thu – Chi đã lập trước đó vẫn được giữ nguyên.`
+            : ''
+        }
+        confirmLabel="Xóa loại phiếu"
+        onClose={() => setConfirmDeleteCat(null)}
+        onConfirm={async () => {
+          if (confirmDeleteCat) {
+            try {
+              await deleteCategoryDoc(confirmDeleteCat.id);
+              onLogAudit?.('DELETE', 'Loại phiếu Thu – Chi', `Xóa loại phiếu "${confirmDeleteCat.name}" (${confirmDeleteCat.id})`);
+              onToast?.(`Đã xóa loại phiếu "${confirmDeleteCat.name}".`, 'success');
+            } catch (err) {
+              onToast?.(`Không thể xóa loại phiếu: ${err?.message || 'Thử lại sau'}`, 'error');
+            }
+          }
+        }}
+      />
+
       <ConfirmDialog
         open={Boolean(confirmDeleteRow)}
         tone="danger"
@@ -831,9 +1353,29 @@ export default function CashbookPage({
         confirmLabel="Xóa giao dịch"
         onClose={() => setConfirmDeleteRow(null)}
         onConfirm={() => {
-          if (confirmDeleteRow) handleDelete(confirmDeleteRow.id);
+          if (confirmDeleteRow) handleDelete(confirmDeleteRow);
         }}
       />
+
+      {printCashTx && (
+        <ReceiptModal
+          docType={printCashTx.type === 'in' ? 'cash_in' : 'cash_out'}
+          docData={{
+            ...printCashTx,
+            partnerName: printCashTx.partner || printCashTx.partnerName || '',
+            reason: printCashTx.title || printCashTx.reason || printCashTx.note || '',
+            paymentMethod: printCashTx.paymentMethod || printCashTx.accountId || 'cash',
+            accountLabel:
+              printCashTx.accountLabel ||
+              paymentAccounts.find((a) => a.id === printCashTx.accountId)?.label ||
+              '',
+          }}
+          workspace={workspace}
+          shopBrand={shopBrand}
+          preset={preset}
+          onClose={() => setPrintCashTx(null)}
+        />
+      )}
     </div>
   );
 }

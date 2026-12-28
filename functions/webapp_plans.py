@@ -19,13 +19,31 @@ WEBAPP_PLAN_SKUS = {
         "duration_days": 30,
         "appUrl": "/",
     },
+    "webapp_plan_go_3month": {
+        "name": "Gói Cơ bản — Web App File Đi Làm (3 Tháng)",
+        "price": 57000,
+        "appId": "pos",
+        "tier": "go",
+        "billing_cycle": "3month",
+        "duration_days": 90,
+        "appUrl": "/",
+    },
+    "webapp_plan_go_6month": {
+        "name": "Gói Cơ bản — Web App File Đi Làm (6 Tháng • Tặng +1 tháng)",
+        "price": 114000,
+        "appId": "pos",
+        "tier": "go",
+        "billing_cycle": "6month",
+        "duration_days": 210,
+        "appUrl": "/",
+    },
     "webapp_plan_go_yearly": {
-        "name": "Gói Cơ bản — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
-        "price": 190000,
+        "name": "Gói Cơ bản — Web App File Đi Làm (12 Tháng • Tặng +2 tháng)",
+        "price": 228000,
         "appId": "pos",
         "tier": "go",
         "billing_cycle": "yearly",
-        "duration_days": 365,
+        "duration_days": 420,
         "appUrl": "/",
     },
     "webapp_plan_go_2year": {
@@ -46,13 +64,31 @@ WEBAPP_PLAN_SKUS = {
         "duration_days": 30,
         "appUrl": "/",
     },
+    "webapp_plan_plus_3month": {
+        "name": "Gói Nâng cao — Web App File Đi Làm (3 Tháng)",
+        "price": 147000,
+        "appId": "pos",
+        "tier": "plus",
+        "billing_cycle": "3month",
+        "duration_days": 90,
+        "appUrl": "/",
+    },
+    "webapp_plan_plus_6month": {
+        "name": "Gói Nâng cao — Web App File Đi Làm (6 Tháng • Tặng +1 tháng)",
+        "price": 294000,
+        "appId": "pos",
+        "tier": "plus",
+        "billing_cycle": "6month",
+        "duration_days": 210,
+        "appUrl": "/",
+    },
     "webapp_plan_plus_yearly": {
-        "name": "Gói Nâng cao — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
-        "price": 490000,
+        "name": "Gói Nâng cao — Web App File Đi Làm (12 Tháng • Tặng +2 tháng)",
+        "price": 588000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "yearly",
-        "duration_days": 365,
+        "duration_days": 420,
         "appUrl": "/",
     },
     "webapp_plan_plus_2year": {
@@ -73,13 +109,31 @@ WEBAPP_PLAN_SKUS = {
         "duration_days": 30,
         "appUrl": "/",
     },
+    "webapp_plan_pro_3month": {
+        "name": "Gói Chuyên nghiệp — Web App File Đi Làm (3 Tháng)",
+        "price": 297000,
+        "appId": "pos",
+        "tier": "pro",
+        "billing_cycle": "3month",
+        "duration_days": 90,
+        "appUrl": "/",
+    },
+    "webapp_plan_pro_6month": {
+        "name": "Gói Chuyên nghiệp — Web App File Đi Làm (6 Tháng • Tặng +1 tháng)",
+        "price": 594000,
+        "appId": "pos",
+        "tier": "pro",
+        "billing_cycle": "6month",
+        "duration_days": 210,
+        "appUrl": "/",
+    },
     "webapp_plan_pro_yearly": {
-        "name": "Gói Chuyên nghiệp — Web App File Đi Làm (1 Năm • Tiết kiệm 2 tháng)",
-        "price": 990000,
+        "name": "Gói Chuyên nghiệp — Web App File Đi Làm (12 Tháng • Tặng +2 tháng)",
+        "price": 1188000,
         "appId": "pos",
         "tier": "pro",
         "billing_cycle": "yearly",
-        "duration_days": 365,
+        "duration_days": 420,
         "appUrl": "/",
     },
     "webapp_plan_pro_2year": {
@@ -101,14 +155,64 @@ WEBAPP_PLAN_SKUS = {
         "extra_branches": 1,
         "appUrl": "/",
     },
+    "webapp_addon_branch_3month": {
+        "name": "Mở thêm 1 Chi nhánh phụ (3 Tháng)",
+        "price": 147000,
+        "appId": "pos",
+        "tier": "addon_branch",
+        "billing_cycle": "3month",
+        "duration_days": 90,
+        "extra_branches": 1,
+        "appUrl": "/",
+    },
+    "webapp_addon_branch_6month": {
+        "name": "Mở thêm 1 Chi nhánh phụ (6 Tháng • Tặng +1 tháng)",
+        "price": 294000,
+        "appId": "pos",
+        "tier": "addon_branch",
+        "billing_cycle": "6month",
+        "duration_days": 210,
+        "extra_branches": 1,
+        "appUrl": "/",
+    },
     "webapp_addon_branch_yearly": {
-        "name": "Mở thêm 1 Chi nhánh phụ (1 Năm)",
-        "price": 250000,
+        "name": "Mở thêm 1 Chi nhánh phụ (12 Tháng • Tặng +2 tháng)",
+        "price": 588000,
         "appId": "pos",
         "tier": "addon_branch",
         "billing_cycle": "yearly",
-        "duration_days": 365,
+        "duration_days": 420,
         "extra_branches": 1,
+        "appUrl": "/",
+    },
+    "webapp_addon_warehouse_3month": {
+        "name": "Mở thêm 1 Kho hàng (3 Tháng)",
+        "price": 87000,
+        "appId": "pos",
+        "tier": "addon_warehouse",
+        "billing_cycle": "3month",
+        "duration_days": 90,
+        "extra_warehouses": 1,
+        "appUrl": "/",
+    },
+    "webapp_addon_warehouse_6month": {
+        "name": "Mở thêm 1 Kho hàng (6 Tháng • Tặng +1 tháng)",
+        "price": 174000,
+        "appId": "pos",
+        "tier": "addon_warehouse",
+        "billing_cycle": "6month",
+        "duration_days": 210,
+        "extra_warehouses": 1,
+        "appUrl": "/",
+    },
+    "webapp_addon_warehouse_yearly": {
+        "name": "Mở thêm 1 Kho hàng (12 Tháng • Tặng +2 tháng)",
+        "price": 348000,
+        "appId": "pos",
+        "tier": "addon_warehouse",
+        "billing_cycle": "yearly",
+        "duration_days": 420,
+        "extra_warehouses": 1,
         "appUrl": "/",
     },
     "webapp_addon_staff_monthly": {
@@ -144,6 +248,7 @@ _STANDARD_TIERS = {
         "maxStaff": 0,
         "maxManagers": 0,
         "maxBranches": 1,
+        "maxWarehouses": 1,
         "maxDevices": 1,
         "monthlyProActions": 5,
     },
@@ -151,56 +256,100 @@ _STANDARD_TIERS = {
         "label": "Go (19k/tháng • +2 Nhân viên)",
         "maxProducts": 300,
         "monthlyOrders": 1500,
-        "weeklyOrders": 400,
+        "weeklyOrders": 450,
         "maxStaff": 2,
         "maxManagers": 0,
         "maxBranches": 1,
+        "maxWarehouses": 1,
         "maxDevices": 3,
         "monthlyProActions": 10,
     },
     "plus": {
-        "label": "Plus (49k/tháng • 1 QL & 4 NV)",
+        "label": "Plus (49k/tháng • 2 Quản lý & 8 Nhân viên • 3.000 đơn • 8 thiết bị)",
         "maxProducts": 1000,
-        "monthlyOrders": 2500,
-        "weeklyOrders": 700,
-        "maxStaff": 5,
-        "maxManagers": 1,
+        "monthlyOrders": 3000,
+        "weeklyOrders": 900,
+        "maxStaff": 10,
+        "maxManagers": 2,
         "maxBranches": 1,
-        "maxDevices": 6,
+        "maxWarehouses": 1,
+        "maxDevices": 8,
         "monthlyProActions": 20,
     },
     "starter": {
-        "label": "Plus (49k/tháng • 1 QL & 4 NV)",
+        "label": "Plus (49k/tháng • 2 Quản lý & 8 Nhân viên • 3.000 đơn • 8 thiết bị)",
         "maxProducts": 1000,
-        "monthlyOrders": 2500,
-        "weeklyOrders": 700,
-        "maxStaff": 5,
-        "maxManagers": 1,
+        "monthlyOrders": 3000,
+        "weeklyOrders": 900,
+        "maxStaff": 10,
+        "maxManagers": 2,
         "maxBranches": 1,
-        "maxDevices": 6,
+        "maxWarehouses": 1,
+        "maxDevices": 8,
+        "monthlyProActions": 20,
+    },
+    "lifetime_plus": {
+        "label": "Plus Trọn đời (2 Quản lý & 8 Nhân viên • 3.000 đơn • 8 thiết bị)",
+        "maxProducts": 1000,
+        "monthlyOrders": 3000,
+        "weeklyOrders": 900,
+        "maxStaff": 10,
+        "maxManagers": 2,
+        "maxBranches": 1,
+        "maxWarehouses": 1,
+        "maxDevices": 8,
         "monthlyProActions": 20,
     },
     "lifetime": {
-        "label": "Pro Trọn đời (Chuỗi 5 CN)",
+        "label": "Pro Trọn đời (5 CN, 5 Quản lý & 35 Nhân viên)",
         "maxProducts": 5000,
-        "monthlyOrders": 5000,
-        "maxStaff": 20,
+        "monthlyOrders": 10000,
+        "weeklyOrders": -1,
+        "maxStaff": 40,
         "maxManagers": 5,
         "maxBranches": 5,
+        "maxWarehouses": 5,
+        "maxDevices": -1,
+        "monthlyProActions": -1,
+    },
+    "lifetime_pro": {
+        "label": "Pro Trọn đời (5 CN, 5 Quản lý & 35 Nhân viên)",
+        "maxProducts": 5000,
+        "monthlyOrders": 10000,
+        "weeklyOrders": -1,
+        "maxStaff": 40,
+        "maxManagers": 5,
+        "maxBranches": 5,
+        "maxWarehouses": 5,
         "maxDevices": -1,
         "monthlyProActions": -1,
     },
     "pro": {
-        "label": "Pro (99k/tháng • 5 CN, 5 QL & 15 NV)",
+        "label": "Pro (99k/tháng • 5 CN, 5 Quản lý & 35 Nhân viên)",
         "maxProducts": 5000,
         "monthlyOrders": 10000,
-        "maxStaff": 20,
+        "weeklyOrders": -1,
+        "maxStaff": 40,
         "maxManagers": 5,
         "maxBranches": 5,
+        "maxWarehouses": 5,
         "maxDevices": -1,
         "monthlyProActions": -1,
     },
 }
+
+NUMERIC_QUOTA_KEYS = (
+    "maxProducts",
+    "monthlyOrders",
+    "weeklyOrders",
+    "maxStaff",
+    "maxManagers",
+    "maxBranches",
+    "maxWarehouses",
+    "maxDevices",
+    "maxOwnerDevices",
+    "monthlyProActions",
+)
 
 WEBAPP_PLAN_CONFIG = {
     "default": _STANDARD_TIERS,
@@ -219,20 +368,110 @@ TIER_RANK = {
 }
 
 BASE_PLAN_TIERS = ("free", "go", "starter", "plus", "pro", "lifetime", "lifetime_plus", "lifetime_pro")
-ADDON_PLAN_TIERS = ("addon_branch", "addon_staff")
+ADDON_PLAN_TIERS = ("addon_branch", "addon_warehouse", "addon_staff")
 
 
 def get_plan_limits(app_id: str, tier: str) -> dict:
     """Trả về bản sao cấu hình hạn mức cho (app_id, tier)."""
     clean_app = str(app_id or "default").strip().lower()
     clean_tier = str(tier or "free").strip().lower()
-    if clean_tier == "lifetime_plus":
+    if clean_tier in ("lifetime_plus", "starter"):
         clean_tier = "plus"
-    elif clean_tier == "lifetime_pro":
+    elif clean_tier in ("lifetime_pro", "lifetime"):
         clean_tier = "pro"
     app_cfg = WEBAPP_PLAN_CONFIG.get(clean_app) or WEBAPP_PLAN_CONFIG["default"]
     limits = app_cfg.get(clean_tier) or app_cfg["free"]
     return dict(limits)
+
+
+def merge_grandfathered_limits(standard_base: dict, locked_limits: dict) -> dict:
+    """
+    Merge hạn mức Grandfathering theo quy tắc bảo toàn & tự nâng lên mức chuẩn mới cao hơn:
+    lấy max(standard_base[k], locked_limits[k]), trong đó -1 (không giới hạn) luôn thắng.
+    """
+    merged = dict(standard_base or get_plan_limits("pos", "free"))
+    if not isinstance(locked_limits, dict):
+        return merged
+    for key, raw_locked in locked_limits.items():
+        if key in NUMERIC_QUOTA_KEYS:
+            try:
+                locked_val = int(raw_locked)
+            except (TypeError, ValueError):
+                continue
+            base_raw = merged.get(key)
+            if base_raw is None:
+                merged[key] = locked_val
+                continue
+            try:
+                base_val = int(base_raw)
+            except (TypeError, ValueError):
+                merged[key] = locked_val
+                continue
+            if base_val == -1 or locked_val == -1:
+                merged[key] = -1
+            else:
+                merged[key] = max(base_val, locked_val)
+        elif raw_locked is not None:
+            merged[key] = raw_locked
+    return merged
+
+
+def _resolve_owner_pos_limits(db_conn, owner_uid: str, industry_id: str = "") -> dict:
+    """Giải mã hạn mức POS thực tế của Chủ tiệm (hỗ trợ industryPlans, grandfathering max-upgrade & add-ons)."""
+    ent_doc = db_conn.collection("webapp_entitlements").document(owner_uid).get()
+    ent_data = ent_doc.to_dict() if ent_doc.exists else {}
+    pos_app = dict((ent_data.get("apps") or {}).get("pos") or {})
+    ind = str(industry_id or "").strip().lower()
+    ind_plans = pos_app.get("industryPlans") if isinstance(pos_app.get("industryPlans"), dict) else {}
+    active_ent = dict(pos_app)
+    if ind and ind not in ("core", "all_industries") and isinstance(ind_plans.get(ind), dict):
+        active_ent.update(ind_plans[ind])
+
+    tier = str(active_ent.get("tier") or "free").strip().lower()
+    if tier not in ("free", "lifetime", "lifetime_plus", "lifetime_pro"):
+        raw_exp = active_ent.get("expiresAt")
+        exp_dt = None
+        if isinstance(raw_exp, datetime):
+            exp_dt = raw_exp if raw_exp.tzinfo else raw_exp.replace(tzinfo=timezone.utc)
+        elif isinstance(raw_exp, str) and raw_exp.strip():
+            try:
+                exp_dt = datetime.fromisoformat(raw_exp.strip().replace("Z", "+00:00"))
+                if exp_dt.tzinfo is None:
+                    exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+            except ValueError:
+                exp_dt = None
+        if exp_dt and exp_dt < datetime.now(timezone.utc):
+            tier = "free"
+
+    standard_base = get_plan_limits("pos", tier)
+    if tier != "free" and active_ent.get("grandfathering") is True and isinstance(active_ent.get("lockedLimits"), dict):
+        base = merge_grandfathered_limits(standard_base, active_ent["lockedLimits"])
+    else:
+        base = dict(standard_base)
+
+    extra_staff = max(
+        0,
+        int(active_ent.get("extraStaff") or pos_app.get("extraStaff") or ent_data.get("extraStaff") or 0),
+    )
+    extra_branches = max(
+        0,
+        int(active_ent.get("extraBranches") or pos_app.get("extraBranches") or ent_data.get("extraBranches") or 0),
+    )
+    extra_warehouses = max(
+        0,
+        int(active_ent.get("extraWarehouses") or pos_app.get("extraWarehouses") or ent_data.get("extraWarehouses") or 0),
+    )
+    if base.get("maxStaff", 0) != -1:
+        base["maxStaff"] = int(base.get("maxStaff", 0)) + extra_staff
+    if base.get("maxBranches", 1) != -1:
+        base["maxBranches"] = int(base.get("maxBranches", 1)) + extra_branches
+    if base.get("maxWarehouses", 1) != -1:
+        base["maxWarehouses"] = int(base.get("maxWarehouses", 1)) + extra_warehouses
+    base["tier"] = tier
+    base["extraStaff"] = extra_staff
+    base["extraBranches"] = extra_branches
+    base["extraWarehouses"] = extra_warehouses
+    return base
 
 
 def build_plan_snapshot(app_id: str, tier: str, billing_cycle: str, paid_amount: int, duration_days: int) -> dict:
@@ -242,6 +481,10 @@ def build_plan_snapshot(app_id: str, tier: str, billing_cycle: str, paid_amount:
     days = max(1, int(duration_days or 30))
     if clean_cycle in ("yearly", "annual", "year"):
         months = 12
+    elif clean_cycle in ("6month", "6months", "half_year"):
+        months = 6
+    elif clean_cycle in ("3month", "3months", "quarter"):
+        months = 3
     elif clean_cycle in ("biennial", "2year", "2_year", "2years"):
         months = 24
     elif clean_cycle == "monthly":
@@ -295,8 +538,9 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
                 "webapp_modules": order_data.get("webapp_modules") or [],
                 "webapp_version": order_data.get("webapp_version") or "",
                 "extra_branches": order_data.get("extra_branches") or order_data.get("extraBranches") or 0,
+                "extra_warehouses": order_data.get("extra_warehouses") or order_data.get("extraWarehouses") or 0,
                 "extra_staff": order_data.get("extra_staff") or order_data.get("extraStaff") or 0,
-                "qty": order_data.get("qty") or order_data.get("quantity") or 1,
+                "qty": order_data.get("qty") if order_data.get("qty") is not None else (order_data.get("quantity") if order_data.get("quantity") is not None else 1),
                 "price": order_data.get("amount") or 0,
             }
         ]
@@ -352,10 +596,13 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
             else:
                 clean_tier = "plus"
             clean_url = app_url or "/"
+            raw_qty = item.get("qty") if item.get("qty") is not None else item.get("quantity")
             try:
-                qty = max(1, int(item.get("qty") or item.get("quantity") or 1))
+                qty = 1 if raw_qty is None else int(raw_qty)
             except (ValueError, TypeError):
-                qty = 1
+                qty = 0
+            if qty <= 0:
+                continue
             try:
                 item_price = max(0, int(item.get("price") or (sku_cfg["price"] if sku_cfg else 0) or 0))
             except (ValueError, TypeError):
@@ -372,6 +619,18 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
                 )
             except (ValueError, TypeError):
                 extra_branches = 1 if clean_tier == "addon_branch" else 0
+            try:
+                extra_warehouses = max(
+                    0,
+                    int(
+                        item.get("extra_warehouses")
+                        or item.get("extraWarehouses")
+                        or (sku_cfg.get("extra_warehouses") if sku_cfg else 0)
+                        or (1 if clean_tier == "addon_warehouse" else 0)
+                    ),
+                )
+            except (ValueError, TypeError):
+                extra_warehouses = 1 if clean_tier == "addon_warehouse" else 0
             try:
                 extra_staff = max(
                     0,
@@ -394,10 +653,11 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
                 "appUrl": clean_url,
                 "industry": industry or "all_industries",
                 "modules": [str(m).strip() for m in modules if str(m).strip()],
-                "version": version or "v1.2.0",
+                "version": version or "v2.0.0",
                 "qty": qty,
                 "price": item_price,
                 "extra_branches": extra_branches,
+                "extra_warehouses": extra_warehouses,
                 "extra_staff": extra_staff,
             })
 
@@ -416,9 +676,11 @@ def _merge_tier_and_expiry(prev_plan: dict, new_payload: dict, now_dt) -> dict:
     duration_days = max(1, int(new_payload.get("duration_days") or 30))
     if not should_upgrade_tier(prev_tier, new_tier):
         merged["tier"] = prev_tier
+        prev_standard = get_plan_limits("pos", prev_tier)
         if prev.get("grandfathering") is True and isinstance(prev.get("lockedLimits"), dict):
-            merged["limits"] = dict(prev["lockedLimits"])
-            merged["lockedLimits"] = dict(prev["lockedLimits"])
+            eff_locked = merge_grandfathered_limits(prev_standard, prev["lockedLimits"])
+            merged["limits"] = dict(eff_locked)
+            merged["lockedLimits"] = dict(eff_locked)
         else:
             merged["limits"] = prev.get("limits") or new_payload.get("limits")
             if prev.get("lockedLimits"):
@@ -526,6 +788,9 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
         except Exception:
             already_processed_before_call = False
 
+    if order_ref_id and already_processed_before_call:
+        return []
+
     unlocked = []
     for item in webapp_items:
         app_id = item["appId"]
@@ -534,7 +799,7 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
         duration_days = max(1, int(item.get("duration_days") or 30))
         billing_cycle = str(item.get("billing_cycle") or ("yearly" if duration_days >= 300 else "monthly")).lower()
         item_industry = str(item.get("industry") or order_data.get("webapp_industry") or "all_industries").strip().lower()
-        item_version = str(item.get("version") or order_data.get("webapp_version") or "v1.2.0").strip()
+        item_version = str(item.get("version") or order_data.get("webapp_version") or "v2.0.0").strip()
         item_price = max(0, int(item.get("price") or 0))
         snapshot_amount = (item_price * qty) if item_price > 0 else paid_amount
 
@@ -575,6 +840,9 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
                     if new_tier == "addon_branch":
                         inc_branches = max(1, int(item.get("extra_branches") or 1)) * qty
                         prev_app["extraBranches"] = max(0, int(prev_app.get("extraBranches") or 0)) + inc_branches
+                    elif new_tier == "addon_warehouse":
+                        inc_warehouses = max(1, int(item.get("extra_warehouses") or 1)) * qty
+                        prev_app["extraWarehouses"] = max(0, int(prev_app.get("extraWarehouses") or 0)) + inc_warehouses
                     elif new_tier == "addon_staff":
                         inc_staff = max(1, int(item.get("extra_staff") or 1)) * qty
                         prev_app["extraStaff"] = max(0, int(prev_app.get("extraStaff") or 0)) + inc_staff

@@ -3,14 +3,14 @@
 @tailwind utilities;
 
 :root {
-  --fdl-primary: #059669;
-  --fdl-primary-hover: #047857;
-  --fdl-primary-soft: rgba(5, 150, 105, 0.09);
-  --fdl-primary-border: rgba(5, 150, 105, 0.28);
-  --fdl-primary-text: #047857;
-  --fdl-secondary: #d97706;
-  --fdl-secondary-soft: rgba(217, 119, 6, 0.09);
-  --fdl-secondary-text: #b45309;
+  --fdl-primary: #334155;
+  --fdl-primary-hover: #1e293b;
+  --fdl-primary-soft: rgba(51, 65, 85, 0.08);
+  --fdl-primary-border: rgba(51, 65, 85, 0.24);
+  --fdl-primary-text: #0f172a;
+  --fdl-secondary: #475569;
+  --fdl-secondary-soft: rgba(71, 85, 105, 0.08);
+  --fdl-secondary-text: #334155;
 }
 
 @layer base {
