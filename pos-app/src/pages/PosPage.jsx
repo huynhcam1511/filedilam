@@ -55,7 +55,15 @@ import {
   normalizeVietQrName,
   PERMISSION_DEFINITIONS,
 } from '../services/quota';
-import { checkoutOrderTransaction, trackQuotaHitTelemetry } from '../services/posStore';
+import {
+  checkoutOrderTransaction,
+  playPosSuccessChime,
+  pushOrderToGhn,
+  pushOrderToGhtk,
+  pushOrderToVtp,
+  trackQuotaHitTelemetry,
+} from '../services/posStore';
+import { resolvePosDefaultCarrierLabel } from '../services/shippingExcel';
 import { ECOM_CHANNELS } from '../services/industryPresets';
 import { getProductVisual, getShopTheme } from '../services/shopTheme';
 import ReceiptModal from '../components/ReceiptModal';
@@ -125,7 +133,7 @@ function ProductThumb({ item, sizeClass = 'w-9 h-9' }) {
   );
 }
 
-function createEmptyInvoice(seq, preset) {
+function createEmptyInvoice(seq, preset, workspace) {
   const isEcom = preset?.id === 'ecom';
   return {
     id: `INV-${Date.now().toString(36)}-${seq}`,
@@ -148,7 +156,8 @@ function createEmptyInvoice(seq, preset) {
     shippingWard: '',
     shippingAddressDetail: '',
     channel: isEcom ? 'Online' : 'Tại quầy',
-    carrier: isEcom ? 'Giao hàng nhanh' : 'Tự giao',
+    carrier: resolvePosDefaultCarrierLabel(workspace?.defaultCarrier, isEcom ? 'GHN' : 'Tự giao'),
+    carrierTouched: false,
     trackingCode: '',
     platformOrderId: '',
     expectedCodDate: (() => {
@@ -159,6 +168,8 @@ function createEmptyInvoice(seq, preset) {
     feeManual: false,
     isCod: true,
     codAmountInput: '',
+    packageWeightGram: '',
+    pushCarrierOnCheckout: false,
     paymentMethod: 'cash',
     qrBankRef: '',
     bookingId: '',
@@ -208,10 +219,12 @@ export default function PosPage({
   onExitPos,
   onOpenAccount,
   onOpenGuide,
+  onOpenAssistant,
   onOpenFeedback,
   onSignOut,
   onReprintOrder,
   onLocalOrderAdd,
+  onLocalOrderPatch,
   onLocalProductPatch,
   onLocalCashbookAdd,
   onLocalShiftAdd,
@@ -251,8 +264,27 @@ export default function PosPage({
   const [shiftBusy, setShiftBusy] = useState(false);
 
   const invoiceSeqRef = useRef(2);
-  const [invoices, setInvoices] = useState(() => [createEmptyInvoice(1, preset)]);
+  const [invoices, setInvoices] = useState(() => [createEmptyInvoice(1, preset, workspace)]);
   const [activeInvoiceId, setActiveInvoiceId] = useState(() => invoices[0]?.id || '');
+
+  useEffect(() => {
+    const defaultCarrierLabel = resolvePosDefaultCarrierLabel(
+      workspace?.defaultCarrier,
+      preset?.id === 'ecom' ? 'GHN' : 'Tự giao'
+    );
+    setInvoices((prev) =>
+      prev.map((inv) => {
+        const isUntouchedEmpty =
+          !inv.carrierTouched &&
+          (!inv.cart || inv.cart.length === 0) &&
+          !String(inv.customerName || '').trim() &&
+          !String(inv.customerPhone || '').trim() &&
+          !inv.customerId;
+        if (!isUntouchedEmpty || inv.carrier === defaultCarrierLabel) return inv;
+        return { ...inv, carrier: defaultCarrierLabel };
+      })
+    );
+  }, [workspace?.defaultCarrier, preset?.id]);
 
   const activeInvoice = useMemo(
     () => invoices.find((inv) => inv.id === activeInvoiceId) || invoices[0],
@@ -534,6 +566,23 @@ export default function PosPage({
   const feeManual = Boolean(activeInvoice.feeManual);
   const isCod = activeInvoice.isCod !== false;
   const codAmountInput = activeInvoice.codAmountInput ?? '';
+  const packageWeightGram = activeInvoice.packageWeightGram ?? '';
+  const pushCarrierOnCheckout = Boolean(
+    activeInvoice.pushCarrierOnCheckout ?? activeInvoice.pushVtpOnCheckout
+  );
+  const activePushCarrier = useMemo(() => {
+    if (isDemoMode) return null;
+    if (carrier === 'Viettel Post' && workspace?.vtpConnected) {
+      return { key: 'vtp', label: 'Viettel Post', provider: 'viettelpost' };
+    }
+    if (carrier === 'GHN' && workspace?.ghnConnected) {
+      return { key: 'ghn', label: 'GHN', provider: 'ghn' };
+    }
+    if (carrier === 'GHTK' && workspace?.ghtkConnected) {
+      return { key: 'ghtk', label: 'GHTK', provider: 'ghtk' };
+    }
+    return null;
+  }, [carrier, workspace?.vtpConnected, workspace?.ghnConnected, workspace?.ghtkConnected, isDemoMode]);
   const paymentMethod = activeInvoice.paymentMethod || 'cash';
   const qrBankRef = activeInvoice.qrBankRef || '';
   const draftOrderCode = activeInvoice.draftOrderCode || `POS-${Date.now().toString().slice(-6)}`;
@@ -584,6 +633,7 @@ export default function PosPage({
       basePrice: Number(it.price) || 0,
       price: Number(it.price) || 0,
       qty: Math.max(1, Number(it.qty) || 1),
+      weightGram: Number(it.weightGram) > 0 ? Number(it.weightGram) : 250,
       note: it.note || '',
     }));
     const dep = Math.max(0, Number(pendingBookingOrder.depositPaid ?? pendingBookingOrder.depositAmount) || 0);
@@ -599,7 +649,7 @@ export default function PosPage({
     };
     if ((activeInvoice?.cart || []).length > 0) {
       const seq = invoiceSeqRef.current++;
-      const nextInv = { ...createEmptyInvoice(seq, preset), ...patch };
+      const nextInv = { ...createEmptyInvoice(seq, preset, workspace), ...patch };
       setInvoices((prev) => [...prev, nextInv]);
       setActiveInvoiceId(nextInv.id);
     } else {
@@ -731,6 +781,24 @@ export default function PosPage({
     () => calculateCartTotals(cart, discount, { discountType, surcharge }),
     [cart, discount, discountType, surcharge]
   );
+
+  const cartWeightGram = useMemo(
+    () =>
+      cart.reduce((sum, it) => {
+        const unitW = Number(it.weightGram) > 0 ? Number(it.weightGram) : 250;
+        return sum + unitW * Math.max(1, Number(it.qty) || 1);
+      }, 0),
+    [cart]
+  );
+
+  const resolvedPackageWeightGram = useMemo(() => {
+    const raw = String(packageWeightGram ?? '').trim();
+    if (raw !== '') {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed >= 0) return Math.round(parsed);
+    }
+    return Math.round(cartWeightGram);
+  }, [packageWeightGram, cartWeightGram]);
 
   const loyaltySummary = useMemo(() => {
     const cfg = resolvedLoyaltyConfig;
@@ -870,6 +938,7 @@ export default function PosPage({
     ].filter(Boolean);
     const modLabel = modParts.join(', ');
     const cartKey = modLabel ? `${prod.id}__${modLabel}` : prod.id;
+    const unitWeightGram = Number(prod.weightGram) > 0 ? Number(prod.weightGram) : 250;
     updateActiveInvoice((inv) => {
       const prevCart = inv.cart || [];
       const existing = prevCart.find((it) => (it.cartKey || it.id) === cartKey);
@@ -884,6 +953,7 @@ export default function PosPage({
               basePrice: unitPrice,
               price: unitPrice,
               qty: 1,
+              weightGram: unitWeightGram,
               note: '',
               ...(prod.isComboItem ? { isCombo: true, comboItems: prod.comboItems || [] } : {}),
             },
@@ -1088,7 +1158,7 @@ export default function PosPage({
       return;
     }
     const seq = invoiceSeqRef.current++;
-    const nextInv = createEmptyInvoice(seq, preset);
+    const nextInv = createEmptyInvoice(seq, preset, workspace);
     setInvoices((prev) => [...prev, nextInv]);
     setActiveInvoiceId(nextInv.id);
     setEditingItemId('');
@@ -1096,7 +1166,7 @@ export default function PosPage({
 
   const handleCloseInvoiceTab = (invId) => {
     if (invoices.length <= 1) {
-      updateActiveInvoice(createEmptyInvoice(1, preset));
+      updateActiveInvoice(createEmptyInvoice(1, preset, workspace));
       return;
     }
     setInvoices((prev) => {
@@ -1119,11 +1189,11 @@ export default function PosPage({
           setActiveInvoiceId(remaining[0].id);
           return remaining;
         }
-        return [createEmptyInvoice(1, preset)];
+        return [createEmptyInvoice(1, preset, workspace)];
       });
     } else {
       const seqNum = Number(activeInvoice.label.replace(/[^\d]/g, '')) || 1;
-      const fresh = createEmptyInvoice(seqNum, preset);
+      const fresh = createEmptyInvoice(seqNum, preset, workspace);
       fresh.id = activeInvoice.id;
       setInvoices([fresh]);
     }
@@ -1161,6 +1231,7 @@ export default function PosPage({
         qty: it.qty,
         note: it.note || '',
         itemDiscount: Number(it.itemDiscount) || 0,
+        ...(it.weightGram !== undefined ? { weightGram: Math.max(0, Number(it.weightGram) || 0) } : {}),
       })),
       subtotal: payload.totals.subtotal,
       discount: payload.totals.discount,
@@ -1188,6 +1259,7 @@ export default function PosPage({
       shippingAddress: payload.shippingAddress || '',
       shippingStatus: payload.shippingStatus,
       expectedCodDate: payload.expectedCodDate || '',
+      weightGram: Math.max(0, Number(payload.weightGram) || 0),
       codStatus: resolvedCod > 0 ? 'pending' : 'none',
       stockRestored: false,
       note: payload.orderNote || '',
@@ -1373,12 +1445,27 @@ export default function PosPage({
         pointsDiscountAmount: loyaltySummary.pointsDiscountAmount,
         customerGroupId: activeCustomerGroup?.id || customerGroupId || '',
         customerGroupDiscount: activeCustomerGroup?.discountPercent || customerGroupDiscount || 0,
+        weightGram: isDelivery ? resolvedPackageWeightGram : cartWeightGram,
       };
+
+      const pushTarget =
+        isDelivery &&
+        pushCarrierOnCheckout &&
+        activePushCarrier &&
+        !isDemoMode &&
+        Boolean(user?.uid) &&
+        Boolean(wsId)
+          ? activePushCarrier
+          : null;
 
       const orderId =
         user?.uid && !isDemoMode && wsId
           ? await checkoutOrderTransaction(txPayload)
           : applyLocalCheckoutFallback(txPayload);
+
+      if (workspace?.notificationSettings?.posPaymentSound !== false) {
+        playPosSuccessChime();
+      }
 
       if (bookingId) {
         await onSaveSubdoc?.('bookings', {
@@ -1387,6 +1474,63 @@ export default function PosPage({
           convertedOrderId: orderId,
         })?.catch?.(() => {});
         onClearPendingBookingOrder?.();
+      }
+
+      let finalTrackingCode = resolvedTracking;
+      let finalCarrier = resolvedCarrier;
+      let finalCarrierFee = 0;
+
+      if (pushTarget) {
+        try {
+          let carrierRes = null;
+          if (pushTarget.key === 'ghn') {
+            carrierRes = await pushOrderToGhn(user, wsId, {
+              orderId,
+              weightGram: resolvedPackageWeightGram,
+              ...(workspace?.ghnServiceTypeId
+                ? { serviceTypeId: Number(workspace.ghnServiceTypeId) }
+                : {}),
+            });
+          } else if (pushTarget.key === 'ghtk') {
+            carrierRes = await pushOrderToGhtk(user, wsId, {
+              orderId,
+              weightGram: resolvedPackageWeightGram,
+            });
+          } else {
+            carrierRes = await pushOrderToVtp(user, wsId, {
+              orderId,
+              weightGram: resolvedPackageWeightGram,
+            });
+          }
+          if (carrierRes?.trackingCode) {
+            finalTrackingCode = carrierRes.trackingCode;
+            finalCarrier = pushTarget.label;
+            finalCarrierFee = Number(carrierRes.carrierFee) || 0;
+            onLocalOrderPatch?.(orderId, {
+              trackingCode: carrierRes.trackingCode,
+              carrier: pushTarget.label,
+              carrierProvider: pushTarget.provider,
+              carrierPushStatus: 'pushed',
+              carrierServiceCode:
+                pushTarget.key === 'ghn'
+                  ? String(carrierRes.serviceTypeId || workspace?.ghnServiceTypeId || 2)
+                  : pushTarget.key === 'ghtk'
+                  ? String(carrierRes.transport || 'road')
+                  : carrierRes.serviceCode || workspace?.vtpDefaultService || 'LCOD',
+              carrierFee: finalCarrierFee,
+              carrierStatus: pushTarget.key === 'ghtk' ? 'Đã tiếp nhận' : 'Chờ lấy hàng',
+              shippingStatus: 'new',
+              weightGram: resolvedPackageWeightGram,
+            });
+            setToast(`Đã tạo đơn ${orderId} & đẩy ${pushTarget.label} (${carrierRes.trackingCode}).`);
+            setTimeout(() => setToast(''), 4000);
+          }
+        } catch (pushErr) {
+          setToast(
+            `Đã lưu đơn ${orderId}, nhưng chưa đẩy được ${pushTarget.label}: ${pushErr?.message || 'Vui lòng đẩy lại trong Đơn hàng'}`
+          );
+          setTimeout(() => setToast(''), 5000);
+        }
       }
 
       setLastOrder({
@@ -1404,8 +1548,10 @@ export default function PosPage({
         codAmount: resolvedCodAmount,
         codStatus: resolvedCodAmount > 0 ? 'pending' : 'none',
         channel: resolvedChannel,
-        carrier: resolvedCarrier,
-        trackingCode: resolvedTracking,
+        carrier: finalCarrier,
+        trackingCode: finalTrackingCode,
+        carrierFee: finalCarrierFee,
+        weightGram: txPayload.weightGram,
         platformOrderId: txPayload.platformOrderId,
         shippingAddress: resolvedAddress,
         shippingStatus: resolvedShippingStatus,
@@ -1462,6 +1608,9 @@ export default function PosPage({
         user?.uid && !isDemoMode && wsId
           ? await checkoutOrderTransaction(txPayload)
           : applyLocalCheckoutFallback(txPayload);
+      if (workspace?.notificationSettings?.posPaymentSound !== false) {
+        playPosSuccessChime();
+      }
       setPendingQrOrders((prev) => prev.filter((item) => item.id !== pq.id));
       setPendingQrRefs((prev) => {
         const next = { ...prev };
@@ -2241,6 +2390,22 @@ export default function PosPage({
 
             {supportOpen && (
               <div className="absolute right-0 top-10 z-50 w-64 rounded-xl border border-slate-200 bg-white shadow-lg p-1.5 space-y-0.5 animate-popover-in">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSupportOpen(false);
+                    onOpenAssistant?.();
+                  }}
+                  className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
+                    <span>Hỏi nhanh Trợ lý</span>
+                  </span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-slate-100 text-[11px] font-mono font-medium text-slate-600">
+                    Ctrl+/
+                  </kbd>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -3162,7 +3327,7 @@ export default function PosPage({
                       <button
                         key={c}
                         type="button"
-                        onClick={() => updateActiveInvoice({ carrier: c })}
+                        onClick={() => updateActiveInvoice({ carrier: c, carrierTouched: true })}
                         className={`h-8 px-2 rounded-lg border text-xs font-medium truncate transition ${
                           active
                             ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
@@ -3197,6 +3362,45 @@ export default function PosPage({
                     options={ECOM_CHANNELS.map((ch) => ({ value: ch, label: ch }))}
                   />
                 </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-0.5">
+                    <label className="block text-[11px] font-medium text-slate-900">Trọng lượng gói hàng (g)</label>
+                    {cartWeightGram > 0 && (
+                      <span className="text-[11px] font-light text-slate-900 tabular-nums">
+                        Theo SP: {cartWeightGram}g
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    type="number"
+                    min="0"
+                    value={
+                      packageWeightGram !== '' && packageWeightGram !== undefined
+                        ? packageWeightGram
+                        : cartWeightGram > 0
+                        ? String(cartWeightGram)
+                        : ''
+                    }
+                    onChange={(e) => updateActiveInvoice({ packageWeightGram: e.target.value })}
+                    placeholder={String(cartWeightGram || 250)}
+                    className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-right font-semibold text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
+                  />
+                </div>
+
+                {activePushCarrier && (
+                  <label className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 cursor-pointer select-none">
+                    <span className="text-xs font-semibold text-slate-900">
+                      Tạo đơn &amp; Đẩy {activePushCarrier.label}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={pushCarrierOnCheckout}
+                      onChange={(e) => updateActiveInvoice({ pushCarrierOnCheckout: e.target.checked })}
+                      className="w-4 h-4 accent-[var(--fdl-primary)] rounded shrink-0"
+                    />
+                  </label>
+                )}
 
                 <div className="pt-2 border-t border-slate-100 space-y-1.5 text-xs">
                   <div className="flex justify-between text-slate-900 font-light">
@@ -3709,19 +3913,26 @@ export default function PosPage({
                   : shiftStats.expectedCash;
               const variance = actual - shiftStats.expectedCash;
               return (
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <span className="font-light text-slate-900">Chênh lệch két (Thực tế − Dự kiến)</span>
-                  <span
-                    className={`font-bold tabular-nums ${
-                      variance < 0
-                        ? 'text-rose-600'
-                        : variance > 0
-                        ? 'text-amber-700'
-                        : 'text-emerald-700' // semantic-status
-                    }`}
-                  >
-                    {variance > 0 ? `+${formatVnd(variance)}` : formatVnd(variance)}
-                  </span>
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-light text-slate-900">Chênh lệch két (Thực tế − Dự kiến)</span>
+                    <span
+                      className={`font-bold tabular-nums ${
+                        variance < 0
+                          ? 'text-rose-600'
+                          : variance > 0
+                          ? 'text-amber-700'
+                          : 'text-emerald-700' // semantic-status
+                      }`}
+                    >
+                      {variance > 0 ? `+${formatVnd(variance)}` : formatVnd(variance)}
+                    </span>
+                  </div>
+                  {variance !== 0 && workspace?.notificationSettings?.shiftDiffAlert !== false && (
+                    <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900">
+                      Cảnh báo lệch két {variance > 0 ? `+${formatVnd(variance)}` : formatVnd(variance)}. Vui lòng kiểm tra lại tiền mặt thực đếm hoặc ghi chú lý do trước khi chốt ca.
+                    </div>
+                  )}
                 </div>
               );
             })()}

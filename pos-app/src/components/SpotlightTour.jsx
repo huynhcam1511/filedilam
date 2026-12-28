@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, Sparkles, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 
 function parseHighlightRadius(el, rectWidth, vw) {
   if (!el || rectWidth >= vw - 4) return '0px';
@@ -491,6 +491,29 @@ export function getTourStepsForContext(context = 'welcome', roleMode = 'owner') 
     ];
   }
 
+  if (ctx === 'settings_shipping') {
+    return [
+      {
+        selector: 'main',
+        placement: 'bottom',
+        title: 'Kết nối Token API Viettel Post',
+        desc: 'Dán Token API lấy từ tài khoản Viettel Post của bạn và bấm Lưu & Kiểm tra kết nối. Token được mã hóa bảo mật ở máy chủ và không hiển thị lại nguyên văn.',
+      },
+      {
+        selector: 'main',
+        placement: 'top',
+        title: 'Chọn Kho lấy hàng & Dịch vụ mặc định',
+        desc: 'Sau khi xác thực Token, chọn đúng Kho lấy hàng (địa chỉ gửi hàng từ Viettel Post) và gói dịch vụ mặc định như LCOD hoặc NCOD để đẩy đơn chỉ trong 1 chạm.',
+      },
+      {
+        selector: 'main',
+        placement: 'top',
+        title: 'Webhook & Tự động đối soát COD',
+        desc: 'Sao chép Webhook URL gắn vào cấu hình Viettel Post để trạng thái giao hàng, hoàn đơn (tự cộng lại tồn kho) và tiền COD đã đối soát tự động đổ về Sổ quỹ.',
+      },
+    ];
+  }
+
   if (ctx === 'settings' || ctx === 'settings_hub' || ctx.startsWith('settings_')) {
     return [
       {
@@ -769,41 +792,28 @@ export default function SpotlightTour({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)]">
-            <Sparkles className="w-3.5 h-3.5 shrink-0 text-[var(--fdl-primary)]" />
-            <span>Hướng dẫn nhanh • Bước {stepIdx + 1}/{total}</span>
-          </div>
+          <h3 className="text-sm font-bold font-heading text-slate-900 leading-snug">
+            {curStep.title}
+          </h3>
           <button
             type="button"
             onClick={handleSkip}
             aria-label="Bỏ qua hướng dẫn"
-            className="w-6 h-6 -mt-1 -mr-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 inline-flex items-center justify-center"
+            className="w-6 h-6 -mt-1 -mr-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 inline-flex items-center justify-center shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="space-y-1">
-          <h3 className="text-sm font-bold font-heading text-slate-900 leading-snug">
-            {curStep.title}
-          </h3>
-          <p className="text-xs font-light text-slate-900 leading-relaxed">
-            {curStep.desc}
-          </p>
-        </div>
+        <p className="text-xs font-light text-slate-900 leading-relaxed">
+          {curStep.desc}
+        </p>
 
         <div className="pt-2 border-t border-slate-100 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 shrink-0">
-              {steps.map((_, i) => (
-                <span
-                  key={i}
-                  className={`h-1.5 rounded-sm transition-all ${
-                    i === stepIdx ? 'w-5 bg-[var(--fdl-primary)]' : 'w-1.5 bg-slate-200'
-                  }`}
-                />
-              ))}
-            </div>
+            <span className="text-[11px] font-medium text-slate-500 tabular-nums shrink-0">
+              Bước {stepIdx + 1}/{total}
+            </span>
 
             <div className="flex items-center gap-1.5 shrink-0">
               {stepIdx > 0 && (

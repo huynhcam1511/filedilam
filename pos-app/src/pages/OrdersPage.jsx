@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, HelpCircle, MoreVertical, Package, Plus, Printer, RotateCcw, Search, Truck, Wallet, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as XLSX from 'xlsx';
+import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, FileSpreadsheet, HelpCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Truck, Wallet, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -20,6 +21,13 @@ const INTERNAL_DEFAULT_CHANNELS = [
   'Khách sỉ / Đại lý',
 ];
 
+const EXTERNAL_DELIVERY_CARRIERS = [
+  'Viettel Post',
+  'GHN',
+  'GHTK',
+  'J&T Express',
+];
+
 const INTERNAL_DELIVERY_METHODS = [
   'Nội bộ (Tự giao)',
   'Giao tận nơi',
@@ -27,6 +35,54 @@ const INTERNAL_DELIVERY_METHODS = [
   'Chành xe / Ký gửi',
   'Khác',
 ];
+
+const ALL_CARRIER_OPTIONS = [
+  ...EXTERNAL_DELIVERY_CARRIERS,
+  ...INTERNAL_DELIVERY_METHODS,
+];
+
+const CARRIER_META = {
+  vtp: {
+    key: 'vtp',
+    shortLabel: 'VTP',
+    fullName: 'Viettel Post',
+    provider: 'viettelpost',
+    connectedFlag: 'vtpConnected',
+    pushLabel: 'Đẩy VTP',
+    syncLabel: 'Đồng bộ VTP',
+  },
+  ghn: {
+    key: 'ghn',
+    shortLabel: 'GHN',
+    fullName: 'GHN',
+    provider: 'ghn',
+    connectedFlag: 'ghnConnected',
+    pushLabel: 'Đẩy GHN',
+    syncLabel: 'Đồng bộ GHN',
+  },
+  ghtk: {
+    key: 'ghtk',
+    shortLabel: 'GHTK',
+    fullName: 'GHTK',
+    provider: 'ghtk',
+    connectedFlag: 'ghtkConnected',
+    pushLabel: 'Đẩy GHTK',
+    syncLabel: 'Đồng bộ GHTK',
+  },
+};
+
+function resolveOrderCarrierKey(order) {
+  const prov = String(order?.carrierProvider || '').trim().toLowerCase();
+  if (prov === 'ghn') return 'ghn';
+  if (prov === 'ghtk') return 'ghtk';
+  if (prov === 'viettelpost' || prov === 'vtp') return 'vtp';
+  const raw = String(order?.carrier || '').trim().toLowerCase();
+  if (!raw) return '';
+  if (raw === 'ghn' || raw.includes('giao hàng nhanh')) return 'ghn';
+  if (raw === 'ghtk' || raw.includes('tiết kiệm')) return 'ghtk';
+  if (raw.includes('viettel') || raw === 'vtp') return 'vtp';
+  return '';
+}
 
 function formatLockYmdToDmy(ymd) {
   const norm = normalizeDateToYmd(ymd);
@@ -56,7 +112,31 @@ function resolveOrderDocType(order) {
   }
   return 'sales_receipt';
 }
-import { batchConfirmOrdersCod, confirmOrderCodReceived, updateOrderDetails, updateOrderShippingStatus } from '../services/posStore';
+import {
+  batchConfirmOrdersCod,
+  confirmOrderCodReceived,
+  pushOrderToGhn,
+  pushOrderToGhtk,
+  pushOrderToVtp,
+  syncGhnOrders,
+  syncGhtkOrders,
+  syncVtpOrders,
+  updateOrderDetails,
+  updateOrderShippingStatus,
+} from '../services/posStore';
+import {
+  VTP_SERVICE_OPTIONS,
+  buildGeneralCarrierWorkbook,
+  buildGhnHeavyWorkbook,
+  buildGhnLightWorkbook,
+  buildGhtkWorkbook,
+  buildJtExpressWorkbook,
+  buildVietPostWorkbook,
+  filterUnpushedCarrierOrders,
+  resolveCarrierExportFormat,
+  resolveOrderWeightGram,
+  resolveOrdersDefaultCarrierLabel,
+} from '../services/shippingExcel';
 import { computeStockDeductions, getTodayKey } from '../services/quota';
 
 const STATUS_BADGE_MAP = {
@@ -142,12 +222,70 @@ export default function OrdersPage({
   const [sortCol, setSortCol] = useState(null);
   const [sortDir, setSortDir] = useState('asc');
   const [openMenuId, setOpenMenuId] = useState(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actionsRef = useRef(null);
+
+  useEffect(() => {
+    if (!actionsOpen && !openMenuId) return undefined;
+    const handleOutside = (e) => {
+      if (actionsOpen && actionsRef.current && !actionsRef.current.contains(e.target)) {
+        setActionsOpen(false);
+      }
+      if (openMenuId && !e.target?.closest?.('[data-row-menu]')) {
+        setOpenMenuId(null);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        setActionsOpen(false);
+        setOpenMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [actionsOpen, openMenuId]);
   const [busyOrderId, setBusyOrderId] = useState('');
+  const [carrierPushingId, setCarrierPushingId] = useState('');
+  const [carrierSyncing, setCarrierSyncing] = useState('');
   const [toastMsg, setToastMsg] = useState('');
   const [toastTone, setToastTone] = useState('ok');
   const [printOrderModal, setPrintOrderModal] = useState(null);
   const [confirmReturnOrder, setConfirmReturnOrder] = useState(null);
   const [confirmCodOrder, setConfirmCodOrder] = useState(null);
+
+  // Carrier Excel Export Drawer
+  const [exportCarrierOpen, setExportCarrierOpen] = useState(false);
+  const [exportFormat, setExportFormat] = useState(() => resolveCarrierExportFormat(workspace?.defaultCarrier));
+  const [exportService, setExportService] = useState(() => workspace?.vtpDefaultService || 'LCOD');
+  const [exportFeePayer, setExportFeePayer] = useState('sender'); // 'sender' | 'receiver' | 'monthly'
+  const [ghnServicePackage, setGhnServicePackage] = useState('2');
+  const [ghnRequiredNoteCode, setGhnRequiredNoteCode] = useState('1');
+  const [ghnPickupShift, setGhnPickupShift] = useState('2');
+  const [ghtkPickupAddress, setGhtkPickupAddress] = useState('');
+  const [ghtkPickupSession, setGhtkPickupSession] = useState('');
+  const [ghtkTransportLabel, setGhtkTransportLabel] = useState('');
+  const [jtService, setJtService] = useState('EXPRESS');
+  const [exportDropoffAtPostOffice, setExportDropoffAtPostOffice] = useState(false);
+
+  const productsById = useMemo(
+    () => Object.fromEntries((products || []).map((p) => [p.id, p])),
+    [products]
+  );
+
+  const computeCartWeightGram = (items = []) =>
+    (items || []).reduce((sum, it) => {
+      const unitW =
+        Number(it?.weightGram) > 0
+          ? Number(it.weightGram)
+          : Number(productsById[it?.id || it?.productId]?.weightGram) > 0
+          ? Number(productsById[it?.id || it?.productId]?.weightGram)
+          : 250;
+      return sum + unitW * Math.max(1, Number(it?.qty) || 1);
+    }, 0);
 
   const internalChannels = useMemo(
     () =>
@@ -175,7 +313,7 @@ export default function OrdersPage({
   // Quick-Create Online Order Drawer
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false);
   const [cChannel, setCChannel] = useState(() => internalChannels[0] || 'Giao tận nơi');
-  const [cCarrier, setCCarrier] = useState('Nội bộ (Tự giao)');
+  const [cCarrier, setCCarrier] = useState(() => resolveOrdersDefaultCarrierLabel(workspace?.defaultCarrier));
   const [cTracking, setCTracking] = useState('');
   const [cPlatformId, setCPlatformId] = useState('');
   const [cCustName, setCCustName] = useState('');
@@ -196,6 +334,8 @@ export default function OrdersPage({
     return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
   });
   const [cNote, setCNote] = useState('');
+  const [cWeightGram, setCWeightGram] = useState('');
+  const [cWeightManual, setCWeightManual] = useState(false);
 
   const showShipping = Boolean(preset?.enableShipping);
   const showChannel = Boolean(preset?.enableChannel);
@@ -241,6 +381,156 @@ export default function OrdersPage({
     setToastTone(tone);
     setToastMsg(msg);
     setTimeout(() => setToastMsg(''), 3200);
+  };
+
+  const connectedSyncCarriers = useMemo(() => {
+    const list = [];
+    if (workspace?.ghnConnected) list.push(CARRIER_META.ghn);
+    if (workspace?.ghtkConnected) list.push(CARRIER_META.ghtk);
+    if (workspace?.vtpConnected) list.push(CARRIER_META.vtp);
+    if (list.length === 0 && showShipping) list.push(CARRIER_META.vtp);
+    return list;
+  }, [workspace?.ghnConnected, workspace?.ghtkConnected, workspace?.vtpConnected, showShipping]);
+
+  const getEligiblePushCarriers = (order) => {
+    if (!order) return [];
+    const connected = [];
+    if (workspace?.ghnConnected) connected.push(CARRIER_META.ghn);
+    if (workspace?.ghtkConnected) connected.push(CARRIER_META.ghtk);
+    if (workspace?.vtpConnected) connected.push(CARRIER_META.vtp);
+    const explicitKey = resolveOrderCarrierKey(order);
+    if (explicitKey) return [CARRIER_META[explicitKey]];
+    if (connected.length > 0) return connected;
+    if (showShipping) return [CARRIER_META.vtp];
+    return [];
+  };
+
+  const openExportCarrierDrawer = () => {
+    const fmt = resolveCarrierExportFormat(workspace?.defaultCarrier);
+    setExportFormat(fmt);
+    setExportService(workspace?.vtpDefaultService || 'LCOD');
+    if (fmt !== 'jnt' && exportFeePayer === 'monthly') {
+      setExportFeePayer('sender');
+    }
+    setExportCarrierOpen(true);
+  };
+
+  const handlePushOrderCarrier = async (order, carrierKey = 'vtp') => {
+    const meta = CARRIER_META[carrierKey] || CARRIER_META.vtp;
+    if (!order || carrierPushingId) return;
+    setOpenMenuId(null);
+    if (isDemoMode || !user?.uid || !wsId) {
+      showToast(`Vui lòng đăng nhập tài khoản cửa hàng để đẩy đơn ${meta.fullName}.`, 'err');
+      return;
+    }
+    if (!workspace?.[meta.connectedFlag]) {
+      showToast(`Chưa kết nối ${meta.fullName}. Vào Thiết lập / Vận chuyển để nhập Token.`, 'err');
+      return;
+    }
+    if (
+      String(order.trackingCode || '').trim() ||
+      order.carrierPushStatus === 'pushed' ||
+      order.carrierPushStatus === 'pushing'
+    ) {
+      return;
+    }
+    const resolvedWeight = resolveOrderWeightGram(order, productsById);
+    setCarrierPushingId(order.id);
+    onLocalOrderPatch?.(order.id, { carrierPushStatus: 'pushing', carrierPushError: '' });
+    try {
+      let res = null;
+      if (meta.key === 'ghn') {
+        res = await pushOrderToGhn(user, wsId, {
+          orderId: order.id,
+          weightGram: resolvedWeight,
+          ...(workspace?.ghnServiceTypeId
+            ? { serviceTypeId: Number(workspace.ghnServiceTypeId) }
+            : {}),
+        });
+      } else if (meta.key === 'ghtk') {
+        res = await pushOrderToGhtk(user, wsId, {
+          orderId: order.id,
+          weightGram: resolvedWeight,
+        });
+      } else {
+        res = await pushOrderToVtp(user, wsId, {
+          orderId: order.id,
+          weightGram: resolvedWeight,
+        });
+      }
+      const patch = {
+        trackingCode: res.trackingCode || '',
+        carrier: meta.fullName,
+        carrierProvider: meta.provider,
+        carrierPushStatus: 'pushed',
+        carrierServiceCode:
+          meta.key === 'ghn'
+            ? String(res.serviceTypeId || workspace?.ghnServiceTypeId || 2)
+            : meta.key === 'ghtk'
+            ? String(res.transport || 'road')
+            : res.serviceCode || workspace?.vtpDefaultService || 'LCOD',
+        carrierFee: Number(res.carrierFee) || 0,
+        carrierStatus: meta.key === 'ghtk' ? 'Đã tiếp nhận' : 'Chờ lấy hàng',
+        carrierStatusCode: meta.key === 'ghn' ? 'ready_to_pick' : meta.key === 'ghtk' ? 1 : 100,
+        shippingStatus: 'new',
+        weightGram: resolvedWeight,
+        carrierPushError: '',
+      };
+      onLocalOrderPatch?.(order.id, patch);
+      setDetailOrder((prev) => (prev && prev.id === order.id ? { ...prev, ...patch } : prev));
+      showToast(`Đã đẩy đơn ${order.id} sang ${meta.fullName} (${res.trackingCode}).`);
+    } catch (err) {
+      const errPatch = {
+        carrierPushStatus: 'failed',
+        carrierPushError: err?.message || `${meta.shortLabel}_PUSH_FAILED`,
+      };
+      onLocalOrderPatch?.(order.id, errPatch);
+      setDetailOrder((prev) => (prev && prev.id === order.id ? { ...prev, ...errPatch } : prev));
+      showToast(`Không thể đẩy ${meta.fullName}: ${err?.message || 'Vui lòng thử lại sau.'}`, 'err');
+    } finally {
+      setCarrierPushingId('');
+    }
+  };
+
+  const handleSyncCarrierOrders = async (carrierKey = 'vtp') => {
+    const meta = CARRIER_META[carrierKey] || CARRIER_META.vtp;
+    if (carrierSyncing) return;
+    if (isDemoMode || !user?.uid || !wsId) {
+      showToast(`Vui lòng đăng nhập tài khoản cửa hàng để đồng bộ ${meta.fullName}.`, 'err');
+      return;
+    }
+    if (!workspace?.[meta.connectedFlag]) {
+      showToast(`Chưa kết nối ${meta.fullName}. Vào Thiết lập / Vận chuyển để nhập Token.`, 'err');
+      return;
+    }
+    setCarrierSyncing(meta.key);
+    try {
+      const res =
+        meta.key === 'ghn'
+          ? await syncGhnOrders(user, wsId, [])
+          : meta.key === 'ghtk'
+          ? await syncGhtkOrders(user, wsId, [])
+          : await syncVtpOrders(user, wsId, []);
+      const syncedList = Array.isArray(res?.results) ? res.results : [];
+      syncedList.forEach((item) => {
+        if (!item?.orderId) return;
+        onLocalOrderPatch?.(item.orderId, {
+          ...(item.shippingStatus ? { shippingStatus: item.shippingStatus } : {}),
+          ...(item.carrierStatus ? { carrierStatus: item.carrierStatus } : {}),
+          ...(item.carrierStatusCode !== undefined ? { carrierStatusCode: item.carrierStatusCode } : {}),
+          ...(item.stockRestored ? { stockRestored: true } : {}),
+          ...(item.codSettled ? { codStatus: 'received' } : {}),
+        });
+      });
+      const errCount = Array.isArray(res?.errors) ? res.errors.length : 0;
+      showToast(
+        `Đã đồng bộ ${res?.synced ?? syncedList.length} đơn ${meta.fullName}${errCount > 0 ? ` (${errCount} lỗi)` : ''}.`
+      );
+    } catch (err) {
+      showToast(`Lỗi đồng bộ ${meta.fullName}: ${err?.message || 'Vui lòng thử lại sau.'}`, 'err');
+    } finally {
+      setCarrierSyncing('');
+    }
   };
 
   const openPrintReceipt = (order, explicitDocType = '') => {
@@ -369,6 +659,8 @@ export default function OrdersPage({
 
   const openDetailDrawer = (o) => {
     setOpenMenuId(null);
+    const computedW = resolveOrderWeightGram(o, productsById);
+    const initialW = Number(o.weightGram) > 0 ? Number(o.weightGram) : computedW;
     setDetailOrder(o);
     setDetailDraft({
       customerName: o.customerName || '',
@@ -383,6 +675,7 @@ export default function OrdersPage({
       trackingCode: o.trackingCode || '',
       expectedCodDate: formatDateVN(o.expectedCodDate || ''),
       platformFee: String(Number(o.platformFee || 0) || ''),
+      weightGram: String(initialW),
       note: o.note || '',
     });
   };
@@ -415,6 +708,7 @@ export default function OrdersPage({
       trackingCode: detailDraft.trackingCode.trim(),
       expectedCodDate: toIsoDate(detailDraft.expectedCodDate),
       platformFee: Number(String(detailDraft.platformFee || '').replace(/[^\d]/g, '')) || 0,
+      weightGram: Math.max(0, Number(detailDraft.weightGram) || resolveOrderWeightGram(detailOrder, productsById)),
       note: detailDraft.note.trim(),
     };
     try {
@@ -501,9 +795,13 @@ export default function OrdersPage({
     setCQty('1');
     const defChannel = internalChannels.find((c) => /giao|online/i.test(c)) || internalChannels[0] || 'Giao tận nơi';
     setCChannel(defChannel);
-    setCCarrier('Nội bộ (Tự giao)');
+    setCCarrier(resolveOrdersDefaultCarrierLabel(workspace?.defaultCarrier));
     const firstPrice = Number(first?.price) || 0;
-    setCCart(first ? [{ id: first.id, name: first.displayName || first.name, price: firstPrice, qty: 1 }] : []);
+    const firstWeight = Number(first?.weightGram) > 0 ? Number(first.weightGram) : 250;
+    const initCart = first ? [{ id: first.id, name: first.displayName || first.name, price: firstPrice, qty: 1, weightGram: firstWeight }] : [];
+    setCCart(initCart);
+    setCWeightGram(initCart.length ? String(computeCartWeightGram(initCart)) : '250');
+    setCWeightManual(false);
     setCPlatformFee('');
     setCShippingStatus('new');
     setCDiscount('');
@@ -526,12 +824,16 @@ export default function OrdersPage({
     if (!prod) return;
     const qtyNum = Math.max(1, Number(cQty) || 1);
     const unitPrice = cChannel === 'Khách sỉ / Đại lý' && Number(prod.wholesalePrice) > 0 ? Number(prod.wholesalePrice) : Number(prod.price) || 0;
+    const unitWeight = Number(prod.weightGram) > 0 ? Number(prod.weightGram) : 250;
     setCCart((prev) => {
       const idx = prev.findIndex((x) => x.id === prod.id);
       const next = idx >= 0
         ? prev.map((x, i) => (i === idx ? { ...x, qty: x.qty + qtyNum } : x))
-        : [...prev, { id: prod.id, name: prod.displayName || prod.name, price: unitPrice, qty: qtyNum }];
+        : [...prev, { id: prod.id, name: prod.displayName || prod.name, price: unitPrice, qty: qtyNum, weightGram: unitWeight }];
       recalcQuickCartFee(next, cChannel);
+      if (!cWeightManual) {
+        setCWeightGram(String(computeCartWeightGram(next)));
+      }
       return next;
     });
     setCQty('1');
@@ -554,13 +856,15 @@ export default function OrdersPage({
       if (!prod) return;
       const qtyNum = Math.max(1, Number(cQty) || 1);
       const unitPrice = cChannel === 'Khách sỉ / Đại lý' && Number(prod.wholesalePrice) > 0 ? Number(prod.wholesalePrice) : Number(prod.price) || 0;
-      orderItems = [{ id: prod.id, name: prod.displayName || prod.name, price: unitPrice, qty: qtyNum }];
+      const unitWeight = Number(prod.weightGram) > 0 ? Number(prod.weightGram) : 250;
+      orderItems = [{ id: prod.id, name: prod.displayName || prod.name, price: unitPrice, qty: qtyNum, weightGram: unitWeight }];
     }
     const subtotal = orderItems.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 1), 0);
     const discountNum = Math.min(subtotal, Number(String(cDiscount || '').replace(/[^\d]/g, '')) || 0);
     const surchargeNum = Number(String(cSurcharge || '').replace(/[^\d]/g, '')) || 0;
     const total = Math.max(0, subtotal - discountNum + surchargeNum);
     const feeNum = Number(String(cPlatformFee || '').replace(/[^\d]/g, '')) || 0;
+    const resolvedWeight = Math.max(0, Number(cWeightGram) || computeCartWeightGram(orderItems));
     const now = new Date();
     const dateIso = now.toISOString().slice(0, 10);
     const dateStr = formatDateVN(dateIso);
@@ -595,6 +899,7 @@ export default function OrdersPage({
       codStatus: cPayMethod === 'cod' ? 'pending' : 'none',
       expectedCodDate: cPayMethod === 'cod' ? toIsoDate(cExpectedCod) : '',
       platformFee: feeNum,
+      weightGram: resolvedWeight,
       customerId: matchedPartner?.id || '',
       customerName: cCustName.trim() || 'Khách online',
       customerPhone: cCustPhone.trim(),
@@ -724,9 +1029,9 @@ export default function OrdersPage({
       )}
 
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="relative w-56">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
+          <div className="relative w-40 xl:w-52 min-w-0 shrink">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -751,6 +1056,7 @@ export default function OrdersPage({
             label="Xử lý"
             value={specialFilter}
             onChange={setSpecialFilter}
+            widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
             options={[
               { value: 'ALL', label: 'Tất cả đơn' },
               { value: 'debt', label: 'Công nợ cần thu' },
@@ -762,6 +1068,7 @@ export default function OrdersPage({
             label="Phương thức"
             value={methodFilter}
             onChange={setMethodFilter}
+            widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
             options={[
               { value: 'ALL', label: 'Tất cả phương thức' },
               { value: 'cash', label: 'Tiền mặt' },
@@ -778,6 +1085,7 @@ export default function OrdersPage({
               label="Kênh bán"
               value={channelFilter}
               onChange={setChannelFilter}
+              widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
               options={[
                 { value: 'ALL', label: 'Tất cả kênh' },
                 ...internalChannels.map((ch) => ({ value: ch, label: ch })),
@@ -791,6 +1099,7 @@ export default function OrdersPage({
                 label="Trạng thái"
                 value={shippingFilter}
                 onChange={setShippingFilter}
+                widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
                 options={[
                   { value: 'ALL', label: 'Tất cả trạng thái' },
                   ...SHIPPING_STATUSES.map((s) => ({ value: s.id, label: s.label })),
@@ -800,6 +1109,7 @@ export default function OrdersPage({
                 label="Đối soát COD"
                 value={codFilter}
                 onChange={setCodFilter}
+                widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
                 options={[
                   { value: 'ALL', label: 'Tất cả COD' },
                   { value: 'pending', label: 'COD chờ về' },
@@ -812,8 +1122,12 @@ export default function OrdersPage({
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs font-light text-slate-900 tabular-nums hidden sm:inline">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span
+            className={`text-xs font-light text-slate-900 tabular-nums whitespace-nowrap ${
+              showShipping ? 'hidden 2xl:inline' : 'hidden sm:inline'
+            }`}
+          >
             {filtered.length} đơn
           </span>
           {onOpenTour && (
@@ -828,25 +1142,116 @@ export default function OrdersPage({
             </button>
           )}
           {showShipping && (
-            <>
+            <button
+              type="button"
+              onClick={openBatchCodDrawer}
+              className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap"
+            >
+              <Wallet className="w-3.5 h-3.5 text-slate-500" />
+              <span>
+                Đối soát COD{selectedCodIds.length > 0 ? ` (${selectedCodIds.length})` : pendingCodOrders.length > 0 ? ` (${pendingCodOrders.length})` : ''}
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={openExportCarrierDrawer}
+            className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" />
+            <span>Xuất Excel ĐVVC</span>
+          </button>
+
+          {connectedSyncCarriers.map((cm) => {
+            const isSyncingThis = carrierSyncing === cm.key;
+            return (
               <button
+                key={cm.key}
                 type="button"
-                onClick={openBatchCodDrawer}
-                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                disabled={Boolean(carrierSyncing)}
+                onClick={() => handleSyncCarrierOrders(cm.key)}
+                className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap"
               >
-                <Wallet className="w-3.5 h-3.5 text-slate-500" />
-                <span>
-                  Đối soát COD{selectedCodIds.length > 0 ? ` (${selectedCodIds.length})` : pendingCodOrders.length > 0 ? ` (${pendingCodOrders.length})` : ''}
-                </span>
+                <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isSyncingThis ? 'animate-spin' : ''}`} />
+                <span>{isSyncingThis ? `Đang đồng bộ ${cm.shortLabel}...` : cm.syncLabel}</span>
               </button>
-              <button
-                type="button"
-                onClick={openQuickCreateDrawer}
-                className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition"
-              >
-                <Plus className="w-3.5 h-3.5" /> Tạo đơn nhanh
-              </button>
-            </>
+            );
+          })}
+
+          <div ref={actionsRef} className="relative 2xl:hidden">
+            <button
+              type="button"
+              onClick={() => setActionsOpen((o) => !o)}
+              className="group h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+            >
+              <span>Thao tác</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-400 transition-all duration-150 ${
+                  actionsOpen ? 'rotate-180 opacity-100' : 'opacity-0 group-hover:opacity-100'
+                }`}
+              />
+            </button>
+            {actionsOpen && (
+              <div className="absolute right-0 top-10 z-50 w-52 rounded-lg border border-slate-200 bg-white shadow-[0_10px_28px_-6px_rgba(15,23,42,0.14)] py-1 animate-popover-in">
+                {showShipping && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionsOpen(false);
+                      openBatchCodDrawer();
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                  >
+                    <Wallet className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span>
+                      Đối soát COD{selectedCodIds.length > 0 ? ` (${selectedCodIds.length})` : pendingCodOrders.length > 0 ? ` (${pendingCodOrders.length})` : ''}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionsOpen(false);
+                    openExportCarrierDrawer();
+                  }}
+                  className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
+                  <span>Xuất Excel ĐVVC</span>
+                </button>
+                {connectedSyncCarriers.map((cm) => {
+                  const isSyncingThis = carrierSyncing === cm.key;
+                  return (
+                    <button
+                      key={cm.key}
+                      type="button"
+                      disabled={Boolean(carrierSyncing)}
+                      onClick={() => {
+                        setActionsOpen(false);
+                        handleSyncCarrierOrders(cm.key);
+                      }}
+                      className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 flex items-center gap-2"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 text-slate-500 shrink-0 ${isSyncingThis ? 'animate-spin' : ''}`} />
+                      <span>{isSyncingThis ? `Đang đồng bộ ${cm.shortLabel}...` : cm.syncLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {showShipping && (
+            <button
+              type="button"
+              onClick={openQuickCreateDrawer}
+              title="Tạo đơn giao hàng"
+              aria-label="Tạo đơn giao hàng"
+              className="h-9 w-9 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] inline-flex items-center justify-center transition shrink-0 disabled:opacity-50"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
           )}
         </div>
       </header>
@@ -1083,7 +1488,7 @@ export default function OrdersPage({
                     <td className="px-3.5 py-3 text-right text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
                       {formatVnd(o.total)}
                     </td>
-                    <td className="px-4 py-3 text-right relative" onClick={(e) => e.stopPropagation()}>
+                    <td data-row-menu className="px-4 py-3 text-right relative" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         disabled={busyOrderId === o.id}
@@ -1105,6 +1510,32 @@ export default function OrdersPage({
                             <Printer className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span>In lại phiếu</span>
                           </button>
+                          {(showShipping || o.orderMode === 'delivery' || Boolean(o.carrier) || Boolean(o.shippingAddress) || Boolean(workspace?.vtpConnected) || Boolean(workspace?.ghnConnected) || Boolean(workspace?.ghtkConnected)) && (() => {
+                            const isPushed = Boolean(String(o.trackingCode || '').trim()) || o.carrierPushStatus === 'pushed';
+                            const isPushing = o.carrierPushStatus === 'pushing' || carrierPushingId === o.id;
+                            const pushedKey = resolveOrderCarrierKey(o) || 'vtp';
+                            const pushedShort = (CARRIER_META[pushedKey] || CARRIER_META.vtp).shortLabel;
+                            if (isPushed) {
+                              return (
+                                <div className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-[var(--fdl-primary-text)] whitespace-nowrap text-left opacity-80">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
+                                  <span>Đã đẩy {pushedShort} • {o.trackingCode || 'Đã tạo'}</span>
+                                </div>
+                              );
+                            }
+                            return getEligiblePushCarriers(o).map((cm) => (
+                              <button
+                                key={cm.key}
+                                type="button"
+                                disabled={isPushing}
+                                onClick={() => handlePushOrderCarrier(o, cm.key)}
+                                className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 whitespace-nowrap text-left"
+                              >
+                                <Send className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isPushing ? `Đang đẩy ${cm.shortLabel}...` : cm.pushLabel}</span>
+                              </button>
+                            ));
+                          })()}
                           {(showShipping || o.orderMode === 'delivery' || Boolean(o.carrier)) && (
                             <>
                               {shipStatus === 'new' && (
@@ -1195,6 +1626,32 @@ export default function OrdersPage({
                 >
                   <Printer className="w-3.5 h-3.5" /> In phiếu
                 </button>
+                {(showShipping || detailOrder.orderMode === 'delivery' || Boolean(detailOrder.carrier) || Boolean(detailOrder.shippingAddress) || Boolean(workspace?.vtpConnected) || Boolean(workspace?.ghnConnected) || Boolean(workspace?.ghtkConnected)) && (() => {
+                  const isPushed = Boolean(String(detailOrder.trackingCode || '').trim()) || detailOrder.carrierPushStatus === 'pushed';
+                  const isPushing = detailOrder.carrierPushStatus === 'pushing' || carrierPushingId === detailOrder.id;
+                  const pushedKey = resolveOrderCarrierKey(detailOrder) || 'vtp';
+                  const pushedShort = (CARRIER_META[pushedKey] || CARRIER_META.vtp).shortLabel;
+                  if (isPushed) {
+                    return (
+                      <span className="h-9 px-3 rounded-lg border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-xs font-semibold text-[var(--fdl-primary-text)] inline-flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
+                        <span>Đã đẩy {pushedShort} • {detailOrder.trackingCode || 'Đã tạo'}</span>
+                      </span>
+                    );
+                  }
+                  return getEligiblePushCarriers(detailOrder).map((cm) => (
+                    <button
+                      key={cm.key}
+                      type="button"
+                      disabled={isPushing}
+                      onClick={() => handlePushOrderCarrier(detailOrder, cm.key)}
+                      className="h-9 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-xs font-semibold text-[var(--fdl-primary-text)] inline-flex items-center gap-1.5"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{isPushing ? 'Đang đẩy...' : cm.pushLabel}</span>
+                    </button>
+                  ));
+                })()}
                 {detailOrder.paymentMethod === 'cod' && detailOrder.codStatus !== 'received' && detailOrder.codStatus !== 'failed' && (
                   <button
                     type="button"
@@ -1311,7 +1768,10 @@ export default function OrdersPage({
                       onChange={(val) => setDetailDraft((d) => ({ ...d, carrier: val }))}
                       options={[
                         { value: '', label: 'Chọn hình thức' },
-                        ...INTERNAL_DELIVERY_METHODS.map((c) => ({ value: c, label: c })),
+                        ...ALL_CARRIER_OPTIONS.map((c) => ({ value: c, label: c })),
+                        ...(detailDraft.carrier && !ALL_CARRIER_OPTIONS.includes(detailDraft.carrier)
+                          ? [{ value: detailDraft.carrier, label: detailDraft.carrier }]
+                          : []),
                       ]}
                     />
                   </div>
@@ -1363,14 +1823,27 @@ export default function OrdersPage({
               </>
             )}
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Ghi chú đóng gói</label>
-              <input
-                type="text"
-                value={detailDraft.note || ''}
-                onChange={(e) => setDetailDraft((d) => ({ ...d, note: e.target.value }))}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Trọng lượng (gram)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={detailDraft.weightGram ?? ''}
+                  onChange={(e) => setDetailDraft((d) => ({ ...d, weightGram: e.target.value }))}
+                  placeholder={String(resolveOrderWeightGram(detailOrder, productsById))}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-700 mb-1">Ghi chú đóng gói</label>
+                <input
+                  type="text"
+                  value={detailDraft.note || ''}
+                  onChange={(e) => setDetailDraft((d) => ({ ...d, note: e.target.value }))}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                />
+              </div>
             </div>
 
             <div className="pt-3 border-t border-slate-100">
@@ -1570,6 +2043,7 @@ export default function OrdersPage({
                         .filter((x) => x.qty > 0);
                       setCCart(next);
                       recalcQuickCartFee(next, cChannel);
+                      if (!cWeightManual) setCWeightGram(String(computeCartWeightGram(next)));
                     }}
                     className="w-6 h-6 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 font-bold"
                   >
@@ -1582,6 +2056,7 @@ export default function OrdersPage({
                       const next = cCart.map((x) => (x.id === it.id ? { ...x, qty: x.qty + 1 } : x));
                       setCCart(next);
                       recalcQuickCartFee(next, cChannel);
+                      if (!cWeightManual) setCWeightGram(String(computeCartWeightGram(next)));
                     }}
                     className="w-6 h-6 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 font-bold"
                   >
@@ -1593,6 +2068,7 @@ export default function OrdersPage({
                       const next = cCart.filter((x) => x.id !== it.id);
                       setCCart(next);
                       recalcQuickCartFee(next, cChannel);
+                      if (!cWeightManual) setCWeightGram(String(computeCartWeightGram(next)));
                     }}
                     className="p-1 text-slate-400 hover:text-rose-600"
                   >
@@ -1631,7 +2107,7 @@ export default function OrdersPage({
               value={cCarrier}
               size="md"
               onChange={setCCarrier}
-              options={INTERNAL_DELIVERY_METHODS.map((c) => ({ value: c, label: c }))}
+              options={ALL_CARRIER_OPTIONS.map((c) => ({ value: c, label: c }))}
             />
           </div>
         </div>
@@ -1724,11 +2200,354 @@ export default function OrdersPage({
           </div>
         </div>
 
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1">Ghi chú đóng gói</label>
-          <input type="text" value={cNote} onChange={(e) => setCNote(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Trọng lượng (gram)</label>
+            <input
+              type="number"
+              min="0"
+              value={cWeightGram}
+              onChange={(e) => {
+                setCWeightManual(true);
+                setCWeightGram(e.target.value);
+              }}
+              placeholder={String(computeCartWeightGram(cCart) || 250)}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block font-semibold text-slate-700 mb-1">Ghi chú đóng gói</label>
+            <input type="text" value={cNote} onChange={(e) => setCNote(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
+          </div>
         </div>
       </SideDrawer>
+
+      {/* 4. Side Drawer Xuất Excel ĐVVC */}
+      {(() => {
+        const unpushedOrders = filterUnpushedCarrierOrders(filtered);
+        const skippedCount = Math.max(0, filtered.length - unpushedOrders.length);
+        const handleExportCarrierSubmit = (e) => {
+          e.preventDefault();
+          if (unpushedOrders.length === 0) return;
+          const dateTag = new Date().toISOString().slice(0, 10);
+          const effectivePayer = exportFormat === 'jnt' ? exportFeePayer : (exportFeePayer === 'receiver' ? 'receiver' : 'sender');
+          if (exportFormat === 'vtp_22') {
+            const wb = buildVietPostWorkbook(unpushedOrders, {
+              products,
+              productsMap: productsById,
+              defaultService: exportService,
+              feePayer: effectivePayer,
+            });
+            XLSX.writeFile(wb, `ViettelPost_DonHang_${dateTag}.xlsx`);
+          } else if (exportFormat === 'ghn_light') {
+            const wb = buildGhnLightWorkbook(unpushedOrders, {
+              products,
+              productsMap: productsById,
+              servicePackage: Number(ghnServicePackage) || 2,
+              requiredNoteCode: Number(ghnRequiredNoteCode) || 1,
+              pickupShift: Number(ghnPickupShift) || 2,
+              feePayer: effectivePayer,
+              dropoffAtPostOffice: exportDropoffAtPostOffice,
+            });
+            XLSX.writeFile(wb, `GHN_HangNhe_${dateTag}.xlsx`);
+          } else if (exportFormat === 'ghn_heavy') {
+            const wb = buildGhnHeavyWorkbook(unpushedOrders, {
+              products,
+              productsMap: productsById,
+              requiredNoteCode: Number(ghnRequiredNoteCode) || 1,
+              pickupShift: Number(ghnPickupShift) || 2,
+              feePayer: effectivePayer,
+              dropoffAtPostOffice: exportDropoffAtPostOffice,
+            });
+            XLSX.writeFile(wb, `GHN_HangNang_${dateTag}.xlsx`);
+          } else if (exportFormat === 'ghtk') {
+            const wb = buildGhtkWorkbook(unpushedOrders, {
+              products,
+              productsMap: productsById,
+              feePayer: effectivePayer,
+              pickupAddress: ghtkPickupAddress.trim(),
+              pickupSession: ghtkPickupSession,
+              transportLabel: ghtkTransportLabel,
+            });
+            XLSX.writeFile(wb, `GHTK_DonHang_${dateTag}.xlsx`);
+          } else if (exportFormat === 'jnt') {
+            const wb = buildJtExpressWorkbook(unpushedOrders, {
+              products,
+              productsMap: productsById,
+              jtService,
+              feePayer: exportFeePayer,
+              dropoffAtPostOffice: exportDropoffAtPostOffice,
+              shopName: shopBrand?.shopName || workspace?.shopName || '',
+            });
+            XLSX.writeFile(wb, `JT_Express_DonHang_${dateTag}.xlsx`);
+          } else {
+            const wb = buildGeneralCarrierWorkbook(unpushedOrders, {
+              products,
+              productsMap: productsById,
+            });
+            XLSX.writeFile(wb, `DoiSoat_VanDon_${dateTag}.xlsx`);
+          }
+          setExportCarrierOpen(false);
+          showToast(`Đã xuất ${unpushedOrders.length} đơn hàng ra file Excel ĐVVC.`);
+        };
+        return (
+          <SideDrawer
+            open={exportCarrierOpen}
+            onClose={() => setExportCarrierOpen(false)}
+            title="Xuất Excel ĐVVC"
+            subtitle="Tải danh sách đơn chưa đẩy lên đơn vị vận chuyển"
+            widthClass="max-w-md"
+            onSubmit={handleExportCarrierSubmit}
+            footer={
+              <>
+                <button
+                  type="button"
+                  onClick={() => setExportCarrierOpen(false)}
+                  className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="submit"
+                  disabled={unpushedOrders.length === 0}
+                  className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>Tải file Excel ({unpushedOrders.length})</span>
+                </button>
+              </>
+            }
+          >
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Định dạng mẫu Excel</label>
+              <SaasSelect
+                size="md"
+                value={exportFormat}
+                onChange={(nextFmt) => {
+                  setExportFormat(nextFmt);
+                  if (nextFmt !== 'jnt' && exportFeePayer === 'monthly') {
+                    setExportFeePayer('sender');
+                  }
+                }}
+                options={[
+                  { value: 'vtp_22', label: 'Viettel Post — Chuẩn 22 cột' },
+                  { value: 'ghn_light', label: 'GHN — Chuyển phát Hàng nhẹ' },
+                  { value: 'ghn_heavy', label: 'GHN — Chuyển phát Hàng nặng' },
+                  { value: 'ghtk', label: 'GHTK — File mẫu đăng đơn' },
+                  { value: 'jnt', label: 'J&T Express — Nhập đơn hàng loạt' },
+                  { value: 'general', label: 'Mẫu đối soát chung' },
+                ]}
+              />
+            </div>
+
+            {exportFormat === 'vtp_22' && (
+              <>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Dịch vụ Viettel Post mặc định</label>
+                  <SaasSelect
+                    size="md"
+                    value={exportService}
+                    onChange={setExportService}
+                    options={VTP_SERVICE_OPTIONS}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Người trả cước</label>
+                  <SaasSelect
+                    size="md"
+                    value={exportFeePayer === 'receiver' ? 'receiver' : 'sender'}
+                    onChange={setExportFeePayer}
+                    options={[
+                      { value: 'sender', label: 'Người gửi trả' },
+                      { value: 'receiver', label: 'Người nhận trả' },
+                    ]}
+                  />
+                </div>
+              </>
+            )}
+
+            {(exportFormat === 'ghn_light' || exportFormat === 'ghn_heavy') && (
+              <>
+                {exportFormat === 'ghn_light' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Gói cước GHN</label>
+                    <SaasSelect
+                      size="md"
+                      value={ghnServicePackage}
+                      onChange={setGhnServicePackage}
+                      options={[
+                        { value: '2', label: '2 — Chuyển phát TMĐT' },
+                      ]}
+                    />
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Yêu cầu giao hàng</label>
+                    <SaasSelect
+                      size="md"
+                      value={ghnRequiredNoteCode}
+                      onChange={setGhnRequiredNoteCode}
+                      options={[
+                        { value: '1', label: '1 — Cho xem, không thử' },
+                        { value: '2', label: '2 — Cho thử hàng' },
+                        { value: '3', label: '3 — Không cho xem' },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Ca lấy hàng</label>
+                    <SaasSelect
+                      size="md"
+                      value={ghnPickupShift}
+                      onChange={setGhnPickupShift}
+                      options={[
+                        { value: '1', label: '1 — Ca Sáng' },
+                        { value: '2', label: '2 — Ca Chiều' },
+                      ]}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Người trả cước</label>
+                  <SaasSelect
+                    size="md"
+                    value={exportFeePayer === 'receiver' ? 'receiver' : 'sender'}
+                    onChange={setExportFeePayer}
+                    options={[
+                      { value: 'sender', label: 'Shop trả ship' },
+                      { value: 'receiver', label: 'Khách trả ship' },
+                    ]}
+                  />
+                </div>
+                <label className="flex items-center justify-between gap-2 pt-1 cursor-pointer select-none">
+                  <span className="text-xs font-medium text-slate-900">Gửi hàng tại bưu cục GHN</span>
+                  <input
+                    type="checkbox"
+                    checked={exportDropoffAtPostOffice}
+                    onChange={(e) => setExportDropoffAtPostOffice(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--fdl-primary)] rounded shrink-0"
+                  />
+                </label>
+              </>
+            )}
+
+            {exportFormat === 'ghtk' && (
+              <>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Địa chỉ / Hình thức lấy hàng</label>
+                  <input
+                    type="text"
+                    value={ghtkPickupAddress}
+                    onChange={(e) => setGhtkPickupAddress(e.target.value)}
+                    placeholder="Để trống nếu dùng kho mặc định trên GHTK..."
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Phiên lấy hàng</label>
+                    <SaasSelect
+                      size="md"
+                      value={ghtkPickupSession}
+                      onChange={setGhtkPickupSession}
+                      options={[
+                        { value: '', label: 'Mặc định GHTK' },
+                        { value: 'Sáng', label: 'Sáng' },
+                        { value: 'Chiều', label: 'Chiều' },
+                        { value: 'Tối', label: 'Tối' },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Hình thức vận chuyển</label>
+                    <SaasSelect
+                      size="md"
+                      value={ghtkTransportLabel}
+                      onChange={setGhtkTransportLabel}
+                      options={[
+                        { value: '', label: 'Mặc định GHTK' },
+                        { value: 'Đường bộ', label: 'Đường bộ' },
+                        { value: 'Đường bay', label: 'Đường bay' },
+                      ]}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Người trả ship</label>
+                  <SaasSelect
+                    size="md"
+                    value={exportFeePayer === 'receiver' ? 'receiver' : 'sender'}
+                    onChange={setExportFeePayer}
+                    options={[
+                      { value: 'sender', label: 'Shop trả' },
+                      { value: 'receiver', label: 'Khách trả' },
+                    ]}
+                  />
+                </div>
+              </>
+            )}
+
+            {exportFormat === 'jnt' && (
+              <>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Loại dịch vụ J&amp;T</label>
+                    <SaasSelect
+                      size="md"
+                      value={jtService}
+                      onChange={setJtService}
+                      options={[
+                        { value: 'EXPRESS', label: 'EXPRESS — Tiêu chuẩn' },
+                        { value: 'SAME DAY', label: 'SAME DAY — Trong ngày' },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Thanh toán cước ship</label>
+                    <SaasSelect
+                      size="md"
+                      value={exportFeePayer}
+                      onChange={setExportFeePayer}
+                      options={[
+                        { value: 'sender', label: 'PP_CASH — Shop trả ngay' },
+                        { value: 'receiver', label: 'CC_CASH — Khách trả' },
+                        { value: 'monthly', label: 'PP_PM — Shop trả cuối tháng' },
+                      ]}
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center justify-between gap-2 pt-1 cursor-pointer select-none">
+                  <span className="text-xs font-medium text-slate-900">Gửi tại bưu cục J&amp;T</span>
+                  <input
+                    type="checkbox"
+                    checked={exportDropoffAtPostOffice}
+                    onChange={(e) => setExportDropoffAtPostOffice(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--fdl-primary)] rounded shrink-0"
+                  />
+                </label>
+              </>
+            )}
+
+            <div className="divide-y divide-slate-100 border-t border-b border-slate-100 text-xs">
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <span className="font-light text-slate-900">Đơn chưa đẩy vận đơn sẽ xuất</span>
+                <span className="font-bold text-[var(--fdl-primary-text)] tabular-nums">{unpushedOrders.length} đơn</span>
+              </div>
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <span className="font-light text-slate-900">Đơn bỏ qua (đã có mã vận đơn / hoàn / hủy)</span>
+                <span className="font-semibold text-slate-700 tabular-nums">{skippedCount} đơn</span>
+              </div>
+            </div>
+
+            {unpushedOrders.length === 0 && (
+              <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs font-light text-slate-900">
+                Tất cả đơn đang hiển thị đều đã có mã vận đơn hoặc đã hoàn/hủy. Hãy nới bộ lọc nếu cần xuất thêm.
+              </div>
+            )}
+          </SideDrawer>
+        );
+      })()}
 
       <ConfirmDialog
         open={Boolean(confirmReturnOrder)}

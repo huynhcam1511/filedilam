@@ -128,6 +128,10 @@ export default function LoginPage({
   const [forgotError, setForgotError] = useState('');
   const [forgotResult, setForgotResult] = useState(null); // { method, maskedEmail }
 
+  const [supportPhone, setSupportPhone] = useState('');
+  const [supportLoading, setSupportLoading] = useState(false);
+  const [supportFeedback, setSupportFeedback] = useState(null); // { type: 'success' | 'error', text: string }
+
   const cleanShopCode = String(shopCode || '').trim();
   const cleanShopSlug = String(shopSlug || '').trim();
   const isShopScopedLogin = Boolean(cleanShopCode || cleanShopSlug);
@@ -303,6 +307,113 @@ export default function LoginPage({
       setForgotLoading(false);
     }
   };
+
+  const handleSupportSubmit = async () => {
+    setSupportFeedback(null);
+    const parsed = normalizeLoginIdentifier(supportPhone);
+    if (parsed.kind !== 'phone') {
+      setSupportFeedback({
+        type: 'error',
+        text: 'Vui lòng nhập số điện thoại Việt Nam hợp lệ (bắt đầu bằng 0 hoặc +84).',
+      });
+      return;
+    }
+
+    setSupportLoading(true);
+    try {
+      const resp = await fetch('/api/webapp/support-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: parsed.value, source: 'login_page' }),
+      });
+      const contentType = resp.headers?.get?.('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        await resp.text().catch(() => '');
+        setSupportFeedback({
+          type: 'error',
+          text: 'Hệ thống gửi yêu cầu tự động chưa sẵn sàng trên môi trường này. Vui lòng nhắn Zalo 0938.134.576 để được hỗ trợ ngay.',
+        });
+        return;
+      }
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || data.ok === false) {
+        setSupportFeedback({
+          type: 'error',
+          text: data?.message || 'Không thể gửi yêu cầu lúc này. Vui lòng nhắn Zalo 0938.134.576.',
+        });
+        return;
+      }
+      setSupportPhone('');
+      setSupportFeedback({
+        type: 'success',
+        text: `Đã nhận SĐT ${parsed.value}. CSKH File Đi Làm sẽ gọi lại hỗ trợ bạn sớm nhất!`,
+      });
+    } catch {
+      setSupportFeedback({
+        type: 'error',
+        text: 'Lỗi kết nối mạng. Vui lòng nhắn trực tiếp Zalo 0938.134.576 để được hỗ trợ ngay.',
+      });
+    } finally {
+      setSupportLoading(false);
+    }
+  };
+
+  const renderSupportCallbackBlock = (idPrefix) => (
+    <div className="pt-3 border-t border-slate-100 space-y-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-slate-900">
+        <span className="font-medium">
+          Bạn gặp khó khăn? Để lại SĐT để được hỗ trợ hoặc nhắn Zalo
+        </span>
+        <a
+          href="https://zalo.me/0938134576"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold text-[var(--fdl-primary-text)] hover:underline whitespace-nowrap shrink-0"
+        >
+          Zalo 0938.134.576
+        </a>
+      </div>
+      <div className="flex items-center gap-2">
+        <input
+          id={`${idPrefix}-support-phone`}
+          type="tel"
+          autoComplete="tel"
+          value={supportPhone}
+          onChange={(e) => setSupportPhone(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              e.stopPropagation();
+              handleSupportSubmit();
+            }
+          }}
+          placeholder="Nhập SĐT để CSKH gọi lại"
+          disabled={supportLoading}
+          className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50"
+        />
+        <button
+          type="button"
+          onClick={handleSupportSubmit}
+          disabled={supportLoading}
+          className="h-9 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-60 text-[var(--fdl-primary-text)] text-xs font-semibold whitespace-nowrap shrink-0 transition"
+        >
+          {supportLoading ? 'Đang gửi...' : 'Gửi yêu cầu'}
+        </button>
+      </div>
+      {supportFeedback?.text && (
+        <div
+          role="status"
+          className={
+            supportFeedback.type === 'error'
+              ? 'border-l-2 border-red-600 pl-2.5 py-0.5 text-xs font-medium text-red-600 leading-relaxed'
+              : 'border-l-2 border-[var(--fdl-primary)] pl-2.5 py-0.5 text-xs font-medium text-slate-900 leading-relaxed'
+          }
+        >
+          {supportFeedback.text}
+        </div>
+      )}
+    </div>
+  );
 
   const renderForgotInlineView = () => (
     <div className="space-y-4">
@@ -609,6 +720,8 @@ export default function LoginPage({
                   <span>Xem thử</span>
                 </button>
               </div>
+
+              {renderSupportCallbackBlock('shop-login')}
             </>
           )}
 
@@ -709,6 +822,8 @@ export default function LoginPage({
                   </button>
                 )}
               </div>
+
+              {renderSupportCallbackBlock('main-login')}
 
               <div className="pt-4 border-t border-slate-100 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">

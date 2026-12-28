@@ -146,6 +146,23 @@ export default function CashbookPage({
   const [catPnlFilter, setCatPnlFilter] = useState('ALL');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState(null);
+  useEffect(() => {
+    if (!openMenuId) return undefined;
+    const handleMouseDown = (e) => {
+      if (!e.target?.closest?.('[data-row-menu]')) {
+        setOpenMenuId(null);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setOpenMenuId(null);
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenuId]);
   const [confirmDeleteRow, setConfirmDeleteRow] = useState(null);
   const [printCashTx, setPrintCashTx] = useState(null);
   const [pageError, setPageError] = useState('');
@@ -560,11 +577,11 @@ export default function CashbookPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Unified Sticky Toolbar */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           {subTab === 'list' ? (
             <>
-              <div className="relative w-56">
+              <div className="relative w-44 xl:w-56 min-w-0 shrink">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -597,7 +614,7 @@ export default function CashbookPage({
             </>
           ) : (
             <>
-              <div className="relative w-56">
+              <div className="relative w-44 xl:w-56 min-w-0 shrink">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -641,11 +658,11 @@ export default function CashbookPage({
           )}
 
           {pageError && (
-            <span className="text-xs font-medium text-rose-600">{pageError}</span>
+            <span className="text-xs font-medium text-rose-600 truncate">{pageError}</span>
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {onOpenTour && (
             <button
               type="button"
@@ -660,10 +677,11 @@ export default function CashbookPage({
           <button
             type="button"
             onClick={subTab === 'categories' ? openCreateCatDrawer : openNewDrawer}
-            className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+            title={subTab === 'categories' ? 'Thêm loại phiếu' : 'Ghi Thu / Chi'}
+            aria-label={subTab === 'categories' ? 'Thêm loại phiếu' : 'Ghi Thu / Chi'}
+            className="h-9 w-9 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] inline-flex items-center justify-center transition shrink-0 disabled:opacity-50"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{subTab === 'categories' ? 'Thêm loại phiếu' : 'Ghi Thu / Chi'}</span>
+            <Plus className="w-4 h-4" />
           </button>
         </div>
       </header>
@@ -873,7 +891,7 @@ export default function CashbookPage({
                 >
                   {formatVnd(c.amount)}
                 </td>
-                <td className="px-3.5 py-2.5 text-right relative">
+                <td className="px-3.5 py-2.5 text-right relative" data-row-menu>
                   <button
                     type="button"
                     onClick={() => setOpenMenuId(openMenuId === c.id ? null : c.id)}

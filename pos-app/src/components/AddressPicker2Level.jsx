@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
-import { getProvincesLevel2, getWardsByProvince } from '../services/vnAddressData';
+import { getProvincesLevel2, getWardsByProvince, searchProvincesLevel2 } from '../services/vnAddressData';
 
 function normalizeVn(str) {
   return String(str || '')
@@ -18,7 +18,7 @@ export function composeFullAddress(detail = '', ward = '', province = '') {
     .join(', ');
 }
 
-function SearchSelect({
+export function SearchSelect({
   value = '',
   options = [],
   placeholder = 'Chọn...',
@@ -28,6 +28,7 @@ function SearchSelect({
   clearLabel = 'Bỏ chọn',
   disabled = false,
   compact = false,
+  filterFn = null,
   onChange,
 }) {
   const [open, setOpen] = useState(false);
@@ -35,10 +36,13 @@ function SearchSelect({
   const wrapRef = useRef(null);
 
   const filtered = useMemo(() => {
+    if (typeof filterFn === 'function') {
+      return filterFn(query, options);
+    }
     const q = normalizeVn(query);
     if (!q) return options;
     return (options || []).filter((opt) => normalizeVn(opt).includes(q));
-  }, [options, query]);
+  }, [options, query, filterFn]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -176,10 +180,11 @@ export default function AddressPicker2Level({
           value={province}
           options={provinceOptions}
           placeholder="Chọn Tỉnh / Thành phố..."
-          searchPlaceholder="Tìm Tỉnh / Thành phố..."
+          searchPlaceholder="Tìm Tỉnh / Thành phố (VD: Sài Gòn, Đà Lạt)..."
           allowClear
           clearLabel="Bỏ chọn Tỉnh / TP"
           compact={compact}
+          filterFn={(q) => searchProvincesLevel2(q)}
           onChange={handleProvince}
         />
         <SearchSelect

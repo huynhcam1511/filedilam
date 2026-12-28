@@ -27,6 +27,7 @@ class _MockArrayRemove:
 
 
 _SERVER_TIMESTAMP_SENTINEL = "__SERVER_TIMESTAMP__"
+_DELETE_FIELD_SENTINEL = "__DELETE_FIELD__"
 
 
 def _resolve_field_value(cur_val, new_val):
@@ -42,7 +43,10 @@ def _resolve_field_value(cur_val, new_val):
     if isinstance(new_val, dict) and isinstance(cur_val, dict):
         merged = copy.deepcopy(cur_val)
         for k, v in new_val.items():
-            merged[k] = _resolve_field_value(merged.get(k), v)
+            if v == _DELETE_FIELD_SENTINEL:
+                merged.pop(k, None)
+            else:
+                merged[k] = _resolve_field_value(merged.get(k), v)
         return merged
     return copy.deepcopy(new_val)
 
@@ -70,21 +74,29 @@ class _MockDocRef:
     def collection(self, subcol_name):
         return _MockCollection(self._store, f"{self._col_name}/{self.id}/{subcol_name}")
 
-    def get(self):
+    def get(self, transaction=None):
         col = self._store.setdefault(self._col_name, {})
         return _MockDocSnapshot(self.id, col.get(self.id), self)
+
+    def delete(self):
+        col = self._store.setdefault(self._col_name, {})
+        col.pop(self.id, None)
 
     def set(self, data, merge=False):
         col = self._store.setdefault(self._col_name, {})
         if merge and self.id in col and isinstance(col[self.id], dict):
             updated = copy.deepcopy(col[self.id])
             for k, v in (data or {}).items():
-                updated[k] = _resolve_field_value(updated.get(k), v)
+                if v == _DELETE_FIELD_SENTINEL:
+                    updated.pop(k, None)
+                else:
+                    updated[k] = _resolve_field_value(updated.get(k), v)
             col[self.id] = updated
         else:
             fresh = {}
             for k, v in (data or {}).items():
-                fresh[k] = _resolve_field_value(None, v)
+                if v != _DELETE_FIELD_SENTINEL:
+                    fresh[k] = _resolve_field_value(None, v)
             col[self.id] = fresh
 
     def update(self, data):
@@ -100,10 +112,46 @@ class _MockDocRef:
                     if not isinstance(cursor.get(part), dict):
                         cursor[part] = {}
                     cursor = cursor[part]
-                cursor[parts[-1]] = _resolve_field_value(cursor.get(parts[-1]), v)
+                if v == _DELETE_FIELD_SENTINEL:
+                    cursor.pop(parts[-1], None)
+                else:
+                    cursor[parts[-1]] = _resolve_field_value(cursor.get(parts[-1]), v)
             else:
-                updated[k] = _resolve_field_value(updated.get(k), v)
+                if v == _DELETE_FIELD_SENTINEL:
+                    updated.pop(k, None)
+                else:
+                    updated[k] = _resolve_field_value(updated.get(k), v)
         col[self.id] = updated
+
+
+class _MockTransaction:
+    def __init__(self, db_instance):
+        self._db = db_instance
+
+    def get(self, ref):
+        return ref.get(transaction=self)
+
+    def set(self, ref, data, merge=False):
+        ref.set(data, merge=merge)
+
+    def update(self, ref, data):
+        ref.update(data)
+
+    def delete(self, ref):
+        ref.delete()
+
+
+def _mock_transactional(fn):
+    def _wrapper(transaction, *args, **kwargs):
+        store_backup = copy.deepcopy(transaction._db.store)
+        try:
+            return fn(transaction, *args, **kwargs)
+        except Exception:
+            transaction._db.store.clear()
+            transaction._db.store.update(store_backup)
+            raise
+
+    return _wrapper
 
 
 class _MockQuery:
@@ -157,6 +205,9 @@ class MockFirestoreDB:
 
     def collection(self, name):
         return _MockCollection(self.store, name)
+
+    def transaction(self):
+        return _MockTransaction(self)
 
 
 class _FakeUserRecord:
@@ -288,8 +339,10 @@ def _import_main_with_stubs(mock_db):
         firestore_mod = types.ModuleType("firebase_admin.firestore")
         firestore_mod.client = lambda: mock_db
         firestore_mod.SERVER_TIMESTAMP = _SERVER_TIMESTAMP_SENTINEL
+        firestore_mod.DELETE_FIELD = _DELETE_FIELD_SENTINEL
         firestore_mod.ArrayUnion = _MockArrayUnion
         firestore_mod.ArrayRemove = _MockArrayRemove
+        firestore_mod.transactional = _mock_transactional
 
         auth_mod = types.ModuleType("firebase_admin.auth")
 
@@ -310,29 +363,47 @@ def _import_main_with_stubs(mock_db):
     firestore_mod = sys.modules["firebase_admin.firestore"]
     firestore_mod.client = lambda: mock_db
     firestore_mod.SERVER_TIMESTAMP = _SERVER_TIMESTAMP_SENTINEL
+    firestore_mod.DELETE_FIELD = _DELETE_FIELD_SENTINEL
     firestore_mod.ArrayUnion = _MockArrayUnion
     firestore_mod.ArrayRemove = _MockArrayRemove
+    firestore_mod.transactional = _mock_transactional
 
     import main as main_mod  # noqa: E402
     main_mod.firestore.client = lambda: mock_db
     main_mod.firestore.SERVER_TIMESTAMP = _SERVER_TIMESTAMP_SENTINEL
+    main_mod.firestore.DELETE_FIELD = _DELETE_FIELD_SENTINEL
     main_mod.firestore.ArrayUnion = _MockArrayUnion
     main_mod.firestore.ArrayRemove = _MockArrayRemove
+    main_mod.firestore.transactional = _mock_transactional
     for fn_name, fn_impl in auth_funcs.items():
         setattr(main_mod.auth, fn_name, fn_impl)
     main_mod._test_auth_state = auth_state
     return main_mod
 
 
+class _FakeFormDict:
+    def __init__(self, data=None):
+        self._data = dict(data or {})
+
+    def to_dict(self):
+        return copy.deepcopy(self._data)
+
+    def __bool__(self):
+        return bool(self._data)
+
+
 class _FakeHttpReq:
-    def __init__(self, path, method="POST", body=None, headers=None):
+    def __init__(self, path, method="POST", body=None, headers=None, args=None, host="filedilam.web.app", form=None):
         self.path = path
         self.method = method
-        self._body = body or {}
-        self.headers = headers or {"Authorization": "Bearer test-token"}
+        self._body = copy.deepcopy(body) if body is not None else {}
+        self.headers = headers if headers is not None else {"Authorization": "Bearer test-token"}
+        self.args = args or {}
+        self.host = host
+        self.form = _FakeFormDict(form) if form is not None else _FakeFormDict()
 
     def get_json(self, silent=True):
-        return copy.deepcopy(self._body)
+        return copy.deepcopy(self._body) if self._body else None
 
 
 class TestWebAppPlansAndSkus(unittest.TestCase):
@@ -464,8 +535,8 @@ class TestExtractionAndLimitsResolution(unittest.TestCase):
         self.assertEqual(items[2]["extra_warehouses"], 1)
         self.assertEqual(items[3]["tier"], "plus")
         self.assertEqual(items[3]["industry"], "ecom")
-        self.assertEqual(items[0]["version"], "v2.0.0")
-        self.assertEqual(items[3]["version"], "v2.0.0")
+        self.assertEqual(items[0]["version"], "v2.1.0")
+        self.assertEqual(items[3]["version"], "v2.1.0")
 
     def test_resolve_owner_pos_limits_with_grandfathering_and_extra_warehouses(self):
         now = datetime.now(timezone.utc)
@@ -684,8 +755,8 @@ class TestMainPyOrderAndLimitsIntegration(unittest.TestCase):
         self.assertIn("planSnapshot", saved_order)
         self.assertEqual(saved_order["planSnapshot"]["lockedPrice"]["monthlyEquivalent"], 49000)
         self.assertEqual(saved_order["planSnapshot"]["lockedLimits"]["maxWarehouses"], 1)
-        self.assertEqual(saved_order["webapp_version"], "v2.0.0")
-        self.assertEqual(saved_order["webapp_core_version"], "v2.0.0")
+        self.assertEqual(saved_order["webapp_version"], "v2.1.0")
+        self.assertEqual(saved_order["webapp_core_version"], "v2.1.0")
 
         # 2) Identical non-tampered payload reuses existing PENDING order
         req_multi_honest = copy.deepcopy(req_multi)
@@ -1219,6 +1290,1216 @@ class TestStaffAccountEndpoints(unittest.TestCase):
         self.assertEqual(s2["status"], "revoked")
         self.assertFalse(s_owner["revoked"])
         self.assertEqual(s_owner["status"], "active")
+
+
+class _FakeUrlopenResponse:
+    def __init__(self, payload, status=200):
+        self._raw = json.dumps(payload).encode("utf-8")
+        self.status = status
+
+    def getcode(self):
+        return self.status
+
+    def read(self):
+        return self._raw
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+
+class TestViettelPostEndpoints(unittest.TestCase):
+    def _seed_ws(self, ws_id="uid_test_owner_pos"):
+        return MockFirestoreDB({
+            "webapp_workspaces": {
+                ws_id: {
+                    "ownerUid": "uid_test_owner",
+                    "shopName": "Shop Test VTP",
+                    "shopPhone": "0909111222",
+                    "shopAddress": "10 Lý Thường Kiệt, Hà Nội",
+                    "staffEmails": ["cashier@gmail.com"],
+                    "staffUids": ["uid_staff_active"],
+                }
+            },
+            "staffWorkspaceMap": {
+                "uid_staff_active": {
+                    "uid": "uid_staff_active",
+                    "wsId": ws_id,
+                    "active": True,
+                    "role": "staff",
+                },
+                "uid_staff_other_ws": {
+                    "uid": "uid_staff_other_ws",
+                    "wsId": "other_ws",
+                    "active": True,
+                    "role": "staff",
+                },
+            },
+        })
+
+    def test_vtp_config_security_masking_and_least_privilege_webhook(self):
+        ws_id = "uid_test_owner_pos"
+        mock_db = self._seed_ws(ws_id)
+        main_mod = _import_main_with_stubs(mock_db)
+
+        fake_token = "test-vtp-fixture-00001234"
+        stores_resp = {
+            "status": 200,
+            "error": False,
+            "data": [
+                {
+                    "groupaddressId": 778899,
+                    "name": "Kho Trung Tâm",
+                    "phone": "0909111222",
+                    "address": "10 Lý Thường Kiệt, Hà Nội",
+                    "provinceId": 1,
+                    "districtId": 2,
+                    "wardsId": 3,
+                }
+            ],
+        }
+
+        # 1) Non-owner (staff) CANNOT save VTP config
+        staff_post = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/config",
+            method="POST",
+            headers={"Authorization": "Bearer uid:uid_staff_active"},
+            body={"wsId": ws_id, "token": fake_token},
+        ))
+        self.assertEqual(staff_post.status, 403)
+
+        # 2) Invalid VTP token rejected cleanly
+        with mock.patch.object(
+            main_mod.urllib.request,
+            "urlopen",
+            return_value=_FakeUrlopenResponse({"status": 201, "error": True, "message": "Invalid token"}),
+        ):
+            bad_post = main_mod.api(_FakeHttpReq(
+                path="/api/vtp/config",
+                method="POST",
+                body={"wsId": ws_id, "token": "bad-token-9999"},
+            ))
+            self.assertEqual(bad_post.status, 400)
+            self.assertEqual(json.loads(bad_post.get_data())["error"], "VTP_INVALID_TOKEN")
+            self.assertFalse(mock_db.collection("vtp_configs").document(ws_id).get().exists)
+
+        # 3) Owner saves valid token -> listInventory called, raw token never returned
+        captured_reqs = []
+
+        def _mock_urlopen_stores(req_obj, timeout=12):
+            captured_reqs.append(req_obj)
+            return _FakeUrlopenResponse(stores_resp)
+
+        with mock.patch.object(main_mod.urllib.request, "urlopen", side_effect=_mock_urlopen_stores):
+            ok_post = main_mod.api(_FakeHttpReq(
+                path="/api/vtp/config",
+                method="POST",
+                body={
+                    "wsId": ws_id,
+                    "token": fake_token,
+                    "defaultServiceCode": "NCOD",
+                    "autoSyncCod": True,
+                },
+            ))
+        self.assertEqual(ok_post.status, 200)
+        post_body = json.loads(ok_post.get_data())
+        self.assertTrue(post_body["connected"])
+        self.assertEqual(post_body["tokenMasked"], "••••1234")
+        self.assertNotIn(fake_token, ok_post.get_data())
+        self.assertEqual(post_body["defaultPickupStoreId"], "778899")
+        self.assertEqual(post_body["defaultServiceCode"], "NCOD")
+        self.assertIn("/api/vtp/webhook?wsId=", post_body["webhookUrl"])
+        self.assertEqual(captured_reqs[0].headers.get("Token"), fake_token)
+
+        ws_summary = mock_db.collection("webapp_workspaces").document(ws_id).get().to_dict()
+        self.assertTrue(ws_summary["vtpConnected"])
+        self.assertEqual(ws_summary["vtpDefaultService"], "NCOD")
+        self.assertEqual(ws_summary["vtpPickupStoreName"], "Kho Trung Tâm")
+
+        # 4) GET /vtp/config as Owner includes webhookUrl, still masks token
+        owner_get = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/config",
+            method="GET",
+            args={"wsId": ws_id},
+        ))
+        self.assertEqual(owner_get.status, 200)
+        owner_get_body = json.loads(owner_get.get_data())
+        self.assertEqual(owner_get_body["tokenMasked"], "••••1234")
+        self.assertIn("webhookUrl", owner_get_body)
+        self.assertNotIn(fake_token, owner_get.get_data())
+
+        # 5) GET /vtp/config as active Staff omits webhookUrl & raw secret
+        staff_get = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/config",
+            method="GET",
+            headers={"Authorization": "Bearer uid:uid_staff_active"},
+            args={"wsId": ws_id},
+        ))
+        self.assertEqual(staff_get.status, 200)
+        staff_get_body = json.loads(staff_get.get_data())
+        self.assertTrue(staff_get_body["connected"])
+        self.assertEqual(staff_get_body["tokenMasked"], "••••1234")
+        self.assertNotIn("webhookUrl", staff_get_body)
+        self.assertNotIn(fake_token, staff_get.get_data())
+        raw_secret = mock_db.collection("vtp_configs").document(ws_id).get().to_dict()["webhookSecret"]
+        self.assertNotIn(raw_secret, staff_get.get_data())
+
+        # 6) Outsider denied
+        outsider_get = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/config",
+            method="GET",
+            headers={"Authorization": "Bearer uid:uid_outsider"},
+            args={"wsId": ws_id},
+        ))
+        self.assertEqual(outsider_get.status, 403)
+
+        # 7) POST /vtp/stores refreshes stores
+        with mock.patch.object(
+            main_mod.urllib.request,
+            "urlopen",
+            return_value=_FakeUrlopenResponse({
+                "status": 200,
+                "error": False,
+                "data": [
+                    {"groupaddressId": 778899, "name": "Kho Trung Tâm", "phone": "0909111222", "address": "10 LTK"},
+                    {"groupaddressId": 889900, "name": "Kho Phụ HCM", "phone": "0909333444", "address": "20 Lê Lợi"},
+                ],
+            }),
+        ):
+            refresh_res = main_mod.api(_FakeHttpReq(
+                path="/api/vtp/stores",
+                method="POST",
+                headers={"Authorization": "Bearer uid:uid_staff_active"},
+                body={"wsId": ws_id},
+            ))
+        self.assertEqual(refresh_res.status, 200)
+        self.assertEqual(len(json.loads(refresh_res.get_data())["pickupStores"]), 2)
+
+        # 8) DELETE /vtp/config blocked for staff, succeeds for owner
+        staff_del = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/config",
+            method="DELETE",
+            headers={"Authorization": "Bearer uid:uid_staff_active"},
+            args={"wsId": ws_id},
+        ))
+        self.assertEqual(staff_del.status, 403)
+
+        owner_del = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/config",
+            method="DELETE",
+            args={"wsId": ws_id},
+        ))
+        self.assertEqual(owner_del.status, 200)
+        self.assertFalse(mock_db.collection("vtp_configs").document(ws_id).get().exists)
+        ws_after_del = mock_db.collection("webapp_workspaces").document(ws_id).get().to_dict()
+        self.assertFalse(ws_after_del["vtpConnected"])
+        self.assertNotIn("vtpDefaultService", ws_after_del)
+
+    def test_vtp_push_order_preflight_idempotency_and_failure_recovery(self):
+        ws_id = "uid_test_owner_pos"
+        mock_db = self._seed_ws(ws_id)
+        main_mod = _import_main_with_stubs(mock_db)
+
+        ws_ref = mock_db.collection("webapp_workspaces").document(ws_id)
+        ws_ref.collection("orders").document("POS-100001").set({
+            "id": "POS-100001",
+            "customerName": "Nguyễn Văn A",
+            "customerPhone": "0912345678",
+            "shippingAddress": "123 Cầu Giấy, Hà Nội",
+            "paymentMethod": "cod",
+            "total": 450000,
+            "codAmount": 450000,
+            "weightGram": 600,
+            "items": [{"id": "PRD-000001", "name": "Áo khoác", "qty": 1, "weightGram": 600}],
+            "note": "Giao giờ hành chính",
+        })
+        ws_ref.collection("orders").document("POS-BAD").set({
+            "id": "POS-BAD",
+            "customerName": "Khách thiếu địa chỉ",
+            "customerPhone": "",
+            "shippingAddress": "",
+            "paymentMethod": "cod",
+            "total": 100000,
+            "weightGram": 0,
+            "items": [{"id": "PRD-000001", "name": "Áo", "qty": 1}],
+        })
+
+        # 1) Pre-flight VTP_NOT_CONFIGURED
+        res_not_cfg = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/push-order",
+            method="POST",
+            body={"wsId": ws_id, "orderId": "POS-100001"},
+        ))
+        self.assertEqual(res_not_cfg.status, 400)
+        self.assertEqual(json.loads(res_not_cfg.get_data())["error"], "VTP_NOT_CONFIGURED")
+
+        # Seed VTP config without pickup store -> VTP_MISSING_PICKUP_STORE
+        mock_db.collection("vtp_configs").document(ws_id).set({
+            "token": "test-vtp-fixture-00005678",
+            "tokenMasked": "••••5678",
+            "pickupStores": [],
+            "defaultPickupStoreId": "",
+            "defaultServiceCode": "LCOD",
+            "webhookSecret": "sec-abc",
+        })
+        res_no_store = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/push-order",
+            method="POST",
+            body={"wsId": ws_id, "orderId": "POS-100001"},
+        ))
+        self.assertEqual(res_no_store.status, 400)
+        self.assertEqual(json.loads(res_no_store.get_data())["error"], "VTP_MISSING_PICKUP_STORE")
+
+        # Add pickup store -> test VTP_INVALID_ORDER_FIELDS leaves order untouched (no pushing lock!)
+        mock_db.collection("vtp_configs").document(ws_id).set({
+            "pickupStores": [
+                {
+                    "groupaddressId": "555111",
+                    "name": "Kho Chính",
+                    "phone": "0909111222",
+                    "address": "10 LTK, Hà Nội",
+                }
+            ],
+            "defaultPickupStoreId": "555111",
+        }, merge=True)
+        res_bad_fields = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/push-order",
+            method="POST",
+            body={"wsId": ws_id, "orderId": "POS-BAD"},
+        ))
+        self.assertEqual(res_bad_fields.status, 400)
+        self.assertEqual(json.loads(res_bad_fields.get_data())["error"], "VTP_INVALID_ORDER_FIELDS")
+        bad_order_after = ws_ref.collection("orders").document("POS-BAD").get().to_dict()
+        self.assertNotIn("carrierPushStatus", bad_order_after)
+
+        # 2) VTP API failure resets carrierPushStatus = 'failed' and allows safe retry
+        with mock.patch.object(
+            main_mod.urllib.request,
+            "urlopen",
+            side_effect=RuntimeError("VTP timeout"),
+        ):
+            res_fail = main_mod.api(_FakeHttpReq(
+                path="/api/vtp/push-order",
+                method="POST",
+                body={"wsId": ws_id, "orderId": "POS-100001"},
+            ))
+        self.assertEqual(res_fail.status, 502)
+        self.assertEqual(json.loads(res_fail.get_data())["error"], "VTP_PUSH_FAILED")
+        failed_order = ws_ref.collection("orders").document("POS-100001").get().to_dict()
+        self.assertEqual(failed_order["carrierPushStatus"], "failed")
+        self.assertIn("VTP timeout", failed_order["carrierPushError"])
+
+        # 3) Retry succeeds and updates trackingCode + carrier fields
+        sent_payloads = []
+
+        def _mock_create_order(req_obj, timeout=15):
+            sent_payloads.append(json.loads(req_obj.data.decode("utf-8")))
+            return _FakeUrlopenResponse({
+                "status": 200,
+                "error": False,
+                "data": {"ORDER_NUMBER": "VTP99887766", "MONEY_TOTAL": 28000},
+            })
+
+        with mock.patch.object(main_mod.urllib.request, "urlopen", side_effect=_mock_create_order):
+            res_ok = main_mod.api(_FakeHttpReq(
+                path="/api/vtp/push-order",
+                method="POST",
+                body={"wsId": ws_id, "orderId": "POS-100001"},
+            ))
+        self.assertEqual(res_ok.status, 200)
+        ok_body = json.loads(res_ok.get_data())
+        self.assertEqual(ok_body["trackingCode"], "VTP99887766")
+        self.assertEqual(ok_body["carrierFee"], 28000)
+
+        self.assertEqual(len(sent_payloads), 1)
+        vtp_req = sent_payloads[0]
+        self.assertEqual(vtp_req["ORDER_NUMBER"], "POS-100001")
+        self.assertEqual(vtp_req["GROUPADDRESS_ID"], 555111)
+        self.assertEqual(vtp_req["PRODUCT_WEIGHT"], 600)
+        self.assertEqual(vtp_req["MONEY_COLLECTION"], 450000)
+        self.assertEqual(vtp_req["ORDER_PAYMENT"], 3)
+        self.assertEqual(vtp_req["ORDER_SERVICE"], "LCOD")
+
+        pushed_order = ws_ref.collection("orders").document("POS-100001").get().to_dict()
+        self.assertEqual(pushed_order["trackingCode"], "VTP99887766")
+        self.assertEqual(pushed_order["carrierPushStatus"], "pushed")
+        self.assertEqual(pushed_order["carrierProvider"], "viettelpost")
+        self.assertEqual(pushed_order["carrierFee"], 28000)
+
+        # 4) Re-pushing already pushed order -> 409 ORDER_ALREADY_PUSHED (VTP NOT called)
+        with mock.patch.object(
+            main_mod.urllib.request,
+            "urlopen",
+            side_effect=AssertionError("Must not call VTP on duplicate push"),
+        ):
+            res_dup = main_mod.api(_FakeHttpReq(
+                path="/api/vtp/push-order",
+                method="POST",
+                body={"wsId": ws_id, "orderId": "POS-100001"},
+            ))
+        self.assertEqual(res_dup.status, 409)
+        dup_body = json.loads(res_dup.get_data())
+        self.assertEqual(dup_body["error"], "ORDER_ALREADY_PUSHED")
+        self.assertEqual(dup_body["trackingCode"], "VTP99887766")
+
+        # 5) Fresh pushing lock (< 120s) -> 409 ORDER_ALREADY_PUSHED
+        ws_ref.collection("orders").document("POS-LOCKED").set({
+            "id": "POS-LOCKED",
+            "customerName": "Khách B",
+            "customerPhone": "0988776655",
+            "shippingAddress": "Hà Nội",
+            "paymentMethod": "vietqr",
+            "total": 200000,
+            "weightGram": 300,
+            "carrierPushStatus": "pushing",
+            "carrierPushLockAt": datetime.now(timezone.utc),
+        })
+        res_locked = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/push-order",
+            method="POST",
+            body={"wsId": ws_id, "orderId": "POS-LOCKED"},
+        ))
+        self.assertEqual(res_locked.status, 409)
+
+    def test_vtp_webhook_and_sync_stock_restoration_and_idempotent_cod_cashbook(self):
+        ws_id = "uid_test_owner_pos"
+        mock_db = self._seed_ws(ws_id)
+        main_mod = _import_main_with_stubs(mock_db)
+
+        webhook_secret = "vtp-webhook-secret-xyz"
+        mock_db.collection("vtp_configs").document(ws_id).set({
+            "token": "test-vtp-fixture-00009999",
+            "tokenMasked": "••••9999",
+            "autoSyncCod": True,
+            "webhookSecret": webhook_secret,
+            "pickupStores": [{"groupaddressId": "555111", "name": "Kho Chính"}],
+            "defaultPickupStoreId": "555111",
+        })
+
+        ws_ref = mock_db.collection("webapp_workspaces").document(ws_id)
+        # Seed BOM material + finished product + returnable order
+        ws_ref.collection("products").document("MAT-000001").set({"id": "MAT-000001", "name": "Vải cotton", "stock": 10.0})
+        ws_ref.collection("products").document("PRD-000001").set({
+            "id": "PRD-000001",
+            "name": "Áo thun",
+            "stock": 5,
+            "deductMode": "recipe",
+            "recipe": [{"materialId": "MAT-000001", "qty": 2}],
+        })
+        ws_ref.collection("products").document("PRD-000002").set({
+            "id": "PRD-000002",
+            "name": "Nón lưỡi trai",
+            "stock": 8,
+            "deductMode": "finished",
+        })
+        ws_ref.collection("orders").document("POS-RET").set({
+            "id": "POS-RET",
+            "trackingCode": "VTP-RET-01",
+            "carrierProvider": "viettelpost",
+            "paymentMethod": "cod",
+            "codStatus": "pending",
+            "shippingStatus": "shipping",
+            "stockRestored": False,
+            "total": 300000,
+            "items": [
+                {"id": "PRD-000001", "name": "Áo thun", "qty": 2},
+                {"id": "PRD-000002", "name": "Nón lưỡi trai", "qty": 1},
+            ],
+        })
+        ws_ref.collection("orders").document("POS-COD").set({
+            "id": "POS-COD",
+            "trackingCode": "VTP-COD-01",
+            "carrierProvider": "viettelpost",
+            "paymentMethod": "cod",
+            "codStatus": "pending",
+            "shippingStatus": "shipping",
+            "customerName": "Chị Lan",
+            "customerPhone": "0911222333",
+            "total": 500000,
+            "platformFee": 20000,
+            "items": [{"id": "PRD-000002", "name": "Nón lưỡi trai", "qty": 1}],
+        })
+
+        # 1) Webhook with wrong secret -> 401
+        bad_wh = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/webhook",
+            method="POST",
+            headers={},
+            args={"wsId": ws_id, "secret": "wrong-secret"},
+            body={"DATA": {"ORDER_REFERENCE": "POS-RET", "ORDER_STATUS": 502}},
+        ))
+        self.assertEqual(bad_wh.status, 401)
+
+        # 2) Valid webhook ORDER_STATUS=502 (returned) -> restores BOM MAT-000001 (+4) & finished PRD-000002 (+1)
+        ret_wh = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/webhook",
+            method="POST",
+            headers={"X-VTP-Secret": webhook_secret},
+            args={"wsId": ws_id},
+            body={"DATA": {"ORDER_REFERENCE": "POS-RET", "ORDER_NUMBER": "VTP-RET-01", "ORDER_STATUS": 502, "STATUS_NAME": "Chuyển hoàn"}},
+        ))
+        self.assertEqual(ret_wh.status, 200)
+        ret_order = ws_ref.collection("orders").document("POS-RET").get().to_dict()
+        self.assertEqual(ret_order["shippingStatus"], "returned")
+        self.assertEqual(ret_order["codStatus"], "failed")
+        self.assertTrue(ret_order["stockRestored"])
+        self.assertEqual(ws_ref.collection("products").document("MAT-000001").get().to_dict()["stock"], 14.0)
+        self.assertEqual(ws_ref.collection("products").document("PRD-000002").get().to_dict()["stock"], 9.0)
+
+        # Duplicate 502 webhook does NOT double-restore stock
+        ret_wh_dup = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/webhook",
+            method="POST",
+            headers={"X-VTP-Secret": webhook_secret},
+            args={"wsId": ws_id},
+            body={"DATA": {"ORDER_REFERENCE": "POS-RET", "ORDER_STATUS": 503}},
+        ))
+        self.assertEqual(ret_wh_dup.status, 200)
+        self.assertEqual(ws_ref.collection("products").document("MAT-000001").get().to_dict()["stock"], 14.0)
+        self.assertEqual(ws_ref.collection("products").document("PRD-000002").get().to_dict()["stock"], 9.0)
+
+        # 3) Sync orders queries VTP for POS-COD -> 501 creates deterministic TXN-VTP-POS-COD (480,000đ)
+        with mock.patch.object(
+            main_mod.urllib.request,
+            "urlopen",
+            return_value=_FakeUrlopenResponse({
+                "status": 200,
+                "error": False,
+                "data": {"ORDER_NUMBER": "VTP-COD-01", "ORDER_STATUS": 501, "ORDER_STATUS_NAME": "Giao thành công"},
+            }),
+        ):
+            sync_res = main_mod.api(_FakeHttpReq(
+                path="/api/vtp/sync-orders",
+                method="POST",
+                headers={"Authorization": "Bearer uid:uid_staff_active"},
+                body={"wsId": ws_id},
+            ))
+        self.assertEqual(sync_res.status, 200)
+        sync_body = json.loads(sync_res.get_data())
+        self.assertEqual(sync_body["synced"], 1)
+
+        cod_order = ws_ref.collection("orders").document("POS-COD").get().to_dict()
+        self.assertEqual(cod_order["shippingStatus"], "completed")
+        self.assertEqual(cod_order["codStatus"], "received")
+
+        txn_doc = ws_ref.collection("cashbook").document("TXN-VTP-POS-COD").get()
+        self.assertTrue(txn_doc.exists)
+        txn = txn_doc.to_dict()
+        self.assertEqual(txn["id"], "TXN-VTP-POS-COD")
+        self.assertEqual(txn["type"], "in")
+        self.assertEqual(txn["category"], "T01 - Nhận COD")
+        self.assertEqual(txn["amount"], 480000)
+        self.assertEqual(txn["accountId"], "bank")
+        self.assertEqual(txn["refOrderId"], "POS-COD")
+
+        # Duplicate 501 webhook does NOT create duplicate cashbook entry
+        cod_wh_dup = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/webhook",
+            method="POST",
+            args={"wsId": ws_id, "secret": webhook_secret},
+            body={"DATA": {"ORDER_NUMBER": "VTP-COD-01", "ORDER_STATUS": 501}},
+        ))
+        self.assertEqual(cod_wh_dup.status, 200)
+        self.assertEqual(len(list(ws_ref.collection("cashbook").stream())), 1)
+
+
+class TestGhnEndpoints(unittest.TestCase):
+    def _seed_ws(self, ws_id="uid_test_owner_ghn"):
+        return MockFirestoreDB({
+            "webapp_workspaces": {
+                ws_id: {
+                    "ownerUid": "uid_test_owner",
+                    "shopName": "Shop Test GHN",
+                    "shopPhone": "0909111222",
+                    "shopAddress": "10 Lê Lợi, Quận 1, TP. Hồ Chí Minh",
+                    "staffEmails": ["cashier@gmail.com"],
+                    "staffUids": ["uid_staff_active"],
+                }
+            },
+            "staffWorkspaceMap": {
+                "uid_staff_active": {
+                    "uid": "uid_staff_active",
+                    "wsId": ws_id,
+                    "active": True,
+                    "role": "staff",
+                },
+            },
+        })
+
+    def test_ghn_config_uses_post_shop_all_masking_and_least_privilege(self):
+        ws_id = "uid_test_owner_ghn"
+        mock_db = self._seed_ws(ws_id)
+        main_mod = _import_main_with_stubs(mock_db)
+        fake_token = "test-ghn-fixture-00004321"
+
+        # 1) Staff cannot save GHN config
+        staff_post = main_mod.api(_FakeHttpReq(
+            path="/api/ghn/config",
+            method="POST",
+            headers={"Authorization": "Bearer uid:uid_staff_active"},
+            body={"wsId": ws_id, "token": fake_token},
+        ))
+        self.assertEqual(staff_post.status, 403)
+
+        # 2) Invalid token rejected
+        with mock.patch.object(
+            main_mod.urllib.request,
+            "urlopen",
+            return_value=_FakeUrlopenResponse({"code": 401, "message": "Token invalid"}),
+        ):
+            bad_post = main_mod.api(_FakeHttpReq(
+                path="/api/ghn/config",
+                method="POST",
+                body={"wsId": ws_id, "token": "bad-ghn-token"},
+            ))
+        self.assertEqual(bad_post.status, 400)
+        self.assertEqual(json.loads(bad_post.get_data())["error"], "GHN_INVALID_TOKEN")
+        self.assertFalse(mock_db.collection("ghn_configs").document(ws_id).get().exists)
+
+        # 3) Valid token calls POST /v2/shop/all with JSON offset/limit/client_phone
+        captured_reqs = []
+
+        def _mock_shop_all(req_obj, timeout=12):
+            captured_reqs.append(req_obj)
+            return _FakeUrlopenResponse({
+                "code": 200,
+                "message": "Success",
+                "data": {
+                    "shops": [
+                        {
+                            "_id": 192837,
+                            "name": "Kho GHN Q1",
+                            "phone": "0909111222",
+                            "address": "10 Lê Lợi, Q1",
+                            "district_id": 1442,
+                            "ward_code": "20101",
+                        }
+                    ]
+                },
+            })
+
+        with mock.patch.object(main_mod.urllib.request, "urlopen", side_effect=_mock_shop_all):
+            ok_post = main_mod.api(_FakeHttpReq(
+                path="/api/ghn/config",
+                method="POST",
+                body={"wsId": ws_id, "token": fake_token, "defaultServiceTypeId": 2},
+            ))
+        self.assertEqual(ok_post.status, 200)
+        self.assertEqual(len(captured_reqs), 1)
+        self.assertEqual(captured_reqs[0].get_method(), "POST")
+        self.assertIn("/v2/shop/all", captured_reqs[0].full_url)
+        self.assertEqual(captured_reqs[0].headers.get("Token"), fake_token)
+        self.assertEqual(json.loads(captured_reqs[0].data.decode("utf-8")), {"offset": 0, "limit": 50, "client_phone": ""})
+
+        post_body = json.loads(ok_post.get_data())
+        self.assertTrue(post_body["connected"])
+        self.assertEqual(post_body["tokenMasked"], "••••4321")
+        self.assertEqual(post_body["shopId"], "192837")
+        self.assertEqual(post_body["shopName"], "Kho GHN Q1")
+        self.assertNotIn(fake_token, ok_post.get_data())
+        self.assertIn("/api/ghn/webhook?wsId=", post_body["webhookUrl"])
+
+        ws_summary = mock_db.collection("webapp_workspaces").document(ws_id).get().to_dict()
+        self.assertTrue(ws_summary["ghnConnected"])
+        self.assertEqual(ws_summary["ghnShopId"], "192837")
+        self.assertEqual(ws_summary["ghnShopName"], "Kho GHN Q1")
+        self.assertEqual(ws_summary["ghnServiceTypeId"], 2)
+
+        # 4) Staff GET omits webhookUrl & raw secret
+        staff_get = main_mod.api(_FakeHttpReq(
+            path="/api/ghn/config",
+            method="GET",
+            headers={"Authorization": "Bearer uid:uid_staff_active"},
+            args={"wsId": ws_id},
+        ))
+        self.assertEqual(staff_get.status, 200)
+        staff_body = json.loads(staff_get.get_data())
+        self.assertTrue(staff_body["connected"])
+        self.assertNotIn("webhookUrl", staff_body)
+        self.assertNotIn(fake_token, staff_get.get_data())
+
+        # 5) POST /ghn/stores refreshes shops via POST /v2/shop/all
+        with mock.patch.object(main_mod.urllib.request, "urlopen", side_effect=_mock_shop_all):
+            stores_res = main_mod.api(_FakeHttpReq(
+                path="/api/ghn/stores",
+                method="POST",
+                headers={"Authorization": "Bearer uid:uid_staff_active"},
+                body={"wsId": ws_id},
+            ))
+        self.assertEqual(stores_res.status, 200)
+        self.assertEqual(len(json.loads(stores_res.get_data())["shops"]), 1)
+
+        # 6) DELETE /ghn/config owner-only cleanup
+        self.assertEqual(main_mod.api(_FakeHttpReq(
+            path="/api/ghn/config",
+            method="DELETE",
+            headers={"Authorization": "Bearer uid:uid_staff_active"},
+            args={"wsId": ws_id},
+        )).status, 403)
+        del_res = main_mod.api(_FakeHttpReq(
+            path="/api/ghn/config",
+            method="DELETE",
+            args={"wsId": ws_id},
+        ))
+        self.assertEqual(del_res.status, 200)
+        self.assertFalse(mock_db.collection("ghn_configs").document(ws_id).get().exists)
+        self.assertFalse(mock_db.collection("webapp_workspaces").document(ws_id).get().to_dict()["ghnConnected"])
+
+    def test_ghn_push_order_address_resolution_prelock_failfast_and_success(self):
+        ws_id = "uid_test_owner_ghn"
+        mock_db = self._seed_ws(ws_id)
+        main_mod = _import_main_with_stubs(mock_db)
+        main_mod._GHN_MASTER_CACHE["provinces"] = None
+        main_mod._GHN_MASTER_CACHE["districts"].clear()
+        main_mod._GHN_MASTER_CACHE["wards"].clear()
+
+        mock_db.collection("ghn_configs").document(ws_id).set({
+            "token": "test-ghn-fixture-00008888",
+            "tokenMasked": "••••8888",
+            "shopId": "192837",
+            "shopName": "Kho GHN Q1",
+            "defaultServiceTypeId": 2,
+            "defaultRequiredNote": "CHOXEMHANGKHONGTHU",
+            "webhookSecret": "ghn-sec-123",
+        })
+        ws_ref = mock_db.collection("webapp_workspaces").document(ws_id)
+        ws_ref.collection("orders").document("POS-GHN-NOADDR").set({
+            "id": "POS-GHN-NOADDR",
+            "customerName": "Anh Nam",
+            "customerPhone": "0912345678",
+            "shippingAddress": "Số 5 đường ABC",
+            "paymentMethod": "cod",
+            "total": 250000,
+            "weightGram": 500,
+            "items": [{"id": "PRD-1", "name": "Áo", "qty": 1, "weightGram": 500}],
+        })
+        ws_ref.collection("orders").document("POS-GHN-01").set({
+            "id": "POS-GHN-01",
+            "customerName": "Chị Hoa",
+            "customerPhone": "0987654321",
+            "shippingProvince": "TP. Hồ Chí Minh",
+            "shippingWard": "Phường 1 (Quận 3)",
+            "shippingAddress": "45 Lê Văn Sỹ, Phường 1 (Quận 3), TP. Hồ Chí Minh",
+            "paymentMethod": "cod",
+            "total": 350000,
+            "codAmount": 350000,
+            "weightGram": 800,
+            "items": [{"id": "PRD-1", "name": "Váy linen", "qty": 1, "weightGram": 800}],
+        })
+
+        # 1) Unresolved address fails fast BEFORE acquiring lock
+        res_unres = main_mod.api(_FakeHttpReq(
+            path="/api/ghn/push-order",
+            method="POST",
+            body={"wsId": ws_id, "orderId": "POS-GHN-NOADDR"},
+        ))
+        self.assertEqual(res_unres.status, 400)
+        self.assertEqual(json.loads(res_unres.get_data())["error"], "GHN_ADDRESS_UNRESOLVED")
+        self.assertNotIn("carrierPushStatus", ws_ref.collection("orders").document("POS-GHN-NOADDR").get().to_dict())
+
+        # 2) Valid 2-level address with "(Quận 3)" hint resolves master-data (1 province, 1 district, 1 ward) & creates order
+        called_urls = []
+        sent_create_payloads = []
+
+        def _mock_ghn_flow(req_obj, timeout=15):
+            url = req_obj.full_url
+            called_urls.append(url)
+            if "/master-data/province" in url:
+                return _FakeUrlopenResponse({"code": 200, "data": [{"ProvinceID": 202, "ProvinceName": "Hồ Chí Minh"}]})
+            if "/master-data/district" in url:
+                return _FakeUrlopenResponse({"code": 200, "data": [{"DistrictID": 1444, "DistrictName": "Quận 3"}]})
+            if "/master-data/ward" in url:
+                return _FakeUrlopenResponse({"code": 200, "data": [{"WardCode": "20301", "WardName": "Phường 1"}]})
+            if "/v2/shipping-order/create" in url:
+                sent_create_payloads.append(json.loads(req_obj.data.decode("utf-8")))
+                self.assertEqual(req_obj.headers.get("Shopid"), "192837")
+                return _FakeUrlopenResponse({"code": 200, "data": {"order_code": "GHNXYZ123", "total_fee": 22000}})
+            raise AssertionError(f"Unexpected GHN URL: {url}")
+
+        with mock.patch.object(main_mod.urllib.request, "urlopen", side_effect=_mock_ghn_flow):
+            res_ok = main_mod.api(_FakeHttpReq(
+                path="/api/ghn/push-order",
+                method="POST",
+                body={"wsId": ws_id, "orderId": "POS-GHN-01"},
+            ))
+        self.assertEqual(res_ok.status, 200)
+        ok_body = json.loads(res_ok.get_data())
+        self.assertEqual(ok_body["trackingCode"], "GHNXYZ123")
+        self.assertEqual(ok_body["carrierFee"], 22000)
+        self.assertEqual(len(sent_create_payloads), 1)
+        self.assertEqual(sent_create_payloads[0]["to_district_id"], 1444)
+        self.assertEqual(sent_create_payloads[0]["to_ward_code"], "20301")
+        self.assertEqual(sent_create_payloads[0]["cod_amount"], 350000)
+        self.assertEqual(sent_create_payloads[0]["weight"], 800)
+
+        saved_order = ws_ref.collection("orders").document("POS-GHN-01").get().to_dict()
+        self.assertEqual(saved_order["carrier"], "GHN")
+        self.assertEqual(saved_order["carrierProvider"], "ghn")
+        self.assertEqual(saved_order["carrierPushStatus"], "pushed")
+
+        # 3) Duplicate push returns 409 ORDER_ALREADY_PUSHED
+        res_dup = main_mod.api(_FakeHttpReq(
+            path="/api/ghn/push-order",
+            method="POST",
+            body={"wsId": ws_id, "orderId": "POS-GHN-01"},
+        ))
+        self.assertEqual(res_dup.status, 409)
+        self.assertEqual(json.loads(res_dup.get_data())["error"], "ORDER_ALREADY_PUSHED")
+
+    def test_ghn_webhook_and_sync_stock_restoration_and_cod_cashbook(self):
+        ws_id = "uid_test_owner_ghn"
+        mock_db = self._seed_ws(ws_id)
+        main_mod = _import_main_with_stubs(mock_db)
+
+        wh_secret = "ghn-wh-secret-999"
+        mock_db.collection("ghn_configs").document(ws_id).set({
+            "token": "test-ghn-fixture-00007777",
+            "shopId": "192837",
+            "autoSyncCod": True,
+            "webhookSecret": wh_secret,
+        })
+        ws_ref = mock_db.collection("webapp_workspaces").document(ws_id)
+        ws_ref.collection("products").document("PRD-G1").set({"id": "PRD-G1", "name": "Áo", "stock": 5, "deductMode": "finished"})
+        ws_ref.collection("orders").document("POS-GHN-RET").set({
+            "id": "POS-GHN-RET",
+            "trackingCode": "GHN-RET-01",
+            "carrierProvider": "ghn",
+            "paymentMethod": "cod",
+            "codStatus": "pending",
+            "shippingStatus": "shipping",
+            "stockRestored": False,
+            "total": 200000,
+            "items": [{"id": "PRD-G1", "name": "Áo", "qty": 2}],
+        })
+        ws_ref.collection("orders").document("POS-GHN-COD").set({
+            "id": "POS-GHN-COD",
+            "trackingCode": "GHN-COD-01",
+            "carrierProvider": "ghn",
+            "paymentMethod": "cod",
+            "codStatus": "pending",
+            "shippingStatus": "shipping",
+            "customerName": "Anh Bình",
+            "total": 400000,
+            "platformFee": 15000,
+            "items": [{"id": "PRD-G1", "name": "Áo", "qty": 1}],
+        })
+
+        # 1) Wrong secret -> 401
+        self.assertEqual(main_mod.api(_FakeHttpReq(
+            path="/api/ghn/webhook",
+            method="POST",
+            headers={"X-GHN-Secret": "wrong"},
+            args={"wsId": ws_id},
+            body={"ClientOrderCode": "POS-GHN-RET", "Status": "return"},
+        )).status, 401)
+
+        # 2) Valid webhook "return" restores stock idempotently
+        res_ret = main_mod.api(_FakeHttpReq(
+            path="/api/ghn/webhook",
+            method="POST",
+            headers={"X-GHN-Secret": wh_secret},
+            args={"wsId": ws_id},
+            body={"ClientOrderCode": "POS-GHN-RET", "OrderCode": "GHN-RET-01", "Status": "return"},
+        ))
+        self.assertEqual(res_ret.status, 200)
+        self.assertEqual(ws_ref.collection("products").document("PRD-G1").get().to_dict()["stock"], 7.0)
+        self.assertEqual(ws_ref.collection("orders").document("POS-GHN-RET").get().to_dict()["shippingStatus"], "returned")
+
+        # Duplicate returned webhook does NOT double-restore
+        main_mod.api(_FakeHttpReq(
+            path="/api/ghn/webhook",
+            method="POST",
+            headers={"X-GHN-Secret": wh_secret},
+            args={"wsId": ws_id},
+            body={"ClientOrderCode": "POS-GHN-RET", "OrderCode": "GHN-RET-01", "Status": "returned"},
+        ))
+        self.assertEqual(ws_ref.collection("products").document("PRD-G1").get().to_dict()["stock"], 7.0)
+
+        # 3) Sync orders transitions delivered -> completed and creates TXN-GHN-POS-GHN-COD
+        with mock.patch.object(
+            main_mod.urllib.request,
+            "urlopen",
+            return_value=_FakeUrlopenResponse({
+                "code": 200,
+                "data": {"order_code": "GHN-COD-01", "status": "delivered"},
+            }),
+        ):
+            sync_res = main_mod.api(_FakeHttpReq(
+                path="/api/ghn/sync-orders",
+                method="POST",
+                body={"wsId": ws_id},
+            ))
+        self.assertEqual(sync_res.status, 200)
+        self.assertEqual(json.loads(sync_res.get_data())["synced"], 1)
+        txn = ws_ref.collection("cashbook").document("TXN-GHN-POS-GHN-COD").get().to_dict()
+        self.assertEqual(txn["amount"], 385000)
+
+        # Duplicate delivered webhook does NOT duplicate cashbook
+        main_mod.api(_FakeHttpReq(
+            path="/api/ghn/webhook",
+            method="POST",
+            args={"wsId": ws_id, "secret": wh_secret},
+            body={"OrderCode": "GHN-COD-01", "Status": "delivered"},
+        ))
+        self.assertEqual(len(list(ws_ref.collection("cashbook").stream())), 1)
+
+
+class TestGhtkEndpoints(unittest.TestCase):
+    def _seed_ws(self, ws_id="uid_test_owner_ghtk"):
+        return MockFirestoreDB({
+            "webapp_workspaces": {
+                ws_id: {
+                    "ownerUid": "uid_test_owner",
+                    "shopName": "Shop Test GHTK",
+                    "shopPhone": "0909333444",
+                    "shopAddress": "20 Hai Bà Trưng, Hà Nội",
+                    "staffEmails": ["cashier@gmail.com"],
+                    "staffUids": ["uid_staff_active"],
+                }
+            },
+            "staffWorkspaceMap": {
+                "uid_staff_active": {
+                    "uid": "uid_staff_active",
+                    "wsId": ws_id,
+                    "active": True,
+                    "role": "staff",
+                },
+            },
+        })
+
+    def test_ghtk_config_stores_and_delete(self):
+        ws_id = "uid_test_owner_ghtk"
+        mock_db = self._seed_ws(ws_id)
+        main_mod = _import_main_with_stubs(mock_db)
+        fake_token = "test-ghtk-fixture-00009911"
+
+        self.assertEqual(main_mod.api(_FakeHttpReq(
+            path="/api/ghtk/config",
+            method="POST",
+            headers={"Authorization": "Bearer uid:uid_staff_active"},
+            body={"wsId": ws_id, "token": fake_token},
+        )).status, 403)
+
+        with mock.patch.object(
+            main_mod.urllib.request,
+            "urlopen",
+            return_value=_FakeUrlopenResponse({"success": False, "message": "Invalid GHTK token"}),
+        ):
+            bad_res = main_mod.api(_FakeHttpReq(
+                path="/api/ghtk/config",
+                method="POST",
+                body={"wsId": ws_id, "token": "bad-ghtk"},
+            ))
+        self.assertEqual(bad_res.status, 400)
+        self.assertEqual(json.loads(bad_res.get_data())["error"], "GHTK_INVALID_TOKEN")
+
+        with mock.patch.object(
+            main_mod.urllib.request,
+            "urlopen",
+            return_value=_FakeUrlopenResponse({
+                "success": True,
+                "data": [
+                    {
+                        "pick_address_id": "112233",
+                        "pick_name": "Kho GHTK HN",
+                        "address": "20 Hai Bà Trưng, Hà Nội",
+                        "pick_tel": "0909333444",
+                    }
+                ],
+            }),
+        ):
+            ok_res = main_mod.api(_FakeHttpReq(
+                path="/api/ghtk/config",
+                method="POST",
+                body={"wsId": ws_id, "token": fake_token, "defaultTransport": "fly"},
+            ))
+        self.assertEqual(ok_res.status, 200)
+        body = json.loads(ok_res.get_data())
+        self.assertTrue(body["connected"])
+        self.assertEqual(body["tokenMasked"], "••••9911")
+        self.assertEqual(body["defaultPickAddressId"], "112233")
+        self.assertEqual(body["defaultTransport"], "fly")
+        self.assertNotIn(fake_token, ok_res.get_data())
+
+        ws_doc = mock_db.collection("webapp_workspaces").document(ws_id).get().to_dict()
+        self.assertTrue(ws_doc["ghtkConnected"])
+        self.assertEqual(ws_doc["ghtkPickupName"], "Kho GHTK HN")
+
+        # DELETE cleans up
+        del_res = main_mod.api(_FakeHttpReq(
+            path="/api/ghtk/config",
+            method="DELETE",
+            args={"wsId": ws_id},
+        ))
+        self.assertEqual(del_res.status, 200)
+        self.assertFalse(mock_db.collection("ghtk_configs").document(ws_id).get().exists)
+        self.assertFalse(mock_db.collection("webapp_workspaces").document(ws_id).get().to_dict()["ghtkConnected"])
+
+    def test_ghtk_push_order_nonempty_district_hamlet_freeship_and_kg_weight(self):
+        ws_id = "uid_test_owner_ghtk"
+        mock_db = self._seed_ws(ws_id)
+        main_mod = _import_main_with_stubs(mock_db)
+
+        mock_db.collection("ghtk_configs").document(ws_id).set({
+            "token": "test-ghtk-fixture-00002222",
+            "pickupAddresses": [
+                {
+                    "pickAddressId": "112233",
+                    "pickName": "Kho GHTK HN",
+                    "pickAddress": "20 Hai Bà Trưng, Hà Nội",
+                    "pickTel": "0909333444",
+                }
+            ],
+            "defaultPickAddressId": "112233",
+            "defaultTransport": "road",
+        })
+        ws_ref = mock_db.collection("webapp_workspaces").document(ws_id)
+        ws_ref.collection("orders").document("POS-GHTK-01").set({
+            "id": "POS-GHTK-01",
+            "customerName": "Chị Mai",
+            "customerPhone": "0938111222",
+            "shippingProvince": "Hà Nội",
+            "shippingWard": "Phường Tràng Tiền",
+            "shippingAddress": "Số 8 Tràng Tiền, Hà Nội",
+            "paymentMethod": "vietqr",
+            "total": 420000,
+            "weightGram": 750,
+            "items": [{"id": "PRD-1", "name": "Túi vải", "qty": 1, "weightGram": 750}],
+        })
+
+        captured_payloads = []
+
+        def _mock_ghtk_push(req_obj, timeout=15):
+            captured_payloads.append(json.loads(req_obj.data.decode("utf-8")))
+            return _FakeUrlopenResponse({
+                "success": True,
+                "order": {"label": "S123456.HN.1", "fee": 25000},
+            })
+
+        with mock.patch.object(main_mod.urllib.request, "urlopen", side_effect=_mock_ghtk_push):
+            res = main_mod.api(_FakeHttpReq(
+                path="/api/ghtk/push-order",
+                method="POST",
+                body={"wsId": ws_id, "orderId": "POS-GHTK-01", "feePayer": "receiver"},
+            ))
+        self.assertEqual(res.status, 200)
+        res_body = json.loads(res.get_data())
+        self.assertEqual(res_body["trackingCode"], "S123456.HN.1")
+        self.assertEqual(res_body["carrierFee"], 25000)
+
+        payload = captured_payloads[0]
+        self.assertEqual(payload["products"][0]["weight"], 0.75)
+        self.assertEqual(payload["order"]["district"], "Khác")
+        self.assertTrue(payload["order"]["hamlet"])
+        self.assertEqual(payload["order"]["is_freeship"], 0)
+        self.assertEqual(payload["order"]["pick_money"], 0)
+
+    def test_ghtk_webhook_json_and_form_urlencoded_plus_sync_transitions(self):
+        ws_id = "uid_test_owner_ghtk"
+        mock_db = self._seed_ws(ws_id)
+        main_mod = _import_main_with_stubs(mock_db)
+
+        wh_secret = "ghtk-wh-sec-555"
+        mock_db.collection("ghtk_configs").document(ws_id).set({
+            "token": "test-ghtk-fixture-00003333",
+            "autoSyncCod": True,
+            "webhookSecret": wh_secret,
+        })
+        ws_ref = mock_db.collection("webapp_workspaces").document(ws_id)
+        ws_ref.collection("products").document("PRD-K1").set({"id": "PRD-K1", "name": "Bình nước", "stock": 10, "deductMode": "finished"})
+        ws_ref.collection("orders").document("POS-GHTK-RET").set({
+            "id": "POS-GHTK-RET",
+            "trackingCode": "GHTK-RET-1",
+            "carrierProvider": "ghtk",
+            "paymentMethod": "cod",
+            "codStatus": "pending",
+            "shippingStatus": "shipping",
+            "stockRestored": False,
+            "total": 180000,
+            "items": [{"id": "PRD-K1", "name": "Bình nước", "qty": 3}],
+        })
+        ws_ref.collection("orders").document("POS-GHTK-COD").set({
+            "id": "POS-GHTK-COD",
+            "trackingCode": "GHTK-COD-1",
+            "carrierProvider": "ghtk",
+            "paymentMethod": "cod",
+            "codStatus": "pending",
+            "shippingStatus": "shipping",
+            "customerName": "Anh Tuấn",
+            "total": 300000,
+            "platformFee": 10000,
+            "items": [{"id": "PRD-K1", "name": "Bình nước", "qty": 1}],
+        })
+
+        # 1) application/x-www-form-urlencoded webhook status_id=9 (returned)
+        form_wh = main_mod.api(_FakeHttpReq(
+            path="/api/ghtk/webhook",
+            method="POST",
+            headers={"X-GHTK-Secret": wh_secret},
+            args={"wsId": ws_id},
+            body=None,
+            form={"partner_id": "POS-GHTK-RET", "label_id": "GHTK-RET-1", "status_id": "9", "reason": "Khách bom hàng"},
+        ))
+        self.assertEqual(form_wh.status, 200)
+        self.assertEqual(ws_ref.collection("orders").document("POS-GHTK-RET").get().to_dict()["shippingStatus"], "returned")
+        self.assertEqual(ws_ref.collection("products").document("PRD-K1").get().to_dict()["stock"], 13.0)
+
+        # 2) Sync orders transitions status=5 -> completed & TXN-GHTK-POS-GHTK-COD
+        with mock.patch.object(
+            main_mod.urllib.request,
+            "urlopen",
+            return_value=_FakeUrlopenResponse({
+                "success": True,
+                "order": {"label_id": "GHTK-COD-1", "status": 5, "status_text": "Đã giao hàng/Chưa đối soát"},
+            }),
+        ):
+            sync_res = main_mod.api(_FakeHttpReq(
+                path="/api/ghtk/sync-orders",
+                method="POST",
+                body={"wsId": ws_id},
+            ))
+        self.assertEqual(sync_res.status, 200)
+        self.assertEqual(json.loads(sync_res.get_data())["synced"], 1)
+        txn = ws_ref.collection("cashbook").document("TXN-GHTK-POS-GHTK-COD").get().to_dict()
+        self.assertEqual(txn["amount"], 290000)
+
+        # 3) JSON webhook status_id=6 is idempotent for cashbook
+        json_wh = main_mod.api(_FakeHttpReq(
+            path="/api/ghtk/webhook",
+            method="POST",
+            args={"wsId": ws_id, "secret": wh_secret},
+            body={"partner_id": "POS-GHTK-COD", "label_id": "GHTK-COD-1", "status_id": 6},
+        ))
+        self.assertEqual(json_wh.status, 200)
+        self.assertEqual(len(list(ws_ref.collection("cashbook").stream())), 1)
+
+
+class TestSupportRequestAndWeeklyFeedback(unittest.TestCase):
+    def test_support_request_phone_validation_write_and_admin_email(self):
+        mock_db = MockFirestoreDB()
+        main_mod = _import_main_with_stubs(mock_db)
+
+        # 1) Invalid phone -> 400 INVALID_PHONE
+        bad_res = main_mod.api(_FakeHttpReq(
+            path="/api/webapp/support-request",
+            method="POST",
+            headers={},
+            body={"phone": "1234", "source": "signup_modal"},
+        ))
+        self.assertEqual(bad_res.status, 400)
+        self.assertEqual(json.loads(bad_res.get_data())["error"], "INVALID_PHONE")
+
+        # 2) Valid VN phone (+84 format) -> writes webapp_support_requests & emails ADMIN_NOTIFICATION_EMAIL
+        sent_emails = []
+
+        class _FakeSmtp:
+            def login(self, user, pwd):
+                return None
+
+            def sendmail(self, from_addr, to_addrs, raw_msg):
+                parsed = py_email.message_from_string(raw_msg)
+                html_txt = ""
+                for part in parsed.walk():
+                    if part.get_content_type() == "text/html":
+                        html_txt = part.get_payload(decode=True).decode("utf-8", errors="replace")
+                sent_emails.append((to_addrs, html_txt))
+
+            def quit(self):
+                return None
+
+        with mock.patch.object(main_mod.smtplib, "SMTP_SSL", return_value=_FakeSmtp()):
+            ok_res = main_mod.api(_FakeHttpReq(
+                path="/api/webapp/support-request",
+                method="POST",
+                headers={},
+                body={"phone": "+84 938 134 576", "name": "Chị Lan", "source": "signup_modal"},
+            ))
+        self.assertEqual(ok_res.status, 200)
+        ok_body = json.loads(ok_res.get_data())
+        self.assertTrue(ok_body["ok"])
+        self.assertEqual(ok_body["phone"], "0938134576")
+        saved_req = mock_db.collection("webapp_support_requests").document(ok_body["id"]).get().to_dict()
+        self.assertEqual(saved_req["phone"], "0938134576")
+        self.assertEqual(saved_req["source"], "signup_modal")
+        self.assertEqual(saved_req["status"], "new")
+        self.assertEqual(saved_req["zaloUrl"], "https://zalo.me/0938134576")
+
+        self.assertEqual(len(sent_emails), 1)
+        self.assertEqual(sent_emails[0][0], [main_mod.ADMIN_NOTIFICATION_EMAIL])
+        self.assertIn("https://zalo.me/0938134576", sent_emails[0][1])
+
+        # 3) Non-blocking if SMTP fails
+        with mock.patch.object(main_mod.smtplib, "SMTP_SSL", side_effect=RuntimeError("SMTP down")):
+            res_nosmtp = main_mod.api(_FakeHttpReq(
+                path="/api/webapp/support-request",
+                method="POST",
+                headers={},
+                body={"phone": "0912345678", "source": "login_page"},
+            ))
+        self.assertEqual(res_nosmtp.status, 200)
+
+    def test_weekly_feedback_endpoint_accepts_structured_payload_and_sends_email(self):
+        mock_db = MockFirestoreDB()
+        main_mod = _import_main_with_stubs(mock_db)
+
+        # 1) Legacy empty message rejected
+        empty_res = main_mod.api(_FakeHttpReq(
+            path="/api/webapp/feedback",
+            method="POST",
+            body={"appId": "pos", "message": ""},
+        ))
+        self.assertEqual(empty_res.status, 400)
+        self.assertEqual(json.loads(empty_res.get_data())["error"], "EMPTY_MESSAGE")
+
+        # 2) Weekly feedback with sentiment + reasons succeeds even with empty message
+        captured = []
+
+        class _FakeSmtp:
+            def login(self, user, pwd):
+                return None
+
+            def sendmail(self, from_addr, to_addrs, raw_msg):
+                parsed = py_email.message_from_string(raw_msg)
+                subj = "".join(
+                    c.decode(cs or "utf-8") if isinstance(c, bytes) else c
+                    for c, cs in py_email_header.decode_header(parsed.get("Subject", ""))
+                )
+                plain_txt = ""
+                for part in parsed.walk():
+                    if part.get_content_type() == "text/plain":
+                        plain_txt = part.get_payload(decode=True).decode("utf-8", errors="replace")
+                captured.append((subj, plain_txt))
+
+            def quit(self):
+                return None
+
+        with mock.patch.object(main_mod.smtplib, "SMTP_SSL", return_value=_FakeSmtp()):
+            weekly_res = main_mod.api(_FakeHttpReq(
+                path="/api/webapp/feedback",
+                method="POST",
+                body={
+                    "appId": "pos",
+                    "feedbackType": "weekly",
+                    "weekKey": "2026-W53",
+                    "weekLabel": "53/2026",
+                    "sentiment": "satisfied",
+                    "reasons": ["Dễ sử dụng", "Tốc độ nhanh"],
+                    "shopName": "Tiệm ABC",
+                    "shopCode": "ABC1234567",
+                    "memberCode": "OWN-123456",
+                    "roleMode": "owner",
+                    "message": "",
+                },
+            ))
+        self.assertEqual(weekly_res.status, 200)
+        self.assertTrue(json.loads(weekly_res.get_data())["ok"])
+        self.assertEqual(len(captured), 1)
+        subj, plain = captured[0]
+        self.assertIn("53/2026", subj)
+        self.assertIn("SATISFIED", subj)
+        self.assertIn("Dễ sử dụng, Tốc độ nhanh", plain)
 
 
 if __name__ == "__main__":

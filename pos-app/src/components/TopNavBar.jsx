@@ -51,6 +51,7 @@ export default function TopNavBar({
   onSendEmailVerification,
   onOpenMobileMenu,
   onOpenGuide,
+  onOpenAssistant,
   onOpenFeedback,
   onOpenAccount,
   onOpenSettings,
@@ -284,6 +285,22 @@ export default function TopNavBar({
                   type="button"
                   onClick={() => {
                     setSupportOpen(false);
+                    onOpenAssistant?.();
+                  }}
+                  className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
+                    <span>Hỏi nhanh Trợ lý</span>
+                  </span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-slate-100 text-[11px] font-mono font-medium text-slate-600">
+                    Ctrl+/
+                  </kbd>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSupportOpen(false);
                     onOpenGuide?.();
                   }}
                   className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
@@ -359,8 +376,18 @@ export default function TopNavBar({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => onBackToPortal?.()}
-                className="hidden xl:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 hover:text-slate-900 whitespace-nowrap transition"
+                onClick={() => {
+                  if (typeof document !== 'undefined') {
+                    document.documentElement.classList.remove('fdl-app-locked');
+                    document.body.classList.remove('fdl-app-locked');
+                  }
+                  if (typeof onBackToPortal === 'function') {
+                    onBackToPortal();
+                  } else if (typeof window !== 'undefined') {
+                    window.location.assign('/');
+                  }
+                }}
+                className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 hover:text-slate-900 whitespace-nowrap transition"
               >
                 <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                 <span>Về trang chủ</span>

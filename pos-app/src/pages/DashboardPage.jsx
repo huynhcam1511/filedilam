@@ -371,6 +371,9 @@ export default function DashboardPage({
     [products]
   );
 
+  const showLowStockAlert = workspace?.notificationSettings?.lowStockAlert !== false;
+  const showCodDebtDueAlert = workspace?.notificationSettings?.codDebtDueAlert !== false;
+
   // Quick setup progress
   const setupProgress = useMemo(
     () => evaluateStoreSetup({ workspace, shopBrand, products, staffList, orders, securityConfig }),
@@ -884,7 +887,7 @@ export default function DashboardPage({
                 </div>
               </section>
 
-              {/* 1.5. Cần xử lý (Flat 2-Cell Row — Zero Nested Cards) */}
+              {/* 1.5. Cần xử lý (Flat Cell Row — Zero Nested Cards) */}
               <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
                   <h2 className="font-heading text-[13px] font-semibold text-slate-900">
@@ -892,49 +895,112 @@ export default function DashboardPage({
                   </h2>
                   <span className="text-[11px] font-light text-slate-900">Bấm vào từng mục để mở danh sách lọc sẵn</span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => onGoOrders?.('debt')}
-                    className="px-4 py-3.5 hover:bg-slate-50/70 text-left flex items-center justify-between gap-3 transition"
+                {!showCodDebtDueAlert && !showLowStockAlert ? (
+                  <div className="px-4 py-4 flex items-center justify-between gap-3 flex-wrap text-xs">
+                    <span className="font-light text-slate-900">
+                      Các cảnh báo tồn kho và COD/công nợ đang được tắt trong Cài đặt thông báo.
+                    </span>
+                    {typeof onGoSettings === 'function' && (
+                      <button
+                        type="button"
+                        onClick={() => onGoSettings('notifications')}
+                        className="font-semibold text-[var(--fdl-primary-text)] hover:underline whitespace-nowrap"
+                      >
+                        Mở Cài đặt thông báo
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    className={`grid grid-cols-1 ${
+                      showCodDebtDueAlert && showLowStockAlert
+                        ? 'sm:grid-cols-3 sm:divide-x'
+                        : showCodDebtDueAlert
+                        ? 'sm:grid-cols-2 sm:divide-x'
+                        : ''
+                    } divide-y sm:divide-y-0 divide-slate-100`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
-                        <Receipt className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 truncate">
-                          Hóa đơn / Công nợ cần xử lý
-                        </div>
-                        <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
-                          {actionQueue.debtCount} hóa đơn •{' '}
-                          <strong className="text-amber-700">{formatVnd(actionQueue.debtTotal)}</strong>
-                        </div>
-                      </div>
-                    </div>
-                  </button>
+                    {showCodDebtDueAlert && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onGoOrders?.('debt')}
+                          className="px-4 py-3.5 hover:bg-slate-50/70 text-left flex items-center justify-between gap-3 transition"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                              <Receipt className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-slate-900 truncate">
+                                Hóa đơn / Công nợ cần xử lý
+                              </div>
+                              <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
+                                {actionQueue.debtCount} hóa đơn •{' '}
+                                <strong className="text-amber-700">{formatVnd(actionQueue.debtTotal)}</strong>
+                              </div>
+                            </div>
+                          </div>
+                        </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onGoOrders?.('pending')}
-                    className="px-4 py-3.5 hover:bg-slate-50/70 text-left flex items-center justify-between gap-3 transition"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-lg bg-[var(--fdl-primary-soft)] border border-[var(--fdl-primary-border)] text-[var(--fdl-primary-text)] flex items-center justify-center shrink-0">
-                        <Truck className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 truncate">
-                          Đơn hàng cần xử lý
+                        <button
+                          type="button"
+                          onClick={() => onGoOrders?.('pending')}
+                          className="px-4 py-3.5 hover:bg-slate-50/70 text-left flex items-center justify-between gap-3 transition"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-9 h-9 rounded-lg bg-[var(--fdl-primary-soft)] border border-[var(--fdl-primary-border)] text-[var(--fdl-primary-text)] flex items-center justify-center shrink-0">
+                              <Truck className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-slate-900 truncate">
+                                Đơn hàng cần xử lý
+                              </div>
+                              <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
+                                {actionQueue.pendingCount} đơn chờ giao / COD •{' '}
+                                <strong className="text-[var(--fdl-primary-text)]">{formatVnd(actionQueue.pendingTotal)}</strong>
+                              </div>
+                            </div>
+                          </div>
+                        </button>
+                      </>
+                    )}
+
+                    {showLowStockAlert && (
+                      <button
+                        type="button"
+                        onClick={() => (onGoLowStock ? onGoLowStock() : onGoInventory?.())}
+                        className="px-4 py-3.5 hover:bg-slate-50/70 text-left flex items-center justify-between gap-3 transition"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
+                              lowStockItems.length > 0
+                                ? 'bg-amber-50 border-amber-200 text-amber-700'
+                                : 'bg-slate-50 border-slate-200 text-slate-500'
+                            }`}
+                          >
+                            <AlertTriangle className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-900 truncate">
+                              Hàng sắp hết tồn kho
+                            </div>
+                            <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
+                              {lowStockItems.length > 0 ? (
+                                <>
+                                  <strong className="text-amber-700">{lowStockItems.length} mặt hàng</strong> cần nhập thêm
+                                </>
+                              ) : (
+                                'Tồn kho đang ở mức an toàn'
+                              )}
+                            </div>
+                          </div>
                         </div>
-                        <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
-                          {actionQueue.pendingCount} đơn chờ giao / COD •{' '}
-                          <strong className="text-[var(--fdl-primary-text)]">{formatVnd(actionQueue.pendingTotal)}</strong>
-                        </div>
-                      </div>
-                    </div>
-                  </button>
-                </div>
+                      </button>
+                    )}
+                  </div>
+                )}
               </section>
 
               {/* 2. Biểu đồ Doanh thu thuần */}
@@ -1278,20 +1344,24 @@ export default function DashboardPage({
                     <span className="flex items-center gap-2.5 min-w-0">
                       <AlertTriangle
                         className={`w-4 h-4 shrink-0 ${
-                          lowStockItems.length > 0 ? 'text-amber-500' : 'text-slate-400'
+                          showLowStockAlert && lowStockItems.length > 0 ? 'text-amber-500' : 'text-slate-400'
                         }`}
                       />
                       <span className="text-xs font-medium text-slate-900 truncate">Hàng sắp hết</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5 shrink-0">
-                      <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 tabular-nums">
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            lowStockItems.length > 0 ? 'bg-amber-500' : 'bg-[var(--fdl-primary)]'
-                          }`}
-                        />
-                        <span>{lowStockItems.length}</span>
-                      </span>
+                      {showLowStockAlert ? (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 tabular-nums">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              lowStockItems.length > 0 ? 'bg-amber-500' : 'bg-[var(--fdl-primary)]'
+                            }`}
+                          />
+                          <span>{lowStockItems.length}</span>
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-light text-slate-500">Đã tắt cảnh báo</span>
+                      )}
                     </span>
                   </button>
 

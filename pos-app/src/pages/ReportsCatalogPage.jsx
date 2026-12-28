@@ -6,6 +6,7 @@ import {
   Download,
   HelpCircle,
   Lock,
+  RefreshCw,
 } from 'lucide-react';
 import FilterDropdown from '../components/FilterDropdown';
 import PasswordConfirmDialog from '../components/PasswordConfirmDialog';
@@ -419,6 +420,7 @@ export default function ReportsCatalogPage({
   catalogs = null,
   preset = null,
   shopBrand = null,
+  lastSyncedAt = null,
   period: controlledPeriod,
   onChangePeriod,
   onOpenTour,
@@ -447,6 +449,26 @@ export default function ReportsCatalogPage({
   const [expandedPnl, setExpandedPnl] = useState(() => new Set(['A', 'B', 'F', 'G']));
   const [pwdExportOpen, setPwdExportOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [manualRefreshAt, setManualRefreshAt] = useState(() => {
+    const incoming = Number(lastSyncedAt) || 0;
+    return incoming > 0 ? incoming : Date.now();
+  });
+
+  useEffect(() => {
+    const incoming =
+      typeof lastSyncedAt === 'number'
+        ? lastSyncedAt
+        : lastSyncedAt instanceof Date
+        ? lastSyncedAt.getTime()
+        : Number(lastSyncedAt) || 0;
+    setManualRefreshAt(incoming > 0 ? incoming : Date.now());
+  }, [lastSyncedAt, orders, products, cashbook, stockIns, shifts]);
+
+  const liveTimeHm = useMemo(() => {
+    const d = new Date(manualRefreshAt || Date.now());
+    const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+    return `${String(safe.getHours()).padStart(2, '0')}:${String(safe.getMinutes()).padStart(2, '0')}`;
+  }, [manualRefreshAt]);
 
   useEffect(() => {
     const first = subReportOptions[0]?.value || '';
@@ -1676,25 +1698,25 @@ export default function ReportsCatalogPage({
       {/* TIER 1: Sticky Top Filter Bar (1-row standard) */}
       <header
         data-tour="report-filters"
-        className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap"
+        className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap"
       >
-        <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           <FilterDropdown
             label="Loại báo cáo"
             value={subReportId}
             onChange={setSubReportId}
             options={subReportOptions}
-            widthClass="w-56 min-w-[200px] max-w-[260px]"
+            widthClass="w-48 xl:w-56 min-w-[170px] max-w-[260px]"
           />
           <FilterDropdown
             label="Thời gian"
             value={periodSelection}
             onChange={handlePeriodChange}
             options={TIME_OPTIONS}
-            widthClass="w-40 min-w-[150px] max-w-[190px]"
+            widthClass="w-36 xl:w-40 min-w-[130px] max-w-[190px]"
           />
           {periodSelection === 'custom' && (
-            <div className="inline-flex items-center gap-1.5">
+            <div className="inline-flex items-center gap-1.5 shrink-0">
               <div className="relative h-9 px-2.5 rounded-lg border border-slate-200 bg-white flex items-center text-xs tabular-nums">
                 <span className="text-slate-900">{customStart.split('-').reverse().join('/')}</span>
                 <input
@@ -1721,11 +1743,11 @@ export default function ReportsCatalogPage({
             value={showCompareFilter ? compareMode : timeSlot}
             onChange={showCompareFilter ? setCompareMode : setTimeSlot}
             options={showCompareFilter ? COMPARE_OPTIONS : TIME_SLOT_OPTIONS}
-            widthClass="w-40 min-w-[140px] max-w-[180px]"
+            widthClass="w-36 xl:w-40 min-w-[130px] max-w-[180px]"
           />
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -1734,7 +1756,7 @@ export default function ReportsCatalogPage({
             }}
             title="Hướng dẫn nhanh màn hình này"
             aria-label="Hướng dẫn nhanh"
-            className="w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-[var(--fdl-primary-text)] inline-flex items-center justify-center transition"
+            className="w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-[var(--fdl-primary-text)] inline-flex items-center justify-center transition shrink-0"
           >
             <HelpCircle className="w-4 h-4" />
           </button>
@@ -1743,7 +1765,7 @@ export default function ReportsCatalogPage({
             data-tour="report-export"
             onClick={handleExportExcel}
             disabled={visibleRows.length === 0}
-            className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+            className="h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
             <span>Xuất Excel</span>
@@ -1780,10 +1802,25 @@ export default function ReportsCatalogPage({
 
         {/* TIER 3: Dynamic EChartBox */}
         <div data-tour="report-chart" className="px-5 py-4 border-b border-slate-100 bg-white space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[13px] font-semibold font-heading text-slate-900">
-              {reportView.chartTitle}
-            </h2>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+              <h2 className="text-[13px] font-semibold font-heading text-slate-900">
+                {reportView.chartTitle}
+              </h2>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 tabular-nums">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                <span>Live (Cập nhật {liveTimeHm})</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setManualRefreshAt(Date.now())}
+                title="Làm mới mốc đồng bộ"
+                aria-label="Làm mới mốc đồng bộ"
+                className="w-6 h-6 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center transition"
+              >
+                <RefreshCw className="w-3 h-3" />
+              </button>
+            </div>
             <span className="text-[11px] font-light text-slate-900">
               {TAB_TITLES[normalizedTab]}
             </span>

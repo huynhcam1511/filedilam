@@ -1,0 +1,541 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import * as XLSX from 'xlsx';
+import {
+  VTP_SHEET_NAMES,
+  VTP_HEADERS,
+  VTP_SERVICE_OPTIONS,
+  VTP_SERVICE_LABELS,
+  DEFAULT_CARRIER_OPTIONS,
+  CARRIER_EXPORT_FORMATS,
+  resolveCarrierExportFormat,
+  resolvePosDefaultCarrierLabel,
+  resolveOrdersDefaultCarrierLabel,
+  filterUnpushedCarrierOrders,
+  resolveOrderWeightGram,
+  resolveOrderCodAmount,
+  resolveVtpServiceLabel,
+  buildVietPostWorkbook,
+  buildGeneralCarrierWorkbook,
+  buildGhnLightWorkbook,
+  buildGhnHeavyWorkbook,
+  buildGhtkWorkbook,
+  buildJtExpressWorkbook,
+} from './shippingExcel.js';
+
+const xlsxLib = XLSX?.utils ? XLSX : XLSX?.default;
+
+describe('shippingExcel service', () => {
+  it('filters out pushed, tracked, cancelled, and returned orders', () => {
+    const orders = [
+      { id: 'POS-000001', trackingCode: '', carrierPushStatus: '', shippingStatus: 'new' },
+      { id: 'POS-000002', trackingCode: '   ', carrierPushStatus: 'failed', shippingStatus: 'new' },
+      { id: 'POS-000003', trackingCode: 'VTP123456', carrierPushStatus: 'pushed', shippingStatus: 'shipping' },
+      { id: 'POS-000004', trackingCode: '', carrierPushStatus: 'pushed', shippingStatus: 'new' },
+      { id: 'POS-000005', trackingCode: '', carrierPushStatus: '', shippingStatus: 'cancelled' },
+      { id: 'POS-000006', trackingCode: '', carrierPushStatus: '', shippingStatus: 'returned' },
+      { id: 'POS-000007', trackingCode: 'EXT-999', shippingStatus: 'shipping' },
+      null,
+    ];
+    const filtered = filterUnpushedCarrierOrders(orders);
+    assert.deepEqual(
+      filtered.map((o) => o.id),
+      ['POS-000001', 'POS-000002']
+    );
+    assert.deepEqual(filterUnpushedCarrierOrders(null), []);
+  });
+
+  it('maps VTP service codes to exact Sheet 5 strings', () => {
+    assert.equal(VTP_SERVICE_LABELS.LCOD, 'LCOD - TMĐT tiết kiệm thỏa thuận');
+    assert.equal(VTP_SERVICE_LABELS.NCOD, 'NCOD - TMĐT nhanh thỏa thuận');
+    assert.equal(VTP_SERVICE_LABELS.PHS, 'PHS - Nội tỉnh tiết kiệm thỏa thuận');
+    assert.equal(VTP_SERVICE_LABELS.PTN, 'PTN - Nội tỉnh nhanh thỏa thuận');
+    assert.equal(VTP_SERVICE_LABELS.VCBO, 'VCBO - Chuyển phát đường bộ');
+    assert.equal(VTP_SERVICE_LABELS.VCBA, 'VCBA - Chuyển phát đường bay');
+    assert.equal(VTP_SERVICE_LABELS.VCN, 'VCN - CP nhanh thỏa thuận');
+    assert.equal(VTP_SERVICE_LABELS.VTK, 'VTK - CP tiết kiệm thỏa thuận');
+    assert.equal(VTP_SERVICE_LABELS.VHT, 'VHT - Hỏa tốc thỏa thuận');
+
+    assert.equal(resolveVtpServiceLabel('ncod'), 'NCOD - TMĐT nhanh thỏa thuận');
+    assert.equal(resolveVtpServiceLabel('VCBA - Chuyển phát đường bay'), 'VCBA - Chuyển phát đường bay');
+    assert.equal(resolveVtpServiceLabel('UNKNOWN'), 'LCOD - TMĐT tiết kiệm thỏa thuận');
+    assert.ok(VTP_SERVICE_OPTIONS.some((o) => o.value === 'LCOD' && o.label === VTP_SERVICE_LABELS.LCOD));
+  });
+
+  it('resolves order weight from order, items, productsMap, or 250g default', () => {
+    assert.equal(resolveOrderWeightGram({ weightGram: 1200, items: [{ id: 'PRD-1', qty: 2, weightGram: 300 }] }), 1200);
+    assert.equal(
+      resolveOrderWeightGram({
+        weightGram: 0,
+        items: [
+          { id: 'PRD-1', qty: 2, weightGram: 400 },
+          { id: 'PRD-2', qty: 1 },
+        ],
+      }, { 'PRD-2': { weightGram: 150 } }),
+      950
+    );
+    assert.equal(resolveOrderWeightGram({ items: [{ id: 'PRD-3', qty: 3 }] }), 750);
+    assert.equal(resolveOrderWeightGram({}), 250);
+  });
+
+  it('strictly outputs 0 COD when paymentMethod !== cod', () => {
+    assert.equal(resolveOrderCodAmount({ paymentMethod: 'vietqr', total: 500000, codAmount: 500000 }), 0);
+    assert.equal(resolveOrderCodAmount({ paymentMethod: 'cash', total: 250000 }), 0);
+    assert.equal(resolveOrderCodAmount({ paymentMethod: 'debt', total: 300000 }), 0);
+    assert.equal(resolveOrderCodAmount({ paymentMethod: 'cod', total: 350000 }), 350000);
+    assert.equal(resolveOrderCodAmount({ paymentMethod: 'cod', total: 350000, codAmount: 320000 }), 320000);
+  });
+
+  it('builds exact 5-sheet Viettel Post workbook matching VTP template', () => {
+    const orders = [
+      {
+        id: 'POS-100001',
+        customerName: 'Nguyễn Văn A',
+        customerPhone: '0912345678',
+        shippingAddress: '12 Nguyễn Trãi, Thanh Xuân, Hà Nội',
+        items: [
+          { id: 'PRD-000001', name: 'Áo thun', qty: 2, weightGram: 300 },
+          { id: 'PRD-000002', name: 'Quần jean', qty: 1, weightGram: 500 },
+        ],
+        total: 650000,
+        paymentMethod: 'cod',
+        codAmount: 650000,
+        note: 'Gọi trước khi giao',
+      },
+      {
+        id: 'POS-100002',
+        customerName: 'Trần Thị B',
+        customerPhone: '0987654321',
+        shippingAddress: '99 Lê Lợi, Quận 1, TP.HCM',
+        items: [{ id: 'PRD-000003', name: 'Túi vải', qty: 1 }],
+        total: 420000,
+        paymentMethod: 'vietqr',
+        codAmount: 420000,
+        carrierServiceCode: 'NCOD',
+        weightGram: 0,
+      },
+    ];
+
+    const wb = buildVietPostWorkbook(orders, {
+      defaultService: 'LCOD',
+      feePayer: 'receiver',
+    });
+
+    assert.deepEqual(wb.SheetNames, [
+      'Danh sách',
+      'Thời gian hẹn lấy',
+      'Tinh chat hang hoa',
+      'Loai hang hoa',
+      'Dịch vụ',
+    ]);
+    assert.deepEqual(wb.SheetNames, VTP_SHEET_NAMES);
+
+    const ws = wb.Sheets['Danh sách'];
+    assert.equal(ws.D2?.v, 'TẬP ĐOÀN CÔNG NGHIỆP - VIỄN THÔNG QUÂN ĐỘI');
+    assert.equal(ws.D3?.v, 'TỔNG CÔNG TY CỔ PHẦN BƯU CHÍNH VIETTEL');
+    assert.equal(ws.F5?.v, 'DANH SÁCH ĐƠN HÀNG');
+    assert.equal(ws.A6?.v, '(*) là các trường bắt buộc nhập');
+    assert.equal(ws.A7?.v, 'STT');
+    assert.equal(ws.B7?.v, 'Mã đơn hàng ');
+    assert.equal(ws.H7?.v, 'Trọng lượng (gram)  (*)');
+    assert.equal(ws.M7?.v, 'Dịch vụ  (*)');
+    assert.equal(ws.N7?.v, 'Dịch vụ cộng thêm ');
+    assert.equal(ws.J9?.v, 0);
+
+    const rows = xlsxLib.utils.sheet_to_json(ws, { header: 1, defval: '', range: 0 });
+    const expectedHeaders = [
+      'STT',
+      'Mã đơn hàng ',
+      'Tên người nhận (*)',
+      'Số ĐT người nhận (*)',
+      'Địa chỉ nhận (*)',
+      'Tên hàng hóa (*)',
+      'Số lượng',
+      'Trọng lượng (gram)  (*)',
+      'Giá trị hàng (VND) (*)',
+      'Tiền thu hộ COD (VND)',
+      'Loại hàng hóa (*)',
+      'Tính chất hàng hóa đặc biệt',
+      'Dịch vụ  (*)',
+      'Dịch vụ cộng thêm ',
+      'Thu tiền xem hàng',
+      'Dài (cm)',
+      'Rộng (cm)',
+      'Cao (cm)',
+      'Người trả cước',
+      'Yêu cầu khác',
+      'Thời gian hẹn lấy',
+      'Thời gian giao',
+    ];
+    assert.deepEqual(rows[6], expectedHeaders);
+    assert.deepEqual(VTP_HEADERS, expectedHeaders);
+    assert.equal(ws['!cols'].length, 22);
+    assert.equal(ws['!cols'][0].wch, 8.7);
+    assert.equal(ws['!cols'][4].wch, 34.7);
+
+    // Row 8 (index 7): COD order
+    assert.deepEqual(rows[7], [
+      1,
+      'POS-100001',
+      'Nguyễn Văn A',
+      '0912345678',
+      '12 Nguyễn Trãi, Thanh Xuân, Hà Nội',
+      'Áo thun x2, Quần jean',
+      3,
+      1100,
+      650000,
+      650000,
+      'Bưu kiện',
+      '',
+      'LCOD - TMĐT tiết kiệm thỏa thuận',
+      '',
+      '',
+      '',
+      '',
+      '',
+      'Người nhận trả',
+      'Gọi trước khi giao',
+      '',
+      'Cả ngày',
+    ]);
+
+    // Row 9 (index 8): Non-COD order (vietqr) MUST have 0 COD and 250g fallback weight
+    assert.equal(rows[8][1], 'POS-100002');
+    assert.equal(rows[8][7], 250);
+    assert.equal(rows[8][8], 420000);
+    assert.equal(rows[8][9], 0);
+    assert.equal(rows[8][12], 'NCOD - TMĐT nhanh thỏa thuận');
+
+    // Reference sheets 2-5
+    const pickupRows = xlsxLib.utils.sheet_to_json(wb.Sheets['Thời gian hẹn lấy'], { header: 1, defval: '', range: 0 });
+    assert.equal(pickupRows[0][0], 'Thời gian hẹn lấy');
+    assert.equal(pickupRows[1][0], 'Hôm nay - Sáng (7h30 - 12h00)');
+    assert.equal(pickupRows.length, 12);
+
+    const propRows = xlsxLib.utils.sheet_to_json(wb.Sheets['Tinh chat hang hoa'], { header: 1, defval: '', range: 0 });
+    assert.deepEqual(propRows[0], ['Bưu kiện', 'Tài liệu']);
+    assert.equal(propRows[7][0], 'Từ tính, pin');
+
+    const typeRows = xlsxLib.utils.sheet_to_json(wb.Sheets['Loai hang hoa'], { header: 1, defval: '', range: 0 });
+    assert.deepEqual(typeRows, [['Loại hàng hóa'], ['Bưu kiện'], ['Tài liệu']]);
+
+    const svcRows = xlsxLib.utils.sheet_to_json(wb.Sheets['Dịch vụ'], { header: 1, defval: '', range: 0 });
+    assert.equal(svcRows[1][0], 'PHS - Nội tỉnh tiết kiệm thỏa thuận');
+    assert.equal(svcRows[3][0], 'LCOD - TMĐT tiết kiệm thỏa thuận');
+    assert.equal(svcRows[27][0], 'VDL - Vận chuyển đại lý');
+
+    // Verify workbook round-trips cleanly via XLSX.write -> XLSX.read
+    const buf = xlsxLib.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const reread = xlsxLib.read(buf, { type: 'buffer' });
+    assert.deepEqual(reread.SheetNames, VTP_SHEET_NAMES);
+  });
+
+  it('builds general carrier workbook with zero COD for non-cod orders', () => {
+    const wb = buildGeneralCarrierWorkbook([
+      {
+        id: 'POS-200001',
+        dateStr: '28/12/2026',
+        customerName: 'Lê Văn C',
+        customerPhone: '0901112223',
+        shippingAddress: 'Hà Nội',
+        items: [{ id: 'PRD-1', name: 'Sản phẩm A', qty: 2 }],
+        paymentMethod: 'cash',
+        total: 180000,
+        carrier: 'Nội bộ',
+        shippingStatus: 'shipping',
+      },
+    ]);
+    assert.deepEqual(wb.SheetNames, ['Đối soát vận đơn']);
+    const rows = xlsxLib.utils.sheet_to_json(wb.Sheets['Đối soát vận đơn'], { header: 1, defval: '' });
+    assert.equal(rows.length, 2);
+    assert.equal(rows[1][1], 'POS-200001');
+    assert.equal(rows[1][8], 500);
+    assert.equal(rows[1][10], 180000);
+    assert.equal(rows[1][11], 0);
+  });
+
+  it('resolves carrier presets, POS labels, Orders labels, and export formats accurately', () => {
+    assert.equal(DEFAULT_CARRIER_OPTIONS.length, 6);
+    assert.deepEqual(CARRIER_EXPORT_FORMATS, ['vtp_22', 'ghn_light', 'ghn_heavy', 'ghtk', 'jnt', 'general']);
+
+    assert.equal(resolveCarrierExportFormat('vtp'), 'vtp_22');
+    assert.equal(resolveCarrierExportFormat('ghn_light'), 'ghn_light');
+    assert.equal(resolveCarrierExportFormat('ghn_heavy'), 'ghn_heavy');
+    assert.equal(resolveCarrierExportFormat('ghtk'), 'ghtk');
+    assert.equal(resolveCarrierExportFormat('jnt'), 'jnt');
+    assert.equal(resolveCarrierExportFormat('self'), 'general');
+    assert.equal(resolveCarrierExportFormat(''), 'vtp_22');
+
+    assert.equal(resolvePosDefaultCarrierLabel('vtp'), 'Viettel Post');
+    assert.equal(resolvePosDefaultCarrierLabel('ghn_light'), 'GHN');
+    assert.equal(resolvePosDefaultCarrierLabel('ghn_heavy'), 'GHN');
+    assert.equal(resolvePosDefaultCarrierLabel('ghtk'), 'GHTK');
+    assert.equal(resolvePosDefaultCarrierLabel('jnt'), 'J&T Express');
+    assert.equal(resolvePosDefaultCarrierLabel('self'), 'Tự giao');
+    assert.equal(resolvePosDefaultCarrierLabel('', 'GHN'), 'GHN');
+
+    assert.equal(resolveOrdersDefaultCarrierLabel('vtp'), 'Viettel Post');
+    assert.equal(resolveOrdersDefaultCarrierLabel('ghn_light'), 'GHN');
+    assert.equal(resolveOrdersDefaultCarrierLabel('ghn_heavy'), 'GHN');
+    assert.equal(resolveOrdersDefaultCarrierLabel('ghtk'), 'GHTK');
+    assert.equal(resolveOrdersDefaultCarrierLabel('jnt'), 'J&T Express');
+    assert.equal(resolveOrdersDefaultCarrierLabel('self'), 'Nội bộ (Tự giao)');
+    assert.equal(resolveOrdersDefaultCarrierLabel(''), 'Nội bộ (Tự giao)');
+  });
+
+  it('builds exact GHN Hang Nhe workbook matching GHN_FileMauChuyenPhat_HangNhe_2023.xlsx', () => {
+    const orders = [
+      {
+        id: 'POS-300001',
+        customerName: 'Nguyễn Hồng Ngọc',
+        customerPhone: '0987456329',
+        shippingAddress: '34 Hoàng Hoa Thám, P3, Vũng Tàu',
+        items: [
+          { id: 'P1', name: 'Áo thun:Size M', qty: 1, weightGram: 400 },
+          { id: 'P2', name: 'Áo gió XL', qty: 2, weightGram: 600 },
+        ],
+        total: 550000,
+        paymentMethod: 'cod',
+        codAmount: 550000,
+        note: 'Giao giờ hành chính',
+      },
+      {
+        id: 'POS-300002',
+        customerName: 'Trần Văn D',
+        customerPhone: '0911223344',
+        shippingAddress: '12 Lê Lợi, Q1, TP.HCM',
+        items: [{ id: 'P3', name: 'Nón lưỡi trai', qty: 1 }],
+        total: 200000,
+        paymentMethod: 'vietqr',
+        codAmount: 200000,
+      },
+    ];
+
+    const wb = buildGhnLightWorkbook(orders, {
+      servicePackage: 2,
+      requiredNoteCode: 1,
+      pickupShift: 2,
+      feePayer: 'sender',
+      dropoffAtPostOffice: true,
+    });
+    assert.deepEqual(wb.SheetNames, ['Sheet1']);
+
+    const ws = wb.Sheets.Sheet1;
+    const mergeRefs = (ws['!merges'] || []).map((m) => xlsxLib.utils.encode_range(m));
+    for (const expectedMerge of [
+      'A1:R1', 'A2:C2', 'D2:S2', 'A3:A4', 'B3:B4', 'C3:C4', 'D3:D4', 'E3:E4',
+      'F3:F4', 'G3:G4', 'H3:J3', 'K3:L3', 'M3:M4', 'N3:N4', 'O3:O4', 'P3:P4',
+      'Q3:Q4', 'R3:R4', 'S3:S4',
+    ]) {
+      assert.ok(mergeRefs.includes(expectedMerge), `Missing merge ${expectedMerge}`);
+    }
+
+    const rows = xlsxLib.utils.sheet_to_json(ws, { header: 1, defval: '', range: 0 });
+    assert.equal(rows[0][0], 'Danh sách đơn hàng \n(*) Thông tin bắt buộc phải điền');
+    assert.equal(rows[1][0], 'Thông tin người nhận');
+    assert.equal(rows[1][3], 'Thông tin đơn hàng');
+    assert.equal(rows[2][0], 'Tên người nhận *');
+    assert.equal(rows[2][3], 'Gói cước *\n2 = Chuyển phát thương mại đện tử');
+    assert.equal(rows[2][15], 'Sản phẩm *');
+    assert.equal(rows[2].length, 19);
+    assert.equal(rows[3][7], 'Dài (cm)');
+    assert.equal(rows[3][8], 'Rộng (cm)');
+    assert.equal(rows[3][9], 'Cao (cm)');
+    assert.equal(rows[3][10], 'Có/Không');
+    assert.equal(rows[3][11], 'Giá trị hàng hoá');
+
+    // Row 5 (index 4)
+    assert.equal(rows[4][0], 'Nguyễn Hồng Ngọc');
+    assert.equal(rows[4][3], 2);
+    assert.equal(rows[4][4], 550000);
+    assert.equal(rows[4][5], 1);
+    assert.equal(rows[4][6], 1600);
+    assert.equal(rows[4][10], 'x');
+    assert.equal(rows[4][11], 550000);
+    assert.equal(rows[4][12], 'x');
+    assert.equal(rows[4][13], 'x');
+    assert.equal(rows[4][14], 'POS-300001');
+    assert.equal(rows[4][15], 'Áo thun -Size M : 1 / Áo gió XL : 2');
+    assert.equal(rows[4][17], 2);
+
+    // Row 6 (index 5): non-COD -> 0 COD
+    assert.equal(rows[5][4], 0);
+
+    const buf = xlsxLib.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const reread = xlsxLib.read(buf, { type: 'buffer' });
+    assert.deepEqual(reread.SheetNames, ['Sheet1']);
+  });
+
+  it('builds exact GHN Hang Nang workbook matching GHN_FileMauChuyenPhat_HangNang_2023.xlsm', () => {
+    const wb = buildGhnHeavyWorkbook(
+      [
+        {
+          id: 'POS-400001',
+          customerName: 'Nguyễn Văn A',
+          customerPhone: '0988367333',
+          shippingAddress: '7/28 Thành Thái, P14, Q10, TP.HCM',
+          items: [
+            { id: 'P1', name: 'Máy pha cà phê', qty: 1, weightGram: 12500 },
+            { id: 'P2', name: 'Hạt rang xay', qty: 2, weightGram: 1000 },
+          ],
+          total: 5000000,
+          paymentMethod: 'cod',
+          codAmount: 5000000,
+        },
+      ],
+      { pickupShift: 1, requiredNoteCode: 3, feePayer: 'receiver' }
+    );
+    assert.deepEqual(wb.SheetNames, ['Sheet1']);
+
+    const ws = wb.Sheets.Sheet1;
+    const mergeRefs = (ws['!merges'] || []).map((m) => xlsxLib.utils.encode_range(m));
+    for (const expectedMerge of [
+      'A1:V1', 'A2:C2', 'D2:V2', 'A3:A4', 'B3:B4', 'C3:C4', 'D3:D4', 'E3:E4',
+      'F3:F4', 'G3:G4', 'H3:H4', 'I3:K3', 'L3:M3', 'N3:N4', 'O3:O4', 'P3:P4',
+      'Q3:Q4', 'R3:U3', 'V3:V4',
+    ]) {
+      assert.ok(mergeRefs.includes(expectedMerge), `Missing merge ${expectedMerge}`);
+    }
+
+    const rows = xlsxLib.utils.sheet_to_json(ws, { header: 1, defval: '', range: 0 });
+    assert.equal(rows[0][0], 'DANH SÁCH ĐƠN HÀNG\n(*) Thông tin bắt buộc phải điền');
+    assert.equal(rows[2].length, 22);
+    assert.equal(rows[2][6], 'Tên kiện');
+    assert.equal(rows[2][17], 'Thu hồi chứng từ');
+    assert.equal(rows[2][21], 'Giao hàng thất bại thu tiền\nNếu không có để trống');
+    assert.equal(rows[3][8], 'Dài (cm)');
+    assert.equal(rows[3][17], 'Có/Không');
+    assert.equal(rows[3][18], 'Thông tin chứng từ thu hồi');
+
+    assert.equal(rows[4][3], 1);
+    assert.equal(rows[4][4], 5000000);
+    assert.equal(rows[4][5], 3);
+    assert.equal(rows[4][6], 'Máy pha cà phê, Hạt rang xay x2');
+    assert.equal(rows[4][7], 14500);
+    assert.equal(rows[4][13], '');
+    assert.equal(rows[4][15], 'POS-400001');
+
+    const buf = xlsxLib.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const reread = xlsxLib.read(buf, { type: 'buffer' });
+    assert.deepEqual(reread.SheetNames, ['Sheet1']);
+  });
+
+  it('builds exact GHTK workbook matching File_mau_dang_don_excel.xlsx and converts gram to kg', () => {
+    const wb = buildGhtkWorkbook(
+      [
+        {
+          id: 'POS-500001',
+          customerName: 'Khách hàng A',
+          customerPhone: '0987654321',
+          shippingAddress: '125 Trần Phú, Hà Đông, Hà Nội',
+          items: [{ id: 'P1', name: 'Sản phẩm mẫu', qty: 2, weightGram: 750 }],
+          total: 320000,
+          paymentMethod: 'cod',
+          note: 'Gọi trước',
+        },
+        {
+          id: 'POS-500002',
+          customerName: 'Khách hàng B',
+          customerPhone: '0901234567',
+          shippingAddress: 'Q1, TP.HCM',
+          items: [{ id: 'P2', name: 'Nhẫn bạc', qty: 1, weightGram: 5 }],
+          total: 150000,
+          paymentMethod: 'vietqr',
+        },
+      ],
+      { feePayer: 'sender' }
+    );
+    assert.deepEqual(wb.SheetNames, ['Sheet1']);
+
+    const rows = xlsxLib.utils.sheet_to_json(wb.Sheets.Sheet1, { header: 1, defval: '', range: 0 });
+    assert.deepEqual(rows[0], [
+      'Mã ĐH riêng',
+      'Tên khách hàng',
+      'SĐT',
+      'Địa chỉ chi tiết',
+      'Tên sản phẩm',
+      'Số lượng',
+      'KL (kg)\nKT (cm)',
+      'Giá trị hàng',
+      'Tiền CoD',
+      'Dịch vụ gia tăng',
+      'Hình thức lấy hàng',
+      'Phiên lấy hàng',
+      'Dịch vụ & Hình thức VC',
+      'Trả ship',
+    ]);
+    assert.equal(rows[1][0], 'POS-500001');
+    assert.equal(rows[1][5], 2);
+    assert.equal(rows[1][6], 1.5);
+    assert.equal(rows[1][7], 320000);
+    assert.equal(rows[1][8], 320000);
+    assert.equal(rows[1][10], '');
+    assert.equal(rows[1][13], 'Shop trả');
+
+    assert.equal(rows[2][6], 0.01); // 5g clamps to 0.01 kg
+    assert.equal(rows[2][8], 0); // non-cod -> 0 CoD
+
+    const buf = xlsxLib.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const reread = xlsxLib.read(buf, { type: 'buffer' });
+    assert.deepEqual(reread.SheetNames, ['Sheet1']);
+  });
+
+  it('builds exact J&T Express workbook with 2 sheets, U+200A header, Row 12-14 layout & kg conversion', () => {
+    const wb = buildJtExpressWorkbook(
+      [
+        {
+          id: 'POS-600001',
+          customerName: 'Phạm Nguyễn Kim B',
+          customerPhone: '0934657692',
+          shippingAddress: '10 Mai Chí Thọ, TP. Thủ Đức, TP. Hồ Chí Minh',
+          items: [{ id: 'P1', name: 'Quần áo', qty: 1, weightGram: 1200 }],
+          total: 1000000,
+          paymentMethod: 'cod',
+          note: 'Giao chiều',
+        },
+      ],
+      { jtService: 'EXPRESS', feePayer: 'receiver', dropoffAtPostOffice: false, shopName: 'Shop ABC' }
+    );
+
+    assert.deepEqual(wb.SheetNames, ['Danh sách Lên đơn', 'Hướng dẫn nhập liệu']);
+    const ws = wb.Sheets['Danh sách Lên đơn'];
+    const mergeRefs = (ws['!merges'] || []).map((m) => xlsxLib.utils.encode_range(m));
+    for (const expectedMerge of ['A5:D5', 'A7:G7', 'A8:G8', 'H7:I7', 'H2:J2', 'A11:E11', 'I11:S11']) {
+      assert.ok(mergeRefs.includes(expectedMerge), `Missing J&T merge ${expectedMerge}`);
+    }
+
+    const rows = xlsxLib.utils.sheet_to_json(ws, { header: 1, defval: '', range: 0 });
+    assert.equal(rows[7][0], 'Shop ABC');
+    assert.equal(rows[11].length, 19);
+    assert.equal(rows[11][0], 'STT');
+    assert.equal(rows[11][6], 'Gửi tại bưu cục\u200a');
+    assert.equal(rows[11][10], 'Trọng lượng (kg) (*)');
+    assert.deepEqual(rows[12], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+
+    assert.deepEqual(rows[13], [
+      1,
+      'Phạm Nguyễn Kim B',
+      '0934657692',
+      '10 Mai Chí Thọ, TP. Thủ Đức, TP. Hồ Chí Minh',
+      'POS-600001',
+      'EXPRESS',
+      'Không',
+      'CC_CASH',
+      'Quần áo',
+      'HÀNG HÓA',
+      1.2,
+      '',
+      '',
+      '',
+      1,
+      1000000,
+      1000000,
+      'Không',
+      'Giao chiều',
+    ]);
+
+    const buf = xlsxLib.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const reread = xlsxLib.read(buf, { type: 'buffer' });
+    assert.deepEqual(reread.SheetNames, ['Danh sách Lên đơn', 'Hướng dẫn nhập liệu']);
+  });
+});

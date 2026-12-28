@@ -19,8 +19,10 @@ import json
 import re
 import smtplib
 import email.utils
+import email.utils as email_utils
 import urllib.request
 import urllib.parse
+import urllib.error
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.image import MIMEImage
@@ -29,6 +31,7 @@ import hashlib
 import os
 import hmac
 import secrets
+import unicodedata
 
 SMTP_USER = "kiencam.work@gmail.com"
 SMTP_PASS = "eohmiuavreukunhk"
@@ -1314,7 +1317,7 @@ def send_webapp_activation_email(customer_email, customer_name, order_id, webapp
                 cycle_label = "2 Năm"
             else:
                 cycle_label = "1 Tháng"
-            ver_label = escape(str(it.get("webapp_version") or order_data.get("webapp_version") or "v2.0.0"))
+            ver_label = escape(str(it.get("webapp_version") or order_data.get("webapp_version") or "v2.1.0"))
             cards_html.append(f"""
             <div style="margin: 18px 0; padding: 20px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px;">
               <div style="font-size: 12px; font-weight: 700; color: #059669; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
@@ -2453,6 +2456,847 @@ def _revoke_workspace_user_sessions(ws_ref, target_uid: str, target_email: str =
                 merge=True,
             )
 
+
+_VTP_API_BASE = "https://partner.viettelpost.vn/v2"
+
+
+def _vtp_mask_secret(raw_val: str) -> str:
+    s = str(raw_val or "").strip()
+    if not s:
+        return ""
+    if len(s) <= 4:
+        return "••••"
+    return "••••" + s[-4:]
+
+
+def _verify_vtp_caller(db_conn, caller_uid: str, ws_id: str, owner_only: bool = False, caller_email: str = ""):
+    if not ws_id:
+        return None, None, "", False, json_response({"ok": False, "error": "MISSING_WORKSPACE_ID"}, 400)
+    ws_ref = db_conn.collection("webapp_workspaces").document(ws_id)
+    ws_doc = ws_ref.get()
+    if not ws_doc.exists:
+        return None, None, "", False, json_response({"ok": False, "error": "WORKSPACE_NOT_FOUND"}, 404)
+    ws_data = ws_doc.to_dict() or {}
+    owner_uid = str(ws_data.get("ownerUid") or "").strip()
+    if not owner_uid:
+        return None, None, "", False, json_response({"ok": False, "error": "WORKSPACE_OWNER_NOT_FOUND"}, 404)
+    if caller_uid == owner_uid:
+        return ws_ref, ws_data, owner_uid, True, None
+    if owner_only:
+        return None, None, owner_uid, False, json_response({"ok": False, "error": "FORBIDDEN"}, 403)
+    cmap_doc = db_conn.collection("staffWorkspaceMap").document(caller_uid).get()
+    if cmap_doc.exists:
+        cmap = cmap_doc.to_dict() or {}
+        if cmap.get("wsId") == ws_id and cmap.get("active") is True:
+            return ws_ref, ws_data, owner_uid, False, None
+    norm_email = str(caller_email or "").strip().lower()
+    staff_emails = [str(e).strip().lower() for e in (ws_data.get("staffEmails") or []) if str(e).strip()]
+    if norm_email and norm_email in staff_emails:
+        return ws_ref, ws_data, owner_uid, False, None
+    return None, None, owner_uid, False, json_response({"ok": False, "error": "FORBIDDEN"}, 403)
+
+
+def _build_vtp_webhook_url(req, ws_id: str, webhook_secret: str) -> str:
+    req_host = str(req.headers.get("X-Forwarded-Host") or getattr(req, "host", "") or "").strip()
+    if req_host.startswith("localhost") or req_host.startswith("127.0.0.1"):
+        base_url = f"http://{req_host}"
+    elif "filedilam" in req_host and "cloudfunctions.net" not in req_host:
+        base_url = f"https://{req_host}"
+    else:
+        base_url = "https://filedilam.web.app"
+    return (
+        f"{base_url}/api/vtp/webhook?wsId={urllib.parse.quote(str(ws_id or ''))}"
+        f"&secret={urllib.parse.quote(str(webhook_secret or ''))}"
+    )
+
+
+def _vtp_http_json(method: str, url: str, token: str = "", payload: dict = None, timeout: int = 12):
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    if token:
+        headers["Token"] = str(token).strip()
+    body_bytes = None
+    if payload is not None:
+        body_bytes = json.dumps(payload).encode("utf-8")
+    req_obj = urllib.request.Request(url, data=body_bytes, method=method.upper(), headers=headers)
+    try:
+        with urllib.request.urlopen(req_obj, timeout=timeout) as resp:
+            status_code = getattr(resp, "status", None) or resp.getcode() or 200
+            raw_body = resp.read().decode("utf-8", errors="replace")
+            try:
+                parsed = json.loads(raw_body) if raw_body else {}
+            except Exception:
+                parsed = {"raw": raw_body}
+            return int(status_code), parsed, ""
+    except urllib.error.HTTPError as http_err:
+        err_body = ""
+        try:
+            err_body = http_err.read().decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        try:
+            parsed = json.loads(err_body) if err_body else {}
+        except Exception:
+            parsed = {}
+        err_msg = str(parsed.get("message") or getattr(http_err, "reason", "") or f"HTTP {http_err.code}")
+        return int(http_err.code), parsed, err_msg
+    except Exception as exc:
+        return 0, {}, str(exc)
+
+
+def _vtp_fetch_pickup_stores(token: str):
+    http_status, parsed, err_msg = _vtp_http_json(
+        "GET",
+        f"{_VTP_API_BASE}/user/listInventory",
+        token=token,
+        timeout=12,
+    )
+    if http_status != 200 or not isinstance(parsed, dict):
+        return False, [], err_msg or f"HTTP {http_status}"
+    if parsed.get("error") is True or int(parsed.get("status") or 200) != 200:
+        return False, [], str(parsed.get("message") or "Token Viettel Post không hợp lệ.")
+    raw_list = parsed.get("data") if isinstance(parsed.get("data"), list) else []
+    stores = []
+    for item in raw_list:
+        if not isinstance(item, dict):
+            continue
+        gid = item.get("groupaddressId")
+        if gid is None:
+            gid = item.get("GROUPADDRESS_ID")
+        if gid is None or str(gid).strip() == "":
+            continue
+        stores.append({
+            "groupaddressId": str(gid).strip(),
+            "name": str(item.get("name") or item.get("NAME") or "").strip(),
+            "phone": str(item.get("phone") or item.get("PHONE") or "").strip(),
+            "address": str(item.get("address") or item.get("ADDRESS") or "").strip(),
+            "provinceId": item.get("provinceId") if item.get("provinceId") is not None else item.get("PROVINCE_ID"),
+            "districtId": item.get("districtId") if item.get("districtId") is not None else item.get("DISTRICT_ID"),
+            "wardsId": item.get("wardsId") if item.get("wardsId") is not None else item.get("WARDS_ID"),
+        })
+    return True, stores, ""
+
+
+def _map_vtp_status(vtp_status_code: int):
+    code = int(vtp_status_code)
+    if code in (107, 201):
+        return "cancelled", "Đã hủy"
+    if code in (502, 503, 504, 505):
+        return "returned", "Hoàn hàng"
+    if code == 501:
+        return "completed", "Giao thành công"
+    if 200 <= code <= 403:
+        return "shipping", "Đang giao hàng"
+    if 100 <= code <= 106:
+        return "new", "Chờ lấy hàng"
+    if code == 500:
+        return "shipping", "Đang xử lý giao"
+    return "", ""
+
+
+def _compute_order_stock_deltas(items, product_docs_map):
+    deltas = {}
+    for item in (items or []):
+        if not isinstance(item, dict):
+            continue
+        item_id = str(item.get("id") or item.get("productId") or "").strip()
+        if not item_id:
+            continue
+        try:
+            sold_qty = max(0.0, float(item.get("qty") or 0))
+        except (TypeError, ValueError):
+            sold_qty = 0.0
+        if sold_qty <= 0:
+            continue
+        pdata = product_docs_map.get(item_id) or {}
+        recipe = pdata.get("recipe") if isinstance(pdata.get("recipe"), list) else []
+        use_recipe = len(recipe) > 0 and str(pdata.get("deductMode") or "").strip() != "finished"
+        if use_recipe:
+            for r in recipe:
+                if not isinstance(r, dict):
+                    continue
+                mat_id = str(r.get("materialId") or "").strip()
+                if not mat_id:
+                    continue
+                try:
+                    r_qty = max(0.0, float(r.get("qty") or 0)) * sold_qty
+                except (TypeError, ValueError):
+                    r_qty = 0.0
+                if r_qty > 0:
+                    deltas[mat_id] = deltas.get(mat_id, 0.0) + r_qty
+        else:
+            deltas[item_id] = deltas.get(item_id, 0.0) + sold_qty
+    return deltas
+
+
+def _apply_vtp_status_transition(
+    db_conn,
+    ws_id: str,
+    order_ref,
+    vtp_status_code: int,
+    vtp_status_name: str = "",
+    auto_sync_cod: bool = True,
+    tracking_code_hint: str = "",
+):
+    ws_ref = db_conn.collection("webapp_workspaces").document(ws_id)
+    next_shipping_status, default_status_name = _map_vtp_status(vtp_status_code)
+    is_cancel_or_return = next_shipping_status in ("returned", "cancelled")
+    transaction = db_conn.transaction()
+
+    @firestore.transactional
+    def _tx_apply(tx):
+        order_snap = order_ref.get(transaction=tx)
+        if not order_snap.exists:
+            return {"ok": False, "error": "ORDER_NOT_FOUND"}
+        cur_order = order_snap.to_dict() or {}
+        order_id = str(cur_order.get("id") or order_ref.id).strip()
+        items = cur_order.get("items") if isinstance(cur_order.get("items"), list) else []
+        should_restore_stock = (
+            is_cancel_or_return
+            and (not bool(cur_order.get("stockRestored")))
+            and len(items) > 0
+        )
+
+        snap_map = {}
+        product_docs_map = {}
+        additions = {}
+        if should_restore_stock:
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                item_id = str(item.get("id") or item.get("productId") or "").strip()
+                if item_id and item_id not in snap_map:
+                    p_ref = ws_ref.collection("products").document(item_id)
+                    p_snap = p_ref.get(transaction=tx)
+                    snap_map[item_id] = {"ref": p_ref, "snap": p_snap}
+                    if p_snap.exists:
+                        product_docs_map[item_id] = p_snap.to_dict() or {}
+
+            material_ids = set()
+            for pdata in product_docs_map.values():
+                recipe = pdata.get("recipe") if isinstance(pdata.get("recipe"), list) else []
+                for r in recipe:
+                    if isinstance(r, dict):
+                        mid = str(r.get("materialId") or "").strip()
+                        if mid and mid not in snap_map:
+                            material_ids.add(mid)
+
+            for mat_id in material_ids:
+                m_ref = ws_ref.collection("products").document(mat_id)
+                m_snap = m_ref.get(transaction=tx)
+                snap_map[mat_id] = {"ref": m_ref, "snap": m_snap}
+                if m_snap.exists:
+                    product_docs_map[mat_id] = m_snap.to_dict() or {}
+
+            additions = _compute_order_stock_deltas(items, product_docs_map)
+
+        pay_method = str(cur_order.get("paymentMethod") or "").strip().lower()
+        should_settle_cod = (
+            bool(auto_sync_cod)
+            and pay_method == "cod"
+            and int(vtp_status_code) == 501
+            and str(cur_order.get("codStatus") or "").strip().lower() != "received"
+        )
+        cashbook_doc_id = f"TXN-VTP-{order_id}"
+        cash_ref = ws_ref.collection("cashbook").document(cashbook_doc_id)
+        cash_snap = cash_ref.get(transaction=tx) if should_settle_cod else None
+
+        # All reads completed; now perform writes
+        if should_restore_stock:
+            for target_id, add_qty in additions.items():
+                entry = snap_map.get(target_id)
+                if entry and entry["snap"].exists:
+                    cur_stock = float((entry["snap"].to_dict() or {}).get("stock") or 0)
+                    next_stock = round(cur_stock + add_qty, 4)
+                    tx.update(entry["ref"], {
+                        "stock": next_stock,
+                        "updatedAt": firestore.SERVER_TIMESTAMP,
+                    })
+
+        order_patch = {
+            "carrierStatus": str(vtp_status_name or default_status_name or "").strip(),
+            "carrierStatusCode": int(vtp_status_code),
+            "carrierSyncedAt": firestore.SERVER_TIMESTAMP,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }
+        if next_shipping_status:
+            order_patch["shippingStatus"] = next_shipping_status
+        if tracking_code_hint and not str(cur_order.get("trackingCode") or "").strip():
+            order_patch["trackingCode"] = str(tracking_code_hint).strip()
+        if should_restore_stock:
+            order_patch["stockRestored"] = True
+        if is_cancel_or_return and pay_method == "cod":
+            order_patch["codStatus"] = "failed"
+
+        cod_created = False
+        if should_settle_cod:
+            order_patch["codStatus"] = "received"
+            order_patch["codReceivedAt"] = firestore.SERVER_TIMESTAMP
+            order_patch["codReconciledAt"] = firestore.SERVER_TIMESTAMP
+            net_amount = max(
+                0,
+                int(round(float(cur_order.get("total") or 0)))
+                - int(round(float(cur_order.get("platformFee") or 0))),
+            )
+            if net_amount > 0 and (cash_snap is None or not cash_snap.exists):
+                now_vn = datetime.now(timezone.utc) + timedelta(hours=7)
+                resolved_tracking = str(cur_order.get("trackingCode") or tracking_code_hint or "").strip()
+                tx.set(cash_ref, {
+                    "id": cashbook_doc_id,
+                    "type": "in",
+                    "category": "T01 - Nhận COD",
+                    "title": f"Nhận COD đơn {order_id} (Viettel Post)",
+                    "partner": cur_order.get("customerName") or cur_order.get("customerPhone") or "Viettel Post",
+                    "refOrderId": order_id,
+                    "orderId": order_id,
+                    "amount": net_amount,
+                    "accountId": "bank",
+                    "accountLabel": "Đối soát Viettel Post",
+                    "date": now_vn.strftime("%Y-%m-%d"),
+                    "dateStr": now_vn.strftime("%d/%m/%Y"),
+                    "note": f"Mã vận đơn: {resolved_tracking}" if resolved_tracking else "",
+                    "createdAt": firestore.SERVER_TIMESTAMP,
+                })
+                cod_created = True
+
+        tx.update(order_ref, order_patch)
+        return {
+            "ok": True,
+            "orderId": order_id,
+            "shippingStatus": next_shipping_status or cur_order.get("shippingStatus") or "",
+            "carrierStatus": order_patch["carrierStatus"],
+            "carrierStatusCode": int(vtp_status_code),
+            "stockRestored": bool(should_restore_stock or cur_order.get("stockRestored")),
+            "codSettled": bool(should_settle_cod),
+            "codCashbookCreated": cod_created,
+        }
+
+    return _tx_apply(transaction)
+
+
+_GHN_API_BASE = "https://online-gateway.ghn.vn/shiip/public-api"
+_GHTK_API_BASE = "https://services.giaohangtietkiem.vn"
+_GHN_MASTER_CACHE = {"provinces": None, "districts": {}, "wards": {}}
+
+
+def _build_carrier_webhook_url(req, carrier_slug: str, ws_id: str, webhook_secret: str) -> str:
+    req_host = str(req.headers.get("X-Forwarded-Host") or getattr(req, "host", "") or "").strip()
+    if req_host.startswith("localhost") or req_host.startswith("127.0.0.1"):
+        base_url = f"http://{req_host}"
+    elif "filedilam" in req_host and "cloudfunctions.net" not in req_host:
+        base_url = f"https://{req_host}"
+    else:
+        base_url = "https://filedilam.web.app"
+    return (
+        f"{base_url}/api/{carrier_slug}/webhook?wsId={urllib.parse.quote(str(ws_id or ''))}"
+        f"&secret={urllib.parse.quote(str(webhook_secret or ''))}"
+    )
+
+
+def _carrier_http_json(method: str, url: str, headers: dict = None, payload: dict = None, timeout: int = 12):
+    req_headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    if isinstance(headers, dict):
+        for hk, hv in headers.items():
+            if hv is not None and str(hv).strip() != "":
+                req_headers[str(hk)] = str(hv).strip()
+    body_bytes = None
+    if payload is not None:
+        body_bytes = json.dumps(payload).encode("utf-8")
+    req_obj = urllib.request.Request(url, data=body_bytes, method=method.upper(), headers=req_headers)
+    try:
+        with urllib.request.urlopen(req_obj, timeout=timeout) as resp:
+            status_code = getattr(resp, "status", None) or resp.getcode() or 200
+            raw_body = resp.read().decode("utf-8", errors="replace")
+            try:
+                parsed = json.loads(raw_body) if raw_body else {}
+            except Exception:
+                parsed = {"raw": raw_body}
+            return int(status_code), parsed, ""
+    except urllib.error.HTTPError as http_err:
+        err_body = ""
+        try:
+            err_body = http_err.read().decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        try:
+            parsed = json.loads(err_body) if err_body else {}
+        except Exception:
+            parsed = {}
+        err_msg = str(
+            (parsed.get("message") if isinstance(parsed, dict) else "")
+            or getattr(http_err, "reason", "")
+            or f"HTTP {http_err.code}"
+        )
+        return int(http_err.code), parsed, err_msg
+    except Exception as exc:
+        return 0, {}, str(exc)
+
+
+def _vn_strip_accents(text: str) -> str:
+    s = str(text or "").strip().replace("đ", "d").replace("Đ", "D")
+    nfkd = unicodedata.normalize("NFKD", s)
+    ascii_str = "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+    return re.sub(r"\s+", " ", ascii_str).strip().lower()
+
+
+def _vn_norm_admin_name(text: str, kind: str = "generic") -> str:
+    norm = _vn_strip_accents(text)
+    if not norm:
+        return ""
+    if kind == "province":
+        norm = re.sub(r"^(tinh|thanh pho|tp\.?)\s+", "", norm).strip()
+        aliases = {
+            "tphcm": "ho chi minh",
+            "tp hcm": "ho chi minh",
+            "hcm": "ho chi minh",
+            "sai gon": "ho chi minh",
+            "hn": "ha noi",
+            "thua thien hue": "hue",
+            "ba ria vung tau": "ba ria - vung tau",
+        }
+        return aliases.get(norm, norm)
+    if kind == "district":
+        return re.sub(r"^(quan|q\.?|huyen|h\.?|thi xa|tx\.?|thanh pho|tp\.?)\s+", "", norm).strip()
+    if kind == "ward":
+        return re.sub(r"^(phuong|p\.?|xa|x\.?|thi tran|tt\.?)\s+", "", norm).strip()
+    return norm
+
+
+def _parse_vn_address_hints(order_data: dict, req_data: dict = None):
+    rd = req_data if isinstance(req_data, dict) else {}
+    od = order_data if isinstance(order_data, dict) else {}
+
+    province_hint = str(rd.get("shippingProvince") or od.get("shippingProvince") or "").strip()
+    district_hint = str(rd.get("shippingDistrict") or od.get("shippingDistrict") or "").strip()
+    ward_raw = str(rd.get("shippingWard") or od.get("shippingWard") or "").strip()
+    address_raw = str(rd.get("shippingAddress") or od.get("shippingAddress") or "").strip()
+    hamlet_hint = str(rd.get("shippingAddressDetail") or od.get("shippingAddressDetail") or "").strip()
+
+    ward_hint = ward_raw
+    if ward_raw:
+        m = re.match(r"^(.*?)\s*\(([^)]+)\)\s*$", ward_raw)
+        if m:
+            ward_hint = m.group(1).strip()
+            if not district_hint:
+                district_hint = m.group(2).strip()
+
+    if address_raw:
+        parts = [p.strip() for p in address_raw.split(",") if p.strip()]
+        if not province_hint and len(parts) >= 2:
+            province_hint = parts[-1]
+        if not district_hint and len(parts) >= 3:
+            # Check if 2nd-to-last part looks like a district or if ward_hint already matched it
+            cand_dist = parts[-2]
+            if _vn_strip_accents(cand_dist) != _vn_strip_accents(ward_hint):
+                district_hint = cand_dist
+        if not ward_hint and len(parts) >= 4:
+            ward_hint = parts[-3]
+        if not hamlet_hint:
+            hamlet_hint = parts[0] if parts else address_raw
+
+    return province_hint, district_hint, ward_hint, hamlet_hint
+
+
+def _match_ghn_admin_item(target_hint: str, items: list, name_keys: tuple, kind: str):
+    if not target_hint or not items:
+        return None
+    full_target = _vn_strip_accents(target_hint)
+    core_target = _vn_norm_admin_name(target_hint, kind=kind)
+    if not full_target and not core_target:
+        return None
+
+    # Pass 1: exact normalized full or core match against primary name keys
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        candidates = []
+        for k in name_keys:
+            val = it.get(k)
+            if val:
+                candidates.append(str(val))
+        exts = it.get("NameExtension")
+        if isinstance(exts, list):
+            candidates.extend(str(x) for x in exts if x)
+        for cand in candidates:
+            if _vn_strip_accents(cand) == full_target:
+                return it
+        for cand in candidates:
+            if core_target and _vn_norm_admin_name(cand, kind=kind) == core_target:
+                return it
+
+    # Pass 2: safe substring fallback only for sufficiently specific names (>= 4 chars)
+    if len(core_target) >= 4:
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            for k in name_keys:
+                cand_core = _vn_norm_admin_name(str(it.get(k) or ""), kind=kind)
+                if cand_core and (core_target in cand_core or cand_core in core_target):
+                    return it
+    return None
+
+
+def _ghn_fetch_shops(token: str):
+    http_status, parsed, err_msg = _carrier_http_json(
+        "POST",
+        f"{_GHN_API_BASE}/v2/shop/all",
+        headers={"Token": token},
+        payload={"offset": 0, "limit": 50, "client_phone": ""},
+        timeout=12,
+    )
+    if http_status != 200 or not isinstance(parsed, dict) or int(parsed.get("code") or 0) != 200:
+        return False, [], (parsed.get("message") if isinstance(parsed, dict) else "") or err_msg or f"HTTP {http_status}"
+    data_obj = parsed.get("data")
+    if isinstance(data_obj, dict):
+        raw_shops = data_obj.get("shops") if isinstance(data_obj.get("shops"), list) else []
+    elif isinstance(data_obj, list):
+        raw_shops = data_obj
+    else:
+        raw_shops = []
+    shops = []
+    for item in raw_shops:
+        if not isinstance(item, dict):
+            continue
+        sid = item.get("_id") if item.get("_id") is not None else item.get("id")
+        if sid is None or str(sid).strip() == "":
+            continue
+        shops.append({
+            "shopId": str(sid).strip(),
+            "name": str(item.get("name") or "").strip(),
+            "phone": str(item.get("phone") or "").strip(),
+            "address": str(item.get("address") or "").strip(),
+            "districtId": item.get("district_id"),
+            "wardCode": str(item.get("ward_code") or "").strip(),
+        })
+    return True, shops, ""
+
+
+def _ghn_resolve_destination(token: str, order_data: dict, req_data: dict = None):
+    rd = req_data if isinstance(req_data, dict) else {}
+    od = order_data if isinstance(order_data, dict) else {}
+
+    explicit_dist = rd.get("toDistrictId") or od.get("ghnDistrictId") or od.get("toDistrictId")
+    explicit_ward = str(rd.get("toWardCode") or od.get("ghnWardCode") or od.get("toWardCode") or "").strip()
+    if explicit_dist and explicit_ward:
+        try:
+            return int(explicit_dist), explicit_ward, ""
+        except (TypeError, ValueError):
+            pass
+
+    province_hint, district_hint, ward_hint, _ = _parse_vn_address_hints(od, rd)
+    if not province_hint or not district_hint:
+        return (
+            None,
+            "",
+            "Chưa xác định được Quận/Huyện nhận hàng cho GHN. Vui lòng chọn đúng Tỉnh/Quận/Phường hoặc nhập toDistrictId/toWardCode.",
+        )
+
+    provinces = _GHN_MASTER_CACHE.get("provinces")
+    if not provinces:
+        st, parsed, err = _carrier_http_json(
+            "GET",
+            f"{_GHN_API_BASE}/master-data/province",
+            headers={"Token": token},
+            timeout=12,
+        )
+        if st == 200 and isinstance(parsed, dict) and int(parsed.get("code") or 0) == 200 and isinstance(parsed.get("data"), list):
+            provinces = parsed["data"]
+            if provinces:
+                _GHN_MASTER_CACHE["provinces"] = provinces
+        else:
+            return None, "", f"Không thể tra cứu Tỉnh/TP từ GHN: {err or (parsed.get('message') if isinstance(parsed, dict) else '')}"
+
+    prov_match = _match_ghn_admin_item(province_hint, provinces or [], ("ProvinceName",), "province")
+    if not prov_match or not prov_match.get("ProvinceID"):
+        return None, "", f"Không khớp Tỉnh/Thành phố '{province_hint}' trên GHN. Vui lòng kiểm tra lại địa chỉ."
+
+    prov_id = int(prov_match["ProvinceID"])
+    districts = _GHN_MASTER_CACHE["districts"].get(prov_id)
+    if not districts:
+        st, parsed, err = _carrier_http_json(
+            "GET",
+            f"{_GHN_API_BASE}/master-data/district?province_id={prov_id}",
+            headers={"Token": token},
+            timeout=12,
+        )
+        if st == 200 and isinstance(parsed, dict) and int(parsed.get("code") or 0) == 200 and isinstance(parsed.get("data"), list):
+            districts = parsed["data"]
+            if districts:
+                _GHN_MASTER_CACHE["districts"][prov_id] = districts
+        else:
+            return None, "", f"Không thể tra cứu Quận/Huyện từ GHN: {err or (parsed.get('message') if isinstance(parsed, dict) else '')}"
+
+    dist_match = _match_ghn_admin_item(district_hint, districts or [], ("DistrictName",), "district")
+    if not dist_match or not dist_match.get("DistrictID"):
+        return None, "", f"Không khớp Quận/Huyện '{district_hint}' thuộc '{province_hint}' trên GHN. Vui lòng chọn rõ Quận/Huyện."
+
+    dist_id = int(dist_match["DistrictID"])
+    wards = _GHN_MASTER_CACHE["wards"].get(dist_id)
+    if not wards:
+        st, parsed, err = _carrier_http_json(
+            "GET",
+            f"{_GHN_API_BASE}/master-data/ward?district_id={dist_id}",
+            headers={"Token": token},
+            timeout=12,
+        )
+        if st == 200 and isinstance(parsed, dict) and int(parsed.get("code") or 0) == 200 and isinstance(parsed.get("data"), list):
+            wards = parsed["data"]
+            if wards:
+                _GHN_MASTER_CACHE["wards"][dist_id] = wards
+        else:
+            return None, "", f"Không thể tra cứu Phường/Xã từ GHN: {err or (parsed.get('message') if isinstance(parsed, dict) else '')}"
+
+    if not ward_hint:
+        return None, "", "Thiếu thông tin Phường/Xã nhận hàng để tạo đơn GHN."
+
+    ward_match = _match_ghn_admin_item(ward_hint, wards or [], ("WardName",), "ward")
+    if not ward_match or not str(ward_match.get("WardCode") or "").strip():
+        return None, "", f"Không khớp Phường/Xã '{ward_hint}' trong '{district_hint}' trên GHN. Vui lòng kiểm tra lại."
+
+    return dist_id, str(ward_match["WardCode"]).strip(), ""
+
+
+def _map_ghn_status(raw_status: str):
+    st = str(raw_status or "").strip().lower()
+    if st == "cancel":
+        return "cancelled", "Đã hủy"
+    if st in (
+        "return",
+        "returned",
+        "return_transporting",
+        "return_sorting",
+        "returning",
+        "return_fail",
+        "waiting_to_return",
+        "exception",
+        "damage",
+        "lost",
+    ):
+        return "returned", "Hoàn hàng"
+    if st == "delivered":
+        return "completed", "Giao thành công"
+    if st in ("ready_to_pick", "picking"):
+        return "new", "Chờ lấy hàng"
+    if st in (
+        "picked",
+        "storing",
+        "transporting",
+        "sorting",
+        "delivering",
+        "money_collect_picking",
+        "money_collect_delivering",
+        "delivery_fail",
+    ):
+        return "shipping", "Đang giao hàng"
+    return "", ""
+
+
+def _ghtk_fetch_pickup_addresses(token: str):
+    http_status, parsed, err_msg = _carrier_http_json(
+        "GET",
+        f"{_GHTK_API_BASE}/services/shipment/list_pick_add",
+        headers={"Token": token},
+        timeout=12,
+    )
+    if http_status != 200 or not isinstance(parsed, dict) or parsed.get("success") is not True:
+        return False, [], (parsed.get("message") if isinstance(parsed, dict) else "") or err_msg or f"HTTP {http_status}"
+    raw_list = parsed.get("data") if isinstance(parsed.get("data"), list) else []
+    addresses = []
+    for item in raw_list:
+        if not isinstance(item, dict):
+            continue
+        pid = item.get("pick_address_id")
+        if pid is None or str(pid).strip() == "":
+            continue
+        addresses.append({
+            "pickAddressId": str(pid).strip(),
+            "pickName": str(item.get("pick_name") or "").strip(),
+            "pickAddress": str(item.get("address") or item.get("pick_address") or "").strip(),
+            "pickTel": str(item.get("pick_tel") or "").strip(),
+        })
+    return True, addresses, ""
+
+
+def _map_ghtk_status(status_id: int):
+    code = int(status_id)
+    if code == -1:
+        return "cancelled", "Đã hủy"
+    if code in (5, 6, 45):
+        return "completed", "Giao thành công"
+    if code in (9, 10, 11, 13, 20, 21):
+        return "returned", "Hoàn hàng"
+    if code == 1:
+        return "new", "Chưa tiếp nhận"
+    if code in (2, 3, 4, 7, 8, 12, 123, 127, 128):
+        return "shipping", "Đang giao hàng"
+    return "", ""
+
+
+def _apply_carrier_status_transition(
+    db_conn,
+    ws_id: str,
+    order_ref,
+    carrier_label: str,
+    status_code_or_str,
+    status_name: str,
+    next_shipping_status: str,
+    is_delivered_for_cod: bool,
+    cashbook_prefix: str,
+    auto_sync_cod: bool = True,
+    tracking_code_hint: str = "",
+):
+    ws_ref = db_conn.collection("webapp_workspaces").document(ws_id)
+    is_cancel_or_return = next_shipping_status in ("returned", "cancelled")
+    transaction = db_conn.transaction()
+
+    @firestore.transactional
+    def _tx_apply(tx):
+        order_snap = order_ref.get(transaction=tx)
+        if not order_snap.exists:
+            return {"ok": False, "error": "ORDER_NOT_FOUND"}
+        cur_order = order_snap.to_dict() or {}
+        order_id = str(cur_order.get("id") or order_ref.id).strip()
+        items = cur_order.get("items") if isinstance(cur_order.get("items"), list) else []
+        should_restore_stock = (
+            is_cancel_or_return
+            and (not bool(cur_order.get("stockRestored")))
+            and len(items) > 0
+        )
+
+        snap_map = {}
+        product_docs_map = {}
+        additions = {}
+        if should_restore_stock:
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                item_id = str(item.get("id") or item.get("productId") or "").strip()
+                if item_id and item_id not in snap_map:
+                    p_ref = ws_ref.collection("products").document(item_id)
+                    p_snap = p_ref.get(transaction=tx)
+                    snap_map[item_id] = {"ref": p_ref, "snap": p_snap}
+                    if p_snap.exists:
+                        product_docs_map[item_id] = p_snap.to_dict() or {}
+
+            material_ids = set()
+            for pdata in product_docs_map.values():
+                recipe = pdata.get("recipe") if isinstance(pdata.get("recipe"), list) else []
+                for r in recipe:
+                    if isinstance(r, dict):
+                        mid = str(r.get("materialId") or "").strip()
+                        if mid and mid not in snap_map:
+                            material_ids.add(mid)
+
+            for mat_id in material_ids:
+                m_ref = ws_ref.collection("products").document(mat_id)
+                m_snap = m_ref.get(transaction=tx)
+                snap_map[mat_id] = {"ref": m_ref, "snap": m_snap}
+                if m_snap.exists:
+                    product_docs_map[mat_id] = m_snap.to_dict() or {}
+
+            additions = _compute_order_stock_deltas(items, product_docs_map)
+
+        pay_method = str(cur_order.get("paymentMethod") or "").strip().lower()
+        should_settle_cod = (
+            bool(auto_sync_cod)
+            and pay_method == "cod"
+            and bool(is_delivered_for_cod)
+            and str(cur_order.get("codStatus") or "").strip().lower() != "received"
+        )
+        cashbook_doc_id = f"TXN-{cashbook_prefix}-{order_id}"
+        cash_ref = ws_ref.collection("cashbook").document(cashbook_doc_id)
+        cash_snap = cash_ref.get(transaction=tx) if should_settle_cod else None
+
+        if should_restore_stock:
+            for target_id, add_qty in additions.items():
+                entry = snap_map.get(target_id)
+                if entry and entry["snap"].exists:
+                    cur_stock = float((entry["snap"].to_dict() or {}).get("stock") or 0)
+                    next_stock = round(cur_stock + add_qty, 4)
+                    tx.update(entry["ref"], {
+                        "stock": next_stock,
+                        "updatedAt": firestore.SERVER_TIMESTAMP,
+                    })
+
+        order_patch = {
+            "carrierStatus": str(status_name or "").strip(),
+            "carrierStatusCode": status_code_or_str,
+            "carrierSyncedAt": firestore.SERVER_TIMESTAMP,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }
+        if next_shipping_status:
+            order_patch["shippingStatus"] = next_shipping_status
+        if tracking_code_hint and not str(cur_order.get("trackingCode") or "").strip():
+            order_patch["trackingCode"] = str(tracking_code_hint).strip()
+        if should_restore_stock:
+            order_patch["stockRestored"] = True
+        if is_cancel_or_return and pay_method == "cod":
+            order_patch["codStatus"] = "failed"
+
+        cod_created = False
+        if should_settle_cod:
+            order_patch["codStatus"] = "received"
+            order_patch["codReceivedAt"] = firestore.SERVER_TIMESTAMP
+            order_patch["codReconciledAt"] = firestore.SERVER_TIMESTAMP
+            net_amount = max(
+                0,
+                int(round(float(cur_order.get("total") or 0)))
+                - int(round(float(cur_order.get("platformFee") or 0))),
+            )
+            if net_amount > 0 and (cash_snap is None or not cash_snap.exists):
+                now_vn = datetime.now(timezone.utc) + timedelta(hours=7)
+                resolved_tracking = str(cur_order.get("trackingCode") or tracking_code_hint or "").strip()
+                tx.set(cash_ref, {
+                    "id": cashbook_doc_id,
+                    "type": "in",
+                    "category": "T01 - Nhận COD",
+                    "title": f"Nhận COD đơn {order_id} ({carrier_label})",
+                    "partner": cur_order.get("customerName") or cur_order.get("customerPhone") or carrier_label,
+                    "refOrderId": order_id,
+                    "orderId": order_id,
+                    "amount": net_amount,
+                    "accountId": "bank",
+                    "accountLabel": f"Đối soát {carrier_label}",
+                    "date": now_vn.strftime("%Y-%m-%d"),
+                    "dateStr": now_vn.strftime("%d/%m/%Y"),
+                    "note": f"Mã vận đơn: {resolved_tracking}" if resolved_tracking else "",
+                    "createdAt": firestore.SERVER_TIMESTAMP,
+                })
+                cod_created = True
+
+        tx.update(order_ref, order_patch)
+        return {
+            "ok": True,
+            "orderId": order_id,
+            "shippingStatus": next_shipping_status or cur_order.get("shippingStatus") or "",
+            "carrierStatus": order_patch["carrierStatus"],
+            "carrierStatusCode": status_code_or_str,
+            "stockRestored": bool(should_restore_stock or cur_order.get("stockRestored")),
+            "codSettled": bool(should_settle_cod),
+            "codCashbookCreated": cod_created,
+        }
+
+    return _tx_apply(transaction)
+
+
+def _validate_support_phone(raw_phone: str) -> str:
+    clean = normalize_vietnam_phone(raw_phone)
+    if clean:
+        return clean
+    digits = re.sub(r"\D", "", str(raw_phone or ""))
+    if digits.startswith("0084"):
+        digits = "0" + digits[4:]
+    elif digits.startswith("84") and len(digits) >= 10:
+        digits = "0" + digits[2:]
+    if re.match(r"^0\d{8,10}$", digits):
+        return digits
+    return ""
+
 def serialize_datetime(val):
     if not val:
         return None
@@ -3362,12 +4206,12 @@ def api(req: https_fn.Request) -> https_fn.Response:
             if top_sku.get("extra_staff"):
                 order_doc_data["extra_staff"] = int(top_sku["extra_staff"])
             order_doc_data["webapp_industry"] = str(data.get("webapp_industry") or "all_industries").strip().lower()
-            order_doc_data["webapp_version"] = str(data.get("webapp_version") or "v2.0.0").strip()
-            order_doc_data["webapp_core_version"] = str(data.get("webapp_core_version") or "v2.0.0").strip()
+            order_doc_data["webapp_version"] = str(data.get("webapp_version") or "v2.1.0").strip()
+            order_doc_data["webapp_core_version"] = str(data.get("webapp_core_version") or "v2.1.0").strip()
             order_doc_data["order_source"] = str(data.get("order_source") or "ecom_checkout").strip()
         elif is_webapp_order:
             order_doc_data["webapp_industry"] = str(data.get("webapp_industry") or "all_industries").strip().lower()
-            order_doc_data["webapp_version"] = str(data.get("webapp_version") or "v2.0.0").strip()
+            order_doc_data["webapp_version"] = str(data.get("webapp_version") or "v2.1.0").strip()
             order_doc_data["order_source"] = str(data.get("order_source") or "ecom_checkout").strip()
 
         if is_webapp_order:
@@ -3600,21 +4444,65 @@ def api(req: https_fn.Request) -> https_fn.Response:
         if not user:
             return json_response({"error": "AUTH_REQUIRED"}, 401)
         data = req.get_json(silent=True) or {}
-        message = str(data.get("message") or "").strip()[:1000]
+        feedback_type = str(data.get("feedbackType") or "beta").strip().lower()
+        if feedback_type not in ("beta", "weekly"):
+            feedback_type = "beta"
+        week_label = str(data.get("weekLabel") or "").strip()[:24]
+        sentiment = str(data.get("sentiment") or "").strip().lower()[:24]
+        raw_reasons = data.get("reasons") if isinstance(data.get("reasons"), list) else []
+        reasons = [str(r).strip()[:120] for r in raw_reasons[:15] if str(r).strip()]
+        shop_name = str(data.get("shopName") or "").strip()[:200]
+        shop_code = str(data.get("shopCode") or "").strip()[:20]
+        member_code = str(data.get("memberCode") or "").strip()[:32]
+        role_mode = str(data.get("roleMode") or "").strip()[:24]
+        message = str(data.get("message") or "").strip()[:2000]
         app_id = str(data.get("appId") or "pos").strip()
         if not message:
-            return json_response({"error": "EMPTY_MESSAGE"}, 400)
+            if feedback_type == "weekly" and (sentiment or reasons):
+                sentiment_label = (
+                    "Hài lòng" if sentiment == "satisfied"
+                    else ("Không hài lòng" if sentiment == "unsatisfied" else sentiment)
+                )
+                parts = [p for p in [sentiment_label, ", ".join(reasons)] if p]
+                message = " • ".join(parts)
+            else:
+                return json_response({"error": "EMPTY_MESSAGE"}, 400)
         sender_email = str(user.get("email") or "").strip() or "unknown"
         try:
             msg = MIMEMultipart("alternative")
-            msg["Subject"] = f"[WEBAPP REQUEST] ({app_id}) từ {sender_email}"
+            if feedback_type == "weekly":
+                subj_week = f" Tuần {week_label}" if week_label else ""
+                subj_sent = f" [{sentiment.upper()}]" if sentiment else ""
+                msg["Subject"] = f"[WEEKLY FEEDBACK{subj_week}]{subj_sent} ({app_id}) từ {sender_email}"
+            else:
+                msg["Subject"] = f"[WEBAPP REQUEST] ({app_id}) từ {sender_email}"
             msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
             msg["To"] = SMTP_USER
             if "@" in sender_email:
                 msg["Reply-To"] = sender_email
-            msg["Date"] = email.utils.formatdate(localtime=True)
-            body_txt = f"Người gửi: {sender_email} (uid: {user.get('uid')})\nApp: {app_id}\n\nNội dung:\n{message}"
-            body_html = f"<p><b>Người gửi:</b> {escape(sender_email)} ({escape(str(user.get('uid')))} )</p><p><b>App:</b> {escape(app_id)}</p><pre style='font-family:sans-serif;white-space:pre-wrap;background:#f8fafc;padding:12px;border-radius:8px;border:1px solid #e2e8f0;'>{escape(message)}</pre>"
+            msg["Date"] = email_utils.formatdate(localtime=True)
+            meta_lines = [
+                f"Người gửi: {sender_email} (uid: {user.get('uid')})",
+                f"App: {app_id}",
+                f"Loại: {feedback_type}",
+            ]
+            if week_label:
+                meta_lines.append(f"Tuần: {week_label}")
+            if sentiment:
+                meta_lines.append(f"Đánh giá: {sentiment}")
+            if reasons:
+                meta_lines.append(f"Lý do: {', '.join(reasons)}")
+            if shop_name or shop_code:
+                meta_lines.append(f"Cửa hàng: {shop_name} ({shop_code})".strip())
+            if member_code or role_mode:
+                meta_lines.append(f"Định danh: {member_code} / {role_mode}".strip(" /"))
+            body_txt = "\n".join(meta_lines) + f"\n\nNội dung:\n{message}"
+            meta_html = "".join(
+                f"<p style='margin:4px 0;'><b>{escape(line.split(':', 1)[0])}:</b> {escape(line.split(':', 1)[1].strip())}</p>"
+                for line in meta_lines
+                if ":" in line
+            )
+            body_html = f"{meta_html}<pre style='font-family:sans-serif;white-space:pre-wrap;background:#f8fafc;padding:12px;border-radius:8px;border:1px solid #e2e8f0;'>{escape(message)}</pre>"
             msg.attach(MIMEText(body_txt, "plain", "utf-8"))
             msg.attach(MIMEText(body_html, "html", "utf-8"))
             if SMTP_PASS:
@@ -3625,6 +4513,68 @@ def api(req: https_fn.Request) -> https_fn.Response:
         except Exception as e:
             print(f"[WebApp Feedback Email] Lỗi gửi mail: {e}")
         return json_response({"ok": True})
+
+    elif path == "/webapp/support-request" and method == "POST":
+        data = req.get_json(silent=True) or {}
+        raw_phone = str(data.get("phone") or "").strip()
+        clean_phone = _validate_support_phone(raw_phone)
+        if not clean_phone:
+            return json_response({
+                "ok": False,
+                "error": "INVALID_PHONE",
+                "message": "Số điện thoại chưa hợp lệ. Vui lòng nhập số Việt Nam (VD: 0938134576).",
+            }, 400)
+        clean_name = str(data.get("name") or "").strip()[:120]
+        clean_note = str(data.get("note") or "").strip()[:500]
+        clean_source = str(data.get("source") or "landing").strip()[:40]
+        if clean_source not in ("signup_modal", "login_page", "landing"):
+            clean_source = "landing"
+        zalo_url = f"https://zalo.me/{clean_phone}"
+        req_id = f"SUP-{int(datetime.now(timezone.utc).timestamp() * 1000)}-{secrets.token_hex(2).upper()}"
+        db.collection("webapp_support_requests").document(req_id).set({
+            "id": req_id,
+            "phone": clean_phone,
+            "name": clean_name,
+            "note": clean_note,
+            "source": clean_source,
+            "zaloUrl": zalo_url,
+            "status": "new",
+            "createdAt": firestore.SERVER_TIMESTAMP,
+        })
+        try:
+            msg = MIMEMultipart("alternative")
+            msg["Subject"] = f"[HỖ TRỢ KHÁCH HÀNG] SĐT {clean_phone} ({clean_source})"
+            msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
+            msg["To"] = ADMIN_NOTIFICATION_EMAIL
+            msg["Date"] = email_utils.formatdate(localtime=True)
+            body_txt = (
+                f"Yêu cầu hỗ trợ mới ({req_id})\n"
+                f"SĐT: {clean_phone}\n"
+                f"Zalo 1 chạm: {zalo_url}\n"
+                f"Tên: {clean_name or '(Không nhập)'}\n"
+                f"Nguồn: {clean_source}\n"
+                f"Ghi chú: {clean_note or '(Không có)'}\n"
+            )
+            body_html = (
+                f"<div style='font-family:sans-serif;line-height:1.6;'>"
+                f"<h3 style='margin:0 0 8px 0;'>Yêu cầu hỗ trợ gọi lại ({escape(req_id)})</h3>"
+                f"<p style='margin:4px 0;'><b>Số điện thoại:</b> {escape(clean_phone)}</p>"
+                f"<p style='margin:4px 0;'><b>Zalo 1 chạm:</b> <a href='{escape(zalo_url)}' target='_blank'>{escape(zalo_url)}</a></p>"
+                f"<p style='margin:4px 0;'><b>Tên:</b> {escape(clean_name or '(Không nhập)')}</p>"
+                f"<p style='margin:4px 0;'><b>Nguồn:</b> {escape(clean_source)}</p>"
+                f"<p style='margin:4px 0;'><b>Ghi chú:</b> {escape(clean_note or '(Không có)')}</p>"
+                f"</div>"
+            )
+            msg.attach(MIMEText(body_txt, "plain", "utf-8"))
+            msg.attach(MIMEText(body_html, "html", "utf-8"))
+            if SMTP_PASS:
+                server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15)
+                server.login(SMTP_USER, SMTP_PASS)
+                server.sendmail(SMTP_USER, [ADMIN_NOTIFICATION_EMAIL], msg.as_string())
+                server.quit()
+        except Exception as e:
+            print(f"[WebApp Support Request Email] Lỗi gửi mail: {e}")
+        return json_response({"ok": True, "id": req_id, "phone": clean_phone})
 
     elif path == "/webapp/resolve-login" and method == "POST":
         data = req.get_json(silent=True) or {}
@@ -5275,6 +6225,1726 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 except Exception as admin_notify_err:
                     print(f"[Admin Notify] Lỗi khi gửi email nổ tiền cho đơn {matched_order.get('id')}: {admin_notify_err}")
         return json_response({"success": True})
+
+    elif path == "/vtp/config" and method in ("GET", "POST", "DELETE"):
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        req_args = getattr(req, "args", None) or {}
+        data = req.get_json(silent=True) or {} if method in ("POST", "DELETE") else {}
+        ws_id = str(req_args.get("wsId") or data.get("wsId") or "").strip()
+
+        ws_ref, ws_data, _owner_uid, is_owner, err_resp = _verify_vtp_caller(
+            db,
+            caller_uid,
+            ws_id,
+            owner_only=(method in ("POST", "DELETE")),
+            caller_email=caller_email,
+        )
+        if err_resp is not None:
+            return err_resp
+
+        cfg_ref = db.collection("vtp_configs").document(ws_id)
+
+        if method == "GET":
+            cfg_doc = cfg_ref.get()
+            cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+            raw_token = str(cfg.get("token") or "").strip()
+            connected = bool(cfg_doc.exists and raw_token)
+            resp = {
+                "ok": True,
+                "connected": connected,
+                "tokenMasked": cfg.get("tokenMasked") or _vtp_mask_secret(raw_token),
+                "defaultPickupStoreId": str(cfg.get("defaultPickupStoreId") or ""),
+                "defaultPickupStoreName": str(cfg.get("defaultPickupStoreName") or ""),
+                "defaultServiceCode": str(cfg.get("defaultServiceCode") or "LCOD"),
+                "pickupStores": cfg.get("pickupStores") if isinstance(cfg.get("pickupStores"), list) else [],
+                "autoSyncCod": bool(cfg.get("autoSyncCod", True)),
+                "webhookSecretMasked": _vtp_mask_secret(cfg.get("webhookSecret") or ""),
+            }
+            if is_owner and connected and cfg.get("webhookSecret"):
+                resp["webhookUrl"] = _build_vtp_webhook_url(req, ws_id, str(cfg.get("webhookSecret") or ""))
+            return json_response(resp)
+
+        if method == "DELETE":
+            cfg_ref.delete()
+            ws_ref.set({
+                "vtpConnected": False,
+                "vtpDefaultService": firestore.DELETE_FIELD,
+                "vtpPickupStoreName": firestore.DELETE_FIELD,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+            return json_response({"ok": True, "connected": False})
+
+        # POST /vtp/config (owner only)
+        existing_doc = cfg_ref.get()
+        existing_cfg = existing_doc.to_dict() if existing_doc.exists else {}
+        provided_token = str(data.get("token") or "").strip()
+        if provided_token:
+            ok_stores, fetched_stores, err_msg = _vtp_fetch_pickup_stores(provided_token)
+            if not ok_stores:
+                return json_response({
+                    "ok": False,
+                    "error": "VTP_INVALID_TOKEN",
+                    "message": err_msg or "Token Viettel Post không hợp lệ.",
+                }, 400)
+            effective_token = provided_token
+            pickup_stores = fetched_stores
+        else:
+            effective_token = str(existing_cfg.get("token") or "").strip()
+            if not effective_token:
+                return json_response({"ok": False, "error": "MISSING_VTP_TOKEN"}, 400)
+            pickup_stores = existing_cfg.get("pickupStores") if isinstance(existing_cfg.get("pickupStores"), list) else []
+
+        req_store_id = str(
+            data.get("defaultPickupStoreId")
+            if "defaultPickupStoreId" in data
+            else (existing_cfg.get("defaultPickupStoreId") or "")
+        ).strip()
+        selected_store = next(
+            (s for s in pickup_stores if str(s.get("groupaddressId") or "") == req_store_id),
+            None,
+        )
+        if selected_store is None and not req_store_id and pickup_stores:
+            selected_store = pickup_stores[0]
+            req_store_id = str(selected_store.get("groupaddressId") or "")
+
+        store_name = str(selected_store.get("name") or "") if selected_store else ""
+        default_service = str(data.get("defaultServiceCode") or existing_cfg.get("defaultServiceCode") or "LCOD").strip().upper() or "LCOD"
+        auto_sync_cod = bool(data["autoSyncCod"]) if "autoSyncCod" in data else bool(existing_cfg.get("autoSyncCod", True))
+        webhook_secret = str(existing_cfg.get("webhookSecret") or "").strip() or secrets.token_urlsafe(24)
+        token_masked = _vtp_mask_secret(effective_token)
+
+        cfg_payload = {
+            "workspaceId": ws_id,
+            "ownerUid": _owner_uid,
+            "token": effective_token,
+            "tokenMasked": token_masked,
+            "pickupStores": pickup_stores,
+            "defaultPickupStoreId": req_store_id,
+            "defaultPickupStoreName": store_name,
+            "defaultServiceCode": default_service,
+            "autoSyncCod": auto_sync_cod,
+            "webhookSecret": webhook_secret,
+            "updatedBy": caller_uid,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }
+        cfg_ref.set(cfg_payload, merge=True)
+        ws_ref.set({
+            "vtpConnected": True,
+            "vtpDefaultService": default_service,
+            "vtpPickupStoreName": store_name,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+
+        return json_response({
+            "ok": True,
+            "connected": True,
+            "tokenMasked": token_masked,
+            "defaultPickupStoreId": req_store_id,
+            "defaultPickupStoreName": store_name,
+            "defaultServiceCode": default_service,
+            "pickupStores": pickup_stores,
+            "autoSyncCod": auto_sync_cod,
+            "webhookSecretMasked": _vtp_mask_secret(webhook_secret),
+            "webhookUrl": _build_vtp_webhook_url(req, ws_id, webhook_secret),
+        })
+
+    elif path == "/vtp/stores" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("wsId") or "").strip()
+
+        ws_ref, _ws_data, _owner_uid, _is_owner, err_resp = _verify_vtp_caller(
+            db, caller_uid, ws_id, owner_only=False, caller_email=caller_email
+        )
+        if err_resp is not None:
+            return err_resp
+
+        cfg_ref = db.collection("vtp_configs").document(ws_id)
+        cfg_doc = cfg_ref.get()
+        cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+        token = str(cfg.get("token") or "").strip()
+        if not token:
+            return json_response({"ok": False, "error": "VTP_NOT_CONFIGURED"}, 400)
+
+        ok_stores, stores, err_msg = _vtp_fetch_pickup_stores(token)
+        if not ok_stores:
+            return json_response({
+                "ok": False,
+                "error": "VTP_FETCH_STORES_FAILED",
+                "message": err_msg or "Không thể tải danh sách kho Viettel Post.",
+            }, 502)
+
+        cfg_ref.set({
+            "pickupStores": stores,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+        return json_response({"ok": True, "pickupStores": stores})
+
+    elif path == "/vtp/push-order" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("wsId") or "").strip()
+        order_id = str(data.get("orderId") or "").strip()
+
+        ws_ref, ws_data, _owner_uid, _is_owner, err_resp = _verify_vtp_caller(
+            db, caller_uid, ws_id, owner_only=False, caller_email=caller_email
+        )
+        if err_resp is not None:
+            return err_resp
+        if not order_id:
+            return json_response({"ok": False, "error": "MISSING_ORDER_ID"}, 400)
+
+        # Pre-flight validation BEFORE acquiring Firestore pushing lock
+        cfg_doc = db.collection("vtp_configs").document(ws_id).get()
+        cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+        vtp_token = str(cfg.get("token") or "").strip()
+        if not cfg_doc.exists or not vtp_token:
+            return json_response({
+                "ok": False,
+                "error": "VTP_NOT_CONFIGURED",
+                "message": "Chưa kết nối tài khoản Viettel Post.",
+            }, 400)
+
+        pickup_stores = cfg.get("pickupStores") if isinstance(cfg.get("pickupStores"), list) else []
+        req_store_id = str(data.get("groupaddressId") or cfg.get("defaultPickupStoreId") or "").strip()
+        selected_store = next(
+            (s for s in pickup_stores if str(s.get("groupaddressId") or "") == req_store_id),
+            None,
+        )
+        if selected_store is None:
+            return json_response({
+                "ok": False,
+                "error": "VTP_MISSING_PICKUP_STORE",
+                "message": "Chưa chọn kho lấy hàng Viettel Post.",
+            }, 400)
+
+        order_ref = ws_ref.collection("orders").document(order_id)
+        pre_order_doc = order_ref.get()
+        if not pre_order_doc.exists:
+            return json_response({"ok": False, "error": "ORDER_NOT_FOUND"}, 404)
+        pre_order = pre_order_doc.to_dict() or {}
+
+        customer_name = str(pre_order.get("customerName") or data.get("customerName") or "").strip()
+        customer_phone = str(pre_order.get("customerPhone") or data.get("customerPhone") or "").strip()
+        shipping_address = str(pre_order.get("shippingAddress") or data.get("shippingAddress") or "").strip()
+        raw_weight = data.get("weightGram") if data.get("weightGram") is not None else pre_order.get("weightGram")
+        try:
+            weight_gram = int(round(float(raw_weight or 0)))
+        except (TypeError, ValueError):
+            weight_gram = 0
+        if weight_gram <= 0 and isinstance(pre_order.get("items"), list):
+            computed_w = 0.0
+            for it in pre_order["items"]:
+                if isinstance(it, dict):
+                    try:
+                        iw = float(it.get("weightGram") or 0)
+                        iq = max(1, int(round(float(it.get("qty") or 1))))
+                        if iw > 0:
+                            computed_w += iw * iq
+                    except (TypeError, ValueError):
+                        pass
+            weight_gram = int(round(computed_w))
+
+        missing_fields = []
+        if not customer_name:
+            missing_fields.append("customerName")
+        if not customer_phone:
+            missing_fields.append("customerPhone")
+        if not shipping_address:
+            missing_fields.append("shippingAddress")
+        if weight_gram <= 0:
+            missing_fields.append("weightGram")
+        if missing_fields:
+            return json_response({
+                "ok": False,
+                "error": "VTP_INVALID_ORDER_FIELDS",
+                "missingFields": missing_fields,
+                "message": f"Thiếu hoặc sai thông tin giao hàng: {', '.join(missing_fields)}",
+            }, 400)
+
+        # Layer 2: Atomic Firestore transaction lock
+        now_utc = datetime.now(timezone.utc)
+        transaction = db.transaction()
+
+        @firestore.transactional
+        def _acquire_push_lock(tx):
+            snap = order_ref.get(transaction=tx)
+            if not snap.exists:
+                return "NOT_FOUND", None, ""
+            cur = snap.to_dict() or {}
+            existing_tracking = str(cur.get("trackingCode") or "").strip()
+            push_st = str(cur.get("carrierPushStatus") or "").strip().lower()
+            lock_dt = parse_to_utc_datetime(cur.get("carrierPushLockAt"))
+            lock_fresh = (
+                push_st == "pushing"
+                and lock_dt is not None
+                and (now_utc - lock_dt).total_seconds() < 120
+            )
+            if existing_tracking or push_st == "pushed" or lock_fresh:
+                return "CONFLICT", cur, existing_tracking
+            tx.update(order_ref, {
+                "carrierPushStatus": "pushing",
+                "carrierPushLockAt": now_utc,
+                "carrierPushError": "",
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            })
+            return "LOCKED", cur, ""
+
+        lock_state, cur_order, conflict_tracking = _acquire_push_lock(transaction)
+        if lock_state == "NOT_FOUND":
+            return json_response({"ok": False, "error": "ORDER_NOT_FOUND"}, 404)
+        if lock_state == "CONFLICT":
+            return json_response({
+                "ok": False,
+                "error": "ORDER_ALREADY_PUSHED",
+                "trackingCode": conflict_tracking,
+            }, 409)
+
+        service_code = str(
+            data.get("serviceCode") or cur_order.get("carrierServiceCode") or cfg.get("defaultServiceCode") or "LCOD"
+        ).strip().upper() or "LCOD"
+        order_items = cur_order.get("items") if isinstance(cur_order.get("items"), list) else []
+        product_name = ", ".join([
+            str(it.get("name") or "").strip()
+            for it in order_items
+            if isinstance(it, dict) and str(it.get("name") or "").strip()
+        ])[:200] or "Hàng hóa"
+        product_qty = sum([
+            max(1, int(round(float(it.get("qty") or 1))))
+            for it in order_items
+            if isinstance(it, dict)
+        ]) or 1
+        product_price = max(0, int(round(float(cur_order.get("total") or cur_order.get("subtotal") or 0))))
+
+        is_cod = str(cur_order.get("paymentMethod") or "").strip().lower() == "cod"
+        if is_cod:
+            raw_cod = float(cur_order.get("codAmount") or 0)
+            money_collection = max(0, int(round(raw_cod if raw_cod > 0 else float(cur_order.get("total") or 0))))
+        else:
+            money_collection = 0
+
+        raw_order_payment = data.get("orderPayment")
+        if raw_order_payment in (1, 2, 3, "1", "2", "3"):
+            order_payment = int(raw_order_payment)
+        elif not is_cod:
+            order_payment = 1
+        elif str(data.get("feePayer") or "").strip().lower() == "receiver":
+            order_payment = 2
+        else:
+            order_payment = 3
+
+        gid_raw = str(selected_store.get("groupaddressId") or "").strip()
+        gid_val = int(gid_raw) if gid_raw.isdigit() else gid_raw
+
+        vtp_payload = {
+            "ORDER_NUMBER": order_id,
+            "GROUPADDRESS_ID": gid_val,
+            "SENDER_FULLNAME": selected_store.get("name") or ws_data.get("shopName") or "Cửa hàng",
+            "SENDER_PHONE": selected_store.get("phone") or ws_data.get("shopPhone") or ws_data.get("phone") or "",
+            "SENDER_ADDRESS": selected_store.get("address") or ws_data.get("shopAddress") or ws_data.get("address") or "",
+            "RECEIVER_FULLNAME": customer_name,
+            "RECEIVER_PHONE": customer_phone,
+            "RECEIVER_ADDRESS": shipping_address,
+            "PRODUCT_NAME": product_name,
+            "PRODUCT_QUANTITY": product_qty,
+            "PRODUCT_WEIGHT": weight_gram,
+            "PRODUCT_PRICE": product_price,
+            "PRODUCT_TYPE": "HH",
+            "MONEY_COLLECTION": money_collection,
+            "ORDER_PAYMENT": order_payment,
+            "ORDER_SERVICE": service_code,
+            "ORDER_NOTE": str(cur_order.get("note") or data.get("note") or "").strip()[:500],
+        }
+
+        try:
+            http_status, resp_json, err_msg = _vtp_http_json(
+                "POST",
+                f"{_VTP_API_BASE}/order/createOrder",
+                token=vtp_token,
+                payload=vtp_payload,
+                timeout=15,
+            )
+            vtp_data = resp_json.get("data") if isinstance(resp_json, dict) and isinstance(resp_json.get("data"), dict) else {}
+            vtp_ok = (
+                http_status == 200
+                and isinstance(resp_json, dict)
+                and resp_json.get("error") is not True
+                and int(resp_json.get("status") or 200) == 200
+                and bool(str(vtp_data.get("ORDER_NUMBER") or "").strip())
+            )
+            if not vtp_ok:
+                fail_msg = str(
+                    (resp_json.get("message") if isinstance(resp_json, dict) else "")
+                    or err_msg
+                    or f"VTP createOrder failed (HTTP {http_status})"
+                )[:300]
+                order_ref.update({
+                    "carrierPushStatus": "failed",
+                    "carrierPushError": fail_msg,
+                    "updatedAt": firestore.SERVER_TIMESTAMP,
+                })
+                return json_response({
+                    "ok": False,
+                    "error": "VTP_PUSH_FAILED",
+                    "message": fail_msg,
+                }, 502)
+
+            tracking_code = str(vtp_data["ORDER_NUMBER"]).strip()
+            carrier_fee = int(round(float(vtp_data.get("MONEY_TOTAL") or 0)))
+            order_ref.update({
+                "trackingCode": tracking_code,
+                "carrier": "Viettel Post",
+                "carrierProvider": "viettelpost",
+                "carrierPushStatus": "pushed",
+                "carrierServiceCode": service_code,
+                "carrierStatus": "Chờ lấy hàng",
+                "carrierStatusCode": 100,
+                "shippingStatus": "new",
+                "carrierFee": carrier_fee,
+                "weightGram": weight_gram,
+                "carrierPushError": "",
+                "carrierSyncedAt": firestore.SERVER_TIMESTAMP,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            })
+            return json_response({
+                "ok": True,
+                "orderId": order_id,
+                "trackingCode": tracking_code,
+                "carrierFee": carrier_fee,
+                "serviceCode": service_code,
+            })
+        except Exception as exc:
+            err_text = str(exc)[:300]
+            order_ref.update({
+                "carrierPushStatus": "failed",
+                "carrierPushError": err_text,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            })
+            return json_response({
+                "ok": False,
+                "error": "VTP_PUSH_FAILED",
+                "message": err_text,
+            }, 502)
+
+    elif path == "/vtp/sync-orders" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("wsId") or "").strip()
+
+        ws_ref, _ws_data, _owner_uid, _is_owner, err_resp = _verify_vtp_caller(
+            db, caller_uid, ws_id, owner_only=False, caller_email=caller_email
+        )
+        if err_resp is not None:
+            return err_resp
+
+        cfg_doc = db.collection("vtp_configs").document(ws_id).get()
+        cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+        vtp_token = str(cfg.get("token") or "").strip()
+        if not cfg_doc.exists or not vtp_token:
+            return json_response({"ok": False, "error": "VTP_NOT_CONFIGURED"}, 400)
+
+        auto_sync_cod = bool(cfg.get("autoSyncCod", True))
+        requested_ids = data.get("orderIds") if isinstance(data.get("orderIds"), list) else []
+        target_orders = []
+        if requested_ids:
+            for oid in requested_ids[:30]:
+                clean_oid = str(oid or "").strip()
+                if not clean_oid:
+                    continue
+                odoc = ws_ref.collection("orders").document(clean_oid).get()
+                if odoc.exists:
+                    odata = odoc.to_dict() or {}
+                    if str(odata.get("trackingCode") or "").strip():
+                        target_orders.append((odoc.reference, odata))
+        else:
+            for odoc in ws_ref.collection("orders").where("carrierProvider", "==", "viettelpost").stream():
+                odata = odoc.to_dict() or {}
+                if (
+                    str(odata.get("trackingCode") or "").strip()
+                    and str(odata.get("shippingStatus") or "").strip().lower() not in ("completed", "cancelled", "returned")
+                ):
+                    target_orders.append((odoc.reference, odata))
+                    if len(target_orders) >= 30:
+                        break
+
+        results = []
+        errors = []
+        for order_ref, odata in target_orders:
+            tracking = str(odata.get("trackingCode") or "").strip()
+            http_status, resp_json, err_msg = _vtp_http_json(
+                "POST",
+                f"{_VTP_API_BASE}/order/getOrderInfoByCode",
+                token=vtp_token,
+                payload={"ORDER_NUMBER": tracking},
+                timeout=12,
+            )
+            if http_status != 200 or not isinstance(resp_json, dict) or resp_json.get("error") is True:
+                errors.append({"orderId": order_ref.id, "trackingCode": tracking, "error": err_msg or resp_json.get("message") or "SYNC_FAILED"})
+                continue
+            raw_data = resp_json.get("data")
+            info = raw_data[0] if isinstance(raw_data, list) and raw_data else (raw_data if isinstance(raw_data, dict) else {})
+            if not info or info.get("ORDER_STATUS") is None:
+                errors.append({"orderId": order_ref.id, "trackingCode": tracking, "error": "MISSING_ORDER_STATUS"})
+                continue
+            try:
+                vtp_code = int(info.get("ORDER_STATUS"))
+            except (TypeError, ValueError):
+                errors.append({"orderId": order_ref.id, "trackingCode": tracking, "error": "INVALID_ORDER_STATUS"})
+                continue
+            vtp_name = str(info.get("ORDER_STATUS_NAME") or info.get("STATUS_NAME") or "").strip()
+            tr_res = _apply_vtp_status_transition(
+                db,
+                ws_id,
+                order_ref,
+                vtp_code,
+                vtp_name,
+                auto_sync_cod=auto_sync_cod,
+                tracking_code_hint=tracking,
+            )
+            results.append(tr_res)
+
+        return json_response({
+            "ok": True,
+            "synced": len(results),
+            "results": results,
+            "errors": errors,
+        })
+
+    elif path == "/vtp/webhook" and method == "POST":
+        req_args = getattr(req, "args", None) or {}
+        payload = req.get_json(silent=True) or {}
+        ws_id = str(req_args.get("wsId") or payload.get("wsId") or "").strip()
+        if not ws_id:
+            return json_response({"ok": False, "error": "MISSING_WORKSPACE_ID"}, 400)
+
+        cfg_doc = db.collection("vtp_configs").document(ws_id).get()
+        if not cfg_doc.exists:
+            return json_response({"ok": False, "error": "UNAUTHORIZED_WEBHOOK"}, 401)
+        cfg = cfg_doc.to_dict() or {}
+        expected_secret = str(cfg.get("webhookSecret") or "").strip()
+        provided_secret = str(
+            req.headers.get("X-VTP-Secret")
+            or req_args.get("secret")
+            or payload.get("TOKEN")
+            or ""
+        ).strip()
+        if not expected_secret or not provided_secret or not hmac.compare_digest(provided_secret, expected_secret):
+            return json_response({"ok": False, "error": "UNAUTHORIZED_WEBHOOK"}, 401)
+
+        vtp_data = payload.get("DATA") if isinstance(payload.get("DATA"), dict) else payload
+        order_ref_id = str(vtp_data.get("ORDER_REFERENCE") or vtp_data.get("ORDER_ID") or "").strip()
+        tracking_code = str(vtp_data.get("ORDER_NUMBER") or vtp_data.get("TRACKING_CODE") or "").strip()
+        raw_status = vtp_data.get("ORDER_STATUS")
+        if raw_status is None:
+            return json_response({"ok": False, "error": "INVALID_VTP_STATUS"}, 400)
+        try:
+            vtp_status_code = int(raw_status)
+        except (TypeError, ValueError):
+            return json_response({"ok": False, "error": "INVALID_VTP_STATUS"}, 400)
+        status_name = str(vtp_data.get("STATUS_NAME") or vtp_data.get("ORDER_STATUS_NAME") or "").strip()
+
+        ws_ref = db.collection("webapp_workspaces").document(ws_id)
+        target_order_ref = None
+        if order_ref_id:
+            cand_ref = ws_ref.collection("orders").document(order_ref_id)
+            if cand_ref.get().exists:
+                target_order_ref = cand_ref
+        if target_order_ref is None and tracking_code:
+            matches = list(ws_ref.collection("orders").where("trackingCode", "==", tracking_code).limit(1).stream())
+            if matches:
+                target_order_ref = matches[0].reference
+        if target_order_ref is None:
+            return json_response({"ok": False, "error": "ORDER_NOT_FOUND"}, 404)
+
+        res = _apply_vtp_status_transition(
+            db,
+            ws_id,
+            target_order_ref,
+            vtp_status_code,
+            status_name,
+            auto_sync_cod=bool(cfg.get("autoSyncCod", True)),
+            tracking_code_hint=tracking_code,
+        )
+        return json_response(res)
+
+    elif path == "/ghn/config" and method in ("GET", "POST", "DELETE"):
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        req_args = getattr(req, "args", None) or {}
+        data = req.get_json(silent=True) or {} if method in ("POST", "DELETE") else {}
+        ws_id = str(req_args.get("wsId") or data.get("wsId") or "").strip()
+
+        ws_ref, ws_data, _owner_uid, is_owner, err_resp = _verify_vtp_caller(
+            db,
+            caller_uid,
+            ws_id,
+            owner_only=(method in ("POST", "DELETE")),
+            caller_email=caller_email,
+        )
+        if err_resp is not None:
+            return err_resp
+
+        cfg_ref = db.collection("ghn_configs").document(ws_id)
+
+        if method == "GET":
+            cfg_doc = cfg_ref.get()
+            cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+            raw_token = str(cfg.get("token") or "").strip()
+            connected = bool(cfg_doc.exists and raw_token)
+            resp = {
+                "ok": True,
+                "connected": connected,
+                "tokenMasked": cfg.get("tokenMasked") or _vtp_mask_secret(raw_token),
+                "shopId": str(cfg.get("shopId") or ""),
+                "shopName": str(cfg.get("shopName") or ""),
+                "shops": cfg.get("shops") if isinstance(cfg.get("shops"), list) else [],
+                "defaultServiceTypeId": int(cfg.get("defaultServiceTypeId") or 2),
+                "defaultRequiredNote": str(cfg.get("defaultRequiredNote") or "CHOXEMHANGKHONGTHU"),
+                "autoSyncCod": bool(cfg.get("autoSyncCod", True)),
+                "webhookSecretMasked": _vtp_mask_secret(cfg.get("webhookSecret") or ""),
+            }
+            if is_owner and connected and cfg.get("webhookSecret"):
+                resp["webhookUrl"] = _build_carrier_webhook_url(req, "ghn", ws_id, str(cfg.get("webhookSecret") or ""))
+            return json_response(resp)
+
+        if method == "DELETE":
+            cfg_ref.delete()
+            ws_ref.set({
+                "ghnConnected": False,
+                "ghnShopId": firestore.DELETE_FIELD,
+                "ghnShopName": firestore.DELETE_FIELD,
+                "ghnServiceTypeId": firestore.DELETE_FIELD,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+            return json_response({"ok": True, "connected": False})
+
+        # POST /ghn/config (owner only)
+        existing_doc = cfg_ref.get()
+        existing_cfg = existing_doc.to_dict() if existing_doc.exists else {}
+        provided_token = str(data.get("token") or "").strip()
+        if provided_token:
+            ok_shops, fetched_shops, err_msg = _ghn_fetch_shops(provided_token)
+            if not ok_shops:
+                return json_response({
+                    "ok": False,
+                    "error": "GHN_INVALID_TOKEN",
+                    "message": err_msg or "Token GHN không hợp lệ.",
+                }, 400)
+            effective_token = provided_token
+            shops = fetched_shops
+        else:
+            effective_token = str(existing_cfg.get("token") or "").strip()
+            if not effective_token:
+                return json_response({"ok": False, "error": "MISSING_GHN_TOKEN"}, 400)
+            shops = existing_cfg.get("shops") if isinstance(existing_cfg.get("shops"), list) else []
+
+        req_shop_id = str(
+            data.get("shopId")
+            if "shopId" in data
+            else (existing_cfg.get("shopId") or "")
+        ).strip()
+        selected_shop = next(
+            (s for s in shops if str(s.get("shopId") or "") == req_shop_id),
+            None,
+        )
+        if selected_shop is None and not req_shop_id and shops:
+            selected_shop = shops[0]
+            req_shop_id = str(selected_shop.get("shopId") or "")
+
+        shop_name = str(selected_shop.get("name") or "") if selected_shop else str(existing_cfg.get("shopName") or "")
+        try:
+            service_type_id = int(data.get("defaultServiceTypeId") or existing_cfg.get("defaultServiceTypeId") or 2)
+        except (TypeError, ValueError):
+            service_type_id = 2
+        if service_type_id not in (2, 5):
+            service_type_id = 2
+        req_note = str(data.get("defaultRequiredNote") or existing_cfg.get("defaultRequiredNote") or "CHOXEMHANGKHONGTHU").strip().upper()
+        if req_note not in ("KHONGCHOXEMHANG", "CHOXEMHANGKHONGTHU", "CHOTHUHANG"):
+            req_note = "CHOXEMHANGKHONGTHU"
+        auto_sync_cod = bool(data["autoSyncCod"]) if "autoSyncCod" in data else bool(existing_cfg.get("autoSyncCod", True))
+        webhook_secret = str(existing_cfg.get("webhookSecret") or "").strip() or secrets.token_urlsafe(24)
+        token_masked = _vtp_mask_secret(effective_token)
+
+        cfg_payload = {
+            "workspaceId": ws_id,
+            "ownerUid": _owner_uid,
+            "token": effective_token,
+            "tokenMasked": token_masked,
+            "shops": shops,
+            "shopId": req_shop_id,
+            "shopName": shop_name,
+            "defaultServiceTypeId": service_type_id,
+            "defaultRequiredNote": req_note,
+            "autoSyncCod": auto_sync_cod,
+            "webhookSecret": webhook_secret,
+            "updatedBy": caller_uid,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }
+        cfg_ref.set(cfg_payload, merge=True)
+        ws_ref.set({
+            "ghnConnected": True,
+            "ghnShopId": req_shop_id,
+            "ghnShopName": shop_name,
+            "ghnServiceTypeId": service_type_id,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+
+        return json_response({
+            "ok": True,
+            "connected": True,
+            "tokenMasked": token_masked,
+            "shopId": req_shop_id,
+            "shopName": shop_name,
+            "shops": shops,
+            "defaultServiceTypeId": service_type_id,
+            "defaultRequiredNote": req_note,
+            "autoSyncCod": auto_sync_cod,
+            "webhookSecretMasked": _vtp_mask_secret(webhook_secret),
+            "webhookUrl": _build_carrier_webhook_url(req, "ghn", ws_id, webhook_secret),
+        })
+
+    elif path == "/ghn/stores" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("wsId") or "").strip()
+
+        _ws_ref, _ws_data, _owner_uid, _is_owner, err_resp = _verify_vtp_caller(
+            db, caller_uid, ws_id, owner_only=False, caller_email=caller_email
+        )
+        if err_resp is not None:
+            return err_resp
+
+        cfg_ref = db.collection("ghn_configs").document(ws_id)
+        cfg_doc = cfg_ref.get()
+        cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+        token = str(cfg.get("token") or "").strip()
+        if not token:
+            return json_response({"ok": False, "error": "GHN_NOT_CONFIGURED"}, 400)
+
+        ok_shops, shops, err_msg = _ghn_fetch_shops(token)
+        if not ok_shops:
+            return json_response({
+                "ok": False,
+                "error": "GHN_FETCH_STORES_FAILED",
+                "message": err_msg or "Không thể tải danh sách cửa hàng GHN.",
+            }, 502)
+
+        cfg_ref.set({
+            "shops": shops,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+        return json_response({"ok": True, "shops": shops})
+
+    elif path == "/ghn/push-order" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("wsId") or "").strip()
+        order_id = str(data.get("orderId") or "").strip()
+
+        ws_ref, _ws_data, _owner_uid, _is_owner, err_resp = _verify_vtp_caller(
+            db, caller_uid, ws_id, owner_only=False, caller_email=caller_email
+        )
+        if err_resp is not None:
+            return err_resp
+        if not order_id:
+            return json_response({"ok": False, "error": "MISSING_ORDER_ID"}, 400)
+
+        cfg_doc = db.collection("ghn_configs").document(ws_id).get()
+        cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+        ghn_token = str(cfg.get("token") or "").strip()
+        if not cfg_doc.exists or not ghn_token:
+            return json_response({
+                "ok": False,
+                "error": "GHN_NOT_CONFIGURED",
+                "message": "Chưa kết nối tài khoản Giao Hàng Nhanh (GHN).",
+            }, 400)
+
+        req_shop_id = str(data.get("shopId") or cfg.get("shopId") or "").strip()
+        if not req_shop_id:
+            return json_response({
+                "ok": False,
+                "error": "GHN_MISSING_SHOP",
+                "message": "Chưa chọn ShopId GHN.",
+            }, 400)
+
+        order_ref = ws_ref.collection("orders").document(order_id)
+        pre_order_doc = order_ref.get()
+        if not pre_order_doc.exists:
+            return json_response({"ok": False, "error": "ORDER_NOT_FOUND"}, 404)
+        pre_order = pre_order_doc.to_dict() or {}
+
+        customer_name = str(pre_order.get("customerName") or data.get("customerName") or "").strip()
+        customer_phone = str(pre_order.get("customerPhone") or data.get("customerPhone") or "").strip()
+        shipping_address = str(pre_order.get("shippingAddress") or data.get("shippingAddress") or "").strip()
+        raw_weight = data.get("weightGram") if data.get("weightGram") is not None else pre_order.get("weightGram")
+        try:
+            weight_gram = int(round(float(raw_weight or 0)))
+        except (TypeError, ValueError):
+            weight_gram = 0
+        if weight_gram <= 0 and isinstance(pre_order.get("items"), list):
+            computed_w = 0.0
+            for it in pre_order["items"]:
+                if isinstance(it, dict):
+                    try:
+                        iw = float(it.get("weightGram") or 0)
+                        iq = max(1, int(round(float(it.get("qty") or 1))))
+                        if iw > 0:
+                            computed_w += iw * iq
+                    except (TypeError, ValueError):
+                        pass
+            weight_gram = int(round(computed_w))
+
+        missing_fields = []
+        if not customer_name:
+            missing_fields.append("customerName")
+        if not customer_phone:
+            missing_fields.append("customerPhone")
+        if not shipping_address:
+            missing_fields.append("shippingAddress")
+        if weight_gram <= 0:
+            missing_fields.append("weightGram")
+        if missing_fields:
+            return json_response({
+                "ok": False,
+                "error": "GHN_INVALID_ORDER_FIELDS",
+                "missingFields": missing_fields,
+                "message": f"Thiếu hoặc sai thông tin giao hàng: {', '.join(missing_fields)}",
+            }, 400)
+
+        # Resolve GHN destination BEFORE locking order transaction
+        to_district_id, to_ward_code, addr_err = _ghn_resolve_destination(ghn_token, pre_order, data)
+        if not to_district_id or not to_ward_code:
+            return json_response({
+                "ok": False,
+                "error": "GHN_ADDRESS_UNRESOLVED",
+                "message": addr_err or "Không xác định được Quận/Huyện & Phường/Xã GHN.",
+            }, 400)
+
+        # Atomic Firestore transaction lock
+        now_utc = datetime.now(timezone.utc)
+        transaction = db.transaction()
+
+        @firestore.transactional
+        def _acquire_ghn_lock(tx):
+            snap = order_ref.get(transaction=tx)
+            if not snap.exists:
+                return "NOT_FOUND", None, ""
+            cur = snap.to_dict() or {}
+            existing_tracking = str(cur.get("trackingCode") or "").strip()
+            push_st = str(cur.get("carrierPushStatus") or "").strip().lower()
+            lock_dt = parse_to_utc_datetime(cur.get("carrierPushLockAt"))
+            lock_fresh = (
+                push_st == "pushing"
+                and lock_dt is not None
+                and (now_utc - lock_dt).total_seconds() < 120
+            )
+            if existing_tracking or push_st == "pushed" or lock_fresh:
+                return "CONFLICT", cur, existing_tracking
+            tx.update(order_ref, {
+                "carrierPushStatus": "pushing",
+                "carrierPushLockAt": now_utc,
+                "carrierPushError": "",
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            })
+            return "LOCKED", cur, ""
+
+        lock_state, cur_order, conflict_tracking = _acquire_ghn_lock(transaction)
+        if lock_state == "NOT_FOUND":
+            return json_response({"ok": False, "error": "ORDER_NOT_FOUND"}, 404)
+        if lock_state == "CONFLICT":
+            return json_response({
+                "ok": False,
+                "error": "ORDER_ALREADY_PUSHED",
+                "trackingCode": conflict_tracking,
+            }, 409)
+
+        order_items = cur_order.get("items") if isinstance(cur_order.get("items"), list) else []
+        product_price = max(0, int(round(float(cur_order.get("total") or cur_order.get("subtotal") or 0))))
+        is_cod = str(cur_order.get("paymentMethod") or "").strip().lower() == "cod"
+        if is_cod:
+            raw_cod = float(cur_order.get("codAmount") or 0)
+            cod_amount = max(0, int(round(raw_cod if raw_cod > 0 else float(cur_order.get("total") or 0))))
+        else:
+            cod_amount = 0
+
+        fee_payer = str(data.get("feePayer") or cur_order.get("feePayer") or "sender").strip().lower()
+        payment_type_id = 2 if fee_payer == "receiver" else 1
+        required_note = str(data.get("requiredNote") or cfg.get("defaultRequiredNote") or "CHOXEMHANGKHONGTHU").strip().upper()
+        if required_note not in ("KHONGCHOXEMHANG", "CHOXEMHANGKHONGTHU", "CHOTHUHANG"):
+            required_note = "CHOXEMHANGKHONGTHU"
+        try:
+            service_type_id = int(data.get("serviceTypeId") or cfg.get("defaultServiceTypeId") or 2)
+        except (TypeError, ValueError):
+            service_type_id = 2
+        if service_type_id not in (2, 5):
+            service_type_id = 2
+
+        ghn_items = []
+        for it in order_items:
+            if not isinstance(it, dict):
+                continue
+            iname = str(it.get("name") or "").strip()[:120] or "Hàng hóa"
+            iqty = max(1, int(round(float(it.get("qty") or 1))))
+            iw = int(round(float(it.get("weightGram") or 0)))
+            ghn_items.append({
+                "name": iname,
+                "quantity": iqty,
+                "weight": max(1, iw) if iw > 0 else max(1, int(round(weight_gram / max(1, len(order_items))))),
+            })
+        if not ghn_items:
+            ghn_items = [{"name": "Hàng hóa", "quantity": 1, "weight": weight_gram}]
+
+        ghn_payload = {
+            "payment_type_id": payment_type_id,
+            "required_note": required_note,
+            "client_order_code": order_id,
+            "to_name": customer_name,
+            "to_phone": customer_phone,
+            "to_address": shipping_address,
+            "to_ward_code": str(to_ward_code),
+            "to_district_id": int(to_district_id),
+            "cod_amount": cod_amount,
+            "weight": weight_gram,
+            "length": int(data.get("length") or cur_order.get("length") or 10),
+            "width": int(data.get("width") or cur_order.get("width") or 10),
+            "height": int(data.get("height") or cur_order.get("height") or 10),
+            "insurance_value": min(5000000, product_price),
+            "service_type_id": service_type_id,
+            "note": str(cur_order.get("note") or data.get("note") or "").strip()[:500],
+            "items": ghn_items,
+        }
+
+        try:
+            http_status, resp_json, err_msg = _carrier_http_json(
+                "POST",
+                f"{_GHN_API_BASE}/v2/shipping-order/create",
+                headers={"Token": ghn_token, "ShopId": req_shop_id},
+                payload=ghn_payload,
+                timeout=15,
+            )
+            ghn_data = resp_json.get("data") if isinstance(resp_json, dict) and isinstance(resp_json.get("data"), dict) else {}
+            ghn_ok = (
+                http_status == 200
+                and isinstance(resp_json, dict)
+                and int(resp_json.get("code") or 0) == 200
+                and bool(str(ghn_data.get("order_code") or "").strip())
+            )
+            if not ghn_ok:
+                fail_msg = str(
+                    (resp_json.get("message") if isinstance(resp_json, dict) else "")
+                    or err_msg
+                    or f"GHN create order failed (HTTP {http_status})"
+                )[:300]
+                order_ref.update({
+                    "carrierPushStatus": "failed",
+                    "carrierPushError": fail_msg,
+                    "updatedAt": firestore.SERVER_TIMESTAMP,
+                })
+                return json_response({
+                    "ok": False,
+                    "error": "GHN_PUSH_FAILED",
+                    "message": fail_msg,
+                }, 502)
+
+            tracking_code = str(ghn_data["order_code"]).strip()
+            carrier_fee = int(round(float(ghn_data.get("total_fee") or 0)))
+            order_ref.update({
+                "trackingCode": tracking_code,
+                "carrier": "GHN",
+                "carrierProvider": "ghn",
+                "carrierPushStatus": "pushed",
+                "carrierServiceCode": str(service_type_id),
+                "carrierStatus": "Chờ lấy hàng",
+                "carrierStatusCode": "ready_to_pick",
+                "shippingStatus": "new",
+                "carrierFee": carrier_fee,
+                "weightGram": weight_gram,
+                "carrierPushError": "",
+                "carrierSyncedAt": firestore.SERVER_TIMESTAMP,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            })
+            return json_response({
+                "ok": True,
+                "orderId": order_id,
+                "trackingCode": tracking_code,
+                "carrierFee": carrier_fee,
+                "serviceTypeId": service_type_id,
+            })
+        except Exception as exc:
+            err_text = str(exc)[:300]
+            order_ref.update({
+                "carrierPushStatus": "failed",
+                "carrierPushError": err_text,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            })
+            return json_response({
+                "ok": False,
+                "error": "GHN_PUSH_FAILED",
+                "message": err_text,
+            }, 502)
+
+    elif path == "/ghn/sync-orders" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("wsId") or "").strip()
+
+        ws_ref, _ws_data, _owner_uid, _is_owner, err_resp = _verify_vtp_caller(
+            db, caller_uid, ws_id, owner_only=False, caller_email=caller_email
+        )
+        if err_resp is not None:
+            return err_resp
+
+        cfg_doc = db.collection("ghn_configs").document(ws_id).get()
+        cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+        ghn_token = str(cfg.get("token") or "").strip()
+        if not cfg_doc.exists or not ghn_token:
+            return json_response({"ok": False, "error": "GHN_NOT_CONFIGURED"}, 400)
+
+        shop_id = str(cfg.get("shopId") or "").strip()
+        auto_sync_cod = bool(cfg.get("autoSyncCod", True))
+        requested_ids = data.get("orderIds") if isinstance(data.get("orderIds"), list) else []
+        target_orders = []
+        if requested_ids:
+            for oid in requested_ids[:30]:
+                clean_oid = str(oid or "").strip()
+                if not clean_oid:
+                    continue
+                odoc = ws_ref.collection("orders").document(clean_oid).get()
+                if odoc.exists:
+                    odata = odoc.to_dict() or {}
+                    if str(odata.get("trackingCode") or "").strip():
+                        target_orders.append((odoc.reference, odata))
+        else:
+            for odoc in ws_ref.collection("orders").where("carrierProvider", "==", "ghn").stream():
+                odata = odoc.to_dict() or {}
+                if (
+                    str(odata.get("trackingCode") or "").strip()
+                    and str(odata.get("shippingStatus") or "").strip().lower() not in ("completed", "cancelled", "returned")
+                ):
+                    target_orders.append((odoc.reference, odata))
+                    if len(target_orders) >= 30:
+                        break
+
+        results = []
+        errors = []
+        for order_ref, odata in target_orders:
+            tracking = str(odata.get("trackingCode") or "").strip()
+            req_headers = {"Token": ghn_token}
+            if shop_id:
+                req_headers["ShopId"] = shop_id
+            http_status, resp_json, err_msg = _carrier_http_json(
+                "POST",
+                f"{_GHN_API_BASE}/v2/shipping-order/detail",
+                headers=req_headers,
+                payload={"order_code": tracking},
+                timeout=12,
+            )
+            if http_status != 200 or not isinstance(resp_json, dict) or int(resp_json.get("code") or 0) != 200:
+                errors.append({"orderId": order_ref.id, "trackingCode": tracking, "error": err_msg or (resp_json.get("message") if isinstance(resp_json, dict) else "") or "SYNC_FAILED"})
+                continue
+            info = resp_json.get("data") if isinstance(resp_json.get("data"), dict) else {}
+            raw_status = str(info.get("status") or info.get("Status") or "").strip().lower()
+            if not raw_status:
+                errors.append({"orderId": order_ref.id, "trackingCode": tracking, "error": "MISSING_GHN_STATUS"})
+                continue
+            next_ship, default_label = _map_ghn_status(raw_status)
+            tr_res = _apply_carrier_status_transition(
+                db,
+                ws_id,
+                order_ref,
+                "GHN",
+                raw_status,
+                str(info.get("status_name") or default_label or raw_status).strip(),
+                next_ship,
+                is_delivered_for_cod=(raw_status == "delivered"),
+                cashbook_prefix="GHN",
+                auto_sync_cod=auto_sync_cod,
+                tracking_code_hint=tracking,
+            )
+            results.append(tr_res)
+
+        return json_response({
+            "ok": True,
+            "synced": len(results),
+            "results": results,
+            "errors": errors,
+        })
+
+    elif path == "/ghn/webhook" and method == "POST":
+        req_args = getattr(req, "args", None) or {}
+        payload = req.get_json(silent=True) or {}
+        ws_id = str(req_args.get("wsId") or payload.get("wsId") or "").strip()
+        if not ws_id:
+            return json_response({"ok": False, "error": "MISSING_WORKSPACE_ID"}, 400)
+
+        cfg_doc = db.collection("ghn_configs").document(ws_id).get()
+        if not cfg_doc.exists:
+            return json_response({"ok": False, "error": "UNAUTHORIZED_WEBHOOK"}, 401)
+        cfg = cfg_doc.to_dict() or {}
+        expected_secret = str(cfg.get("webhookSecret") or "").strip()
+        provided_secret = str(
+            req.headers.get("X-GHN-Secret")
+            or req_args.get("secret")
+            or ""
+        ).strip()
+        if not expected_secret or not provided_secret or not hmac.compare_digest(provided_secret, expected_secret):
+            return json_response({"ok": False, "error": "UNAUTHORIZED_WEBHOOK"}, 401)
+
+        order_ref_id = str(payload.get("ClientOrderCode") or payload.get("client_order_code") or "").strip()
+        tracking_code = str(payload.get("OrderCode") or payload.get("order_code") or "").strip()
+        raw_status = str(payload.get("Status") or payload.get("status") or "").strip().lower()
+        if not raw_status:
+            return json_response({"ok": False, "error": "INVALID_GHN_STATUS"}, 400)
+
+        ws_ref = db.collection("webapp_workspaces").document(ws_id)
+        target_order_ref = None
+        if order_ref_id:
+            cand_ref = ws_ref.collection("orders").document(order_ref_id)
+            if cand_ref.get().exists:
+                target_order_ref = cand_ref
+        if target_order_ref is None and tracking_code:
+            matches = list(ws_ref.collection("orders").where("trackingCode", "==", tracking_code).limit(1).stream())
+            if matches:
+                target_order_ref = matches[0].reference
+        if target_order_ref is None:
+            return json_response({"ok": False, "error": "ORDER_NOT_FOUND"}, 404)
+
+        next_ship, default_label = _map_ghn_status(raw_status)
+        status_name = str(payload.get("Description") or payload.get("Reason") or default_label or raw_status).strip()
+        res = _apply_carrier_status_transition(
+            db,
+            ws_id,
+            target_order_ref,
+            "GHN",
+            raw_status,
+            status_name,
+            next_ship,
+            is_delivered_for_cod=(raw_status == "delivered"),
+            cashbook_prefix="GHN",
+            auto_sync_cod=bool(cfg.get("autoSyncCod", True)),
+            tracking_code_hint=tracking_code,
+        )
+        return json_response(res)
+
+    elif path == "/ghtk/config" and method in ("GET", "POST", "DELETE"):
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        req_args = getattr(req, "args", None) or {}
+        data = req.get_json(silent=True) or {} if method in ("POST", "DELETE") else {}
+        ws_id = str(req_args.get("wsId") or data.get("wsId") or "").strip()
+
+        ws_ref, ws_data, _owner_uid, is_owner, err_resp = _verify_vtp_caller(
+            db,
+            caller_uid,
+            ws_id,
+            owner_only=(method in ("POST", "DELETE")),
+            caller_email=caller_email,
+        )
+        if err_resp is not None:
+            return err_resp
+
+        cfg_ref = db.collection("ghtk_configs").document(ws_id)
+
+        if method == "GET":
+            cfg_doc = cfg_ref.get()
+            cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+            raw_token = str(cfg.get("token") or "").strip()
+            connected = bool(cfg_doc.exists and raw_token)
+            resp = {
+                "ok": True,
+                "connected": connected,
+                "tokenMasked": cfg.get("tokenMasked") or _vtp_mask_secret(raw_token),
+                "defaultPickAddressId": str(cfg.get("defaultPickAddressId") or ""),
+                "defaultPickName": str(cfg.get("defaultPickName") or ""),
+                "defaultPickAddress": str(cfg.get("defaultPickAddress") or ""),
+                "defaultPickTel": str(cfg.get("defaultPickTel") or ""),
+                "pickupAddresses": cfg.get("pickupAddresses") if isinstance(cfg.get("pickupAddresses"), list) else [],
+                "defaultTransport": str(cfg.get("defaultTransport") or "road"),
+                "autoSyncCod": bool(cfg.get("autoSyncCod", True)),
+                "webhookSecretMasked": _vtp_mask_secret(cfg.get("webhookSecret") or ""),
+            }
+            if is_owner and connected and cfg.get("webhookSecret"):
+                resp["webhookUrl"] = _build_carrier_webhook_url(req, "ghtk", ws_id, str(cfg.get("webhookSecret") or ""))
+            return json_response(resp)
+
+        if method == "DELETE":
+            cfg_ref.delete()
+            ws_ref.set({
+                "ghtkConnected": False,
+                "ghtkPickupName": firestore.DELETE_FIELD,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+            return json_response({"ok": True, "connected": False})
+
+        # POST /ghtk/config (owner only)
+        existing_doc = cfg_ref.get()
+        existing_cfg = existing_doc.to_dict() if existing_doc.exists else {}
+        provided_token = str(data.get("token") or "").strip()
+        if provided_token:
+            ok_addr, fetched_addrs, err_msg = _ghtk_fetch_pickup_addresses(provided_token)
+            if not ok_addr:
+                return json_response({
+                    "ok": False,
+                    "error": "GHTK_INVALID_TOKEN",
+                    "message": err_msg or "Token GHTK không hợp lệ.",
+                }, 400)
+            effective_token = provided_token
+            pickup_addresses = fetched_addrs
+        else:
+            effective_token = str(existing_cfg.get("token") or "").strip()
+            if not effective_token:
+                return json_response({"ok": False, "error": "MISSING_GHTK_TOKEN"}, 400)
+            pickup_addresses = existing_cfg.get("pickupAddresses") if isinstance(existing_cfg.get("pickupAddresses"), list) else []
+
+        req_pick_id = str(
+            data.get("defaultPickAddressId")
+            if "defaultPickAddressId" in data
+            else (existing_cfg.get("defaultPickAddressId") or "")
+        ).strip()
+        selected_pick = next(
+            (p for p in pickup_addresses if str(p.get("pickAddressId") or "") == req_pick_id),
+            None,
+        )
+        if selected_pick is None and not req_pick_id and pickup_addresses:
+            selected_pick = pickup_addresses[0]
+            req_pick_id = str(selected_pick.get("pickAddressId") or "")
+
+        pick_name = str(selected_pick.get("pickName") or "") if selected_pick else str(existing_cfg.get("defaultPickName") or "")
+        pick_addr = str(selected_pick.get("pickAddress") or "") if selected_pick else str(existing_cfg.get("defaultPickAddress") or "")
+        pick_tel = str(selected_pick.get("pickTel") or "") if selected_pick else str(existing_cfg.get("defaultPickTel") or "")
+        default_transport = str(data.get("defaultTransport") or existing_cfg.get("defaultTransport") or "road").strip().lower()
+        if default_transport not in ("road", "fly"):
+            default_transport = "road"
+        auto_sync_cod = bool(data["autoSyncCod"]) if "autoSyncCod" in data else bool(existing_cfg.get("autoSyncCod", True))
+        webhook_secret = str(existing_cfg.get("webhookSecret") or "").strip() or secrets.token_urlsafe(24)
+        token_masked = _vtp_mask_secret(effective_token)
+
+        cfg_payload = {
+            "workspaceId": ws_id,
+            "ownerUid": _owner_uid,
+            "token": effective_token,
+            "tokenMasked": token_masked,
+            "pickupAddresses": pickup_addresses,
+            "defaultPickAddressId": req_pick_id,
+            "defaultPickName": pick_name,
+            "defaultPickAddress": pick_addr,
+            "defaultPickTel": pick_tel,
+            "defaultTransport": default_transport,
+            "autoSyncCod": auto_sync_cod,
+            "webhookSecret": webhook_secret,
+            "updatedBy": caller_uid,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }
+        cfg_ref.set(cfg_payload, merge=True)
+        ws_ref.set({
+            "ghtkConnected": True,
+            "ghtkPickupName": pick_name,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+
+        return json_response({
+            "ok": True,
+            "connected": True,
+            "tokenMasked": token_masked,
+            "defaultPickAddressId": req_pick_id,
+            "defaultPickName": pick_name,
+            "defaultPickAddress": pick_addr,
+            "defaultPickTel": pick_tel,
+            "pickupAddresses": pickup_addresses,
+            "defaultTransport": default_transport,
+            "autoSyncCod": auto_sync_cod,
+            "webhookSecretMasked": _vtp_mask_secret(webhook_secret),
+            "webhookUrl": _build_carrier_webhook_url(req, "ghtk", ws_id, webhook_secret),
+        })
+
+    elif path == "/ghtk/stores" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("wsId") or "").strip()
+
+        _ws_ref, _ws_data, _owner_uid, _is_owner, err_resp = _verify_vtp_caller(
+            db, caller_uid, ws_id, owner_only=False, caller_email=caller_email
+        )
+        if err_resp is not None:
+            return err_resp
+
+        cfg_ref = db.collection("ghtk_configs").document(ws_id)
+        cfg_doc = cfg_ref.get()
+        cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+        token = str(cfg.get("token") or "").strip()
+        if not token:
+            return json_response({"ok": False, "error": "GHTK_NOT_CONFIGURED"}, 400)
+
+        ok_addr, addresses, err_msg = _ghtk_fetch_pickup_addresses(token)
+        if not ok_addr:
+            return json_response({
+                "ok": False,
+                "error": "GHTK_FETCH_STORES_FAILED",
+                "message": err_msg or "Không thể tải danh sách kho GHTK.",
+            }, 502)
+
+        cfg_ref.set({
+            "pickupAddresses": addresses,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+        return json_response({"ok": True, "pickupAddresses": addresses})
+
+    elif path == "/ghtk/push-order" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("wsId") or "").strip()
+        order_id = str(data.get("orderId") or "").strip()
+
+        ws_ref, ws_data, _owner_uid, _is_owner, err_resp = _verify_vtp_caller(
+            db, caller_uid, ws_id, owner_only=False, caller_email=caller_email
+        )
+        if err_resp is not None:
+            return err_resp
+        if not order_id:
+            return json_response({"ok": False, "error": "MISSING_ORDER_ID"}, 400)
+
+        cfg_doc = db.collection("ghtk_configs").document(ws_id).get()
+        cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+        ghtk_token = str(cfg.get("token") or "").strip()
+        if not cfg_doc.exists or not ghtk_token:
+            return json_response({
+                "ok": False,
+                "error": "GHTK_NOT_CONFIGURED",
+                "message": "Chưa kết nối tài khoản Giao Hàng Tiết Kiệm (GHTK).",
+            }, 400)
+
+        pickup_addresses = cfg.get("pickupAddresses") if isinstance(cfg.get("pickupAddresses"), list) else []
+        req_pick_id = str(data.get("pickAddressId") or cfg.get("defaultPickAddressId") or "").strip()
+        selected_pick = next(
+            (p for p in pickup_addresses if str(p.get("pickAddressId") or "") == req_pick_id),
+            None,
+        )
+        if selected_pick is None and not (cfg.get("defaultPickAddress") and cfg.get("defaultPickTel")):
+            return json_response({
+                "ok": False,
+                "error": "GHTK_MISSING_PICKUP_STORE",
+                "message": "Chưa chọn kho lấy hàng GHTK.",
+            }, 400)
+
+        order_ref = ws_ref.collection("orders").document(order_id)
+        pre_order_doc = order_ref.get()
+        if not pre_order_doc.exists:
+            return json_response({"ok": False, "error": "ORDER_NOT_FOUND"}, 404)
+        pre_order = pre_order_doc.to_dict() or {}
+
+        customer_name = str(pre_order.get("customerName") or data.get("customerName") or "").strip()
+        customer_phone = str(pre_order.get("customerPhone") or data.get("customerPhone") or "").strip()
+        shipping_address = str(pre_order.get("shippingAddress") or data.get("shippingAddress") or "").strip()
+        raw_weight = data.get("weightGram") if data.get("weightGram") is not None else pre_order.get("weightGram")
+        try:
+            weight_gram = int(round(float(raw_weight or 0)))
+        except (TypeError, ValueError):
+            weight_gram = 0
+        if weight_gram <= 0 and isinstance(pre_order.get("items"), list):
+            computed_w = 0.0
+            for it in pre_order["items"]:
+                if isinstance(it, dict):
+                    try:
+                        iw = float(it.get("weightGram") or 0)
+                        iq = max(1, int(round(float(it.get("qty") or 1))))
+                        if iw > 0:
+                            computed_w += iw * iq
+                    except (TypeError, ValueError):
+                        pass
+            weight_gram = int(round(computed_w))
+
+        missing_fields = []
+        if not customer_name:
+            missing_fields.append("customerName")
+        if not customer_phone:
+            missing_fields.append("customerPhone")
+        if not shipping_address:
+            missing_fields.append("shippingAddress")
+        if weight_gram <= 0:
+            missing_fields.append("weightGram")
+        if missing_fields:
+            return json_response({
+                "ok": False,
+                "error": "GHTK_INVALID_ORDER_FIELDS",
+                "missingFields": missing_fields,
+                "message": f"Thiếu hoặc sai thông tin giao hàng: {', '.join(missing_fields)}",
+            }, 400)
+
+        # Atomic Firestore transaction lock
+        now_utc = datetime.now(timezone.utc)
+        transaction = db.transaction()
+
+        @firestore.transactional
+        def _acquire_ghtk_lock(tx):
+            snap = order_ref.get(transaction=tx)
+            if not snap.exists:
+                return "NOT_FOUND", None, ""
+            cur = snap.to_dict() or {}
+            existing_tracking = str(cur.get("trackingCode") or "").strip()
+            push_st = str(cur.get("carrierPushStatus") or "").strip().lower()
+            lock_dt = parse_to_utc_datetime(cur.get("carrierPushLockAt"))
+            lock_fresh = (
+                push_st == "pushing"
+                and lock_dt is not None
+                and (now_utc - lock_dt).total_seconds() < 120
+            )
+            if existing_tracking or push_st == "pushed" or lock_fresh:
+                return "CONFLICT", cur, existing_tracking
+            tx.update(order_ref, {
+                "carrierPushStatus": "pushing",
+                "carrierPushLockAt": now_utc,
+                "carrierPushError": "",
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            })
+            return "LOCKED", cur, ""
+
+        lock_state, cur_order, conflict_tracking = _acquire_ghtk_lock(transaction)
+        if lock_state == "NOT_FOUND":
+            return json_response({"ok": False, "error": "ORDER_NOT_FOUND"}, 404)
+        if lock_state == "CONFLICT":
+            return json_response({
+                "ok": False,
+                "error": "ORDER_ALREADY_PUSHED",
+                "trackingCode": conflict_tracking,
+            }, 409)
+
+        order_items = cur_order.get("items") if isinstance(cur_order.get("items"), list) else []
+        order_value = max(0, int(round(float(cur_order.get("total") or cur_order.get("subtotal") or 0))))
+        is_cod = str(cur_order.get("paymentMethod") or "").strip().lower() == "cod"
+        if is_cod:
+            raw_cod = float(cur_order.get("codAmount") or 0)
+            pick_money = max(0, int(round(raw_cod if raw_cod > 0 else float(cur_order.get("total") or 0))))
+        else:
+            pick_money = 0
+
+        fee_payer = str(data.get("feePayer") or cur_order.get("feePayer") or "sender").strip().lower()
+        is_freeship = 0 if fee_payer == "receiver" else 1
+        transport = str(data.get("transport") or cfg.get("defaultTransport") or "road").strip().lower()
+        if transport not in ("road", "fly"):
+            transport = "road"
+
+        province_hint, district_hint, ward_hint, hamlet_hint = _parse_vn_address_hints(cur_order, data)
+        ghtk_province = province_hint or "Khác"
+        ghtk_district = district_hint or "Khác"
+        ghtk_ward = ward_hint or ""
+        ghtk_hamlet = hamlet_hint or shipping_address or "Khác"
+
+        ghtk_products = []
+        for it in order_items:
+            if not isinstance(it, dict):
+                continue
+            iname = str(it.get("name") or "").strip()[:120] or "Hàng hóa"
+            iqty = max(1, int(round(float(it.get("qty") or 1))))
+            iw_gram = float(it.get("weightGram") or 0)
+            if iw_gram <= 0:
+                iw_gram = float(weight_gram) / max(1, len(order_items)) / iqty
+            ghtk_products.append({
+                "name": iname,
+                "weight": round(max(0.01, iw_gram / 1000.0), 3),
+                "quantity": iqty,
+            })
+        if not ghtk_products:
+            ghtk_products = [{
+                "name": "Hàng hóa",
+                "weight": round(max(0.01, float(weight_gram) / 1000.0), 3),
+                "quantity": 1,
+            }]
+
+        pick_id_val = str((selected_pick or {}).get("pickAddressId") or req_pick_id or "").strip()
+        pick_name_val = str((selected_pick or {}).get("pickName") or cfg.get("defaultPickName") or ws_data.get("shopName") or "Cửa hàng").strip()
+        pick_addr_val = str((selected_pick or {}).get("pickAddress") or cfg.get("defaultPickAddress") or ws_data.get("shopAddress") or ws_data.get("address") or "").strip()
+        pick_tel_val = str((selected_pick or {}).get("pickTel") or cfg.get("defaultPickTel") or ws_data.get("shopPhone") or ws_data.get("phone") or "").strip()
+
+        ghtk_order_obj = {
+            "id": order_id,
+            "pick_name": pick_name_val,
+            "pick_address": pick_addr_val,
+            "pick_tel": pick_tel_val,
+            "name": customer_name,
+            "address": shipping_address,
+            "province": ghtk_province,
+            "district": ghtk_district,
+            "ward": ghtk_ward,
+            "hamlet": ghtk_hamlet,
+            "tel": customer_phone,
+            "is_freeship": is_freeship,
+            "pick_money": pick_money,
+            "value": order_value,
+            "note": str(cur_order.get("note") or data.get("note") or "").strip()[:500],
+            "transport": transport,
+        }
+        if pick_id_val:
+            ghtk_order_obj["pick_address_id"] = pick_id_val
+
+        ghtk_payload = {
+            "products": ghtk_products,
+            "order": ghtk_order_obj,
+        }
+
+        try:
+            http_status, resp_json, err_msg = _carrier_http_json(
+                "POST",
+                f"{_GHTK_API_BASE}/services/shipment/order",
+                headers={"Token": ghtk_token},
+                payload=ghtk_payload,
+                timeout=15,
+            )
+            ghtk_order_resp = resp_json.get("order") if isinstance(resp_json, dict) and isinstance(resp_json.get("order"), dict) else {}
+            ghtk_ok = (
+                http_status == 200
+                and isinstance(resp_json, dict)
+                and resp_json.get("success") is True
+                and bool(str(ghtk_order_resp.get("label") or "").strip())
+            )
+            if not ghtk_ok:
+                fail_msg = str(
+                    (resp_json.get("message") if isinstance(resp_json, dict) else "")
+                    or err_msg
+                    or f"GHTK create order failed (HTTP {http_status})"
+                )[:300]
+                order_ref.update({
+                    "carrierPushStatus": "failed",
+                    "carrierPushError": fail_msg,
+                    "updatedAt": firestore.SERVER_TIMESTAMP,
+                })
+                return json_response({
+                    "ok": False,
+                    "error": "GHTK_PUSH_FAILED",
+                    "message": fail_msg,
+                }, 502)
+
+            tracking_code = str(ghtk_order_resp["label"]).strip()
+            carrier_fee = int(round(float(ghtk_order_resp.get("fee") or 0)))
+            order_ref.update({
+                "trackingCode": tracking_code,
+                "carrier": "GHTK",
+                "carrierProvider": "ghtk",
+                "carrierPushStatus": "pushed",
+                "carrierServiceCode": transport,
+                "carrierStatus": "Đã tiếp nhận",
+                "carrierStatusCode": 1,
+                "shippingStatus": "new",
+                "carrierFee": carrier_fee,
+                "weightGram": weight_gram,
+                "carrierPushError": "",
+                "carrierSyncedAt": firestore.SERVER_TIMESTAMP,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            })
+            return json_response({
+                "ok": True,
+                "orderId": order_id,
+                "trackingCode": tracking_code,
+                "carrierFee": carrier_fee,
+                "transport": transport,
+            })
+        except Exception as exc:
+            err_text = str(exc)[:300]
+            order_ref.update({
+                "carrierPushStatus": "failed",
+                "carrierPushError": err_text,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            })
+            return json_response({
+                "ok": False,
+                "error": "GHTK_PUSH_FAILED",
+                "message": err_text,
+            }, 502)
+
+    elif path == "/ghtk/sync-orders" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("wsId") or "").strip()
+
+        ws_ref, _ws_data, _owner_uid, _is_owner, err_resp = _verify_vtp_caller(
+            db, caller_uid, ws_id, owner_only=False, caller_email=caller_email
+        )
+        if err_resp is not None:
+            return err_resp
+
+        cfg_doc = db.collection("ghtk_configs").document(ws_id).get()
+        cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+        ghtk_token = str(cfg.get("token") or "").strip()
+        if not cfg_doc.exists or not ghtk_token:
+            return json_response({"ok": False, "error": "GHTK_NOT_CONFIGURED"}, 400)
+
+        auto_sync_cod = bool(cfg.get("autoSyncCod", True))
+        requested_ids = data.get("orderIds") if isinstance(data.get("orderIds"), list) else []
+        target_orders = []
+        if requested_ids:
+            for oid in requested_ids[:30]:
+                clean_oid = str(oid or "").strip()
+                if not clean_oid:
+                    continue
+                odoc = ws_ref.collection("orders").document(clean_oid).get()
+                if odoc.exists:
+                    odata = odoc.to_dict() or {}
+                    if str(odata.get("trackingCode") or "").strip():
+                        target_orders.append((odoc.reference, odata))
+        else:
+            for odoc in ws_ref.collection("orders").where("carrierProvider", "==", "ghtk").stream():
+                odata = odoc.to_dict() or {}
+                if (
+                    str(odata.get("trackingCode") or "").strip()
+                    and str(odata.get("shippingStatus") or "").strip().lower() not in ("completed", "cancelled", "returned")
+                ):
+                    target_orders.append((odoc.reference, odata))
+                    if len(target_orders) >= 30:
+                        break
+
+        results = []
+        errors = []
+        for order_ref, odata in target_orders:
+            tracking = str(odata.get("trackingCode") or "").strip()
+            http_status, resp_json, err_msg = _carrier_http_json(
+                "GET",
+                f"{_GHTK_API_BASE}/services/shipment/v2/{urllib.parse.quote(tracking)}",
+                headers={"Token": ghtk_token},
+                timeout=12,
+            )
+            if http_status != 200 or not isinstance(resp_json, dict) or resp_json.get("success") is not True:
+                errors.append({"orderId": order_ref.id, "trackingCode": tracking, "error": err_msg or (resp_json.get("message") if isinstance(resp_json, dict) else "") or "SYNC_FAILED"})
+                continue
+            info = resp_json.get("order") if isinstance(resp_json.get("order"), dict) else {}
+            raw_status = info.get("status")
+            if raw_status is None:
+                errors.append({"orderId": order_ref.id, "trackingCode": tracking, "error": "MISSING_GHTK_STATUS"})
+                continue
+            try:
+                status_id = int(raw_status)
+            except (TypeError, ValueError):
+                errors.append({"orderId": order_ref.id, "trackingCode": tracking, "error": "INVALID_GHTK_STATUS"})
+                continue
+            next_ship, default_label = _map_ghtk_status(status_id)
+            status_name = str(info.get("status_text") or default_label or "").strip()
+            tr_res = _apply_carrier_status_transition(
+                db,
+                ws_id,
+                order_ref,
+                "GHTK",
+                status_id,
+                status_name,
+                next_ship,
+                is_delivered_for_cod=(status_id in (5, 6, 45)),
+                cashbook_prefix="GHTK",
+                auto_sync_cod=auto_sync_cod,
+                tracking_code_hint=tracking,
+            )
+            results.append(tr_res)
+
+        return json_response({
+            "ok": True,
+            "synced": len(results),
+            "results": results,
+            "errors": errors,
+        })
+
+    elif path == "/ghtk/webhook" and method == "POST":
+        req_args = getattr(req, "args", None) or {}
+        payload = req.get_json(silent=True) or (req.form.to_dict() if getattr(req, "form", None) else {})
+        if not isinstance(payload, dict):
+            payload = {}
+        ws_id = str(req_args.get("wsId") or payload.get("wsId") or "").strip()
+        if not ws_id:
+            return json_response({"ok": False, "error": "MISSING_WORKSPACE_ID"}, 400)
+
+        cfg_doc = db.collection("ghtk_configs").document(ws_id).get()
+        if not cfg_doc.exists:
+            return json_response({"ok": False, "error": "UNAUTHORIZED_WEBHOOK"}, 401)
+        cfg = cfg_doc.to_dict() or {}
+        expected_secret = str(cfg.get("webhookSecret") or "").strip()
+        provided_secret = str(
+            req.headers.get("X-GHTK-Secret")
+            or req_args.get("secret")
+            or ""
+        ).strip()
+        if not expected_secret or not provided_secret or not hmac.compare_digest(provided_secret, expected_secret):
+            return json_response({"ok": False, "error": "UNAUTHORIZED_WEBHOOK"}, 401)
+
+        order_ref_id = str(payload.get("partner_id") or "").strip()
+        tracking_code = str(payload.get("label_id") or "").strip()
+        raw_status = payload.get("status_id")
+        if raw_status is None or str(raw_status).strip() == "":
+            return json_response({"ok": False, "error": "INVALID_GHTK_STATUS"}, 400)
+        try:
+            status_id = int(raw_status)
+        except (TypeError, ValueError):
+            return json_response({"ok": False, "error": "INVALID_GHTK_STATUS"}, 400)
+
+        ws_ref = db.collection("webapp_workspaces").document(ws_id)
+        target_order_ref = None
+        if order_ref_id:
+            cand_ref = ws_ref.collection("orders").document(order_ref_id)
+            if cand_ref.get().exists:
+                target_order_ref = cand_ref
+        if target_order_ref is None and tracking_code:
+            matches = list(ws_ref.collection("orders").where("trackingCode", "==", tracking_code).limit(1).stream())
+            if matches:
+                target_order_ref = matches[0].reference
+        if target_order_ref is None:
+            return json_response({"ok": False, "error": "ORDER_NOT_FOUND"}, 404)
+
+        next_ship, default_label = _map_ghtk_status(status_id)
+        status_name = str(payload.get("status_text") or payload.get("reason") or default_label or "").strip()
+        res = _apply_carrier_status_transition(
+            db,
+            ws_id,
+            target_order_ref,
+            "GHTK",
+            status_id,
+            status_name,
+            next_ship,
+            is_delivered_for_cod=(status_id in (5, 6, 45)),
+            cashbook_prefix="GHTK",
+            auto_sync_cod=bool(cfg.get("autoSyncCod", True)),
+            tracking_code_hint=tracking_code,
+        )
+        return json_response(res)
 
     return json_response({"error": "NOT_FOUND"}, 404)
 

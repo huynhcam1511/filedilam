@@ -165,13 +165,41 @@ export function slugifyShopName(name) {
   return slug || 'cua-hang-cua-toi';
 }
 
-export function getWeekKey(date = new Date()) {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+export function resolveWeekIsoInfo(dateInput = new Date()) {
+  const raw = dateInput instanceof Date ? dateInput : new Date(dateInput || Date.now());
+  const safeDate = Number.isNaN(raw.getTime()) ? new Date() : raw;
+  const d = new Date(Date.UTC(safeDate.getFullYear(), safeDate.getMonth(), safeDate.getDate()));
   const dayNum = d.getUTCDay() || 7;
   d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  const weekNo = Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
-  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+  const year = d.getUTCFullYear();
+  const yearStart = new Date(Date.UTC(year, 0, 1));
+  const weekNumber = Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
+  const weekKey = `${year}-W${String(weekNumber).padStart(2, '0')}`;
+  const weekLabel = `${weekNumber}/${year}`;
+  return { weekKey, weekNumber, year, weekLabel };
+}
+
+export function getWeekKey(date = new Date()) {
+  return resolveWeekIsoInfo(date).weekKey;
+}
+
+export function formatOwnerCode(uid) {
+  const clean = String(uid || '').trim();
+  if (!clean) return '';
+  let hash = 2166136261;
+  for (let i = 0; i < clean.length; i += 1) {
+    hash ^= clean.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const num = (hash >>> 0) % 1000000;
+  return `OWN-${String(num).padStart(6, '0')}`;
+}
+
+export function resolveMemberDisplayCode({ roleMode = 'owner', uid = '', staffRecord = null } = {}) {
+  if (roleMode === 'owner') {
+    return formatOwnerCode(uid);
+  }
+  return String(staffRecord?.id || staffRecord?.empId || '').trim();
 }
 
 export function getMonthKey(date = new Date()) {

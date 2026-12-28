@@ -3,6 +3,11 @@ const ADMIN_EMAILS = ['huynhkiencam151102@gmail.com', 'kiencam.work@gmail.com'];
 function isAdminEmail(email) {
   return !!email && ADMIN_EMAILS.includes(String(email).trim().toLowerCase());
 }
+function formatAdminUserIdentity(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  return s.replace(/@phone\.filedilam\.vn$/i, '');
+}
 try { localStorage.setItem('filedilam_is_admin_device', 'true'); } catch (e) {}
 
 /**
@@ -159,7 +164,18 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.sidebar-group-toggle').forEach(btn => {
     btn.addEventListener('click', () => {
       const grp = btn.closest('.sidebar-group');
-      if (grp) grp.classList.toggle('is-collapsed');
+      if (!grp) return;
+      const singleTab = grp.dataset.singleTab;
+      if (singleTab) {
+        switchTab(singleTab);
+        return;
+      }
+      if (adminSection && adminSection.classList.contains('sidebar-collapsed')) {
+        const firstItem = grp.querySelector('.sidebar-menu li[data-tab]');
+        if (firstItem && firstItem.dataset.tab) switchTab(firstItem.dataset.tab);
+        return;
+      }
+      grp.classList.toggle('is-collapsed');
     });
   });
 
@@ -167,10 +183,20 @@ document.addEventListener('DOMContentLoaded', () => {
   const tabPanes = document.querySelectorAll('.tab-pane');
 
   function switchTab(tabId) {
+    let activeLabel = '';
     tabItems.forEach(item => {
-      if (item.dataset.tab === tabId) item.classList.add('active');
-      else item.classList.remove('active');
+      if (item.dataset.tab === tabId) {
+        item.classList.add('active');
+        const labelEl = item.querySelector('.menu-left span');
+        if (labelEl) activeLabel = labelEl.textContent.trim();
+      } else {
+        item.classList.remove('active');
+      }
     });
+    const topTitleEl = document.getElementById('topCurrentSectionTitle');
+    if (topTitleEl && activeLabel) {
+      topTitleEl.textContent = activeLabel;
+    }
     tabPanes.forEach(pane => {
       if (pane.id === tabId) pane.classList.add('active');
       else pane.classList.remove('active');
@@ -628,22 +654,96 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
 
+  function decodeFirestoreRestValue(val) {
+    if (!val || typeof val !== 'object') return null;
+    if ('stringValue' in val) return val.stringValue;
+    if ('integerValue' in val) return Number(val.integerValue);
+    if ('doubleValue' in val) return Number(val.doubleValue);
+    if ('booleanValue' in val) return Boolean(val.booleanValue);
+    if ('nullValue' in val) return null;
+    if ('timestampValue' in val) return val.timestampValue;
+    if ('arrayValue' in val) {
+      const arr = val.arrayValue && Array.isArray(val.arrayValue.values) ? val.arrayValue.values : [];
+      return arr.map(decodeFirestoreRestValue);
+    }
+    if ('mapValue' in val) {
+      const obj = {};
+      const fields = (val.mapValue && val.mapValue.fields) || {};
+      Object.keys(fields).forEach(k => { obj[k] = decodeFirestoreRestValue(fields[k]); });
+      return obj;
+    }
+    return null;
+  }
+
+  async function fetchFirestoreCollectionRest(collectionName, idToken = '') {
+    const out = [];
+    let pageToken = '';
+    for (let page = 0; page < 10; page += 1) {
+      const qs = new URLSearchParams({ pageSize: '200' });
+      if (pageToken) qs.set('pageToken', pageToken);
+      const headers = idToken ? { Authorization: `Bearer ${idToken}` } : {};
+      const res = await fetch(`https://firestore.googleapis.com/v1/projects/filedilam/databases/(default)/documents/${collectionName}?${qs.toString()}`, { headers });
+      if (!res.ok) break;
+      const json = await res.json();
+      const docs = Array.isArray(json.documents) ? json.documents : [];
+      docs.forEach(doc => {
+        const docId = String(doc.name || '').split('/').pop();
+        const data = {};
+        const fields = doc.fields || {};
+        Object.keys(fields).forEach(k => { data[k] = decodeFirestoreRestValue(fields[k]); });
+        if (docId) out.push({ id: docId, ...data });
+      });
+      if (!json.nextPageToken) break;
+      pageToken = json.nextPageToken;
+    }
+    return out;
+  }
+
   async function loadProducts() {
     try {
-      const [snapshot, secretsSnap] = await Promise.all([
-        db.collection('products').get(),
-        db.collection('product_secrets').get().catch(() => ({ forEach: () => {} })),
+      const withTimeout = (p, ms = 6000) => Promise.race([
+        p,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Firestore timeout')), ms))
       ]);
+
+      let snapshot = null;
+      let secretsSnap = { forEach: () => {} };
+      try {
+        [snapshot, secretsSnap] = await Promise.all([
+          withTimeout(db.collection('products').get({ source: 'server' }).catch(() => db.collection('products').get())),
+          withTimeout(db.collection('product_secrets').get()).catch(() => ({ forEach: () => {} })),
+        ]);
+      } catch (sdkErr) {
+        console.warn('[loadProducts] Firestore SDK failed/timed out, using REST fallback:', sdkErr);
+      }
+
       const secretsMap = {};
       if (secretsSnap && typeof secretsSnap.forEach === 'function') {
         secretsSnap.forEach(sDoc => { secretsMap[sDoc.id] = sDoc.data() || {}; });
       }
       currentProducts = [];
-      
-      snapshot.forEach(doc => {
-        const sec = secretsMap[doc.id] || {};
-        currentProducts.push({ ...doc.data(), ...sec, id: doc.id });
-      });
+
+      if (snapshot && typeof snapshot.forEach === 'function') {
+        snapshot.forEach(doc => {
+          const sec = secretsMap[doc.id] || {};
+          currentProducts.push({ ...doc.data(), ...sec, id: doc.id });
+        });
+      }
+
+      // Fallback qua Firestore REST API nếu SDK trả rỗng/lỗi mạng
+      if (currentProducts.length === 0) {
+        const idToken = await auth.currentUser?.getIdToken().catch(() => '') || '';
+        const [restProducts, restSecrets] = await Promise.all([
+          fetchFirestoreCollectionRest('products').catch(() => []),
+          idToken ? fetchFirestoreCollectionRest('product_secrets', idToken).catch(() => []) : Promise.resolve([]),
+        ]);
+        const restSecretMap = {};
+        restSecrets.forEach(s => { if (s && s.id) restSecretMap[s.id] = s; });
+        restProducts.forEach(p => {
+          const sec = restSecretMap[p.id] || {};
+          currentProducts.push({ ...p, ...sec, id: p.id });
+        });
+      }
 
       if (currentProducts.length === 0 && Array.isArray(window.GeneratedStorefrontProducts) && window.GeneratedStorefrontProducts.length > 0) {
         currentProducts = window.GeneratedStorefrontProducts.map(p => ({ ...p, _localCatalogFallback: true }));
@@ -1013,9 +1113,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
           btn.disabled = true;
-          await db.collection('products').doc(id).update({
+          await db.collection('products').doc(id).set({
             is_pinned: newPinnedState
-          });
+          }, { merge: true });
           
           // Cập nhật state local
           const prod = (currentProducts || []).find(p => p.id === id);
@@ -1623,13 +1723,20 @@ document.addEventListener('DOMContentLoaded', () => {
         updateData.createdAt = firebase.firestore.FieldValue.serverTimestamp();
       }
 
-      // Upload image if a new one is selected
+      // Upload image if a new one is selected; otherwise preserve existing cover URL when editing
       if (imageFile) {
         const imageRef = storage.ref(`products/${id}/cover_${imageFile.name}`);
         await imageRef.put(imageFile);
         const coverDownloadUrl = await imageRef.getDownloadURL();
         updateData.previewImageUrl = coverDownloadUrl;
         updateData.thumbnailUrl = coverDownloadUrl;
+      } else if (editingId) {
+        const existingProd = (currentProducts || []).find(p => p.id === id || p.id === editingId);
+        const existingCover = existingProd?.previewImageUrl || existingProd?.thumbnailUrl || '';
+        if (existingCover) {
+          updateData.previewImageUrl = existingCover;
+          updateData.thumbnailUrl = existingProd?.thumbnailUrl || existingCover;
+        }
       }
 
       // Upload gallery images if any
@@ -1667,12 +1774,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // Save public catalog to Firestore (xóa các trường link bí mật khỏi products công khai)
       if (editingId) {
-        await db.collection('products').doc(id).update({
+        await db.collection('products').doc(id).set({
           ...updateData,
           sheetUrl: firebase.firestore.FieldValue.delete(),
           delivery_link: firebase.firestore.FieldValue.delete(),
           fileUrl: firebase.firestore.FieldValue.delete(),
-        });
+        }, { merge: true });
         showToast('Cập nhật sản phẩm thành công!');
       } else {
         await db.collection('products').doc(id).set(updateData);
@@ -2144,7 +2251,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateData.gallery = finalGallery;
 
         if (editingId) {
-          await db.collection('products').doc(editingId).update(updateData);
+          await db.collection('products').doc(editingId).set(updateData, { merge: true });
           showToast('Cập nhật Combo thành công!');
         } else {
           await db.collection('products').doc(id).set(updateData);
@@ -11791,7 +11898,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
   }
 
-  function pickNewerSemver(candidate, floor = 'v2.0.0') {
+  function pickNewerSemver(candidate, floor = 'v2.1.0') {
     const c = parseSemverTuple(candidate);
     const f = parseSemverTuple(floor) || [2, 0, 0];
     if (!c) return floor;
@@ -11802,12 +11909,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     return floor;
   }
 
-  let coreMasterVersion = 'v2.0.0';
+  let coreMasterVersion = 'v2.1.0';
   let releaseHistory = [];
   try {
     const cachedVer = JSON.parse(localStorage.getItem('fdl_admin_wa_versions_v1') || 'null');
     if (cachedVer && typeof cachedVer === 'object') {
-      if (cachedVer.coreVersion) coreMasterVersion = pickNewerSemver(cachedVer.coreVersion, 'v2.0.0');
+      if (cachedVer.coreVersion) coreMasterVersion = pickNewerSemver(cachedVer.coreVersion, 'v2.1.0');
       if (Array.isArray(cachedVer.releaseHistory)) releaseHistory = cachedVer.releaseHistory;
     }
   } catch {}
@@ -13133,41 +13240,41 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
       return `
         <tr>
-          <td>
-            <div style="font-weight:700; color:${item.blocked ? '#dc2626' : '#0f172a'}; font-size:0.86rem; white-space:nowrap;">
+          <td style="min-width:170px; max-width:230px;">
+            <div style="font-weight:600; color:${item.blocked ? '#dc2626' : '#0f172a'}; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
               ${escapeHtml(item.shopName || item.displayName || displayContactEmail || displayUid)}
-              ${item.blocked ? '<span style="margin-left:6px; font-size:0.70rem; font-weight:700; color:#dc2626;">• ĐÃ KHÓA</span>' : ''}
-              ${item.isDemoSample ? '<span style="margin-left:6px; font-size:0.68rem; font-weight:700; color:#b45309;">[MẪU]</span>' : ''}
+              ${item.blocked ? '<span style="margin-left:6px; font-size:11px; font-weight:700; color:#dc2626;">• ĐÃ KHÓA</span>' : ''}
+              ${item.isDemoSample ? '<span style="margin-left:6px; font-size:11px; font-weight:700; color:#b45309;">[MẪU]</span>' : ''}
             </div>
-            <div style="font-size:0.74rem; color:#64748b; margin-top:2px; white-space:nowrap;" title="UID: ${escapeHtml(rawUid)}">
-              <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:600; color:#475569;">${escapeHtml(displayUid)}</span>
+            <div style="font-size:11px; font-weight:300; color:#0f172a; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="UID: ${escapeHtml(rawUid)}">
+              <span class="font-mono" style="font-weight:600; color:#334155;">${escapeHtml(displayUid)}</span>
               ${item.displayName && item.shopName ? ` &bull; ${escapeHtml(item.displayName)}` : ''}
-              ${item.phone ? ` &bull; <span style="font-weight:600; color:#334155;">${escapeHtml(item.phone)}</span>` : ''}
+              ${item.phone ? ` &bull; <span style="font-weight:500;">${escapeHtml(formatAdminUserIdentity(item.phone))}</span>` : ''}
             </div>
           </td>
-          <td style="white-space:nowrap;">
-            <div style="font-weight:600; color:#0f172a; font-size:0.82rem;">
-              ${escapeHtml(displayContactEmail || 'Chưa liên kết Email')} ${emailVerDot}
+          <td style="min-width:180px; max-width:240px;">
+            <div style="font-weight:500; color:#0f172a; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+              ${escapeHtml(formatAdminUserIdentity(displayContactEmail) || 'Chưa liên kết Email')} ${emailVerDot}
             </div>
-            <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">ĐN: ${escapeHtml(lastLoginLabel)} &bull; ĐK: ${escapeHtml(signedUpLabel)}${sessionsTxt ? ` &bull; ${sessionsTxt}` : ''}</div>
+            <div style="font-size:11px; font-weight:300; color:#0f172a; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">ĐN: ${escapeHtml(lastLoginLabel)} &bull; ĐK: ${escapeHtml(signedUpLabel)}${sessionsTxt ? ` &bull; ${sessionsTxt}` : ''}</div>
           </td>
-          <td>
-            <div style="font-weight:600; color:#0f172a; font-size:0.84rem; white-space:nowrap;">
+          <td style="min-width:130px; max-width:190px;">
+            <div style="font-weight:600; color:#0f172a; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
               ${escapeHtml((indLabels.length ? indLabels : ['Chưa gắn ngành']).join(' • '))}
             </div>
-            <div style="font-size:0.74rem; color:#64748b; margin-top:3px; display:flex; align-items:center; gap:4px; flex-wrap:wrap;">${btTagHtml}</div>
+            <div style="font-size:11px; color:#0f172a; margin-top:3px; display:flex; align-items:center; gap:4px; flex-wrap:wrap;">${btTagHtml}</div>
           </td>
-          <td style="white-space:nowrap;">
-            <div style="display:inline-flex; align-items:center; gap:6px;">
+          <td style="min-width:190px;">
+            <div style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <span class="wa-status-dot" style="background:${tierColor};"></span>
-              <span style="font-weight:600; color:#0f172a; font-size:0.84rem;">${escapeHtml(tierLabel)}</span>
+              <span style="font-weight:600; color:#0f172a; font-size:12px;">${escapeHtml(tierLabel)}</span>
               <span style="color:#cbd5e1;">&bull;</span>
-              <span style="font-weight:600; color:#334155; font-size:0.82rem; font-variant-numeric:tabular-nums;">${fmtMoney(appInfo.amountPaid)}</span>
+              <span style="font-weight:600; color:#334155; font-size:12px; font-variant-numeric:tabular-nums;">${fmtMoney(appInfo.amountPaid)}</span>
             </div>
-            <div style="font-size:0.72rem; color:${ordPct >= 85 ? '#d97706' : '#64748b'}; font-weight:${ordPct >= 85 ? '600' : '500'}; margin-top:2px; padding-left:12px;">${escapeHtml(usageSummaryTxt)}</div>
-            <div style="font-size:0.70rem; color:#94a3b8; margin-top:1px; padding-left:12px;">${escapeHtml(payMeta)}</div>
+            <div style="font-size:11px; color:${ordPct >= 85 ? '#d97706' : '#0f172a'}; font-weight:${ordPct >= 85 ? '600' : '300'}; margin-top:2px; padding-left:12px;">${escapeHtml(usageSummaryTxt)}</div>
+            <div style="font-size:11px; font-weight:300; color:#0f172a; margin-top:1px; padding-left:12px;">${escapeHtml(payMeta)}</div>
           </td>
-          <td style="font-size:0.82rem; white-space:nowrap;">${expHtml}</td>
+          <td style="font-size:12px; white-space:nowrap;">${expHtml}</td>
           <td style="text-align:right; white-space:nowrap;">
             <div class="wa-row-menu-wrap">
               <button type="button" class="wa-row-menu-btn" title="Thao tác" aria-label="Thao tác">
@@ -13262,7 +13369,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       }
       if (cfgSnap && cfgSnap.exists) {
         const cfgData = cfgSnap.data() || {};
-        if (cfgData.coreVersion) coreMasterVersion = pickNewerSemver(cfgData.coreVersion, 'v2.0.0');
+        if (cfgData.coreVersion) coreMasterVersion = pickNewerSemver(cfgData.coreVersion, 'v2.1.0');
         if (Array.isArray(cfgData.releaseHistory)) releaseHistory = cfgData.releaseHistory;
         if (cfgData.industryVersions && typeof cfgData.industryVersions === 'object') {
           catalogIndustries = catalogIndustries.map((ind) => ({
@@ -13361,9 +13468,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           html: `
             <tr>
               <td>
-                <div style="font-weight:600; color:#0f172a; font-size:0.84rem; line-height:1.35;">${escapeHtml(userEmail || displayUid)}</div>
-                <div style="margin-top:2px; font-size:0.74rem; color:#64748b; display:flex; align-items:center; gap:8px;">
-                  <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${escapeHtml(displayUid)}</span>
+                <div style="font-weight:600; color:#0f172a; font-size:13px; line-height:1.35;">${escapeHtml(formatAdminUserIdentity(userEmail) || displayUid)}</div>
+                <div style="margin-top:2px; font-size:11px; font-weight:300; color:#0f172a; display:flex; align-items:center; gap:8px;">
+                  <span class="font-mono" style="font-weight:600;">${escapeHtml(displayUid)}</span>
                   ${userName ? `<span>• ${escapeHtml(userName)}</span>` : ''}
                   <span>• v${escapeHtml(String(d.version || '1.0.0').replace(/^v/i, ''))}</span>
                 </div>
@@ -13571,8 +13678,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         <tr>
           <td style="white-space:nowrap; font-size:0.78rem; color:#475569;">${escapeHtml(err.timeLabel)}</td>
           <td style="white-space:nowrap;">
-            <div style="font-weight:600; color:#0f172a; font-size:0.84rem;">${escapeHtml(err.email || err.uid)}</div>
-            <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.72rem; color:#64748b;">${escapeHtml(err.shortId)}</div>
+            <div style="font-weight:600; color:#0f172a; font-size:13px;">${escapeHtml(formatAdminUserIdentity(err.email) || err.uid)}</div>
+            <div class="font-mono" style="font-size:11px; font-weight:300; color:#0f172a;">${escapeHtml(err.shortId)}</div>
           </td>
           <td style="white-space:nowrap;">
             <div style="font-weight:600; color:#0f172a; font-size:0.82rem;">${escapeHtml(err.page || 'app')}</div>
@@ -13721,51 +13828,146 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     if (typeof firebase === 'undefined' || !firebase.firestore) return;
     const db = firebase.firestore();
     try {
-      const fbSnap = await db.collection('webapp_feedback').orderBy('createdAt', 'desc').limit(50).get().catch(() => db.collection('webapp_feedback').limit(50).get());
+      const [fbSnap, supportSnap] = await Promise.all([
+        db.collection('webapp_feedback').orderBy('createdAt', 'desc').limit(100).get().catch(() => db.collection('webapp_feedback').limit(100).get()),
+        db.collection('webapp_support_requests').orderBy('createdAt', 'desc').limit(100).get().catch(() => db.collection('webapp_support_requests').limit(100).get().catch(() => null)),
+      ]);
       const fbBody = document.getElementById('waFeedbackBody');
+      const fbSummaryEl = document.getElementById('waFeedbackCountSummary');
+      const supportBody = document.getElementById('waSupportRequestsBody');
+      const supportSummaryEl = document.getElementById('waSupportCountSummary');
       const fbBadge = document.getElementById('sidebarWebAppFeedbackCount');
-      let newCount = 0;
+
+      const SENTIMENT_MAP = {
+        satisfied: { label: 'Hài lòng', color: '#059669' },
+        unsatisfied: { label: 'Không hài lòng', color: '#dc2626' },
+        skipped: { label: 'Bỏ qua', color: '#64748b' },
+      };
+      const ROLE_MAP = {
+        owner: 'Chủ tiệm',
+        manager: 'Quản lý',
+        staff: 'Nhân viên',
+        guest: 'Dùng thử',
+      };
+      const SOURCE_MAP = {
+        signup_modal: 'Đăng ký dùng thử',
+        login_page: 'Trang đăng nhập',
+        landing: 'Trang chủ',
+      };
+
+      let newFbCount = 0;
       const fbRows = [];
-      fbSnap.forEach(doc => {
-        const d = doc.data() || {};
-        const status = d.status === 'done' ? 'done' : 'new';
-        if (status === 'new') newCount += 1;
-        const dt = d.createdAt && d.createdAt.toDate ? d.createdAt.toDate().toLocaleString('vi-VN') : '-';
-        const topicText = d.category || (Array.isArray(d.topics) ? d.topics.join(', ') : '') || 'Chung';
-        const pageText = d.page || d.industryId || d.appId || 'pos';
-        const isDone = status === 'done';
-        fbRows.push(`
-          <tr>
-            <td style="font-size:0.78rem; color:#64748b; white-space:nowrap;">${escapeHtml(dt)}</td>
-            <td><span style="font-weight:600; color:#059669;">${escapeHtml(d.appId || 'pos')}</span></td>
-            <td style="white-space:nowrap;">
-              <div style="font-weight:600; color:#0f172a; font-size:0.82rem;">${escapeHtml(topicText)}</div>
-              <div style="font-size:0.74rem; color:#64748b;">${escapeHtml(pageText)}</div>
-            </td>
-            <td style="font-size:0.82rem;">${escapeHtml(d.email || d.uid || '-')}</td>
-            <td style="font-size:0.85rem; color:#0f172a; max-width:360px; word-break:break-word;">${escapeHtml(d.message || '')}</td>
-            <td style="white-space:nowrap;">
-              <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.80rem; font-weight:600; color:${isDone ? '#059669' : '#d97706'};">
-                <span class="wa-status-dot" style="background:${isDone ? '#10b981' : '#f59e0b'};"></span>
-                ${isDone ? 'Đã xử lý' : 'Mới'}
-              </span>
-            </td>
-            <td style="text-align:right; white-space:nowrap;">
-              ${!isDone ? `<button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-resolve-fb" data-id="${escapeHtml(doc.id)}">Đã xử lý</button>` : ''}
-            </td>
-          </tr>
-        `);
-      });
+      if (fbSnap && typeof fbSnap.forEach === 'function') {
+        fbSnap.forEach(doc => {
+          const d = doc.data() || {};
+          const status = d.status === 'done' ? 'done' : 'new';
+          if (status === 'new') newFbCount += 1;
+          const dt = d.createdAt && d.createdAt.toDate ? d.createdAt.toDate().toLocaleString('vi-VN') : '-';
+          const isWeekly = d.feedbackType === 'weekly' || Boolean(d.weekLabel || d.sentiment);
+          const weekOrApp = isWeekly && d.weekLabel
+            ? `<div style="font-weight:700; color:#0f172a; font-size:0.82rem;">Tuần ${escapeHtml(d.weekLabel)}</div><div style="font-size:0.74rem; color:#64748b;">${escapeHtml(d.appId || 'pos')}</div>`
+            : `<span style="font-weight:600; color:#059669;">${escapeHtml(d.appId || 'pos')}</span>`;
+
+          const sentInfo = SENTIMENT_MAP[String(d.sentiment || '').toLowerCase()] || { label: 'Góp ý', color: '#059669' };
+          const reasonsList = Array.isArray(d.reasons) ? d.reasons.filter(Boolean) : [];
+          const topicFallback = d.category || (Array.isArray(d.topics) ? d.topics.join(', ') : '') || '';
+          const pageText = d.page || d.industryId || '';
+          const reasonsHtml = reasonsList.length
+            ? `<div style="margin-top:4px; font-size:0.76rem; color:#334155; line-height:1.45;">${reasonsList.map(r => `&bull; ${escapeHtml(r)}`).join('<br/>')}</div>`
+            : (topicFallback || pageText
+              ? `<div style="margin-top:3px; font-size:0.76rem; color:#64748b;">${escapeHtml([topicFallback, pageText].filter(Boolean).join(' • '))}</div>`
+              : '');
+
+          const shopDisplay = [d.shopCode, d.shopName].filter(Boolean).join(' — ');
+          const roleLabel = ROLE_MAP[String(d.roleMode || '').toLowerCase()] || (d.roleMode || '');
+          const identityRaw = formatAdminUserIdentity(d.email || '') || d.uid || '-';
+          const memberIdentity = [d.memberCode, identityRaw !== d.memberCode ? identityRaw : ''].filter(Boolean).join(' • ') || '-';
+
+          const isDone = status === 'done';
+          fbRows.push(`
+            <tr>
+              <td style="font-size:0.78rem; color:#64748b; white-space:nowrap;">${escapeHtml(dt)}</td>
+              <td style="white-space:nowrap;">${weekOrApp}</td>
+              <td style="min-width:160px; max-width:260px;">
+                <div style="font-weight:700; font-size:0.82rem; color:${sentInfo.color};">${escapeHtml(sentInfo.label)}</div>
+                ${reasonsHtml}
+              </td>
+              <td style="min-width:160px; max-width:240px;">
+                ${shopDisplay ? `<div style="font-weight:600; color:#0f172a; font-size:0.82rem;">${escapeHtml(shopDisplay)}</div>` : ''}
+                ${roleLabel ? `<div style="font-size:0.75rem; color:#475569;">Vai trò: <b>${escapeHtml(roleLabel)}</b></div>` : ''}
+                <div style="font-size:0.76rem; color:#64748b; word-break:break-word;">${escapeHtml(memberIdentity)}</div>
+              </td>
+              <td style="font-size:0.84rem; color:#0f172a; max-width:340px; word-break:break-word;">${escapeHtml(d.message || (d.dismissed ? '(Bỏ qua tuần này)' : '-'))}</td>
+              <td style="white-space:nowrap;">
+                <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.80rem; font-weight:600; color:${isDone ? '#059669' : '#d97706'};">
+                  <span class="wa-status-dot" style="background:${isDone ? '#10b981' : '#f59e0b'};"></span>
+                  ${isDone ? 'Đã xử lý' : 'Mới'}
+                </span>
+              </td>
+              <td style="text-align:right; white-space:nowrap;">
+                ${!isDone ? `<button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-resolve-fb" data-id="${escapeHtml(doc.id)}">Đã xử lý</button>` : ''}
+              </td>
+            </tr>
+          `);
+        });
+      }
+
+      let newSupportCount = 0;
+      const supportRows = [];
+      if (supportSnap && typeof supportSnap.forEach === 'function') {
+        supportSnap.forEach(doc => {
+          const d = doc.data() || {};
+          const status = d.status === 'done' ? 'done' : 'new';
+          if (status === 'new') newSupportCount += 1;
+          const dt = d.createdAt && d.createdAt.toDate ? d.createdAt.toDate().toLocaleString('vi-VN') : '-';
+          const rawPhone = String(d.phone || '').trim();
+          const cleanZaloPhone = normalizePhoneNumber(rawPhone) || rawPhone.replace(/\D/g, '');
+          const sourceLabel = SOURCE_MAP[String(d.source || '').toLowerCase()] || (d.source || 'Web App');
+          const noteText = [d.name, d.note].filter(Boolean).join(' — ') || '-';
+          const isDone = status === 'done';
+          supportRows.push(`
+            <tr>
+              <td style="font-size:0.78rem; color:#64748b; white-space:nowrap;">${escapeHtml(dt)}</td>
+              <td style="white-space:nowrap;">
+                <span class="font-mono" style="font-weight:700; color:#0f172a; font-size:0.86rem;">${escapeHtml(rawPhone || '-')}</span>
+                ${cleanZaloPhone ? `<a href="https://zalo.me/${escapeHtml(cleanZaloPhone)}" target="_blank" rel="noopener noreferrer" style="margin-left:8px; font-size:0.76rem; font-weight:600; color:#059669; text-decoration:none;">Zalo</a>` : ''}
+              </td>
+              <td style="font-size:0.82rem; color:#334155; white-space:nowrap;">${escapeHtml(sourceLabel)}</td>
+              <td style="font-size:0.82rem; color:#475569; max-width:280px; word-break:break-word;">${escapeHtml(noteText)}</td>
+              <td style="white-space:nowrap;">
+                <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.80rem; font-weight:600; color:${isDone ? '#059669' : '#d97706'};">
+                  <span class="wa-status-dot" style="background:${isDone ? '#10b981' : '#f59e0b'};"></span>
+                  ${isDone ? 'Đã liên hệ' : 'Chờ liên hệ'}
+                </span>
+              </td>
+              <td style="text-align:right; white-space:nowrap;">
+                ${!isDone ? `<button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-resolve-support" data-id="${escapeHtml(doc.id)}">Đã liên hệ</button>` : ''}
+              </td>
+            </tr>
+          `);
+        });
+      }
+
+      const totalPending = newFbCount + newSupportCount;
       if (fbBadge) {
-        fbBadge.textContent = String(newCount);
-        fbBadge.style.display = newCount > 0 ? 'inline-block' : 'none';
+        fbBadge.textContent = String(totalPending);
+        fbBadge.style.display = totalPending > 0 ? 'inline-block' : 'none';
+      }
+      if (fbSummaryEl) {
+        fbSummaryEl.textContent = `${fbRows.length} phản hồi (${newFbCount} mới)`;
+      }
+      if (supportSummaryEl) {
+        supportSummaryEl.textContent = `${supportRows.length} yêu cầu (${newSupportCount} chờ liên hệ)`;
       }
       if (fbBody) {
-        fbBody.innerHTML = fbRows.length ? fbRows.join('') : '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748b;">Chưa có góp ý Beta nào.</td></tr>';
+        fbBody.innerHTML = fbRows.length ? fbRows.join('') : '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748b;">Chưa có góp ý hoặc đánh giá tuần nào.</td></tr>';
+      }
+      if (supportBody) {
+        supportBody.innerHTML = supportRows.length ? supportRows.join('') : '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Chưa có yêu cầu hỗ trợ SĐT nào.</td></tr>';
       }
     } catch (err) {
       console.error('[WebApp Feedback Tab]', err);
-      if (typeof showToast === 'function') showToast('Lỗi tải Góp ý Beta: ' + (err.message || err), true);
+      if (typeof showToast === 'function') showToast('Lỗi tải Góp ý & Hỗ trợ: ' + (err.message || err), true);
     }
   }
 
@@ -13893,6 +14095,23 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         loadWebAppFeedbackTab();
       } catch (err) {
         if (typeof showToast === 'function') showToast('Lỗi cập nhật góp ý: ' + (err.message || err), true);
+      }
+      return;
+    }
+
+    const resolveSupportBtn = e.target.closest('.btn-wa-resolve-support');
+    if (resolveSupportBtn) {
+      const reqId = resolveSupportBtn.dataset.id;
+      if (!reqId || typeof firebase === 'undefined' || !firebase.firestore) return;
+      try {
+        await firebase.firestore().collection('webapp_support_requests').doc(reqId).update({
+          status: 'done',
+          resolvedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        });
+        if (typeof showToast === 'function') showToast('Đã đánh dấu yêu cầu hỗ trợ đã liên hệ');
+        loadWebAppFeedbackTab();
+      } catch (err) {
+        if (typeof showToast === 'function') showToast('Lỗi cập nhật yêu cầu hỗ trợ: ' + (err.message || err), true);
       }
       return;
     }
@@ -14830,18 +15049,18 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           <td><span style="font-family:ui-monospace,monospace; font-weight:700; color:#0f172a; font-size:0.82rem;">${safeOrderId}</span></td>
           <td style="font-size:0.8rem; color:#475569;">${escapeHtml(dtLabel)}</td>
           <td>
-            <div style="font-weight:600; color:#0f172a; font-size:0.84rem;">${escapeHtml(o.customer_name || 'Khách Web App')}</div>
-            <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">${escapeHtml(o.customer_email || '')}${o.customer_phone ? ` • ${escapeHtml(o.customer_phone)}` : ''}</div>
+            <div style="font-weight:600; color:#0f172a; font-size:13px;">${escapeHtml(o.customer_name || 'Khách Web App')}</div>
+            <div style="font-size:11px; font-weight:300; color:#0f172a; margin-top:2px;">${escapeHtml(formatAdminUserIdentity(o.customer_email || ''))}${o.customer_phone ? ` • ${escapeHtml(formatAdminUserIdentity(o.customer_phone))}` : ''}</div>
           </td>
           <td>
-            <div style="font-weight:600; color:#0f172a; font-size:0.83rem;">${escapeHtml(o.product_name || o.package_name || 'Gói Web App')}</div>
-            <div style="font-size:0.73rem; color:#64748b; margin-top:2px;">Ngành: ${escapeHtml(indName)}</div>
+            <div style="font-weight:600; color:#0f172a; font-size:12px;">${escapeHtml(o.product_name || o.package_name || 'Gói Web App')}</div>
+            <div style="font-size:11px; font-weight:300; color:#0f172a; margin-top:2px;">Ngành: ${escapeHtml(indName)}</div>
           </td>
           <td style="text-align:right; font-weight:700; color:#0f172a; font-variant-numeric:tabular-nums;">${fmtM(o.amount)}</td>
           <td>${stHtml}</td>
           <td style="text-align:right; white-space:nowrap;">
-            ${st === 'PENDING' ? `<button type="button" class="btn-wa-ord-confirm" data-id="${safeOrderId}" style="height:28px; padding:0 10px; border-radius:6px; border:1px solid #059669; background:#fff; color:#059669; font-size:0.74rem; font-weight:600; cursor:pointer; margin-right:4px;">Xác nhận CK</button>` : ''}
-            <button type="button" class="btn-wa-ord-inspect" data-id="${safeOrderId}" style="height:28px; padding:0 10px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-size:0.74rem; font-weight:600; cursor:pointer;">Chi tiết</button>
+            ${st === 'PENDING' ? `<button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-ord-confirm" data-id="${safeOrderId}" style="margin-right:4px;">Xác nhận CK</button>` : ''}
+            <button type="button" class="wa-action-btn btn-wa-ord-inspect" data-id="${safeOrderId}">Chi tiết</button>
           </td>
         </tr>
       `;

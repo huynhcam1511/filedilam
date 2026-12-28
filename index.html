@@ -996,6 +996,101 @@
       .fdl-login-switch button:hover {
         text-decoration: underline;
       }
+      .fdl-trial-to-login {
+        margin-top: 12px;
+        text-align: center;
+        font-size: 13px;
+        color: #475569;
+      }
+      .fdl-trial-to-login button {
+        border: none;
+        background: transparent;
+        color: #059669;
+        font-family: 'Inter', sans-serif;
+        font-weight: 600;
+        font-size: 13px;
+        cursor: pointer;
+        padding: 0 2px;
+      }
+      .fdl-trial-to-login button:hover {
+        text-decoration: underline;
+      }
+      .fdl-support-box {
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid #f1f5f9;
+      }
+      .fdl-support-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+        font-size: 12px;
+        color: #0f172a;
+        font-weight: 500;
+      }
+      .fdl-support-zalo {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: #059669;
+        font-weight: 600;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .fdl-support-zalo:hover {
+        text-decoration: underline;
+      }
+      .fdl-support-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .fdl-support-row .fdl-trial-input {
+        flex: 1;
+        height: 36px;
+        font-size: 12.5px;
+      }
+      .fdl-support-btn {
+        height: 36px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid #059669;
+        background: #ffffff;
+        color: #047857;
+        font-family: 'Inter', sans-serif;
+        font-size: 12.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+      .fdl-support-btn:hover:not(:disabled) {
+        background: rgba(5, 150, 105, 0.08);
+      }
+      .fdl-support-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+      .fdl-support-msg {
+        display: none;
+        margin-top: 6px;
+        padding-left: 8px;
+        border-left: 2px solid #059669;
+        font-size: 12px;
+        color: #0f172a;
+        line-height: 1.45;
+      }
+      .fdl-support-msg.is-error {
+        border-left-color: #dc2626;
+        color: #dc2626;
+      }
+      .fdl-support-msg.is-visible {
+        display: block;
+      }
       .fdl-trial-visual-col {
         position: relative;
         height: min(560px, calc(100dvh - 116px));
@@ -3325,6 +3420,17 @@
                 </div>
               </div>
 
+              <div class="fdl-trial-field">
+                <label class="fdl-trial-label" for="fdlTrialPasswordConfirm">Xác nhận lại mật khẩu <span class="fdl-trial-req">*</span></label>
+                <div class="fdl-trial-pass-wrap">
+                  <input id="fdlTrialPasswordConfirm" type="password" class="fdl-trial-input" placeholder="Nhập lại mật khẩu vừa tạo" autocomplete="new-password" />
+                  <button type="button" id="fdlTrialTogglePassConfirm" class="fdl-trial-pass-toggle" aria-label="Hiện mật khẩu" aria-pressed="false">
+                    <svg class="icon-eye" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+                    <svg class="icon-eye-off" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>
+                  </button>
+                </div>
+              </div>
+
               <label class="fdl-trial-terms">
                 <input id="fdlTrialTermsChk" type="checkbox" />
                 <span>Tôi đồng ý với <a href="/chinh-sach.html#dieu-khoan-su-dung" target="_blank" rel="noopener">Điều khoản sử dụng</a> &amp; <a href="/chinh-sach.html#bao-mat-thong-tin" target="_blank" rel="noopener">Chính sách bảo mật</a> của File Đi Làm.</span>
@@ -3334,10 +3440,21 @@
                 <span>Tạo tài khoản &amp; Tiếp tục</span>
               </button>
 
-              <div class="fdl-trial-hotline">
-                <span>Hỗ trợ đăng ký</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                <a href="tel:0938134576">0938 134 576</a>
+              <div class="fdl-trial-to-login">
+                <span>Bạn đã có tài khoản? </span>
+                <button type="button" id="fdlTrialToLoginBtn">Đăng nhập ngay</button>
+              </div>
+
+              <div class="fdl-support-box">
+                <div class="fdl-support-head">
+                  <span>Bạn gặp khó khăn? Để lại SĐT để được hỗ trợ hoặc nhắn Zalo</span>
+                  <a href="https://zalo.me/0938134576" target="_blank" rel="noopener noreferrer" class="fdl-support-zalo">Zalo 0938.134.576</a>
+                </div>
+                <div class="fdl-support-row">
+                  <input id="fdlTrialSupportPhone" type="tel" class="fdl-trial-input" placeholder="Nhập SĐT của bạn để CSKH gọi lại" autocomplete="tel" />
+                  <button type="button" id="fdlTrialSupportBtn" class="fdl-support-btn">Gửi yêu cầu</button>
+                </div>
+                <div id="fdlTrialSupportStatus" class="fdl-support-msg" role="status"></div>
               </div>
             </div>
 
@@ -3642,6 +3759,18 @@
                   <span>Chưa có tài khoản?</span>
                   <button type="button" id="fdlLoginToRegisterBtn">Đăng ký dùng thử 0đ</button>
                 </div>
+
+                <div class="fdl-support-box">
+                  <div class="fdl-support-head">
+                    <span>Bạn gặp khó khăn? Để lại SĐT để được hỗ trợ hoặc nhắn Zalo</span>
+                    <a href="https://zalo.me/0938134576" target="_blank" rel="noopener noreferrer" class="fdl-support-zalo">Zalo 0938.134.576</a>
+                  </div>
+                  <div class="fdl-support-row">
+                    <input id="fdlLoginSupportPhone" type="tel" class="fdl-trial-input" placeholder="Nhập SĐT của bạn để CSKH gọi lại" autocomplete="tel" />
+                    <button type="button" id="fdlLoginSupportBtn" class="fdl-support-btn">Gửi yêu cầu</button>
+                  </div>
+                  <div id="fdlLoginSupportStatus" class="fdl-support-msg" role="status"></div>
+                </div>
               </div>
 
               <div id="fdlForgotView" style="display:none;">
@@ -3717,7 +3846,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798450093616';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798461908243';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -4183,6 +4312,95 @@
           }
         });
 
+        function normalizeSupportPhone(rawPhone) {
+          var cleaned = String(rawPhone || '').trim().replace(/[\s.\-()]/g, '');
+          if (cleaned.indexOf('+84') === 0) cleaned = '0' + cleaned.slice(3);
+          else if (cleaned.indexOf('84') === 0 && cleaned.length >= 10 && cleaned.length <= 12) cleaned = '0' + cleaned.slice(2);
+          var digits = cleaned.replace(/\D/g, '');
+          return /^0\d{8,10}$/.test(digits) ? digits : '';
+        }
+
+        function bindSupportRequestWidget(phoneInputEl, submitBtnEl, statusEl, source) {
+          if (!phoneInputEl || !submitBtnEl || !statusEl) return;
+          function setSupportStatus(msg, isError) {
+            if (!msg) {
+              statusEl.textContent = '';
+              statusEl.classList.remove('is-visible', 'is-error');
+              return;
+            }
+            statusEl.textContent = msg;
+            statusEl.classList.toggle('is-error', !!isError);
+            statusEl.classList.add('is-visible');
+          }
+          function submitSupport() {
+            setSupportStatus('', false);
+            var phone = normalizeSupportPhone(phoneInputEl.value);
+            if (!phone) {
+              setSupportStatus('Vui lòng nhập số điện thoại Việt Nam hợp lệ (bắt đầu bằng 0 hoặc +84).', true);
+              phoneInputEl.focus();
+              return;
+            }
+            submitBtnEl.disabled = true;
+            var prevLabel = submitBtnEl.textContent;
+            submitBtnEl.textContent = 'Đang gửi...';
+            fetch('/api/webapp/support-request', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ phone: phone, source: source })
+            })
+              .then(function (res) {
+                var ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+                if (ct.indexOf('application/json') === -1) {
+                  return res.text().then(function () {
+                    return { ok: false, nonJson: true, status: res.status };
+                  });
+                }
+                return res.json().catch(function () { return {}; }).then(function (data) {
+                  return { ok: res.ok && data && data.ok !== false, data: data, status: res.status };
+                });
+              })
+              .then(function (result) {
+                if (result.ok) {
+                  phoneInputEl.value = '';
+                  setSupportStatus('Đã nhận SĐT ' + phone + '. CSKH File Đi Làm sẽ liên hệ hỗ trợ bạn sớm nhất!', false);
+                } else if (result.nonJson) {
+                  setSupportStatus('Yêu cầu tự động tạm chưa khả dụng trên máy chủ này. Vui lòng nhắn Zalo 0938.134.576 để được hỗ trợ ngay.', true);
+                } else {
+                  var msg = (result.data && result.data.message) || 'Không thể gửi yêu cầu lúc này. Vui lòng nhắn Zalo 0938.134.576.';
+                  setSupportStatus(msg, true);
+                }
+              })
+              .catch(function () {
+                setSupportStatus('Lỗi kết nối mạng. Vui lòng nhắn trực tiếp Zalo 0938.134.576 để được hỗ trợ ngay.', true);
+              })
+              .finally(function () {
+                submitBtnEl.disabled = false;
+                submitBtnEl.textContent = prevLabel;
+              });
+          }
+          submitBtnEl.addEventListener('click', submitSupport);
+          phoneInputEl.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              e.stopPropagation();
+              submitSupport();
+            }
+          });
+        }
+
+        bindSupportRequestWidget(
+          document.getElementById('fdlLoginSupportPhone'),
+          document.getElementById('fdlLoginSupportBtn'),
+          document.getElementById('fdlLoginSupportStatus'),
+          'login_page'
+        );
+        bindSupportRequestWidget(
+          document.getElementById('fdlTrialSupportPhone'),
+          document.getElementById('fdlTrialSupportBtn'),
+          document.getElementById('fdlTrialSupportStatus'),
+          'signup_modal'
+        );
+
         if (topLoginBtn) topLoginBtn.addEventListener('click', doLogin);
         if (heroLoginBtn) heroLoginBtn.addEventListener('click', doLogin);
 
@@ -4207,15 +4425,21 @@
           var emailInput = document.getElementById('fdlTrialEmail');
           var passInput = document.getElementById('fdlTrialPassword');
           var togglePassBtn = document.getElementById('fdlTrialTogglePass');
-          if (togglePassBtn && passInput) {
-            togglePassBtn.addEventListener('click', function () {
-              var showing = passInput.type === 'text';
-              passInput.type = showing ? 'password' : 'text';
-              togglePassBtn.classList.toggle('is-shown', !showing);
-              togglePassBtn.setAttribute('aria-pressed', String(!showing));
-              togglePassBtn.setAttribute('aria-label', showing ? 'Hiện mật khẩu' : 'Ẩn mật khẩu');
+          var passConfirmInput = document.getElementById('fdlTrialPasswordConfirm');
+          var togglePassConfirmBtn = document.getElementById('fdlTrialTogglePassConfirm');
+          var trialToLoginBtn = document.getElementById('fdlTrialToLoginBtn');
+          function bindPassToggle(btn, inp) {
+            if (!btn || !inp) return;
+            btn.addEventListener('click', function () {
+              var showing = inp.type === 'text';
+              inp.type = showing ? 'password' : 'text';
+              btn.classList.toggle('is-shown', !showing);
+              btn.setAttribute('aria-pressed', String(!showing));
+              btn.setAttribute('aria-label', showing ? 'Hiện mật khẩu' : 'Ẩn mật khẩu');
             });
           }
+          bindPassToggle(togglePassBtn, passInput);
+          bindPassToggle(togglePassConfirmBtn, passConfirmInput);
           var termsChk = document.getElementById('fdlTrialTermsChk');
           var errBox1 = document.getElementById('fdlTrialError');
           var createAccBtn = document.getElementById('fdlTrialCreateAccBtn');
@@ -4569,6 +4793,12 @@
           }
 
           if (closeBtn) closeBtn.addEventListener('click', closeTrialModal);
+          if (trialToLoginBtn) {
+            trialToLoginBtn.addEventListener('click', function () {
+              closeTrialModal();
+              openLoginModal();
+            });
+          }
           document.addEventListener('keydown', function (e) {
             if (e.key === 'Escape' && modal && modal.classList.contains('is-open')) {
               closeTrialModal();
@@ -4591,6 +4821,7 @@
             var phoneRaw = (phoneInput && phoneInput.value || '').trim();
             var phoneClean = phoneRaw.replace(/[\s.\-()]/g, '');
             var password = (passInput && passInput.value) || '';
+            var confirmPassword = (passConfirmInput && passConfirmInput.value) || '';
 
             if (!fullName) {
               showBoxError(errBox1, 'Vui lòng nhập họ và tên của bạn.');
@@ -4605,6 +4836,11 @@
             if (password.length < 6 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
               showBoxError(errBox1, 'Mật khẩu phải có ít nhất 6 ký tự, bao gồm cả chữ và số.');
               if (passInput) passInput.focus();
+              return;
+            }
+            if (confirmPassword !== password) {
+              showBoxError(errBox1, 'Mật khẩu xác nhận chưa khớp. Vui lòng nhập lại.');
+              if (passConfirmInput) passConfirmInput.focus();
               return;
             }
             if (termsChk && !termsChk.checked) {
@@ -4681,7 +4917,7 @@
           if (createAccBtn) {
             createAccBtn.addEventListener('click', handleCreateAccount);
           }
-          [fullNameInput, phoneInput, passInput].forEach(function (inp) {
+          [fullNameInput, phoneInput, passInput, passConfirmInput].forEach(function (inp) {
             if (!inp) return;
             inp.addEventListener('keydown', function (e) {
               if (e.key === 'Enter') {

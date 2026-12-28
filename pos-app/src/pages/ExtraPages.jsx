@@ -2,16 +2,20 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import * as XLSX from 'xlsx';
 import {
+  Bell,
   Building2,
   Check,
   ChevronDown,
   ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Clock,
   Copy,
   CreditCard,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileCheck,
   HelpCircle,
   History,
@@ -29,8 +33,8 @@ import {
   Sparkles,
   Store,
   Trash2,
+  Truck,
   UserCheck,
-  UserPlus,
   Users,
   Wallet,
   X,
@@ -74,6 +78,7 @@ import * as quotaService from '../services/quota';
 import {
   buildVietQrUrl,
   DEFAULT_ROLE_PERMISSIONS,
+  formatOwnerCode,
   formatUserIdentity,
   normalizeVietQrName,
   PERMISSION_DEFINITIONS,
@@ -91,16 +96,30 @@ const resolveLocationKind = (item) => {
   return 'warehouse';
 };
 import {
+  DEFAULT_NOTIFICATION_SETTINGS,
+  deleteGhnConfig,
+  deleteGhtkConfig,
+  deleteVtpConfig,
   deleteWorkspaceSubdoc,
   ensureWorkspaceShopCode,
   generateRecordId,
+  getGhnConfig,
+  getGhtkConfig,
+  getVtpConfig,
   isValidShopCode,
   loadDemoSubcollection,
+  refreshGhnStores,
+  refreshGhtkStores,
+  refreshVtpStores,
   regenerateWorkspaceShopCode,
   saveDemoSubcollection,
+  saveGhnConfig,
+  saveGhtkConfig,
+  saveVtpConfig,
   saveWorkspaceSubdoc,
   syncShopCodeMetadata,
 } from '../services/posStore';
+import { DEFAULT_CARRIER_OPTIONS, VTP_SERVICE_OPTIONS } from '../services/shippingExcel';
 import FilterDropdown from '../components/FilterDropdown';
 import PeriodFilterBar, { formatPeriodLabel } from '../components/PeriodFilterBar';
 
@@ -350,14 +369,14 @@ export function DailyReportPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-[var(--fdl-primary)] inline-block" />
-          <span className="text-sm font-bold text-slate-900">Tóm tắt Lời / Lỗ</span>
-          <span className="text-xs font-light text-slate-900">&bull; {formatPeriodLabel(periodMode)}</span>
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
+          <span className="w-2 h-2 rounded-full bg-[var(--fdl-primary)] inline-block shrink-0" />
+          <span className="text-sm font-bold text-slate-900 whitespace-nowrap">Tóm tắt Lời / Lỗ</span>
+          <span className="text-xs font-light text-slate-900 truncate">&bull; {formatPeriodLabel(periodMode)}</span>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 shrink-0">
           <PeriodFilterBar
             period={periodMode}
             onChange={setPeriodMode}
@@ -367,7 +386,7 @@ export function DailyReportPage({
           <button
             type="button"
             onClick={() => window.print()}
-            className="h-9 px-3.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold transition inline-flex items-center gap-1.5"
+            className="h-9 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>In tổng kết</span>
@@ -500,9 +519,9 @@ export function LowStockPage({ products = [], onGoInventory, onOpenTour }) {
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="relative w-56">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
+          <div className="relative w-44 xl:w-56 min-w-0 shrink">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -532,12 +551,12 @@ export function LowStockPage({ products = [], onGoInventory, onOpenTour }) {
               { value: 'low', label: 'Sắp hết' },
             ]}
           />
-          <span className="text-xs font-light text-slate-900 tabular-nums">
+          <span className="text-xs font-light text-slate-900 tabular-nums whitespace-nowrap hidden sm:inline">
             {filteredItems.length} mặt hàng cần nhập
           </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() =>
@@ -547,17 +566,18 @@ export function LowStockPage({ products = [], onGoInventory, onOpenTour }) {
             }
             title="Hướng dẫn nhanh"
             aria-label="Hướng dẫn nhanh"
-            className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center transition"
+            className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center transition shrink-0"
           >
             <HelpCircle className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={onGoInventory}
-            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition whitespace-nowrap"
+            title="Nhập hàng ngay"
+            aria-label="Nhập hàng ngay"
+            className="h-9 w-9 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] inline-flex items-center justify-center transition shrink-0 disabled:opacity-50"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Nhập hàng ngay</span>
+            <Plus className="w-4 h-4" />
           </button>
         </div>
       </header>
@@ -763,6 +783,26 @@ export function CustomersPage({
 
   const [loyaltyForm, setLoyaltyForm] = useState(resolvedInitialLoyalty);
   const [loyaltySaving, setLoyaltySaving] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actionsRef = useRef(null);
+
+  useEffect(() => {
+    if (!actionsOpen) return undefined;
+    const handleOutside = (e) => {
+      if (actionsRef.current && !actionsRef.current.contains(e.target)) {
+        setActionsOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setActionsOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [actionsOpen]);
 
   useEffect(() => {
     setLoyaltyForm(resolvedInitialLoyalty);
@@ -1198,10 +1238,10 @@ export function CustomersPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           {activeSubTab !== 'loyalty' && (
-            <div className="relative w-56 max-w-full">
+            <div className="relative w-44 xl:w-56 min-w-0 shrink">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -1253,10 +1293,10 @@ export function CustomersPage({
             </>
           )}
 
-          {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)]">{msg}</span>}
+          {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)] truncate">{msg}</span>}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() =>
@@ -1287,38 +1327,71 @@ export function CustomersPage({
             }
             title="Hướng dẫn nhanh"
             aria-label="Hướng dẫn nhanh"
-            className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center transition"
+            className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center transition shrink-0"
           >
             <HelpCircle className="w-4 h-4" />
           </button>
           {typeof onGoCashbook === 'function' && (
-            <button
-              type="button"
-              onClick={onGoCashbook}
-              className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
-            >
-              <Wallet className="w-3.5 h-3.5 text-slate-500" />
-              <span>Sổ quỹ</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={onGoCashbook}
+                className="hidden 2xl:inline-flex h-9 items-center gap-1.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition whitespace-nowrap"
+              >
+                <Wallet className="w-3.5 h-3.5 text-slate-500" />
+                <span>Sổ quỹ</span>
+              </button>
+              <div ref={actionsRef} className="relative 2xl:hidden">
+                <button
+                  type="button"
+                  onClick={() => setActionsOpen((o) => !o)}
+                  className="group h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+                >
+                  <span>Thao tác</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-400 transition-all duration-150 ${
+                      actionsOpen ? 'rotate-180 opacity-100' : 'opacity-0 group-hover:opacity-100'
+                    }`}
+                  />
+                </button>
+                {actionsOpen && (
+                  <div className="absolute right-0 top-10 z-50 w-44 rounded-lg border border-slate-200 bg-white shadow-[0_10px_28px_-6px_rgba(15,23,42,0.14)] py-1 animate-popover-in">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsOpen(false);
+                        onGoCashbook();
+                      }}
+                      className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                    >
+                      <Wallet className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <span>Sổ quỹ</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
           )}
           {activeSubTab === 'list' && (
             <button
               type="button"
               onClick={openCreateDrawer}
-              className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition"
+              title="Ghi nợ / Thêm đối tác"
+              aria-label="Ghi nợ / Thêm đối tác"
+              className="h-9 w-9 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] inline-flex items-center justify-center transition shrink-0 disabled:opacity-50"
             >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Ghi nợ / Thêm đối tác</span>
+              <Plus className="w-4 h-4" />
             </button>
           )}
           {activeSubTab === 'groups' && (
             <button
               type="button"
               onClick={openCreateGroupDrawer}
-              className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition"
+              title="Thêm nhóm khách"
+              aria-label="Thêm nhóm khách"
+              className="h-9 w-9 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] inline-flex items-center justify-center transition shrink-0 disabled:opacity-50"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Thêm nhóm khách</span>
+              <Plus className="w-4 h-4" />
             </button>
           )}
           {activeSubTab === 'loyalty' && (
@@ -1326,7 +1399,7 @@ export function CustomersPage({
               type="button"
               disabled={loyaltySaving}
               onClick={handleSaveLoyalty}
-              className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] disabled:opacity-60 text-xs font-semibold transition"
+              className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] disabled:opacity-60 text-xs font-semibold transition whitespace-nowrap shrink-0"
             >
               <Check className="w-3.5 h-3.5" />
               <span>{loyaltySaving ? 'Đang lưu...' : 'Lưu cấu hình'}</span>
@@ -2184,6 +2257,8 @@ function normalizeSettingsSection(raw) {
   if (s === 'updates') return 'updates';
   if (s === 'catalogs') return 'catalogs';
   if (s === 'orders_shifts' || s === 'general') return 'orders_shifts';
+  if (s === 'shipping' || s === 'vtp' || s === 'viettelpost' || s === 'ghn' || s === 'ghtk' || s === 'carrier') return 'shipping';
+  if (s === 'notifications' || s === 'notification' || s === 'alerts') return 'notifications';
   if (s === 'payment') return 'payment';
   if (s === 'print') return 'print';
   if (s === 'roles' || s === 'employees') return 'roles';
@@ -2201,6 +2276,8 @@ const SPOKE_TITLES = {
   updates: 'Lịch sử cập nhật',
   catalogs: 'Thiết lập hàng hóa & Đơn vị',
   orders_shifts: 'Thiết lập đơn hàng & Ca làm',
+  shipping: 'Kết nối vận chuyển',
+  notifications: 'Cài đặt thông báo',
   payment: 'Sổ quỹ & Phương thức thanh toán',
   print: 'Thiết lập in & Mẫu in',
   roles: 'Quản lý người dùng & Phân quyền',
@@ -2209,6 +2286,156 @@ const SPOKE_TITLES = {
   clear_demo: 'Xóa dữ liệu mẫu',
   subscription: 'Gói dịch vụ & Hạn mức',
 };
+
+const TOKEN_GUIDE_DATA = {
+  vtp: {
+    domain: 'viettelpost.vn',
+    url: 'https://viettelpost.vn',
+    title: 'Hướng dẫn lấy API Token Viettel Post',
+    pathParts: ['viettelpost.vn', 'Cài đặt tài khoản', 'Quản lý token', 'Thêm mới token'],
+    steps: [
+      'Đăng nhập cổng đối tác viettelpost.vn bằng tài khoản của cửa hàng.',
+      'Mở mục Cài đặt tài khoản ở thanh điều hướng bên trái.',
+      'Chọn Quản lý token để mở danh sách mã kết nối API.',
+      'Bấm nút Thêm mới token, đặt tên gợi nhớ và sao chép Token dán vào ô trên.',
+    ],
+    sidebarItems: ['Thông tin shop', 'Cài đặt tài khoản', 'Quản lý token'],
+    activeNavIndex: 2,
+    panelHeader: 'Danh sách Token API',
+    highlightAction: 'Thêm mới token',
+    highlightSub: 'Sao chép chuỗi Token vừa tạo',
+  },
+  ghn: {
+    domain: 'khachhang.ghn.vn',
+    url: 'https://khachhang.ghn.vn',
+    title: 'Hướng dẫn lấy Token API & ShopID GHN',
+    pathParts: ['khachhang.ghn.vn', 'Thông tin tài khoản', 'Bảo mật', 'Token API & IP tin cậy'],
+    steps: [
+      'Đăng nhập cổng khách hàng khachhang.ghn.vn.',
+      'Vào mục Thông tin tài khoản ở thanh menu bên trái.',
+      'Chọn tab Bảo mật và tìm khối Token API & IP tin cậy.',
+      'Bấm Quản lý để xem/tạo Token API và kiểm tra mã ShopID của cửa hàng.',
+    ],
+    sidebarItems: ['Thông tin tài khoản', 'Bảo mật', 'Token API & IP tin cậy'],
+    activeNavIndex: 2,
+    panelHeader: 'Token API & IP tin cậy',
+    highlightAction: 'Quản lý / ShopID',
+    highlightSub: 'Sao chép Token và chọn đúng ShopID',
+  },
+  ghtk: {
+    domain: 'khachhang.giaohangtietkiem.vn',
+    url: 'https://khachhang.giaohangtietkiem.vn',
+    title: 'Hướng dẫn lấy Token API GHTK',
+    pathParts: ['khachhang.giaohangtietkiem.vn', 'Thông tin tài khoản', 'Cấu hình API', '+ Token'],
+    steps: [
+      'Đăng nhập cổng đối tác khachhang.giaohangtietkiem.vn.',
+      'Chọn mục Thông tin tài khoản trên thanh menu.',
+      'Mở tab Cấu hình API để xem thiết lập tích hợp.',
+      'Bấm nút + Token để tạo hoặc hiển thị Token API và dán vào ô trên.',
+    ],
+    sidebarItems: ['Thông tin tài khoản', 'Kho lấy hàng', 'Cấu hình API'],
+    activeNavIndex: 2,
+    panelHeader: 'Cấu hình tích hợp API',
+    highlightAction: '+ Token',
+    highlightSub: 'Tạo và sao chép Token API',
+  },
+};
+
+function TokenGuidePanel({ carrier = 'vtp', connected = false }) {
+  const [expanded, setExpanded] = useState(!connected);
+  const guide = TOKEN_GUIDE_DATA[carrier] || TOKEN_GUIDE_DATA.vtp;
+
+  return (
+    <div className="pt-1">
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fdl-primary-text)] hover:underline"
+      >
+        <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+        <span>{expanded ? `Ẩn ${guide.title.toLowerCase()}` : `Xem ${guide.title.toLowerCase()}`}</span>
+        {expanded ? <ChevronUp className="w-3.5 h-3.5 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 shrink-0" />}
+      </button>
+
+      {expanded && (
+        <div className="mt-2.5 border border-slate-200 rounded-lg bg-slate-50/50 p-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1 flex-wrap text-[11px] font-medium text-slate-700">
+              {guide.pathParts.map((part, idx) => (
+                <React.Fragment key={part}>
+                  {idx > 0 && <ChevronRight className="w-3 h-3 text-slate-400 shrink-0" />}
+                  <span
+                    className={
+                      idx === guide.pathParts.length - 1
+                        ? 'font-semibold text-rose-700'
+                        : 'text-slate-900'
+                    }
+                  >
+                    {part}
+                  </span>
+                </React.Fragment>
+              ))}
+            </div>
+            <a
+              href={guide.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline shrink-0"
+            >
+              <span>Mở {guide.domain}</span>
+              <ExternalLink className="w-3 h-3 shrink-0" />
+            </a>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-start">
+            <ol className="xl:col-span-6 space-y-1.5 text-xs text-slate-900">
+              {guide.steps.map((step, i) => (
+                <li key={step} className="flex items-start gap-2">
+                  <span className="w-5 h-5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 inline-flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    {i + 1}
+                  </span>
+                  <span className="font-light leading-relaxed">{step}</span>
+                </li>
+              ))}
+            </ol>
+
+            <div className="xl:col-span-6 rounded-lg border border-slate-200 bg-white overflow-hidden">
+              <div className="px-2.5 py-1.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono font-medium text-slate-700 truncate">
+                  {guide.domain}
+                </span>
+                <span className="text-[11px] font-light text-slate-900">Minh họa vị trí nút</span>
+              </div>
+              <div className="grid grid-cols-12 min-h-[104px]">
+                <div className="col-span-5 border-r border-slate-100 p-2 space-y-1 bg-slate-50/40">
+                  {guide.sidebarItems.map((item, idx) => (
+                    <div
+                      key={item}
+                      className={`px-2 py-1 rounded text-[11px] truncate ${
+                        idx === guide.activeNavIndex
+                          ? 'bg-white border border-slate-200 font-semibold text-slate-900'
+                          : 'font-light text-slate-700'
+                      }`}
+                    >
+                      {item}
+                    </div>
+                  ))}
+                </div>
+                <div className="col-span-7 p-2.5 flex flex-col justify-between gap-2">
+                  <div className="text-[11px] font-semibold text-slate-900">{guide.panelHeader}</div>
+                  <div className="border-2 border-rose-500 bg-rose-50/40 rounded-md px-2.5 py-1.5 space-y-0.5">
+                    <div className="text-[11px] font-bold text-rose-700">{guide.highlightAction}</div>
+                    <div className="text-[11px] font-light text-slate-900">{guide.highlightSub}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function SpokeSection({ id, title, description, children }) {
   return (
@@ -2272,7 +2499,15 @@ export function SimpleSettingsPage({
   onSignInGoogle,
   onNavigateTab,
   onOpenTour,
+  roleMode = 'owner',
+  isDemoMode = false,
 }) {
+  const effectiveRoleMode =
+    roleMode !== 'owner'
+      ? roleMode
+      : user?.uid && workspace?.ownerUid && workspace.ownerUid !== user.uid
+      ? 'staff'
+      : 'owner';
   const resolvedWsId = wsId || workspace?.wsId || '';
   const scope = brandScopeKey || resolvedWsId || industryId || 'retail_fnb';
   const sk = (k) => `${k}_${scope}`;
@@ -2525,6 +2760,21 @@ export function SimpleSettingsPage({
   const [pendingIndustryId, setPendingIndustryId] = useState('');
   const ensuredShopCodeRef = useRef('');
   const [slugCopied, setSlugCopied] = useState(false);
+  const [shopCodeCopied, setShopCodeCopied] = useState(false);
+  const [ownerCodeCopied, setOwnerCodeCopied] = useState(false);
+  const ownerDisplayCode = useMemo(
+    () => formatOwnerCode(workspace?.ownerUid || user?.uid || ''),
+    [workspace?.ownerUid, user?.uid]
+  );
+  const [defaultCarrier, setDefaultCarrier] = useState(() => workspace?.defaultCarrier || 'self');
+  const [notificationSettings, setNotificationSettings] = useState(() => ({
+    ...DEFAULT_NOTIFICATION_SETTINGS,
+    ...(workspace?.notificationSettings || {}),
+    emailRecipientRoles: {
+      ...DEFAULT_NOTIFICATION_SETTINGS.emailRecipientRoles,
+      ...(workspace?.notificationSettings?.emailRecipientRoles || {}),
+    },
+  }));
   const [enabledPayMethods, setEnabledPayMethods] = useState(() => {
     if (workspace?.enabledPayMethods && typeof workspace.enabledPayMethods === 'object') {
       return workspace.enabledPayMethods;
@@ -2883,6 +3133,8 @@ export function SimpleSettingsPage({
       transferNoteTemplate: transferNoteTemplate.trim() || '{MaDon}',
       printCopies: Math.max(1, Number(printCopies) || 1),
       invoiceToggles,
+      defaultCarrier,
+      notificationSettings,
     };
 
     if (typeof onWorkspaceUpdate === 'function') {
@@ -2971,6 +3223,8 @@ export function SimpleSettingsPage({
     transferNoteTemplate,
     printCopies,
     invoiceToggles,
+    defaultCarrier,
+    notificationSettings,
   ]);
 
   const handleSave = (e) => {
@@ -3033,6 +3287,487 @@ export function SimpleSettingsPage({
   const [confirmClearDemo, setConfirmClearDemo] = useState(false);
   const [clearingDemo, setClearingDemo] = useState(false);
   const [clearedDemoMsg, setClearedDemoMsg] = useState('');
+
+  // Viettel Post Integration state (Spoke 'shipping')
+  const [vtpLoading, setVtpLoading] = useState(false);
+  const [vtpSaving, setVtpSaving] = useState(false);
+  const [vtpRefreshingStores, setVtpRefreshingStores] = useState(false);
+  const [vtpDisconnecting, setVtpDisconnecting] = useState(false);
+  const [vtpTokenInput, setVtpTokenInput] = useState('');
+  const [vtpShowToken, setVtpShowToken] = useState(false);
+  const [vtpConnected, setVtpConnected] = useState(() => Boolean(workspace?.vtpConnected));
+  const [vtpTokenMasked, setVtpTokenMasked] = useState('');
+  const [vtpPickupStores, setVtpPickupStores] = useState([]);
+  const [vtpDefaultStoreId, setVtpDefaultStoreId] = useState('');
+  const [vtpDefaultStoreName, setVtpDefaultStoreName] = useState(() => workspace?.vtpPickupStoreName || '');
+  const [vtpDefaultService, setVtpDefaultService] = useState(() => workspace?.vtpDefaultService || 'LCOD');
+  const [vtpAutoSyncCod, setVtpAutoSyncCod] = useState(true);
+  const [vtpWebhookUrl, setVtpWebhookUrl] = useState('');
+  const [vtpWebhookCopied, setVtpWebhookCopied] = useState(false);
+  const [vtpFeedback, setVtpFeedback] = useState({ tone: '', text: '' });
+  const [confirmDisconnectVtp, setConfirmDisconnectVtp] = useState(false);
+
+  // Giao Hàng Nhanh (GHN) Integration state (Spoke 'shipping')
+  const [ghnLoading, setGhnLoading] = useState(false);
+  const [ghnSaving, setGhnSaving] = useState(false);
+  const [ghnRefreshingStores, setGhnRefreshingStores] = useState(false);
+  const [ghnDisconnecting, setGhnDisconnecting] = useState(false);
+  const [ghnTokenInput, setGhnTokenInput] = useState('');
+  const [ghnShowToken, setGhnShowToken] = useState(false);
+  const [ghnConnected, setGhnConnected] = useState(() => Boolean(workspace?.ghnConnected));
+  const [ghnTokenMasked, setGhnTokenMasked] = useState('');
+  const [ghnShops, setGhnShops] = useState([]);
+  const [ghnShopId, setGhnShopId] = useState(() =>
+    workspace?.ghnShopId ? String(workspace.ghnShopId) : ''
+  );
+  const [ghnShopName, setGhnShopName] = useState(() => workspace?.ghnShopName || '');
+  const [ghnServiceTypeId, setGhnServiceTypeId] = useState(() =>
+    String(workspace?.ghnServiceTypeId || 2)
+  );
+  const [ghnRequiredNote, setGhnRequiredNote] = useState('CHOXEMHANGKHONGTHU');
+  const [ghnAutoSyncCod, setGhnAutoSyncCod] = useState(true);
+  const [ghnWebhookUrl, setGhnWebhookUrl] = useState('');
+  const [ghnWebhookCopied, setGhnWebhookCopied] = useState(false);
+  const [ghnFeedback, setGhnFeedback] = useState({ tone: '', text: '' });
+  const [confirmDisconnectGhn, setConfirmDisconnectGhn] = useState(false);
+
+  // Giao Hàng Tiết Kiệm (GHTK) Integration state (Spoke 'shipping')
+  const [ghtkLoading, setGhtkLoading] = useState(false);
+  const [ghtkSaving, setGhtkSaving] = useState(false);
+  const [ghtkRefreshingStores, setGhtkRefreshingStores] = useState(false);
+  const [ghtkDisconnecting, setGhtkDisconnecting] = useState(false);
+  const [ghtkTokenInput, setGhtkTokenInput] = useState('');
+  const [ghtkShowToken, setGhtkShowToken] = useState(false);
+  const [ghtkConnected, setGhtkConnected] = useState(() => Boolean(workspace?.ghtkConnected));
+  const [ghtkTokenMasked, setGhtkTokenMasked] = useState('');
+  const [ghtkPickupAddresses, setGhtkPickupAddresses] = useState([]);
+  const [ghtkDefaultPickId, setGhtkDefaultPickId] = useState('');
+  const [ghtkDefaultPickName, setGhtkDefaultPickName] = useState(() => workspace?.ghtkPickupName || '');
+  const [ghtkDefaultTransport, setGhtkDefaultTransport] = useState('road');
+  const [ghtkAutoSyncCod, setGhtkAutoSyncCod] = useState(true);
+  const [ghtkWebhookUrl, setGhtkWebhookUrl] = useState('');
+  const [ghtkWebhookCopied, setGhtkWebhookCopied] = useState(false);
+  const [ghtkFeedback, setGhtkFeedback] = useState({ tone: '', text: '' });
+  const [confirmDisconnectGhtk, setConfirmDisconnectGhtk] = useState(false);
+
+  useEffect(() => {
+    if (settingsTab !== 'shipping' || isDemoMode || !user?.uid || !resolvedWsId) return undefined;
+    let cancelled = false;
+    setVtpLoading(true);
+    setVtpFeedback({ tone: '', text: '' });
+    getVtpConfig(user, resolvedWsId)
+      .then((res) => {
+        if (cancelled) return;
+        setVtpConnected(Boolean(res?.connected));
+        setVtpTokenMasked(res?.tokenMasked || '');
+        setVtpPickupStores(Array.isArray(res?.pickupStores) ? res.pickupStores : []);
+        setVtpDefaultStoreId(res?.defaultPickupStoreId || '');
+        setVtpDefaultStoreName(res?.defaultPickupStoreName || '');
+        setVtpDefaultService(res?.defaultServiceCode || 'LCOD');
+        setVtpAutoSyncCod(res?.autoSyncCod !== false);
+        setVtpWebhookUrl(res?.webhookUrl || '');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setVtpFeedback({
+          tone: 'err',
+          text: err?.message || 'Không tải được trạng thái kết nối Viettel Post.',
+        });
+      })
+      .finally(() => {
+        if (!cancelled) setVtpLoading(false);
+      });
+
+    setGhnLoading(true);
+    setGhnFeedback({ tone: '', text: '' });
+    getGhnConfig(user, resolvedWsId)
+      .then((res) => {
+        if (cancelled) return;
+        setGhnConnected(Boolean(res?.connected));
+        setGhnTokenMasked(res?.tokenMasked || '');
+        setGhnShops(Array.isArray(res?.shops) ? res.shops : []);
+        setGhnShopId(res?.shopId ? String(res.shopId) : '');
+        setGhnShopName(res?.shopName || '');
+        setGhnServiceTypeId(String(res?.defaultServiceTypeId || 2));
+        setGhnRequiredNote(res?.defaultRequiredNote || 'CHOXEMHANGKHONGTHU');
+        setGhnAutoSyncCod(res?.autoSyncCod !== false);
+        setGhnWebhookUrl(res?.webhookUrl || '');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setGhnFeedback({
+          tone: 'err',
+          text: err?.message || 'Không tải được trạng thái kết nối GHN.',
+        });
+      })
+      .finally(() => {
+        if (!cancelled) setGhnLoading(false);
+      });
+
+    setGhtkLoading(true);
+    setGhtkFeedback({ tone: '', text: '' });
+    getGhtkConfig(user, resolvedWsId)
+      .then((res) => {
+        if (cancelled) return;
+        setGhtkConnected(Boolean(res?.connected));
+        setGhtkTokenMasked(res?.tokenMasked || '');
+        setGhtkPickupAddresses(Array.isArray(res?.pickupAddresses) ? res.pickupAddresses : []);
+        setGhtkDefaultPickId(res?.defaultPickAddressId ? String(res.defaultPickAddressId) : '');
+        setGhtkDefaultPickName(res?.defaultPickName || '');
+        setGhtkDefaultTransport(res?.defaultTransport || 'road');
+        setGhtkAutoSyncCod(res?.autoSyncCod !== false);
+        setGhtkWebhookUrl(res?.webhookUrl || '');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setGhtkFeedback({
+          tone: 'err',
+          text: err?.message || 'Không tải được trạng thái kết nối GHTK.',
+        });
+      })
+      .finally(() => {
+        if (!cancelled) setGhtkLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [settingsTab, isDemoMode, user?.uid, resolvedWsId]);
+
+  const handleSaveVtpConfig = async (e) => {
+    e?.preventDefault?.();
+    if (vtpSaving || effectiveRoleMode !== 'owner') return;
+    if (!user?.uid || !resolvedWsId || isDemoMode) {
+      setVtpFeedback({ tone: 'err', text: 'Vui lòng đăng nhập tài khoản Chủ cửa hàng để lưu cấu hình Viettel Post.' });
+      return;
+    }
+    const cleanToken = vtpTokenInput.trim();
+    if (!vtpConnected && !cleanToken) {
+      setVtpFeedback({ tone: 'err', text: 'Vui lòng nhập API Token Viettel Post để kiểm tra và kết nối.' });
+      return;
+    }
+    setVtpSaving(true);
+    setVtpFeedback({ tone: '', text: '' });
+    try {
+      const res = await saveVtpConfig(user, resolvedWsId, {
+        ...(cleanToken ? { token: cleanToken } : {}),
+        defaultPickupStoreId: vtpDefaultStoreId,
+        defaultServiceCode: vtpDefaultService,
+        autoSyncCod: vtpAutoSyncCod,
+      });
+      setVtpConnected(Boolean(res?.connected));
+      setVtpTokenMasked(res?.tokenMasked || vtpTokenMasked);
+      setVtpPickupStores(Array.isArray(res?.pickupStores) ? res.pickupStores : []);
+      setVtpDefaultStoreId(res?.defaultPickupStoreId || '');
+      setVtpDefaultStoreName(res?.defaultPickupStoreName || '');
+      setVtpDefaultService(res?.defaultServiceCode || vtpDefaultService);
+      setVtpAutoSyncCod(res?.autoSyncCod !== false);
+      setVtpWebhookUrl(res?.webhookUrl || '');
+      setVtpTokenInput('');
+      setVtpShowToken(false);
+      onWorkspaceUpdate?.({
+        vtpConnected: Boolean(res?.connected),
+        vtpDefaultService: res?.defaultServiceCode || vtpDefaultService,
+        vtpPickupStoreName: res?.defaultPickupStoreName || '',
+      });
+      onLogAudit?.('CONFIG', 'Kết nối vận chuyển', 'Cập nhật cấu hình Viettel Post');
+      setVtpFeedback({
+        tone: 'ok',
+        text: cleanToken
+          ? 'Đã xác thực Token và lưu cấu hình Viettel Post thành công.'
+          : 'Đã lưu cấu hình vận chuyển Viettel Post.',
+      });
+    } catch (err) {
+      setVtpFeedback({
+        tone: 'err',
+        text: err?.message || 'Token Viettel Post không hợp lệ hoặc không thể kết nối.',
+      });
+    } finally {
+      setVtpSaving(false);
+    }
+  };
+
+  const handleRefreshVtpStores = async () => {
+    if (vtpRefreshingStores || !user?.uid || !resolvedWsId || isDemoMode) return;
+    setVtpRefreshingStores(true);
+    setVtpFeedback({ tone: '', text: '' });
+    try {
+      const res = await refreshVtpStores(user, resolvedWsId);
+      const stores = Array.isArray(res?.pickupStores) ? res.pickupStores : [];
+      setVtpPickupStores(stores);
+      if (!vtpDefaultStoreId && stores[0]?.groupaddressId) {
+        setVtpDefaultStoreId(stores[0].groupaddressId);
+        setVtpDefaultStoreName(stores[0].name || '');
+      }
+      setVtpFeedback({
+        tone: 'ok',
+        text: `Đã cập nhật ${stores.length} kho lấy hàng từ Viettel Post.`,
+      });
+    } catch (err) {
+      setVtpFeedback({
+        tone: 'err',
+        text: err?.message || 'Không thể tải danh sách kho lấy hàng Viettel Post.',
+      });
+    } finally {
+      setVtpRefreshingStores(false);
+    }
+  };
+
+  const handleExecuteDisconnectVtp = async () => {
+    if (vtpDisconnecting || !user?.uid || !resolvedWsId || effectiveRoleMode !== 'owner') return;
+    setVtpDisconnecting(true);
+    setVtpFeedback({ tone: '', text: '' });
+    try {
+      await deleteVtpConfig(user, resolvedWsId);
+      setVtpConnected(false);
+      setVtpTokenMasked('');
+      setVtpTokenInput('');
+      setVtpShowToken(false);
+      setVtpPickupStores([]);
+      setVtpDefaultStoreId('');
+      setVtpDefaultStoreName('');
+      setVtpWebhookUrl('');
+      onWorkspaceUpdate?.({
+        vtpConnected: false,
+        vtpDefaultService: '',
+        vtpPickupStoreName: '',
+      });
+      onLogAudit?.('CONFIG', 'Kết nối vận chuyển', 'Ngắt kết nối tài khoản Viettel Post');
+      setVtpFeedback({ tone: 'ok', text: 'Đã ngắt kết nối tài khoản Viettel Post.' });
+    } catch (err) {
+      setVtpFeedback({
+        tone: 'err',
+        text: err?.message || 'Không thể ngắt kết nối Viettel Post.',
+      });
+    } finally {
+      setVtpDisconnecting(false);
+      setConfirmDisconnectVtp(false);
+    }
+  };
+
+  const handleSaveGhnConfig = async (e) => {
+    e?.preventDefault?.();
+    if (ghnSaving || effectiveRoleMode !== 'owner') return;
+    if (!user?.uid || !resolvedWsId || isDemoMode) {
+      setGhnFeedback({ tone: 'err', text: 'Vui lòng đăng nhập tài khoản Chủ cửa hàng để lưu cấu hình GHN.' });
+      return;
+    }
+    const cleanToken = ghnTokenInput.trim();
+    if (!ghnConnected && !cleanToken) {
+      setGhnFeedback({ tone: 'err', text: 'Vui lòng nhập API Token GHN để kiểm tra và kết nối.' });
+      return;
+    }
+    setGhnSaving(true);
+    setGhnFeedback({ tone: '', text: '' });
+    try {
+      const res = await saveGhnConfig(user, resolvedWsId, {
+        ...(cleanToken ? { token: cleanToken } : {}),
+        shopId: ghnShopId ? Number(ghnShopId) || ghnShopId : '',
+        defaultServiceTypeId: Number(ghnServiceTypeId) || 2,
+        defaultRequiredNote: ghnRequiredNote || 'CHOXEMHANGKHONGTHU',
+        autoSyncCod: ghnAutoSyncCod,
+      });
+      setGhnConnected(Boolean(res?.connected));
+      setGhnTokenMasked(res?.tokenMasked || ghnTokenMasked);
+      setGhnShops(Array.isArray(res?.shops) ? res.shops : []);
+      setGhnShopId(res?.shopId ? String(res.shopId) : '');
+      setGhnShopName(res?.shopName || '');
+      setGhnServiceTypeId(String(res?.defaultServiceTypeId || ghnServiceTypeId || 2));
+      setGhnRequiredNote(res?.defaultRequiredNote || ghnRequiredNote);
+      setGhnAutoSyncCod(res?.autoSyncCod !== false);
+      setGhnWebhookUrl(res?.webhookUrl || '');
+      setGhnTokenInput('');
+      setGhnShowToken(false);
+      onWorkspaceUpdate?.({
+        ghnConnected: Boolean(res?.connected),
+        ghnShopId: res?.shopId || '',
+        ghnShopName: res?.shopName || '',
+        ghnServiceTypeId: Number(res?.defaultServiceTypeId || ghnServiceTypeId || 2),
+      });
+      onLogAudit?.('CONFIG', 'Kết nối vận chuyển', 'Cập nhật cấu hình Giao Hàng Nhanh (GHN)');
+      setGhnFeedback({
+        tone: 'ok',
+        text: cleanToken
+          ? 'Đã xác thực Token và lưu cấu hình GHN thành công.'
+          : 'Đã lưu cấu hình vận chuyển GHN.',
+      });
+    } catch (err) {
+      setGhnFeedback({
+        tone: 'err',
+        text: err?.message || 'Token GHN không hợp lệ hoặc không thể kết nối.',
+      });
+    } finally {
+      setGhnSaving(false);
+    }
+  };
+
+  const handleRefreshGhnStores = async () => {
+    if (ghnRefreshingStores || !user?.uid || !resolvedWsId || isDemoMode) return;
+    setGhnRefreshingStores(true);
+    setGhnFeedback({ tone: '', text: '' });
+    try {
+      const res = await refreshGhnStores(user, resolvedWsId);
+      const shops = Array.isArray(res?.shops) ? res.shops : [];
+      setGhnShops(shops);
+      if (!ghnShopId && shops[0]?.shopId) {
+        setGhnShopId(String(shops[0].shopId));
+        setGhnShopName(shops[0].name || '');
+      }
+      setGhnFeedback({
+        tone: 'ok',
+        text: `Đã cập nhật ${shops.length} ShopID từ Giao Hàng Nhanh.`,
+      });
+    } catch (err) {
+      setGhnFeedback({
+        tone: 'err',
+        text: err?.message || 'Không thể tải danh sách ShopID từ GHN.',
+      });
+    } finally {
+      setGhnRefreshingStores(false);
+    }
+  };
+
+  const handleExecuteDisconnectGhn = async () => {
+    if (ghnDisconnecting || !user?.uid || !resolvedWsId || effectiveRoleMode !== 'owner') return;
+    setGhnDisconnecting(true);
+    setGhnFeedback({ tone: '', text: '' });
+    try {
+      await deleteGhnConfig(user, resolvedWsId);
+      setGhnConnected(false);
+      setGhnTokenMasked('');
+      setGhnTokenInput('');
+      setGhnShowToken(false);
+      setGhnShops([]);
+      setGhnShopId('');
+      setGhnShopName('');
+      setGhnWebhookUrl('');
+      onWorkspaceUpdate?.({
+        ghnConnected: false,
+        ghnShopId: '',
+        ghnShopName: '',
+        ghnServiceTypeId: 2,
+      });
+      onLogAudit?.('CONFIG', 'Kết nối vận chuyển', 'Ngắt kết nối tài khoản Giao Hàng Nhanh (GHN)');
+      setGhnFeedback({ tone: 'ok', text: 'Đã ngắt kết nối tài khoản GHN.' });
+    } catch (err) {
+      setGhnFeedback({
+        tone: 'err',
+        text: err?.message || 'Không thể ngắt kết nối GHN.',
+      });
+    } finally {
+      setGhnDisconnecting(false);
+      setConfirmDisconnectGhn(false);
+    }
+  };
+
+  const handleSaveGhtkConfig = async (e) => {
+    e?.preventDefault?.();
+    if (ghtkSaving || effectiveRoleMode !== 'owner') return;
+    if (!user?.uid || !resolvedWsId || isDemoMode) {
+      setGhtkFeedback({ tone: 'err', text: 'Vui lòng đăng nhập tài khoản Chủ cửa hàng để lưu cấu hình GHTK.' });
+      return;
+    }
+    const cleanToken = ghtkTokenInput.trim();
+    if (!ghtkConnected && !cleanToken) {
+      setGhtkFeedback({ tone: 'err', text: 'Vui lòng nhập API Token GHTK để kiểm tra và kết nối.' });
+      return;
+    }
+    setGhtkSaving(true);
+    setGhtkFeedback({ tone: '', text: '' });
+    try {
+      const res = await saveGhtkConfig(user, resolvedWsId, {
+        ...(cleanToken ? { token: cleanToken } : {}),
+        defaultPickAddressId: ghtkDefaultPickId,
+        defaultTransport: ghtkDefaultTransport || 'road',
+        autoSyncCod: ghtkAutoSyncCod,
+      });
+      setGhtkConnected(Boolean(res?.connected));
+      setGhtkTokenMasked(res?.tokenMasked || ghtkTokenMasked);
+      setGhtkPickupAddresses(Array.isArray(res?.pickupAddresses) ? res.pickupAddresses : []);
+      setGhtkDefaultPickId(res?.defaultPickAddressId ? String(res.defaultPickAddressId) : '');
+      setGhtkDefaultPickName(res?.defaultPickName || '');
+      setGhtkDefaultTransport(res?.defaultTransport || ghtkDefaultTransport || 'road');
+      setGhtkAutoSyncCod(res?.autoSyncCod !== false);
+      setGhtkWebhookUrl(res?.webhookUrl || '');
+      setGhtkTokenInput('');
+      setGhtkShowToken(false);
+      onWorkspaceUpdate?.({
+        ghtkConnected: Boolean(res?.connected),
+        ghtkPickupName: res?.defaultPickName || '',
+      });
+      onLogAudit?.('CONFIG', 'Kết nối vận chuyển', 'Cập nhật cấu hình Giao Hàng Tiết Kiệm (GHTK)');
+      setGhtkFeedback({
+        tone: 'ok',
+        text: cleanToken
+          ? 'Đã xác thực Token và lưu cấu hình GHTK thành công.'
+          : 'Đã lưu cấu hình vận chuyển GHTK.',
+      });
+    } catch (err) {
+      setGhtkFeedback({
+        tone: 'err',
+        text: err?.message || 'Token GHTK không hợp lệ hoặc không thể kết nối.',
+      });
+    } finally {
+      setGhtkSaving(false);
+    }
+  };
+
+  const handleRefreshGhtkStores = async () => {
+    if (ghtkRefreshingStores || !user?.uid || !resolvedWsId || isDemoMode) return;
+    setGhtkRefreshingStores(true);
+    setGhtkFeedback({ tone: '', text: '' });
+    try {
+      const res = await refreshGhtkStores(user, resolvedWsId);
+      const list = Array.isArray(res?.pickupAddresses) ? res.pickupAddresses : [];
+      setGhtkPickupAddresses(list);
+      if (!ghtkDefaultPickId && list[0]?.pickAddressId) {
+        setGhtkDefaultPickId(String(list[0].pickAddressId));
+        setGhtkDefaultPickName(list[0].pickName || '');
+      }
+      setGhtkFeedback({
+        tone: 'ok',
+        text: `Đã cập nhật ${list.length} kho lấy hàng từ GHTK.`,
+      });
+    } catch (err) {
+      setGhtkFeedback({
+        tone: 'err',
+        text: err?.message || 'Không thể tải danh sách kho lấy hàng GHTK.',
+      });
+    } finally {
+      setGhtkRefreshingStores(false);
+    }
+  };
+
+  const handleExecuteDisconnectGhtk = async () => {
+    if (ghtkDisconnecting || !user?.uid || !resolvedWsId || effectiveRoleMode !== 'owner') return;
+    setGhtkDisconnecting(true);
+    setGhtkFeedback({ tone: '', text: '' });
+    try {
+      await deleteGhtkConfig(user, resolvedWsId);
+      setGhtkConnected(false);
+      setGhtkTokenMasked('');
+      setGhtkTokenInput('');
+      setGhtkShowToken(false);
+      setGhtkPickupAddresses([]);
+      setGhtkDefaultPickId('');
+      setGhtkDefaultPickName('');
+      setGhtkWebhookUrl('');
+      onWorkspaceUpdate?.({
+        ghtkConnected: false,
+        ghtkPickupName: '',
+      });
+      onLogAudit?.('CONFIG', 'Kết nối vận chuyển', 'Ngắt kết nối tài khoản Giao Hàng Tiết Kiệm (GHTK)');
+      setGhtkFeedback({ tone: 'ok', text: 'Đã ngắt kết nối tài khoản GHTK.' });
+    } catch (err) {
+      setGhtkFeedback({
+        tone: 'err',
+        text: err?.message || 'Không thể ngắt kết nối GHTK.',
+      });
+    } finally {
+      setGhtkDisconnecting(false);
+      setConfirmDisconnectGhtk(false);
+    }
+  };
 
   const previewQrUrl = useMemo(() => {
     if (!bankBin || !bankAcc.trim()) return '';
@@ -3227,6 +3962,18 @@ export function SimpleSettingsPage({
             title: 'Thiết lập đơn hàng & Ca làm',
             desc: 'Tiền tố mã đơn, khóa sửa giờ giao dịch, bật/tắt kết ca & kênh bán nội bộ',
             icon: Receipt,
+          },
+          {
+            id: 'shipping',
+            title: 'Kết nối vận chuyển',
+            desc: 'ĐVVC mặc định, kết nối Viettel Post, GHN, GHTK & hướng dẫn lấy Token',
+            icon: Truck,
+          },
+          {
+            id: 'notifications',
+            title: 'Cài đặt thông báo',
+            desc: 'Cảnh báo tồn kho, nhắc COD, chênh lệch két, âm thanh POS & email tổng kết',
+            icon: Bell,
           },
           {
             id: 'payment',
@@ -4012,31 +4759,31 @@ export function SimpleSettingsPage({
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Spoke Sub-Page Top Bar (ONLY shown when inside a Spoke) */}
       {settingsTab !== 'hub' && (
-        <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3 min-w-0 flex-wrap">
+        <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
             <button
               type="button"
               onClick={() => {
                 setActiveCatalogId(null);
                 setSettingsTab('hub');
               }}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[var(--fdl-primary-text)] transition shrink-0"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[var(--fdl-primary-text)] transition whitespace-nowrap shrink-0"
             >
               <ChevronLeft className="w-4 h-4 shrink-0" />
               <span>Quay lại thiết lập cửa hàng</span>
             </button>
-            <span className="text-slate-300 select-none">/</span>
+            <span className="text-slate-300 select-none shrink-0">/</span>
             <h1 className="text-sm sm:text-base font-bold font-heading text-slate-900 truncate">
               {SPOKE_TITLES[settingsTab] || 'Thiết lập cửa hàng'}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {saveStatus === 'saving' && (
-              <span className="text-[11px] font-light text-slate-900">Đang lưu...</span>
+              <span className="text-[11px] font-light text-slate-900 whitespace-nowrap">Đang lưu...</span>
             )}
             {saveStatus === 'saved' && (
-              <span className="text-[11px] font-semibold text-[var(--fdl-primary-text)]">Đã lưu tự động</span>
+              <span className="text-[11px] font-semibold text-[var(--fdl-primary-text)] whitespace-nowrap">Đã lưu tự động</span>
             )}
             <button
               type="button"
@@ -4047,7 +4794,7 @@ export function SimpleSettingsPage({
               }
               title="Hướng dẫn nhanh"
               aria-label="Hướng dẫn nhanh"
-              className="h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center transition"
+              className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center transition shrink-0"
             >
               <HelpCircle className="w-4 h-4" />
             </button>
@@ -4233,6 +4980,62 @@ export function SimpleSettingsPage({
                         Đang khởi tạo mã link truy cập riêng cho nhân viên...
                       </div>
                     )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                      <div className="space-y-1">
+                        <div className="text-[11px] font-light text-slate-900">Mã cửa hàng</div>
+                        <div className="flex items-center gap-1.5">
+                          <div className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono font-semibold text-slate-900 flex items-center truncate">
+                            {isValidShopCode(shopCode) ? shopCode.trim() : 'Chưa cấp'}
+                          </div>
+                          {isValidShopCode(shopCode) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard
+                                  ?.writeText(shopCode.trim())
+                                  .then(() => {
+                                    setShopCodeCopied(true);
+                                    setTimeout(() => setShopCodeCopied(false), 2000);
+                                  })
+                                  .catch(() => {});
+                              }}
+                              className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0 transition"
+                            >
+                              <Copy className="w-3.5 h-3.5 text-slate-500" />
+                              <span>{shopCodeCopied ? 'Đã chép' : 'Chép'}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="text-[11px] font-light text-slate-900">Mã Chủ cửa hàng</div>
+                        <div className="flex items-center gap-1.5">
+                          <div className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono font-semibold text-slate-900 flex items-center truncate">
+                            {ownerDisplayCode || 'Chưa cấp'}
+                          </div>
+                          {ownerDisplayCode && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard
+                                  ?.writeText(ownerDisplayCode)
+                                  .then(() => {
+                                    setOwnerCodeCopied(true);
+                                    setTimeout(() => setOwnerCodeCopied(false), 2000);
+                                  })
+                                  .catch(() => {});
+                              }}
+                              className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0 transition"
+                            >
+                              <Copy className="w-3.5 h-3.5 text-slate-500" />
+                              <span>{ownerCodeCopied ? 'Đã chép' : 'Chép'}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </SpokeSection>
@@ -5061,6 +5864,944 @@ export function SimpleSettingsPage({
                 description="Quản lý nhãn nguồn đơn tự định nghĩa tại cửa hàng (Tại quán, Mang đi, Giao tận nơi, Đặt lịch, Online...)."
               >
                 {renderCatalogDrillList(['salesChannels'], false)}
+              </SpokeSection>
+            </div>
+          )}
+
+          {/* ==================== SPOKE 6B: KẾT NỐI VẬN CHUYỂN (ĐVVC MẶC ĐỊNH, VTP, GHN, GHTK, J&T) ==================== */}
+          {settingsTab === 'shipping' && (
+            <div className="space-y-10">
+              <SpokeSection
+                id="sec-shipping-default"
+                title="Đối tác giao hàng mặc định của cửa hàng"
+                description="Chọn đơn vị vận chuyển ưu tiên để tự động điền sẵn trên POS Bán giao hàng, Đơn hàng mới và mẫu Xuất Excel ĐVVC."
+              >
+                <div className="space-y-3">
+                  <div className="max-w-md">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Đơn vị vận chuyển mặc định
+                    </label>
+                    <SaasSelect
+                      size="md"
+                      value={defaultCarrier}
+                      onChange={(val) => {
+                        setDefaultCarrier(val);
+                        onWorkspaceUpdate?.({ defaultCarrier: val });
+                      }}
+                      options={DEFAULT_CARRIER_OPTIONS.map((opt) => ({
+                        value: opt.id,
+                        label: opt.label,
+                      }))}
+                    />
+                  </div>
+                  <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
+                    <strong className="font-semibold">J&amp;T Express:</strong> Hiện không hỗ trợ cấp API Token cá nhân để đẩy đơn trực tiếp. Khi chọn J&amp;T Express, cửa hàng sử dụng nút{' '}
+                    <strong className="font-semibold">Xuất Excel ĐVVC</strong> tại màn hình Đơn hàng để tải lên cổng J&amp;T Express theo đúng mẫu chuẩn.
+                  </div>
+                </div>
+              </SpokeSection>
+
+              <form onSubmit={handleSaveVtpConfig}>
+                <SpokeSection
+                  id="sec-shipping-vtp"
+                  title="Tài khoản Viettel Post (2 chiều)"
+                  description="Kết nối API Token từ Viettel Post để đẩy đơn 1 chạm, lấy mã vận đơn tự động và đồng bộ trạng thái giao hàng."
+                >
+                  {!user || isDemoMode ? (
+                    <div className="space-y-3">
+                      <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
+                        Vui lòng đăng nhập bằng tài khoản Chủ cửa hàng thật để kết nối API Viettel Post.
+                      </div>
+                      <TokenGuidePanel carrier="vtp" connected={false} />
+                    </div>
+                  ) : effectiveRoleMode !== 'owner' ? (
+                    <div className="space-y-4">
+                      <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
+                        Chỉ <strong className="font-semibold">Chủ cửa hàng</strong> mới có quyền cập nhật hoặc ngắt kết nối API Token Viettel Post.
+                      </div>
+                      <div className="divide-y divide-slate-100 border-t border-b border-slate-100 text-xs">
+                        <div className="py-2.5 flex items-center justify-between gap-3">
+                          <span className="font-light text-slate-900">Trạng thái kết nối</span>
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                            <span className={`w-2 h-2 rounded-full ${vtpConnected ? 'bg-[var(--fdl-primary)]' : 'bg-slate-400'}`} />
+                            <span>{vtpLoading ? 'Đang kiểm tra...' : vtpConnected ? 'Đã kết nối' : 'Chưa kết nối'}</span>
+                          </span>
+                        </div>
+                        {vtpConnected && (
+                          <>
+                            <div className="py-2.5 flex items-center justify-between gap-3">
+                              <span className="font-light text-slate-900">Kho lấy hàng mặc định</span>
+                              <span className="font-medium text-slate-900">{vtpDefaultStoreName || 'Chưa chọn'}</span>
+                            </div>
+                            <div className="py-2.5 flex items-center justify-between gap-3">
+                              <span className="font-light text-slate-900">Dịch vụ mặc định</span>
+                              <span className="font-mono font-semibold text-slate-900">{vtpDefaultService}</span>
+                            </div>
+                            <div className="py-2.5 flex items-center justify-between gap-3">
+                              <span className="font-light text-slate-900">Tự động đối soát COD về Sổ quỹ</span>
+                              <span className="font-medium text-slate-900">{vtpAutoSyncCod ? 'Đang bật' : 'Đang tắt'}</span>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-100">
+                        <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900">
+                          <span className={`w-2 h-2 rounded-full ${vtpConnected ? 'bg-[var(--fdl-primary)]' : 'bg-slate-300'}`} />
+                          <span>{vtpLoading ? 'Đang kiểm tra kết nối...' : vtpConnected ? 'Đã kết nối Viettel Post' : 'Chưa kết nối Viettel Post'}</span>
+                        </div>
+                        {vtpConnected && vtpTokenMasked && (
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-mono font-semibold text-slate-700">
+                            Token: {vtpTokenMasked}
+                          </span>
+                        )}
+                      </div>
+
+                      {vtpFeedback.text && (
+                        <div
+                          className={`border-l-2 pl-3 py-1 text-xs font-medium ${
+                            vtpFeedback.tone === 'err'
+                              ? 'border-rose-600 text-rose-600'
+                              : 'border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                          }`}
+                        >
+                          {vtpFeedback.text}
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <label htmlFor="vtp-api-token" className="block text-xs font-medium text-slate-700">
+                          {vtpConnected ? 'Cập nhật API Token mới' : 'API Token Viettel Post *'}
+                        </label>
+                        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                          <div className="relative flex-1 min-w-0 w-full">
+                            <input
+                              id="vtp-api-token"
+                              type={vtpShowToken ? 'text' : 'password'}
+                              autoComplete="off"
+                              value={vtpTokenInput}
+                              onChange={(e) => setVtpTokenInput(e.target.value)}
+                              placeholder={vtpConnected ? 'Nhập token mới nếu muốn thay thế...' : 'Dán API Token lấy từ Viettel Post Partner...'}
+                              className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setVtpShowToken((v) => !v)}
+                              aria-label={vtpShowToken ? 'Ẩn Token' : 'Hiện Token'}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                            >
+                              {vtpShowToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                          <button
+                            type="submit"
+                            disabled={vtpSaving}
+                            className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition"
+                          >
+                            {vtpSaving ? 'Đang kiểm tra...' : 'Lưu & Kiểm tra Token'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <TokenGuidePanel carrier="vtp" connected={vtpConnected} />
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="block text-xs font-medium text-slate-700">Kho lấy hàng mặc định</label>
+                            {vtpConnected && (
+                              <button
+                                type="button"
+                                disabled={vtpRefreshingStores}
+                                onClick={handleRefreshVtpStores}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline disabled:opacity-50"
+                              >
+                                <RefreshCw className={`w-3 h-3 ${vtpRefreshingStores ? 'animate-spin' : ''}`} />
+                                <span>Làm mới kho lấy hàng</span>
+                              </button>
+                            )}
+                          </div>
+                          <SaasSelect
+                            size="md"
+                            value={vtpDefaultStoreId}
+                            onChange={setVtpDefaultStoreId}
+                            placeholder={vtpPickupStores.length ? 'Chọn kho lấy hàng...' : 'Chưa có danh sách kho'}
+                            options={
+                              vtpPickupStores.length > 0
+                                ? vtpPickupStores.map((st) => ({
+                                    value: String(st.groupaddressId || ''),
+                                    label: `${st.name || st.groupaddressId}${st.address ? ` — ${st.address}` : ''}`,
+                                  }))
+                                : [{ value: '', label: 'Kết nối Token để tải kho lấy hàng' }]
+                            }
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-medium text-slate-700 mb-1">Dịch vụ mặc định</label>
+                          <SaasSelect
+                            size="md"
+                            value={vtpDefaultService}
+                            onChange={setVtpDefaultService}
+                            options={VTP_SERVICE_OPTIONS}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
+                        <div className="py-3.5 flex items-center justify-between gap-4">
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-slate-900">
+                              Tự động đối soát COD về Sổ quỹ
+                            </div>
+                            <div className="text-[11px] font-light text-slate-900">
+                              Khi Viettel Post báo giao thành công (mã 501), tự động ghi phiếu thu vào Sổ Thu – Chi
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={vtpAutoSyncCod}
+                            aria-label="Tự động đối soát COD Viettel Post về Sổ quỹ"
+                            onClick={() => setVtpAutoSyncCod((v) => !v)}
+                            className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                              vtpAutoSyncCod ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                                vtpAutoSyncCod ? 'translate-x-5' : 'translate-x-0.5'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </div>
+
+                      {vtpConnected && vtpWebhookUrl && (
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-medium text-slate-700">
+                            Webhook URL nhận trạng thái tự động từ Viettel Post
+                          </label>
+                          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                            <input
+                              type="text"
+                              readOnly
+                              value={vtpWebhookUrl}
+                              className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono text-slate-900 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard
+                                  ?.writeText(vtpWebhookUrl)
+                                  .then(() => {
+                                    setVtpWebhookCopied(true);
+                                    setTimeout(() => setVtpWebhookCopied(false), 2000);
+                                  })
+                                  .catch(() => {});
+                              }}
+                              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 transition"
+                            >
+                              <Copy className="w-3.5 h-3.5 text-slate-500" />
+                              <span>{vtpWebhookCopied ? 'Đã chép' : 'Chép URL'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {vtpConnected && (
+                        <div className="pt-2 flex items-center justify-between gap-3 flex-wrap">
+                          <button
+                            type="submit"
+                            disabled={vtpSaving}
+                            className="h-9 px-3.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-[var(--fdl-primary-text)] text-xs font-semibold transition"
+                          >
+                            {vtpSaving ? 'Đang lưu...' : 'Lưu thay đổi cấu hình'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={vtpDisconnecting}
+                            onClick={() => setConfirmDisconnectVtp(true)}
+                            className="h-9 px-3.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Ngắt kết nối</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </SpokeSection>
+              </form>
+
+              <form onSubmit={handleSaveGhnConfig}>
+                <SpokeSection
+                  id="sec-shipping-ghn"
+                  title="Giao Hàng Nhanh (GHN)"
+                  description="Kết nối Token API & ShopID GHN để đẩy đơn hàng nhẹ / hàng nặng trực tiếp, đồng bộ trạng thái và đối soát COD tự động."
+                >
+                  {!user || isDemoMode ? (
+                    <div className="space-y-3">
+                      <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
+                        Vui lòng đăng nhập bằng tài khoản Chủ cửa hàng thật để kết nối API GHN.
+                      </div>
+                      <TokenGuidePanel carrier="ghn" connected={false} />
+                    </div>
+                  ) : effectiveRoleMode !== 'owner' ? (
+                    <div className="space-y-4">
+                      <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
+                        Chỉ <strong className="font-semibold">Chủ cửa hàng</strong> mới có quyền cập nhật hoặc ngắt kết nối API Token GHN.
+                      </div>
+                      <div className="divide-y divide-slate-100 border-t border-b border-slate-100 text-xs">
+                        <div className="py-2.5 flex items-center justify-between gap-3">
+                          <span className="font-light text-slate-900">Trạng thái kết nối</span>
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                            <span className={`w-2 h-2 rounded-full ${ghnConnected ? 'bg-[var(--fdl-primary)]' : 'bg-slate-400'}`} />
+                            <span>{ghnLoading ? 'Đang kiểm tra...' : ghnConnected ? 'Đã kết nối' : 'Chưa kết nối'}</span>
+                          </span>
+                        </div>
+                        {ghnConnected && (
+                          <>
+                            <div className="py-2.5 flex items-center justify-between gap-3">
+                              <span className="font-light text-slate-900">ShopID mặc định</span>
+                              <span className="font-medium text-slate-900">
+                                {ghnShopName ? `${ghnShopName} (${ghnShopId})` : ghnShopId || 'Chưa chọn'}
+                              </span>
+                            </div>
+                            <div className="py-2.5 flex items-center justify-between gap-3">
+                              <span className="font-light text-slate-900">Loại hàng mặc định</span>
+                              <span className="font-medium text-slate-900">
+                                {Number(ghnServiceTypeId) === 5 ? 'Hàng nặng' : 'Hàng nhẹ / Chuẩn'}
+                              </span>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-100">
+                        <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900">
+                          <span className={`w-2 h-2 rounded-full ${ghnConnected ? 'bg-[var(--fdl-primary)]' : 'bg-slate-300'}`} />
+                          <span>{ghnLoading ? 'Đang kiểm tra kết nối...' : ghnConnected ? 'Đã kết nối GHN' : 'Chưa kết nối GHN'}</span>
+                        </div>
+                        {ghnConnected && ghnTokenMasked && (
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-mono font-semibold text-slate-700">
+                            Token: {ghnTokenMasked}
+                          </span>
+                        )}
+                      </div>
+
+                      {ghnFeedback.text && (
+                        <div
+                          className={`border-l-2 pl-3 py-1 text-xs font-medium ${
+                            ghnFeedback.tone === 'err'
+                              ? 'border-rose-600 text-rose-600'
+                              : 'border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                          }`}
+                        >
+                          {ghnFeedback.text}
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <label htmlFor="ghn-api-token" className="block text-xs font-medium text-slate-700">
+                          {ghnConnected ? 'Cập nhật Token API GHN mới' : 'Token API GHN *'}
+                        </label>
+                        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                          <div className="relative flex-1 min-w-0 w-full">
+                            <input
+                              id="ghn-api-token"
+                              type={ghnShowToken ? 'text' : 'password'}
+                              autoComplete="off"
+                              value={ghnTokenInput}
+                              onChange={(e) => setGhnTokenInput(e.target.value)}
+                              placeholder={ghnConnected ? 'Nhập token mới nếu muốn thay thế...' : 'Dán Token API lấy từ khachhang.ghn.vn...'}
+                              className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setGhnShowToken((v) => !v)}
+                              aria-label={ghnShowToken ? 'Ẩn Token GHN' : 'Hiện Token GHN'}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                            >
+                              {ghnShowToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                          <button
+                            type="submit"
+                            disabled={ghnSaving}
+                            className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition"
+                          >
+                            {ghnSaving ? 'Đang kiểm tra...' : 'Lưu & Kiểm tra Token'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <TokenGuidePanel carrier="ghn" connected={ghnConnected} />
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="block text-xs font-medium text-slate-700">ShopID mặc định</label>
+                            {ghnConnected && (
+                              <button
+                                type="button"
+                                disabled={ghnRefreshingStores}
+                                onClick={handleRefreshGhnStores}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline disabled:opacity-50"
+                              >
+                                <RefreshCw className={`w-3 h-3 ${ghnRefreshingStores ? 'animate-spin' : ''}`} />
+                                <span>Làm mới ShopID</span>
+                              </button>
+                            )}
+                          </div>
+                          <SaasSelect
+                            size="md"
+                            value={ghnShopId}
+                            onChange={setGhnShopId}
+                            placeholder={ghnShops.length ? 'Chọn ShopID GHN...' : 'Chưa có danh sách Shop'}
+                            options={
+                              ghnShops.length > 0
+                                ? ghnShops.map((st) => ({
+                                    value: String(st.shopId || ''),
+                                    label: `${st.name || 'Shop'} (${st.shopId})${st.address ? ` — ${st.address}` : ''}`,
+                                  }))
+                                : [{ value: '', label: 'Kết nối Token để tải ShopID' }]
+                            }
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-medium text-slate-700 mb-1">Loại hàng mặc định</label>
+                          <SaasSelect
+                            size="md"
+                            value={ghnServiceTypeId}
+                            onChange={setGhnServiceTypeId}
+                            options={[
+                              { value: '2', label: 'Hàng nhẹ / Chuẩn' },
+                              { value: '5', label: 'Hàng nặng' },
+                            ]}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-medium text-slate-700 mb-1">Yêu cầu xem hàng</label>
+                          <SaasSelect
+                            size="md"
+                            value={ghnRequiredNote}
+                            onChange={setGhnRequiredNote}
+                            options={[
+                              { value: 'CHOXEMHANGKHONGTHU', label: 'Cho xem, không thử' },
+                              { value: 'CHOTHUHANG', label: 'Cho thử hàng' },
+                              { value: 'KHONGCHOXEMHANG', label: 'Không cho xem hàng' },
+                            ]}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
+                        <div className="py-3.5 flex items-center justify-between gap-4">
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-slate-900">
+                              Tự động đối soát COD GHN về Sổ quỹ
+                            </div>
+                            <div className="text-[11px] font-light text-slate-900">
+                              Khi GHN báo giao thành công (delivered), tự động ghi phiếu thu vào Sổ Thu – Chi
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={ghnAutoSyncCod}
+                            aria-label="Tự động đối soát COD GHN về Sổ quỹ"
+                            onClick={() => setGhnAutoSyncCod((v) => !v)}
+                            className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                              ghnAutoSyncCod ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                                ghnAutoSyncCod ? 'translate-x-5' : 'translate-x-0.5'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </div>
+
+                      {ghnConnected && ghnWebhookUrl && (
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-medium text-slate-700">
+                            Webhook URL nhận trạng thái tự động từ GHN
+                          </label>
+                          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                            <input
+                              type="text"
+                              readOnly
+                              value={ghnWebhookUrl}
+                              className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono text-slate-900 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard
+                                  ?.writeText(ghnWebhookUrl)
+                                  .then(() => {
+                                    setGhnWebhookCopied(true);
+                                    setTimeout(() => setGhnWebhookCopied(false), 2000);
+                                  })
+                                  .catch(() => {});
+                              }}
+                              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 transition"
+                            >
+                              <Copy className="w-3.5 h-3.5 text-slate-500" />
+                              <span>{ghnWebhookCopied ? 'Đã chép' : 'Chép URL'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {ghnConnected && (
+                        <div className="pt-2 flex items-center justify-between gap-3 flex-wrap">
+                          <button
+                            type="submit"
+                            disabled={ghnSaving}
+                            className="h-9 px-3.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-[var(--fdl-primary-text)] text-xs font-semibold transition"
+                          >
+                            {ghnSaving ? 'Đang lưu...' : 'Lưu thay đổi cấu hình'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={ghnDisconnecting}
+                            onClick={() => setConfirmDisconnectGhn(true)}
+                            className="h-9 px-3.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Ngắt kết nối</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </SpokeSection>
+              </form>
+
+              <form onSubmit={handleSaveGhtkConfig}>
+                <SpokeSection
+                  id="sec-shipping-ghtk"
+                  title="Giao Hàng Tiết Kiệm (GHTK)"
+                  description="Kết nối Token API GHTK và chọn Kho lấy hàng mặc định để đẩy đơn 1 chạm, theo dõi hành trình và đối soát COD."
+                >
+                  {!user || isDemoMode ? (
+                    <div className="space-y-3">
+                      <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
+                        Vui lòng đăng nhập bằng tài khoản Chủ cửa hàng thật để kết nối API GHTK.
+                      </div>
+                      <TokenGuidePanel carrier="ghtk" connected={false} />
+                    </div>
+                  ) : effectiveRoleMode !== 'owner' ? (
+                    <div className="space-y-4">
+                      <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
+                        Chỉ <strong className="font-semibold">Chủ cửa hàng</strong> mới có quyền cập nhật hoặc ngắt kết nối API Token GHTK.
+                      </div>
+                      <div className="divide-y divide-slate-100 border-t border-b border-slate-100 text-xs">
+                        <div className="py-2.5 flex items-center justify-between gap-3">
+                          <span className="font-light text-slate-900">Trạng thái kết nối</span>
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                            <span className={`w-2 h-2 rounded-full ${ghtkConnected ? 'bg-[var(--fdl-primary)]' : 'bg-slate-400'}`} />
+                            <span>{ghtkLoading ? 'Đang kiểm tra...' : ghtkConnected ? 'Đã kết nối' : 'Chưa kết nối'}</span>
+                          </span>
+                        </div>
+                        {ghtkConnected && (
+                          <>
+                            <div className="py-2.5 flex items-center justify-between gap-3">
+                              <span className="font-light text-slate-900">Kho lấy hàng mặc định</span>
+                              <span className="font-medium text-slate-900">{ghtkDefaultPickName || 'Chưa chọn'}</span>
+                            </div>
+                            <div className="py-2.5 flex items-center justify-between gap-3">
+                              <span className="font-light text-slate-900">Vận chuyển mặc định</span>
+                              <span className="font-medium text-slate-900">
+                                {ghtkDefaultTransport === 'fly' ? 'Đường bay' : 'Đường bộ'}
+                              </span>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-100">
+                        <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900">
+                          <span className={`w-2 h-2 rounded-full ${ghtkConnected ? 'bg-[var(--fdl-primary)]' : 'bg-slate-300'}`} />
+                          <span>{ghtkLoading ? 'Đang kiểm tra kết nối...' : ghtkConnected ? 'Đã kết nối GHTK' : 'Chưa kết nối GHTK'}</span>
+                        </div>
+                        {ghtkConnected && ghtkTokenMasked && (
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-mono font-semibold text-slate-700">
+                            Token: {ghtkTokenMasked}
+                          </span>
+                        )}
+                      </div>
+
+                      {ghtkFeedback.text && (
+                        <div
+                          className={`border-l-2 pl-3 py-1 text-xs font-medium ${
+                            ghtkFeedback.tone === 'err'
+                              ? 'border-rose-600 text-rose-600'
+                              : 'border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                          }`}
+                        >
+                          {ghtkFeedback.text}
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <label htmlFor="ghtk-api-token" className="block text-xs font-medium text-slate-700">
+                          {ghtkConnected ? 'Cập nhật Token API GHTK mới' : 'Token API GHTK *'}
+                        </label>
+                        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                          <div className="relative flex-1 min-w-0 w-full">
+                            <input
+                              id="ghtk-api-token"
+                              type={ghtkShowToken ? 'text' : 'password'}
+                              autoComplete="off"
+                              value={ghtkTokenInput}
+                              onChange={(e) => setGhtkTokenInput(e.target.value)}
+                              placeholder={ghtkConnected ? 'Nhập token mới nếu muốn thay thế...' : 'Dán Token API lấy từ khachhang.giaohangtietkiem.vn...'}
+                              className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setGhtkShowToken((v) => !v)}
+                              aria-label={ghtkShowToken ? 'Ẩn Token GHTK' : 'Hiện Token GHTK'}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                            >
+                              {ghtkShowToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                          <button
+                            type="submit"
+                            disabled={ghtkSaving}
+                            className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition"
+                          >
+                            {ghtkSaving ? 'Đang kiểm tra...' : 'Lưu & Kiểm tra Token'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <TokenGuidePanel carrier="ghtk" connected={ghtkConnected} />
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="block text-xs font-medium text-slate-700">Kho lấy hàng mặc định</label>
+                            {ghtkConnected && (
+                              <button
+                                type="button"
+                                disabled={ghtkRefreshingStores}
+                                onClick={handleRefreshGhtkStores}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline disabled:opacity-50"
+                              >
+                                <RefreshCw className={`w-3 h-3 ${ghtkRefreshingStores ? 'animate-spin' : ''}`} />
+                                <span>Làm mới kho lấy hàng</span>
+                              </button>
+                            )}
+                          </div>
+                          <SaasSelect
+                            size="md"
+                            value={ghtkDefaultPickId}
+                            onChange={setGhtkDefaultPickId}
+                            placeholder={ghtkPickupAddresses.length ? 'Chọn kho lấy hàng...' : 'Chưa có danh sách kho'}
+                            options={
+                              ghtkPickupAddresses.length > 0
+                                ? ghtkPickupAddresses.map((st) => ({
+                                    value: String(st.pickAddressId || ''),
+                                    label: `${st.pickName || st.pickAddressId}${st.pickAddress ? ` — ${st.pickAddress}` : ''}`,
+                                  }))
+                                : [{ value: '', label: 'Kết nối Token để tải kho lấy hàng' }]
+                            }
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-medium text-slate-700 mb-1">Hình thức vận chuyển</label>
+                          <SaasSelect
+                            size="md"
+                            value={ghtkDefaultTransport}
+                            onChange={setGhtkDefaultTransport}
+                            options={[
+                              { value: 'road', label: 'Đường bộ (Tiêu chuẩn)' },
+                              { value: 'fly', label: 'Đường bay (Nhanh)' },
+                            ]}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
+                        <div className="py-3.5 flex items-center justify-between gap-4">
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-slate-900">
+                              Tự động đối soát COD GHTK về Sổ quỹ
+                            </div>
+                            <div className="text-[11px] font-light text-slate-900">
+                              Khi GHTK báo giao thành công / đã đối soát (mã 5, 6), tự động ghi phiếu thu vào Sổ Thu – Chi
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={ghtkAutoSyncCod}
+                            aria-label="Tự động đối soát COD GHTK về Sổ quỹ"
+                            onClick={() => setGhtkAutoSyncCod((v) => !v)}
+                            className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                              ghtkAutoSyncCod ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                                ghtkAutoSyncCod ? 'translate-x-5' : 'translate-x-0.5'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </div>
+
+                      {ghtkConnected && ghtkWebhookUrl && (
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-medium text-slate-700">
+                            Webhook URL nhận trạng thái tự động từ GHTK
+                          </label>
+                          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                            <input
+                              type="text"
+                              readOnly
+                              value={ghtkWebhookUrl}
+                              className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono text-slate-900 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard
+                                  ?.writeText(ghtkWebhookUrl)
+                                  .then(() => {
+                                    setGhtkWebhookCopied(true);
+                                    setTimeout(() => setGhtkWebhookCopied(false), 2000);
+                                  })
+                                  .catch(() => {});
+                              }}
+                              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 transition"
+                            >
+                              <Copy className="w-3.5 h-3.5 text-slate-500" />
+                              <span>{ghtkWebhookCopied ? 'Đã chép' : 'Chép URL'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {ghtkConnected && (
+                        <div className="pt-2 flex items-center justify-between gap-3 flex-wrap">
+                          <button
+                            type="submit"
+                            disabled={ghtkSaving}
+                            className="h-9 px-3.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-[var(--fdl-primary-text)] text-xs font-semibold transition"
+                          >
+                            {ghtkSaving ? 'Đang lưu...' : 'Lưu thay đổi cấu hình'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={ghtkDisconnecting}
+                            onClick={() => setConfirmDisconnectGhtk(true)}
+                            className="h-9 px-3.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Ngắt kết nối</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </SpokeSection>
+              </form>
+            </div>
+          )}
+
+          {/* ==================== SPOKE 6C: CÀI ĐẶT THÔNG BÁO ==================== */}
+          {settingsTab === 'notifications' && (
+            <div className="space-y-10">
+              <SpokeSection
+                id="sec-notifications-ops"
+                title="Cảnh báo vận hành & Âm thanh quầy POS"
+                description="Bật hoặc tắt các cảnh báo hiển thị ngay trên Tổng quan, Chốt ca và âm thanh xác nhận thanh toán tại quầy."
+              >
+                <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
+                  {[
+                    {
+                      key: 'lowStockAlert',
+                      title: 'Cảnh báo hàng sắp hết tồn kho',
+                      desc: 'Nhắc nhở trên Tổng quan và danh sách Cần xử lý khi có mặt hàng chạm định mức tối thiểu',
+                    },
+                    {
+                      key: 'codDebtDueAlert',
+                      title: 'Nhắc đơn COD & công nợ đến hạn đối soát',
+                      desc: 'Hiển thị nhắc việc đối soát COD và thu hồi công nợ cần xử lý trong ngày',
+                    },
+                    {
+                      key: 'shiftDiffAlert',
+                      title: 'Cảnh báo chênh lệch két tiền mặt khi chốt ca',
+                      desc: 'Hiện cảnh báo nổi bật khi tiền thực kiểm lệch với tiền lý thuyết trong két lúc bàn giao ca',
+                    },
+                    {
+                      key: 'posPaymentSound',
+                      title: 'Phát âm thanh xác nhận khi thanh toán thành công tại quầy POS',
+                      desc: 'Phát tiếng chuông nhẹ khi hoàn tất thu tiền đơn hàng trên máy tính tiền',
+                    },
+                  ].map((item) => {
+                    const checked = notificationSettings?.[item.key] !== false;
+                    return (
+                      <div key={item.key} className="py-3.5 flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-slate-900">{item.title}</div>
+                          <div className="text-[11px] font-light text-slate-900">{item.desc}</div>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={checked}
+                          aria-label={item.title}
+                          onClick={() =>
+                            setNotificationSettings((prev) => ({
+                              ...DEFAULT_NOTIFICATION_SETTINGS,
+                              ...(prev || {}),
+                              [item.key]: !checked,
+                            }))
+                          }
+                          className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                            checked ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                              checked ? 'translate-x-5' : 'translate-x-0.5'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </SpokeSection>
+
+              <SpokeSection
+                id="sec-notifications-email"
+                title="Thông báo qua Email"
+                description="Gửi tổng kết doanh thu cuối ngày và nhắc gia hạn gói dịch vụ về email nhận báo cáo của cửa hàng."
+              >
+                <div className="space-y-4">
+                  <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
+                    {[
+                      {
+                        key: 'dailySummaryEmail',
+                        title: 'Gửi email tổng kết doanh thu cuối ngày',
+                        desc: notifyEmail.trim()
+                          ? `Gửi báo cáo thu chi và số đơn cuối ngày về ${notifyEmail.trim()}`
+                          : 'Chưa có email nhận thông báo — vui lòng cập nhật tại Thông tin cửa hàng',
+                      },
+                      {
+                        key: 'planRenewalEmail',
+                        title: 'Gửi email nhắc gia hạn gói dịch vụ trước khi hết hạn',
+                        desc: 'Nhắc trước khi gói trả phí hết hạn để không gián đoạn vận hành nhiều nhân viên',
+                      },
+                    ].map((item) => {
+                      const checked = Boolean(notificationSettings?.[item.key]);
+                      return (
+                        <div key={item.key} className="py-3.5 flex items-center justify-between gap-4">
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-slate-900">{item.title}</div>
+                            <div className="text-[11px] font-light text-slate-900">{item.desc}</div>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={checked}
+                            aria-label={item.title}
+                            onClick={() =>
+                              setNotificationSettings((prev) => ({
+                                ...DEFAULT_NOTIFICATION_SETTINGS,
+                                ...(prev || {}),
+                                [item.key]: !checked,
+                              }))
+                            }
+                            className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                              checked ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                                checked ? 'translate-x-5' : 'translate-x-0.5'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {(notificationSettings?.dailySummaryEmail || notificationSettings?.planRenewalEmail) && (
+                    <div className="space-y-2.5 pt-1">
+                      <div className="text-xs font-medium text-slate-700">
+                        Vai trò nhận thông báo qua Email
+                      </div>
+                      <div className="flex items-center gap-5 flex-wrap">
+                        {[
+                          { roleKey: 'owner', label: 'Chủ tiệm' },
+                          { roleKey: 'manager', label: 'Quản lý' },
+                        ].map((r) => {
+                          const roleChecked = Boolean(
+                            notificationSettings?.emailRecipientRoles?.[r.roleKey]
+                          );
+                          return (
+                            <label
+                              key={r.roleKey}
+                              className="inline-flex items-center gap-2 text-xs font-medium text-slate-900 cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={roleChecked}
+                                onChange={(e) => {
+                                  const nextVal = e.target.checked;
+                                  setNotificationSettings((prev) => ({
+                                    ...DEFAULT_NOTIFICATION_SETTINGS,
+                                    ...(prev || {}),
+                                    emailRecipientRoles: {
+                                      ...DEFAULT_NOTIFICATION_SETTINGS.emailRecipientRoles,
+                                      ...(prev?.emailRecipientRoles || {}),
+                                      [r.roleKey]: nextVal,
+                                    },
+                                  }));
+                                }}
+                                className="w-4 h-4 accent-[var(--fdl-primary)]"
+                              />
+                              <span>{r.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                      {!notifyEmail.trim() && (
+                        <div className="border-l-2 border-amber-500 pl-3 py-0.5 text-xs text-slate-900">
+                          Chưa điền Email nhận báo cáo.{' '}
+                          <button
+                            type="button"
+                            onClick={() => setSettingsTab('profile')}
+                            className="font-semibold text-[var(--fdl-primary-text)] hover:underline"
+                          >
+                            Cập nhật ngay trong Thông tin cửa hàng
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </SpokeSection>
             </div>
           )}
@@ -5924,9 +7665,9 @@ export function SimpleSettingsPage({
           {/* ==================== SPOKE 11: NHẬT KÝ HỆ THỐNG ==================== */}
           {settingsTab === 'logs' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="relative w-56 max-w-full">
+              <div className="flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+                <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
+                  <div className="relative w-44 xl:w-56 min-w-0 shrink">
                     <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
@@ -6527,6 +8268,36 @@ export function SimpleSettingsPage({
           setSelectedBusinessTypes(getDefaultBusinessTypesForIndustry(nextId));
           onIndustryChange?.(nextId);
         }}
+      />
+
+      <ConfirmDialog
+        open={confirmDisconnectVtp}
+        tone="danger"
+        title="Ngắt kết nối Viettel Post?"
+        description="Hệ thống sẽ xóa API Token Viettel Post khỏi cửa hàng. Các đơn đã đẩy trước đó vẫn được giữ nguyên mã vận đơn."
+        confirmLabel="Ngắt kết nối"
+        onClose={() => setConfirmDisconnectVtp(false)}
+        onConfirm={handleExecuteDisconnectVtp}
+      />
+
+      <ConfirmDialog
+        open={confirmDisconnectGhn}
+        tone="danger"
+        title="Ngắt kết nối Giao Hàng Nhanh (GHN)?"
+        description="Hệ thống sẽ xóa API Token GHN khỏi cửa hàng. Các đơn đã đẩy trước đó vẫn được giữ nguyên mã vận đơn."
+        confirmLabel="Ngắt kết nối"
+        onClose={() => setConfirmDisconnectGhn(false)}
+        onConfirm={handleExecuteDisconnectGhn}
+      />
+
+      <ConfirmDialog
+        open={confirmDisconnectGhtk}
+        tone="danger"
+        title="Ngắt kết nối Giao Hàng Tiết Kiệm (GHTK)?"
+        description="Hệ thống sẽ xóa API Token GHTK khỏi cửa hàng. Các đơn đã đẩy trước đó vẫn được giữ nguyên mã vận đơn."
+        confirmLabel="Ngắt kết nối"
+        onClose={() => setConfirmDisconnectGhtk(false)}
+        onConfirm={handleExecuteDisconnectGhtk}
       />
 
       <ConfirmDialog

@@ -7,6 +7,8 @@ import {
   updatePassword,
 } from 'firebase/auth';
 import {
+  Check,
+  Copy,
   ExternalLink,
   Eye,
   EyeOff,
@@ -20,7 +22,11 @@ import {
   User,
 } from 'lucide-react';
 import { auth } from '../firebase';
-import { formatUserIdentity } from '../services/quota';
+import {
+  formatOwnerCode,
+  formatUserIdentity,
+  resolveMemberDisplayCode,
+} from '../services/quota';
 import SideDrawer from '../components/SideDrawer';
 import ConfirmDialog from '../components/ConfirmDialog';
 import AddressPicker2Level, { composeFullAddress } from '../components/AddressPicker2Level';
@@ -194,6 +200,30 @@ export default function AccountPage({
 
   // Confirm remote logout state
   const [confirmSession, setConfirmSession] = useState(null);
+  const [copiedKey, setCopiedKey] = useState('');
+
+  const shopCodeValue = String(workspace?.shopCode || '').trim();
+  const memberDisplayCode = useMemo(() => {
+    const resolved = resolveMemberDisplayCode({
+      roleMode,
+      uid: user?.uid,
+      staffRecord,
+    });
+    if (resolved) return resolved;
+    return roleMode === 'owner' ? formatOwnerCode(user?.uid) : '';
+  }, [roleMode, user?.uid, staffRecord]);
+
+  const handleCopyCode = async (key, value) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard?.writeText(String(value));
+    } catch {}
+    setCopiedKey(key);
+    onToast?.(`Đã chép ${value}`, 'success');
+    setTimeout(() => {
+      setCopiedKey((cur) => (cur === key ? '' : cur));
+    }, 2000);
+  };
 
   useEffect(() => {
     const fallbackName =
@@ -265,10 +295,26 @@ export default function AccountPage({
     });
   }, [activeSessions, roleMode, user?.uid, user?.email, currentDeviceId]);
 
+  const LINKED_EMAIL_SOURCES = new Set([
+    'linked',
+    'workspace',
+    'entitlement',
+    'sync',
+    'staff_record',
+    'staff_session',
+  ]);
+  const FIREBASE_EMAIL_SOURCES = new Set(['firebase', 'auth']);
+
   const savedLinkedEmail = useMemo(() => {
     if (!isPhoneAuthAccount) return realAuthEmail.toLowerCase();
+    const statusEmail = String(linkedEmailStatus?.email || '').trim();
     const fromStatus =
-      linkedEmailStatus?.source === 'linked' ? linkedEmailStatus.email : '';
+      statusEmail &&
+      (LINKED_EMAIL_SOURCES.has(linkedEmailStatus?.source) ||
+        linkedEmailStatus?.source !== 'auth') &&
+      !/@phone\.filedilam\.vn$/i.test(statusEmail)
+        ? statusEmail
+        : '';
     const raw =
       fromStatus ||
       sourceProfile?.linkedEmail ||
@@ -288,14 +334,14 @@ export default function AccountPage({
     if (!user) return false;
     if (!isPhoneAuthAccount) {
       return Boolean(
-        linkedEmailStatus?.source === 'firebase'
+        FIREBASE_EMAIL_SOURCES.has(linkedEmailStatus?.source)
           ? linkedEmailStatus.verified
           : firebaseVerified
       );
     }
     if (!savedLinkedEmail) return false;
     if (
-      linkedEmailStatus?.source === 'linked' &&
+      LINKED_EMAIL_SOURCES.has(linkedEmailStatus?.source) &&
       String(linkedEmailStatus.email || '').trim().toLowerCase() === savedLinkedEmail
     ) {
       return Boolean(linkedEmailStatus.verified);
@@ -334,6 +380,18 @@ export default function AccountPage({
   const emailStatusLabel = !effectiveVerifyEmail
     ? 'Chưa liên kết'
     : isEmailVerified
+    ? 'Đã xác thực'
+    : 'Chưa xác thực';
+
+  const inlineEmailValue = isPhoneAuthAccount
+    ? linkedEmail.trim().toLowerCase()
+    : realAuthEmail.toLowerCase();
+  const inlineEmailVerified = isPhoneAuthAccount
+    ? Boolean(isEmailVerified && inlineEmailValue && inlineEmailValue === savedLinkedEmail)
+    : isEmailVerified;
+  const inlineEmailStatusLabel = !inlineEmailValue
+    ? 'Chưa liên kết'
+    : inlineEmailVerified
     ? 'Đã xác thực'
     : 'Chưa xác thực';
 
@@ -700,7 +758,7 @@ export default function AccountPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Archetype 3: Single-Row Top Sub-Tabs (No Secondary Sidebar) */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {ACCOUNT_SECTIONS.map((sec) => {
             const Icon = sec.icon;
@@ -768,14 +826,60 @@ export default function AccountPage({
                     {rawIdentity || 'Chế độ dùng thử'}
                   </span>
                 </div>
-                {staffRecord?.id && (
-                  <div className="py-2.5 flex items-center justify-between gap-4 text-xs">
-                    <span className="text-slate-900 font-light">Mã nhân viên</span>
+                <div className="py-2.5 flex items-center justify-between gap-4 text-xs flex-wrap">
+                  <span className="text-slate-900 font-light">Mã cửa hàng</span>
+                  <div className="inline-flex items-center gap-2">
                     <span className="font-mono font-semibold text-slate-900">
-                      {staffRecord.id}
+                      {shopCodeValue || 'Chưa cấp'}
                     </span>
+                    {shopCodeValue && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCode('shopCode', shopCodeValue)}
+                        className="h-7 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1 transition"
+                      >
+                        {copiedKey === 'shopCode' ? (
+                          <>
+                            <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                            <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3 text-slate-500" />
+                            <span>Sao chép</span>
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
-                )}
+                </div>
+                <div className="py-2.5 flex items-center justify-between gap-4 text-xs flex-wrap">
+                  <span className="text-slate-900 font-light">Mã định danh</span>
+                  <div className="inline-flex items-center gap-2">
+                    <span className="font-mono font-semibold text-slate-900">
+                      {memberDisplayCode || 'Chưa cấp'}
+                    </span>
+                    {memberDisplayCode && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCode('memberCode', memberDisplayCode)}
+                        className="h-7 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1 transition"
+                      >
+                        {copiedKey === 'memberCode' ? (
+                          <>
+                            <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                            <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3 text-slate-500" />
+                            <span>Sao chép</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
                 <div className="py-2.5 flex items-center justify-between gap-3 text-xs flex-wrap">
                   <div className="flex items-center gap-2 min-w-0 flex-wrap">
                     <span className="text-slate-900 font-light">Email hiện tại:</span>
@@ -805,66 +909,8 @@ export default function AccountPage({
                       </span>
                     </span>
                   </div>
-
-                  {user && !isEmailVerified && (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        disabled={emailVerifyBusy || emailCheckBusy}
-                        onClick={handleSendEmailVerification}
-                        className="h-7 px-2.5 rounded-md border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-60 text-[var(--fdl-primary-text)] text-xs font-semibold transition whitespace-nowrap"
-                      >
-                        {emailVerifyBusy ? 'Đang gửi...' : 'Gửi xác thực'}
-                      </button>
-                      {(effectiveVerifyEmail || !isPhoneAuthAccount) && (
-                        <button
-                          type="button"
-                          disabled={emailVerifyBusy || emailCheckBusy}
-                          onClick={handleCheckEmailVerified}
-                          className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 transition whitespace-nowrap"
-                        >
-                          {emailCheckBusy ? 'Đang kiểm...' : 'Kiểm tra lại'}
-                        </button>
-                      )}
-                    </div>
-                  )}
                 </div>
               </div>
-
-              {(emailVerifyErr || emailVerifyMsg || devVerifyLink) && (
-                <div className="space-y-2">
-                  {emailVerifyErr && (
-                    <div
-                      role="alert"
-                      className="border-l-2 border-red-600 pl-3 py-0.5 text-xs font-medium text-red-600"
-                    >
-                      {emailVerifyErr}
-                    </div>
-                  )}
-                  {emailVerifyMsg && (
-                    <div
-                      role="status"
-                      className="border-l-2 border-[var(--fdl-primary)] pl-3 py-0.5 text-xs font-medium text-[var(--fdl-primary-text)]"
-                    >
-                      {emailVerifyMsg}
-                    </div>
-                  )}
-                  {devVerifyLink && (
-                    <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900 flex items-center gap-2 flex-wrap">
-                      <span>Liên kết xác thực nhanh:</span>
-                      <a
-                        href={devVerifyLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-semibold text-[var(--fdl-primary-text)] hover:underline inline-flex items-center gap-1"
-                      >
-                        <span>Mở liên kết xác thực</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-                  )}
-                </div>
-              )}
 
               {profileError && (
                 <div
@@ -923,26 +969,111 @@ export default function AccountPage({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label
-                        htmlFor="acc-linked-email"
-                        className="block text-xs font-medium text-slate-700"
-                      >
-                        Gmail thật liên kết
-                      </label>
-                      <input
-                        id="acc-linked-email"
-                        type="email"
-                        value={linkedEmail}
-                        disabled={!isPhoneAuthAccount && Boolean(realAuthEmail)}
-                        onChange={(e) => setLinkedEmail(e.target.value)}
-                        placeholder="ten@gmail.com"
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50 disabled:text-slate-500"
-                      />
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <label
+                          htmlFor="acc-linked-email"
+                          className="block text-xs font-medium text-slate-700"
+                        >
+                          Gmail thật liên kết
+                        </label>
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              inlineEmailVerified
+                                ? 'bg-[var(--fdl-primary)]'
+                                : inlineEmailValue
+                                ? 'bg-amber-500'
+                                : 'bg-slate-400'
+                            }`}
+                          />
+                          <span
+                            className={
+                              inlineEmailVerified
+                                ? 'text-[var(--fdl-primary-text)]'
+                                : inlineEmailValue
+                                ? 'text-amber-700'
+                                : 'text-slate-700'
+                            }
+                          >
+                            {inlineEmailStatusLabel}
+                          </span>
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                        <input
+                          id="acc-linked-email"
+                          type="email"
+                          value={linkedEmail}
+                          disabled={!isPhoneAuthAccount && Boolean(realAuthEmail)}
+                          onChange={(e) => setLinkedEmail(e.target.value)}
+                          placeholder="ten@gmail.com"
+                          className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50 disabled:text-slate-500"
+                        />
+                        {roleMode === 'owner' && user && !inlineEmailVerified && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={emailVerifyBusy || emailCheckBusy}
+                              onClick={handleSendEmailVerification}
+                              className="h-9 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-60 text-[var(--fdl-primary-text)] text-xs font-semibold transition whitespace-nowrap shrink-0"
+                            >
+                              {emailVerifyBusy ? 'Đang gửi...' : 'Gửi xác thực'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={emailVerifyBusy || emailCheckBusy}
+                              onClick={handleCheckEmailVerified}
+                              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 transition whitespace-nowrap shrink-0"
+                            >
+                              {emailCheckBusy ? 'Đang kiểm...' : 'Kiểm tra lại'}
+                            </button>
+                          </>
+                        )}
+                      </div>
                       <p className="text-[11px] font-light text-slate-900">
                         {isPhoneAuthAccount
                           ? 'Giữ nguyên đăng nhập bằng SĐT, dùng Gmail này để xác thực và khôi phục mật khẩu.'
                           : 'Email đăng nhập chính của tài khoản.'}
                       </p>
+                      {(roleMode === 'staff' || roleMode === 'manager') && (
+                        <div className="border-l-2 border-slate-300 pl-3 py-0.5 text-[11px] font-light text-slate-900">
+                          Không bắt buộc xác thực Gmail — tài khoản nhân viên đăng nhập bằng SĐT + Mật khẩu do Chủ tiệm cấp.
+                        </div>
+                      )}
+                      {(emailVerifyErr || emailVerifyMsg || devVerifyLink) && (
+                        <div className="space-y-1.5 pt-1">
+                          {emailVerifyErr && (
+                            <div
+                              role="alert"
+                              className="border-l-2 border-red-600 pl-3 py-0.5 text-xs font-medium text-red-600"
+                            >
+                              {emailVerifyErr}
+                            </div>
+                          )}
+                          {emailVerifyMsg && (
+                            <div
+                              role="status"
+                              className="border-l-2 border-[var(--fdl-primary)] pl-3 py-0.5 text-xs font-medium text-[var(--fdl-primary-text)]"
+                            >
+                              {emailVerifyMsg}
+                            </div>
+                          )}
+                          {devVerifyLink && (
+                            <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900 flex items-center gap-2 flex-wrap">
+                              <span>Liên kết xác thực nhanh:</span>
+                              <a
+                                href={devVerifyLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-[var(--fdl-primary-text)] hover:underline inline-flex items-center gap-1"
+                              >
+                                <span>Mở liên kết xác thực</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-1.5">

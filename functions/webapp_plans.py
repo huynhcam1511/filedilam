@@ -7,6 +7,7 @@ from datetime import datetime, timezone, timedelta
 
 # Phiên bản bảng giá dùng cho Price Snapshot & Grandfathering
 PLAN_VERSION = "2026-12-v1"
+CORE_VERSION = "v2.1.0"
 
 # Bảng SKU gói cước SaaS chính thức (Authoritative Server-Side Pricing)
 WEBAPP_PLAN_SKUS = {
@@ -653,7 +654,7 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
                 "appUrl": clean_url,
                 "industry": industry or "all_industries",
                 "modules": [str(m).strip() for m in modules if str(m).strip()],
-                "version": version or "v2.0.0",
+                "version": version or CORE_VERSION,
                 "qty": qty,
                 "price": item_price,
                 "extra_branches": extra_branches,
@@ -799,7 +800,7 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
         duration_days = max(1, int(item.get("duration_days") or 30))
         billing_cycle = str(item.get("billing_cycle") or ("yearly" if duration_days >= 300 else "monthly")).lower()
         item_industry = str(item.get("industry") or order_data.get("webapp_industry") or "all_industries").strip().lower()
-        item_version = str(item.get("version") or order_data.get("webapp_version") or "v2.0.0").strip()
+        item_version = str(item.get("version") or order_data.get("webapp_version") or CORE_VERSION).strip()
         item_price = max(0, int(item.get("price") or 0))
         snapshot_amount = (item_price * qty) if item_price > 0 else paid_amount
 

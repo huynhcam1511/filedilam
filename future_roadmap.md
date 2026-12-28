@@ -27,3 +27,10 @@ Tài liệu này ghi nhận các hạng mục nâng cao **ngoài phạm vi phát
 - **Định hướng kỹ thuật:**
   - Cấp API Key theo Workspace (phân quyền chỉ đọc / ghi có giới hạn rate limit), quản lý tại `/admin` hoặc Cài đặt nâng cao.
   - Webhook sự kiện thời gian thực (`order.created`, `order.paid`, `stock_in.completed`, `shift.closed`) có chữ ký HMAC-SHA256 và nhật ký gửi lại (retry log).
+
+## 5. Trợ lý AI hỏi đáp trực tiếp trên dữ liệu shop (Lớp 2 — Gemini Flash qua Cloud Functions)
+- **Mục tiêu:** Cho phép Chủ tiệm và Quản lý đặt câu hỏi tự do bằng tiếng Việt tự nhiên về tình hình kinh doanh (*"Tuần này lãi hay lỗ?"*, *"Sản phẩm nào bán chậm cần xả?"*, *"Viết mô tả sản phẩm cho Kẽm nhung pastel"*) dựa trên số liệu thực tế của cửa hàng.
+- **Định hướng kỹ thuật & Kiểm soát chi phí:**
+  - Gọi qua backend `functions/main.py` sử dụng `gemini-2.5-flash`, tuyệt đối không lộ API key ở frontend; xác thực Firebase ID Token & phân quyền `owner` / `manager` (ẩn giá vốn, lợi nhuận đối với vai trò nhân viên).
+  - Chỉ tổng hợp snapshot số liệu cần thiết của đúng `workspaceId` đó (top tồn kho, tóm tắt đơn/doanh thu/công nợ) thay vì gửi toàn bộ collection lên AI.
+  - Gắn hạn mức lượt hỏi AI mỗi tháng theo gói (`Nâng cao` / `Chuyên nghiệp`) để kiểm soát chi phí API.

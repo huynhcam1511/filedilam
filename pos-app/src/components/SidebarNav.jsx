@@ -93,6 +93,31 @@ const FNB_BOOKING_INDUSTRIES = new Set([
   'central_kitchen',
 ]);
 
+export const FNB_OPTION_INDUSTRIES = new Set([
+  'retail_fnb',
+  'restaurant',
+  'coffee_tea',
+  'central_kitchen',
+]);
+
+export function getProductOptionsLabel(industryId, preset) {
+  const norm = normalizeIndustryId(industryId || preset?.id || 'retail_fnb');
+  return FNB_OPTION_INDUSTRIES.has(norm) ? 'Size & Topping' : 'Biến thể & Tùy chọn';
+}
+
+export const FEATURE_NEW_BADGES_BY_VERSION = {
+  'v2.1.0': ['orders', 'settings'],
+};
+
+export function getNewFeatureBadgeSet(currentVersion = 'v2.1.0') {
+  const cleanVer = String(currentVersion || 'v2.1.0').trim() || 'v2.1.0';
+  const normalizedVer = cleanVer.startsWith('v') || cleanVer.startsWith('V')
+    ? `v${cleanVer.slice(1)}`
+    : `v${cleanVer}`;
+  const items = FEATURE_NEW_BADGES_BY_VERSION[normalizedVer];
+  return new Set(Array.isArray(items) ? items : []);
+}
+
 export function canAccessNavTab(
   tabId,
   { hiddenNavSet, preset, navPrefs, roleMode = 'owner', rolePermissions, businessTypes, industryId } = {}
@@ -161,6 +186,7 @@ export function getPageTitleByTab({
   customersInitialKind = 'customer',
   settingsInitialTab = 'hub',
   preset,
+  industryId,
 } = {}) {
   const routeId = resolveActiveRouteId({
     tab,
@@ -168,6 +194,7 @@ export function getPageTitleByTab({
     customersInitialKind,
     settingsInitialTab,
   });
+  const productOptionsTitle = getProductOptionsLabel(industryId, preset);
   const titles = {
     dashboard: 'Trang chủ & Việc hôm nay',
     report_revenue: 'Báo cáo doanh thu',
@@ -185,7 +212,7 @@ export function getPageTitleByTab({
     promotions: 'Khuyến mãi & Giảm giá',
     inventory: 'Tất cả mặt hàng',
     product_categories: 'Danh mục',
-    product_options: 'Nhóm lựa chọn & Topping',
+    product_options: productOptionsTitle,
     product_combos: 'Combo',
     product_price_books: 'Bảng giá / Thực đơn',
     lowstock: 'Tồn kho & Sắp hết hàng',
@@ -286,7 +313,7 @@ export function buildSidebarGroups({
       items: [
         { id: 'inventory', label: 'Tất cả mặt hàng', icon: Package },
         { id: 'product_categories', label: 'Danh mục', icon: FolderTree },
-        { id: 'product_options', label: 'Nhóm lựa chọn & Topping', icon: SlidersHorizontal },
+        { id: 'product_options', label: getProductOptionsLabel(normInd, preset), icon: SlidersHorizontal },
         { id: 'product_combos', label: 'Combo', icon: Layers },
         { id: 'product_price_books', label: 'Bảng giá / Thực đơn', icon: BookOpen },
       ],
@@ -443,7 +470,8 @@ export default function SidebarNav({
   };
 
   const openGroupSet = new Set(openGroups);
-  const versionLabel = versionInfo?.latestCoreVer || versionInfo?.currentCoreVer || 'v2.0.0';
+  const versionLabel = versionInfo?.latestCoreVer || versionInfo?.currentCoreVer || 'v2.1.0';
+  const badgeSet = getNewFeatureBadgeSet(versionLabel);
   const showSettingsBtn = roleMode === 'owner';
 
   const renderAccordionList = () => (
@@ -516,18 +544,25 @@ export default function SidebarNav({
                           tabIndex={isGroupOpen ? 0 : -1}
                           aria-current={isItemActive ? 'page' : undefined}
                           onClick={() => handleNavigate(item.id, grp.id)}
-                          className={`w-full h-8 px-2 rounded-lg flex items-center gap-2 text-xs transition text-left ${
+                          className={`w-full h-8 px-2 rounded-lg flex items-center justify-between gap-2 text-xs transition text-left ${
                             isItemActive
                               ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
                               : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900 font-medium'
                           }`}
                         >
-                          <ItemIcon
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              isItemActive ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
-                            }`}
-                          />
-                          <span className="truncate">{item.label}</span>
+                          <span className="flex items-center gap-2 min-w-0">
+                            <ItemIcon
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                isItemActive ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
+                              }`}
+                            />
+                            <span className="truncate">{item.label}</span>
+                          </span>
+                          {badgeSet.has(item.id) && (
+                            <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] shrink-0">
+                              Mới
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -564,9 +599,19 @@ export default function SidebarNav({
                 />
                 <span className="truncate">Thiết lập</span>
               </span>
-              {versionInfo?.hasUpdate && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
-              )}
+              <span className="flex items-center gap-1.5 shrink-0">
+                {badgeSet.has('settings') && (
+                  <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] shrink-0">
+                    Mới
+                  </span>
+                )}
+                <span className="text-[11px] font-light text-slate-400 tabular-nums shrink-0">
+                  {versionLabel}
+                </span>
+                {versionInfo?.hasUpdate && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
+                )}
+              </span>
             </button>
           )}
           {!user && (
@@ -574,7 +619,15 @@ export default function SidebarNav({
               type="button"
               onClick={() => {
                 onCloseMobile?.();
-                onBackToPortal?.();
+                if (typeof document !== 'undefined') {
+                  document.documentElement.classList.remove('fdl-app-locked');
+                  document.body.classList.remove('fdl-app-locked');
+                }
+                if (typeof onBackToPortal === 'function') {
+                  onBackToPortal();
+                } else if (typeof window !== 'undefined') {
+                  window.location.assign('/');
+                }
               }}
               className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-2 transition"
             >
@@ -584,9 +637,6 @@ export default function SidebarNav({
           )}
         </div>
       )}
-      <div className="px-3.5 py-2 border-t border-slate-200/80 text-[11px] font-light text-slate-900 tabular-nums truncate">
-        Phiên bản {versionLabel}
-      </div>
     </div>
   );
 

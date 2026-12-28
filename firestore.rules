@@ -61,6 +61,14 @@ rules_version = '2';
 //   - accountAliases/{aliasId}: Login alias lookup index (email:<sha256> or phone:<digits>).
 //       Fields: uid, authEmail, hasRealEmail, linkedEmail, aliasType, aliasValue, phone, active, updatedAt.
 //       Read/Write: denied (Admin SDK only).
+//   - vtp_configs/{workspaceId}: Server-only Viettel Post integration secrets & pickup stores.
+//       Read/Write: denied (Admin SDK only).
+//   - ghn_configs/{workspaceId}: Server-only GHN integration secrets & shops.
+//       Read/Write: denied (Admin SDK only).
+//   - ghtk_configs/{workspaceId}: Server-only GHTK integration secrets & pickup addresses.
+//       Read/Write: denied (Admin SDK only).
+//   - webapp_support_requests/{reqId}: Public callback requests written via Cloud Function Admin SDK.
+//       Read/Update/Delete: admin only; Create: denied (server-written only).
 //   - webapp_staff_invites/{inviteEmail}: Staff/Manager invite doc (ID = lowercase staff Gmail).
 //       Fields: ownerUid (string, required, immutable), workspaceId (string, required),
 //               email (string, required, matches inviteEmail), role ('staff' | 'manager', required),
@@ -98,10 +106,13 @@ rules_version = '2';
 //       Fields: uid (string, immutable), appId (string, immutable),
 //               optional bounded telemetry fields (event, platform, version,
 //               sessionsCount, activated, firstSeenAt, lastSeenAt, updatedAt, meta).
-//   - webapp_feedback/{feedbackId}: User feedback submission.
+//   - webapp_feedback/{feedbackId}: User feedback submission (beta & structured weekly feedback).
 //       Fields: uid (string, required), appId (string, required),
-//               message (string 1..2000, required), optional rating (int 1..5),
-//               category, email, page, status ('new'), createdAt.
+//               message (string 0..2000; >= 1 unless feedbackType == 'weekly'),
+//               optional rating (int 1..5), category, email, page, status ('new'), createdAt,
+//               feedbackType ('beta'|'weekly'), weekKey, weekLabel,
+//               sentiment ('satisfied'|'unsatisfied'|'skipped'), reasons (list <= 15),
+//               dismissed (bool), roleMode, wsId, shopName, shopCode, memberCode.
 //       Authenticated create only; admin-only read/update/delete.
 //   - webapp_catalog/{docId}: Publicly readable module versions & industry presets;
 //       admin create/update (<= 30 keys) and delete only.
@@ -219,7 +230,7 @@ service cloud.firestore {
 
     function isValidWorkspace(data) {
       return hasRequiredFields(['ownerUid']) &&
-             data.keys().size() <= 60 &&
+             data.keys().size() <= 80 &&
              data.ownerUid is string &&
              data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
              (!('appId' in data) || (data.appId is string && data.appId.size() > 0 && data.appId.size() <= 64)) &&
@@ -227,6 +238,14 @@ service cloud.firestore {
              (!('shopName' in data) || (data.shopName is string && data.shopName.size() <= 200)) &&
              (!('shopCode' in data) || (data.shopCode is string && (data.shopCode == '' || data.shopCode.matches('^[A-Za-z0-9]{10}$')))) &&
              (!('industry' in data) || (data.industry is string && data.industry.size() <= 64)) &&
+             (!('defaultCarrier' in data) || (data.defaultCarrier is string && data.defaultCarrier.size() <= 32)) &&
+             (!('notificationSettings' in data) || (data.notificationSettings is map && data.notificationSettings.keys().size() <= 20)) &&
+             (!('ghnConnected' in data) || data.ghnConnected is bool) &&
+             (!('ghnShopId' in data) || data.ghnShopId is int || (data.ghnShopId is string && data.ghnShopId.size() <= 32)) &&
+             (!('ghnShopName' in data) || (data.ghnShopName is string && data.ghnShopName.size() <= 200)) &&
+             (!('ghnServiceTypeId' in data) || data.ghnServiceTypeId is int || (data.ghnServiceTypeId is string && data.ghnServiceTypeId.size() <= 16)) &&
+             (!('ghtkConnected' in data) || data.ghtkConnected is bool) &&
+             (!('ghtkPickupName' in data) || (data.ghtkPickupName is string && data.ghtkPickupName.size() <= 200)) &&
              (!('staffEmails' in data) || (data.staffEmails is list && data.staffEmails.size() <= 80)) &&
              (!('staffUids' in data) || (data.staffUids is list && data.staffUids.size() <= 80)) &&
              (!('staffRoles' in data) || (data.staffRoles is map && data.staffRoles.keys().size() <= 80)) &&
@@ -389,21 +408,39 @@ service cloud.firestore {
     }
 
     function isValidFeedback(data) {
-      return hasRequiredFields(['uid', 'appId', 'message']) &&
+      return hasRequiredFields(['uid', 'appId']) &&
              hasOnlyAllowedFields([
                'uid', 'appId', 'message', 'rating', 'category',
-               'email', 'page', 'status', 'createdAt'
+               'email', 'page', 'status', 'createdAt',
+               'feedbackType', 'weekKey', 'weekLabel', 'sentiment',
+               'reasons', 'dismissed', 'roleMode', 'wsId',
+               'shopName', 'shopCode', 'memberCode'
              ]) &&
              data.uid is string && data.uid == request.auth.uid &&
              data.uid.size() > 0 && data.uid.size() <= 128 &&
              data.appId is string && data.appId.size() > 0 && data.appId.size() <= 64 &&
-             data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
+             (
+               ('message' in data && data.message is string && data.message.size() <= 2000 &&
+                 (data.message.size() >= 1 || ('feedbackType' in data && data.feedbackType == 'weekly'))) ||
+               (!('message' in data) && ('feedbackType' in data && data.feedbackType == 'weekly'))
+             ) &&
              (!('rating' in data) || (data.rating is int && data.rating >= 1 && data.rating <= 5)) &&
              (!('category' in data) || (data.category is string && data.category.size() <= 50)) &&
              (!('email' in data) || (data.email is string && data.email.size() <= 150)) &&
              (!('page' in data) || (data.page is string && data.page.size() <= 150)) &&
              (!('status' in data) || data.status == 'new') &&
-             (!('createdAt' in data) || data.createdAt is timestamp);
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('feedbackType' in data) || (data.feedbackType is string && data.feedbackType in ['beta', 'weekly'])) &&
+             (!('weekKey' in data) || (data.weekKey is string && data.weekKey.size() <= 16)) &&
+             (!('weekLabel' in data) || (data.weekLabel is string && data.weekLabel.size() <= 24)) &&
+             (!('sentiment' in data) || (data.sentiment is string && data.sentiment in ['satisfied', 'unsatisfied', 'skipped'])) &&
+             (!('reasons' in data) || (data.reasons is list && data.reasons.size() <= 15)) &&
+             (!('dismissed' in data) || data.dismissed is bool) &&
+             (!('roleMode' in data) || (data.roleMode is string && data.roleMode in ['owner', 'manager', 'staff', 'guest'])) &&
+             (!('wsId' in data) || (data.wsId is string && data.wsId.size() <= 128)) &&
+             (!('shopName' in data) || (data.shopName is string && data.shopName.size() <= 200)) &&
+             (!('shopCode' in data) || (data.shopCode is string && data.shopCode.size() <= 20)) &&
+             (!('memberCode' in data) || (data.memberCode is string && data.memberCode.size() <= 32));
     }
 
     function isValidCatalogDoc(data) {
@@ -622,6 +659,19 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // 4e. Server-only Viettel Post, GHN & GHTK integration secrets & pickup stores (Admin SDK only)
+    match /vtp_configs/{workspaceId} {
+      allow read, write: if false;
+    }
+
+    match /ghn_configs/{workspaceId} {
+      allow read, write: if false;
+    }
+
+    match /ghtk_configs/{workspaceId} {
+      allow read, write: if false;
+    }
+
     // 4b. Staff/Manager invites ({inviteEmail} = lowercase staff Gmail)
     match /webapp_staff_invites/{inviteEmail} {
       allow get: if isAdmin() || (
@@ -697,6 +747,12 @@ service cloud.firestore {
     match /webapp_feedback/{feedbackId} {
       allow read, update, delete: if isAdmin();
       allow create: if isAuthenticated() && isValidFeedback(request.resource.data);
+    }
+
+    // 6a. Support callback lead capture (written via Cloud Function Admin SDK; admin-only read/update/delete)
+    match /webapp_support_requests/{reqId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if false;
     }
 
     // 7. Web App catalog (module versions, industry presets)

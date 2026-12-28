@@ -641,6 +641,117 @@ export const VN_ADMIN_LEVEL2 = [
   },
 ];
 
+export const PROVINCE_SEARCH_ALIASES = {
+  'sai gon': 'TP. Hồ Chí Minh',
+  'saigon': 'TP. Hồ Chí Minh',
+  'sg': 'TP. Hồ Chí Minh',
+  'hcm': 'TP. Hồ Chí Minh',
+  'tphcm': 'TP. Hồ Chí Minh',
+  'tp hcm': 'TP. Hồ Chí Minh',
+  'ho chi minh': 'TP. Hồ Chí Minh',
+  'thu duc': 'TP. Hồ Chí Minh',
+  'tp thu duc': 'TP. Hồ Chí Minh',
+  'cho lon': 'TP. Hồ Chí Minh',
+  'hn': 'Hà Nội',
+  'ha noi': 'Hà Nội',
+  'ha tay': 'Hà Nội',
+  'son tay': 'Hà Nội',
+  'ha dong': 'Hà Nội',
+  'dn': 'Đà Nẵng',
+  'da nang': 'Đà Nẵng',
+  'hp': 'Hải Phòng',
+  'hai phong': 'Hải Phòng',
+  'ct': 'Cần Thơ',
+  'can tho': 'Cần Thơ',
+  'long xuyen': 'An Giang',
+  'chau doc': 'An Giang',
+  'vung tau': 'Bà Rịa - Vũng Tàu',
+  'ba ria': 'Bà Rịa - Vũng Tàu',
+  'bac giang': 'Bắc Giang',
+  'bac kan': 'Bắc Kạn',
+  'bac can': 'Bắc Kạn',
+  'bac lieu': 'Bạc Liêu',
+  'tu son': 'Bắc Ninh',
+  'ben tre': 'Bến Tre',
+  'quy nhon': 'Bình Định',
+  'qui nhon': 'Bình Định',
+  'thu dau mot': 'Bình Dương',
+  'di an': 'Bình Dương',
+  'thuan an': 'Bình Dương',
+  'dong xoai': 'Bình Phước',
+  'phan thiet': 'Bình Thuận',
+  'mui ne': 'Bình Thuận',
+  'ca mau': 'Cà Mau',
+  'cao bang': 'Cao Bằng',
+  'buon ma thuot': 'Đắk Lắk',
+  'buon me thuot': 'Đắk Lắk',
+  'bmt': 'Đắk Lắk',
+  'gia nghia': 'Đắk Nông',
+  'dak nong': 'Đắk Nông',
+  'dien bien phu': 'Điện Biên',
+  'bien hoa': 'Đồng Nai',
+  'long khanh': 'Đồng Nai',
+  'cao lanh': 'Đồng Tháp',
+  'sa dec': 'Đồng Tháp',
+  'pleiku': 'Gia Lai',
+  'ha giang': 'Hà Giang',
+  'phu ly': 'Hà Nam',
+  'ha tinh': 'Hà Tĩnh',
+  'hai duong': 'Hải Dương',
+  'vi thanh': 'Hậu Giang',
+  'hoa binh': 'Hòa Bình',
+  'hung yen': 'Hưng Yên',
+  'nha trang': 'Khánh Hòa',
+  'cam ranh': 'Khánh Hòa',
+  'rach gia': 'Kiên Giang',
+  'phu quoc': 'Kiên Giang',
+  'kon tum': 'Kon Tum',
+  'lai chau': 'Lai Châu',
+  'da lat': 'Lâm Đồng',
+  'dalat': 'Lâm Đồng',
+  'bao loc': 'Lâm Đồng',
+  'lang son': 'Lạng Sơn',
+  'sa pa': 'Lào Cai',
+  'sapa': 'Lào Cai',
+  'tan an': 'Long An',
+  'nam dinh': 'Nam Định',
+  'vinh': 'Nghệ An',
+  'cua lo': 'Nghệ An',
+  'tam diep': 'Ninh Bình',
+  'hoa lu': 'Ninh Bình',
+  'phan rang': 'Ninh Thuận',
+  'thap cham': 'Ninh Thuận',
+  'viet tri': 'Phú Thọ',
+  'tuy hoa': 'Phú Yên',
+  'dong hoi': 'Quảng Bình',
+  'tam ky': 'Quảng Nam',
+  'hoi an': 'Quảng Nam',
+  'quang ngai': 'Quảng Ngãi',
+  'ha long': 'Quảng Ninh',
+  'cam pha': 'Quảng Ninh',
+  'uong bi': 'Quảng Ninh',
+  'mong cai': 'Quảng Ninh',
+  'dong ha': 'Quảng Trị',
+  'soc trang': 'Sóc Trăng',
+  'son la': 'Sơn La',
+  'tay ninh': 'Tây Ninh',
+  'thai binh': 'Thái Bình',
+  'thai nguyen': 'Thái Nguyên',
+  'pho yen': 'Thái Nguyên',
+  'sam son': 'Thanh Hóa',
+  'bim son': 'Thanh Hóa',
+  'hue': 'Thừa Thiên Huế',
+  'tp hue': 'Thừa Thiên Huế',
+  'thanh pho hue': 'Thừa Thiên Huế',
+  'my tho': 'Tiền Giang',
+  'tra vinh': 'Trà Vinh',
+  'tuyen quang': 'Tuyên Quang',
+  'vinh long': 'Vĩnh Long',
+  'vinh yen': 'Vĩnh Phúc',
+  'phuc yen': 'Vĩnh Phúc',
+  'yen bai': 'Yên Bái',
+};
+
 function findProvinceEntry(provinceName) {
   const raw = String(provinceName || '').trim();
   if (!raw) return null;
@@ -648,16 +759,59 @@ function findProvinceEntry(provinceName) {
   if (exact) return exact;
   const norm = normalizeVnSearch(raw);
   const stripped = stripProvincePrefix(norm);
-  return (
-    VN_ADMIN_LEVEL2.find((p) => {
-      const pn = normalizeVnSearch(p.name);
-      return pn === norm || stripProvincePrefix(pn) === stripped;
-    }) || null
-  );
+  const byName = VN_ADMIN_LEVEL2.find((p) => {
+    const pn = normalizeVnSearch(p.name);
+    return pn === norm || stripProvincePrefix(pn) === stripped;
+  });
+  if (byName) return byName;
+  const aliasTarget = PROVINCE_SEARCH_ALIASES[norm] || PROVINCE_SEARCH_ALIASES[stripped];
+  if (aliasTarget) {
+    return VN_ADMIN_LEVEL2.find((p) => p.name === aliasTarget) || null;
+  }
+  return null;
 }
 
 export function getProvincesLevel2() {
   return VN_ADMIN_LEVEL2.map((p) => p.name);
+}
+
+export function searchProvincesLevel2(query = '') {
+  const all = getProvincesLevel2();
+  const q = normalizeVnSearch(query);
+  if (!q) return all;
+
+  const qStripped = stripProvincePrefix(q);
+  const directMatches = [];
+  const seen = new Set();
+
+  for (const name of all) {
+    const normName = normalizeVnSearch(name);
+    const strippedName = stripProvincePrefix(normName);
+    if (
+      normName.includes(q) ||
+      strippedName.includes(q) ||
+      (qStripped && (normName.includes(qStripped) || strippedName.includes(qStripped)))
+    ) {
+      directMatches.push(name);
+      seen.add(name);
+    }
+  }
+
+  const aliasMatches = [];
+  for (const [aliasKey, targetProvince] of Object.entries(PROVINCE_SEARCH_ALIASES)) {
+    if (seen.has(targetProvince)) continue;
+    const isMatch =
+      aliasKey === q ||
+      (qStripped && aliasKey === qStripped) ||
+      (q.length >= 3 && (aliasKey.includes(q) || q.includes(aliasKey))) ||
+      (q.length === 2 && aliasKey.split(' ').some((word) => word.startsWith(q)));
+    if (isMatch && all.includes(targetProvince)) {
+      aliasMatches.push(targetProvince);
+      seen.add(targetProvince);
+    }
+  }
+
+  return [...directMatches, ...aliasMatches];
 }
 
 export function getWardsByProvince(provinceName) {

@@ -13,7 +13,16 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { APP_ID, getMonthKey, getTodayKey, getWeekKey, canCreateOrder, computeStockDeductions, slugifyShopName } from './quota';
+import {
+  APP_ID,
+  getMonthKey,
+  getTodayKey,
+  getWeekKey,
+  resolveWeekIsoInfo,
+  canCreateOrder,
+  computeStockDeductions,
+  slugifyShopName,
+} from './quota';
 import {
   DEMO_PRODUCTS,
   DEMO_CASHBOOK,
@@ -32,7 +41,7 @@ import {
 } from './industryPresets';
 import { LAST_WS_STORAGE_KEY } from './shopTheme';
 
-export const CORE_VERSION = 'v2.0.0';
+export const CORE_VERSION = 'v2.1.0';
 export const DEFAULT_VERSIONS = {
   coreVersion: CORE_VERSION,
   industryVersions: {},
@@ -691,7 +700,7 @@ export async function trackSignInTelemetry(user) {
       appId: APP_ID,
       event: 'sign_in',
       platform: 'web',
-      version: '2.0.0',
+      version: '2.1.0',
       sessionsCount: increment(1),
       lastSeenAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -825,6 +834,183 @@ export async function submitBetaFeedback(user, payload) {
   }
 }
 
+export async function submitWeeklyFeedback(user, payload = {}) {
+  const weekInfo = resolveWeekIsoInfo();
+  const weekKey = String(payload?.weekKey || weekInfo.weekKey).trim().slice(0, 16);
+  const weekLabel = String(payload?.weekLabel || weekInfo.weekLabel).trim().slice(0, 24);
+  const dismissed = Boolean(payload?.dismissed);
+  const sentiment = dismissed
+    ? 'skipped'
+    : payload?.sentiment === 'unsatisfied'
+    ? 'unsatisfied'
+    : 'satisfied';
+  const reasons = dismissed
+    ? []
+    : (Array.isArray(payload?.reasons) ? payload.reasons : [])
+        .map((r) => String(r || '').trim().slice(0, 100))
+        .filter(Boolean)
+        .slice(0, 15);
+  const rawNote = String(payload?.note ?? payload?.message ?? '').trim();
+  const sentimentText =
+    sentiment === 'skipped'
+      ? 'Bỏ qua tuần này'
+      : sentiment === 'unsatisfied'
+      ? 'Không hài lòng'
+      : 'Hài lòng';
+  const synthesizedMsg = rawNote
+    ? rawNote
+    : reasons.length > 0
+    ? `${sentimentText}: ${reasons.join(', ')}`
+    : `${sentimentText} (Tuần ${weekLabel})`;
+  const message = synthesizedMsg.slice(0, 2000);
+  const roleMode = ['owner', 'manager', 'staff', 'guest'].includes(payload?.roleMode)
+    ? payload.roleMode
+    : 'owner';
+  const wsId = String(payload?.wsId || '').trim().slice(0, 128);
+  const shopName = String(payload?.shopName || '').trim().slice(0, 200);
+  const shopCode = String(payload?.shopCode || '').trim().slice(0, 20);
+  const memberCode = String(payload?.memberCode || '').trim().slice(0, 32);
+  const page = String(payload?.page || payload?.industryId || 'pos').trim().slice(0, 150);
+  const category = String(
+    payload?.category || (dismissed ? 'Đánh giá tuần (Bỏ qua)' : 'Đánh giá tuần')
+  )
+    .trim()
+    .slice(0, 50);
+
+  if (!user?.uid) {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const prev = JSON.parse(localStorage.getItem('fdl_guest_weekly_feedback') || '[]');
+        prev.unshift({
+          feedbackType: 'weekly',
+          weekKey,
+          weekLabel,
+          sentiment,
+          reasons,
+          dismissed,
+          roleMode,
+          wsId,
+          shopName,
+          shopCode,
+          memberCode,
+          message,
+          createdAt: new Date().toISOString(),
+        });
+        localStorage.setItem('fdl_guest_weekly_feedback', JSON.stringify(prev.slice(0, 20)));
+      }
+    } catch {}
+    return { ok: true, id: 'guest', dismissed };
+  }
+
+  const fbId = `${Date.now()}_${user.uid.slice(0, 6)}`;
+  const docData = {
+    uid: user.uid,
+    appId: APP_ID,
+    feedbackType: 'weekly',
+    weekKey,
+    weekLabel,
+    sentiment,
+    reasons,
+    dismissed,
+    roleMode,
+    wsId,
+    shopName,
+    shopCode,
+    memberCode,
+    email: String(payload?.email || user.email || '').trim().slice(0, 150),
+    category,
+    page,
+    message,
+    status: 'new',
+    createdAt: serverTimestamp(),
+  };
+
+  if (payload?.rating !== null && payload?.rating !== undefined && payload?.rating !== '') {
+    const parsedRating = Number(payload.rating);
+    if (Number.isInteger(parsedRating) && parsedRating >= 1 && parsedRating <= 5) {
+      docData.rating = parsedRating;
+    }
+  }
+
+  await setDoc(doc(db, 'webapp_feedback', fbId), docData);
+
+  if (!dismissed) {
+    try {
+      const token = await user.getIdToken();
+      await fetch('/api/webapp/feedback', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          message,
+          feedbackType: 'weekly',
+          weekKey,
+          weekLabel,
+          sentiment,
+          reasons,
+          roleMode,
+          wsId,
+          shopName,
+          shopCode,
+          memberCode,
+          industryId: page,
+          appId: APP_ID,
+        }),
+      });
+    } catch {
+      // Non-blocking on local dev server without /api rewrite
+    }
+  }
+
+  return { ok: true, id: fbId, dismissed };
+}
+
+export async function submitSupportRequest({ phone, name = '', note = '', source = 'login_page' } = {}) {
+  let cleanPhone = String(phone || '').replace(/[\s.\-()]/g, '').trim();
+  if (cleanPhone.startsWith('+84')) {
+    cleanPhone = `0${cleanPhone.slice(3)}`;
+  } else if (cleanPhone.startsWith('84') && cleanPhone.length >= 10) {
+    cleanPhone = `0${cleanPhone.slice(2)}`;
+  }
+  if (!/^0\d{8,10}$/.test(cleanPhone)) {
+    throw new Error('Số điện thoại chưa đúng định dạng (VD: 0938134576).');
+  }
+
+  const resp = await fetch('/api/webapp/support-request', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      phone: cleanPhone,
+      name: String(name || '').trim().slice(0, 100),
+      note: String(note || '').trim().slice(0, 500),
+      source: String(source || 'login_page').trim().slice(0, 40),
+    }),
+  });
+
+  const text = await resp.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+
+  if (!data) {
+    throw new Error(
+      'Máy chủ chưa phản hồi API hỗ trợ. Vui lòng nhắn trực tiếp Zalo 0938.134.576 để được hỗ trợ ngay.'
+    );
+  }
+  if (!resp.ok || data.ok === false) {
+    const err = new Error(data.message || data.error || `HTTP_${resp.status}`);
+    err.status = resp.status;
+    err.code = data.error || '';
+    throw err;
+  }
+  return data;
+}
+
 export async function checkoutOrderTransaction({
   user,
   wsId,
@@ -861,6 +1047,7 @@ export async function checkoutOrderTransaction({
   pointsDiscountAmount = 0,
   customerGroupId = '',
   customerGroupDiscount = 0,
+  weightGram = 0,
 }) {
   const monthKey = getMonthKey();
   const usageId = `${user.uid}_${APP_ID}_${monthKey}`;
@@ -979,6 +1166,7 @@ export async function checkoutOrderTransaction({
         qty: it.qty,
         note: it.note || '',
         itemDiscount: Number(it.itemDiscount) || 0,
+        ...(it.weightGram !== undefined ? { weightGram: Math.max(0, Number(it.weightGram) || 0) } : {}),
       })),
       subtotal: totals.subtotal,
       discount: totals.discount,
@@ -1006,6 +1194,7 @@ export async function checkoutOrderTransaction({
       shippingAddress: shippingAddress || '',
       shippingStatus: normalizedShippingStatus,
       expectedCodDate: expectedCodDate || '',
+      weightGram: Math.max(0, Number(weightGram) || 0),
       codStatus,
       stockRestored: false,
       note: orderNote || '',
@@ -1747,4 +1936,256 @@ export async function createBookingWithDepositTransaction({ user, wsId, booking 
   });
 
   return { booking: savedBooking, depositTxn };
+}
+
+export const DEFAULT_NOTIFICATION_SETTINGS = {
+  lowStockAlert: true,
+  codDebtDueAlert: true,
+  shiftDiffAlert: true,
+  posPaymentSound: true,
+  dailySummaryEmail: false,
+  planRenewalEmail: true,
+  emailRecipientRoles: { owner: true, manager: false },
+};
+
+let sharedAudioCtx = null;
+
+export function playPosSuccessChime() {
+  try {
+    if (typeof window === 'undefined') return false;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (typeof AudioCtx !== 'function') return false;
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx.state === 'suspended' && typeof sharedAudioCtx.resume === 'function') {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    const now = sharedAudioCtx.currentTime;
+    const notes = [880, 1174.66];
+    notes.forEach((freq, idx) => {
+      const osc = sharedAudioCtx.createOscillator();
+      const gain = sharedAudioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+      gain.gain.setValueAtTime(0.0001, now + idx * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + idx * 0.08 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.08 + 0.16);
+      osc.connect(gain);
+      gain.connect(sharedAudioCtx.destination);
+      osc.start(now + idx * 0.08);
+      osc.stop(now + idx * 0.08 + 0.17);
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function callCarrierApi(user, path, { method = 'GET', body, carrierLabel = 'Viettel Post' } = {}) {
+  if (!user || typeof user.getIdToken !== 'function') {
+    throw new Error(`Vui lòng đăng nhập lại để sử dụng kết nối ${carrierLabel}.`);
+  }
+  const token = await user.getIdToken();
+  const headers = {
+    Authorization: `Bearer ${token}`,
+  };
+  const fetchOpts = { method, headers };
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    fetchOpts.body = JSON.stringify(body);
+  }
+  const resp = await fetch(`/api${path}`, fetchOpts);
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || data?.ok === false) {
+    const err = new Error(data?.message || data?.error || `HTTP_${resp.status}`);
+    err.status = resp.status;
+    err.code = data?.error || '';
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+export async function getVtpConfig(user, wsId) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, `/vtp/config?wsId=${encodeURIComponent(cleanWsId)}`, {
+    method: 'GET',
+    carrierLabel: 'Viettel Post',
+  });
+}
+
+export async function saveVtpConfig(user, wsId, payload = {}) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/vtp/config', {
+    method: 'POST',
+    body: { ...(payload || {}), wsId: cleanWsId },
+    carrierLabel: 'Viettel Post',
+  });
+}
+
+export async function deleteVtpConfig(user, wsId) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, `/vtp/config?wsId=${encodeURIComponent(cleanWsId)}`, {
+    method: 'DELETE',
+    carrierLabel: 'Viettel Post',
+  });
+}
+
+export async function refreshVtpStores(user, wsId) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/vtp/stores', {
+    method: 'POST',
+    body: { wsId: cleanWsId },
+    carrierLabel: 'Viettel Post',
+  });
+}
+
+export async function pushOrderToVtp(user, wsId, payload = {}) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/vtp/push-order', {
+    method: 'POST',
+    body: { ...(payload || {}), wsId: cleanWsId },
+    carrierLabel: 'Viettel Post',
+  });
+}
+
+export async function syncVtpOrders(user, wsId, orderIds = []) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/vtp/sync-orders', {
+    method: 'POST',
+    body: {
+      wsId: cleanWsId,
+      orderIds: Array.isArray(orderIds) ? orderIds : [],
+    },
+    carrierLabel: 'Viettel Post',
+  });
+}
+
+export async function getGhnConfig(user, wsId) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, `/ghn/config?wsId=${encodeURIComponent(cleanWsId)}`, {
+    method: 'GET',
+    carrierLabel: 'GHN',
+  });
+}
+
+export async function saveGhnConfig(user, wsId, payload = {}) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/ghn/config', {
+    method: 'POST',
+    body: { ...(payload || {}), wsId: cleanWsId },
+    carrierLabel: 'GHN',
+  });
+}
+
+export async function deleteGhnConfig(user, wsId) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, `/ghn/config?wsId=${encodeURIComponent(cleanWsId)}`, {
+    method: 'DELETE',
+    carrierLabel: 'GHN',
+  });
+}
+
+export async function refreshGhnStores(user, wsId) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/ghn/stores', {
+    method: 'POST',
+    body: { wsId: cleanWsId },
+    carrierLabel: 'GHN',
+  });
+}
+
+export async function pushOrderToGhn(user, wsId, payload = {}) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/ghn/push-order', {
+    method: 'POST',
+    body: { ...(payload || {}), wsId: cleanWsId },
+    carrierLabel: 'GHN',
+  });
+}
+
+export async function syncGhnOrders(user, wsId, orderIds = []) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/ghn/sync-orders', {
+    method: 'POST',
+    body: {
+      wsId: cleanWsId,
+      orderIds: Array.isArray(orderIds) ? orderIds : [],
+    },
+    carrierLabel: 'GHN',
+  });
+}
+
+export async function getGhtkConfig(user, wsId) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, `/ghtk/config?wsId=${encodeURIComponent(cleanWsId)}`, {
+    method: 'GET',
+    carrierLabel: 'GHTK',
+  });
+}
+
+export async function saveGhtkConfig(user, wsId, payload = {}) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/ghtk/config', {
+    method: 'POST',
+    body: { ...(payload || {}), wsId: cleanWsId },
+    carrierLabel: 'GHTK',
+  });
+}
+
+export async function deleteGhtkConfig(user, wsId) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, `/ghtk/config?wsId=${encodeURIComponent(cleanWsId)}`, {
+    method: 'DELETE',
+    carrierLabel: 'GHTK',
+  });
+}
+
+export async function refreshGhtkStores(user, wsId) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/ghtk/stores', {
+    method: 'POST',
+    body: { wsId: cleanWsId },
+    carrierLabel: 'GHTK',
+  });
+}
+
+export async function pushOrderToGhtk(user, wsId, payload = {}) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/ghtk/push-order', {
+    method: 'POST',
+    body: { ...(payload || {}), wsId: cleanWsId },
+    carrierLabel: 'GHTK',
+  });
+}
+
+export async function syncGhtkOrders(user, wsId, orderIds = []) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/ghtk/sync-orders', {
+    method: 'POST',
+    body: {
+      wsId: cleanWsId,
+      orderIds: Array.isArray(orderIds) ? orderIds : [],
+    },
+    carrierLabel: 'GHTK',
+  });
 }

@@ -36,6 +36,9 @@ import {
   computeStockInTotals,
   slugifyShopName,
   formatUserIdentity,
+  resolveWeekIsoInfo,
+  formatOwnerCode,
+  resolveMemberDisplayCode,
   PLAN_LIMITS,
 } from './quota.js';
 import { VN_PROVINCES } from './vnProvinces.js';
@@ -63,7 +66,14 @@ import {
   initBrandThemeSync,
   LAST_WS_STORAGE_KEY,
 } from './shopTheme.js';
-import { VN_ADMIN_LEVEL2, getProvincesLevel2, getWardsByProvince, searchWards } from './vnAddressData.js';
+import {
+  VN_ADMIN_LEVEL2,
+  PROVINCE_SEARCH_ALIASES,
+  getProvincesLevel2,
+  searchProvincesLevel2,
+  getWardsByProvince,
+  searchWards,
+} from './vnAddressData.js';
 import { numberToVietnameseWords } from './vnNumberWords.js';
 import { normalizeDateToYmd, isDateLocked, loadSecurityConfig, saveSecurityConfig, recordAuditLog } from './auditLog.js';
 import {
@@ -1782,7 +1792,7 @@ describe('M6: SidebarNav permissions, groups, routing & enableShifts gating', as
   });
 });
 
-describe('Phase IV M2: shopCode, CORE_VERSION v2.0.0 & pickNewerSemver', async () => {
+describe('Phase IV M2: shopCode, CORE_VERSION v2.1.0 & pickNewerSemver', async () => {
   const posStorePath = fileURLToPath(new URL('./posStore.js', import.meta.url));
   const memDocs = new Map();
   const mockDb = { __isMockDb: true };
@@ -1869,6 +1879,28 @@ describe('Phase IV M2: shopCode, CORE_VERSION v2.0.0 & pickNewerSemver', async (
     CORE_VERSION,
     DEFAULT_VERSIONS,
     pickNewerSemver,
+    getVtpConfig,
+    saveVtpConfig,
+    deleteVtpConfig,
+    refreshVtpStores,
+    pushOrderToVtp,
+    syncVtpOrders,
+    getGhnConfig,
+    saveGhnConfig,
+    deleteGhnConfig,
+    refreshGhnStores,
+    pushOrderToGhn,
+    syncGhnOrders,
+    getGhtkConfig,
+    saveGhtkConfig,
+    deleteGhtkConfig,
+    refreshGhtkStores,
+    pushOrderToGhtk,
+    syncGhtkOrders,
+    DEFAULT_NOTIFICATION_SETTINGS,
+    playPosSuccessChime,
+    submitWeeklyFeedback,
+    submitSupportRequest,
   } = posStoreMod;
 
   it('validates 10-char [A-Za-z0-9] shop codes and generates unbiased random codes', () => {
@@ -1897,17 +1929,18 @@ describe('Phase IV M2: shopCode, CORE_VERSION v2.0.0 & pickNewerSemver', async (
     assert.equal(samples.size, 50);
   });
 
-  it('upgrades CORE_VERSION and DEFAULT_VERSIONS to v2.0.0 and prevents stale semver downgrades', () => {
-    assert.equal(CORE_VERSION, 'v2.0.0');
-    assert.equal(DEFAULT_VERSIONS.coreVersion, 'v2.0.0');
+  it('upgrades CORE_VERSION and DEFAULT_VERSIONS to v2.1.0 and prevents stale semver downgrades', () => {
+    assert.equal(CORE_VERSION, 'v2.1.0');
+    assert.equal(DEFAULT_VERSIONS.coreVersion, 'v2.1.0');
 
-    assert.equal(pickNewerSemver('v1.2.0', 'v2.0.0'), 'v2.0.0');
-    assert.equal(pickNewerSemver('v2.0.0', 'v2.0.0'), 'v2.0.0');
-    assert.equal(pickNewerSemver('v2.0.1', 'v2.0.0'), 'v2.0.1');
-    assert.equal(pickNewerSemver('v2.1.0', 'v2.0.0'), 'v2.1.0');
-    assert.equal(pickNewerSemver('v10.0.0', 'v2.0.0'), 'v10.0.0');
-    assert.equal(pickNewerSemver('', 'v2.0.0'), 'v2.0.0');
-    assert.equal(pickNewerSemver(null, 'v2.0.0'), 'v2.0.0');
+    assert.equal(pickNewerSemver('v1.2.0', 'v2.1.0'), 'v2.1.0');
+    assert.equal(pickNewerSemver('v2.0.0', 'v2.1.0'), 'v2.1.0');
+    assert.equal(pickNewerSemver('v2.1.0', 'v2.1.0'), 'v2.1.0');
+    assert.equal(pickNewerSemver('v2.1.1', 'v2.1.0'), 'v2.1.1');
+    assert.equal(pickNewerSemver('v2.2.0', 'v2.1.0'), 'v2.2.0');
+    assert.equal(pickNewerSemver('v10.0.0', 'v2.1.0'), 'v10.0.0');
+    assert.equal(pickNewerSemver('', 'v2.1.0'), 'v2.1.0');
+    assert.equal(pickNewerSemver(null, 'v2.1.0'), 'v2.1.0');
   });
 
   it('manages shop_codes lifecycle: claim, bounds, rotation, metadata sync & resolution', async () => {
@@ -1996,9 +2029,168 @@ describe('Phase IV M2: shopCode, CORE_VERSION v2.0.0 & pickNewerSemver', async (
     const slugRes = await resolveShopCodeOrSlug({ shopSlug: 'tiem-tra-may' });
     assert.deepEqual(slugRes, { found: true, kind: 'slug', slug: 'tiem-tra-may', wsId: 'uid_2_pos', shopName: 'Tiệm Trà Mây' });
   });
+
+  it('exposes all 6 VTP client helpers with Bearer auth and error handling', async () => {
+    const calls = [];
+    const origFetch = globalThis.fetch;
+    const mockUser = { uid: 'u1', getIdToken: async () => 'tok_123' };
+    globalThis.fetch = async (url, opts) => {
+      calls.push({ url, opts });
+      if (url.includes('/vtp/push-order') && opts?.body?.includes('FAIL')) {
+        return {
+          ok: false,
+          status: 409,
+          json: async () => ({ ok: false, error: 'ORDER_ALREADY_PUSHED', message: 'Đơn đã đẩy rồi' }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, url, method: opts.method }),
+      };
+    };
+
+    try {
+      const cfg = await getVtpConfig(mockUser, 'ws 1');
+      assert.equal(cfg.ok, true);
+      assert.equal(calls[0].url, '/api/vtp/config?wsId=ws%201');
+      assert.equal(calls[0].opts.method, 'GET');
+      assert.equal(calls[0].opts.headers.Authorization, 'Bearer tok_123');
+
+      await saveVtpConfig(mockUser, 'ws_1', { token: 'vtp_tok', defaultServiceCode: 'LCOD' });
+      assert.equal(calls[1].url, '/api/vtp/config');
+      assert.equal(calls[1].opts.method, 'POST');
+      assert.deepEqual(JSON.parse(calls[1].opts.body), { token: 'vtp_tok', defaultServiceCode: 'LCOD', wsId: 'ws_1' });
+
+      await deleteVtpConfig(mockUser, 'ws_1');
+      assert.equal(calls[2].url, '/api/vtp/config?wsId=ws_1');
+      assert.equal(calls[2].opts.method, 'DELETE');
+
+      await refreshVtpStores(mockUser, 'ws_1');
+      assert.equal(calls[3].url, '/api/vtp/stores');
+      assert.equal(calls[3].opts.method, 'POST');
+
+      await pushOrderToVtp(mockUser, 'ws_1', { orderId: 'POS-100001', serviceCode: 'NCOD' });
+      assert.equal(calls[4].url, '/api/vtp/push-order');
+      assert.deepEqual(JSON.parse(calls[4].opts.body), { orderId: 'POS-100001', serviceCode: 'NCOD', wsId: 'ws_1' });
+
+      await syncVtpOrders(mockUser, 'ws_1', ['POS-100001']);
+      assert.equal(calls[5].url, '/api/vtp/sync-orders');
+      assert.deepEqual(JSON.parse(calls[5].opts.body), { wsId: 'ws_1', orderIds: ['POS-100001'] });
+
+      await assert.rejects(
+        () => pushOrderToVtp(mockUser, 'ws_1', { orderId: 'FAIL' }),
+        (err) => err.status === 409 && err.code === 'ORDER_ALREADY_PUSHED' && err.message === 'Đơn đã đẩy rồi'
+      );
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('exposes GHN/GHTK client helpers, notification defaults, weekly feedback & support callback in posStore', async () => {
+    assert.deepEqual(DEFAULT_NOTIFICATION_SETTINGS, {
+      lowStockAlert: true,
+      codDebtDueAlert: true,
+      shiftDiffAlert: true,
+      posPaymentSound: true,
+      dailySummaryEmail: false,
+      planRenewalEmail: true,
+      emailRecipientRoles: { owner: true, manager: false },
+    });
+    assert.equal(playPosSuccessChime(), false); // Safe no-op in Node/headless without window AudioContext
+
+    const calls = [];
+    const origFetch = globalThis.fetch;
+    const mockUser = { uid: 'uid_m2_test_1', email: 'shop@gmail.com', getIdToken: async () => 'tok_m2' };
+    globalThis.fetch = async (url, opts) => {
+      calls.push({ url, opts });
+      if (url.includes('/webapp/support-request') && opts?.body?.includes('0999999999')) {
+        return { ok: false, status: 404, text: async () => '<!doctype html><html>Not Found</html>' };
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ ok: true, id: 'REQ-1' }),
+        json: async () => ({ ok: true, url, method: opts.method }),
+      };
+    };
+
+    try {
+      await getGhnConfig(mockUser, 'ws_1');
+      await saveGhnConfig(mockUser, 'ws_1', { token: 'ghn_t', shopId: 123 });
+      await deleteGhnConfig(mockUser, 'ws_1');
+      await refreshGhnStores(mockUser, 'ws_1');
+      await pushOrderToGhn(mockUser, 'ws_1', { orderId: 'POS-1' });
+      await syncGhnOrders(mockUser, 'ws_1', ['POS-1']);
+
+      await getGhtkConfig(mockUser, 'ws_1');
+      await saveGhtkConfig(mockUser, 'ws_1', { token: 'ghtk_t' });
+      await deleteGhtkConfig(mockUser, 'ws_1');
+      await refreshGhtkStores(mockUser, 'ws_1');
+      await pushOrderToGhtk(mockUser, 'ws_1', { orderId: 'POS-2' });
+      await syncGhtkOrders(mockUser, 'ws_1', ['POS-2']);
+
+      assert.equal(calls[0].url, '/api/ghn/config?wsId=ws_1');
+      assert.equal(calls[4].url, '/api/ghn/push-order');
+      assert.equal(calls[6].url, '/api/ghtk/config?wsId=ws_1');
+      assert.equal(calls[10].url, '/api/ghtk/push-order');
+
+      // Weekly feedback: omits rating when null, uses unique doc ID, skips email when dismissed
+      memDocs.clear();
+      const fbRes = await submitWeeklyFeedback(mockUser, {
+        weekKey: '2026-W53',
+        weekLabel: '53/2026',
+        sentiment: 'satisfied',
+        reasons: ['Dễ sử dụng', 'Tốc độ nhanh'],
+        note: 'Rất tốt',
+        rating: null,
+        dismissed: false,
+        roleMode: 'owner',
+        wsId: 'ws_1',
+        shopName: 'Tiệm ABC',
+        shopCode: 'AbC123xYz9',
+        memberCode: 'OWN-123456',
+      });
+      assert.equal(fbRes.ok, true);
+      const savedFb = memDocs.get(`webapp_feedback/${fbRes.id}`);
+      assert.equal(savedFb.feedbackType, 'weekly');
+      assert.equal(savedFb.weekKey, '2026-W53');
+      assert.equal(savedFb.sentiment, 'satisfied');
+      assert.equal('rating' in savedFb, false);
+      assert.equal(calls.some((c) => c.url === '/api/webapp/feedback'), true);
+
+      const fetchCountBeforeDismiss = calls.length;
+      const dismissedRes = await submitWeeklyFeedback(mockUser, {
+        weekKey: '2026-W53',
+        weekLabel: '53/2026',
+        dismissed: true,
+        roleMode: 'staff',
+      });
+      assert.equal(dismissedRes.dismissed, true);
+      assert.equal(memDocs.get(`webapp_feedback/${dismissedRes.id}`).sentiment, 'skipped');
+      assert.equal(calls.length, fetchCountBeforeDismiss);
+
+      // Support request validation & non-JSON 404 resilience
+      await assert.rejects(() => submitSupportRequest({ phone: '123' }), /định dạng/i);
+      const supOk = await submitSupportRequest({ phone: '+84 938 134 576', source: 'login_page' });
+      assert.equal(supOk.ok, true);
+      assert.deepEqual(JSON.parse(calls[calls.length - 1].opts.body), {
+        phone: '0938134576',
+        name: '',
+        note: '',
+        source: 'login_page',
+      });
+      await assert.rejects(
+        () => submitSupportRequest({ phone: '0999999999', source: 'signup_modal' }),
+        /0938\.134\.576/
+      );
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });
 
-describe('Phase IV M3: SidebarNav SX/DV gating across industries & v2.0.0 defaults', async () => {
+describe('Phase IV M3: SidebarNav SX/DV gating across industries & v2.1.0 defaults', async () => {
   const fs = await import('node:fs');
   const sidebarPath = fileURLToPath(new URL('../components/SidebarNav.jsx', import.meta.url));
   const pricingPath = fileURLToPath(new URL('../components/PricingSection.jsx', import.meta.url));
@@ -2012,7 +2204,14 @@ describe('Phase IV M3: SidebarNav SX/DV gating across industries & v2.0.0 defaul
   const sidebarMod = await import(
     `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`
   );
-  const { buildSidebarGroups, canAccessNavTab } = sidebarMod;
+  const {
+    buildSidebarGroups,
+    canAccessNavTab,
+    getPageTitleByTab,
+    getProductOptionsLabel,
+    FEATURE_NEW_BADGES_BY_VERSION,
+    getNewFeatureBadgeSet,
+  } = sidebarMod;
 
   const hasSidebarItem = (groups, itemId) =>
     groups.some((g) => g.items.some((it) => it.id === itemId));
@@ -2090,15 +2289,120 @@ describe('Phase IV M3: SidebarNav SX/DV gating across industries & v2.0.0 defaul
     assert.equal(hasSidebarItem(buildSidebarGroups(spaOmitted), 'materials'), Boolean(spaPreset.hasBom));
   });
 
-  it('uses v2.0.0 version defaults in SidebarNav and PricingSection', () => {
+  it('uses v2.1.0 version defaults in SidebarNav and PricingSection', () => {
     const sidebarSrc = fs.readFileSync(sidebarPath, 'utf8');
     const pricingSrc = fs.readFileSync(pricingPath, 'utf8');
-    assert.equal(sidebarSrc.includes("'v2.0.0'"), true);
+    assert.equal(sidebarSrc.includes("'v2.1.0'"), true);
     assert.equal(sidebarSrc.includes("'v1.2.0'"), false);
-    assert.equal(pricingSrc.includes("coreVersion = 'v2.0.0'"), true);
-    assert.equal(pricingSrc.includes("industryVersion = 'v2.0.0'"), true);
-    assert.equal(pricingSrc.includes("coreVersion || 'v2.0.0'"), true);
-    assert.equal(pricingSrc.includes("industryVersion || 'v2.0.0'"), true);
+    assert.equal(pricingSrc.includes("coreVersion = 'v2.1.0'"), true);
+    assert.equal(pricingSrc.includes("industryVersion = 'v2.1.0'"), true);
+    assert.equal(pricingSrc.includes("coreVersion || 'v2.1.0'"), true);
+    assert.equal(pricingSrc.includes("industryVersion || 'v2.1.0'"), true);
     assert.equal(pricingSrc.includes("'v1.2.0'"), false);
+  });
+
+  it('dynamically switches product_options label between F&B and non-F&B industries', () => {
+    for (const fnbInd of ['retail_fnb', 'restaurant', 'coffee_tea', 'central_kitchen']) {
+      assert.equal(getProductOptionsLabel(fnbInd), 'Size & Topping');
+      const groups = buildSidebarGroups({ industryId: fnbInd, preset: { id: fnbInd }, roleMode: 'owner' });
+      const optItem = groups.find((g) => g.id === 'goods')?.items.find((it) => it.id === 'product_options');
+      assert.equal(optItem?.label, 'Size & Topping');
+      assert.equal(getPageTitleByTab({ tab: 'product_options', industryId: fnbInd }), 'Size & Topping');
+    }
+
+    for (const nonFnbInd of ['ecom', 'fashion', 'grocery', 'spa_salon']) {
+      assert.equal(getProductOptionsLabel(nonFnbInd), 'Biến thể & Tùy chọn');
+      const groups = buildSidebarGroups({ industryId: nonFnbInd, preset: { id: nonFnbInd }, roleMode: 'owner' });
+      const optItem = groups.find((g) => g.id === 'goods')?.items.find((it) => it.id === 'product_options');
+      assert.equal(optItem?.label, 'Biến thể & Tùy chọn');
+      assert.equal(getPageTitleByTab({ tab: 'product_options', industryId: nonFnbInd }), 'Biến thể & Tùy chọn');
+    }
+  });
+
+  it('returns version-driven Mới badges for v2.1.0 and drops them on newer versions', () => {
+    assert.deepEqual(FEATURE_NEW_BADGES_BY_VERSION, { 'v2.1.0': ['orders', 'settings'] });
+    const v21Badges = getNewFeatureBadgeSet('v2.1.0');
+    assert.equal(v21Badges.has('orders'), true);
+    assert.equal(v21Badges.has('settings'), true);
+    assert.equal(v21Badges.has('inventory'), false);
+
+    const v22Badges = getNewFeatureBadgeSet('v2.2.0');
+    assert.equal(v22Badges.size, 0);
+    assert.equal(v22Badges.has('orders'), false);
+    assert.equal(v22Badges.has('settings'), false);
+
+    const v20Badges = getNewFeatureBadgeSet('v2.0.0');
+    assert.equal(v20Badges.size, 0);
+  });
+
+  it('provides dedicated SpotlightTour steps for settings_shipping', async () => {
+    const tourPath = fileURLToPath(new URL('../components/SpotlightTour.jsx', import.meta.url));
+    const tourBundled = await esbuildBundle({
+      entryPoints: [tourPath],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'node',
+    });
+    const tourMod = await import(
+      `data:text/javascript;base64,${Buffer.from(tourBundled.outputFiles[0].text).toString('base64')}`
+    );
+    const steps = tourMod.getTourStepsForContext('settings_shipping', 'owner');
+    assert.equal(Array.isArray(steps), true);
+    assert.ok(steps.length >= 3);
+    assert.ok(steps.some((s) => /token/i.test(s.title) || /token/i.test(s.desc)));
+    assert.ok(steps.some((s) => /kho lấy hàng/i.test(s.title) || /kho lấy hàng/i.test(s.desc)));
+    assert.ok(steps.some((s) => /webhook/i.test(s.title) || /webhook/i.test(s.desc)));
+  });
+
+  it('searches Vietnamese provinces accent-insensitively and via merged/colloquial aliases', () => {
+    assert.equal(PROVINCE_SEARCH_ALIASES['sai gon'], 'TP. Hồ Chí Minh');
+    assert.equal(PROVINCE_SEARCH_ALIASES['da lat'], 'Lâm Đồng');
+    assert.equal(searchProvincesLevel2('').length, 63);
+    assert.ok(searchProvincesLevel2('sai gon').includes('TP. Hồ Chí Minh'));
+    assert.ok(searchProvincesLevel2('thu duc').includes('TP. Hồ Chí Minh'));
+    assert.ok(searchProvincesLevel2('da lat').includes('Lâm Đồng'));
+    assert.ok(searchProvincesLevel2('nha trang').includes('Khánh Hòa'));
+    assert.ok(searchProvincesLevel2('vung tau').includes('Bà Rịa - Vũng Tàu'));
+    assert.ok(searchProvincesLevel2('ha tay').includes('Hà Nội'));
+    assert.ok(searchProvincesLevel2('hue').includes('Thừa Thiên Huế'));
+    assert.ok(searchProvincesLevel2('binh duong').includes('Bình Dương'));
+    assert.ok(searchProvincesLevel2('ho chi minh').includes('TP. Hồ Chí Minh'));
+  });
+
+  it('resolves ISO week info and deterministic OWN-XXXXXX / EMP-XXXXXX member codes', () => {
+    const w53 = resolveWeekIsoInfo(new Date(2026, 11, 28));
+    assert.deepEqual(w53, {
+      weekKey: '2026-W53',
+      weekNumber: 53,
+      year: 2026,
+      weekLabel: '53/2026',
+    });
+
+    const w1 = resolveWeekIsoInfo(new Date(2026, 0, 1));
+    assert.equal(w1.weekKey, '2026-W01');
+    assert.equal(w1.weekNumber, 1);
+    assert.equal(w1.year, 2026);
+    assert.equal(w1.weekLabel, '1/2026');
+
+    assert.equal(formatOwnerCode(''), '');
+    assert.equal(formatOwnerCode(null), '');
+    const own1 = formatOwnerCode('firebase_uid_abc_123');
+    const own2 = formatOwnerCode('firebase_uid_abc_123');
+    const ownOther = formatOwnerCode('firebase_uid_xyz_999');
+    assert.match(own1, /^OWN-\d{6}$/);
+    assert.equal(own1, own2);
+    assert.notEqual(own1, ownOther);
+
+    assert.equal(resolveMemberDisplayCode({ roleMode: 'owner', uid: 'firebase_uid_abc_123' }), own1);
+    assert.equal(
+      resolveMemberDisplayCode({ roleMode: 'manager', uid: 'u2', staffRecord: { id: 'EMP-100001' } }),
+      'EMP-100001'
+    );
+    assert.equal(
+      resolveMemberDisplayCode({ roleMode: 'staff', uid: 'u3', staffRecord: { id: 'EMP-100002' } }),
+      'EMP-100002'
+    );
+    assert.equal(resolveMemberDisplayCode({ roleMode: 'staff', uid: 'u3', staffRecord: null }), '');
   });
 });

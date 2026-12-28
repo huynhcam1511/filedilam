@@ -3,6 +3,7 @@ import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   Building2,
   CalendarDays,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -39,6 +40,7 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   evaluateDeviceSessions,
   extractMonthKeyFromRecord,
+  formatOwnerCode,
   formatUserIdentity,
   getMonthKey,
   getTodayKey,
@@ -262,6 +264,22 @@ export function HrStaffPage({
   const [resetPwdBusy, setResetPwdBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [msgTone, setMsgTone] = useState('ok'); // 'ok' | 'err'
+  const [copiedKey, setCopiedKey] = useState('');
+
+  const shopCodeValue = String(workspace?.shopCode || '').trim();
+  const ownerCodeValue = formatOwnerCode(workspace?.ownerUid || user?.uid);
+
+  const handleCopyCode = async (key, value) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard?.writeText(String(value));
+    } catch {}
+    setCopiedKey(key);
+    onToast?.(`Đã chép ${value}`, 'success');
+    setTimeout(() => {
+      setCopiedKey((cur) => (cur === key ? '' : cur));
+    }, 2000);
+  };
 
   const resolvedSecConfig = useMemo(
     () => securityConfig || loadSecurityConfig(wsId, user?.email || ''),
@@ -1031,11 +1049,11 @@ export function HrStaffPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Unified Sticky Toolbar */}
-      <div className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           {subTab === 'directory' ? (
             <>
-              <div className="relative w-56">
+              <div className="relative w-44 xl:w-56 min-w-0 shrink">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -1067,7 +1085,7 @@ export function HrStaffPage({
               />
             </>
           ) : subTab === 'roles' ? (
-            <div className="relative w-56">
+            <div className="relative w-44 xl:w-56 min-w-0 shrink">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -1088,7 +1106,7 @@ export function HrStaffPage({
               )}
             </div>
           ) : (
-            <div className="inline-flex items-center gap-1.5">
+            <div className="inline-flex items-center gap-1.5 shrink-0">
               <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white h-9">
                 <button
                   type="button"
@@ -1118,7 +1136,7 @@ export function HrStaffPage({
               <button
                 type="button"
                 onClick={handleCopyPrevWeek}
-                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition"
+                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
               >
                 <Copy className="w-3.5 h-3.5 text-slate-400" />
                 <span>Chép tuần trước</span>
@@ -1127,13 +1145,13 @@ export function HrStaffPage({
           )}
 
           {msg && (
-            <span className={`text-xs font-medium ${msgTone === 'err' ? 'text-rose-600' : 'text-[var(--fdl-primary-text)]'}`}>
+            <span className={`text-xs font-medium truncate ${msgTone === 'err' ? 'text-rose-600' : 'text-[var(--fdl-primary-text)]'}`}>
               {msg}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {onOpenTour && (
             <button
               type="button"
@@ -1148,17 +1166,66 @@ export function HrStaffPage({
           <button
             type="button"
             onClick={subTab === 'roles' ? openCreateRoleDrawer : openCreateDrawer}
-            className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+            title={subTab === 'roles' ? 'Tạo vai trò mới' : 'Thêm nhân viên'}
+            aria-label={subTab === 'roles' ? 'Tạo vai trò mới' : 'Thêm nhân viên'}
+            className="h-9 w-9 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] inline-flex items-center justify-center transition shrink-0 disabled:opacity-50"
           >
-            {subTab === 'roles' ? <Plus className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
-            <span>{subTab === 'roles' ? 'Tạo vai trò mới' : 'Thêm nhân viên'}</span>
+            <Plus className="w-4 h-4" />
           </button>
         </div>
-      </div>
+      </header>
 
       {/* Tab 1: Danh sách Hồ sơ Nhân sự */}
       {subTab === 'directory' && (
         <div className="flex-1 min-h-0 overflow-auto">
+          <div className="border-b border-slate-200 bg-slate-50/40 px-4 xl:px-5 py-2 flex items-center gap-x-6 gap-y-1.5 flex-wrap text-xs">
+            <div className="inline-flex items-center gap-2">
+              <span className="font-light text-slate-900">Mã cửa hàng:</span>
+              <span className="font-mono font-semibold text-slate-900">{shopCodeValue || 'Chưa cấp'}</span>
+              {shopCodeValue && (
+                <button
+                  type="button"
+                  onClick={() => handleCopyCode('shopCode', shopCodeValue)}
+                  className="h-6 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1 transition"
+                >
+                  {copiedKey === 'shopCode' ? (
+                    <>
+                      <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                      <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3 text-slate-500" />
+                      <span>Sao chép</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+            <div className="inline-flex items-center gap-2">
+              <span className="font-light text-slate-900">Mã Chủ cửa hàng:</span>
+              <span className="font-mono font-semibold text-slate-900">{ownerCodeValue || 'Chưa cấp'}</span>
+              {ownerCodeValue && (
+                <button
+                  type="button"
+                  onClick={() => handleCopyCode('ownerCode', ownerCodeValue)}
+                  className="h-6 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1 transition"
+                >
+                  {copiedKey === 'ownerCode' ? (
+                    <>
+                      <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                      <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3 text-slate-500" />
+                      <span>Sao chép</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="text-xs font-semibold text-slate-700">
@@ -1228,6 +1295,25 @@ export function HrStaffPage({
                           }`}
                         />
                         <span>{emp.id}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCopyCode(`emp_${emp.id}`, emp.id);
+                          }}
+                          title={`Sao chép mã ${emp.id}`}
+                          aria-label={`Sao chép mã ${emp.id}`}
+                          className="p-1 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100 inline-flex items-center gap-1 transition"
+                        >
+                          {copiedKey === `emp_${emp.id}` ? (
+                            <>
+                              <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                              <span className="font-sans text-[11px] font-medium text-[var(--fdl-primary-text)]">Đã chép</span>
+                            </>
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                        </button>
                       </span>
                     </td>
                     <td className="px-3.5 py-2.5">
@@ -1444,6 +1530,70 @@ export function HrStaffPage({
                           {/* Tab 1: Thông tin */}
                           {activeExpandTab === 'info' && (
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2.5 text-xs">
+                              <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
+                                <span className="font-light text-slate-900">Mã nhân viên</span>
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className="font-mono font-semibold text-slate-900">{emp.id}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyCode(`exp_emp_${emp.id}`, emp.id)}
+                                    className="h-6 px-1.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1"
+                                  >
+                                    {copiedKey === `exp_emp_${emp.id}` ? (
+                                      <>
+                                        <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                                        <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
+                                      </>
+                                    ) : (
+                                      <Copy className="w-3 h-3 text-slate-500" />
+                                    )}
+                                  </button>
+                                </span>
+                              </div>
+                              <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
+                                <span className="font-light text-slate-900">Mã cửa hàng</span>
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className="font-mono font-semibold text-slate-900">{shopCodeValue || 'Chưa cấp'}</span>
+                                  {shopCodeValue && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopyCode(`exp_shop_${emp.id}`, shopCodeValue)}
+                                      className="h-6 px-1.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1"
+                                    >
+                                      {copiedKey === `exp_shop_${emp.id}` ? (
+                                        <>
+                                          <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                                          <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
+                                        </>
+                                      ) : (
+                                        <Copy className="w-3 h-3 text-slate-500" />
+                                      )}
+                                    </button>
+                                  )}
+                                </span>
+                              </div>
+                              <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
+                                <span className="font-light text-slate-900">Mã Chủ cửa hàng</span>
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className="font-mono font-semibold text-slate-900">{ownerCodeValue || 'Chưa cấp'}</span>
+                                  {ownerCodeValue && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopyCode(`exp_own_${emp.id}`, ownerCodeValue)}
+                                      className="h-6 px-1.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1"
+                                    >
+                                      {copiedKey === `exp_own_${emp.id}` ? (
+                                        <>
+                                          <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                                          <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
+                                        </>
+                                      ) : (
+                                        <Copy className="w-3 h-3 text-slate-500" />
+                                      )}
+                                    </button>
+                                  )}
+                                </span>
+                              </div>
                               <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
                                 <span className="font-light text-slate-900">Tên hiển thị</span>
                                 <span className="font-semibold text-slate-900 text-right">{emp.name}</span>
@@ -1887,6 +2037,37 @@ export function HrStaffPage({
         }
       >
         <div className="space-y-4">
+          {editingId && (
+            <div className="pb-3 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap text-xs">
+              <div className="inline-flex items-center gap-2">
+                <span className="font-light text-slate-900">Mã NV:</span>
+                <span className="font-mono font-semibold text-slate-900">{editingId}</span>
+                <button
+                  type="button"
+                  onClick={() => handleCopyCode(`drawer_emp_${editingId}`, editingId)}
+                  className="h-6 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1"
+                >
+                  {copiedKey === `drawer_emp_${editingId}` ? (
+                    <>
+                      <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                      <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3 text-slate-500" />
+                      <span>Sao chép</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              {shopCodeValue && (
+                <div className="inline-flex items-center gap-1.5">
+                  <span className="font-light text-slate-900">Mã shop:</span>
+                  <span className="font-mono font-semibold text-slate-900">{shopCodeValue}</span>
+                </div>
+              )}
+            </div>
+          )}
           {drawerError && (
             <div className="pl-2.5 border-l-2 border-rose-600 text-xs text-rose-600 font-medium py-1">
               {drawerError}
@@ -2876,8 +3057,8 @@ export function HrPayrollPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar 1 hàng chuẩn SaaS */}
-      <div className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           <FilterDropdown
             label="Kỳ tháng"
             value={monthFilter}
@@ -2904,19 +3085,19 @@ export function HrPayrollPage({
           )}
 
           {subTab === 'payroll' && (
-            <div className="text-xs text-slate-600 tabular-nums">
+            <div className="text-xs text-slate-600 tabular-nums whitespace-nowrap">
               Tổng quỹ lương kỳ này: <strong className="text-slate-900">{formatVnd(totalPayrollNet)}</strong>
             </div>
           )}
 
           {msg && (
-            <span className={`text-xs font-medium ${msgTone === 'err' ? 'text-rose-600' : 'text-[var(--fdl-primary-text)]'}`}>
+            <span className={`text-xs font-medium truncate ${msgTone === 'err' ? 'text-rose-600' : 'text-[var(--fdl-primary-text)]'}`}>
               {msg}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {onOpenTour && (
             <button
               type="button"
@@ -2932,14 +3113,15 @@ export function HrPayrollPage({
             <button
               type="button"
               onClick={openNewCheckIn}
-              className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              title="Chấm công Vào Ca"
+              aria-label="Chấm công Vào Ca"
+              className="h-9 w-9 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] inline-flex items-center justify-center transition shrink-0 disabled:opacity-50"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Chấm công Vào Ca</span>
+              <Plus className="w-4 h-4" />
             </button>
           )}
         </div>
-      </div>
+      </header>
 
       {/* Tab 1: Chấm công Thực tế */}
       {subTab === 'attendance' && (

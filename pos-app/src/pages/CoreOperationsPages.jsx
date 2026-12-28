@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   Clock,
@@ -486,11 +486,11 @@ export function ShiftsPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5 flex-wrap">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           {subTab === 'shifts' ? (
             <>
-              <div className="relative w-56">
+              <div className="relative w-44 xl:w-56 min-w-0 shrink">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -523,15 +523,15 @@ export function ShiftsPage({
               />
             </>
           ) : (
-            <span className="text-xs font-semibold text-slate-900">
+            <span className="text-xs font-semibold text-slate-900 truncate">
               {subTab === 'checklist'
                 ? `Checklist ca làm • ${activeShift ? `${activeChecklistDoneCount}/${checklists.length} hoàn thành` : `${checklists.length} đầu việc`}`
                 : 'Chốt ngày & Kiểm đếm'}
             </span>
           )}
-          {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)]">{msg}</span>}
+          {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)] truncate">{msg}</span>}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {onOpenTour && (
             <button
               type="button"
@@ -547,17 +547,19 @@ export function ShiftsPage({
             <button
               type="button"
               onClick={() => setChkDrawerOpen(true)}
-              className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              title="Thêm đầu việc Checklist"
+              aria-label="Thêm đầu việc Checklist"
+              className="h-9 w-9 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] inline-flex items-center justify-center transition shrink-0 disabled:opacity-50"
             >
-              <Plus className="w-3.5 h-3.5" /> Thêm đầu việc Checklist
+              <Plus className="w-4 h-4" />
             </button>
           ) : subTab === 'eod' ? (
             <button
               type="button"
               onClick={() => setConfirmCloseEodOpen(true)}
-              className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              className="h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
             >
-              <CheckCircle2 className="w-3.5 h-3.5" /> Chốt Kết Thúc Ngày
+              <CheckCircle2 className="w-3.5 h-3.5" /> Chốt ngày
             </button>
           ) : activeShift ? (
             <button
@@ -566,17 +568,17 @@ export function ShiftsPage({
                 setClosingCash(String(shiftStats.expectedCash));
                 setDrawerOpen(true);
               }}
-              className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              className="h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
             >
-              <CheckCircle2 className="w-3.5 h-3.5" /> Chốt ca &amp; Bàn giao
+              <CheckCircle2 className="w-3.5 h-3.5" /> Chốt ca
             </button>
           ) : (
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              className="h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
             >
-              <Clock className="w-3.5 h-3.5" /> Mở Ca Mới
+              <Clock className="w-3.5 h-3.5" /> Mở ca
             </button>
           )}
         </div>
@@ -825,6 +827,15 @@ export function ShiftsPage({
                     {eodCashDiff === 0 ? 'Khớp két 100%' : eodCashDiff > 0 ? `+Dư ${formatVnd(eodCashDiff)}` : `-Thiếu ${formatVnd(Math.abs(eodCashDiff))}`}
                   </span>
                 </div>
+                {workspace?.notificationSettings?.shiftDiffAlert !== false && eodCashDiff !== 0 && (
+                  <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900">
+                    <span className="font-semibold text-amber-700">Cảnh báo chênh lệch két:</span>{' '}
+                    {eodCashDiff > 0
+                      ? `Thực đếm đang dư ${formatVnd(eodCashDiff)} so với tiền mặt phải có.`
+                      : `Thực đếm đang thiếu ${formatVnd(Math.abs(eodCashDiff))} so với tiền mặt phải có.`}{' '}
+                    Vui lòng kiểm tra lại trước khi chốt ngày.
+                  </div>
+                )}
                 {eodCashDiff !== 0 && (
                   <label className="flex items-center gap-2 pt-2 border-t border-slate-100 text-[11px] font-medium text-slate-900 cursor-pointer">
                     <input
@@ -1129,9 +1140,20 @@ export function ShiftsPage({
                     {closingCash !== '' && (() => {
                       const diff = (Number(closingCash) || 0) - shiftStats.expectedCash;
                       return (
-                        <div className={`mt-1.5 text-xs font-bold ${diff === 0 ? 'text-[var(--fdl-primary-text)]' : diff > 0 ? 'text-blue-600' : 'text-rose-600'}`}>
-                          {diff === 0 ? '✓ Khớp hoàn toàn với tiền trong két' : diff > 0 ? `+ Dư két ${formatVnd(diff)}` : `- Thiếu két ${formatVnd(Math.abs(diff))}`}
-                        </div>
+                        <>
+                          <div className={`mt-1.5 text-xs font-bold ${diff === 0 ? 'text-[var(--fdl-primary-text)]' : diff > 0 ? 'text-blue-600' : 'text-rose-600'}`}>
+                            {diff === 0 ? '✓ Khớp hoàn toàn với tiền trong két' : diff > 0 ? `+ Dư két ${formatVnd(diff)}` : `- Thiếu két ${formatVnd(Math.abs(diff))}`}
+                          </div>
+                          {workspace?.notificationSettings?.shiftDiffAlert !== false && diff !== 0 && (
+                            <div className="mt-2 border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900">
+                              <span className="font-semibold text-amber-700">Cảnh báo chênh lệch két:</span>{' '}
+                              {diff > 0
+                                ? `Thực đếm đang dư ${formatVnd(diff)} so với tiền mặt phải có.`
+                                : `Thực đếm đang thiếu ${formatVnd(Math.abs(diff))} so với tiền mặt phải có.`}{' '}
+                              Vui lòng kiểm tra lại tiền két và ghi chú rõ nguyên nhân trước khi chốt ca.
+                            </div>
+                          )}
+                        </>
                       );
                     })()}
                   </div>
@@ -1428,6 +1450,26 @@ export function StockInPage({
   const [paidAmount, setPaidAmount] = useState('');
   const [showExtended, setShowExtended] = useState(false);
   const [drawerError, setDrawerError] = useState('');
+  const [toolbarMenuOpen, setToolbarMenuOpen] = useState(false);
+  const toolbarMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!toolbarMenuOpen) return undefined;
+    const handleMouseDown = (e) => {
+      if (toolbarMenuRef.current && !toolbarMenuRef.current.contains(e.target)) {
+        setToolbarMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setToolbarMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [toolbarMenuOpen]);
   const [printStockRecord, setPrintStockRecord] = useState(null);
   const [msg, setMsg] = useState('');
 
@@ -1779,9 +1821,9 @@ export function StockInPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Unified Sticky Toolbar */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="relative w-56">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
+          <div className="relative w-44 xl:w-56 min-w-0 shrink">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -1818,10 +1860,10 @@ export function StockInPage({
                   ]
             }
           />
-          {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)]">{msg}</span>}
+          {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)] truncate">{msg}</span>}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {onOpenTour && (
             <button
               type="button"
@@ -1846,20 +1888,49 @@ export function StockInPage({
           {isProductionMode ? (
             <>
               {onGoMaterials && (
-                <button
-                  type="button"
-                  onClick={onGoMaterials}
-                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
-                >
-                  Kho Nguyên liệu
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={onGoMaterials}
+                    className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap shrink-0"
+                  >
+                    Kho Nguyên liệu
+                  </button>
+                  <div ref={toolbarMenuRef} className="relative 2xl:hidden">
+                    <button
+                      type="button"
+                      onClick={() => setToolbarMenuOpen((v) => !v)}
+                      aria-expanded={toolbarMenuOpen}
+                      className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <span>Thao tác</span>
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                    </button>
+                    {toolbarMenuOpen && (
+                      <div className="absolute right-0 mt-1.5 w-48 rounded-lg border border-slate-200 bg-white shadow-lg py-1 z-40 animate-popover-in">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setToolbarMenuOpen(false);
+                            onGoMaterials();
+                          }}
+                          className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                        >
+                          Kho Nguyên liệu
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
               )}
               <button
                 type="button"
                 onClick={() => handleOpenDrawer('SAN_XUAT')}
-                className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+                title="Lập Lệnh Sản xuất"
+                aria-label="Lập Lệnh Sản xuất"
+                className="h-9 w-9 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] inline-flex items-center justify-center transition shrink-0 disabled:opacity-50"
               >
-                <Plus className="w-3.5 h-3.5" /> Lập Lệnh Sản xuất
+                <Plus className="w-4 h-4" />
               </button>
             </>
           ) : (
@@ -1867,10 +1938,47 @@ export function StockInPage({
               <button
                 type="button"
                 onClick={() => handleOpenDrawer(kindFilter === 'xuat' ? 'NHAP' : 'XUAT')}
-                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+                className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap shrink-0"
               >
-                {kindFilter === 'xuat' ? '+ Nhập / Kiểm kho' : '+ Xuất / Kiểm kho'}
+                {kindFilter === 'xuat' ? 'Nhập / Kiểm kho' : 'Xuất / Kiểm kho'}
               </button>
+              <div ref={toolbarMenuRef} className="relative 2xl:hidden">
+                <button
+                  type="button"
+                  onClick={() => setToolbarMenuOpen((v) => !v)}
+                  aria-expanded={toolbarMenuOpen}
+                  className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <span>Thao tác</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                </button>
+                {toolbarMenuOpen && (
+                  <div className="absolute right-0 mt-1.5 w-48 rounded-lg border border-slate-200 bg-white shadow-lg py-1 z-40 animate-popover-in">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolbarMenuOpen(false);
+                        handleOpenDrawer(kindFilter === 'xuat' ? 'NHAP' : 'XUAT');
+                      }}
+                      className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                    >
+                      {kindFilter === 'xuat' ? 'Nhập / Kiểm kho' : 'Xuất / Kiểm kho'}
+                    </button>
+                    {kindFilter !== 'kiem_ke' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setToolbarMenuOpen(false);
+                          handleOpenDrawer('KIEM_KE');
+                        }}
+                        className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                      >
+                        Lập Phiếu Kiểm kê
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() =>
@@ -1882,14 +1990,23 @@ export function StockInPage({
                       : 'NHAP'
                   )
                 }
-                className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+                title={
+                  kindFilter === 'xuat'
+                    ? 'Tạo Phiếu Xuất'
+                    : kindFilter === 'kiem_ke'
+                    ? 'Lập Phiếu Kiểm kê'
+                    : 'Tạo Phiếu Nhập'
+                }
+                aria-label={
+                  kindFilter === 'xuat'
+                    ? 'Tạo Phiếu Xuất'
+                    : kindFilter === 'kiem_ke'
+                    ? 'Lập Phiếu Kiểm kê'
+                    : 'Tạo Phiếu Nhập'
+                }
+                className="h-9 w-9 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] inline-flex items-center justify-center transition shrink-0 disabled:opacity-50"
               >
-                <Plus className="w-3.5 h-3.5" />{' '}
-                {kindFilter === 'xuat'
-                  ? 'Tạo Phiếu Xuất'
-                  : kindFilter === 'kiem_ke'
-                  ? 'Lập Phiếu Kiểm kê'
-                  : 'Tạo Phiếu Nhập'}
+                <Plus className="w-4 h-4" />
               </button>
             </>
           )}
@@ -2623,6 +2740,44 @@ export function RecurringExpensesPage({
   const [msg, setMsg] = useState('');
   const [confirmDeleteExp, setConfirmDeleteExp] = useState(null);
   const [confirmPostTarget, setConfirmPostTarget] = useState(null); // null | { mode: 'single', item } | { mode: 'batch' }
+  const [toolbarMenuOpen, setToolbarMenuOpen] = useState(false);
+  const toolbarMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!toolbarMenuOpen) return undefined;
+    const handleMouseDown = (e) => {
+      if (toolbarMenuRef.current && !toolbarMenuRef.current.contains(e.target)) {
+        setToolbarMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setToolbarMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [toolbarMenuOpen]);
+
+  useEffect(() => {
+    if (!openMenuId) return undefined;
+    const handleMouseDown = (e) => {
+      if (!e.target?.closest?.('[data-row-menu]')) {
+        setOpenMenuId(null);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setOpenMenuId(null);
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenuId]);
 
   const persist = (next) => {
     setItems(next);
@@ -2853,9 +3008,9 @@ export function RecurringExpensesPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="relative w-56">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
+          <div className="relative w-44 xl:w-56 min-w-0 shrink">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -2887,17 +3042,19 @@ export function RecurringExpensesPage({
           />
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <SaaSSelect
-            value={payMethod}
-            onChange={setPayMethod}
-            size="md"
-            className="min-w-[190px]"
-            options={paymentAccountOptions.map((acc) => ({
-              value: acc.type === 'cash' ? 'cash' : 'transfer',
-              label: `Chi từ: ${acc.label}`,
-            }))}
-          />
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="hidden 2xl:block">
+            <SaaSSelect
+              value={payMethod}
+              onChange={setPayMethod}
+              size="md"
+              className="min-w-[180px]"
+              options={paymentAccountOptions.map((acc) => ({
+                value: acc.type === 'cash' ? 'cash' : 'transfer',
+                label: `Chi từ: ${acc.label}`,
+              }))}
+            />
+          </div>
           {onOpenTour && (
             <button
               type="button"
@@ -2913,27 +3070,79 @@ export function RecurringExpensesPage({
             <button
               type="button"
               onClick={onGoCashbook}
-              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+              className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0"
             >
               Xem Sổ Thu–Chi
             </button>
           )}
-          <button
-            type="button"
-            onClick={openAddDrawer}
-            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 inline-flex items-center gap-1"
-          >
-            <Plus className="w-3.5 h-3.5" /> Thêm khoản chi
-          </button>
+          <div ref={toolbarMenuRef} className="relative 2xl:hidden">
+            <button
+              type="button"
+              onClick={() => setToolbarMenuOpen((v) => !v)}
+              aria-expanded={toolbarMenuOpen}
+              className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <span>Thao tác</span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+            </button>
+            {toolbarMenuOpen && (
+              <div className="absolute right-0 mt-1.5 w-60 rounded-lg border border-slate-200 bg-white shadow-lg py-1.5 z-40 animate-popover-in">
+                {onGoCashbook && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolbarMenuOpen(false);
+                      onGoCashbook();
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Xem Sổ Thu–Chi
+                  </button>
+                )}
+                <div className="px-3 pt-1.5 pb-1 text-[11px] font-light text-slate-900 border-t border-slate-100 mt-1">
+                  Tài khoản chi mặc định
+                </div>
+                {paymentAccountOptions.map((acc) => {
+                  const val = acc.type === 'cash' ? 'cash' : 'transfer';
+                  const selected = payMethod === val;
+                  return (
+                    <button
+                      key={acc.id || acc.label}
+                      type="button"
+                      onClick={() => {
+                        setPayMethod(val);
+                        setToolbarMenuOpen(false);
+                      }}
+                      className={`w-full px-3 py-1.5 text-left text-xs flex items-center justify-between gap-2 hover:bg-slate-50 ${
+                        selected ? 'font-semibold text-[var(--fdl-primary-text)]' : 'font-normal text-slate-700'
+                      }`}
+                    >
+                      <span className="truncate">{acc.label}</span>
+                      {selected && <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
           <button
             type="button"
             disabled={busy || unpaidActiveItems.length === 0}
             onClick={() => setConfirmPostTarget({ mode: 'batch' })}
-            className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-xs font-semibold transition"
+            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 disabled:opacity-50 text-xs font-semibold transition whitespace-nowrap shrink-0"
           >
             {unpaidActiveItems.length === 0
-              ? `Đã chi đủ tháng ${monthLabel}`
-              : `Ghi tất cả chưa chi (${unpaidActiveItems.length})`}
+              ? 'Đã chi đủ'
+              : `Chốt chi T${Number(String(monthLabel || '').split('/')[0]) || (new Date().getMonth() + 1)} (${unpaidActiveItems.length})`}
+          </button>
+          <button
+            type="button"
+            onClick={openAddDrawer}
+            title="Thêm khoản chi"
+            aria-label="Thêm khoản chi"
+            className="h-9 w-9 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] inline-flex items-center justify-center transition shrink-0 disabled:opacity-50"
+          >
+            <Plus className="w-4 h-4" />
           </button>
         </div>
       </header>
@@ -3030,7 +3239,7 @@ export function RecurringExpensesPage({
                     </button>
                   )}
                 </td>
-                <td className="px-4 py-3 text-right relative whitespace-nowrap">
+                <td className="px-4 py-3 text-right relative whitespace-nowrap" data-row-menu>
                   <button
                     type="button"
                     onClick={() => setOpenMenuId(openMenuId === it.id ? null : it.id)}

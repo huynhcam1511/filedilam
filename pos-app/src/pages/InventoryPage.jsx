@@ -242,6 +242,32 @@ export default function InventoryPage({
   const [stocktakeActual, setStocktakeActual] = useState('');
   const [stocktakeNote, setStocktakeNote] = useState('');
   const [openMenuId, setOpenMenuId] = useState(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actionsRef = useRef(null);
+
+  useEffect(() => {
+    if (!actionsOpen && !openMenuId) return undefined;
+    const handleOutside = (e) => {
+      if (actionsOpen && actionsRef.current && !actionsRef.current.contains(e.target)) {
+        setActionsOpen(false);
+      }
+      if (openMenuId && !e.target?.closest?.('[data-row-menu]')) {
+        setOpenMenuId(null);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        setActionsOpen(false);
+        setOpenMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [actionsOpen, openMenuId]);
   const [editTarget, setEditTarget] = useState(null);
   const [editOutOfStock, setEditOutOfStock] = useState(false);
   const [editVariants, setEditVariants] = useState([]);
@@ -268,7 +294,7 @@ export default function InventoryPage({
   const [maxStock, setMaxStock] = useState('100');
   const [allowDirectSale, setAllowDirectSale] = useState(true);
   const [shelfLocation, setShelfLocation] = useState('');
-  const [weightGram, setWeightGram] = useState('0');
+  const [weightGram, setWeightGram] = useState(() => (isMaterialsMode ? '0' : '250'));
   const [prodNote, setProdNote] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [newRecipeRows, setNewRecipeRows] = useState([]);
@@ -324,7 +350,7 @@ export default function InventoryPage({
     setMaxStock('100');
     setAllowDirectSale(kind === 'PRD');
     setShelfLocation('');
-    setWeightGram('0');
+    setWeightGram(kind === 'PRD' ? '250' : '0');
     setProdNote('');
     setImageUrl('');
     setNewRecipeRows([]);
@@ -350,7 +376,13 @@ export default function InventoryPage({
     setMaxStock(String(prod.maxStock ?? 100));
     setAllowDirectSale(prod.allowDirectSale !== undefined ? Boolean(prod.allowDirectSale) : (!isMat && !isSem));
     setShelfLocation(prod.shelfLocation || '');
-    setWeightGram(String(prod.weightGram ?? 0));
+    setWeightGram(
+      prod.weightGram !== undefined && prod.weightGram !== null && prod.weightGram !== ''
+        ? String(prod.weightGram)
+        : isMat || isSem
+        ? '0'
+        : '250'
+    );
     setProdNote(prod.note || '');
     setImageUrl(prod.imageUrl || prod.image || '');
     setEditOutOfStock(!!prod.isOutOfStock);
@@ -874,6 +906,15 @@ export default function InventoryPage({
         const rawStock = Number(String(r.TonKho ?? r['Tồn kho'] ?? r.stock ?? 0).replace(/[^\d.-]/g, '')) || 0;
         const rawBarcode = String(r.MaVach || r['Mã vạch'] || r.barcode || '').trim();
         const rawSku = String(r.SKU || r.sku || r.Ma || '').trim();
+        const rawWeightCell =
+          r.TrongLuongGram ?? r['Trọng lượng (gram)'] ?? r['Trọng lượng'] ?? r.weightGram ?? r.WeightGram;
+        const parsedWeight = Number(String(rawWeightCell ?? '').replace(/[^\d.-]/g, ''));
+        const resolvedWeightGram =
+          rawWeightCell !== undefined && String(rawWeightCell).trim() !== '' && Number.isFinite(parsedWeight)
+            ? Math.max(0, parsedWeight)
+            : isMaterialsMode
+            ? 0
+            : 250;
 
         const id = generateRecordId(prefix);
         const storedName = privacyPin ? await encryptText(rawName, privacyPin) : rawName;
@@ -889,6 +930,7 @@ export default function InventoryPage({
           stock: Math.max(0, rawStock),
           minStock: 5,
           maxStock: 100,
+          weightGram: resolvedWeightGram,
           allowDirectSale: !isMaterialsMode,
           isMaterial: isMaterialsMode,
           isSemiFinished: false,
@@ -1180,14 +1222,24 @@ export default function InventoryPage({
 
   const runExportExcel = () => {
     const wb = XLSX.utils.book_new();
-    const prodRows = products.map((p) => ({
-      Ma: p.id,
-      TenSanPham: p.displayName || p.name,
-      DanhMuc: p.category || '',
-      GiaBan: p.price || 0,
-      GiaVon: p.cost || 0,
-      TonKho: p.stock || 0,
-    }));
+    const prodRows = products.map((p) => {
+      const { isMat, isSem } = getKindFlags(p);
+      const wVal =
+        p.weightGram !== undefined && p.weightGram !== null && p.weightGram !== ''
+          ? Math.max(0, Number(p.weightGram) || 0)
+          : isMat || isSem
+          ? 0
+          : 250;
+      return {
+        Ma: p.id,
+        TenSanPham: p.displayName || p.name,
+        DanhMuc: p.category || '',
+        GiaBan: p.price || 0,
+        GiaVon: p.cost || 0,
+        TonKho: p.stock || 0,
+        TrongLuongGram: wVal,
+      };
+    });
     const orderRows = (orders || []).map((o) => ({
       MaDon: o.id,
       TongTien: o.total || 0,
@@ -1227,9 +1279,9 @@ export default function InventoryPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Unified Sticky Toolbar */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="relative w-56">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
+          <div className="relative w-44 xl:w-56 min-w-0 shrink">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -1291,10 +1343,10 @@ export default function InventoryPage({
               ]}
             />
           )}
-          {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)]">{msg}</span>}
+          {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)] truncate">{msg}</span>}
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1.5 shrink-0">
           {onOpenTour && (
             <button
               type="button"
@@ -1330,7 +1382,7 @@ export default function InventoryPage({
                     setPrepQty('5');
                     setDrawerMode('prep');
                   }}
-                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+                  className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1 transition whitespace-nowrap"
                 >
                   Sơ chế BTP
                 </button>
@@ -1343,28 +1395,28 @@ export default function InventoryPage({
                   setStocktakeActual(String(first?.stock ?? 0));
                   setDrawerMode('stocktake');
                 }}
-                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+                className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1 transition whitespace-nowrap"
               >
                 Kiểm kho
               </button>
               <button
                 type="button"
                 onClick={() => openWasteDrawer(null)}
-                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+                className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-700 text-xs font-semibold items-center gap-1 transition whitespace-nowrap"
               >
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-500" /> Xuất hủy
               </button>
               <button
                 type="button"
                 onClick={() => excelImportInputRef.current?.click()}
-                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
+                className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1 transition whitespace-nowrap"
               >
                 <Upload className="w-3.5 h-3.5 text-slate-500" /> Nhập Excel
               </button>
               <button
                 type="button"
                 onClick={handleExportExcel}
-                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
+                className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1 transition whitespace-nowrap"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" /> Xuất Excel
               </button>
@@ -1372,27 +1424,107 @@ export default function InventoryPage({
                 <button
                   type="button"
                   onClick={onGoStockIn}
-                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
+                  className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1 transition whitespace-nowrap"
                 >
                   Nhập mua NVL
                 </button>
               )}
+
+              <div ref={actionsRef} className="relative 2xl:hidden">
+                <button
+                  type="button"
+                  onClick={() => setActionsOpen((o) => !o)}
+                  className="group h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
+                >
+                  <span>Thao tác</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-400 transition-all duration-150 ${
+                      actionsOpen ? 'rotate-180 opacity-100' : 'opacity-0 group-hover:opacity-100'
+                    }`}
+                  />
+                </button>
+                {actionsOpen && (
+                  <div className="absolute right-0 top-10 z-50 w-48 rounded-lg border border-slate-200 bg-white shadow-[0_10px_28px_-6px_rgba(15,23,42,0.14)] py-1 animate-popover-in">
+                    {semiFinishedItems.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionsOpen(false);
+                          setPrepTargetId(semiFinishedItems[0]?.id || '');
+                          setPrepQty('5');
+                          setDrawerMode('prep');
+                        }}
+                        className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                      >
+                        Sơ chế BTP
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsOpen(false);
+                        const first = products[0];
+                        setStocktakeId(first?.id || '');
+                        setStocktakeActual(String(first?.stock ?? 0));
+                        setDrawerMode('stocktake');
+                      }}
+                      className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                    >
+                      Kiểm kho
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsOpen(false);
+                        openWasteDrawer(null);
+                      }}
+                      className="w-full px-3 py-2 text-left text-xs font-medium text-rose-700 hover:bg-rose-50 flex items-center gap-2"
+                    >
+                      <AlertTriangle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                      <span>Xuất hủy</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsOpen(false);
+                        excelImportInputRef.current?.click();
+                      }}
+                      className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <span>Nhập Excel</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsOpen(false);
+                        handleExportExcel();
+                      }}
+                      className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
+                      <span>Xuất Excel</span>
+                    </button>
+                    {isMaterialsMode && onGoStockIn && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionsOpen(false);
+                          onGoStockIn();
+                        }}
+                        className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                      >
+                        Nhập mua NVL
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              if (!isMaterialsMode && activeTab === 'categories') openCatDrawer(null);
-              else if (!isMaterialsMode && activeTab === 'options') openOptDrawer(null);
-              else if (!isMaterialsMode && activeTab === 'combos') openComboDrawer(null);
-              else if (!isMaterialsMode && activeTab === 'price_books') openPriceBookDrawer(null);
-              else handleOpenNewMaterialOrProduct();
-            }}
-            className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" />{' '}
-            {isMaterialsMode
-              ? 'Thêm Nguyên liệu'
+          {(() => {
+            const addLabel = isMaterialsMode
+              ? 'Thêm nguyên liệu'
               : activeTab === 'categories'
               ? 'Thêm danh mục'
               : activeTab === 'options'
@@ -1401,8 +1533,25 @@ export default function InventoryPage({
               ? 'Thêm Combo'
               : activeTab === 'price_books'
               ? 'Thêm bảng giá'
-              : 'Thêm sản phẩm'}
-          </button>
+              : 'Thêm sản phẩm';
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isMaterialsMode && activeTab === 'categories') openCatDrawer(null);
+                  else if (!isMaterialsMode && activeTab === 'options') openOptDrawer(null);
+                  else if (!isMaterialsMode && activeTab === 'combos') openComboDrawer(null);
+                  else if (!isMaterialsMode && activeTab === 'price_books') openPriceBookDrawer(null);
+                  else handleOpenNewMaterialOrProduct();
+                }}
+                title={addLabel}
+                aria-label={addLabel}
+                className="h-9 w-9 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] inline-flex items-center justify-center transition shrink-0 disabled:opacity-50"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            );
+          })()}
         </div>
       </header>
 
@@ -1546,7 +1695,7 @@ export default function InventoryPage({
                     );
                   })()}
                 </td>
-                <td className="px-3.5 py-2.5 text-right relative">
+                <td data-row-menu className="px-3.5 py-2.5 text-right relative">
                   <button
                     type="button"
                     onClick={() => setOpenMenuId(openMenuId === p.id ? null : p.id)}
@@ -2006,14 +2155,17 @@ export default function InventoryPage({
                   if (k.id === 'MAT') {
                     setCategory('Nguyên liệu');
                     setAllowDirectSale(false);
+                    setWeightGram('0');
                   } else if (k.id === 'SEM') {
                     setCategory('Bán thành phẩm');
                     setAllowDirectSale(false);
+                    setWeightGram('0');
                   } else {
                     if (category === 'Nguyên liệu' || category === 'Bán thành phẩm') {
                       setCategory(catalogCategoryOptions[0] || 'Sản phẩm');
                     }
                     setAllowDirectSale(true);
+                    setWeightGram((prev) => (prev === '0' || prev === '' ? '250' : prev));
                   }
                 }}
                 className={`h-8 rounded-md text-xs font-semibold transition ${
@@ -2157,7 +2309,7 @@ export default function InventoryPage({
               <span>Thông tin mở rộng</span>
             </span>
             <span className="text-[11px] font-light text-slate-900">
-              Định mức tồn, kệ kho, BOM, ảnh...
+              Định mức tồn, trọng lượng, kệ kho, BOM, ảnh...
             </span>
           </button>
 
@@ -2581,7 +2733,7 @@ export default function InventoryPage({
                     <span>Thông tin mở rộng</span>
                   </span>
                   <span className="text-[11px] font-light text-slate-900">
-                    Định mức tồn, kệ kho, ảnh, phân loại...
+                    Định mức tồn, trọng lượng, kệ kho, ảnh, phân loại...
                   </span>
                 </button>
 

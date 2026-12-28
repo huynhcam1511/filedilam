@@ -102,3 +102,15 @@ Mọi sản phẩm Google Sheets / Tài liệu bán kèm trên `/ecom` thuộc �
    - **Bảo mật Hybrid Auth (SĐT + Gmail, bỏ hẳn Mã PIN 4 số):** Hỗ trợ đăng nhập **Hybrid Auth (Số điện thoại hoặc Gmail liên kết + Mật khẩu, và Google 1 chạm)**; hiển thị định danh qua `formatUserIdentity()` (ẩn đuôi kỹ thuật `@phone.filedilam.vn`). Phân quyền nhân sự 1 nguồn duy nhất trong `Hồ sơ Nhân sự EMP-` (cấp tài khoản SĐT + mật khẩu khởi tạo qua Cloud Function / `staffWorkspaceMap`, không dùng mã PIN 4 số), Chủ tiệm tự bật/tắt **Ma trận Phân quyền chi tiết**, kết hợp **Khóa tọa độ GPS cửa hàng**, **Single Active Session** và **Nhật ký Hệ thống (`LOG-XXXXXX`)**.
    - **Auto-save & Danh mục động:** Cấu hình trong Cài đặt tự động lưu; danh mục sản phẩm, đơn vị, chi phí, tài khoản thu/chi và kênh bán khai báo động theo từng ngành nghề.
 
+---
+
+## 6. QUY CHUẨN LẬP KẾ HOẠCH (`/plan`) & THEO DÕI TIẾN ĐỘ (`/teamwork`)
+
+1. **Một Plan tổng xuyên suốt:** Khi có yêu cầu hoặc góp ý mới trong cùng đợt phát triển, **gom thẳng vào Plan tổng đang chạy** theo các Phase tiếp nối; tuyệt đối không tạo nhiều file plan rời rạc gây mất dấu tiến độ.
+2. **Cấu trúc đánh số La Mã bắt buộc (`PHASE I, II, III...` → `I.1, I.2...`):**
+   - Mỗi đợt công việc chia thành **`PHASE I`**, **`PHASE II`**, **`PHASE III`**...
+   - Bên trong mỗi Phase đánh mã hạng mục thống nhất **`I.1`, `I.2`, ..., `II.1`, `II.2`**...
+   - Khi chạy `/teamwork` hoặc `update_steps`, phải **dùng chung chính xác mã và tên hạng mục** từ Plan để người dùng theo dõi 1-1 dễ dàng.
+3. **Đánh dấu `[x]` tức thì theo tiến độ:** Làm xong hạng mục nào thì cập nhật `- [ ]` thành `- [x]` ngay trong file Plan trước khi chuyển sang hạng mục hoặc Phase kế tiếp.
+4. **Khoanh vùng rõ "Chờ duyệt — Chưa code":** Khi đang ở bước thảo luận/lập `/plan` hoặc user chưa duyệt triển khai, **chỉ cập nhật vào file Plan**, tuyệt đối không tự ý sửa code lắt nhắt trước khi được duyệt.
+
