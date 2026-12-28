@@ -48,6 +48,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import PasswordConfirmDialog from '../components/PasswordConfirmDialog';
 import ReceiptModal, { DocumentPrintPreview } from '../components/ReceiptModal';
 import SaasSelect from '../components/SaaSSelect';
+import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import AddressPicker2Level, { composeFullAddress } from '../components/AddressPicker2Level';
 import PricingSection from '../components/PricingSection';
 import {
@@ -1432,7 +1433,22 @@ export function CustomersPage({
           </div>
 
           <div className="flex-1 min-h-0 overflow-auto">
-            <table className="w-full text-left border-collapse">
+            <MobileListView
+              isEmpty={rows.length === 0}
+              emptyText="Không có dữ liệu công nợ hoặc khách hàng phù hợp."
+            >
+              {rows.map((r, idx) => (
+                <MobileListRow
+                  key={`mob-${r.rowType}-${r.id}-${idx}`}
+                  onClick={r.rowType === 'partner' ? () => openEditPartnerDrawer(r.raw) : undefined}
+                  title={r.name || r.id}
+                  rightTop={formatVnd(r.amount)}
+                  subtitle={`${r.id} • ${r.dateStr || ''}${r.note ? ` • ${r.note}` : ''}`}
+                  rightBottom={r.statusLabel || ''}
+                />
+              ))}
+            </MobileListView>
+            <table className="hidden md:table w-full text-left border-collapse">
               <thead>
                 <tr className="text-xs font-semibold text-slate-700">
                   <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã phiếu</th>
@@ -4818,8 +4834,8 @@ export function SimpleSettingsPage({
           {/* ==================== DEFAULT HUB VIEW (3-Column Grid x 14 Items) ==================== */}
           {settingsTab === 'hub' && (
             <div className="space-y-10">
-              <div className="flex items-start justify-between gap-4 flex-wrap">
-                <div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
                   <h1 className="text-lg font-bold font-heading text-slate-900">
                     Thiết lập cửa hàng
                   </h1>

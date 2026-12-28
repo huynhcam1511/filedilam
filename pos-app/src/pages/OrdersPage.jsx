@@ -8,6 +8,7 @@ import FilterDropdown from '../components/FilterDropdown';
 import SaasSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
 import ReceiptModal from '../components/ReceiptModal';
+import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import AddressPicker2Level, { composeFullAddress } from '../components/AddressPicker2Level';
 import { isDateLocked, loadSecurityConfig, normalizeDateToYmd } from '../services/auditLog';
 import { SHIPPING_STATUSES, getCodStatusInfo } from '../services/industryPresets';
@@ -1279,9 +1280,36 @@ export default function OrdersPage({
         </div>
       )}
 
-      {/* Full-Bleed Table */}
+      {/* Full-Bleed Table (Desktop) + Flat 3-tier Mobile List View (< md) */}
       <div className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
+        <MobileListView
+          isEmpty={!isLoading && filtered.length === 0}
+          emptyText="Không có đơn hàng nào phù hợp bộ lọc."
+        >
+          {filtered.map((o) => {
+            const shipStatus = o.shippingStatus || 'completed';
+            const statusObj = SHIPPING_STATUSES.find((s) => s.id === shipStatus) || SHIPPING_STATUSES[2];
+            const customerLabel = o.customerName || o.customerPhone || 'Khách lẻ';
+            const dateDisplay = o.date || (o.createdAt?.toDate ? o.createdAt.toDate().toLocaleDateString('vi-VN') : '');
+            const itemsCount = Array.isArray(o.items) ? o.items.reduce((s, it) => s + (Number(it.qty) || 1), 0) : 0;
+            return (
+              <MobileListRow
+                key={o.id}
+                onClick={() => openDetailDrawer(o)}
+                title={`${o.id} • ${customerLabel}`}
+                rightTop={formatVnd(o.total)}
+                subtitle={`${dateDisplay}${itemsCount ? ` • ${itemsCount} món` : ''}${o.channel ? ` • ${o.channel}` : ''}`}
+                rightBottom={
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                    {statusObj?.label || 'Hoàn thành'}
+                  </span>
+                }
+              />
+            );
+          })}
+        </MobileListView>
+        <table className="hidden md:table w-full text-left border-collapse">
           <thead>
             <tr className="text-xs font-semibold text-slate-700 whitespace-nowrap">
               {showShipping && (

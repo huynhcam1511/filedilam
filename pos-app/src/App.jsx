@@ -91,6 +91,7 @@ import PromotionsPage from './pages/PromotionsPage';
 import ReceiptModal from './components/ReceiptModal';
 import TopNavBar from './components/TopNavBar';
 import SidebarNav, { canAccessNavTab } from './components/SidebarNav';
+import MobileBottomBar from './components/MobileBottomBar';
 import OnboardingModal from './components/OnboardingModal';
 import SpotlightTour, { hasSeenTour } from './components/SpotlightTour';
 import HelpChatDrawer from './components/HelpChatDrawer';
@@ -3272,8 +3273,10 @@ export default function App() {
                   'hr_attendance',
                   'hr_payroll',
                 ].includes(tab)
-                  ? 'overflow-hidden'
-                  : 'overflow-y-auto p-4 sm:p-5 space-y-4'
+                  ? tab === 'pos'
+                    ? 'overflow-hidden'
+                    : 'overflow-hidden pb-16 lg:pb-0'
+                  : 'overflow-y-auto p-4 sm:p-5 pb-20 lg:pb-5 space-y-4'
               }`}
             >
           <TabErrorBoundary tabKey={tab} onReset={() => setTab('dashboard')}>
@@ -4213,6 +4216,16 @@ export default function App() {
           </TabErrorBoundary>
             </main>
           </div>
+
+          {tab !== 'pos' && (
+            <MobileBottomBar
+              tab={tab}
+              onSelectTab={handleNavigateTab}
+              onOpenMenu={() => setMobileNavOpen(true)}
+              roleMode={roleMode}
+              rolePermissions={rolePermissions}
+            />
+          )}
         </>
       )}
 

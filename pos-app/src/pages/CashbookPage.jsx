@@ -11,6 +11,7 @@ import FilterDropdown from '../components/FilterDropdown';
 import SideDrawer from '../components/SideDrawer';
 import ConfirmDialog from '../components/ConfirmDialog';
 import ReceiptModal from '../components/ReceiptModal';
+import MobileListView, { MobileListRow } from '../components/MobileListCard';
 
 const PARTNER_TYPE_OPTIONS = [
   { value: 'customer', label: 'Khách hàng' },
@@ -833,9 +834,34 @@ export default function CashbookPage({
         </div>
       </div>
 
-      {/* Full-Bleed Table */}
+      {/* Full-Bleed Table (Desktop) + Flat Mobile List View (< md) */}
       <div className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
+        <MobileListView
+          isEmpty={filtered.length === 0}
+          emptyText="Không có phiếu thu – chi nào phù hợp bộ lọc."
+        >
+          {filtered.map((c) => {
+            const typeLabel = c.type === 'in' ? 'Thu tiền' : c.type === 'out' ? 'Chi tiền' : 'Công nợ';
+            const typeDot = c.type === 'in' ? 'bg-emerald-600' : c.type === 'out' ? 'bg-rose-500' : 'bg-amber-500'; // semantic-status
+            const amountColor = c.type === 'in' ? 'text-emerald-700' : c.type === 'out' ? 'text-rose-600' : 'text-amber-600'; // semantic-status
+            return (
+              <MobileListRow
+                key={c.id}
+                onClick={() => printCashVoucher(c)}
+                title={c.title || c.id}
+                rightTop={<span className={amountColor}>{formatVnd(c.amount)}</span>}
+                subtitle={`${c.id || '-'} • ${c.dateStr || formatDateVN(c.date) || '-'}${c.partner ? ` • ${c.partner}` : ''}`}
+                rightBottom={
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700">
+                    <span className={`w-1.5 h-1.5 rounded-full ${typeDot}`} />
+                    {typeLabel}
+                  </span>
+                }
+              />
+            );
+          })}
+        </MobileListView>
+        <table className="hidden md:table w-full text-left border-collapse">
           <thead>
             <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Mã phiếu</th>

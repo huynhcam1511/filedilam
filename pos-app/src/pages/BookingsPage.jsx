@@ -16,6 +16,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import FilterDropdown from '../components/FilterDropdown';
 import SaasSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
+import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import {
   createBookingWithDepositTransaction,
   deleteWorkspaceSubdoc,
@@ -588,9 +589,24 @@ export default function BookingsPage({
         </div>
       </div>
 
-      {/* Full-Bleed Table */}
+      {/* Full-Bleed Table (Desktop) + Flat Mobile List View (< md) */}
       <div ref={menuContainerRef} className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
+        <MobileListView
+          isEmpty={filtered.length === 0}
+          emptyText="Chưa có lịch hẹn nào phù hợp bộ lọc."
+        >
+          {filtered.map((b) => (
+            <MobileListRow
+              key={`mob-${b.id}`}
+              onClick={() => openEdit(b)}
+              title={`${b.customerName || 'Khách đặt lịch'} • ${b.serviceName || b.note || 'Đặt lịch'}`}
+              rightTop={formatVnd(b.depositAmount || 0)}
+              subtitle={`${b.id} • ${b.date || ''} ${b.time || ''}${b.staffName ? ` • ${b.staffName}` : ''}`}
+              rightBottom={b.status || 'Đã đặt'}
+            />
+          ))}
+        </MobileListView>
+        <table className="hidden md:table w-full text-left border-collapse">
           <thead>
             <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-28">

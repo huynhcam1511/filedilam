@@ -3442,12 +3442,12 @@ export default function PosPage({
         )}
       </div>
 
-      {/* BOTTOM MODE SWITCHER BAR (h-11) */}
+      {/* BOTTOM MODE SWITCHER BAR */}
       <footer
         data-tour="pos-modes"
-        className="h-11 border-t border-slate-200 bg-white px-3 sm:px-4 flex items-center justify-between gap-3 shrink-0"
+        className="border-t border-slate-200 bg-white px-2.5 sm:px-4 py-1.5 md:py-0 md:h-11 pb-[calc(0.375rem+env(safe-area-inset-bottom))] md:pb-0 flex flex-col md:flex-row md:items-center md:justify-between gap-1.5 md:gap-3 shrink-0"
       >
-        <div className="flex items-center gap-1.5">
+        <div className="grid grid-cols-3 md:flex items-center gap-1.5 w-full md:w-auto">
           {[
             { id: 'quick', label: 'Bán nhanh', icon: Zap },
             { id: 'standard', label: 'Bán thường', icon: LayoutGrid },
@@ -3460,20 +3460,20 @@ export default function PosPage({
                 key={m.id}
                 type="button"
                 onClick={() => setPosMode(m.id)}
-                className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap ${
+                className={`h-9 md:h-8 px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 transition whitespace-nowrap ${
                   active
                     ? 'bg-[var(--fdl-primary)] text-white'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70 hover:text-slate-900'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{m.label}</span>
+                <span className="truncate">{m.label}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 text-[11px] font-light text-slate-900">
+        <div className="hidden md:flex items-center gap-2 sm:gap-3 text-[11px] font-light text-slate-900">
           <button
             type="button"
             onClick={() => {

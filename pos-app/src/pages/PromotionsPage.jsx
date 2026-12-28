@@ -6,6 +6,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import FilterDropdown from '../components/FilterDropdown';
 import SaasSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
+import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import { loadPromotions, savePromotions } from '../services/quota';
 
 const TARGET_OPTIONS = ['Toàn đơn hàng', 'Khách VIP / Sỉ', 'Theo Nhóm SP', 'Theo Kênh bán'];
@@ -361,9 +362,33 @@ export default function PromotionsPage({
         </div>
       )}
 
-      {/* Full-Bleed Table */}
+      {/* Full-Bleed Table (Desktop) + Flat Mobile List View (< md) */}
       <div ref={menuContainerRef} className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
+        <MobileListView
+          isEmpty={filtered.length === 0}
+          emptyText={
+            promotions.length === 0
+              ? 'Chưa có chương trình khuyến mãi nào.'
+              : 'Không tìm thấy chương trình khuyến mãi phù hợp với bộ lọc hiện tại.'
+          }
+        >
+          {filtered.map((p) => {
+            const discountText =
+              p.type === 'percent' ? `-${Number(p.value) || 0}%` : `-${formatVnd(p.value || 0)}`;
+            return (
+              <MobileListRow
+                key={`mob-${p.id}`}
+                dimmed={!p.active}
+                onClick={canEdit ? () => openEdit(p) : undefined}
+                title={getCleanPromoName(p)}
+                rightTop={discountText}
+                subtitle={`${p.id} • ${p.target || 'Toàn đơn hàng'}`}
+                rightBottom={p.active ? 'Đang bật' : 'Tạm tắt'}
+              />
+            );
+          })}
+        </MobileListView>
+        <table className="hidden md:table w-full text-left border-collapse">
           <thead>
             <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-32">

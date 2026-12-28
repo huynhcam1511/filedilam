@@ -28,6 +28,7 @@ import SaaSSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
 import ConfirmDialog from '../components/ConfirmDialog';
 import ReceiptModal from '../components/ReceiptModal';
+import MobileListView, { MobileListRow } from '../components/MobileListCard';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
@@ -2128,9 +2129,37 @@ export function StockInPage({
         </div>
       </div>
 
-      {/* Full-Bleed Table */}
+      {/* Full-Bleed Table (Desktop) + Flat Mobile List View (< md) */}
       <div className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
+        <MobileListView
+          isEmpty={filtered.length === 0}
+          emptyText="Chưa có phiếu kho nào phù hợp bộ lọc."
+        >
+          {filtered.map((s) => {
+            const slipLabel =
+              s.slipType === 'XUAT'
+                ? 'Xuất kho'
+                : s.slipType === 'KIEM_KE'
+                ? 'Kiểm kê'
+                : 'Nhập kho';
+            const cancelled = s.status === 'cancelled';
+            return (
+              <MobileListRow
+                key={s.id}
+                dimmed={cancelled}
+                title={`${s.id} • ${s.productName || s.title || slipLabel}`}
+                rightTop={formatVnd(s.totalCost || s.total || 0)}
+                subtitle={`${s.date || ''} • ${s.supplier || s.reason || slipLabel}`}
+                rightBottom={
+                  cancelled
+                    ? 'Đã hủy'
+                    : `${s.qtyChange > 0 ? `+${s.qtyChange}` : s.qtyChange ?? s.qty ?? 0} ${s.unit || ''}`
+                }
+              />
+            );
+          })}
+        </MobileListView>
+        <table className="hidden md:table w-full text-left border-collapse">
           <thead>
             <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Loại / Mã phiếu</th>
@@ -3253,9 +3282,35 @@ export function RecurringExpensesPage({
         </div>
       </div>
 
-      {/* Full-Bleed Table 100% chiều ngang */}
+      {/* Full-Bleed Table 100% chiều ngang (Desktop) + Mobile List View (< md) */}
       <div className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
+        <MobileListView
+          isEmpty={filteredItems.length === 0}
+          emptyText="Không có khoản chi nào phù hợp bộ lọc."
+        >
+          {filteredItems.map((it) => {
+            const paid = isItemPaidThisMonth(it);
+            const isEnabled = it.active !== false;
+            return (
+              <MobileListRow
+                key={it.id}
+                dimmed={!isEnabled}
+                onClick={() => openEditDrawer(it)}
+                title={it.title}
+                rightTop={formatVnd(it.amount)}
+                subtitle={`${it.id} • ${it.group} • ${it.cycle || 'Hàng tháng'} (Ngày ${String(it.dueDay || 5).padStart(2, '0')})`}
+                rightBottom={
+                  paid
+                    ? `Đã chi T${monthLabel}`
+                    : isEnabled
+                    ? `Chưa chi • Bấm sửa`
+                    : 'Tạm dừng'
+                }
+              />
+            );
+          })}
+        </MobileListView>
+        <table className="hidden md:table w-full text-left border-collapse">
           <thead>
             <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã / Khoản chi</th>

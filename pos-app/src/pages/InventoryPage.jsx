@@ -24,6 +24,7 @@ import PasswordConfirmDialog from '../components/PasswordConfirmDialog';
 import SaasSelect from '../components/SaaSSelect';
 import FilterDropdown from '../components/FilterDropdown';
 import SideDrawer from '../components/SideDrawer';
+import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import { loadSecurityConfig } from '../services/auditLog';
 import { canCreateProduct, computeMaxAssemblableQty, computeRecipeCost, computeRecipeRetailValue } from '../services/quota';
 
@@ -1637,9 +1638,28 @@ export default function InventoryPage({
             );
           })()}
 
-      {/* Full-Bleed Table */}
+      {/* Full-Bleed Table (Desktop) + Flat Mobile List View (< md) */}
       <div className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
+        <MobileListView
+          isEmpty={filtered.length === 0}
+          emptyText="Không có sản phẩm nào phù hợp bộ lọc."
+        >
+          {filtered.map((p) => (
+            <MobileListRow
+              key={p.id}
+              onClick={() => openEditDrawer(p)}
+              title={p.displayName || p.name}
+              rightTop={formatVnd(p.price)}
+              subtitle={`${p.id} • ${p.category || 'Sản phẩm'}`}
+              rightBottom={
+                p.isOutOfStock
+                  ? 'Tạm hết'
+                  : `Tồn: ${Number(p.stock) || 0}`
+              }
+            />
+          ))}
+        </MobileListView>
+        <table className="hidden md:table w-full text-left border-collapse">
           <thead>
             <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Mã SP</th>

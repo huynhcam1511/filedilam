@@ -1061,7 +1061,7 @@ export default function DashboardPage({
                       </div>
                     </div>
 
-                    <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50/70 p-0.5">
+                    <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50/70 p-0.5 max-w-full overflow-x-auto no-scrollbar">
                       {[
                         { id: 'revenue', label: 'Doanh thu' },
                         { id: 'trend', label: 'Thu & Lời' },

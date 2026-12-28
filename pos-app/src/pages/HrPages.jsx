@@ -53,6 +53,7 @@ import FilterDropdown from '../components/FilterDropdown';
 import SaaSSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
 import ConfirmDialog from '../components/ConfirmDialog';
+import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import { VIETQR_BANKS } from '../components/BankPicker';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
@@ -1226,7 +1227,44 @@ export function HrStaffPage({
               )}
             </div>
           </div>
-          <table className="w-full text-left border-collapse">
+          <MobileListView
+            isEmpty={filteredStaff.length === 0}
+            emptyText="Chưa có nhân viên nào phù hợp. Bấm + để khai báo hồ sơ."
+          >
+            {filteredStaff.map((emp) => {
+              const empHasLogin = hasStaffLogin(emp);
+              const empLocked = Boolean(emp.accountLocked);
+              const cleanIdentity = formatUserIdentity(emp.loginPhone || emp.loginEmail || emp.phone);
+              const isInactive = emp.status === 'inactive';
+              return (
+                <MobileListRow
+                  key={`mob-${emp.id}`}
+                  dimmed={isInactive}
+                  onClick={() => {
+                    setExpandedStaffId((cur) => (cur === emp.id ? null : emp.id));
+                    setActiveExpandTab('info');
+                  }}
+                  title={`${emp.name} (${emp.role || 'Nhân viên'})`}
+                  rightTop={
+                    <span className={isInactive ? 'text-slate-500 font-medium' : 'text-[var(--fdl-primary-text)]'}>
+                      {isInactive ? 'Nghỉ việc' : 'Đang làm'}
+                    </span>
+                  }
+                  subtitle={`${emp.id} • ${cleanIdentity || emp.phone || 'Chưa có SĐT'}`}
+                  rightBottom={
+                    empLocked
+                      ? 'Đã khóa TK'
+                      : empHasLogin
+                      ? emp.accessRole === 'manager'
+                        ? 'Quản lý'
+                        : 'Thu ngân'
+                      : 'Chưa cấp TK'
+                  }
+                />
+              );
+            })}
+          </MobileListView>
+          <table className="hidden md:table w-full text-left border-collapse">
             <thead>
               <tr className="text-xs font-semibold text-slate-700">
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã NV</th>
@@ -1817,7 +1855,44 @@ export function HrStaffPage({
       {/* Tab 2: Lịch Ca & OT Theo Tuần (Lưu riêng từng tuần thật lên Firestore) */}
       {subTab === 'roster' && (
         <div className="flex-1 min-h-0 overflow-auto">
-          <table className="w-full text-left border-collapse">
+          <MobileListView
+            isEmpty={filteredStaff.length === 0}
+            emptyText="Chưa có nhân viên nào phù hợp. Bấm + để khai báo hồ sơ."
+          >
+            {filteredStaff.map((emp) => {
+              const empHasLogin = hasStaffLogin(emp);
+              const empLocked = Boolean(emp.accountLocked);
+              const cleanIdentity = formatUserIdentity(emp.loginPhone || emp.loginEmail || emp.phone);
+              const isInactive = emp.status === 'inactive';
+              return (
+                <MobileListRow
+                  key={`mob-${emp.id}`}
+                  dimmed={isInactive}
+                  onClick={() => {
+                    setExpandedStaffId((cur) => (cur === emp.id ? null : emp.id));
+                    setActiveExpandTab('info');
+                  }}
+                  title={`${emp.name} (${emp.role || 'Nhân viên'})`}
+                  rightTop={
+                    <span className={isInactive ? 'text-slate-500 font-medium' : 'text-[var(--fdl-primary-text)]'}>
+                      {isInactive ? 'Nghỉ việc' : 'Đang làm'}
+                    </span>
+                  }
+                  subtitle={`${emp.id} • ${cleanIdentity || emp.phone || 'Chưa có SĐT'}`}
+                  rightBottom={
+                    empLocked
+                      ? 'Đã khóa TK'
+                      : empHasLogin
+                      ? emp.accessRole === 'manager'
+                        ? 'Quản lý'
+                        : 'Thu ngân'
+                      : 'Chưa cấp TK'
+                  }
+                />
+              );
+            })}
+          </MobileListView>
+          <table className="hidden md:table w-full text-left border-collapse">
             <thead>
               <tr className="text-xs font-semibold text-slate-700">
                 <th className="sticky top-0 z-20 bg-white h-12 px-3.5 py-2 border-b border-slate-200 w-36 whitespace-nowrap">
@@ -3126,7 +3201,44 @@ export function HrPayrollPage({
       {/* Tab 1: Chấm công Thực tế */}
       {subTab === 'attendance' && (
         <div className="flex-1 min-h-0 overflow-auto">
-          <table className="w-full text-left border-collapse">
+          <MobileListView
+            isEmpty={filteredStaff.length === 0}
+            emptyText="Chưa có nhân viên nào phù hợp. Bấm + để khai báo hồ sơ."
+          >
+            {filteredStaff.map((emp) => {
+              const empHasLogin = hasStaffLogin(emp);
+              const empLocked = Boolean(emp.accountLocked);
+              const cleanIdentity = formatUserIdentity(emp.loginPhone || emp.loginEmail || emp.phone);
+              const isInactive = emp.status === 'inactive';
+              return (
+                <MobileListRow
+                  key={`mob-${emp.id}`}
+                  dimmed={isInactive}
+                  onClick={() => {
+                    setExpandedStaffId((cur) => (cur === emp.id ? null : emp.id));
+                    setActiveExpandTab('info');
+                  }}
+                  title={`${emp.name} (${emp.role || 'Nhân viên'})`}
+                  rightTop={
+                    <span className={isInactive ? 'text-slate-500 font-medium' : 'text-[var(--fdl-primary-text)]'}>
+                      {isInactive ? 'Nghỉ việc' : 'Đang làm'}
+                    </span>
+                  }
+                  subtitle={`${emp.id} • ${cleanIdentity || emp.phone || 'Chưa có SĐT'}`}
+                  rightBottom={
+                    empLocked
+                      ? 'Đã khóa TK'
+                      : empHasLogin
+                      ? emp.accessRole === 'manager'
+                        ? 'Quản lý'
+                        : 'Thu ngân'
+                      : 'Chưa cấp TK'
+                  }
+                />
+              );
+            })}
+          </MobileListView>
+          <table className="hidden md:table w-full text-left border-collapse">
             <thead>
               <tr className="text-xs font-semibold text-slate-700">
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã CC</th>
@@ -3222,7 +3334,44 @@ export function HrPayrollPage({
       {/* Tab 2: Bảng Lương Tháng (Tính từ Chấm công Thực tế) */}
       {subTab === 'payroll' && (
         <div className="flex-1 min-h-0 overflow-auto">
-          <table className="w-full text-left border-collapse">
+          <MobileListView
+            isEmpty={filteredStaff.length === 0}
+            emptyText="Chưa có nhân viên nào phù hợp. Bấm + để khai báo hồ sơ."
+          >
+            {filteredStaff.map((emp) => {
+              const empHasLogin = hasStaffLogin(emp);
+              const empLocked = Boolean(emp.accountLocked);
+              const cleanIdentity = formatUserIdentity(emp.loginPhone || emp.loginEmail || emp.phone);
+              const isInactive = emp.status === 'inactive';
+              return (
+                <MobileListRow
+                  key={`mob-${emp.id}`}
+                  dimmed={isInactive}
+                  onClick={() => {
+                    setExpandedStaffId((cur) => (cur === emp.id ? null : emp.id));
+                    setActiveExpandTab('info');
+                  }}
+                  title={`${emp.name} (${emp.role || 'Nhân viên'})`}
+                  rightTop={
+                    <span className={isInactive ? 'text-slate-500 font-medium' : 'text-[var(--fdl-primary-text)]'}>
+                      {isInactive ? 'Nghỉ việc' : 'Đang làm'}
+                    </span>
+                  }
+                  subtitle={`${emp.id} • ${cleanIdentity || emp.phone || 'Chưa có SĐT'}`}
+                  rightBottom={
+                    empLocked
+                      ? 'Đã khóa TK'
+                      : empHasLogin
+                      ? emp.accessRole === 'manager'
+                        ? 'Quản lý'
+                        : 'Thu ngân'
+                      : 'Chưa cấp TK'
+                  }
+                />
+              );
+            })}
+          </MobileListView>
+          <table className="hidden md:table w-full text-left border-collapse">
             <thead>
               <tr className="text-xs font-semibold text-slate-700">
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã NV</th>
