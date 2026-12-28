@@ -2286,3 +2286,33 @@ export async function syncGhtkOrders(user, wsId, orderIds = []) {
     carrierLabel: 'GHTK',
   });
 }
+
+export async function cancelGhtkOrder(user, wsId, orderId, trackingCode = '') {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/ghtk/cancel-order', {
+    method: 'POST',
+    body: { wsId: cleanWsId, orderId, ...(trackingCode ? { trackingCode } : {}) },
+    carrierLabel: 'GHTK',
+  });
+}
+
+export async function cancelGhnOrder(user, wsId, orderId, trackingCode = '') {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/ghn/cancel-order', {
+    method: 'POST',
+    body: { wsId: cleanWsId, orderId, ...(trackingCode ? { trackingCode } : {}) },
+    carrierLabel: 'GHN',
+  });
+}
+
+export async function cancelVtpOrder(user, wsId, orderId, trackingCode = '') {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/vtp/cancel-order', {
+    method: 'POST',
+    body: { wsId: cleanWsId, orderId, ...(trackingCode ? { trackingCode } : {}) },
+    carrierLabel: 'Viettel Post',
+  });
+}

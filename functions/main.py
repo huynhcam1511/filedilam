@@ -8225,6 +8225,117 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "errors": errors,
         })
 
+    elif path in ("/ghtk/cancel-order", "/ghn/cancel-order", "/vtp/cancel-order") and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("wsId") or "").strip()
+        order_id = str(data.get("orderId") or "").strip()
+
+        ws_ref, _ws_data, _owner_uid, _is_owner, err_resp = _verify_vtp_caller(
+            db, caller_uid, ws_id, owner_only=False, caller_email=caller_email
+        )
+        if err_resp is not None:
+            return err_resp
+        if not order_id:
+            return json_response({"ok": False, "error": "MISSING_ORDER_ID"}, 400)
+
+        order_ref = ws_ref.collection("orders").document(order_id)
+        order_snap = order_ref.get()
+        if not order_snap.exists:
+            return json_response({"ok": False, "error": "ORDER_NOT_FOUND"}, 404)
+        odata = order_snap.to_dict() or {}
+        tracking = str(data.get("trackingCode") or odata.get("trackingCode") or "").strip()
+        if not tracking:
+            return json_response({"ok": False, "error": "MISSING_TRACKING_CODE", "message": "Đơn chưa có mã vận đơn."}, 400)
+
+        if path == "/ghtk/cancel-order":
+            cfg_doc = db.collection("ghtk_configs").document(ws_id).get()
+            cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+            token = str(cfg.get("token") or "").strip()
+            if not token:
+                return json_response({"ok": False, "error": "GHTK_NOT_CONFIGURED", "message": "Chưa kết nối GHTK."}, 400)
+            http_status, resp_json, err_msg = _carrier_http_json(
+                "POST",
+                f"{_GHTK_API_BASE}/services/shipment/cancel/{urllib.parse.quote(tracking)}",
+                headers={"Token": token},
+                payload={},
+                timeout=12,
+            )
+            ok_cancel = http_status == 200 and isinstance(resp_json, dict) and resp_json.get("success") is True
+            fail_msg = str((resp_json.get("message") if isinstance(resp_json, dict) else "") or err_msg or f"GHTK từ chối hủy đơn (HTTP {http_status})")
+            carrier_label = "GHTK"
+            status_code_val = -1
+        elif path == "/ghn/cancel-order":
+            cfg_doc = db.collection("ghn_configs").document(ws_id).get()
+            cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+            token = str(cfg.get("token") or "").strip()
+            shop_id = str(cfg.get("defaultShopId") or "").strip()
+            if not token or not shop_id:
+                return json_response({"ok": False, "error": "GHN_NOT_CONFIGURED", "message": "Chưa kết nối GHN."}, 400)
+            http_status, resp_json, err_msg = _carrier_http_json(
+                "POST",
+                f"{_GHN_API_BASE}/v2/switch-status/cancel",
+                headers={"Token": token, "ShopId": shop_id},
+                payload={"order_codes": [tracking]},
+                timeout=12,
+            )
+            ok_cancel = http_status == 200 and isinstance(resp_json, dict) and int(resp_json.get("code") or 0) == 200
+            fail_msg = str((resp_json.get("message") if isinstance(resp_json, dict) else "") or err_msg or f"GHN từ chối hủy đơn (HTTP {http_status})")
+            carrier_label = "GHN"
+            status_code_val = "cancel"
+        else:
+            cfg_doc = db.collection("vtp_configs").document(ws_id).get()
+            cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+            token = str(cfg.get("token") or "").strip()
+            if not token:
+                return json_response({"ok": False, "error": "VTP_NOT_CONFIGURED", "message": "Chưa kết nối Viettel Post."}, 400)
+            http_status, resp_json, err_msg = _vtp_http_json(
+                "POST",
+                f"{_VTP_API_BASE}/order/UpdateOrder",
+                token=token,
+                payload={
+                    "TYPE": 4,
+                    "ORDER_NUMBER": tracking,
+                    "NOTE": "Hủy đơn từ File Đi Làm",
+                },
+                timeout=12,
+            )
+            ok_cancel = (
+                http_status == 200
+                and isinstance(resp_json, dict)
+                and resp_json.get("error") is not True
+                and int(resp_json.get("status") or 200) == 200
+            )
+            fail_msg = str((resp_json.get("message") if isinstance(resp_json, dict) else "") or err_msg or f"Viettel Post từ chối hủy đơn (HTTP {http_status})")
+            carrier_label = "Viettel Post"
+            status_code_val = 505
+
+        if not ok_cancel:
+            return json_response({
+                "ok": False,
+                "error": "CARRIER_CANCEL_FAILED",
+                "message": fail_msg[:300],
+            }, 502)
+
+        order_ref.update({
+            "carrierStatus": "Đã hủy",
+            "carrierStatusCode": status_code_val,
+            "shippingStatus": "cancelled",
+            "carrierSyncedAt": firestore.SERVER_TIMESTAMP,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        })
+        return json_response({
+            "ok": True,
+            "orderId": order_id,
+            "trackingCode": tracking,
+            "carrier": carrier_label,
+            "carrierStatus": "Đã hủy",
+        })
+
     elif path == "/ghtk/webhook" and method == "POST":
         req_args = getattr(req, "args", None) or {}
         payload = req.get_json(silent=True) or (req.form.to_dict() if getattr(req, "form", None) else {})

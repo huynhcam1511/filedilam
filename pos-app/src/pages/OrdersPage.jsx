@@ -117,6 +117,9 @@ function resolveOrderDocType(order) {
 }
 import {
   batchConfirmOrdersCod,
+  cancelGhnOrder,
+  cancelGhtkOrder,
+  cancelVtpOrder,
   confirmOrderCodReceived,
   pushOrderToGhn,
   pushOrderToGhtk,
@@ -623,12 +626,40 @@ export default function OrdersPage({
         if (isCancelOrReturn) patch.codStatus = 'failed';
         else if (order.codStatus === 'failed') patch.codStatus = 'pending';
       }
+
+      let carrierCancelNote = '';
+      let carrierCancelFailed = false;
+      if (
+        nextStatus === 'cancelled' &&
+        !isDemoMode &&
+        wsId &&
+        user?.uid &&
+        String(order.trackingCode || '').trim()
+      ) {
+        const cKey = resolveOrderCarrierKey(order);
+        const cMeta = cKey ? CARRIER_META[cKey] : null;
+        if (cMeta && workspace?.[cMeta.connectedFlag]) {
+          try {
+            if (cMeta.key === 'ghtk') await cancelGhtkOrder(user, wsId, order.id, order.trackingCode);
+            else if (cMeta.key === 'ghn') await cancelGhnOrder(user, wsId, order.id, order.trackingCode);
+            else await cancelVtpOrder(user, wsId, order.id, order.trackingCode);
+            patch.carrierStatus = 'Đã hủy';
+            patch.carrierSyncedAt = new Date().toISOString();
+            carrierCancelNote = ` & ${cMeta.shortLabel}`;
+          } catch (cancelErr) {
+            carrierCancelFailed = true;
+            carrierCancelNote = ` (chưa hủy được bên ${cMeta.shortLabel}: ${cancelErr?.message || 'Thử hủy trực tiếp trên ĐVVC'})`;
+          }
+        }
+      }
+
       onLocalOrderPatch?.(order.id, patch);
       setDetailOrder((prev) => (prev && prev.id === order.id ? { ...prev, ...patch } : prev));
       showToast(
         shouldRestoreLocal
-          ? `Đã chuyển đơn ${order.id} và tự động hoàn tồn kho.`
-          : `Đã cập nhật trạng thái đơn ${order.id}.`
+          ? `Đã hủy đơn ${order.id}${carrierCancelNote} và tự động hoàn tồn kho.`
+          : `Đã cập nhật trạng thái đơn ${order.id}${carrierCancelNote}.`,
+        carrierCancelFailed ? 'err' : 'ok'
       );
     } catch (err) {
       showToast('Lỗi cập nhật đơn: ' + (err?.message || 'Thử lại sau'));
@@ -1879,17 +1910,53 @@ export default function OrdersPage({
                       {syncedAtText ? ` • Đồng bộ ${syncedAtText}` : ''}
                     </div>
                   </div>
-                  {canSync && (
-                    <button
-                      type="button"
-                      disabled={Boolean(carrierSyncing)}
-                      onClick={() => handleSyncCarrierOrders(syncedMeta.key, [detailOrder.id])}
-                      className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 transition"
-                    >
-                      <RefreshCw className={`w-3 h-3 shrink-0 ${isSyncingNow ? 'animate-spin' : ''}`} />
-                      <span>{isSyncingNow ? 'Đang đồng bộ...' : 'Đồng bộ'}</span>
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {detailOrder.shippingStatus === 'cancelled' &&
+                      detailOrder.carrierStatus !== 'Đã hủy' &&
+                      canSync && (
+                        <button
+                          type="button"
+                          disabled={Boolean(carrierSyncing || busyOrderId)}
+                          onClick={async () => {
+                            setBusyOrderId(detailOrder.id);
+                            try {
+                              if (syncedMeta.key === 'ghtk') {
+                                await cancelGhtkOrder(user, wsId, detailOrder.id, detailOrder.trackingCode);
+                              } else if (syncedMeta.key === 'ghn') {
+                                await cancelGhnOrder(user, wsId, detailOrder.id, detailOrder.trackingCode);
+                              } else {
+                                await cancelVtpOrder(user, wsId, detailOrder.id, detailOrder.trackingCode);
+                              }
+                              const cancelPatch = {
+                                carrierStatus: 'Đã hủy',
+                                carrierSyncedAt: new Date().toISOString(),
+                              };
+                              onLocalOrderPatch?.(detailOrder.id, cancelPatch);
+                              setDetailOrder((prev) => (prev ? { ...prev, ...cancelPatch } : null));
+                              showToast(`Đã hủy vận đơn bên ${syncedMeta.fullName}.`);
+                            } catch (err) {
+                              showToast(`Chưa hủy được bên ${syncedMeta.fullName}: ${err?.message || 'Thử lại sau'}`, 'err');
+                            } finally {
+                              setBusyOrderId('');
+                            }
+                          }}
+                          className="h-8 px-2.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-50 text-xs font-semibold text-rose-700 inline-flex items-center gap-1 shrink-0 transition"
+                        >
+                          <span>Hủy {syncedMeta.shortLabel}</span>
+                        </button>
+                      )}
+                    {canSync && (
+                      <button
+                        type="button"
+                        disabled={Boolean(carrierSyncing)}
+                        onClick={() => handleSyncCarrierOrders(syncedMeta.key, [detailOrder.id])}
+                        className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 transition"
+                      >
+                        <RefreshCw className={`w-3 h-3 shrink-0 ${isSyncingNow ? 'animate-spin' : ''}`} />
+                        <span>{isSyncingNow ? 'Đang đồng bộ...' : 'Đồng bộ'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })()}
