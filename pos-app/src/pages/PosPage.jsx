@@ -354,16 +354,6 @@ export default function PosPage({
   useEffect(() => {
     const onReplay = () => setTourOpen(true);
     window.addEventListener('fdl:replay-pos-tour', onReplay);
-    try {
-      const done = localStorage.getItem(POS_TOUR_STORAGE_KEY) === '1';
-      if (!done && typeof window !== 'undefined' && window.innerWidth >= 1024) {
-        const t = setTimeout(() => setTourOpen(true), 450);
-        return () => {
-          clearTimeout(t);
-          window.removeEventListener('fdl:replay-pos-tour', onReplay);
-        };
-      }
-    } catch {}
     return () => window.removeEventListener('fdl:replay-pos-tour', onReplay);
   }, []);
 
