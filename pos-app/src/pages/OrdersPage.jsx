@@ -341,7 +341,20 @@ export default function OrdersPage({
   const [cWeightGram, setCWeightGram] = useState('');
   const [cWeightManual, setCWeightManual] = useState(false);
 
-  const showShipping = Boolean(preset?.enableShipping);
+  const hasConnectedCarrier = Boolean(
+    workspace?.vtpConnected || workspace?.ghnConnected || workspace?.ghtkConnected
+  );
+  const hasDeliveryOrders = useMemo(
+    () =>
+      (orders || []).some(
+        (o) =>
+          o?.orderMode === 'delivery' ||
+          Boolean(String(o?.trackingCode || '').trim()) ||
+          Boolean(String(o?.carrier || '').trim())
+      ),
+    [orders]
+  );
+  const showShipping = Boolean(preset?.enableShipping || hasConnectedCarrier || hasDeliveryOrders);
   const showChannel = Boolean(preset?.enableChannel);
   const todayKey = getTodayKey();
 
@@ -500,6 +513,11 @@ export default function OrdersPage({
       };
       onLocalOrderPatch?.(order.id, patch);
       setDetailOrder((prev) => (prev && prev.id === order.id ? { ...prev, ...patch } : prev));
+      setDetailDraft((prev) => ({
+        ...prev,
+        trackingCode: res.trackingCode || prev.trackingCode,
+        carrier: meta.fullName,
+      }));
       showToast(`Đã đẩy đơn ${order.id} sang ${meta.fullName} (${res.trackingCode}).`);
     } catch (err) {
       const errPatch = {
@@ -514,7 +532,7 @@ export default function OrdersPage({
     }
   };
 
-  const handleSyncCarrierOrders = async (carrierKey = 'vtp') => {
+  const handleSyncCarrierOrders = async (carrierKey = 'vtp', targetOrderIds = []) => {
     const meta = CARRIER_META[carrierKey] || CARRIER_META.vtp;
     if (carrierSyncing) return;
     if (isDemoMode || !user?.uid || !wsId) {
@@ -525,24 +543,30 @@ export default function OrdersPage({
       showToast(`Chưa kết nối ${meta.fullName}. Vào Thiết lập / Vận chuyển để nhập Token.`, 'err');
       return;
     }
+    const ids = Array.isArray(targetOrderIds) ? targetOrderIds.filter(Boolean) : [];
     setCarrierSyncing(meta.key);
     try {
       const res =
         meta.key === 'ghn'
-          ? await syncGhnOrders(user, wsId, [])
+          ? await syncGhnOrders(user, wsId, ids)
           : meta.key === 'ghtk'
-          ? await syncGhtkOrders(user, wsId, [])
-          : await syncVtpOrders(user, wsId, []);
+          ? await syncGhtkOrders(user, wsId, ids)
+          : await syncVtpOrders(user, wsId, ids);
       const syncedList = Array.isArray(res?.results) ? res.results : [];
       syncedList.forEach((item) => {
         if (!item?.orderId) return;
-        onLocalOrderPatch?.(item.orderId, {
+        const syncPatch = {
           ...(item.shippingStatus ? { shippingStatus: item.shippingStatus } : {}),
           ...(item.carrierStatus ? { carrierStatus: item.carrierStatus } : {}),
           ...(item.carrierStatusCode !== undefined ? { carrierStatusCode: item.carrierStatusCode } : {}),
           ...(item.stockRestored ? { stockRestored: true } : {}),
           ...(item.codSettled ? { codStatus: 'received' } : {}),
-        });
+          carrierSyncedAt: new Date().toISOString(),
+        };
+        onLocalOrderPatch?.(item.orderId, syncPatch);
+        setDetailOrder((prev) =>
+          prev && prev.id === item.orderId ? { ...prev, ...syncPatch } : prev
+        );
       });
       const errCount = Array.isArray(res?.errors) ? res.errors.length : 0;
       showToast(
@@ -1829,6 +1853,46 @@ export default function OrdersPage({
                   </div>
                 </div>
               )}
+
+            {(Boolean(String(detailOrder.trackingCode || '').trim()) || detailOrder.carrierPushStatus === 'pushed') && (() => {
+              const syncedKey = resolveOrderCarrierKey(detailOrder) || 'ghtk';
+              const syncedMeta = CARRIER_META[syncedKey] || CARRIER_META.ghtk;
+              const isSyncingNow = carrierSyncing === syncedMeta.key;
+              const canSync = Boolean(workspace?.[syncedMeta.connectedFlag]);
+              let syncedAtText = '';
+              try {
+                const rawTs = detailOrder.carrierSyncedAt;
+                const d = rawTs?.toDate ? rawTs.toDate() : rawTs ? new Date(rawTs) : null;
+                if (d && !Number.isNaN(d.getTime())) {
+                  syncedAtText = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+                }
+              } catch {}
+              return (
+                <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
+                      <span>{syncedMeta.fullName}: {detailOrder.carrierStatus || 'Đã tiếp nhận'}</span>
+                    </div>
+                    <div className="text-[11px] font-mono font-light text-slate-600 truncate">
+                      {detailOrder.trackingCode || 'Đã tạo vận đơn'}
+                      {syncedAtText ? ` • Đồng bộ ${syncedAtText}` : ''}
+                    </div>
+                  </div>
+                  {canSync && (
+                    <button
+                      type="button"
+                      disabled={Boolean(carrierSyncing)}
+                      onClick={() => handleSyncCarrierOrders(syncedMeta.key, [detailOrder.id])}
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 transition"
+                    >
+                      <RefreshCw className={`w-3 h-3 shrink-0 ${isSyncingNow ? 'animate-spin' : ''}`} />
+                      <span>{isSyncingNow ? 'Đang đồng bộ...' : 'Đồng bộ'}</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
             {(showShipping || detailOrder.orderMode === 'delivery' || Boolean(detailOrder.carrier)) && (
               <div className="space-y-1.5">
