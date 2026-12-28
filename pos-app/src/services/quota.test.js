@@ -18,6 +18,8 @@ import {
   normalizeVietQrName,
   buildVietQrUrl,
   loadPromotions,
+  DEFAULT_PRINT_PAPER_SIZES_BY_TYPE,
+  resolvePaperSizeForDocType,
   matchesInitials,
   computeRecipeCost,
   computeRecipeRetailValue,
@@ -74,6 +76,8 @@ import {
   searchProvincesLevel2,
   getWardsByProvince,
   searchWards,
+  parseLegacyShippingAddress,
+  extractAddressDetailFromFull,
 } from './vnAddressData.js';
 import { numberToVietnameseWords } from './vnNumberWords.js';
 import { normalizeDateToYmd, isDateLocked, loadSecurityConfig, saveSecurityConfig, recordAuditLog } from './auditLog.js';
@@ -1825,9 +1829,41 @@ describe('Phase IV M2: shopCode, CORE_VERSION v2.1.0 & pickNewerSemver', async (
     }
     export async function deleteDoc(ref) { store.delete(ref.path); }
     export async function addDoc() { return { id: 'mock' }; }
-    export function increment(n) { return n; }
+    export function increment(n) { return { __inc: n }; }
     export function onSnapshot() { return () => {}; }
-    export async function runTransaction() {}
+    export async function runTransaction(_db, fn) {
+      const tx = {
+        async get(ref) {
+          const val = store.get(ref.path);
+          return {
+            id: ref.id,
+            exists: () => val !== undefined,
+            data: () => (val ? { ...val } : undefined),
+          };
+        },
+        set(ref, data, opts = {}) {
+          const prev = store.get(ref.path);
+          if (opts && opts.merge && prev) {
+            store.set(ref.path, { ...prev, ...data });
+          } else {
+            store.set(ref.path, { ...data });
+          }
+        },
+        update(ref, patch) {
+          const prev = store.get(ref.path) || {};
+          const next = { ...prev };
+          for (const [k, v] of Object.entries(patch || {})) {
+            if (v && typeof v === 'object' && typeof v.__inc === 'number') {
+              next[k] = (Number(prev[k]) || 0) + v.__inc;
+            } else {
+              next[k] = v;
+            }
+          }
+          store.set(ref.path, next);
+        },
+      };
+      return await fn(tx);
+    }
     export function serverTimestamp() { return { __serverTimestamp: true }; }
     export function writeBatch() { return { set() {}, delete() {}, async commit() {} }; }
   `;
@@ -1902,6 +1938,8 @@ describe('Phase IV M2: shopCode, CORE_VERSION v2.1.0 & pickNewerSemver', async (
     playPosSuccessChime,
     submitWeeklyFeedback,
     submitSupportRequest,
+    checkoutOrderTransaction,
+    cancelStockInTransaction,
   } = posStoreMod;
 
   it('validates 10-char [A-Za-z0-9] shop codes and generates unbiased random codes', () => {
@@ -2189,6 +2227,75 @@ describe('Phase IV M2: shopCode, CORE_VERSION v2.1.0 & pickNewerSemver', async (
       globalThis.fetch = origFetch;
     }
   });
+
+  it('persists 2-level shipping fields in checkoutOrderTransaction and handles cancelStockInTransaction fallback + reversal', async () => {
+    memDocs.clear();
+    const user = { uid: 'uid_owner_tx', displayName: 'Chủ Shop', email: 'owner@gmail.com' };
+    const wsId = 'uid_owner_tx_pos_ecom';
+    memDocs.set(`webapp_workspaces/${wsId}/products/PRD-100001`, {
+      id: 'PRD-100001',
+      name: 'Áo thun',
+      stock: 10,
+      deductMode: 'finished',
+    });
+
+    const orderId = await checkoutOrderTransaction({
+      user,
+      wsId,
+      cartItems: [{ id: 'PRD-100001', name: 'Áo thun', price: 150000, qty: 2 }],
+      totals: { subtotal: 300000, discount: 0, surcharge: 0, total: 300000 },
+      limits: { monthlyOrders: 1000, weeklyOrders: -1 },
+      paymentMethod: 'cod',
+      orderMode: 'delivery',
+      channel: 'Tại quầy',
+      carrier: 'GHTK',
+      shippingProvince: 'TP. Hồ Chí Minh',
+      shippingWard: 'Phường Bến Nghé',
+      shippingAddressDetail: '123 Nguyễn Huệ',
+      shippingAddress: '',
+    });
+    assert.match(orderId, /^POS-\d{6}$/);
+    const savedOrder = memDocs.get(`webapp_workspaces/${wsId}/orders/${orderId}`);
+    assert.equal(savedOrder.shippingProvince, 'TP. Hồ Chí Minh');
+    assert.equal(savedOrder.shippingWard, 'Phường Bến Nghé');
+    assert.equal(savedOrder.shippingAddressDetail, '123 Nguyễn Huệ');
+    assert.equal(savedOrder.shippingAddress, '123 Nguyễn Huệ, Phường Bến Nghé, TP. Hồ Chí Minh');
+    assert.equal(savedOrder.channel, 'Tại quầy');
+    assert.equal(memDocs.get(`webapp_workspaces/${wsId}/products/PRD-100001`).stock, 8);
+
+    // 1) Missing stock_ins doc (e.g. demo slip EXP-420003) returns not_found_fallback without throwing
+    const fallbackRes = await cancelStockInTransaction({
+      user,
+      wsId,
+      record: { id: 'EXP-420003', slipType: 'XUAT', productId: 'PRD-100001', qty: 2 },
+    });
+    assert.deepEqual(fallbackRes, { ok: true, mode: 'not_found_fallback' });
+
+    // 2) Existing stock_ins doc performs idempotent reversal and returns firestore mode
+    memDocs.set(`webapp_workspaces/${wsId}/stock_ins/EXP-900001`, {
+      id: 'EXP-900001',
+      slipType: 'XUAT',
+      productId: 'PRD-100001',
+      qty: 3,
+      deltaQty: -3,
+      status: 'active',
+      stockRestored: false,
+    });
+    const fsRes = await cancelStockInTransaction({
+      user,
+      wsId,
+      record: { id: 'EXP-900001', slipType: 'XUAT', productId: 'PRD-100001', qty: 3 },
+    });
+    assert.deepEqual(fsRes, { ok: true, mode: 'firestore' });
+    assert.equal(memDocs.get(`webapp_workspaces/${wsId}/stock_ins/EXP-900001`).status, 'cancelled');
+    assert.equal(memDocs.get(`webapp_workspaces/${wsId}/stock_ins/EXP-900001`).stockRestored, true);
+    assert.equal(memDocs.get(`webapp_workspaces/${wsId}/products/PRD-100001`).stock, 11);
+
+    await assert.rejects(
+      () => cancelStockInTransaction({ user, wsId, record: { id: 'EXP-900001' } }),
+      /ALREADY_CANCELLED/
+    );
+  });
 });
 
 describe('Phase IV M3: SidebarNav SX/DV gating across industries & v2.1.0 defaults', async () => {
@@ -2431,5 +2538,146 @@ describe('Phase IV M3: SidebarNav SX/DV gating across industries & v2.1.0 defaul
     assert.equal(fin.orderTotal, 200000);
     assert.equal(fin.totalOut, 50000);
     assert.equal(fin.netCashflow, 150000);
+  });
+});
+
+describe('Phase XVII & XVIII M1 helpers (legacy address parser, loadPromotions filter, paper size resolver)', () => {
+  it('parses 2-level and legacy 3-level Vietnamese shipping addresses cleanly', () => {
+    assert.deepEqual(
+      parseLegacyShippingAddress('123 Nguyễn Huệ, Phường Bến Nghé, TP. Hồ Chí Minh'),
+      {
+        shippingProvince: 'TP. Hồ Chí Minh',
+        shippingWard: 'Phường Bến Nghé',
+        shippingAddressDetail: '123 Nguyễn Huệ',
+      }
+    );
+
+    assert.deepEqual(
+      parseLegacyShippingAddress('45 Lê Văn Sỹ, Phường 1 (Quận 3), Sài Gòn'),
+      {
+        shippingProvince: 'TP. Hồ Chí Minh',
+        shippingWard: 'Phường 1 (Quận 3)',
+        shippingAddressDetail: '45 Lê Văn Sỹ',
+      }
+    );
+
+    assert.deepEqual(
+      parseLegacyShippingAddress('123 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP.HCM'),
+      {
+        shippingProvince: 'TP. Hồ Chí Minh',
+        shippingWard: 'Phường Bến Nghé',
+        shippingAddressDetail: '123 Nguyễn Huệ',
+      }
+    );
+
+    assert.deepEqual(
+      parseLegacyShippingAddress('Phường Bến Nghé, TP. Hồ Chí Minh'),
+      {
+        shippingProvince: 'TP. Hồ Chí Minh',
+        shippingWard: 'Phường Bến Nghé',
+        shippingAddressDetail: '',
+      }
+    );
+
+    assert.deepEqual(
+      parseLegacyShippingAddress('Số 8 Tràng Tiền, Hà Nội'),
+      {
+        shippingProvince: 'Hà Nội',
+        shippingWard: '',
+        shippingAddressDetail: 'Số 8 Tràng Tiền',
+      }
+    );
+
+    assert.deepEqual(
+      parseLegacyShippingAddress('Số 5 đường ABC'),
+      {
+        shippingProvince: '',
+        shippingWard: '',
+        shippingAddressDetail: 'Số 5 đường ABC',
+      }
+    );
+
+    assert.equal(
+      extractAddressDetailFromFull('123 Nguyễn Huệ, Lầu 2, Phường Bến Nghé, TP. Hồ Chí Minh', 'Phường Bến Nghé', 'TP. Hồ Chí Minh'),
+      '123 Nguyễn Huệ, Lầu 2'
+    );
+    assert.equal(
+      extractAddressDetailFromFull('Phường Bến Nghé, TP. Hồ Chí Minh', 'Phường Bến Nghé', 'TP. Hồ Chí Minh'),
+      ''
+    );
+  });
+
+  it('excludes cancelled promotions by default in loadPromotions and includes them when requested', () => {
+    const promos = [
+      { id: 'PRM-1', label: 'Đang chạy', active: true },
+      { id: 'PRM-2', label: 'Tạm tắt', active: false },
+      { id: 'PRM-3', label: 'Đã hủy', active: false, status: 'cancelled' },
+    ];
+    assert.deepEqual(
+      loadPromotions('ws_promo_filter', { promotions: promos }).map((p) => p.id),
+      ['PRM-1', 'PRM-2']
+    );
+    assert.deepEqual(
+      loadPromotions('ws_promo_filter', { promotions: promos }, { includeCancelled: true }).map((p) => p.id),
+      ['PRM-1', 'PRM-2', 'PRM-3']
+    );
+
+    const origLs = globalThis.localStorage;
+    const store = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+    };
+    try {
+      store.set('fdl_pos_promotions_ws_ls_promo', JSON.stringify(promos));
+      assert.deepEqual(
+        loadPromotions('ws_ls_promo', null).map((p) => p.id),
+        ['PRM-1', 'PRM-2']
+      );
+      assert.deepEqual(
+        loadPromotions('ws_ls_promo', null, { includeCancelled: true }).map((p) => p.id),
+        ['PRM-1', 'PRM-2', 'PRM-3']
+      );
+    } finally {
+      globalThis.localStorage = origLs;
+    }
+  });
+
+  it('resolves per-document-type print paper sizes with proper precedence and backward-compatible fallbacks', () => {
+    assert.equal(DEFAULT_PRINT_PAPER_SIZES_BY_TYPE.sales_receipt, 'K80');
+    assert.equal(DEFAULT_PRINT_PAPER_SIZES_BY_TYPE.delivery, 'A6');
+    assert.equal(DEFAULT_PRINT_PAPER_SIZES_BY_TYPE.cash_in, 'A5');
+
+    const origLs = globalThis.localStorage;
+    const store = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+    };
+    try {
+      store.set('fdl_pos_print_paper_sizes_by_type', JSON.stringify({ delivery: 'A5', cash_in: 'K80' }));
+      const ws = {
+        printPaperSize: 'K58',
+        printPaperSizesByType: { sales_receipt: 'A4', delivery: 'K80' },
+      };
+
+      // 1. explicitOverride wins
+      assert.equal(resolvePaperSizeForDocType('sales_receipt', ws, 'K58'), 'K58');
+      // 2. workspace.printPaperSizesByType wins over localStorage and defaults
+      assert.equal(resolvePaperSizeForDocType('sales_receipt', ws, ''), 'A4');
+      assert.equal(resolvePaperSizeForDocType('delivery', ws, ''), 'K80');
+      // 3. localStorage wins over defaults when workspace has no override for docType
+      assert.equal(resolvePaperSizeForDocType('cash_in', ws, ''), 'K80');
+      // 4. DEFAULT_PRINT_PAPER_SIZES_BY_TYPE wins when neither ws nor localStorage has docType
+      assert.equal(resolvePaperSizeForDocType('stock_in', ws, ''), 'A5');
+      // 5. Legacy printPaperSize fallback for unknown docType, then K80
+      assert.equal(resolvePaperSizeForDocType('unknown_doc', ws, ''), 'K58');
+      assert.equal(resolvePaperSizeForDocType('unknown_doc', null, ''), 'K80');
+
+      store.clear();
+      assert.equal(resolvePaperSizeForDocType('delivery', {}, ''), 'A6');
+    } finally {
+      globalThis.localStorage = origLs;
+    }
   });
 });

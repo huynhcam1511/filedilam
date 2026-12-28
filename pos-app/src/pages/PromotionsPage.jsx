@@ -53,9 +53,11 @@ export default function PromotionsPage({
 }) {
   const canEdit = roleMode === 'owner' || isDemoMode;
 
-  const [promotions, setPromotions] = useState(() => loadPromotions(wsId, workspace));
+  const [promotions, setPromotions] = useState(() =>
+    loadPromotions(wsId, workspace, { includeCancelled: true })
+  );
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
+  const [statusFilter, setStatusFilter] = useState('not_cancelled'); // 'not_cancelled' | 'active' | 'inactive' | 'cancelled' | 'all'
   const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'percent' | 'amount'
   const [openMenuId, setOpenMenuId] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -77,16 +79,14 @@ export default function PromotionsPage({
   // ConfirmDialog state (Delete)
   const [confirmDeletePromo, setConfirmDeletePromo] = useState(null);
 
-  const menuContainerRef = useRef(null);
-
   useEffect(() => {
-    setPromotions(loadPromotions(wsId, workspace));
+    setPromotions(loadPromotions(wsId, workspace, { includeCancelled: true }));
   }, [wsId, workspace]);
 
   useEffect(() => {
     if (!openMenuId) return undefined;
     const onDocDown = (e) => {
-      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target)) {
+      if (!e.target?.closest?.('[data-row-menu]')) {
         setOpenMenuId(null);
       }
     };
@@ -104,9 +104,12 @@ export default function PromotionsPage({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (promotions || []).filter((pr) => {
-      const isActive = pr.active !== false;
+      const isCancelled = pr.status === 'cancelled';
+      const isActive = !isCancelled && pr.active !== false;
+      if (statusFilter === 'not_cancelled' && isCancelled) return false;
       if (statusFilter === 'active' && !isActive) return false;
-      if (statusFilter === 'inactive' && isActive) return false;
+      if (statusFilter === 'inactive' && (isCancelled || pr.active !== false)) return false;
+      if (statusFilter === 'cancelled' && !isCancelled) return false;
       if (typeFilter === 'percent' && pr.type !== 'percent') return false;
       if (typeFilter === 'amount' && pr.type !== 'amount') return false;
       if (!q) return true;
@@ -233,6 +236,7 @@ export default function PromotionsPage({
       endDate: formEndDate.trim(),
       reason: formReason.trim() || cleanName,
       active: Boolean(formActive),
+      status: formActive ? 'active' : 'paused',
     };
 
     const next = editingPromo
@@ -253,11 +257,11 @@ export default function PromotionsPage({
   };
 
   const handleToggleActive = async (promo) => {
-    if (!canEdit || !promo || saving) return;
+    if (!canEdit || !promo || promo.status === 'cancelled' || saving) return;
     setOpenMenuId(null);
     const nextActive = promo.active === false;
     const next = promotions.map((p) =>
-      p.id === promo.id ? { ...p, active: nextActive } : p
+      p.id === promo.id ? { ...p, active: nextActive, status: nextActive ? 'active' : 'paused' } : p
     );
     const cleanName = getCleanPromoName(promo);
     await persistPromotions(
@@ -270,13 +274,15 @@ export default function PromotionsPage({
 
   const handleDeletePromo = async (promo) => {
     if (!canEdit || !promo || saving) return;
-    const next = promotions.filter((p) => p.id !== promo.id);
+    const next = promotions.map((p) =>
+      p.id === promo.id ? { ...p, active: false, status: 'cancelled' } : p
+    );
     const cleanName = getCleanPromoName(promo);
     await persistPromotions(
       next,
-      'DELETE',
-      `Xóa khuyến mãi "${cleanName}" (${promo.id})`,
-      `Đã xóa "${cleanName}".`
+      'CANCEL',
+      `Hủy khuyến mãi "${cleanName}" (${promo.id})`,
+      `Đã hủy chương trình "${cleanName}".`
     );
   };
 
@@ -311,9 +317,11 @@ export default function PromotionsPage({
             value={statusFilter}
             onChange={setStatusFilter}
             options={[
-              { value: 'all', label: 'Tất cả' },
+              { value: 'not_cancelled', label: 'Đang hoạt động' },
               { value: 'active', label: 'Đang bật' },
               { value: 'inactive', label: 'Tạm tắt' },
+              { value: 'cancelled', label: 'Đã hủy' },
+              { value: 'all', label: 'Tất cả' },
             ]}
           />
 
@@ -363,7 +371,7 @@ export default function PromotionsPage({
       )}
 
       {/* Full-Bleed Table (Desktop) + Flat Mobile List View (< md) */}
-      <div ref={menuContainerRef} className="flex-1 min-h-0 overflow-auto">
+      <div className="flex-1 min-h-0 overflow-auto">
         <MobileListView
           isEmpty={filtered.length === 0}
           emptyText={
@@ -373,17 +381,19 @@ export default function PromotionsPage({
           }
         >
           {filtered.map((p) => {
+            const isCancelled = p.status === 'cancelled';
+            const isActive = !isCancelled && p.active !== false;
             const discountText =
-              p.type === 'percent' ? `-${Number(p.value) || 0}%` : `-${formatVnd(p.value || 0)}`;
+              p.type === 'percent' ? `-${Number(p.val ?? p.value) || 0}%` : `-${formatVnd(p.val ?? p.value ?? 0)}`;
             return (
               <MobileListRow
                 key={`mob-${p.id}`}
-                dimmed={!p.active}
-                onClick={canEdit ? () => openEdit(p) : undefined}
+                dimmed={!isActive}
+                onClick={canEdit ? () => openEditDrawer(p) : undefined}
                 title={getCleanPromoName(p)}
                 rightTop={discountText}
                 subtitle={`${p.id} • ${p.target || 'Toàn đơn hàng'}`}
-                rightBottom={p.active ? 'Đang bật' : 'Tạm tắt'}
+                rightBottom={isCancelled ? 'Đã hủy' : isActive ? 'Đang bật' : 'Tạm tắt'}
               />
             );
           })}
@@ -426,7 +436,8 @@ export default function PromotionsPage({
               </tr>
             ) : (
               filtered.map((pr) => {
-                const isActive = pr.active !== false;
+                const isCancelled = pr.status === 'cancelled';
+                const isActive = !isCancelled && pr.active !== false;
                 const cleanName = getCleanPromoName(pr);
                 const hasDateRange = Boolean(pr.startDate || pr.endDate);
                 return (
@@ -438,7 +449,10 @@ export default function PromotionsPage({
                     } ${!isActive ? 'opacity-65' : ''}`}
                   >
                     <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap">
-                      {pr.id}
+                      <div>{pr.id}</div>
+                      {isCancelled && (
+                        <div className="font-sans text-[11px] font-semibold text-rose-600">Đã hủy</div>
+                      )}
                     </td>
                     <td className="px-3.5 py-2.5 text-[13px] font-medium text-slate-900">
                       {cleanName}
@@ -464,7 +478,12 @@ export default function PromotionsPage({
                       className="px-3.5 py-2.5 whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {canEdit ? (
+                      {isCancelled ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-600">
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                          <span>Đã hủy</span>
+                        </span>
+                      ) : canEdit ? (
                         <button
                           type="button"
                           disabled={saving}
@@ -491,6 +510,7 @@ export default function PromotionsPage({
                       )}
                     </td>
                     <td
+                      data-row-menu
                       className="px-3.5 py-2.5 text-right whitespace-nowrap relative"
                       onClick={(e) => e.stopPropagation()}
                     >
@@ -508,34 +528,38 @@ export default function PromotionsPage({
                           </button>
 
                           {openMenuId === pr.id && (
-                            <div className="absolute right-0 top-8 z-40 w-44 rounded-lg border border-slate-200 bg-white shadow-lg py-1 text-xs animate-popover-in">
+                            <div className="absolute right-0 top-8 z-40 w-48 rounded-lg border border-slate-200 bg-white shadow-lg py-1 text-xs animate-popover-in">
                               <button
                                 type="button"
                                 onClick={() => openEditDrawer(pr)}
                                 className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2"
                               >
                                 <Pencil className="w-3.5 h-3.5 text-slate-500" />
-                                <span>Chỉnh sửa</span>
+                                <span>Xem / Chỉnh sửa</span>
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => handleToggleActive(pr)}
-                                className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2"
-                              >
-                                <Power className="w-3.5 h-3.5 text-slate-500" />
-                                <span>{isActive ? 'Tạm tắt' : 'Bật lại'}</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  setConfirmDeletePromo(pr);
-                                }}
-                                className="w-full px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                <span>Xóa</span>
-                              </button>
+                              {!isCancelled && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleActive(pr)}
+                                    className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                                  >
+                                    <Power className="w-3.5 h-3.5 text-slate-500" />
+                                    <span>{isActive ? 'Tạm tắt' : 'Bật lại'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      setConfirmDeletePromo(pr);
+                                    }}
+                                    className="w-full px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Hủy chương trình</span>
+                                  </button>
+                                </>
+                              )}
                             </div>
                           )}
                         </div>
@@ -716,18 +740,18 @@ export default function PromotionsPage({
         </label>
       </SideDrawer>
 
-      {/* ConfirmDialog Xóa */}
+      {/* ConfirmDialog Hủy */}
       <ConfirmDialog
         open={Boolean(confirmDeletePromo)}
         tone="danger"
-        title="Xóa chương trình khuyến mãi?"
+        title="Hủy chương trình khuyến mãi?"
         description={
           confirmDeletePromo
-            ? `Chương trình "${getCleanPromoName(confirmDeletePromo)}" (${confirmDeletePromo.id}) sẽ bị xóa khỏi danh sách áp dụng tại quầy POS.`
+            ? `Chương trình "${getCleanPromoName(confirmDeletePromo)}" (${confirmDeletePromo.id}) sẽ chuyển sang trạng thái Đã hủy và ẩn khỏi danh sách áp dụng tại quầy POS.`
             : ''
         }
-        confirmLabel="Xóa khuyến mãi"
-        cancelLabel="Hủy"
+        confirmLabel="Hủy chương trình"
+        cancelLabel="Đóng"
         onConfirm={() => {
           if (confirmDeletePromo) {
             handleDeletePromo(confirmDeletePromo);

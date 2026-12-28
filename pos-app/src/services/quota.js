@@ -740,18 +740,80 @@ export const DEFAULT_PROMOTIONS = [
   { id: 'PRM-100004', label: 'Combo (-15.000đ)', type: 'amount', val: 15000, reason: 'KM Combo 15k', active: true },
 ];
 
-export function loadPromotions(wsId, workspace) {
+export function loadPromotions(wsId, workspace, { includeCancelled = false } = {}) {
+  let list = null;
   if (Array.isArray(workspace?.promotions)) {
-    return workspace.promotions;
+    list = workspace.promotions;
+  } else {
+    try {
+      const raw = localStorage.getItem(`fdl_pos_promotions_${wsId || 'demo'}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) list = parsed;
+      }
+    } catch {}
   }
+  const resolved = Array.isArray(list) ? list : DEFAULT_PROMOTIONS;
+  if (includeCancelled) return resolved;
+  return resolved.filter((p) => p?.status !== 'cancelled');
+}
+
+export const DEFAULT_PRINT_PAPER_SIZES_BY_TYPE = {
+  sales_receipt: 'K80', // Hóa đơn bán hàng
+  provisional: 'K80', // Phiếu tạm tính
+  delivery: 'A6', // Phiếu giao hàng / Vận đơn
+  cash_in: 'A5', // Phiếu Thu
+  cash_out: 'A5', // Phiếu Chi
+  stock_in: 'A5', // Phiếu Nhập / Xuất / Kiểm kê kho
+  return: 'K80', // Phiếu Đổi / Trả hàng
+  warranty: 'A5', // Phiếu bảo hành
+};
+
+const VALID_PRINT_PAPER_SIZES = new Set(['K58', 'K80', 'A6', 'A5', 'A4']);
+
+export function resolvePaperSizeForDocType(docType, workspace = null, explicitOverride = '') {
+  const cleanOverride = String(explicitOverride || '').trim().toUpperCase();
+  if (VALID_PRINT_PAPER_SIZES.has(cleanOverride)) {
+    return cleanOverride;
+  }
+
+  const fromWs = String(
+    workspace?.printPaperSizesByType?.[docType] ||
+      workspace?.printConfig?.printPaperSizesByType?.[docType] ||
+      ''
+  )
+    .trim()
+    .toUpperCase();
+  if (VALID_PRINT_PAPER_SIZES.has(fromWs)) {
+    return fromWs;
+  }
+
   try {
-    const raw = localStorage.getItem(`fdl_pos_promotions_${wsId || 'demo'}`);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem('fdl_pos_print_paper_sizes_by_type');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const fromLs = String(parsed?.[docType] || '').trim().toUpperCase();
+        if (VALID_PRINT_PAPER_SIZES.has(fromLs)) {
+          return fromLs;
+        }
+      }
     }
   } catch {}
-  return DEFAULT_PROMOTIONS;
+
+  const defaultForType = DEFAULT_PRINT_PAPER_SIZES_BY_TYPE[docType];
+  if (defaultForType) return defaultForType;
+
+  const fallbackLegacy = String(
+    workspace?.printPaperSize || workspace?.printConfig?.paperSize || ''
+  )
+    .trim()
+    .toUpperCase();
+  if (VALID_PRINT_PAPER_SIZES.has(fallbackLegacy)) {
+    return fallbackLegacy;
+  }
+
+  return 'K80';
 }
 
 export function savePromotions(wsId, list) {

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import * as XLSX from 'xlsx';
 import {
+  Ban,
   Bell,
   Building2,
   Check,
@@ -21,6 +22,7 @@ import {
   History,
   ImagePlus,
   Link2,
+  MoreVertical,
   Package,
   Palette,
   Pencil,
@@ -78,6 +80,7 @@ import {
 import * as quotaService from '../services/quota';
 import {
   buildVietQrUrl,
+  DEFAULT_PRINT_PAPER_SIZES_BY_TYPE,
   DEFAULT_ROLE_PERMISSIONS,
   formatOwnerCode,
   formatUserIdentity,
@@ -692,6 +695,7 @@ export function CustomersPage({
   initialSubTab = '',
   onCollectDebt,
   onLocalCashbookAdd,
+  onLocalCashbookDelete,
   onLocalPartnerSave,
   onLocalPartnerDelete,
   onSaveSubdoc,
@@ -720,12 +724,15 @@ export function CustomersPage({
     }
   }, [initialLedgerKind, initialSubTab]);
 
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'debt' | 'paid'
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'debt' | 'paid' | 'cancelled'
+  const [groupStatusFilter, setGroupStatusFilter] = useState('active'); // 'active' | 'cancelled' | 'all'
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingPartnerId, setEditingPartnerId] = useState('');
   const [showExtended, setShowExtended] = useState(false);
   const [confirmDebtRow, setConfirmDebtRow] = useState(null);
   const [confirmDeletePartner, setConfirmDeletePartner] = useState(null);
+  const [confirmCancelDebt, setConfirmCancelDebt] = useState(null);
+  const [openMenuKey, setOpenMenuKey] = useState(null);
 
   // Unified Partner + Debt 2-Tier form state
   const [partnerKind, setPartnerKind] = useState('customer'); // 'customer' | 'supplier'
@@ -788,14 +795,20 @@ export function CustomersPage({
   const actionsRef = useRef(null);
 
   useEffect(() => {
-    if (!actionsOpen) return undefined;
+    if (!actionsOpen && !openMenuKey) return undefined;
     const handleOutside = (e) => {
-      if (actionsRef.current && !actionsRef.current.contains(e.target)) {
+      if (actionsOpen && actionsRef.current && !actionsRef.current.contains(e.target)) {
         setActionsOpen(false);
+      }
+      if (openMenuKey && !e.target?.closest?.('[data-row-menu]')) {
+        setOpenMenuKey(null);
       }
     };
     const handleKey = (e) => {
-      if (e.key === 'Escape') setActionsOpen(false);
+      if (e.key === 'Escape') {
+        setActionsOpen(false);
+        setOpenMenuKey(null);
+      }
     };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleKey);
@@ -803,7 +816,7 @@ export function CustomersPage({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleKey);
     };
-  }, [actionsOpen]);
+  }, [actionsOpen, openMenuKey]);
 
   useEffect(() => {
     setLoyaltyForm(resolvedInitialLoyalty);
@@ -813,7 +826,10 @@ export function CustomersPage({
   const availableWards = useMemo(() => getWardsByProvince(province), [province]);
 
   const groupNameOptions = useMemo(() => {
-    const names = effectiveGroups.map((g) => g.name).filter(Boolean);
+    const names = effectiveGroups
+      .filter((g) => g && g.status !== 'cancelled' && g.active !== false)
+      .map((g) => g.name)
+      .filter(Boolean);
     return names.length > 0 ? names : CUSTOMER_GROUPS_FALLBACK;
   }, [effectiveGroups]);
 
@@ -882,10 +898,12 @@ export function CustomersPage({
 
     const partnerRows = (partners || []).map((p) => {
       const kind = p.kind === 'supplier' ? 'supplier' : 'customer';
+      const isCancelled = p.status === 'cancelled' || p.active === false;
       const openDebt = (cashbook || [])
         .filter(
           (c) =>
             c.type === 'debt' &&
+            c.status !== 'cancelled' &&
             (isSupEntry(c) ? kind === 'supplier' : kind === 'customer') &&
             (c.partnerId === p.id || (p.name && c.partner === p.name))
         )
@@ -895,6 +913,7 @@ export function CustomersPage({
         id: p.id || (kind === 'supplier' ? 'SUPP-000000' : 'CUS-000000'),
         rowType: 'partner',
         debtType: kind,
+        isCancelled,
         partner: p.name || (kind === 'supplier' ? 'Nhà cung cấp' : 'Khách hàng'),
         phone: p.phone || '',
         email: p.email || '',
@@ -910,7 +929,7 @@ export function CustomersPage({
           : 'Hồ sơ khách hàng',
         date: p.updatedAtStr || p.createdAtStr || '-',
         amount: openDebt,
-        status: 'partner',
+        status: isCancelled ? 'cancelled' : 'partner',
         raw: p,
       };
     });
@@ -925,10 +944,12 @@ export function CustomersPage({
       .map((c) => {
         const sup = isSupEntry(c);
         const linked = c.partnerId ? partnerById.get(c.partnerId) : null;
+        const isCancelled = c.status === 'cancelled';
         return {
           id: c.id || (sup ? 'SUP-000000' : 'DEB-000000'),
           rowType: 'debt',
           debtType: sup ? 'supplier' : 'customer',
+          isCancelled,
           partner: c.partner || (sup ? 'Nhà cung cấp' : 'Khách lẻ'),
           phone: c.phone || linked?.phone || '',
           groupBadge: linked ? (sup ? linked.supplierGroup : linked.customerGroup) : '',
@@ -945,17 +966,18 @@ export function CustomersPage({
             .join(' • '),
           date: c.date || '-',
           amount: Number(c.amount) || 0,
-          status: c.type === 'debt' || c.type === 'supplier_debt' ? 'debt' : 'paid',
+          status: isCancelled ? 'cancelled' : (c.type === 'debt' || c.type === 'supplier_debt' ? 'debt' : 'paid'),
           raw: c,
         };
       });
 
     const orderCustRows = (orders || [])
-      .filter((o) => o.customerName || o.customerPhone)
+      .filter((o) => (o.customerName || o.customerPhone) && o.shippingStatus !== 'cancelled' && o.status !== 'cancelled')
       .map((o) => ({
         id: o.id || 'POS-000000',
         rowType: 'order',
         debtType: 'customer',
+        isCancelled: false,
         partner: o.customerName || o.customerPhone || 'Khách quen',
         phone: o.customerPhone || '',
         groupBadge: '',
@@ -978,13 +1000,21 @@ export function CustomersPage({
     [allRows, ledgerKind]
   );
 
+  const activeKindCount = useMemo(
+    () => kindRows.filter((r) => !r.isCancelled).length,
+    [kindRows]
+  );
+
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return kindRows.filter((r) => {
       const matchStatus =
-        statusFilter === 'all' ||
-        (statusFilter === 'debt' && r.status === 'debt') ||
-        (statusFilter === 'paid' && r.status !== 'debt');
+        statusFilter === 'cancelled'
+          ? r.isCancelled
+          : !r.isCancelled &&
+            (statusFilter === 'all' ||
+              (statusFilter === 'debt' && r.status === 'debt') ||
+              (statusFilter === 'paid' && r.status !== 'debt'));
       const matchQ =
         !q ||
         r.id.toLowerCase().includes(q) ||
@@ -1000,20 +1030,25 @@ export function CustomersPage({
 
   const filteredGroups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return effectiveGroups;
-    return effectiveGroups.filter(
-      (g) =>
+    return effectiveGroups.filter((g) => {
+      if (!g) return false;
+      const isCancelled = g.status === 'cancelled' || g.active === false;
+      if (groupStatusFilter === 'active' && isCancelled) return false;
+      if (groupStatusFilter === 'cancelled' && !isCancelled) return false;
+      if (!q) return true;
+      return (
         String(g.name || '').toLowerCase().includes(q) ||
         String(g.id || '').toLowerCase().includes(q) ||
         String(g.note || '').toLowerCase().includes(q)
-    );
-  }, [effectiveGroups, query]);
+      );
+    });
+  }, [effectiveGroups, query, groupStatusFilter]);
 
   const stats = useMemo(() => {
-    const custDebts = allRows.filter((r) => r.rowType !== 'partner' && r.debtType === 'customer' && r.status === 'debt');
-    const supDebts = allRows.filter((r) => r.rowType !== 'partner' && r.debtType === 'supplier' && r.status === 'debt');
-    const paidItems = kindRows.filter((r) => r.status === 'paid');
-    const loyalItems = kindRows.filter((r) => r.status === 'loyal');
+    const custDebts = allRows.filter((r) => !r.isCancelled && r.rowType !== 'partner' && r.debtType === 'customer' && r.status === 'debt');
+    const supDebts = allRows.filter((r) => !r.isCancelled && r.rowType !== 'partner' && r.debtType === 'supplier' && r.status === 'debt');
+    const paidItems = kindRows.filter((r) => !r.isCancelled && r.status === 'paid');
+    const loyalItems = kindRows.filter((r) => !r.isCancelled && r.status === 'loyal');
     return {
       debtCount: custDebts.length,
       totalDebt: custDebts.reduce((s, r) => s + r.amount, 0),
@@ -1041,7 +1076,23 @@ export function CustomersPage({
   const handleDeletePartner = (row) => {
     if (!row?.id) return;
     onLocalPartnerDelete?.(row.id);
-    setMsg(`Đã xóa hồ sơ ${row.debtType === 'supplier' ? 'NCC' : 'khách hàng'} ${row.partner} (${row.id}).`);
+    setMsg(`Đã ngừng giao dịch ${row.debtType === 'supplier' ? 'NCC' : 'khách hàng'} ${row.partner} (${row.id}).`);
+    setTimeout(() => setMsg(''), 3000);
+  };
+
+  const handleCancelDebt = async (row) => {
+    if (!row?.id) return;
+    onLocalCashbookDelete?.(row.id);
+    if (!isDemoMode && wsId && user?.uid) {
+      await setDoc(
+        doc(db, 'webapp_workspaces', wsId, 'cashbook', row.id),
+        { status: 'cancelled', includeInPnl: false, updatedAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+    }
+    const okMsg = `Đã hủy phiếu nợ ${row.id}.`;
+    setMsg(okMsg);
+    onToast?.(okMsg, 'success');
     setTimeout(() => setMsg(''), 3000);
   };
 
@@ -1188,21 +1239,21 @@ export function CustomersPage({
     const grp = confirmDeleteGroup;
     try {
       if (typeof onDeleteSubdoc === 'function') {
-        await onDeleteSubdoc('customerGroups', grp.id);
+        await onDeleteSubdoc('customerGroups', grp.id, { softArchive: true });
       } else {
-        await deleteWorkspaceSubdoc(wsId, 'customerGroups', grp.id, { isDemoMode });
+        await deleteWorkspaceSubdoc(wsId, 'customerGroups', grp.id, { isDemoMode, softArchive: true });
         setLocalGroups((prev) => {
-          const next = prev.filter((g) => g.id !== grp.id);
+          const next = prev.map((g) => (g.id === grp.id ? { ...g, active: false, status: 'cancelled' } : g));
           saveDemoSubcollection(wsId || 'demo', 'customerGroups', next);
           return next;
         });
       }
-      const okMsg = `Đã xóa nhóm khách hàng "${grp.name}".`;
+      const okMsg = `Đã hủy nhóm khách hàng "${grp.name}".`;
       setMsg(okMsg);
       onToast?.(okMsg, 'success');
       setTimeout(() => setMsg(''), 3000);
     } catch (err) {
-      onToast?.(err?.message || 'Không thể xóa nhóm khách hàng.', 'error');
+      onToast?.(err?.message || 'Không thể hủy nhóm khách hàng.', 'error');
     }
   };
 
@@ -1286,12 +1337,26 @@ export function CustomersPage({
                 value={statusFilter}
                 onChange={setStatusFilter}
                 options={[
-                  { value: 'all', label: `Tất cả (${kindRows.length})` },
+                  { value: 'all', label: `Tất cả (${activeKindCount})` },
                   { value: 'debt', label: 'Đang nợ' },
                   { value: 'paid', label: ledgerKind === 'supplier' ? 'Đã trả NCC / Hồ sơ' : 'Đã thu / Hồ sơ KH' },
+                  { value: 'cancelled', label: 'Đã hủy' },
                 ]}
               />
             </>
+          )}
+
+          {activeSubTab === 'groups' && (
+            <FilterDropdown
+              label="Trạng thái"
+              value={groupStatusFilter}
+              onChange={setGroupStatusFilter}
+              options={[
+                { value: 'active', label: 'Đang áp dụng' },
+                { value: 'cancelled', label: 'Đã hủy' },
+                { value: 'all', label: 'Tất cả nhóm' },
+              ]}
+            />
           )}
 
           {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)] truncate">{msg}</span>}
@@ -1437,16 +1502,48 @@ export function CustomersPage({
               isEmpty={rows.length === 0}
               emptyText="Không có dữ liệu công nợ hoặc khách hàng phù hợp."
             >
-              {rows.map((r, idx) => (
-                <MobileListRow
-                  key={`mob-${r.rowType}-${r.id}-${idx}`}
-                  onClick={r.rowType === 'partner' ? () => openEditPartnerDrawer(r.raw) : undefined}
-                  title={r.name || r.id}
-                  rightTop={formatVnd(r.amount)}
-                  subtitle={`${r.id} • ${r.dateStr || ''}${r.note ? ` • ${r.note}` : ''}`}
-                  rightBottom={r.statusLabel || ''}
-                />
-              ))}
+              {rows.map((r, idx) => {
+                const mobStatusLabel = r.isCancelled
+                  ? 'Đã hủy'
+                  : r.status === 'debt'
+                  ? 'Đang nợ'
+                  : r.status === 'paid'
+                  ? r.debtType === 'supplier'
+                    ? 'Đã trả NCC'
+                    : 'Đã thu nợ'
+                  : r.status === 'partner'
+                  ? r.amount > 0
+                    ? 'Đang có nợ'
+                    : 'Hồ sơ đối tác'
+                  : 'Khách quen';
+                return (
+                  <MobileListRow
+                    key={`mob-${r.rowType}-${r.id}-${idx}`}
+                    onClick={r.rowType === 'partner' ? () => openEditPartnerDrawer(r.raw) : undefined}
+                    title={r.partner || r.id}
+                    rightTop={r.status === 'partner' && r.amount === 0 ? '—' : formatVnd(r.amount)}
+                    subtitle={`${r.id} • ${r.date || '-'}${r.title ? ` • ${r.title}` : ''}`}
+                    rightBottom={
+                      <span
+                        className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                          r.isCancelled || r.status === 'debt' ? 'text-rose-600' : 'text-slate-700'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            r.isCancelled || r.status === 'debt'
+                              ? 'bg-rose-500'
+                              : r.status === 'paid'
+                              ? 'bg-[var(--fdl-primary)]'
+                              : 'bg-slate-400'
+                          }`}
+                        />
+                        {mobStatusLabel}
+                      </span>
+                    }
+                  />
+                );
+              })}
             </MobileListView>
             <table className="hidden md:table w-full text-left border-collapse">
               <thead>
@@ -1459,13 +1556,16 @@ export function CustomersPage({
                   <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nội dung</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Trạng thái</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số tiền</th>
-                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right w-36">Thao tác</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-12" />
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r, idx) => (
+                {rows.map((r, idx) => {
+                  const rowMenuKey = `${r.rowType}-${r.id}-${idx}`;
+                  const hasMenu = r.rowType === 'partner' || r.rowType === 'debt';
+                  return (
                   <tr
-                    key={`${r.rowType}-${r.id}-${idx}`}
+                    key={rowMenuKey}
                     onClick={r.rowType === 'partner' ? () => openEditPartnerDrawer(r.raw) : undefined}
                     className={`group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${
                       r.rowType === 'partner' ? 'cursor-pointer' : ''
@@ -1515,7 +1615,7 @@ export function CustomersPage({
                       <span className="inline-flex items-center gap-1.5">
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            r.status === 'debt'
+                            r.isCancelled || r.status === 'debt'
                               ? 'bg-rose-500'
                               : r.status === 'paid'
                               ? 'bg-[var(--fdl-primary)]'
@@ -1526,8 +1626,10 @@ export function CustomersPage({
                               : 'bg-sky-500'
                           }`}
                         />
-                        <span className={r.status === 'debt' ? 'text-rose-700' : 'text-slate-700'}>
-                          {r.status === 'debt'
+                        <span className={r.isCancelled || r.status === 'debt' ? 'text-rose-700' : 'text-slate-700'}>
+                          {r.isCancelled
+                            ? 'Đã hủy'
+                            : r.status === 'debt'
                             ? 'Đang nợ'
                             : r.status === 'paid'
                             ? r.debtType === 'supplier'
@@ -1552,46 +1654,87 @@ export function CustomersPage({
                     >
                       {r.status === 'partner' && r.amount === 0 ? '—' : formatVnd(r.amount)}
                     </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      {r.status === 'debt' ? (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDebtRow(r)}
-                          className={`h-7 px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 transition ${
-                            r.debtType === 'supplier'
-                              ? 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800'
-                              : 'border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] hover:opacity-90 text-[var(--fdl-primary-text)]'
-                          }`}
-                        >
-                          <Check className="w-3 h-3" />
-                          <span>{r.debtType === 'supplier' ? 'Trả nợ NCC' : 'Thu nợ'}</span>
-                        </button>
-                      ) : r.rowType === 'partner' ? (
-                        <div className="inline-flex items-center justify-end gap-1">
+                    <td data-row-menu className="px-4 py-3 text-right relative" onClick={(e) => e.stopPropagation()}>
+                      {hasMenu ? (
+                        <>
                           <button
                             type="button"
-                            onClick={() => openEditPartnerDrawer(r.raw)}
-                            className="h-7 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-[11px] font-semibold inline-flex items-center gap-1 transition"
-                            title="Chỉnh sửa hồ sơ"
+                            onClick={() => setOpenMenuKey(openMenuKey === rowMenuKey ? null : rowMenuKey)}
+                            aria-label={`Thao tác ${r.id}`}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 opacity-80 group-hover:opacity-100 transition"
                           >
-                            <Pencil className="w-3 h-3" />
-                            <span>Sửa</span>
+                            <MoreVertical className="w-4 h-4" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeletePartner(r)}
-                            className="h-7 w-7 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 inline-flex items-center justify-center transition"
-                            title="Xóa đối tác"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                          {openMenuKey === rowMenuKey && (
+                            <div className="absolute right-4 top-10 z-40 w-max min-w-[190px] rounded-xl border border-slate-200 bg-white shadow-xl p-1 text-left space-y-0.5">
+                              {r.rowType === 'partner' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuKey(null);
+                                      openEditPartnerDrawer(r.raw);
+                                    }}
+                                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap text-left"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    <span>Xem / Sửa hồ sơ</span>
+                                  </button>
+                                  {!r.isCancelled && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenMenuKey(null);
+                                        setConfirmDeletePartner(r);
+                                      }}
+                                      className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 whitespace-nowrap text-left"
+                                    >
+                                      <Ban className="w-3.5 h-3.5 shrink-0" />
+                                      <span>Hủy / Ngừng giao dịch</span>
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                              {r.rowType === 'debt' && (
+                                <>
+                                  {r.status === 'debt' && !r.isCancelled && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenMenuKey(null);
+                                        setConfirmDebtRow(r);
+                                      }}
+                                      className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] whitespace-nowrap text-left"
+                                    >
+                                      <Check className="w-3.5 h-3.5 shrink-0" />
+                                      <span>{r.debtType === 'supplier' ? 'Trả nợ NCC' : 'Thu nợ'}</span>
+                                    </button>
+                                  )}
+                                  {!r.isCancelled && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenMenuKey(null);
+                                        setConfirmCancelDebt(r);
+                                      }}
+                                      className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 whitespace-nowrap text-left"
+                                    >
+                                      <Ban className="w-3.5 h-3.5 shrink-0" />
+                                      <span>Hủy phiếu nợ</span>
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </>
                       ) : (
                         <span className="text-[11px] text-slate-300">—</span>
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
                 {rows.length === 0 && (
                   <tr>
                     <td colSpan={7} className="px-4 py-12 text-center text-xs font-light text-slate-900">
@@ -1616,11 +1759,14 @@ export function CustomersPage({
                 <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Chiết khấu tại POS</th>
                 <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Chi tiêu tối thiểu</th>
                 <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ghi chú</th>
-                <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right w-32">Thao tác</th>
+                <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-12" />
               </tr>
             </thead>
             <tbody>
-              {filteredGroups.map((g) => (
+              {filteredGroups.map((g) => {
+                const grpMenuKey = `group-${g.id}`;
+                const isGrpCancelled = g.status === 'cancelled' || g.active === false;
+                return (
                 <tr
                   key={g.id}
                   onClick={() => openEditGroupDrawer(g)}
@@ -1629,7 +1775,12 @@ export function CustomersPage({
                   <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
                     {g.id}
                   </td>
-                  <td className="px-4 py-3 text-xs font-semibold text-slate-900">{g.name}</td>
+                  <td className="px-4 py-3 text-xs font-semibold text-slate-900">
+                    <span>{g.name}</span>
+                    {isGrpCancelled && (
+                      <span className="ml-2 text-[11px] font-semibold text-rose-600">Đã hủy</span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-right font-mono text-xs font-bold text-[var(--fdl-primary-text)] tabular-nums">
                     {Number(g.discountPercent) > 0 ? `-${g.discountPercent}%` : '0%'}
                   </td>
@@ -1637,28 +1788,47 @@ export function CustomersPage({
                     {Number(g.minSpend) > 0 ? formatVnd(g.minSpend) : 'Không yêu cầu'}
                   </td>
                   <td className="px-4 py-3 text-xs font-light text-slate-900">{g.note || '—'}</td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                    <div className="inline-flex items-center justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => openEditGroupDrawer(g)}
-                        className="h-7 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-[11px] font-semibold inline-flex items-center gap-1"
-                      >
-                        <Pencil className="w-3 h-3" />
-                        <span>Sửa</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteGroup(g)}
-                        className="h-7 w-7 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 inline-flex items-center justify-center"
-                        title="Xóa nhóm khách"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                  <td data-row-menu className="px-4 py-3 text-right relative" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenMenuKey(openMenuKey === grpMenuKey ? null : grpMenuKey)}
+                      aria-label={`Thao tác ${g.name}`}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 opacity-80 group-hover:opacity-100 transition"
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </button>
+                    {openMenuKey === grpMenuKey && (
+                      <div className="absolute right-4 top-10 z-40 w-max min-w-[170px] rounded-xl border border-slate-200 bg-white shadow-xl p-1 text-left space-y-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuKey(null);
+                            openEditGroupDrawer(g);
+                          }}
+                          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap text-left"
+                        >
+                          <Pencil className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span>Xem / Sửa</span>
+                        </button>
+                        {!isGrpCancelled && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuKey(null);
+                              setConfirmDeleteGroup(g);
+                            }}
+                            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 whitespace-nowrap text-left"
+                          >
+                            <Ban className="w-3.5 h-3.5 shrink-0" />
+                            <span>Hủy nhóm</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               {filteredGroups.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-xs font-light text-slate-900">
@@ -2231,13 +2401,13 @@ export function CustomersPage({
       <ConfirmDialog
         open={Boolean(confirmDeletePartner)}
         tone="danger"
-        title={`Xóa hồ sơ ${confirmDeletePartner?.debtType === 'supplier' ? 'Nhà cung cấp' : 'Khách hàng'}`}
+        title={`Ngừng giao dịch ${confirmDeletePartner?.debtType === 'supplier' ? 'Nhà cung cấp' : 'Khách hàng'}?`}
         description={
           confirmDeletePartner
-            ? `Bạn chắc chắn muốn xóa ${confirmDeletePartner.partner} (${confirmDeletePartner.id}) khỏi danh sách đối tác? Các phiếu thu chi/công nợ đã ghi trong Sổ quỹ vẫn được giữ nguyên.`
+            ? `Chuyển ${confirmDeletePartner.partner} (${confirmDeletePartner.id}) sang trạng thái Đã hủy / Ngừng giao dịch? Các phiếu thu chi và công nợ đã ghi vẫn được lưu giữ để đối soát.`
             : ''
         }
-        confirmLabel="Xóa đối tác"
+        confirmLabel="Xác nhận ngừng"
         onClose={() => setConfirmDeletePartner(null)}
         onConfirm={() => {
           if (confirmDeletePartner) handleDeletePartner(confirmDeletePartner);
@@ -2245,15 +2415,31 @@ export function CustomersPage({
       />
 
       <ConfirmDialog
-        open={Boolean(confirmDeleteGroup)}
+        open={Boolean(confirmCancelDebt)}
         tone="danger"
-        title="Xóa nhóm khách hàng?"
+        title="Xác nhận hủy phiếu nợ?"
         description={
-          confirmDeleteGroup
-            ? `Bạn chắc chắn muốn xóa nhóm "${confirmDeleteGroup.name}" (${confirmDeleteGroup.id})?`
+          confirmCancelDebt
+            ? `Hủy phiếu nợ ${confirmCancelDebt.id} (${confirmCancelDebt.partner} • ${formatVnd(confirmCancelDebt.amount)}) và ẩn khỏi số dư công nợ hiện hành?`
             : ''
         }
-        confirmLabel="Xóa nhóm"
+        confirmLabel="Xác nhận hủy phiếu"
+        onClose={() => setConfirmCancelDebt(null)}
+        onConfirm={() => {
+          if (confirmCancelDebt) handleCancelDebt(confirmCancelDebt);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteGroup)}
+        tone="danger"
+        title="Hủy nhóm khách hàng?"
+        description={
+          confirmDeleteGroup
+            ? `Chuyển nhóm "${confirmDeleteGroup.name}" (${confirmDeleteGroup.id}) sang trạng thái Đã hủy và ngừng áp dụng chiết khấu mới tại POS?`
+            : ''
+        }
+        confirmLabel="Hủy nhóm"
         onClose={() => setConfirmDeleteGroup(null)}
         onConfirm={handleConfirmDeleteGroup}
       />
@@ -2745,6 +2931,35 @@ export function SimpleSettingsPage({
       return 'K80';
     }
   });
+  const [printPaperSizesByType, setPrintPaperSizesByType] = useState(() => {
+    let fromLs = {};
+    try {
+      const raw = localStorage.getItem('fdl_pos_print_paper_sizes_by_type');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') fromLs = parsed;
+      }
+    } catch {}
+    return {
+      ...DEFAULT_PRINT_PAPER_SIZES_BY_TYPE,
+      ...fromLs,
+      ...(workspace?.printPaperSizesByType || workspace?.printConfig?.printPaperSizesByType || {}),
+    };
+  });
+  useEffect(() => {
+    const handleExternalSavePaperSize = (ev) => {
+      const dType = ev?.detail?.docType;
+      const pSize = ev?.detail?.paperSize;
+      if (!dType || !pSize) return;
+      setPrintPaperSizesByType((prev) => ({
+        ...DEFAULT_PRINT_PAPER_SIZES_BY_TYPE,
+        ...(prev || {}),
+        [dType]: pSize,
+      }));
+    };
+    window.addEventListener('fdl:save-paper-size', handleExternalSavePaperSize);
+    return () => window.removeEventListener('fdl:save-paper-size', handleExternalSavePaperSize);
+  }, []);
   const [thermalBold, setThermalBold] = useState(() => {
     try {
       const v = localStorage.getItem(sk('fdl_pos_thermal_bw'));
@@ -3096,6 +3311,7 @@ export function SimpleSettingsPage({
       localStorage.setItem(sk('fdl_pos_paper_size'), paperSize);
       localStorage.setItem(sk('fdl_pos_print_copies'), String(printCopies));
       localStorage.setItem('fdl_pos_paper_size', paperSize);
+      localStorage.setItem('fdl_pos_print_paper_sizes_by_type', JSON.stringify(printPaperSizesByType));
       localStorage.setItem('fdl_pos_thermal_bw', thermalBold ? '1' : '0');
     } catch {}
 
@@ -3129,9 +3345,11 @@ export function SimpleSettingsPage({
         receiptFooter: receiptFooter.trim(),
         receiptWifi: receiptWifi.trim(),
         paperSize,
+        printPaperSizesByType,
         printCopies: Math.max(1, Number(printCopies) || 1),
         thermalBold,
       },
+      printPaperSizesByType,
       bankBin: cleanBin,
       accountNo: cleanAcc,
       accountName: cleanAccName,
@@ -3226,6 +3444,7 @@ export function SimpleSettingsPage({
     momoPhone,
     openingCashBalance,
     paperSize,
+    printPaperSizesByType,
     thermalBold,
     currency,
     timezone,
@@ -3305,6 +3524,11 @@ export function SimpleSettingsPage({
   const [clearedDemoMsg, setClearedDemoMsg] = useState('');
 
   // Viettel Post Integration state (Spoke 'shipping')
+  const [vtpAuthMode, setVtpAuthMode] = useState('login'); // 'login' | 'token'
+  const [vtpUsername, setVtpUsername] = useState('');
+  const [vtpPassword, setVtpPassword] = useState('');
+  const [vtpShowPassword, setVtpShowPassword] = useState(false);
+  const [vtpTokenSource, setVtpTokenSource] = useState('');
   const [vtpLoading, setVtpLoading] = useState(false);
   const [vtpSaving, setVtpSaving] = useState(false);
   const [vtpRefreshingStores, setVtpRefreshingStores] = useState(false);
@@ -3376,6 +3600,7 @@ export function SimpleSettingsPage({
         if (cancelled) return;
         setVtpConnected(Boolean(res?.connected));
         setVtpTokenMasked(res?.tokenMasked || '');
+        setVtpTokenSource(res?.tokenSource || '');
         setVtpPickupStores(Array.isArray(res?.pickupStores) ? res.pickupStores : []);
         setVtpDefaultStoreId(res?.defaultPickupStoreId || '');
         setVtpDefaultStoreName(res?.defaultPickupStoreName || '');
@@ -3457,30 +3682,70 @@ export function SimpleSettingsPage({
       setVtpFeedback({ tone: 'err', text: 'Vui lòng đăng nhập tài khoản Chủ cửa hàng để lưu cấu hình Viettel Post.' });
       return;
     }
+
+    const cleanUser = vtpUsername.trim();
+    const cleanPass = vtpPassword;
     const cleanToken = vtpTokenInput.trim();
-    if (!vtpConnected && !cleanToken) {
+    const usingCreds = vtpAuthMode === 'login' && (Boolean(cleanUser) || Boolean(cleanPass));
+
+    if (vtpAuthMode === 'login') {
+      if (usingCreds) {
+        if (!cleanUser || !cleanPass) {
+          setVtpFeedback({
+            tone: 'err',
+            text: 'Vui lòng nhập đầy đủ Số điện thoại/Email và Mật khẩu Viettel Post.',
+          });
+          return;
+        }
+      } else if (!vtpConnected) {
+        setVtpFeedback({
+          tone: 'err',
+          text: 'Vui lòng nhập Số điện thoại/Email và Mật khẩu Viettel Post để kết nối.',
+        });
+        return;
+      }
+    } else if (!vtpConnected && !cleanToken) {
       setVtpFeedback({ tone: 'err', text: 'Vui lòng nhập API Token Viettel Post để kiểm tra và kết nối.' });
       return;
     }
+
     setVtpSaving(true);
     setVtpFeedback({ tone: '', text: '' });
     try {
-      const res = await saveVtpConfig(user, resolvedWsId, {
-        ...(cleanToken ? { token: cleanToken } : {}),
-        defaultPickupStoreId: vtpDefaultStoreId,
-        defaultServiceCode: vtpDefaultService,
-        autoSyncCod: vtpAutoSyncCod,
-      });
+      const payload =
+        vtpAuthMode === 'login' && usingCreds
+          ? {
+              username: cleanUser,
+              password: cleanPass,
+              defaultPickupStoreId: vtpDefaultStoreId,
+              defaultServiceCode: vtpDefaultService,
+              autoSyncCod: vtpAutoSyncCod,
+            }
+          : {
+              ...(vtpAuthMode === 'token' && cleanToken ? { token: cleanToken } : {}),
+              defaultPickupStoreId: vtpDefaultStoreId,
+              defaultServiceCode: vtpDefaultService,
+              autoSyncCod: vtpAutoSyncCod,
+            };
+
+      const res = await saveVtpConfig(user, resolvedWsId, payload);
       setVtpConnected(Boolean(res?.connected));
       setVtpTokenMasked(res?.tokenMasked || vtpTokenMasked);
+      setVtpTokenSource(res?.tokenSource || (usingCreds ? 'ownerconnect' : vtpTokenSource));
       setVtpPickupStores(Array.isArray(res?.pickupStores) ? res.pickupStores : []);
       setVtpDefaultStoreId(res?.defaultPickupStoreId || '');
       setVtpDefaultStoreName(res?.defaultPickupStoreName || '');
       setVtpDefaultService(res?.defaultServiceCode || vtpDefaultService);
       setVtpAutoSyncCod(res?.autoSyncCod !== false);
       setVtpWebhookUrl(res?.webhookUrl || '');
-      setVtpTokenInput('');
-      setVtpShowToken(false);
+      if (usingCreds) {
+        setVtpUsername('');
+        setVtpPassword('');
+        setVtpShowPassword(false);
+      } else {
+        setVtpTokenInput('');
+        setVtpShowToken(false);
+      }
       onWorkspaceUpdate?.({
         vtpConnected: Boolean(res?.connected),
         vtpDefaultService: res?.defaultServiceCode || vtpDefaultService,
@@ -3489,15 +3754,17 @@ export function SimpleSettingsPage({
       onLogAudit?.('CONFIG', 'Kết nối vận chuyển', 'Cập nhật cấu hình Viettel Post');
       setVtpFeedback({
         tone: 'ok',
-        text: cleanToken
+        text: usingCreds
+          ? 'Đã đăng nhập & cấp Token đối tác 1 năm Viettel Post thành công.'
+          : cleanToken && vtpAuthMode === 'token'
           ? 'Đã xác thực Token và lưu cấu hình Viettel Post thành công.'
           : 'Đã lưu cấu hình vận chuyển Viettel Post.',
       });
     } catch (err) {
       const rawErr = String(err?.message || '');
       const friendlyErr = /another machine/i.test(rawErr)
-        ? 'Viettel Post báo tài khoản này đang đăng nhập ở máy hoặc trình duyệt khác nên Token vừa bị thu hồi (Account have logged in on another machine!). Hãy vào viettelpost.vn > Cài đặt tài khoản > Quản lý token > Thêm mới token và hạn chế đăng nhập đè trên thiết bị khác.'
-        : rawErr || 'Token Viettel Post không hợp lệ hoặc không thể kết nối.';
+        ? 'Viettel Post báo tài khoản này đang đăng nhập ở máy hoặc trình duyệt khác nên Token vừa bị thu hồi (Account have logged in on another machine!). Hãy dùng tab Đăng nhập lấy Token 1 năm hoặc lấy lại Token mới trên viettelpost.vn.'
+        : rawErr || 'Thông tin đăng nhập hoặc Token Viettel Post không hợp lệ.';
       setVtpFeedback({
         tone: 'err',
         text: friendlyErr,
@@ -3541,8 +3808,12 @@ export function SimpleSettingsPage({
       await deleteVtpConfig(user, resolvedWsId);
       setVtpConnected(false);
       setVtpTokenMasked('');
+      setVtpTokenSource('');
       setVtpTokenInput('');
       setVtpShowToken(false);
+      setVtpUsername('');
+      setVtpPassword('');
+      setVtpShowPassword(false);
       setVtpPickupStores([]);
       setVtpDefaultStoreId('');
       setVtpDefaultStoreName('');
@@ -4244,9 +4515,11 @@ export function SimpleSettingsPage({
         receiptFooter: receiptFooter.trim(),
         receiptWifi: receiptWifi.trim(),
         paperSize,
+        printPaperSizesByType,
         printCopies: Math.max(1, Number(printCopies) || 1),
         thermalBold,
       },
+      printPaperSizesByType,
     }),
     [
       workspace,
@@ -4261,6 +4534,7 @@ export function SimpleSettingsPage({
       receiptWifi,
       transferNoteTemplate,
       paperSize,
+      printPaperSizesByType,
       printCopies,
       thermalBold,
     ]
@@ -5975,6 +6249,7 @@ export function SimpleSettingsPage({
                         {vtpConnected && vtpTokenMasked && (
                           <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-mono font-semibold text-slate-700">
                             Token: {vtpTokenMasked}
+                            {vtpTokenSource === 'ownerconnect' ? ' (1 năm)' : ''}
                           </span>
                         )}
                       </div>
@@ -5991,41 +6266,125 @@ export function SimpleSettingsPage({
                         </div>
                       )}
 
-                      <div className="space-y-1.5">
-                        <label htmlFor="vtp-api-token" className="block text-xs font-medium text-slate-700">
-                          {vtpConnected ? 'Cập nhật API Token mới' : 'API Token Viettel Post *'}
-                        </label>
-                        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                          <div className="relative flex-1 min-w-0 w-full">
-                            <input
-                              id="vtp-api-token"
-                              type={vtpShowToken ? 'text' : 'password'}
-                              autoComplete="off"
-                              value={vtpTokenInput}
-                              onChange={(e) => setVtpTokenInput(e.target.value)}
-                              placeholder={vtpConnected ? 'Nhập token mới nếu muốn thay thế...' : 'Dán API Token lấy từ Viettel Post Partner...'}
-                              className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setVtpShowToken((v) => !v)}
-                              aria-label={vtpShowToken ? 'Ẩn Token' : 'Hiện Token'}
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                            >
-                              {vtpShowToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                            </button>
-                          </div>
-                          <button
-                            type="submit"
-                            disabled={vtpSaving}
-                            className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition"
-                          >
-                            {vtpSaving ? 'Đang kiểm tra...' : 'Lưu & Kiểm tra Token'}
-                          </button>
-                        </div>
+                      <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-0.5 gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setVtpAuthMode('login')}
+                          className={`h-8 px-2.5 rounded-md text-xs font-semibold transition truncate ${
+                            vtpAuthMode === 'login'
+                              ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs'
+                              : 'text-slate-700 hover:text-slate-900'
+                          }`}
+                        >
+                          Đăng nhập lấy Token 1 năm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVtpAuthMode('token')}
+                          className={`h-8 px-2.5 rounded-md text-xs font-semibold transition truncate ${
+                            vtpAuthMode === 'token'
+                              ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs'
+                              : 'text-slate-700 hover:text-slate-900'
+                          }`}
+                        >
+                          Dán Token thủ công
+                        </button>
                       </div>
 
-                      <TokenGuidePanel carrier="vtp" connected={vtpConnected} />
+                      {vtpAuthMode === 'login' ? (
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label htmlFor="vtp-username" className="block text-xs font-medium text-slate-700 mb-1">
+                                Số điện thoại / Email Viettel Post
+                              </label>
+                              <input
+                                id="vtp-username"
+                                type="text"
+                                autoComplete="off"
+                                value={vtpUsername}
+                                onChange={(e) => setVtpUsername(e.target.value)}
+                                placeholder="09xx... hoặc email@shop.vn"
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor="vtp-password" className="block text-xs font-medium text-slate-700 mb-1">
+                                Mật khẩu Viettel Post
+                              </label>
+                              <div className="relative">
+                                <input
+                                  id="vtp-password"
+                                  type={vtpShowPassword ? 'text' : 'password'}
+                                  autoComplete="new-password"
+                                  value={vtpPassword}
+                                  onChange={(e) => setVtpPassword(e.target.value)}
+                                  placeholder="Nhập mật khẩu tài khoản Viettel Post..."
+                                  className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setVtpShowPassword((v) => !v)}
+                                  aria-label={vtpShowPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                                >
+                                  {vtpShowPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <p className="text-[11px] font-light text-slate-900">
+                              Hệ thống chỉ lấy Token đối tác 1 năm từ Viettel Post, tuyệt đối không lưu mật khẩu.
+                            </p>
+                            <button
+                              type="submit"
+                              disabled={vtpSaving}
+                              className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition"
+                            >
+                              {vtpSaving ? 'Đang kết nối...' : 'Kết nối & Lấy Token 1 năm'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="space-y-1.5">
+                            <label htmlFor="vtp-api-token" className="block text-xs font-medium text-slate-700">
+                              {vtpConnected ? 'Cập nhật API Token mới' : 'API Token Viettel Post *'}
+                            </label>
+                            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                              <div className="relative flex-1 min-w-0 w-full">
+                                <input
+                                  id="vtp-api-token"
+                                  type={vtpShowToken ? 'text' : 'password'}
+                                  autoComplete="off"
+                                  value={vtpTokenInput}
+                                  onChange={(e) => setVtpTokenInput(e.target.value)}
+                                  placeholder={vtpConnected ? 'Nhập token mới nếu muốn thay thế...' : 'Dán API Token lấy từ Viettel Post Partner...'}
+                                  className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setVtpShowToken((v) => !v)}
+                                  aria-label={vtpShowToken ? 'Ẩn Token' : 'Hiện Token'}
+                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                                >
+                                  {vtpShowToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                </button>
+                              </div>
+                              <button
+                                type="submit"
+                                disabled={vtpSaving}
+                                className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition"
+                              >
+                                {vtpSaving ? 'Đang kiểm tra...' : 'Lưu & Kiểm tra Token'}
+                              </button>
+                            </div>
+                          </div>
+
+                          <TokenGuidePanel carrier="vtp" connected={vtpConnected} />
+                        </>
+                      )}
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                         <div>
@@ -7097,6 +7456,87 @@ export function SimpleSettingsPage({
                     />
                     <span>In nét đậm tối ưu cho máy in nhiệt K58 / K80</span>
                   </label>
+
+                  <div className="pt-3 border-t border-slate-100 space-y-2">
+                    <div className="text-xs font-semibold text-slate-900">
+                      Khổ in mặc định theo từng loại phiếu
+                    </div>
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700">
+                          <th className="py-2 pr-3">Loại chứng từ</th>
+                          <th className="py-2 pl-3 text-right w-40">Khổ giấy mặc định</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {[
+                          {
+                            id: 'sales_receipt',
+                            label: 'Hóa đơn bán hàng',
+                            sizes: ['K58', 'K80', 'A5', 'A4'],
+                          },
+                          {
+                            id: 'provisional',
+                            label: 'Phiếu tạm tính',
+                            sizes: ['K58', 'K80', 'A5', 'A4'],
+                          },
+                          {
+                            id: 'delivery',
+                            label: 'Phiếu giao hàng / Vận đơn',
+                            sizes: ['K80', 'A6', 'A5', 'A4'],
+                          },
+                          {
+                            id: 'cash_pair',
+                            label: 'Phiếu Thu – Chi',
+                            sizes: ['K58', 'K80', 'A5', 'A4'],
+                          },
+                          {
+                            id: 'stock_in',
+                            label: 'Phiếu Nhập / Xuất / Kiểm kê kho',
+                            sizes: ['K58', 'K80', 'A5', 'A4'],
+                          },
+                          {
+                            id: 'return',
+                            label: 'Phiếu Đổi / Trả hàng',
+                            sizes: ['K58', 'K80', 'A5', 'A4'],
+                          },
+                        ].map((row) => {
+                          const curSize =
+                            row.id === 'cash_pair'
+                              ? printPaperSizesByType.cash_in || DEFAULT_PRINT_PAPER_SIZES_BY_TYPE.cash_in
+                              : printPaperSizesByType[row.id] || DEFAULT_PRINT_PAPER_SIZES_BY_TYPE[row.id] || paperSize;
+                          return (
+                            <tr key={row.id} className="hover:bg-slate-50/70">
+                              <td className="py-2 pr-3 font-medium text-slate-900">{row.label}</td>
+                              <td className="py-2 pl-3 text-right">
+                                <SaasSelect
+                                  size="md"
+                                  value={curSize}
+                                  onChange={(nextSz) => {
+                                    setPrintPaperSizesByType((prev) => {
+                                      const base = { ...DEFAULT_PRINT_PAPER_SIZES_BY_TYPE, ...(prev || {}) };
+                                      const next =
+                                        row.id === 'cash_pair'
+                                          ? { ...base, cash_in: nextSz, cash_out: nextSz }
+                                          : { ...base, [row.id]: nextSz };
+                                      try {
+                                        localStorage.setItem(
+                                          'fdl_pos_print_paper_sizes_by_type',
+                                          JSON.stringify(next)
+                                        );
+                                      } catch {}
+                                      return next;
+                                    });
+                                  }}
+                                  options={row.sizes.map((s) => ({ value: s, label: s }))}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </SpokeSection>
 
@@ -7201,7 +7641,7 @@ export function SimpleSettingsPage({
                           docType={selectedPrintDocType}
                           order={previewSamplePayload.order}
                           docData={previewSamplePayload.docData}
-                          paperSize={paperSize}
+                          paperSize={printPaperSizesByType[selectedPrintDocType] || paperSize}
                           thermalBold={thermalBold}
                           shopBrand={livePreviewShopBrand}
                           workspace={livePreviewWorkspace}
@@ -8015,7 +8455,7 @@ export function SimpleSettingsPage({
                   limits={limits}
                   productsCount={productsCount ?? products.filter((p) => !p.isMaterial && !p.isSemiFinished).length}
                   monthlyOrdersCount={monthlyOrdersCount ?? 0}
-                  staffCount={staffCount ?? (staffList || []).filter((e) => e.loginEnabled).length}
+                  staffCount={staffCount ?? (staffList || []).filter((e) => e.loginEnabled && e.status !== 'cancelled').length}
                   branchesCount={effectiveBranchesCount}
                   warehousesCount={effectiveWarehousesCount}
                   coreVersion={versionInfo?.currentCoreVer || 'v2.0.0'}
@@ -8037,7 +8477,6 @@ export function SimpleSettingsPage({
           docType={testPrintPayload.docType}
           order={testPrintPayload.order}
           docData={testPrintPayload.docData}
-          paperSize={paperSize}
           workspace={livePreviewWorkspace}
           shopBrand={livePreviewShopBrand}
           preset={preset}

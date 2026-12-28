@@ -136,14 +136,12 @@ export default function BookingsPage({
   const [formError, setFormError] = useState('');
 
   // ConfirmDialog state
-  const [confirmAction, setConfirmAction] = useState(null); // { mode: 'cancel' | 'delete', booking }
-
-  const menuContainerRef = useRef(null);
+  const [confirmAction, setConfirmAction] = useState(null); // { mode: 'cancel', booking }
 
   useEffect(() => {
     if (!openMenuId) return undefined;
     const onDocDown = (e) => {
-      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target)) {
+      if (!e.target?.closest?.('[data-row-menu]')) {
         setOpenMenuId(null);
       }
     };
@@ -177,24 +175,26 @@ export default function BookingsPage({
   );
 
   const activeBookings = useMemo(
-    () => (bookings || []).filter((b) => b && b.active !== false),
+    () => (bookings || []).filter(Boolean),
     [bookings]
   );
 
   const kpiSummary = useMemo(() => {
+    let totalActive = 0;
     let upcomingCount = 0;
     let arrivedCount = 0;
     let totalDeposit = 0;
     activeBookings.forEach((b) => {
       const st = b.status || 'confirmed';
-      if (st === 'pending' || st === 'confirmed') upcomingCount += 1;
-      if (st === 'arrived' || st === 'completed') arrivedCount += 1;
-      if (st !== 'cancelled') {
+      if (st !== 'cancelled' && b.active !== false) {
+        totalActive += 1;
         totalDeposit += Math.max(0, Number(b.depositAmount) || 0);
       }
+      if (st === 'pending' || st === 'confirmed') upcomingCount += 1;
+      if (st === 'arrived' || st === 'completed') arrivedCount += 1;
     });
     return {
-      total: activeBookings.length,
+      total: totalActive,
       upcomingCount,
       arrivedCount,
       totalDeposit,
@@ -204,7 +204,8 @@ export default function BookingsPage({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return activeBookings.filter((b) => {
-      const st = b.status || 'confirmed';
+      const st = b.status === 'cancelled' || b.active === false ? 'cancelled' : b.status || 'confirmed';
+      if (statusTab === 'all' && st === 'cancelled') return false;
       if (statusTab === 'pending' && st !== 'pending') return false;
       if (statusTab === 'confirmed' && st !== 'confirmed') return false;
       if (statusTab === 'arrived' && st !== 'arrived' && st !== 'completed') return false;
@@ -436,30 +437,12 @@ export default function BookingsPage({
 
   const handleConfirmAction = async () => {
     if (!confirmAction?.booking || saving) return;
-    const { mode, booking } = confirmAction;
+    const { booking } = confirmAction;
     setSaving(true);
     try {
-      if (mode === 'cancel') {
-        await persistBooking({ ...booking, status: 'cancelled' }, false);
-        onLogAudit?.('UPDATE', 'Đặt lịch & Lịch hẹn', `Hủy lịch hẹn ${booking.id} (${booking.customerName})`);
-        onToast?.(`Đã hủy lịch hẹn ${booking.id}.`, 'success');
-      } else {
-        const softArchive = !canHardDelete;
-        if (typeof onDeleteSubdoc === 'function') {
-          await onDeleteSubdoc('bookings', booking.id, { softArchive });
-        } else {
-          await deleteWorkspaceSubdoc(wsId, 'bookings', booking.id, { isDemoMode, softArchive });
-        }
-        onLogAudit?.(
-          'DELETE',
-          'Đặt lịch & Lịch hẹn',
-          `${softArchive ? 'Lưu trữ hủy' : 'Xóa'} lịch hẹn ${booking.id}`
-        );
-        onToast?.(
-          softArchive ? `Đã hủy & lưu trữ lịch hẹn ${booking.id}.` : `Đã xóa lịch hẹn ${booking.id}.`,
-          'success'
-        );
-      }
+      await persistBooking({ ...booking, status: 'cancelled', active: false }, false);
+      onLogAudit?.('CANCEL', 'Đặt lịch & Lịch hẹn', `Hủy lịch hẹn ${booking.id} (${booking.customerName})`);
+      onToast?.(`Đã hủy lịch hẹn ${booking.id}.`, 'success');
     } catch (err) {
       onToast?.(`Không thể xử lý lịch hẹn: ${err?.message || 'Thử lại sau'}`, 'error');
     } finally {
@@ -590,21 +573,26 @@ export default function BookingsPage({
       </div>
 
       {/* Full-Bleed Table (Desktop) + Flat Mobile List View (< md) */}
-      <div ref={menuContainerRef} className="flex-1 min-h-0 overflow-auto">
+      <div className="flex-1 min-h-0 overflow-auto">
         <MobileListView
           isEmpty={filtered.length === 0}
           emptyText="Chưa có lịch hẹn nào phù hợp bộ lọc."
         >
-          {filtered.map((b) => (
-            <MobileListRow
-              key={`mob-${b.id}`}
-              onClick={() => openEdit(b)}
-              title={`${b.customerName || 'Khách đặt lịch'} • ${b.serviceName || b.note || 'Đặt lịch'}`}
-              rightTop={formatVnd(b.depositAmount || 0)}
-              subtitle={`${b.id} • ${b.date || ''} ${b.time || ''}${b.staffName ? ` • ${b.staffName}` : ''}`}
-              rightBottom={b.status || 'Đã đặt'}
-            />
-          ))}
+          {filtered.map((b) => {
+            const stKey = b.status === 'cancelled' || b.active === false ? 'cancelled' : b.status || 'confirmed';
+            const stMeta = STATUS_META[stKey] || STATUS_META.confirmed;
+            return (
+              <MobileListRow
+                key={`mob-${b.id}`}
+                dimmed={stKey === 'cancelled'}
+                onClick={() => openEditDrawer(b)}
+                title={`${b.customerName || 'Khách đặt lịch'} • ${(b.items || []).map((it) => it.name).join(', ') || b.note || 'Đặt lịch'}`}
+                rightTop={formatVnd(b.depositAmount || 0)}
+                subtitle={`${b.id} • ${b.bookingDate || b.dateStr || ''} ${b.bookingTime || b.timeStr || ''}${b.staffName ? ` • ${b.staffName}` : ''}`}
+                rightBottom={stMeta.label}
+              />
+            );
+          })}
         </MobileListView>
         <table className="hidden md:table w-full text-left border-collapse">
           <thead>
@@ -646,7 +634,7 @@ export default function BookingsPage({
               </tr>
             ) : (
               filtered.map((b) => {
-                const stKey = b.status || 'confirmed';
+                const stKey = b.status === 'cancelled' || b.active === false ? 'cancelled' : b.status || 'confirmed';
                 const stMeta = STATUS_META[stKey] || STATUS_META.confirmed;
                 const dep = Math.max(0, Number(b.depositAmount) || 0);
                 const itemSummary = (b.items || []).map((it) => `${it.name} (x${it.qty || 1})`).join(', ');
@@ -729,7 +717,7 @@ export default function BookingsPage({
                             {b.convertedOrderId}
                           </span>
                         )}
-                        <div className="relative inline-block">
+                        <div data-row-menu className="relative inline-block">
                           <button
                             type="button"
                             onClick={() => setOpenMenuId((cur) => (cur === b.id ? null : b.id))}
@@ -775,23 +763,12 @@ export default function BookingsPage({
                                     setOpenMenuId(null);
                                     setConfirmAction({ mode: 'cancel', booking: b });
                                   }}
-                                  className="w-full px-3 py-1.5 text-left text-amber-700 hover:bg-amber-50 flex items-center gap-2"
+                                  className="w-full px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2"
                                 >
                                   <XCircle className="w-3.5 h-3.5" />
                                   <span>Hủy lịch hẹn</span>
                                 </button>
                               )}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  setConfirmAction({ mode: 'delete', booking: b });
-                                }}
-                                className="w-full px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                <span>{canHardDelete ? 'Xóa lịch hẹn' : 'Lưu trữ hủy'}</span>
-                              </button>
                             </div>
                           )}
                         </div>
@@ -1097,31 +1074,17 @@ export default function BookingsPage({
         </div>
       </SideDrawer>
 
-      {/* ConfirmDialog Hủy / Xóa */}
+      {/* ConfirmDialog Hủy */}
       <ConfirmDialog
         open={Boolean(confirmAction)}
         tone="danger"
-        title={
-          confirmAction?.mode === 'cancel'
-            ? 'Xác nhận hủy lịch hẹn?'
-            : canHardDelete
-            ? 'Xóa lịch hẹn?'
-            : 'Lưu trữ hủy lịch hẹn?'
-        }
+        title="Xác nhận hủy lịch hẹn?"
         description={
           confirmAction?.booking
-            ? confirmAction.mode === 'cancel'
-              ? `Bạn chắc chắn muốn hủy lịch hẹn ${confirmAction.booking.id} của khách "${confirmAction.booking.customerName}"?`
-              : `Bạn chắc chắn muốn ${canHardDelete ? 'xóa' : 'hủy & lưu trữ'} lịch hẹn ${confirmAction.booking.id} của khách "${confirmAction.booking.customerName}"?`
+            ? `Lịch hẹn ${confirmAction.booking.id} của khách "${confirmAction.booking.customerName}" sẽ chuyển sang trạng thái Đã hủy và ẩn khỏi danh sách mặc định.`
             : ''
         }
-        confirmLabel={
-          confirmAction?.mode === 'cancel'
-            ? 'Hủy lịch hẹn'
-            : canHardDelete
-            ? 'Xóa lịch hẹn'
-            : 'Xác nhận hủy'
-        }
+        confirmLabel="Xác nhận hủy"
         cancelLabel="Đóng"
         onConfirm={handleConfirmAction}
         onClose={() => setConfirmAction(null)}

@@ -62,6 +62,7 @@ import {
   pushOrderToGhtk,
   pushOrderToVtp,
   trackQuotaHitTelemetry,
+  updateOrderDetails,
 } from '../services/posStore';
 import { resolvePosDefaultCarrierLabel } from '../services/shippingExcel';
 import { ECOM_CHANNELS } from '../services/industryPresets';
@@ -308,6 +309,19 @@ export default function PosPage({
   const [mobileStep, setMobileStep] = useState('main'); // 'main' | 'cart' | 'pay'
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState('');
+  const toastTimerRef = useRef(null);
+  const showPosToast = (message, durationMs = 4000) => {
+    setToast(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    if (message && durationMs > 0) {
+      toastTimerRef.current = setTimeout(() => setToast(''), durationMs);
+    }
+  };
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
   const [lastOrder, setLastOrder] = useState(null);
   const [pendingQrOrders, setPendingQrOrders] = useState([]);
   const [pendingQrRefs, setPendingQrRefs] = useState({});
@@ -685,7 +699,9 @@ export default function PosPage({
   }, [customerGroupId, matchedCustomerPartner, resolvedCustomerGroups]);
 
   const PROMO_PRESETS = useMemo(() => {
-    const activePromos = loadPromotions(wsId, workspace).filter((p) => p.active !== false);
+    const activePromos = loadPromotions(wsId, workspace).filter(
+      (p) => p.active !== false && p.status !== 'cancelled'
+    );
     return [{ id: '', label: 'Không KM', type: 'amount', val: 0, reason: '' }, ...activePromos];
   }, [wsId, workspace]);
 
@@ -1247,6 +1263,9 @@ export default function PosPage({
       carrier: payload.carrier || '',
       trackingCode: payload.trackingCode || '',
       platformOrderId: payload.platformOrderId || '',
+      shippingProvince: payload.shippingProvince || '',
+      shippingWard: payload.shippingWard || '',
+      shippingAddressDetail: payload.shippingAddressDetail || '',
       shippingAddress: payload.shippingAddress || '',
       shippingStatus: payload.shippingStatus,
       expectedCodDate: payload.expectedCodDate || '',
@@ -1400,7 +1419,16 @@ export default function PosPage({
       const resolvedShippingStatus = isDelivery ? 'new' : 'completed';
       const resolvedCarrier = isDelivery ? carrier || 'Tự giao' : '';
       const resolvedTracking = isDelivery ? trackingCode.trim() : '';
-      const resolvedAddress = isDelivery ? shippingAddress.trim() : '';
+      const resolvedAddrParts = isDelivery
+        ? {
+            shippingProvince: String(shippingProvince || '').trim(),
+            shippingWard: String(shippingWard || '').trim(),
+            shippingAddressDetail: String(shippingAddressDetail || '').trim(),
+          }
+        : { shippingProvince: '', shippingWard: '', shippingAddressDetail: '' };
+      const resolvedAddress = isDelivery
+        ? composeFullAddress(shippingAddressDetail, shippingWard, shippingProvince) || shippingAddress.trim()
+        : '';
       const resolvedChannel = isDelivery ? channel : preset?.enableChannel ? channel : '';
       const resolvedCodAmount = isDelivery ? effectiveCodAmount : 0;
 
@@ -1440,6 +1468,9 @@ export default function PosPage({
         carrier: resolvedCarrier,
         trackingCode: resolvedTracking,
         platformOrderId: isDelivery ? platformOrderId.trim() : '',
+        shippingProvince: resolvedAddrParts.shippingProvince,
+        shippingWard: resolvedAddrParts.shippingWard,
+        shippingAddressDetail: resolvedAddrParts.shippingAddressDetail,
         shippingAddress: resolvedAddress,
         shippingStatus: resolvedShippingStatus,
         expectedCodDate: finalPaymentMethod === 'cod' ? codIso : '',
@@ -1485,6 +1516,7 @@ export default function PosPage({
       let finalTrackingCode = resolvedTracking;
       let finalCarrier = resolvedCarrier;
       let finalCarrierFee = 0;
+      let pushFailedInfo = null;
 
       if (pushTarget) {
         try {
@@ -1517,6 +1549,7 @@ export default function PosPage({
               carrier: pushTarget.label,
               carrierProvider: pushTarget.provider,
               carrierPushStatus: 'pushed',
+              carrierPushError: '',
               carrierServiceCode:
                 pushTarget.key === 'ghn'
                   ? String(carrierRes.serviceTypeId || workspace?.ghnServiceTypeId || 2)
@@ -1528,14 +1561,25 @@ export default function PosPage({
               shippingStatus: 'new',
               weightGram: resolvedPackageWeightGram,
             });
-            setToast(`Đã tạo đơn ${orderId} & đẩy ${pushTarget.label} (${carrierRes.trackingCode}).`);
-            setTimeout(() => setToast(''), 4000);
+            showPosToast(`Đã tạo đơn ${orderId} & đẩy ${pushTarget.label} (${carrierRes.trackingCode}).`, 4000);
           }
         } catch (pushErr) {
-          setToast(
-            `Đã lưu đơn ${orderId}, nhưng chưa đẩy được ${pushTarget.label}: ${pushErr?.message || 'Vui lòng đẩy lại trong Đơn hàng'}`
+          const errMsg = String(pushErr?.message || 'Không thể đẩy đơn sang ĐVVC.').trim();
+          pushFailedInfo = { carrierLabel: pushTarget.label, error: errMsg };
+          onLocalOrderPatch?.(orderId, {
+            carrierPushStatus: 'failed',
+            carrierPushError: errMsg,
+          });
+          if (!isDemoMode && wsId) {
+            updateOrderDetails(wsId, orderId, {
+              carrierPushStatus: 'failed',
+              carrierPushError: errMsg,
+            }).catch(() => {});
+          }
+          showPosToast(
+            `Đã lưu đơn ${orderId}, nhưng đẩy ${pushTarget.label} thất bại: ${errMsg}`,
+            8000
           );
-          setTimeout(() => setToast(''), 5000);
         }
       }
 
@@ -1557,8 +1601,14 @@ export default function PosPage({
         carrier: finalCarrier,
         trackingCode: finalTrackingCode,
         carrierFee: finalCarrierFee,
+        ...(pushFailedInfo
+          ? { carrierPushStatus: 'failed', carrierPushError: pushFailedInfo.error }
+          : {}),
         weightGram: txPayload.weightGram,
         platformOrderId: txPayload.platformOrderId,
+        shippingProvince: resolvedAddrParts.shippingProvince,
+        shippingWard: resolvedAddrParts.shippingWard,
+        shippingAddressDetail: resolvedAddrParts.shippingAddressDetail,
         shippingAddress: resolvedAddress,
         shippingStatus: resolvedShippingStatus,
         expectedCodDate: txPayload.expectedCodDate,
@@ -3369,7 +3419,10 @@ export default function PosPage({
                     value={channel}
                     onChange={(val) => updateActiveInvoice({ channel: val })}
                     accentColor="var(--fdl-primary, #334155)"
-                    options={ECOM_CHANNELS.map((ch) => ({ value: ch, label: ch }))}
+                    options={(ECOM_CHANNELS.includes('Online') ? ECOM_CHANNELS : ['Online', ...ECOM_CHANNELS]).map((ch) => ({
+                      value: ch,
+                      label: ch,
+                    }))}
                   />
                 </div>
 

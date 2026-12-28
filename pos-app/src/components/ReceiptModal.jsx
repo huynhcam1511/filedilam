@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Bluetooth, Copy, ExternalLink, Printer } from 'lucide-react';
-import { buildVietQrUrl } from '../services/quota';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Bluetooth, Check, Copy, ExternalLink, Printer } from 'lucide-react';
+import { buildVietQrUrl, resolvePaperSizeForDocType } from '../services/quota';
 import { loadShopBrand } from '../services/shopTheme';
 import { numberToVietnameseWords } from '../services/vnNumberWords';
 import { findBankByBin } from './BankPicker';
@@ -1321,39 +1321,9 @@ export default function ReceiptModal({
   workspace,
   shopBrand,
   preset,
+  onSavePaperSize,
   onClose,
 }) {
-  const [paperSize, setPaperSize] = useState(() => {
-    if (initialPaperSize && PAPER_WIDTHS[initialPaperSize]) return initialPaperSize;
-    try {
-      const saved = localStorage.getItem('fdl_pos_paper_size');
-      return saved && PAPER_WIDTHS[saved] ? saved : 'K80';
-    } catch {
-      return 'K80';
-    }
-  });
-
-  useEffect(() => {
-    if (initialPaperSize && PAPER_WIDTHS[initialPaperSize]) {
-      setPaperSize(initialPaperSize);
-    }
-  }, [initialPaperSize]);
-
-  const thermalBold = useMemo(() => {
-    if (shopBrand?.thermalBold !== undefined) return Boolean(shopBrand.thermalBold);
-    if (workspace?.printConfig?.thermalBold !== undefined) {
-      return Boolean(workspace.printConfig.thermalBold);
-    }
-    try {
-      const v = localStorage.getItem('fdl_pos_thermal_bw');
-      return v === null ? true : v === '1';
-    } catch {
-      return true;
-    }
-  }, [shopBrand?.thermalBold, workspace?.printConfig?.thermalBold]);
-
-  const [copied, setCopied] = useState(false);
-
   const hasShippingInfo = Boolean(
     order &&
       (order.orderMode === 'delivery' ||
@@ -1370,6 +1340,67 @@ export default function ReceiptModal({
   useEffect(() => {
     setActiveDocType(resolvePrintDocType(docType, order, docData));
   }, [docType, order, docData]);
+
+  const configuredPaperSize = useMemo(
+    () => resolvePaperSizeForDocType(activeDocType, workspace, initialPaperSize),
+    [
+      activeDocType,
+      initialPaperSize,
+      workspace?.printPaperSizesByType?.[activeDocType],
+      workspace?.printConfig?.printPaperSizesByType?.[activeDocType],
+      workspace?.printPaperSize,
+      workspace?.printConfig?.paperSize,
+    ]
+  );
+
+  const [paperSize, setPaperSize] = useState(configuredPaperSize);
+  const [savedDefaultFeedback, setSavedDefaultFeedback] = useState(false);
+  const savedTimerRef = useRef(null);
+
+  useEffect(() => {
+    setPaperSize(configuredPaperSize);
+  }, [configuredPaperSize]);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    };
+  }, []);
+
+  const thermalBold = useMemo(() => {
+    if (shopBrand?.thermalBold !== undefined) return Boolean(shopBrand.thermalBold);
+    if (workspace?.printConfig?.thermalBold !== undefined) {
+      return Boolean(workspace.printConfig.thermalBold);
+    }
+    try {
+      const v = localStorage.getItem('fdl_pos_thermal_bw');
+      return v === null ? true : v === '1';
+    } catch {
+      return true;
+    }
+  }, [shopBrand?.thermalBold, workspace?.printConfig?.thermalBold]);
+
+  const [copied, setCopied] = useState(false);
+
+  const handleSaveDefaultPaperSize = () => {
+    try {
+      const raw = localStorage.getItem('fdl_pos_print_paper_sizes_by_type');
+      const prev = raw ? JSON.parse(raw) : {};
+      const nextMap = { ...(prev && typeof prev === 'object' ? prev : {}), [activeDocType]: paperSize };
+      localStorage.setItem('fdl_pos_print_paper_sizes_by_type', JSON.stringify(nextMap));
+    } catch {}
+    try {
+      window.dispatchEvent(
+        new CustomEvent('fdl:save-paper-size', {
+          detail: { docType: activeDocType, paperSize },
+        })
+      );
+    } catch {}
+    onSavePaperSize?.(activeDocType, paperSize);
+    setSavedDefaultFeedback(true);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = setTimeout(() => setSavedDefaultFeedback(false), 2000);
+  };
 
   const meta = useMemo(
     () => resolveShopMeta(shopBrand, workspace, preset),
@@ -1475,21 +1506,37 @@ export default function ReceiptModal({
       }
     >
       <div className="-mx-5 -mt-5 px-5 py-2.5 border-b border-slate-100 bg-white flex items-center justify-between gap-2 flex-wrap">
-        <div className="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5">
-          {paperOptions.map((sz) => (
-            <button
-              key={sz}
-              type="button"
-              onClick={() => setPaperSize(sz)}
-              className={`px-2 py-1 rounded-md text-[11px] font-semibold transition ${
-                paperSize === sz
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {sz}
-            </button>
-          ))}
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5">
+            {paperOptions.map((sz) => (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => setPaperSize(sz)}
+                className={`px-2 py-1 rounded-md text-[11px] font-semibold transition ${
+                  paperSize === sz
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {sz}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={handleSaveDefaultPaperSize}
+            className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 transition"
+          >
+            {savedDefaultFeedback ? (
+              <>
+                <Check className="w-3 h-3 text-[var(--fdl-primary)]" />
+                <span className="text-[var(--fdl-primary-text)]">Đã lưu mặc định</span>
+              </>
+            ) : (
+              <span>Lưu mặc định</span>
+            )}
+          </button>
         </div>
 
         {hasShippingInfo && (activeDocType === 'delivery' || activeDocType === 'sales_receipt') && (
@@ -1519,6 +1566,13 @@ export default function ReceiptModal({
           </div>
         )}
       </div>
+
+      {(!String(order?.trackingCode || '').trim() && order?.carrierPushStatus !== 'pushed') &&
+        (order?.carrierPushStatus === 'failed' || Boolean(String(order?.carrierPushError || '').trim())) && (
+        <div className="border-l-2 border-rose-600 pl-3 py-1.5 text-xs text-rose-700 my-2">
+          Chưa đẩy được vận đơn: {order.carrierPushError || 'Đơn vị vận chuyển từ chối tạo vận đơn'}. Vào Đơn hàng &gt; Chi tiết đơn để sửa và đẩy lại.
+        </div>
+      )}
 
       <div className="-mx-5 -mb-5 bg-slate-50/80 p-5 flex justify-center min-h-full">
         <div

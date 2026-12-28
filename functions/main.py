@@ -2856,14 +2856,17 @@ def _vn_norm_admin_name(text: str, kind: str = "generic") -> str:
     if not norm:
         return ""
     if kind == "province":
-        norm = re.sub(r"^(tinh|thanh pho|tp\.?)\s+", "", norm).strip()
+        norm = re.sub(r"\s*-\s*", " - ", norm)
+        norm = re.sub(r"^(?:tinh|thanh pho)\s+|^tp\.?\s*", "", norm).strip()
         aliases = {
             "tphcm": "ho chi minh",
             "tp hcm": "ho chi minh",
+            "tp.hcm": "ho chi minh",
             "hcm": "ho chi minh",
             "sai gon": "ho chi minh",
             "hn": "ha noi",
             "thua thien hue": "hue",
+            "thua thien - hue": "hue",
             "ba ria vung tau": "ba ria - vung tau",
         }
         return aliases.get(norm, norm)
@@ -2907,6 +2910,199 @@ def _parse_vn_address_hints(order_data: dict, req_data: dict = None):
             hamlet_hint = parts[0] if parts else address_raw
 
     return province_hint, district_hint, ward_hint, hamlet_hint
+
+
+_GHTK_DEFAULT_DISTRICT_BY_PROVINCE = {
+    # 5 centrally governed cities + aliases
+    "ho chi minh": "Quận 1",
+    "tp hcm": "Quận 1",
+    "tp.hcm": "Quận 1",
+    "tphcm": "Quận 1",
+    "hcm": "Quận 1",
+    "sai gon": "Quận 1",
+    "ha noi": "Quận Hoàn Kiếm",
+    "hn": "Quận Hoàn Kiếm",
+    "da nang": "Quận Hải Châu",
+    "hai phong": "Quận Hồng Bàng",
+    "can tho": "Quận Ninh Kiều",
+    # 58 provinces + aliases
+    "an giang": "TP. Long Xuyên",
+    "ba ria - vung tau": "TP. Vũng Tàu",
+    "ba ria vung tau": "TP. Vũng Tàu",
+    "vung tau": "TP. Vũng Tàu",
+    "ba ria": "TP. Vũng Tàu",
+    "bac giang": "TP. Bắc Giang",
+    "bac kan": "TP. Bắc Kạn",
+    "bac can": "TP. Bắc Kạn",
+    "bac lieu": "TP. Bạc Liêu",
+    "bac ninh": "TP. Bắc Ninh",
+    "ben tre": "TP. Bến Tre",
+    "binh dinh": "TP. Quy Nhơn",
+    "binh duong": "TP. Thủ Dầu Một",
+    "binh phuoc": "TP. Đồng Xoài",
+    "binh thuan": "TP. Phan Thiết",
+    "ca mau": "TP. Cà Mau",
+    "cao bang": "TP. Cao Bằng",
+    "dak lak": "TP. Buôn Ma Thuột",
+    "dac lac": "TP. Buôn Ma Thuột",
+    "dak nong": "TP. Gia Nghĩa",
+    "dac nong": "TP. Gia Nghĩa",
+    "dien bien": "TP. Điện Biên Phủ",
+    "dong nai": "TP. Biên Hòa",
+    "dong thap": "TP. Cao Lãnh",
+    "gia lai": "TP. Pleiku",
+    "ha giang": "TP. Hà Giang",
+    "ha nam": "TP. Phủ Lý",
+    "ha tinh": "TP. Hà Tĩnh",
+    "hai duong": "TP. Hải Dương",
+    "hau giang": "TP. Vị Thanh",
+    "hoa binh": "TP. Hòa Bình",
+    "hung yen": "TP. Hưng Yên",
+    "khanh hoa": "TP. Nha Trang",
+    "kien giang": "TP. Rạch Giá",
+    "kon tum": "TP. Kon Tum",
+    "lai chau": "TP. Lai Châu",
+    "lam dong": "TP. Đà Lạt",
+    "lang son": "TP. Lạng Sơn",
+    "lao cai": "TP. Lào Cai",
+    "long an": "TP. Tân An",
+    "nam dinh": "TP. Nam Định",
+    "nghe an": "TP. Vinh",
+    "ninh binh": "TP. Ninh Bình",
+    "ninh thuan": "TP. Phan Rang - Tháp Chàm",
+    "phu tho": "TP. Việt Trì",
+    "phu yen": "TP. Tuy Hòa",
+    "quang binh": "TP. Đồng Hới",
+    "quang nam": "TP. Tam Kỳ",
+    "quang ngai": "TP. Quảng Ngãi",
+    "quang ninh": "TP. Hạ Long",
+    "quang tri": "TP. Đông Hà",
+    "soc trang": "TP. Sóc Trăng",
+    "son la": "TP. Sơn La",
+    "tay ninh": "TP. Tây Ninh",
+    "thai binh": "TP. Thái Bình",
+    "thai nguyen": "TP. Thái Nguyên",
+    "thanh hoa": "TP. Thanh Hóa",
+    "hue": "TP. Huế",
+    "thua thien hue": "TP. Huế",
+    "thua thien - hue": "TP. Huế",
+    "tien giang": "TP. Mỹ Tho",
+    "tra vinh": "TP. Trà Vinh",
+    "tuyen quang": "TP. Tuyên Quang",
+    "vinh long": "TP. Vĩnh Long",
+    "vinh phuc": "TP. Vĩnh Yên",
+    "yen bai": "TP. Yên Bái",
+}
+
+_GHTK_PAREN_CITY_NORMALIZE = {
+    "vung tau": "TP. Vũng Tàu",
+    "bac lieu": "TP. Bạc Liêu",
+    "ben tre": "TP. Bến Tre",
+    "ca mau": "TP. Cà Mau",
+    "cao lanh": "TP. Cao Lãnh",
+    "sa dec": "TP. Sa Đéc",
+    "hong ngu": "TP. Hồng Ngự",
+    "vi thanh": "TP. Vị Thanh",
+    "da lat": "TP. Đà Lạt",
+    "bao loc": "TP. Bảo Lộc",
+    "tan an": "TP. Tân An",
+    "kien tuong": "Thị xã Kiến Tường",
+    "tuy hoa": "TP. Tuy Hòa",
+    "uong bi": "TP. Uông Bí",
+    "mong cai": "TP. Móng Cái",
+    "dong ha": "TP. Đông Hà",
+    "quang tri": "Thị xã Quảng Trị",
+    "soc trang": "TP. Sóc Trăng",
+    "tay ninh": "TP. Tây Ninh",
+    "sam son": "TP. Sầm Sơn",
+    "my tho": "TP. Mỹ Tho",
+    "go cong": "TP. Gò Công",
+    "cai lay": "Thị xã Cai Lậy",
+    "tra vinh": "TP. Trà Vinh",
+    "duyen hai": "Thị xã Duyên Hải",
+    "vinh long": "TP. Vĩnh Long",
+    "binh minh": "Thị xã Bình Minh",
+    "phuc yen": "TP. Phúc Yên",
+    "nghia lo": "Thị xã Nghĩa Lộ",
+}
+
+
+def _normalize_ghtk_district_label(raw_dist: str) -> str:
+    clean = str(raw_dist or "").strip()
+    if not clean:
+        return ""
+    stripped = _vn_strip_accents(clean)
+    if stripped in _GHTK_PAREN_CITY_NORMALIZE:
+        return _GHTK_PAREN_CITY_NORMALIZE[stripped]
+    return clean
+
+
+def _is_ward_prefixed(text: str) -> bool:
+    return bool(re.match(r"^(phuong|p\.?|xa|x\.?|thi tran|tt\.?)\s+", _vn_strip_accents(text)))
+
+
+def _is_explicit_district_segment(text: str) -> bool:
+    return bool(
+        re.match(
+            r"^(quan|q\.?|huyen|h\.?|thi xa|tx\.?|thanh pho|tp\.?)\s+.+",
+            _vn_strip_accents(text),
+        )
+    )
+
+
+def _resolve_ghtk_district(province_hint: str, district_hint: str, ward_hint: str, shipping_address: str) -> str:
+    clean_prov = str(province_hint or "").strip()
+    clean_dist = str(district_hint or "").strip()
+    clean_ward = str(ward_hint or "").strip()
+    clean_addr = str(shipping_address or "").strip()
+
+    prov_norm = _vn_norm_admin_name(clean_prov, kind="province")
+    prov_stripped = _vn_strip_accents(clean_prov)
+
+    # 1. Use explicit district_hint if non-empty, not "Khác", and not an accidental ward segment
+    if clean_dist and _vn_strip_accents(clean_dist) != "khac" and not _is_ward_prefixed(clean_dist):
+        if _vn_strip_accents(clean_dist) != prov_stripped and _vn_norm_admin_name(clean_dist, kind="province") != prov_norm:
+            return _normalize_ghtk_district_label(clean_dist)
+
+    # 2. Scan ward_hint (e.g. "(Quận 3)", "(TP. Thủ Đức)") & shipping_address segments for explicit district prefixes
+    candidates = []
+    for text_src in (clean_ward, clean_addr):
+        if not text_src:
+            continue
+        for paren_match in re.findall(r"\(([^)]+)\)", text_src):
+            candidates.append(paren_match.strip())
+        for seg in text_src.split(","):
+            seg_clean = seg.strip()
+            if seg_clean:
+                candidates.append(seg_clean)
+                m_paren = re.match(r"^(.*?)\s*\(([^)]+)\)\s*$", seg_clean)
+                if m_paren:
+                    candidates.append(m_paren.group(2).strip())
+
+    for cand in candidates:
+        if not cand or _vn_strip_accents(cand) == "khac":
+            continue
+        cand_stripped = _vn_strip_accents(cand)
+        cand_prov_norm = _vn_norm_admin_name(cand, kind="province")
+        if prov_stripped and (cand_stripped == prov_stripped or (prov_norm and cand_prov_norm == prov_norm)):
+            continue
+        if _is_explicit_district_segment(cand):
+            return _normalize_ghtk_district_label(cand)
+        if cand_stripped in _GHTK_PAREN_CITY_NORMALIZE and cand in (re.findall(r"\(([^)]+)\)", clean_ward) + re.findall(r"\(([^)]+)\)", clean_addr)):
+            return _GHTK_PAREN_CITY_NORMALIZE[cand_stripped]
+
+    # 3. Lookup normalized province in _GHTK_DEFAULT_DISTRICT_BY_PROVINCE
+    if prov_norm and prov_norm in _GHTK_DEFAULT_DISTRICT_BY_PROVINCE:
+        return _GHTK_DEFAULT_DISTRICT_BY_PROVINCE[prov_norm]
+    if prov_stripped and prov_stripped in _GHTK_DEFAULT_DISTRICT_BY_PROVINCE:
+        return _GHTK_DEFAULT_DISTRICT_BY_PROVINCE[prov_stripped]
+
+    # 4. Never return "Khác". Fallback to ward_hint or province_hint if non-empty
+    for fb in (clean_ward, clean_prov):
+        fb_clean = str(fb or "").strip()
+        if fb_clean and _vn_strip_accents(fb_clean) != "khac":
+            return fb_clean
+    return ""
 
 
 def _match_ghn_admin_item(target_hint: str, items: list, name_keys: tuple, kind: str):
@@ -6264,6 +6460,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "ok": True,
                 "connected": connected,
                 "tokenMasked": cfg.get("tokenMasked") or _vtp_mask_secret(raw_token),
+                "tokenSource": str(cfg.get("tokenSource") or "manual"),
                 "defaultPickupStoreId": str(cfg.get("defaultPickupStoreId") or ""),
                 "defaultPickupStoreName": str(cfg.get("defaultPickupStoreName") or ""),
                 "defaultServiceCode": str(cfg.get("defaultServiceCode") or "LCOD"),
@@ -6288,8 +6485,81 @@ def api(req: https_fn.Request) -> https_fn.Response:
         # POST /vtp/config (owner only)
         existing_doc = cfg_ref.get()
         existing_cfg = existing_doc.to_dict() if existing_doc.exists else {}
+        provided_username = str(data.get("username") or "").strip()
+        provided_password = str(data.get("password") or "").strip()
         provided_token = str(data.get("token") or "").strip()
-        if provided_token:
+        if provided_username or provided_password:
+            if not provided_username or not provided_password:
+                return json_response({
+                    "ok": False,
+                    "error": "VTP_MISSING_CREDENTIALS",
+                    "message": "Vui lòng nhập đầy đủ Số điện thoại/Email và Mật khẩu Viettel Post.",
+                }, 400)
+
+            login_status, login_parsed, login_err = _vtp_http_json(
+                "POST",
+                f"{_VTP_API_BASE}/user/Login",
+                payload={"USERNAME": provided_username, "PASSWORD": provided_password},
+                timeout=12,
+            )
+            try:
+                login_api_status = int(login_parsed.get("status") or 200) if isinstance(login_parsed, dict) else 0
+            except (TypeError, ValueError):
+                login_api_status = 0
+            login_data = login_parsed.get("data") if isinstance(login_parsed, dict) and isinstance(login_parsed.get("data"), dict) else {}
+            short_token = str(login_data.get("token") or "").strip()
+            if (
+                login_status != 200
+                or not isinstance(login_parsed, dict)
+                or login_parsed.get("error") is True
+                or login_api_status != 200
+                or not short_token
+            ):
+                raw_msg = str((login_parsed.get("message") if isinstance(login_parsed, dict) else "") or login_err or "").strip()
+                return json_response({
+                    "ok": False,
+                    "error": "VTP_LOGIN_FAILED",
+                    "message": raw_msg or "Đăng nhập Viettel Post thất bại. Vui lòng kiểm tra lại tài khoản và mật khẩu.",
+                }, 400)
+
+            oc_status, oc_parsed, oc_err = _vtp_http_json(
+                "POST",
+                f"{_VTP_API_BASE}/user/ownerconnect",
+                token=short_token,
+                payload={"USERNAME": provided_username, "PASSWORD": provided_password},
+                timeout=12,
+            )
+            try:
+                oc_api_status = int(oc_parsed.get("status") or 200) if isinstance(oc_parsed, dict) else 0
+            except (TypeError, ValueError):
+                oc_api_status = 0
+            oc_data = oc_parsed.get("data") if isinstance(oc_parsed, dict) and isinstance(oc_parsed.get("data"), dict) else {}
+            partner_token = str(oc_data.get("token") or "").strip()
+            if (
+                oc_status != 200
+                or not isinstance(oc_parsed, dict)
+                or oc_parsed.get("error") is True
+                or oc_api_status != 200
+                or not partner_token
+            ):
+                oc_msg = str((oc_parsed.get("message") if isinstance(oc_parsed, dict) else "") or oc_err or "").strip()
+                return json_response({
+                    "ok": False,
+                    "error": "VTP_OWNERCONNECT_FAILED",
+                    "message": oc_msg or "Không thể cấp Token đối tác 1 năm từ Viettel Post.",
+                }, 400)
+
+            ok_stores, fetched_stores, err_msg = _vtp_fetch_pickup_stores(partner_token)
+            if not ok_stores:
+                return json_response({
+                    "ok": False,
+                    "error": "VTP_INVALID_TOKEN",
+                    "message": err_msg or "Token Viettel Post không hợp lệ.",
+                }, 400)
+            effective_token = partner_token
+            pickup_stores = fetched_stores
+            token_source = "ownerconnect"
+        elif provided_token:
             ok_stores, fetched_stores, err_msg = _vtp_fetch_pickup_stores(provided_token)
             if not ok_stores:
                 return json_response({
@@ -6299,11 +6569,13 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 }, 400)
             effective_token = provided_token
             pickup_stores = fetched_stores
+            token_source = "manual"
         else:
             effective_token = str(existing_cfg.get("token") or "").strip()
             if not effective_token:
                 return json_response({"ok": False, "error": "MISSING_VTP_TOKEN"}, 400)
             pickup_stores = existing_cfg.get("pickupStores") if isinstance(existing_cfg.get("pickupStores"), list) else []
+            token_source = str(existing_cfg.get("tokenSource") or "manual")
 
         req_store_id = str(
             data.get("defaultPickupStoreId")
@@ -6329,6 +6601,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "ownerUid": _owner_uid,
             "token": effective_token,
             "tokenMasked": token_masked,
+            "tokenSource": token_source,
             "pickupStores": pickup_stores,
             "defaultPickupStoreId": req_store_id,
             "defaultPickupStoreName": store_name,
@@ -6350,6 +6623,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "ok": True,
             "connected": True,
             "tokenMasked": token_masked,
+            "tokenSource": token_source,
             "defaultPickupStoreId": req_store_id,
             "defaultPickupStoreName": store_name,
             "defaultServiceCode": default_service,
@@ -7584,6 +7858,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
         customer_name = str(pre_order.get("customerName") or data.get("customerName") or "").strip()
         customer_phone = str(pre_order.get("customerPhone") or data.get("customerPhone") or "").strip()
         shipping_address = str(pre_order.get("shippingAddress") or data.get("shippingAddress") or "").strip()
+        pre_province_hint, _pre_dist_hint, _pre_ward_hint, _pre_hamlet_hint = _parse_vn_address_hints(pre_order, data)
         raw_weight = data.get("weightGram") if data.get("weightGram") is not None else pre_order.get("weightGram")
         try:
             weight_gram = int(round(float(raw_weight or 0)))
@@ -7609,6 +7884,8 @@ def api(req: https_fn.Request) -> https_fn.Response:
             missing_fields.append("customerPhone")
         if not shipping_address:
             missing_fields.append("shippingAddress")
+        if not pre_province_hint:
+            missing_fields.append("shippingProvince")
         if weight_gram <= 0:
             missing_fields.append("weightGram")
         if missing_fields:
@@ -7673,8 +7950,8 @@ def api(req: https_fn.Request) -> https_fn.Response:
             transport = "road"
 
         province_hint, district_hint, ward_hint, hamlet_hint = _parse_vn_address_hints(cur_order, data)
-        ghtk_province = province_hint or "Khác"
-        ghtk_district = district_hint or "Khác"
+        ghtk_province = province_hint
+        ghtk_district = _resolve_ghtk_district(province_hint, district_hint, ward_hint, shipping_address)
         ghtk_ward = ward_hint or ""
         ghtk_hamlet = hamlet_hint or shipping_address or "Khác"
 
@@ -7746,11 +8023,18 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 and bool(str(ghtk_order_resp.get("label") or "").strip())
             )
             if not ghtk_ok:
-                fail_msg = str(
-                    (resp_json.get("message") if isinstance(resp_json, dict) else "")
-                    or err_msg
-                    or f"GHTK create order failed (HTTP {http_status})"
-                )[:300]
+                raw_msg = str((resp_json.get("message") if isinstance(resp_json, dict) else "") or "").strip()
+                raw_err_obj = resp_json.get("error") if isinstance(resp_json, dict) else None
+                err_detail = ""
+                if isinstance(raw_err_obj, dict):
+                    err_detail = json.dumps(raw_err_obj, ensure_ascii=False)
+                elif raw_err_obj:
+                    err_detail = str(raw_err_obj).strip()
+                if raw_msg and err_detail and err_detail not in raw_msg:
+                    combined_fail = f"{raw_msg} ({err_detail})"
+                else:
+                    combined_fail = raw_msg or err_detail or err_msg or f"GHTK create order failed (HTTP {http_status})"
+                fail_msg = combined_fail[:300]
                 order_ref.update({
                     "carrierPushStatus": "failed",
                     "carrierPushError": fail_msg,

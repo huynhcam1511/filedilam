@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, FileSpreadsheet, HelpCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Truck, Wallet, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Ban, CheckCircle2, ChevronDown, Eye, FileSpreadsheet, HelpCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Truck, Wallet, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -11,9 +11,11 @@ import ReceiptModal from '../components/ReceiptModal';
 import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import AddressPicker2Level, { composeFullAddress } from '../components/AddressPicker2Level';
 import { isDateLocked, loadSecurityConfig, normalizeDateToYmd } from '../services/auditLog';
-import { SHIPPING_STATUSES, getCodStatusInfo } from '../services/industryPresets';
+import { ECOM_CHANNELS, SHIPPING_STATUSES, getCodStatusInfo } from '../services/industryPresets';
+import { extractAddressDetailFromFull, parseLegacyShippingAddress } from '../services/vnAddressData';
 
 const INTERNAL_DEFAULT_CHANNELS = [
+  'Tại quầy',
   'Tại quán (POS)',
   'Mang đi',
   'Giao tận nơi',
@@ -256,6 +258,7 @@ export default function OrdersPage({
   const [toastTone, setToastTone] = useState('ok');
   const [printOrderModal, setPrintOrderModal] = useState(null);
   const [confirmReturnOrder, setConfirmReturnOrder] = useState(null);
+  const [confirmCancelOrder, setConfirmCancelOrder] = useState(null);
   const [confirmCodOrder, setConfirmCodOrder] = useState(null);
 
   // Carrier Excel Export Drawer
@@ -341,6 +344,24 @@ export default function OrdersPage({
   const showShipping = Boolean(preset?.enableShipping);
   const showChannel = Boolean(preset?.enableChannel);
   const todayKey = getTodayKey();
+
+  const availableChannelOptions = useMemo(() => {
+    const seen = new Set();
+    const out = [];
+    const add = (val) => {
+      const clean = String(val || '').trim();
+      if (!clean || seen.has(clean)) return;
+      seen.add(clean);
+      out.push(clean);
+    };
+    internalChannels.forEach(add);
+    if (showShipping || showChannel) {
+      ECOM_CHANNELS.forEach(add);
+    }
+    (orders || []).forEach((o) => add(o?.channel));
+    if (detailDraft?.channel) add(detailDraft.channel);
+    return out;
+  }, [internalChannels, showShipping, showChannel, orders, detailDraft?.channel]);
 
   const formatDateVN = (val) => {
     const s = String(val || '').trim();
@@ -579,6 +600,7 @@ export default function OrdersPage({
         else if (order.codStatus === 'failed') patch.codStatus = 'pending';
       }
       onLocalOrderPatch?.(order.id, patch);
+      setDetailOrder((prev) => (prev && prev.id === order.id ? { ...prev, ...patch } : prev));
       showToast(
         shouldRestoreLocal
           ? `Đã chuyển đơn ${order.id} và tự động hoàn tồn kho.`
@@ -662,15 +684,31 @@ export default function OrdersPage({
     setOpenMenuId(null);
     const computedW = resolveOrderWeightGram(o, productsById);
     const initialW = Number(o.weightGram) > 0 ? Number(o.weightGram) : computedW;
+    let initProv = String(o.shippingProvince || '').trim();
+    let initWard = String(o.shippingWard || '').trim();
+    let initDetail = '';
+    if (initProv || initWard) {
+      initDetail =
+        o.shippingAddressDetail !== undefined &&
+        o.shippingAddressDetail !== null &&
+        String(o.shippingAddressDetail).trim() !== ''
+          ? String(o.shippingAddressDetail).trim()
+          : extractAddressDetailFromFull(o.shippingAddress || '', initWard, initProv);
+    } else if (o.shippingAddress) {
+      const parsed = parseLegacyShippingAddress(o.shippingAddress);
+      initProv = parsed.shippingProvince;
+      initWard = parsed.shippingWard;
+      initDetail = parsed.shippingAddressDetail;
+    }
     setDetailOrder(o);
     setDetailDraft({
       customerName: o.customerName || '',
       customerPhone: o.customerPhone || '',
-      shippingProvince: o.shippingProvince || '',
-      shippingWard: o.shippingWard || '',
-      shippingAddressDetail: o.shippingAddressDetail ?? (o.shippingProvince || o.shippingWard ? '' : (o.shippingAddress || '')),
+      shippingProvince: initProv,
+      shippingWard: initWard,
+      shippingAddressDetail: initDetail,
       shippingAddress: o.shippingAddress || '',
-      channel: o.channel || internalChannels[0] || 'Tại quán (POS)',
+      channel: o.channel || (o.orderMode === 'delivery' ? 'Online' : 'Tại quầy'),
       platformOrderId: o.platformOrderId || '',
       carrier: o.carrier || '',
       trackingCode: o.trackingCode || '',
@@ -1089,12 +1127,12 @@ export default function OrdersPage({
               widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
               options={[
                 { value: 'ALL', label: 'Tất cả kênh' },
-                ...internalChannels.map((ch) => ({ value: ch, label: ch })),
+                ...availableChannelOptions.map((ch) => ({ value: ch, label: ch })),
               ]}
             />
           )}
 
-          {showShipping && (
+          {showShipping ? (
             <>
               <FilterDropdown
                 label="Trạng thái"
@@ -1120,6 +1158,18 @@ export default function OrdersPage({
                 ]}
               />
             </>
+          ) : (
+            <FilterDropdown
+              label="Trạng thái"
+              value={shippingFilter}
+              onChange={setShippingFilter}
+              widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
+              options={[
+                { value: 'ALL', label: 'Tất cả trạng thái' },
+                { value: 'completed', label: 'Hoàn thành' },
+                { value: 'cancelled', label: 'Đã hủy' },
+              ]}
+            />
           )}
         </div>
 
@@ -1300,9 +1350,17 @@ export default function OrdersPage({
                 rightTop={formatVnd(o.total)}
                 subtitle={`${dateDisplay}${itemsCount ? ` • ${itemsCount} món` : ''}${o.channel ? ` • ${o.channel}` : ''}`}
                 rightBottom={
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                    {statusObj?.label || 'Hoàn thành'}
+                  <span
+                    className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                      shipStatus === 'cancelled' ? 'text-rose-600' : 'text-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        shipStatus === 'cancelled' ? 'bg-rose-500' : 'bg-[var(--fdl-primary)]'
+                      }`}
+                    />
+                    {shipStatus === 'cancelled' ? 'Đã hủy' : statusObj?.label || 'Hoàn thành'}
                   </span>
                 }
               />
@@ -1428,7 +1486,10 @@ export default function OrdersPage({
                       </td>
                     )}
                     <td className="px-3 py-2 text-xs font-mono font-medium text-slate-900 tabular-nums whitespace-nowrap">
-                      {o.id}
+                      <div>{o.id}</div>
+                      {shipStatus === 'cancelled' && (
+                        <div className="font-sans text-[11px] font-semibold text-rose-600 mt-0.5">Đã hủy</div>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-xs text-slate-900 whitespace-nowrap leading-tight">
                       <div className="font-normal text-slate-900">{o.dateStr || '22/12/2026'}</div>
@@ -1450,9 +1511,13 @@ export default function OrdersPage({
                         </td>
                         <td className="px-3 py-2 text-xs whitespace-nowrap leading-tight">
                           <div className="text-slate-900 font-medium">{o.carrier || '—'}</div>
-                          {o.trackingCode && (
+                          {o.trackingCode ? (
                             <div className="text-[11px] font-light text-slate-900 font-mono mt-0.5">{o.trackingCode}</div>
-                          )}
+                          ) : (o.carrierPushStatus === 'failed' || o.carrierPushError) ? (
+                            <div className="text-[11px] font-medium text-rose-600 mt-0.5 truncate max-w-[180px]" title={o.carrierPushError}>
+                              Lỗi đẩy ĐVVC
+                            </div>
+                          ) : null}
                         </td>
                         <td className="px-3 py-2 text-xs whitespace-nowrap">
                           <span
@@ -1521,12 +1586,20 @@ export default function OrdersPage({
                         type="button"
                         disabled={busyOrderId === o.id}
                         onClick={() => setOpenMenuId(openMenuId === o.id ? null : o.id)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 opacity-80 group-hover:opacity-100 disabled:opacity-40 transition"
                       >
                         <MoreVertical className="w-4 h-4" />
                       </button>
                       {openMenuId === o.id && (
                         <div className="absolute right-4 top-10 z-40 w-max min-w-[200px] rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left space-y-0.5">
+                          <button
+                            type="button"
+                            onClick={() => openDetailDrawer(o)}
+                            className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80 whitespace-nowrap text-left"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>Xem chi tiết</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -1613,6 +1686,19 @@ export default function OrdersPage({
                                 </button>
                               )}
                             </>
+                          )}
+                          {shipStatus !== 'returned' && shipStatus !== 'cancelled' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setConfirmCancelOrder(o);
+                              }}
+                              className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 whitespace-nowrap text-left"
+                            >
+                              <Ban className="w-3.5 h-3.5 shrink-0" />
+                              <span>Hủy đơn (Hoàn kho)</span>
+                            </button>
                           )}
                         </div>
                       )}
@@ -1715,6 +1801,35 @@ export default function OrdersPage({
       >
         {detailOrder && (
           <>
+            {(!String(detailOrder.trackingCode || '').trim() && detailOrder.carrierPushStatus !== 'pushed') &&
+              (detailOrder.carrierPushStatus === 'failed' || Boolean(String(detailOrder.carrierPushError || '').trim())) && (
+                <div className="border-l-2 border-rose-600 pl-3 py-1.5 space-y-2">
+                  <div className="text-xs font-semibold text-rose-700">
+                    Đẩy đơn sang đơn vị vận chuyển thất bại
+                  </div>
+                  <div className="text-xs font-normal text-slate-900">
+                    {detailOrder.carrierPushError || 'Đơn vị vận chuyển từ chối tạo vận đơn. Vui lòng kiểm tra thông tin người nhận/địa chỉ rồi thử lại.'}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {getEligiblePushCarriers(detailOrder).map((cm) => {
+                      const isPushing = detailOrder.carrierPushStatus === 'pushing' || carrierPushingId === detailOrder.id;
+                      return (
+                        <button
+                          key={cm.key}
+                          type="button"
+                          disabled={isPushing}
+                          onClick={() => handlePushOrderCarrier(detailOrder, cm.key)}
+                          className="h-8 px-2.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-50 text-xs font-semibold text-rose-700 inline-flex items-center gap-1.5 transition"
+                        >
+                          <Send className="w-3 h-3 shrink-0" />
+                          <span>{isPushing ? `Đang đẩy ${cm.shortLabel}...` : `Đẩy lại ${cm.shortLabel}`}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
             {(showShipping || detailOrder.orderMode === 'delivery' || Boolean(detailOrder.carrier)) && (
               <div className="space-y-1.5">
                 <div className="text-xs font-semibold text-slate-700">Trạng thái xử lý</div>
@@ -1790,9 +1905,9 @@ export default function OrdersPage({
                     <label className="block font-semibold text-slate-700 mb-1">Kênh bán</label>
                     <SaasSelect
                       size="md"
-                      value={detailDraft.channel || internalChannels[0] || 'Tại quán (POS)'}
+                      value={detailDraft.channel || availableChannelOptions[0] || 'Tại quầy'}
                       onChange={(val) => setDetailDraft((d) => ({ ...d, channel: val }))}
-                      options={internalChannels}
+                      options={availableChannelOptions}
                     />
                   </div>
                   <div>
@@ -1953,7 +2068,7 @@ export default function OrdersPage({
                 onChange={setCodChannelFilter}
                 options={[
                   { value: 'ALL', label: 'Tất cả kênh' },
-                  ...internalChannels.map((ch) => ({ value: ch, label: ch })),
+                  ...availableChannelOptions.map((ch) => ({ value: ch, label: ch })),
                 ]}
               />
               <SaasSelect
@@ -2131,7 +2246,7 @@ export default function OrdersPage({
               onChange={(ch) => {
                 setCChannel(ch);
               }}
-              options={internalChannels.map((ch) => ({
+              options={availableChannelOptions.map((ch) => ({
                 value: ch,
                 label: ch,
               }))}
@@ -2584,6 +2699,22 @@ export default function OrdersPage({
           </SideDrawer>
         );
       })()}
+
+      <ConfirmDialog
+        open={Boolean(confirmCancelOrder)}
+        tone="danger"
+        title="Xác nhận hủy đơn & hoàn kho?"
+        description={
+          confirmCancelOrder
+            ? `Hủy đơn ${confirmCancelOrder.id} (chuyển sang Đã hủy) và tự động hoàn lại tồn kho sản phẩm?`
+            : ''
+        }
+        confirmLabel="Xác nhận hủy đơn"
+        onClose={() => setConfirmCancelOrder(null)}
+        onConfirm={() => {
+          if (confirmCancelOrder) handleStatusChange(confirmCancelOrder, 'cancelled');
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmReturnOrder)}

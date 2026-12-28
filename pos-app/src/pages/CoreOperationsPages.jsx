@@ -87,6 +87,7 @@ export function ShiftsPage({
   });
   const [query, setQuery] = useState('');
   const [shiftStatusFilter, setShiftStatusFilter] = useState('ALL'); // 'ALL' | 'open' | 'closed' | 'diff'
+  const [chkStatusFilter, setChkStatusFilter] = useState('active'); // 'active' | 'cancelled' | 'all'
   const [openMenuId, setOpenMenuId] = useState(null);
   const [detailShift, setDetailShift] = useState(null);
   const [confirmCloseShiftOpen, setConfirmCloseShiftOpen] = useState(false);
@@ -130,7 +131,11 @@ export function ShiftsPage({
 
   useEffect(() => {
     if (!openMenuId) return undefined;
-    const onDocDown = () => setOpenMenuId(null);
+    const onDocDown = (e) => {
+      if (!e.target?.closest?.('[data-row-menu]')) {
+        setOpenMenuId(null);
+      }
+    };
     const onKeyDown = (e) => {
       if (e.key === 'Escape') setOpenMenuId(null);
     };
@@ -453,14 +458,30 @@ export function ShiftsPage({
     setTimeout(() => setMsg(''), 2500);
   };
 
+  const activeChecklists = useMemo(
+    () => checklists.filter((c) => c && c.status !== 'cancelled' && c.active !== false),
+    [checklists]
+  );
+
+  const filteredChecklists = useMemo(() => {
+    return checklists.filter((c) => {
+      const isCancelled = c.status === 'cancelled' || c.active === false;
+      if (chkStatusFilter === 'active' && isCancelled) return false;
+      if (chkStatusFilter === 'cancelled' && !isCancelled) return false;
+      return true;
+    });
+  }, [checklists, chkStatusFilter]);
+
   const activeChecklistDoneCount = (activeShift?.checklistDoneIds || []).filter((id) =>
-    checklists.some((c) => c.id === id)
+    activeChecklists.some((c) => c.id === id)
   ).length;
 
   const handlePrintShiftSlip = (sh) => {
     const win = window.open('', '_blank', 'width=420,height=640');
     if (!win) return;
-    const doneCount = (sh?.checklistDoneIds || []).length;
+    const doneCount = (sh?.checklistDoneIds || []).filter((id) =>
+      activeChecklists.some((c) => c.id === id)
+    ).length;
     win.document.write(`
       <html><head><title>Phiếu Kết Ca ${sh.id}</title>
       <style>body{font-family:system-ui,sans-serif;padding:20px;font-size:12px;color:#0f172a;max-width:360px;margin:auto}h2{margin:0 0 4px;font-size:15px}hr{border:none;border-top:1px dashed #cbd5e1;margin:10px 0}.row{display:flex;justify-content:space-between;padding:3px 0}.bold{font-weight:700}</style>
@@ -477,7 +498,7 @@ export function ShiftsPage({
         <hr/>
         <div class="row bold"><span>Tiền mặt phải có:</span><span>${formatVnd(sh.status === 'open' ? shiftStats.expectedCash : sh.expectedCash)}</span></div>
         <div class="row bold"><span>Thực đếm bàn giao:</span><span>${formatVnd(sh.status === 'open' ? Number(closingCash || shiftStats.expectedCash) : sh.closingCash)}</span></div>
-        <div class="row"><span>Checklist hoàn thành:</span><span>${doneCount}/${checklists.length} việc</span></div>
+        <div class="row"><span>Checklist hoàn thành:</span><span>${doneCount}/${activeChecklists.length} việc</span></div>
         ${sh.note ? `<div style="margin-top:8px">Ghi chú: ${sh.note}</div>` : ''}
         <script>window.print();</script>
       </body></html>
@@ -526,20 +547,22 @@ export function ShiftsPage({
           ) : (
             <span className="text-xs font-semibold text-slate-900 truncate">
               {subTab === 'checklist'
-                ? `Checklist ca làm • ${activeShift ? `${activeChecklistDoneCount}/${checklists.length} hoàn thành` : `${checklists.length} đầu việc`}`
+                ? `Checklist ca làm • ${activeShift ? `${activeChecklistDoneCount}/${activeChecklists.length} hoàn thành` : `${activeChecklists.length} đầu việc`}`
                 : 'Chốt ngày & Kiểm đếm'}
             </span>
           )}
-          <FilterDropdown
-            label="Trạng thái"
-            value={statusFilter}
-            onChange={setStatusFilter}
-            options={[
-              { value: 'active', label: 'Đang hoạt động' },
-              { value: 'cancelled', label: 'Đã hủy' },
-              { value: 'all', label: 'Tất cả' },
-            ]}
-          />
+          {subTab === 'checklist' && (
+            <FilterDropdown
+              label="Trạng thái"
+              value={chkStatusFilter}
+              onChange={setChkStatusFilter}
+              options={[
+                { value: 'active', label: 'Đang hoạt động' },
+                { value: 'cancelled', label: 'Đã hủy' },
+                { value: 'all', label: 'Tất cả' },
+              ]}
+            />
+          )}
           {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)] truncate">{msg}</span>}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -663,7 +686,7 @@ export function ShiftsPage({
                 >
                   {s.status === 'open' ? '—' : Number(s.diff) === 0 ? 'Khớp' : formatVnd(s.diff)}
                 </td>
-                <td className="px-3.5 py-2.5 text-right whitespace-nowrap relative" onClick={(e) => e.stopPropagation()}>
+                <td className="px-3.5 py-2.5 text-right whitespace-nowrap relative" data-row-menu onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
                     aria-label="Thao tác ca làm việc"
@@ -674,7 +697,6 @@ export function ShiftsPage({
                   </button>
                   {menuOpen && (
                     <div
-                      onMouseDown={(e) => e.stopPropagation()}
                       className="absolute right-4 top-10 z-40 w-48 rounded-xl border border-slate-200 bg-white shadow-xl p-1 space-y-0.5 text-left animate-popover-in"
                     >
                       <button
@@ -747,20 +769,25 @@ export function ShiftsPage({
             </tr>
           </thead>
           <tbody className="text-xs">
-            {checklists.map((chk) => {
+            {filteredChecklists.map((chk) => {
               const isDone = (activeShift?.checklistDoneIds || []).includes(chk.id);
+              const isCancelled = chk.status === 'cancelled' || chk.active === false;
+              const chkMenuOpen = openMenuId === chk.id;
               return (
-                <tr key={chk.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
+                <tr key={chk.id} className={`group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${isCancelled ? 'opacity-60' : ''}`}>
                   <td className="px-4 py-3.5">
                     <input
                       type="checkbox"
-                      disabled={!activeShift}
+                      disabled={!activeShift || isCancelled}
                       checked={isDone}
                       onChange={() => handleToggleChecklistItem(chk.id)}
                       className="w-4 h-4 accent-[var(--fdl-primary)] cursor-pointer disabled:opacity-40"
                     />
                   </td>
-                  <td className="px-4 py-3.5 font-mono text-[11px] font-light text-slate-900 whitespace-nowrap">{chk.id}</td>
+                  <td className="px-4 py-3.5 font-mono text-[11px] font-light text-slate-900 whitespace-nowrap">
+                    <div>{chk.id}</div>
+                    {isCancelled && <div className="font-sans text-[11px] font-semibold text-rose-600">Đã hủy</div>}
+                  </td>
                   <td className="px-4 py-3.5 whitespace-nowrap">
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-900">
                       <span className={`w-1.5 h-1.5 rounded-full ${chk.stage === 'Đầu ca' ? 'bg-[var(--fdl-primary)]' : chk.stage === 'Đóng ca' ? 'bg-indigo-500' : 'bg-amber-500'}`} />
@@ -768,22 +795,48 @@ export function ShiftsPage({
                     </span>
                   </td>
                   <td className="px-4 py-3.5 text-slate-900 font-normal whitespace-nowrap">{chk.role}</td>
-                  <td className={`px-4 py-3.5 font-medium ${isDone ? 'line-through text-slate-500' : 'text-slate-900'}`}>
+                  <td className={`px-4 py-3.5 font-medium ${isDone || isCancelled ? 'line-through text-slate-500' : 'text-slate-900'}`}>
                     {chk.title}
                   </td>
-                  <td className="px-4 py-3.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteChk(chk)}
-                      className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                      title="Xóa đầu việc"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                  <td className="px-4 py-3.5 text-right whitespace-nowrap relative" data-row-menu onClick={(e) => e.stopPropagation()}>
+                    {!isCancelled && (
+                      <>
+                        <button
+                          type="button"
+                          aria-label={`Thao tác ${chk.id}`}
+                          onClick={() => setOpenMenuId(chkMenuOpen ? null : chk.id)}
+                          className="p-1.5 rounded-lg text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-800 hover:bg-slate-100 transition"
+                        >
+                          <MoreVertical className="w-4 h-4" />
+                        </button>
+                        {chkMenuOpen && (
+                          <div className="absolute right-4 top-10 z-40 w-44 rounded-xl border border-slate-200 bg-white shadow-xl p-1 space-y-0.5 text-left animate-popover-in">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setConfirmDeleteChk(chk);
+                              }}
+                              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>Hủy đầu việc</span>
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
                   </td>
                 </tr>
               );
             })}
+            {filteredChecklists.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-12 text-center text-xs font-light text-slate-900">
+                  Không có đầu việc Checklist nào phù hợp với bộ lọc.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -1073,16 +1126,16 @@ export function ShiftsPage({
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
-                  {checklists.filter((c) => c.stage === 'Đầu ca').length > 0 && (
+                  {activeChecklists.filter((c) => c.stage === 'Đầu ca').length > 0 && (
                     <div className="pt-2 border-t border-slate-100 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-semibold text-slate-900">Checklist nhận ca</span>
                         <span className="text-[11px] font-mono font-light text-slate-900">
-                          {openChecklistDoneIds.length}/{checklists.filter((c) => c.stage === 'Đầu ca').length}
+                          {openChecklistDoneIds.length}/{activeChecklists.filter((c) => c.stage === 'Đầu ca').length}
                         </span>
                       </div>
                       <div className="space-y-1">
-                        {checklists
+                        {activeChecklists
                           .filter((c) => c.stage === 'Đầu ca')
                           .map((chk) => {
                             const checked = openChecklistDoneIds.includes(chk.id);
@@ -1132,8 +1185,8 @@ export function ShiftsPage({
                     </div>
                     <div className="py-2 flex justify-between text-xs">
                       <span className="font-light text-slate-900">Tiến độ Checklist Ca</span>
-                      <span className={`font-bold ${activeChecklistDoneCount >= checklists.length ? 'text-[var(--fdl-primary-text)]' : 'text-amber-600'}`}>
-                        {activeChecklistDoneCount}/{checklists.length} đầu việc
+                      <span className={`font-bold ${activeChecklistDoneCount >= activeChecklists.length ? 'text-[var(--fdl-primary-text)]' : 'text-amber-600'}`}>
+                        {activeChecklistDoneCount}/{activeChecklists.length} đầu việc
                       </span>
                     </div>
                   </div>
@@ -1352,12 +1405,18 @@ export function ShiftsPage({
       <ConfirmDialog
         open={Boolean(confirmDeleteChk)}
         tone="danger"
-        title="Xóa đầu việc Checklist?"
-        description={confirmDeleteChk ? `Bạn chắc chắn muốn xóa đầu việc "${confirmDeleteChk.title}"?` : ''}
-        confirmLabel="Xóa đầu việc"
+        title="Hủy đầu việc Checklist?"
+        description={confirmDeleteChk ? `Đầu việc "${confirmDeleteChk.title}" sẽ chuyển sang trạng thái Đã hủy và ẩn khỏi danh sách mặc định.` : ''}
+        confirmLabel="Hủy đầu việc"
         onClose={() => setConfirmDeleteChk(null)}
         onConfirm={() => {
-          if (confirmDeleteChk) persistChecklists(checklists.filter((x) => x.id !== confirmDeleteChk.id));
+          if (confirmDeleteChk) {
+            persistChecklists(
+              checklists.map((x) =>
+                x.id === confirmDeleteChk.id ? { ...x, active: false, status: 'cancelled' } : x
+              )
+            );
+          }
         }}
       />
 
@@ -1487,7 +1546,41 @@ export function StockInPage({
     };
   }, [toolbarMenuOpen]);
   const [printStockRecord, setPrintStockRecord] = useState(null);
+  const [openMenuId, setOpenMenuId] = useState(null);
   const [msg, setMsg] = useState('');
+  const [msgTone, setMsgTone] = useState('ok');
+  const msgTimerRef = useRef(null);
+
+  const showBanner = (text, tone = 'ok', ms = 4000) => {
+    setMsg(text);
+    setMsgTone(tone);
+    if (msgTimerRef.current) clearTimeout(msgTimerRef.current);
+    msgTimerRef.current = setTimeout(() => setMsg(''), ms);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (msgTimerRef.current) clearTimeout(msgTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!openMenuId) return undefined;
+    const handleMouseDown = (e) => {
+      if (!e.target?.closest?.('[data-row-menu]')) {
+        setOpenMenuId(null);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setOpenMenuId(null);
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenuId]);
 
   const resolvedSecurityConfig = useMemo(
     () => securityConfig || loadSecurityConfig(wsId, user?.email || ''),
@@ -1633,7 +1726,10 @@ export function StockInPage({
   const handleConfirmCancelStockSlip = async () => {
     if (!cancelTarget || cancellingSlip) return;
     if (isDateLocked(cancelTarget.date, resolvedSecurityConfig)) {
-      setMsg(`Kỳ dữ liệu trước ngày ${formatLockYmdToDmy(resolvedSecurityConfig.lockBeforeDate)} đã được khóa sổ kế toán.`);
+      showBanner(
+        `Kỳ dữ liệu trước ngày ${formatLockYmdToDmy(resolvedSecurityConfig.lockBeforeDate)} đã được khóa sổ kế toán.`,
+        'err'
+      );
       setCancelTarget(null);
       return;
     }
@@ -1643,27 +1739,33 @@ export function StockInPage({
     if (cancelTarget.debtEntryId) linkedCbIds.push(cancelTarget.debtEntryId);
     if (cancelTarget.paidTxnEntryId) linkedCbIds.push(cancelTarget.paidTxnEntryId);
     const uniqueCbIds = Array.from(new Set(linkedCbIds.filter(Boolean)));
+    const curProd = products.find((p) => p.id === cancelTarget.productId);
+    const reversedStock = curProd ? computeStockCancelReversal(cancelTarget, curProd.stock || 0) : undefined;
 
     setCancellingSlip(true);
     try {
       if (user?.uid && wsId && !isDemoMode) {
-        await cancelStockInTransaction({
+        const res = await cancelStockInTransaction({
           user,
           wsId,
           record: cancelTarget,
           linkedCashbookIds: uniqueCbIds,
         });
+        if (res?.mode === 'not_found_fallback') {
+          onLocalCancelStockIn?.(cancelTarget, reversedStock, uniqueCbIds);
+        }
       } else {
-        const curProd = products.find((p) => p.id === cancelTarget.productId);
-        const reversedStock = curProd ? computeStockCancelReversal(cancelTarget, curProd.stock || 0) : undefined;
         onLocalCancelStockIn?.(cancelTarget, reversedStock, uniqueCbIds);
       }
-      setMsg(`Đã hủy phiếu ${cancelTarget.id} và hoàn ngược tồn kho.`);
+      showBanner(`Đã hủy phiếu ${cancelTarget.id} và hoàn ngược tồn kho.`, 'ok', 4000);
     } catch (err) {
-      if (err?.message === 'ALREADY_CANCELLED') {
-        setMsg(`Phiếu ${cancelTarget.id} đã được hủy trước đó.`);
+      if (err?.message === 'STOCK_SLIP_NOT_FOUND') {
+        onLocalCancelStockIn?.(cancelTarget, reversedStock, uniqueCbIds);
+        showBanner(`Đã hủy phiếu ${cancelTarget.id} và hoàn ngược tồn kho.`, 'ok', 4000);
+      } else if (err?.message === 'ALREADY_CANCELLED') {
+        showBanner(`Phiếu ${cancelTarget.id} đã được hủy trước đó.`, 'err', 4000);
       } else {
-        setMsg('Lỗi hủy phiếu kho: ' + (err?.message || 'Thử lại sau'));
+        showBanner('Lỗi hủy phiếu kho: ' + (err?.message || 'Thử lại sau'), 'err', 4000);
       }
     } finally {
       setCancellingSlip(false);
@@ -1709,7 +1811,7 @@ export function StockInPage({
     if (slipType === 'SAN_XUAT') {
       const check = validateProductionOrder(target, displayQty, products);
       if (!check.ok) {
-        setMsg(check.reason || 'Nguyên vật liệu trong kho không đủ để sản xuất.');
+        showBanner(check.reason || 'Nguyên vật liệu trong kho không đủ để sản xuất.', 'err');
         return;
       }
     }
@@ -1837,7 +1939,7 @@ export function StockInPage({
           paidTxnEntry: txnEntry,
         });
       } catch (err) {
-        setMsg('Lỗi lưu phiếu kho: ' + (err?.message || 'Thử lại sau'));
+        showBanner('Lỗi lưu phiếu kho: ' + (err?.message || 'Thử lại sau'), 'err');
         return;
       }
     } else {
@@ -1868,18 +1970,29 @@ export function StockInPage({
     setPaidAmount('');
     setShowExtended(false);
     setDrawerOpen(false);
-    setMsg(
+    showBanner(
       slipType === 'NHAP'
         ? `Đã nhập +${displayQty} ${unitName} "${record.productName}" vào kho.`
         : slipType === 'XUAT'
         ? `Đã xuất -${displayQty} ${unitName} "${record.productName}" khỏi kho.`
-        : `Đã kiểm kê "${record.productName}": tồn mới ${nextStock} ${unitName}.`
+        : `Đã kiểm kê "${record.productName}": tồn mới ${nextStock} ${unitName}.`,
+      'ok',
+      3000
     );
-    setTimeout(() => setMsg(''), 3000);
   };
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
+      {msg && (
+        <div
+          className={`text-white text-xs font-medium px-4 py-2 text-center shrink-0 ${
+            msgTone === 'err' ? 'bg-rose-600' : 'bg-[var(--fdl-primary)]'
+          }`}
+        >
+          {msg}
+        </div>
+      )}
+
       {/* Unified Sticky Toolbar */}
       <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
         <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
@@ -1930,7 +2043,6 @@ export function StockInPage({
               { value: 'all', label: 'Tất cả' },
             ]}
           />
-          {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)] truncate">{msg}</span>}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -2147,13 +2259,14 @@ export function StockInPage({
               <MobileListRow
                 key={s.id}
                 dimmed={cancelled}
+                onClick={() => handlePrintStockSlip(s)}
                 title={`${s.id} • ${s.productName || s.title || slipLabel}`}
-                rightTop={formatVnd(s.totalCost || s.total || 0)}
+                rightTop={formatVnd(s.totalAmount || s.totalCost || s.total || 0)}
                 subtitle={`${s.date || ''} • ${s.supplier || s.reason || slipLabel}`}
                 rightBottom={
                   cancelled
                     ? 'Đã hủy'
-                    : `${s.qtyChange > 0 ? `+${s.qtyChange}` : s.qtyChange ?? s.qty ?? 0} ${s.unit || ''}`
+                    : `${s.slipType === 'XUAT' ? `-${Math.abs(s.qty)}` : `+${s.qty ?? 0}`} ${s.unit || ''}`
                 }
               />
             );
@@ -2173,15 +2286,22 @@ export function StockInPage({
             </tr>
           </thead>
           <tbody>
-            {filtered.map((s) => (
+            {filtered.map((s) => {
+              const isCancelled = s.status === 'cancelled';
+              const menuOpen = openMenuId === s.id;
+              return (
               <tr
                 key={s.id}
-                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                onClick={() => handlePrintStockSlip(s)}
+                className={`group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${isCancelled ? 'opacity-65' : ''}`}
               >
                 <td className="px-4 py-3.5 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    <span className={`w-1.5 h-1.5 rounded-full ${s.slipType === 'XUAT' ? 'bg-amber-500' : s.slipType === 'KIEM_KE' ? 'bg-indigo-500' : 'bg-[var(--fdl-primary)]'}`} />
+                    <span className={`w-1.5 h-1.5 rounded-full ${isCancelled ? 'bg-rose-500' : s.slipType === 'XUAT' ? 'bg-amber-500' : s.slipType === 'KIEM_KE' ? 'bg-indigo-500' : 'bg-[var(--fdl-primary)]'}`} />
                     <span>{s.id}</span>
+                    {isCancelled && (
+                      <span className="font-sans text-[11px] font-semibold text-rose-600 ml-1">Đã hủy</span>
+                    )}
                   </div>
                   <div className="text-[11px] font-sans font-light text-slate-900">
                     {s.slipType === 'XUAT' ? 'Phiếu xuất kho' : s.slipType === 'KIEM_KE' ? 'Kiểm kê kho' : 'Phiếu nhập kho'}
@@ -2243,29 +2363,47 @@ export function StockInPage({
                     </>
                   )}
                 </td>
-                <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                  <div className="inline-flex items-center justify-end gap-1">
-                    {s.status === 'cancelled' && (
-                      <span className="text-[11px] font-semibold text-rose-600 mr-1">Đã hủy</span>
-                    )}
-                    <button type="button" onClick={() => handlePrintStockSlip(s)} title="In phiếu kho" className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100">
-                      <Printer className="w-3.5 h-3.5" />
-                    </button>
-                    {s.status !== 'cancelled' && (
+                <td data-row-menu className="px-4 py-3.5 text-right whitespace-nowrap relative" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    aria-label={`Thao tác ${s.id}`}
+                    onClick={() => setOpenMenuId(menuOpen ? null : s.id)}
+                    className="p-1.5 rounded-lg text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-800 hover:bg-slate-100 transition"
+                  >
+                    <MoreVertical className="w-4 h-4" />
+                  </button>
+                  {menuOpen && (
+                    <div className="absolute right-4 top-10 z-40 w-44 rounded-xl border border-slate-200 bg-white shadow-xl p-1 space-y-0.5 text-left animate-popover-in">
                       <button
                         type="button"
-                        onClick={() => setCancelTarget(s)}
-                        title="Hủy phiếu & hoàn tồn kho"
-                        aria-label={`Hủy phiếu ${s.id}`}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          handlePrintStockSlip(s);
+                        }}
+                        className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Printer className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span>Xem / In phiếu</span>
                       </button>
-                    )}
-                  </div>
+                      {!isCancelled && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            setCancelTarget(s);
+                          }}
+                          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>Hủy phiếu</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </td>
               </tr>
-            ))}
+              );
+            })}
             {filtered.length === 0 && (
               <tr>
                 <td colSpan={8} className="px-4 py-12 text-center text-xs font-light text-slate-900">
@@ -2854,6 +2992,7 @@ export function RecurringExpensesPage({
   const [query, setQuery] = useState('');
   const [groupFilter, setGroupFilter] = useState('ALL');
   const [paidFilter, setPaidFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'paused' | 'cancelled' | 'all'
   const [openMenuId, setOpenMenuId] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingId, setEditingId] = useState('');
@@ -2957,7 +3096,7 @@ export function RecurringExpensesPage({
     });
   };
 
-  const activeItems = useMemo(() => items.filter((i) => i.active), [items]);
+  const activeItems = useMemo(() => items.filter((i) => i.active && i.status !== 'cancelled'), [items]);
 
   const unpaidActiveItems = useMemo(
     () => activeItems.filter((i) => Number(i.amount) > 0 && !isItemPaidThisMonth(i)),
@@ -3016,11 +3155,19 @@ export function RecurringExpensesPage({
   };
 
   const handleToggleActive = (id) => {
-    persist(items.map((it) => (it.id === id ? { ...it, active: !it.active } : it)));
+    persist(
+      items.map((it) =>
+        it.id === id && it.status !== 'cancelled' ? { ...it, active: !it.active } : it
+      )
+    );
   };
 
   const handleDelete = (id) => {
-    persist(items.filter((it) => it.id !== id));
+    persist(
+      items.map((it) =>
+        it.id === id ? { ...it, active: false, status: 'cancelled' } : it
+      )
+    );
   };
 
   const hasPostedEntryForItem = (it) =>
@@ -3072,6 +3219,7 @@ export function RecurringExpensesPage({
       paymentMethod: newPayMethod,
       payMethod: newPayMethod,
       active: newActive,
+      status: newActive ? 'active' : 'paused',
     };
     if (editingId) {
       persist(
@@ -3157,13 +3305,15 @@ export function RecurringExpensesPage({
         if (!hay.includes(q)) return false;
       }
       if (groupFilter !== 'ALL' && (it.group || 'Chi khác') !== groupFilter) return false;
-      if (paidFilter === 'active') return it.active !== false;
-      if (paidFilter === 'paused') return it.active === false;
+      const isCancelled = it.status === 'cancelled';
+      if (statusFilter === 'active' && isCancelled) return false;
+      if (statusFilter === 'paused' && (isCancelled || it.active !== false)) return false;
+      if (statusFilter === 'cancelled' && !isCancelled) return false;
       if (paidFilter === 'paid') return isItemPaidThisMonth(it);
-      if (paidFilter === 'unpaid') return it.active !== false && !isItemPaidThisMonth(it);
+      if (paidFilter === 'unpaid') return !isCancelled && it.active !== false && !isItemPaidThisMonth(it);
       return true;
     });
-  }, [items, query, groupFilter, paidFilter, cashbook, monthLabel]);
+  }, [items, query, groupFilter, paidFilter, statusFilter, cashbook, monthLabel]);
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
@@ -3199,15 +3349,24 @@ export function RecurringExpensesPage({
             ]}
           />
           <FilterDropdown
-            label="Trạng thái"
+            label={`Kỳ ${monthLabel}`}
             value={paidFilter}
             onChange={setPaidFilter}
             options={[
-              { value: 'ALL', label: `Tất cả (${items.length})` },
-              { value: 'active', label: 'Đang áp dụng' },
-              { value: 'paused', label: 'Tạm dừng' },
+              { value: 'ALL', label: 'Tất cả kỳ' },
               { value: 'unpaid', label: 'Chưa chi kỳ này' },
               { value: 'paid', label: 'Đã chi kỳ này' },
+            ]}
+          />
+          <FilterDropdown
+            label="Trạng thái"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: 'active', label: 'Đang hoạt động' },
+              { value: 'paused', label: 'Tạm dừng' },
+              { value: 'cancelled', label: 'Đã hủy' },
+              { value: 'all', label: 'Tất cả' },
             ]}
           />
         </div>
@@ -3290,7 +3449,8 @@ export function RecurringExpensesPage({
         >
           {filteredItems.map((it) => {
             const paid = isItemPaidThisMonth(it);
-            const isEnabled = it.active !== false;
+            const isCancelled = it.status === 'cancelled';
+            const isEnabled = !isCancelled && it.active !== false;
             return (
               <MobileListRow
                 key={it.id}
@@ -3300,7 +3460,9 @@ export function RecurringExpensesPage({
                 rightTop={formatVnd(it.amount)}
                 subtitle={`${it.id} • ${it.group} • ${it.cycle || 'Hàng tháng'} (Ngày ${String(it.dueDay || 5).padStart(2, '0')})`}
                 rightBottom={
-                  paid
+                  isCancelled
+                    ? 'Đã hủy'
+                    : paid
                     ? `Đã chi T${monthLabel}`
                     : isEnabled
                     ? `Chưa chi • Bấm sửa`
@@ -3325,8 +3487,8 @@ export function RecurringExpensesPage({
           <tbody className="text-xs">
             {filteredItems.map((it) => {
               const paid = isItemPaidThisMonth(it);
-              const isEnabled = it.active !== false;
-              const postedBefore = hasPostedEntryForItem(it);
+              const isCancelled = it.status === 'cancelled';
+              const isEnabled = !isCancelled && it.active !== false;
               return (
               <tr
                 key={it.id}
@@ -3336,7 +3498,12 @@ export function RecurringExpensesPage({
                 }`}
               >
                 <td className="px-4 py-3">
-                  <div className="font-semibold text-slate-900">{it.title}</div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-900">{it.title}</span>
+                    {isCancelled && (
+                      <span className="text-[11px] font-semibold text-rose-600">Đã hủy</span>
+                    )}
+                  </div>
                   <div className="font-mono text-[11px] font-light text-slate-900">
                     {it.id}
                     {it.partner ? <span className="font-sans text-slate-500"> • {it.partner}</span> : null}
@@ -3374,22 +3541,29 @@ export function RecurringExpensesPage({
                   )}
                 </td>
                 <td className="px-4 py-3 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={isEnabled}
-                    aria-label={isEnabled ? `Tạm dừng ${it.title}` : `Kích hoạt ${it.title}`}
-                    onClick={() => handleToggleActive(it.id)}
-                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                      isEnabled ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
-                    }`}
-                  >
-                    <span
-                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
-                        isEnabled ? 'translate-x-4' : 'translate-x-0'
+                  {isCancelled ? (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-600">
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                      <span>Đã hủy</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isEnabled}
+                      aria-label={isEnabled ? `Tạm dừng ${it.title}` : `Kích hoạt ${it.title}`}
+                      onClick={() => handleToggleActive(it.id)}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                        isEnabled ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
                       }`}
-                    />
-                  </button>
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                          isEnabled ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  )}
                 </td>
                 <td
                   className="px-4 py-3 text-right relative whitespace-nowrap"
@@ -3399,13 +3573,13 @@ export function RecurringExpensesPage({
                   <button
                     type="button"
                     onClick={() => setOpenMenuId(openMenuId === it.id ? null : it.id)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    className="p-1.5 rounded-lg text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-700 hover:bg-slate-100 transition"
                     title="Thao tác"
                   >
                     <MoreVertical className="w-4 h-4" />
                   </button>
                   {openMenuId === it.id && (
-                    <div className="absolute right-4 top-10 z-40 w-max min-w-[172px] rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left space-y-0.5">
+                    <div className="absolute right-4 top-10 z-40 w-max min-w-[172px] rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left space-y-0.5 animate-popover-in">
                       <button
                         type="button"
                         onClick={() => {
@@ -3415,7 +3589,7 @@ export function RecurringExpensesPage({
                         className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80 whitespace-nowrap text-left"
                       >
                         <Pencil className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span>Chỉnh sửa</span>
+                        <span>Xem / Sửa (Đổi tên)</span>
                       </button>
                       {!paid && isEnabled && Number(it.amount) > 0 && (
                         <button
@@ -3430,29 +3604,30 @@ export function RecurringExpensesPage({
                           <span>Ghi chi kỳ {monthLabel}</span>
                         </button>
                       )}
-                      {!postedBefore ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOpenMenuId(null);
-                            setConfirmDeleteExp(it);
-                          }}
-                          className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 whitespace-nowrap text-left"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                          <span>Xóa khoản chi</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOpenMenuId(null);
-                            handleToggleActive(it.id);
-                          }}
-                          className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80 whitespace-nowrap text-left"
-                        >
-                          <span>{isEnabled ? 'Tạm dừng áp dụng' : 'Kích hoạt lại'}</span>
-                        </button>
+                      {!isCancelled && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              handleToggleActive(it.id);
+                            }}
+                            className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80 whitespace-nowrap text-left"
+                          >
+                            <span>{isEnabled ? 'Tạm dừng' : 'Kích hoạt lại'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              setConfirmDeleteExp(it);
+                            }}
+                            className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 whitespace-nowrap text-left"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>Hủy khoản chi</span>
+                          </button>
+                        </>
                       )}
                     </div>
                   )}
@@ -3635,13 +3810,13 @@ export function RecurringExpensesPage({
       <ConfirmDialog
         open={Boolean(confirmDeleteExp)}
         tone="danger"
-        title="Xóa khoản chi định kỳ?"
+        title="Hủy khoản chi định kỳ?"
         description={
           confirmDeleteExp
-            ? `Bạn chắc chắn muốn xóa khoản chi "${confirmDeleteExp.title}" (${formatVnd(confirmDeleteExp.amount)})?`
+            ? `Khoản chi "${confirmDeleteExp.title}" (${formatVnd(confirmDeleteExp.amount)}) sẽ chuyển sang trạng thái Đã hủy và ẩn khỏi danh sách mặc định.`
             : ''
         }
-        confirmLabel="Xóa khoản chi"
+        confirmLabel="Hủy khoản chi"
         onClose={() => setConfirmDeleteExp(null)}
         onConfirm={() => {
           if (confirmDeleteExp) handleDelete(confirmDeleteExp.id);

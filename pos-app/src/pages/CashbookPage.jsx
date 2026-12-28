@@ -146,6 +146,7 @@ export default function CashbookPage({
   const [catQuery, setCatQuery] = useState('');
   const [catTypeFilter, setCatTypeFilter] = useState('ALL');
   const [catPnlFilter, setCatPnlFilter] = useState('ALL');
+  const [catStatusFilter, setCatStatusFilter] = useState('active'); // 'active' | 'cancelled' | 'all'
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState(null);
   useEffect(() => {
@@ -284,14 +285,22 @@ export default function CashbookPage({
 
   const effectiveCategories = useMemo(() => {
     const remote = Array.isArray(cashbookCategories) && cashbookCategories.length > 0
-      ? cashbookCategories.filter((c) => c && c.active !== false)
+      ? cashbookCategories.filter(Boolean)
       : localCatsFallback;
     return remote;
   }, [cashbookCategories, localCatsFallback]);
 
+  const activeCategories = useMemo(
+    () => effectiveCategories.filter((c) => c && c.active !== false && c.status !== 'cancelled'),
+    [effectiveCategories]
+  );
+
   const filteredCategories = useMemo(() => {
     const q = catQuery.trim().toLowerCase();
     return effectiveCategories.filter((c) => {
+      const isCancelled = c.active === false || c.status === 'cancelled';
+      if (catStatusFilter === 'active' && isCancelled) return false;
+      if (catStatusFilter === 'cancelled' && !isCancelled) return false;
       if (catTypeFilter !== 'ALL' && c.type !== catTypeFilter) return false;
       const inPnl = c.includeInPnl !== false;
       if (catPnlFilter === 'pnl' && !inPnl) return false;
@@ -303,7 +312,7 @@ export default function CashbookPage({
         String(c.pnlLabel || '').toLowerCase().includes(q)
       );
     });
-  }, [effectiveCategories, catQuery, catTypeFilter, catPnlFilter]);
+  }, [effectiveCategories, catQuery, catTypeFilter, catPnlFilter, catStatusFilter]);
 
   const saveCategoryDoc = async (payload) => {
     if (typeof onSaveSubdoc === 'function') {
@@ -318,12 +327,14 @@ export default function CashbookPage({
   };
 
   const deleteCategoryDoc = async (catId) => {
-    const softArchive = roleMode !== 'owner' && !isDemoMode;
+    const softArchive = true;
     if (typeof onDeleteSubdoc === 'function') {
       return onDeleteSubdoc('cashbookCategories', catId, { softArchive });
     }
     await deleteWorkspaceSubdoc(wsId, 'cashbookCategories', catId, { isDemoMode, softArchive });
-    setLocalCatsFallback((prev) => prev.filter((x) => x.id !== catId));
+    setLocalCatsFallback((prev) =>
+      prev.map((x) => (x.id === catId ? { ...x, active: false, status: 'cancelled' } : x))
+    );
   };
 
   const openCreateCatDrawer = () => {
@@ -373,6 +384,7 @@ export default function CashbookPage({
         includeInPnl: Boolean(catIncludeInPnl),
         note: catNote.trim(),
         active: true,
+        status: 'active',
       };
       await saveCategoryDoc(payload);
       onLogAudit?.(
@@ -678,6 +690,16 @@ export default function CashbookPage({
                   { value: 'non_pnl', label: 'Ngoài P&L' },
                 ]}
               />
+              <FilterDropdown
+                label="Trạng thái"
+                value={catStatusFilter}
+                onChange={setCatStatusFilter}
+                options={[
+                  { value: 'active', label: 'Đang áp dụng' },
+                  { value: 'cancelled', label: 'Đã hủy' },
+                  { value: 'all', label: 'Tất cả' },
+                ]}
+              />
             </>
           )}
 
@@ -712,7 +734,31 @@ export default function CashbookPage({
 
       {subTab === 'categories' ? (
         <div className="flex-1 min-h-0 overflow-auto">
-          <table className="w-full text-left border-collapse">
+          <MobileListView
+            isEmpty={filteredCategories.length === 0}
+            emptyText="Không tìm thấy loại phiếu Thu – Chi phù hợp."
+          >
+            {filteredCategories.map((cat) => {
+              const isIn = cat.type === 'in';
+              const isCancelled = cat.active === false || cat.status === 'cancelled';
+              return (
+                <MobileListRow
+                  key={`mob-cat-${cat.id}`}
+                  dimmed={isCancelled}
+                  onClick={() => openEditCatDrawer(cat)}
+                  title={cat.name}
+                  rightTop={
+                    <span className={isIn ? 'text-[var(--fdl-primary-text)]' : 'text-rose-600'}>
+                      {isIn ? 'Phiếu Thu' : 'Phiếu Chi'}
+                    </span>
+                  }
+                  subtitle={`${cat.id} • ${cat.pnlLabel || getPnlLabelByGroup(cat.type, cat.pnlGroup, cat.includeInPnl !== false)}`}
+                  rightBottom={isCancelled ? 'Đã hủy' : cat.includeInPnl !== false ? 'Tính P&L' : 'Ngoài P&L'}
+                />
+              );
+            })}
+          </MobileListView>
+          <table className="hidden md:table w-full text-left border-collapse">
             <thead>
               <tr className="text-xs font-semibold text-slate-700">
                 <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-32">Mã</th>
@@ -720,7 +766,7 @@ export default function CashbookPage({
                 <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-28">Phân loại</th>
                 <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Nhóm báo cáo P&amp;L</th>
                 <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-44">Tính vào Lãi / Lỗ (P&amp;L)</th>
-                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right w-24">Thao tác</th>
+                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-10"></th>
               </tr>
             </thead>
             <tbody>
@@ -734,14 +780,17 @@ export default function CashbookPage({
                 filteredCategories.map((cat) => {
                   const inPnl = cat.includeInPnl !== false;
                   const isIn = cat.type === 'in';
+                  const isCancelled = cat.active === false || cat.status === 'cancelled';
+                  const menuOpen = openMenuId === `cat_${cat.id}`;
                   return (
                     <tr
                       key={cat.id}
                       onClick={() => openEditCatDrawer(cat)}
-                      className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                      className={`group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${isCancelled ? 'opacity-60' : ''}`}
                     >
                       <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap">
-                        {cat.id}
+                        <div>{cat.id}</div>
+                        {isCancelled && <div className="font-sans text-[11px] font-semibold text-rose-600">Đã hủy</div>}
                       </td>
                       <td className="px-3.5 py-2.5">
                         <div className="text-[13px] font-medium text-slate-900">{cat.name}</div>
@@ -762,37 +811,53 @@ export default function CashbookPage({
                         <label className="inline-flex items-center gap-2 cursor-pointer select-none">
                           <input
                             type="checkbox"
-                            disabled={catSaving}
+                            disabled={catSaving || isCancelled}
                             checked={inPnl}
                             onChange={() => handleToggleCatPnl(cat)}
-                            className="w-4 h-4 accent-[var(--fdl-primary)] cursor-pointer"
+                            className="w-4 h-4 accent-[var(--fdl-primary)] cursor-pointer disabled:opacity-40"
                           />
                           <span className={`text-xs font-medium ${inPnl ? 'text-slate-900' : 'text-slate-500'}`}>
                             {inPnl ? 'Có tính P&L' : 'Ngoài P&L'}
                           </span>
                         </label>
                       </td>
-                      <td className="px-3.5 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => openEditCatDrawer(cat)}
-                            title="Chỉnh sửa"
-                            className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          {!cat.system && (
+                      <td className="px-3.5 py-2.5 text-right whitespace-nowrap relative" data-row-menu onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          aria-label={`Thao tác ${cat.id}`}
+                          onClick={() => setOpenMenuId(menuOpen ? null : `cat_${cat.id}`)}
+                          className="p-1.5 rounded-lg text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-700 hover:bg-slate-100 transition"
+                        >
+                          <MoreVertical className="w-4 h-4" />
+                        </button>
+                        {menuOpen && (
+                          <div className="absolute right-4 top-10 z-40 w-max min-w-[176px] rounded-xl border border-slate-200/90 bg-white shadow-xl p-1 text-left whitespace-nowrap animate-popover-in">
                             <button
                               type="button"
-                              onClick={() => setConfirmDeleteCat(cat)}
-                              title="Xóa loại phiếu"
-                              className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                openEditCatDrawer(cat);
+                              }}
+                              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                              <span>Xem / Sửa (Đổi tên)</span>
                             </button>
-                          )}
-                        </div>
+                            {!cat.system && !isCancelled && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  setConfirmDeleteCat(cat);
+                                }}
+                                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Hủy / Ngừng áp dụng</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -841,21 +906,27 @@ export default function CashbookPage({
           emptyText="Không có phiếu thu – chi nào phù hợp bộ lọc."
         >
           {filtered.map((c) => {
+            const isCancelled = c.status === 'cancelled';
             const typeLabel = c.type === 'in' ? 'Thu tiền' : c.type === 'out' ? 'Chi tiền' : 'Công nợ';
-            const typeDot = c.type === 'in' ? 'bg-emerald-600' : c.type === 'out' ? 'bg-rose-500' : 'bg-amber-500'; // semantic-status
-            const amountColor = c.type === 'in' ? 'text-emerald-700' : c.type === 'out' ? 'text-rose-600' : 'text-amber-600'; // semantic-status
+            const typeDot = isCancelled ? 'bg-rose-500' : c.type === 'in' ? 'bg-emerald-600' : c.type === 'out' ? 'bg-rose-500' : 'bg-amber-500'; // semantic-status
+            const amountColor = isCancelled ? 'text-slate-400 line-through' : c.type === 'in' ? 'text-emerald-700' : c.type === 'out' ? 'text-rose-600' : 'text-amber-600'; // semantic-status
             return (
               <MobileListRow
                 key={c.id}
+                dimmed={isCancelled}
                 onClick={() => printCashVoucher(c)}
                 title={c.title || c.id}
                 rightTop={<span className={amountColor}>{formatVnd(c.amount)}</span>}
                 subtitle={`${c.id || '-'} • ${c.dateStr || formatDateVN(c.date) || '-'}${c.partner ? ` • ${c.partner}` : ''}`}
                 rightBottom={
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700">
-                    <span className={`w-1.5 h-1.5 rounded-full ${typeDot}`} />
-                    {typeLabel}
-                  </span>
+                  isCancelled ? (
+                    <span className="text-[11px] font-semibold text-rose-600">Đã hủy</span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700">
+                      <span className={`w-1.5 h-1.5 rounded-full ${typeDot}`} />
+                      {typeLabel}
+                    </span>
+                  )
                 }
               />
             );
@@ -874,13 +945,19 @@ export default function CashbookPage({
             </tr>
           </thead>
           <tbody>
-            {filtered.map((c) => (
+            {filtered.map((c) => {
+              const isCancelled = c.status === 'cancelled';
+              return (
               <tr
                 key={c.id}
-                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                onClick={() => printCashVoucher(c)}
+                className={`group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${isCancelled ? 'opacity-65' : ''}`}
               >
                 <td className="px-3.5 py-2.5 text-xs font-mono font-medium text-slate-900 tabular-nums whitespace-nowrap">
-                  {c.id || '-'}
+                  <div>{c.id || '-'}</div>
+                  {isCancelled && (
+                    <div className="font-sans text-[11px] font-semibold text-rose-600">Đã hủy</div>
+                  )}
                 </td>
                 <td className="px-3.5 py-2.5 text-xs font-light text-slate-900 tabular-nums whitespace-nowrap">
                   {c.dateStr || formatDateVN(c.date) || '-'}
@@ -940,17 +1017,17 @@ export default function CashbookPage({
                 >
                   {formatVnd(c.amount)}
                 </td>
-                <td className="px-3.5 py-2.5 text-right relative" data-row-menu>
+                <td className="px-3.5 py-2.5 text-right relative" data-row-menu onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
                     onClick={() => setOpenMenuId(openMenuId === c.id ? null : c.id)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    className="p-1.5 rounded-lg text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-700 hover:bg-slate-100 transition"
                     aria-label="Tùy chọn phiếu"
                   >
                     <MoreVertical className="w-4 h-4" />
                   </button>
                   {openMenuId === c.id && (
-                    <div className="absolute right-4 top-10 z-40 w-max min-w-[168px] rounded-xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left whitespace-nowrap">
+                    <div className="absolute right-4 top-10 z-40 w-max min-w-[168px] rounded-xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left whitespace-nowrap animate-popover-in">
                       <button
                         type="button"
                         onClick={() => {
@@ -960,24 +1037,27 @@ export default function CashbookPage({
                         className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                       >
                         <Printer className="w-3.5 h-3.5 text-slate-500" />
-                        <span>In phiếu Thu / Chi</span>
+                        <span>Xem / In phiếu</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpenMenuId(null);
-                          setConfirmDeleteRow(c);
-                        }}
-                        className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Xóa giao dịch</span>
-                      </button>
+                      {!isCancelled && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            setConfirmDeleteRow(c);
+                          }}
+                          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Hủy phiếu</span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </td>
               </tr>
-            ))}
+              );
+            })}
             {filtered.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-4 py-12 text-center text-xs font-light text-slate-900">
@@ -1055,7 +1135,7 @@ export default function CashbookPage({
           </div>
         </div>
 
-        {effectiveCategories.filter((c) => c.type === type).length > 0 && (
+        {activeCategories.filter((c) => c.type === type).length > 0 && (
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">Loại phiếu Thu – Chi</label>
             <SaasSelect
@@ -1064,7 +1144,7 @@ export default function CashbookPage({
               placeholder="Chọn loại phiếu Thu – Chi..."
               onChange={(cid) => {
                 setSelectedCashbookCatId(cid);
-                const found = effectiveCategories.find((c) => c.id === cid);
+                const found = activeCategories.find((c) => c.id === cid);
                 if (found) {
                   setIncludeInPnl(found.includeInPnl !== false);
                   if (!title.trim()) setTitle(found.name);
@@ -1072,7 +1152,7 @@ export default function CashbookPage({
               }}
               options={[
                 { value: '', label: '-- Chọn loại phiếu --' },
-                ...effectiveCategories
+                ...activeCategories
                   .filter((c) => c.type === type)
                   .map((c) => ({
                     value: c.id,
@@ -1387,22 +1467,22 @@ export default function CashbookPage({
       <ConfirmDialog
         open={Boolean(confirmDeleteCat)}
         tone="danger"
-        title="Xóa loại phiếu Thu – Chi?"
+        title="Hủy / Ngừng áp dụng loại phiếu Thu – Chi?"
         description={
           confirmDeleteCat
-            ? `Bạn chắc chắn muốn xóa loại phiếu "${confirmDeleteCat.name}" (${confirmDeleteCat.id})? Các phiếu Thu – Chi đã lập trước đó vẫn được giữ nguyên.`
+            ? `Loại phiếu "${confirmDeleteCat.name}" (${confirmDeleteCat.id}) sẽ chuyển sang trạng thái Đã hủy và ẩn khỏi danh sách chọn. Các phiếu Thu – Chi đã lập trước đó vẫn được giữ nguyên.`
             : ''
         }
-        confirmLabel="Xóa loại phiếu"
+        confirmLabel="Xác nhận hủy"
         onClose={() => setConfirmDeleteCat(null)}
         onConfirm={async () => {
           if (confirmDeleteCat) {
             try {
               await deleteCategoryDoc(confirmDeleteCat.id);
-              onLogAudit?.('DELETE', 'Loại phiếu Thu – Chi', `Xóa loại phiếu "${confirmDeleteCat.name}" (${confirmDeleteCat.id})`);
-              onToast?.(`Đã xóa loại phiếu "${confirmDeleteCat.name}".`, 'success');
+              onLogAudit?.('CANCEL', 'Loại phiếu Thu – Chi', `Hủy / Ngừng áp dụng loại phiếu "${confirmDeleteCat.name}" (${confirmDeleteCat.id})`);
+              onToast?.(`Đã hủy loại phiếu "${confirmDeleteCat.name}".`, 'success');
             } catch (err) {
-              onToast?.(`Không thể xóa loại phiếu: ${err?.message || 'Thử lại sau'}`, 'error');
+              onToast?.(`Không thể hủy loại phiếu: ${err?.message || 'Thử lại sau'}`, 'error');
             }
           }
         }}
@@ -1414,10 +1494,10 @@ export default function CashbookPage({
         title="Xác nhận hủy phiếu Thu – Chi"
         description={
           confirmDeleteRow
-            ? `Bạn chắc chắn muốn xóa giao dịch ${confirmDeleteRow.id} ("${confirmDeleteRow.title}" — ${formatVnd(confirmDeleteRow.amount)})? Thao tác này không thể hoàn tác.`
+            ? `Phiếu ${confirmDeleteRow.id} ("${confirmDeleteRow.title}" — ${formatVnd(confirmDeleteRow.amount)}) sẽ chuyển sang trạng thái Đã hủy và không tính vào dòng tiền / P&L.`
             : ''
         }
-        confirmLabel="Xóa giao dịch"
+        confirmLabel="Xác nhận hủy phiếu"
         onClose={() => setConfirmDeleteRow(null)}
         onConfirm={() => {
           if (confirmDeleteRow) handleDelete(confirmDeleteRow);

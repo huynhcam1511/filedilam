@@ -758,13 +758,20 @@ function findProvinceEntry(provinceName) {
   const exact = VN_ADMIN_LEVEL2.find((p) => p.name === raw);
   if (exact) return exact;
   const norm = normalizeVnSearch(raw);
-  const stripped = stripProvincePrefix(norm);
+  const noDotNorm = norm.replace(/\./g, ' ').replace(/\s+/g, ' ').trim();
+  const compactNorm = norm.replace(/[.\s]+/g, '');
+  const stripped = stripProvincePrefix(noDotNorm);
   const byName = VN_ADMIN_LEVEL2.find((p) => {
     const pn = normalizeVnSearch(p.name);
-    return pn === norm || stripProvincePrefix(pn) === stripped;
+    const pStripped = stripProvincePrefix(pn.replace(/\./g, ' ').replace(/\s+/g, ' ').trim());
+    return pn === norm || pStripped === stripped;
   });
   if (byName) return byName;
-  const aliasTarget = PROVINCE_SEARCH_ALIASES[norm] || PROVINCE_SEARCH_ALIASES[stripped];
+  const aliasTarget =
+    PROVINCE_SEARCH_ALIASES[norm] ||
+    PROVINCE_SEARCH_ALIASES[noDotNorm] ||
+    PROVINCE_SEARCH_ALIASES[compactNorm] ||
+    PROVINCE_SEARCH_ALIASES[stripped];
   if (aliasTarget) {
     return VN_ADMIN_LEVEL2.find((p) => p.name === aliasTarget) || null;
   }
@@ -824,4 +831,140 @@ export function searchWards(provinceName, query = '') {
   const q = normalizeVnSearch(query);
   if (!q) return wards;
   return wards.filter((w) => normalizeVnSearch(w).includes(q));
+}
+
+function stripWardPrefix(norm) {
+  return norm.replace(/^(phuong|p\.?|xa|x\.?|thi tran|tt\.?)\s+/i, '').trim();
+}
+
+function stripParenSuffix(norm) {
+  return norm.replace(/\s*\([^)]*\)\s*$/, '').trim();
+}
+
+function looksLikeWardSegment(segment) {
+  const n = normalizeVnSearch(segment);
+  return /^(phuong|p\.?|xa|x\.?|thi tran|tt\.?)\s+/i.test(n);
+}
+
+function looksLikeDistrictSegment(segment) {
+  const n = normalizeVnSearch(segment);
+  return /^(quan|q\.?|huyen|h\.?|thi xa|tx\.?|thanh pho|tp\.?)\s+/i.test(n);
+}
+
+function matchWardInProvince(provinceName, wardCandidate) {
+  const raw = String(wardCandidate || '').trim();
+  if (!raw || !provinceName) return '';
+  const wards = getWardsByProvince(provinceName);
+  if (wards.length === 0) return '';
+  const candNorm = normalizeVnSearch(raw);
+  const exact = wards.find((w) => normalizeVnSearch(w) === candNorm);
+  if (exact) return exact;
+
+  const candBase = stripParenSuffix(candNorm);
+  const candCore = stripWardPrefix(candBase);
+  const matched = wards.find((w) => {
+    const wn = normalizeVnSearch(w);
+    const wBase = stripParenSuffix(wn);
+    if (wBase === candBase) return true;
+    return Boolean(candCore) && stripWardPrefix(wBase) === candCore;
+  });
+  return matched || '';
+}
+
+export function parseLegacyShippingAddress(rawAddress = '') {
+  const raw = String(rawAddress || '').trim();
+  if (!raw) {
+    return { shippingProvince: '', shippingWard: '', shippingAddressDetail: '' };
+  }
+  const parts = raw.split(',').map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2) {
+    return { shippingProvince: '', shippingWard: '', shippingAddressDetail: raw };
+  }
+
+  const provEntry = findProvinceEntry(parts[parts.length - 1]);
+  if (!provEntry) {
+    return { shippingProvince: '', shippingWard: '', shippingAddressDetail: raw };
+  }
+  const shippingProvince = provEntry.name;
+
+  if (parts.length === 2) {
+    const matchedWard = matchWardInProvince(shippingProvince, parts[0]);
+    if (matchedWard || looksLikeWardSegment(parts[0])) {
+      return {
+        shippingProvince,
+        shippingWard: matchedWard || parts[0],
+        shippingAddressDetail: '',
+      };
+    }
+    return {
+      shippingProvince,
+      shippingWard: '',
+      shippingAddressDetail: parts[0],
+    };
+  }
+
+  // parts.length >= 3
+  const secondLast = parts[parts.length - 2];
+  const matchedWard = matchWardInProvince(shippingProvince, secondLast);
+  if (matchedWard || looksLikeWardSegment(secondLast)) {
+    return {
+      shippingProvince,
+      shippingWard: matchedWard || secondLast,
+      shippingAddressDetail: parts.slice(0, -2).join(', '),
+    };
+  }
+
+  // Legacy 3-level address: e.g. "123 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh"
+  if (parts.length >= 4 && looksLikeDistrictSegment(secondLast)) {
+    const thirdLast = parts[parts.length - 3];
+    const matchedThird = matchWardInProvince(shippingProvince, thirdLast);
+    if (matchedThird || looksLikeWardSegment(thirdLast)) {
+      return {
+        shippingProvince,
+        shippingWard: matchedThird || thirdLast,
+        shippingAddressDetail: parts.slice(0, -3).join(', '),
+      };
+    }
+  }
+
+  return {
+    shippingProvince,
+    shippingWard: '',
+    shippingAddressDetail: parts.slice(0, -1).join(', '),
+  };
+}
+
+export function extractAddressDetailFromFull(fullAddr = '', ward = '', province = '') {
+  const raw = String(fullAddr || '').trim();
+  if (!raw) return '';
+  const parts = raw.split(',').map((p) => p.trim()).filter(Boolean);
+  if (parts.length === 0) return '';
+
+  const cleanProv = String(province || '').trim();
+  if (cleanProv && parts.length > 0) {
+    const lastPart = parts[parts.length - 1];
+    const lastProv = findProvinceEntry(lastPart)?.name || '';
+    const targetProv = findProvinceEntry(cleanProv)?.name || '';
+    if (
+      normalizeVnSearch(lastPart) === normalizeVnSearch(cleanProv) ||
+      (targetProv && lastProv === targetProv)
+    ) {
+      parts.pop();
+    }
+  }
+
+  const cleanWard = String(ward || '').trim();
+  if (cleanWard && parts.length > 0) {
+    const lastPart = parts[parts.length - 1];
+    const lastNorm = normalizeVnSearch(lastPart);
+    const wardNorm = normalizeVnSearch(cleanWard);
+    if (
+      lastNorm === wardNorm ||
+      stripParenSuffix(lastNorm) === stripParenSuffix(wardNorm)
+    ) {
+      parts.pop();
+    }
+  }
+
+  return parts.join(', ');
 }

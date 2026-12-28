@@ -232,6 +232,7 @@ export function HrStaffPage({
   const [query, setQuery] = useState('');
   const [roleQuery, setRoleQuery] = useState('');
   const [loginFilter, setLoginFilter] = useState('ALL');
+  const [staffStatusFilter, setStaffStatusFilter] = useState('active'); // 'active' | 'cancelled' | 'all'
   const [selectedRoleId, setSelectedRoleId] = useState('manager');
   const [roleDrawerOpen, setRoleDrawerOpen] = useState(false);
   const [editingRoleDoc, setEditingRoleDoc] = useState(null);
@@ -492,7 +493,11 @@ export function HrStaffPage({
 
   useEffect(() => {
     if (!openMenuId) return undefined;
-    const onDocDown = () => setOpenMenuId('');
+    const onDocDown = (e) => {
+      if (!e.target?.closest?.('[data-row-menu]')) {
+        setOpenMenuId('');
+      }
+    };
     const onKeyDown = (e) => {
       if (e.key === 'Escape') setOpenMenuId('');
     };
@@ -631,6 +636,9 @@ export function HrStaffPage({
   const filteredStaff = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (staffList || []).filter((emp) => {
+      const isCancelled = emp.status === 'cancelled';
+      if (staffStatusFilter === 'active' && isCancelled) return false;
+      if (staffStatusFilter === 'cancelled' && !isCancelled) return false;
       const empHasLogin = hasStaffLogin(emp);
       if (loginFilter === 'has_login' && !empHasLogin) return false;
       if (loginFilter === 'no_login' && empHasLogin) return false;
@@ -644,7 +652,7 @@ export function HrStaffPage({
         cleanId.includes(q)
       );
     });
-  }, [staffList, query, loginFilter]);
+  }, [staffList, query, loginFilter, staffStatusFilter]);
 
   const editingEmp = useMemo(
     () => (editingId ? (staffList || []).find((e) => e.id === editingId) || null : null),
@@ -652,7 +660,7 @@ export function HrStaffPage({
   );
 
   const loginQuotaCheck = useMemo(
-    () => canAssignStaffLogin(staffList, editingId, form.accessRole, limits),
+    () => canAssignStaffLogin((staffList || []).filter((e) => e.status !== 'cancelled'), editingId, form.accessRole, limits),
     [staffList, editingId, form.accessRole, limits]
   );
 
@@ -1084,6 +1092,16 @@ export function HrStaffPage({
                   { value: 'no_login', label: 'Chưa cấp TK' },
                 ]}
               />
+              <FilterDropdown
+                label="Trạng thái"
+                value={staffStatusFilter}
+                onChange={setStaffStatusFilter}
+                options={[
+                  { value: 'active', label: 'Đang hoạt động' },
+                  { value: 'cancelled', label: 'Đã hủy' },
+                  { value: 'all', label: 'Tất cả' },
+                ]}
+              />
             </>
           ) : subTab === 'roles' ? (
             <div className="relative w-44 xl:w-56 min-w-0 shrink">
@@ -1235,7 +1253,8 @@ export function HrStaffPage({
               const empHasLogin = hasStaffLogin(emp);
               const empLocked = Boolean(emp.accountLocked);
               const cleanIdentity = formatUserIdentity(emp.loginPhone || emp.loginEmail || emp.phone);
-              const isInactive = emp.status === 'inactive';
+              const isCancelled = emp.status === 'cancelled';
+              const isInactive = isCancelled || emp.status === 'inactive';
               return (
                 <MobileListRow
                   key={`mob-${emp.id}`}
@@ -1246,13 +1265,15 @@ export function HrStaffPage({
                   }}
                   title={`${emp.name} (${emp.role || 'Nhân viên'})`}
                   rightTop={
-                    <span className={isInactive ? 'text-slate-500 font-medium' : 'text-[var(--fdl-primary-text)]'}>
-                      {isInactive ? 'Nghỉ việc' : 'Đang làm'}
+                    <span className={isCancelled ? 'text-rose-600 font-medium' : isInactive ? 'text-slate-500 font-medium' : 'text-[var(--fdl-primary-text)]'}>
+                      {isCancelled ? 'Đã hủy' : isInactive ? 'Nghỉ việc' : 'Đang làm'}
                     </span>
                   }
                   subtitle={`${emp.id} • ${cleanIdentity || emp.phone || 'Chưa có SĐT'}`}
                   rightBottom={
-                    empLocked
+                    isCancelled
+                      ? 'Đã hủy'
+                      : empLocked
                       ? 'Đã khóa TK'
                       : empHasLogin
                       ? emp.accessRole === 'manager'
@@ -1301,7 +1322,8 @@ export function HrStaffPage({
                       : Number(emp.payPerShift ?? emp.shiftRate ?? 0);
                 const rateSuffix = empSalaryType === 'hourly' ? '/giờ' : empSalaryType === 'monthly' ? '/tháng' : '/ca';
                 const commRate = Number(emp.commissionRate) || 0;
-                const isInactive = emp.status === 'inactive';
+                const isCancelled = emp.status === 'cancelled';
+                const isInactive = isCancelled || emp.status === 'inactive';
                 const menuOpen = openMenuId === emp.id;
                 const isExpanded = expandedStaffId === emp.id;
                 const empRole = emp.accessRole === 'manager' ? 'manager' : 'staff';
@@ -1387,15 +1409,15 @@ export function HrStaffPage({
                     <td className="px-3.5 py-2.5 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-                          isInactive ? 'text-slate-400' : 'text-[var(--fdl-primary-text)]'
+                          isCancelled ? 'text-rose-600' : isInactive ? 'text-slate-400' : 'text-[var(--fdl-primary-text)]'
                         }`}
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            isInactive ? 'bg-slate-300' : 'bg-[var(--fdl-primary)]'
+                            isCancelled ? 'bg-rose-500' : isInactive ? 'bg-slate-300' : 'bg-[var(--fdl-primary)]'
                           }`}
                         />
-                        <span>{isInactive ? 'Đã nghỉ' : 'Đang làm'}</span>
+                        <span>{isCancelled ? 'Đã hủy' : isInactive ? 'Đã nghỉ' : 'Đang làm'}</span>
                       </span>
                     </td>
                     <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
@@ -1416,116 +1438,91 @@ export function HrStaffPage({
                     <td className="px-3.5 py-2.5 text-xs font-normal text-slate-900 text-right tabular-nums whitespace-nowrap">
                       {weekSlots} ca
                     </td>
-                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap relative" onClick={(e) => e.stopPropagation()}>
-                      <div className="inline-flex items-center gap-1">
-                        {empHasLogin && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setResetPwdEmp(emp);
-                              setResetPwdValue('');
-                              setResetPwdShow(false);
-                              setResetPwdError('');
-                            }}
-                            title="Đổi / Cấp lại mật khẩu"
-                            aria-label="Đổi / Cấp lại mật khẩu"
-                            className="p-1.5 rounded-md text-slate-400 hover:text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)]"
-                          >
-                            <KeyRound className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                    <td data-row-menu className="px-3.5 py-2.5 text-right whitespace-nowrap relative" onClick={(e) => e.stopPropagation()}>
+                      <div className="relative inline-block">
                         <button
                           type="button"
-                          onClick={() => openEditDrawer(emp)}
-                          title="Chỉnh sửa hồ sơ"
-                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100"
+                          aria-label={`Thao tác ${emp.id}`}
+                          onClick={() => setOpenMenuId((cur) => (cur === emp.id ? '' : emp.id))}
+                          className="p-1.5 rounded-md text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-800 hover:bg-slate-100 transition"
                         >
-                          <Pencil className="w-3.5 h-3.5" />
+                          <MoreVertical className="w-4 h-4" />
                         </button>
-                        <div className="relative">
-                          <button
-                            type="button"
-                            aria-label="Thao tác tài khoản"
-                            onClick={() => setOpenMenuId((cur) => (cur === emp.id ? '' : emp.id))}
-                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100"
-                          >
-                            <MoreVertical className="w-3.5 h-3.5" />
-                          </button>
-                          {menuOpen && (
-                            <div
-                              onMouseDown={(e) => e.stopPropagation()}
-                              className="absolute right-0 top-8 z-40 w-52 rounded-xl border border-slate-200 bg-white shadow-xl p-1 space-y-0.5 text-left"
+                        {menuOpen && (
+                          <div className="absolute right-0 top-8 z-40 w-52 rounded-xl border border-slate-200 bg-white shadow-xl p-1 space-y-0.5 text-left animate-popover-in">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId('');
+                                openEditDrawer(emp);
+                              }}
+                              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                             >
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuId('');
-                                  openEditDrawer(emp);
-                                }}
-                                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                              >
-                                <Pencil className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                <span>Chỉnh sửa hồ sơ</span>
-                              </button>
-                              {empHasLogin && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenMenuId('');
-                                      setResetPwdEmp(emp);
-                                      setResetPwdValue('');
-                                      setResetPwdShow(false);
-                                      setResetPwdError('');
-                                    }}
-                                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                                  >
-                                    <KeyRound className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                    <span>Đổi / Cấp lại mật khẩu</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenMenuId('');
-                                      setConfirmLockEmp(emp);
-                                    }}
-                                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                                  >
-                                    {empLocked ? (
-                                      <Unlock className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
-                                    ) : (
-                                      <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                    )}
-                                    <span>{empLocked ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenMenuId('');
-                                      setConfirmRevokeEmp(emp);
-                                    }}
-                                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50"
-                                  >
-                                    <ShieldOff className="w-3.5 h-3.5 shrink-0" />
-                                    <span>Thu hồi quyền đăng nhập</span>
-                                  </button>
-                                </>
-                              )}
-                              <div className="my-1 border-t border-slate-100" />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuId('');
-                                  setConfirmDeleteEmp(emp);
-                                }}
-                                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
-                              >
-                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                                <span>Xóa hồ sơ nhân viên</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
+                              <Pencil className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span>Xem / Sửa hồ sơ</span>
+                            </button>
+                            {empHasLogin && !isCancelled && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId('');
+                                    setResetPwdEmp(emp);
+                                    setResetPwdValue('');
+                                    setResetPwdShow(false);
+                                    setResetPwdError('');
+                                  }}
+                                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  <KeyRound className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                  <span>Đổi / Cấp lại MK</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId('');
+                                    setConfirmLockEmp(emp);
+                                  }}
+                                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  {empLocked ? (
+                                    <Unlock className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
+                                  ) : (
+                                    <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                  )}
+                                  <span>{empLocked ? 'Mở khóa' : 'Khóa tài khoản'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId('');
+                                    setConfirmRevokeEmp(emp);
+                                  }}
+                                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50"
+                                >
+                                  <ShieldOff className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Thu hồi quyền</span>
+                                </button>
+                              </>
+                            )}
+                            {!isCancelled && (
+                              <>
+                                <div className="my-1 border-t border-slate-100" />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId('');
+                                    setConfirmDeleteEmp(emp);
+                                  }}
+                                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Hủy / Ngừng làm việc</span>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1791,14 +1788,16 @@ export function HrStaffPage({
 
                           {/* Bottom Action Bar */}
                           <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap">
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteEmp(emp)}
-                              className="h-8 px-3 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 transition"
-                            >
-                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                              <span>Xóa</span>
-                            </button>
+                            {!isCancelled ? (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteEmp(emp)}
+                                className="h-8 px-3 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 transition"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>Hủy / Ngừng làm việc</span>
+                              </button>
+                            ) : <span />}
 
                             <div className="flex items-center gap-2 flex-wrap">
                               <button
@@ -1863,7 +1862,8 @@ export function HrStaffPage({
               const empHasLogin = hasStaffLogin(emp);
               const empLocked = Boolean(emp.accountLocked);
               const cleanIdentity = formatUserIdentity(emp.loginPhone || emp.loginEmail || emp.phone);
-              const isInactive = emp.status === 'inactive';
+              const isCancelled = emp.status === 'cancelled';
+              const isInactive = isCancelled || emp.status === 'inactive';
               return (
                 <MobileListRow
                   key={`mob-${emp.id}`}
@@ -1874,13 +1874,15 @@ export function HrStaffPage({
                   }}
                   title={`${emp.name} (${emp.role || 'Nhân viên'})`}
                   rightTop={
-                    <span className={isInactive ? 'text-slate-500 font-medium' : 'text-[var(--fdl-primary-text)]'}>
-                      {isInactive ? 'Nghỉ việc' : 'Đang làm'}
+                    <span className={isCancelled ? 'text-rose-600 font-medium' : isInactive ? 'text-slate-500 font-medium' : 'text-[var(--fdl-primary-text)]'}>
+                      {isCancelled ? 'Đã hủy' : isInactive ? 'Nghỉ việc' : 'Đang làm'}
                     </span>
                   }
                   subtitle={`${emp.id} • ${cleanIdentity || emp.phone || 'Chưa có SĐT'}`}
                   rightBottom={
-                    empLocked
+                    isCancelled
+                      ? 'Đã hủy'
+                      : empLocked
                       ? 'Đã khóa TK'
                       : empHasLogin
                       ? emp.accessRole === 'manager'
@@ -1924,7 +1926,7 @@ export function HrStaffPage({
                           placeholder="-- Trống --"
                           options={[
                             { value: '', label: '-- Trống --' },
-                            ...staffList.map((emp) => ({ value: emp.name, label: emp.name })),
+                            ...staffList.filter((emp) => emp.status !== 'cancelled').map((emp) => ({ value: emp.name, label: emp.name })),
                           ]}
                         />
                       </td>
@@ -1951,7 +1953,7 @@ export function HrStaffPage({
             {allRolesList.map((r) => {
               const isSelected = activeSelectedRole?.id === r.id;
               const memberCount = (staffList || []).filter(
-                (emp) => (emp.accessRole || 'staff') === r.id
+                (emp) => emp.status !== 'cancelled' && (emp.accessRole || 'staff') === r.id
               ).length;
               return (
                 <div
@@ -2824,17 +2826,17 @@ export function HrStaffPage({
       <ConfirmDialog
         open={Boolean(confirmDeleteEmp)}
         tone="danger"
-        title="Xác nhận xóa nhân viên"
+        title="Hủy / Ngừng làm việc nhân sự"
         description={
           confirmDeleteEmp
-            ? `Bạn chắc chắn muốn xóa hồ sơ ${confirmDeleteEmp.name} (${confirmDeleteEmp.id})?${
+            ? `Hồ sơ ${confirmDeleteEmp.name} (${confirmDeleteEmp.id}) sẽ chuyển sang trạng thái Đã hủy và ẩn khỏi danh sách nhân sự đang hoạt động (giữ nguyên lịch sử chấm công & lương).${
                 hasStaffLogin(confirmDeleteEmp)
                   ? ` Tài khoản ${formatUserIdentity(confirmDeleteEmp.loginPhone || confirmDeleteEmp.loginEmail)} sẽ đồng thời bị thu hồi quyền truy cập cửa hàng.`
                   : ''
               }`
             : ''
         }
-        confirmLabel="Xóa nhân viên"
+        confirmLabel="Xác nhận hủy"
         onClose={() => setConfirmDeleteEmp(null)}
         onConfirm={async () => {
           if (confirmDeleteEmp) {
@@ -2845,8 +2847,12 @@ export function HrStaffPage({
                 action: 'revoke',
               }).catch(() => {});
             }
-            onLocalStaffDelete?.(confirmDeleteEmp.id);
-            showToastMsg(`Đã xóa hồ sơ nhân viên ${confirmDeleteEmp.name}.`);
+            if (typeof onLocalStaffDelete === 'function') {
+              onLocalStaffDelete(confirmDeleteEmp.id);
+            } else {
+              onLocalStaffUpdate?.(confirmDeleteEmp.id, { status: 'cancelled', active: false, loginEnabled: false });
+            }
+            showToastMsg(`Đã chuyển hồ sơ nhân sự ${confirmDeleteEmp.name} sang Đã hủy.`);
           }
         }}
       />
@@ -2885,10 +2891,13 @@ export function HrPayrollPage({
   }, [initialSubTab]);
   const handledSeqRef = useRef(0);
   const [staffFilter, setStaffFilter] = useState('ALL');
+  const [attStatusFilter, setAttStatusFilter] = useState('active'); // 'active' | 'cancelled' | 'all'
   const [monthFilter, setMonthFilter] = useState(() => {
     const months = (attendance || []).map(extractMonthKeyFromRecord).filter(Boolean).sort();
     return months.length ? months[months.length - 1] : getMonthKey();
   });
+  const [openMenuId, setOpenMenuId] = useState('');
+  const [confirmCancelAtt, setConfirmCancelAtt] = useState(null);
   const [attDrawerOpen, setAttDrawerOpen] = useState(false);
   const [editingAtt, setEditingAtt] = useState(null);
   const [payDrawerEmp, setPayDrawerEmp] = useState(null);
@@ -2897,8 +2906,31 @@ export function HrPayrollPage({
   const [msg, setMsg] = useState('');
   const msgTone = 'ok';
 
+  useEffect(() => {
+    if (!openMenuId) return undefined;
+    const onDocDown = (e) => {
+      if (!e.target?.closest?.('[data-row-menu]')) {
+        setOpenMenuId('');
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setOpenMenuId('');
+    };
+    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openMenuId]);
+
+  const activeStaffList = useMemo(
+    () => (staffList || []).filter((e) => e && e.status !== 'cancelled'),
+    [staffList]
+  );
+
   const [attForm, setAttForm] = useState({
-    staffName: staffList[0]?.name || '',
+    staffName: activeStaffList[0]?.name || '',
     date: getTodayDmy(),
     checkIn: '08:00',
     checkOut: '',
@@ -2917,6 +2949,9 @@ export function HrPayrollPage({
 
   const filteredAttendance = useMemo(() => {
     return (attendance || []).filter((a) => {
+      const isCancelled = a.status === 'cancelled';
+      if (attStatusFilter === 'active' && isCancelled) return false;
+      if (attStatusFilter === 'cancelled' && !isCancelled) return false;
       if (staffFilter !== 'ALL' && a.staffName !== staffFilter) return false;
       if (monthFilter !== 'ALL') {
         const m = extractMonthKeyFromRecord(a);
@@ -2924,7 +2959,7 @@ export function HrPayrollPage({
       }
       return true;
     });
-  }, [attendance, staffFilter, monthFilter]);
+  }, [attendance, staffFilter, monthFilter, attStatusFilter]);
 
   const paidPayrollIds = useMemo(() => {
     const set = new Set();
@@ -2945,12 +2980,13 @@ export function HrPayrollPage({
 
   const payrollRows = useMemo(() => {
     const activeMonth = monthFilter === 'ALL' ? '' : monthFilter;
-    return (staffList || []).map((emp) => ({
+    const validAttendance = (attendance || []).filter((a) => a && a.status !== 'cancelled');
+    return activeStaffList.map((emp) => ({
       emp,
-      calc: computeEmployeePayroll(emp, attendance, roster, activeMonth, orders),
+      calc: computeEmployeePayroll(emp, validAttendance, roster, activeMonth, orders),
       paid: paidPayrollIds.has(emp.id),
     }));
-  }, [staffList, attendance, roster, monthFilter, orders, paidPayrollIds]);
+  }, [activeStaffList, attendance, roster, monthFilter, orders, paidPayrollIds]);
 
   const totalPayrollNet = useMemo(
     () => payrollRows.reduce((s, r) => s + r.calc.netPay, 0),
@@ -2962,7 +2998,7 @@ export function HrPayrollPage({
     const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     setEditingAtt(null);
     setAttForm({
-      staffName: staffList[0]?.name || '',
+      staffName: activeStaffList[0]?.name || '',
       date: getTodayDmy(),
       checkIn: hhmm,
       checkOut: '',
@@ -3069,6 +3105,21 @@ export function HrPayrollPage({
     setTimeout(() => setMsg(''), 2800);
   };
 
+  const handleCancelAttendance = (att) => {
+    if (!att) return;
+    const patch = { status: 'cancelled' };
+    onLocalAttendanceUpdate?.(att.id, patch);
+    if (user?.uid && wsId) {
+      setDoc(
+        doc(db, 'webapp_workspaces', wsId, 'attendance', att.id),
+        { ...patch, updatedAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+    }
+    setMsg(`Đã hủy lượt chấm công ${att.id} (${att.staffName}).`);
+    setTimeout(() => setMsg(''), 2800);
+  };
+
   const handleSettlePayroll = (row) => {
     if (row.paid || row.calc.netPay <= 0) return;
     const todayVn = formatIsoToVn(getTodayKey());
@@ -3148,15 +3199,27 @@ export function HrPayrollPage({
           />
 
           {subTab === 'attendance' && (
-            <FilterDropdown
-              label="Nhân viên"
-              value={staffFilter}
-              onChange={setStaffFilter}
-              options={[
-                { value: 'ALL', label: 'Tất cả nhân viên' },
-                ...staffList.map((e) => ({ value: e.name, label: e.name })),
-              ]}
-            />
+            <>
+              <FilterDropdown
+                label="Nhân viên"
+                value={staffFilter}
+                onChange={setStaffFilter}
+                options={[
+                  { value: 'ALL', label: 'Tất cả nhân viên' },
+                  ...activeStaffList.map((e) => ({ value: e.name, label: e.name })),
+                ]}
+              />
+              <FilterDropdown
+                label="Trạng thái"
+                value={attStatusFilter}
+                onChange={setAttStatusFilter}
+                options={[
+                  { value: 'active', label: 'Đang hoạt động' },
+                  { value: 'cancelled', label: 'Đã hủy' },
+                  { value: 'all', label: 'Tất cả' },
+                ]}
+              />
+            </>
           )}
 
           {subTab === 'payroll' && (
@@ -3202,38 +3265,28 @@ export function HrPayrollPage({
       {subTab === 'attendance' && (
         <div className="flex-1 min-h-0 overflow-auto">
           <MobileListView
-            isEmpty={filteredStaff.length === 0}
-            emptyText="Chưa có nhân viên nào phù hợp. Bấm + để khai báo hồ sơ."
+            isEmpty={filteredAttendance.length === 0}
+            emptyText="Chưa có lượt chấm công nào trong kỳ này."
           >
-            {filteredStaff.map((emp) => {
-              const empHasLogin = hasStaffLogin(emp);
-              const empLocked = Boolean(emp.accountLocked);
-              const cleanIdentity = formatUserIdentity(emp.loginPhone || emp.loginEmail || emp.phone);
-              const isInactive = emp.status === 'inactive';
+            {filteredAttendance.map((att) => {
+              const displayDate = att.dateStr || formatIsoToVn(att.date);
+              const computedHours = Number(att.hours) || computeAttendanceHours(att.checkIn, att.checkOut);
+              const isCancelled = att.status === 'cancelled';
               return (
                 <MobileListRow
-                  key={`mob-${emp.id}`}
-                  dimmed={isInactive}
-                  onClick={() => {
-                    setExpandedStaffId((cur) => (cur === emp.id ? null : emp.id));
-                    setActiveExpandTab('info');
-                  }}
-                  title={`${emp.name} (${emp.role || 'Nhân viên'})`}
+                  key={`mob-att-${att.id}`}
+                  dimmed={isCancelled}
+                  onClick={() => openEditAtt(att)}
+                  title={`${att.staffName} (${att.id})`}
                   rightTop={
-                    <span className={isInactive ? 'text-slate-500 font-medium' : 'text-[var(--fdl-primary-text)]'}>
-                      {isInactive ? 'Nghỉ việc' : 'Đang làm'}
-                    </span>
+                    isCancelled
+                      ? 'Đã hủy'
+                      : computedHours > 0
+                      ? `${computedHours}h${Number(att.otHours) > 0 ? ` (+${att.otHours}h OT)` : ''}`
+                      : 'Đang làm'
                   }
-                  subtitle={`${emp.id} • ${cleanIdentity || emp.phone || 'Chưa có SĐT'}`}
-                  rightBottom={
-                    empLocked
-                      ? 'Đã khóa TK'
-                      : empHasLogin
-                      ? emp.accessRole === 'manager'
-                        ? 'Quản lý'
-                        : 'Thu ngân'
-                      : 'Chưa cấp TK'
-                  }
+                  subtitle={`${displayDate} • ${att.checkIn || '—'} – ${att.checkOut || 'Đang làm'}`}
+                  rightBottom={att.note || att.shiftName || 'Chấm công'}
                 />
               );
             })}
@@ -3248,7 +3301,7 @@ export function HrPayrollPage({
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Tổng giờ</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Giờ OT</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Liên kết Ca / Ghi chú</th>
-                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right w-28"></th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 w-10"></th>
               </tr>
             </thead>
             <tbody>
@@ -3262,14 +3315,19 @@ export function HrPayrollPage({
               {filteredAttendance.map((att) => {
                 const displayDate = att.dateStr || formatIsoToVn(att.date);
                 const computedHours = Number(att.hours) || computeAttendanceHours(att.checkIn, att.checkOut);
+                const isCancelled = att.status === 'cancelled';
+                const menuOpen = openMenuId === `att_${att.id}`;
                 return (
                   <tr
                     key={att.id}
                     onClick={() => openEditAtt(att)}
-                    className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                    className={`group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${isCancelled ? 'opacity-60' : ''}`}
                   >
                     <td className="px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                      {att.id}
+                      <div>{att.id}</div>
+                      {isCancelled && (
+                        <div className="font-sans text-[11px] font-semibold text-rose-600">Đã hủy</div>
+                      )}
                     </td>
                     <td className="px-3.5 py-2.5 text-xs font-semibold text-slate-900 whitespace-nowrap">
                       {att.staffName}
@@ -3283,6 +3341,8 @@ export function HrPayrollPage({
                         <span>–</span>
                         {att.checkOut ? (
                           <span>{att.checkOut}</span>
+                        ) : isCancelled ? (
+                          <span className="text-rose-600 font-sans font-semibold">Đã hủy</span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[var(--fdl-primary-text)] font-sans font-semibold">
                             <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
@@ -3303,24 +3363,55 @@ export function HrPayrollPage({
                       )}
                       <span>{att.note || att.shiftName || '—'}</span>
                     </td>
-                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      {!att.checkOut ? (
-                        <button
-                          type="button"
-                          onClick={() => handleQuickCheckOut(att)}
-                          className="h-7 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold"
-                        >
-                          Ra Ca
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => openEditAtt(att)}
-                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                          title="Chỉnh sửa giờ công"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
+                    <td data-row-menu className="px-3.5 py-2.5 text-right whitespace-nowrap relative" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        aria-label={`Thao tác ${att.id}`}
+                        onClick={() => setOpenMenuId(menuOpen ? '' : `att_${att.id}`)}
+                        className="p-1.5 rounded-md text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-800 hover:bg-slate-100 transition"
+                      >
+                        <MoreVertical className="w-4 h-4" />
+                      </button>
+                      {menuOpen && (
+                        <div className="absolute right-4 top-10 z-40 w-44 rounded-xl border border-slate-200 bg-white shadow-xl p-1 space-y-0.5 text-left animate-popover-in">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId('');
+                              openEditAtt(att);
+                            }}
+                            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>Xem / Chỉnh sửa</span>
+                          </button>
+                          {!att.checkOut && !isCancelled && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId('');
+                                handleQuickCheckOut(att);
+                              }}
+                              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)]"
+                            >
+                              <Clock className="w-3.5 h-3.5 shrink-0" />
+                              <span>Ra Ca</span>
+                            </button>
+                          )}
+                          {!isCancelled && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId('');
+                                setConfirmCancelAtt(att);
+                              }}
+                              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>Hủy chấm công</span>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -3335,38 +3426,23 @@ export function HrPayrollPage({
       {subTab === 'payroll' && (
         <div className="flex-1 min-h-0 overflow-auto">
           <MobileListView
-            isEmpty={filteredStaff.length === 0}
-            emptyText="Chưa có nhân viên nào phù hợp. Bấm + để khai báo hồ sơ."
+            isEmpty={payrollRows.length === 0}
+            emptyText="Chưa có nhân viên nào phù hợp để tính lương."
           >
-            {filteredStaff.map((emp) => {
-              const empHasLogin = hasStaffLogin(emp);
-              const empLocked = Boolean(emp.accountLocked);
-              const cleanIdentity = formatUserIdentity(emp.loginPhone || emp.loginEmail || emp.phone);
-              const isInactive = emp.status === 'inactive';
+            {payrollRows.map((row) => {
+              const { emp, calc, paid } = row;
               return (
                 <MobileListRow
-                  key={`mob-${emp.id}`}
-                  dimmed={isInactive}
-                  onClick={() => {
-                    setExpandedStaffId((cur) => (cur === emp.id ? null : emp.id));
-                    setActiveExpandTab('info');
-                  }}
+                  key={`mob-pay-${emp.id}`}
+                  onClick={() => openPayAdjustDrawer(emp)}
                   title={`${emp.name} (${emp.role || 'Nhân viên'})`}
                   rightTop={
-                    <span className={isInactive ? 'text-slate-500 font-medium' : 'text-[var(--fdl-primary-text)]'}>
-                      {isInactive ? 'Nghỉ việc' : 'Đang làm'}
+                    <span className="font-bold text-[var(--fdl-primary-text)]">
+                      {formatVnd(calc.netPay)}
                     </span>
                   }
-                  subtitle={`${emp.id} • ${cleanIdentity || emp.phone || 'Chưa có SĐT'}`}
-                  rightBottom={
-                    empLocked
-                      ? 'Đã khóa TK'
-                      : empHasLogin
-                      ? emp.accessRole === 'manager'
-                        ? 'Quản lý'
-                        : 'Thu ngân'
-                      : 'Chưa cấp TK'
-                  }
+                  subtitle={`${emp.id} • ${calc.actualShifts} ca (${calc.totalHours}h)${calc.otHours > 0 ? ` • ${calc.otHours}h OT` : ''}`}
+                  rightBottom={paid ? 'Đã chi lương' : 'Chưa chi lương'}
                 />
               );
             })}
@@ -3383,11 +3459,13 @@ export function HrPayrollPage({
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Phụ cấp &amp; Thưởng</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Thực lĩnh</th>
                 <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Trạng thái</th>
+                <th className="sticky top-0 z-20 bg-white h-10 px-3.5 py-2.5 border-b border-slate-200 w-10"></th>
               </tr>
             </thead>
             <tbody>
               {payrollRows.map((row) => {
                 const { emp, calc, paid } = row;
+                const menuOpen = openMenuId === `pay_${emp.id}`;
                 const salaryRateLabel =
                   calc.salaryType === 'hourly'
                     ? `${formatVnd(calc.hourlyRate)}/giờ`
@@ -3434,21 +3512,52 @@ export function HrPayrollPage({
                     <td className="px-3.5 py-2.5 text-xs font-bold text-[var(--fdl-primary-text)] text-right tabular-nums whitespace-nowrap">
                       {formatVnd(calc.netPay)}
                     </td>
-                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                       {paid ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-700">
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--fdl-primary-text)]">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Đã chi lương</span>
                         </span>
                       ) : (
-                        <button
-                          type="button"
-                          disabled={calc.netPay <= 0}
-                          onClick={() => setConfirmPayRow(row)}
-                          className="h-7 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 text-white text-[11px] font-semibold transition"
-                        >
-                          Chốt &amp; Chi lương
-                        </button>
+                        <span className="text-xs font-light text-slate-900">Chưa chi</span>
+                      )}
+                    </td>
+                    <td data-row-menu className="px-3.5 py-2.5 text-right whitespace-nowrap relative" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        aria-label={`Thao tác lương ${emp.id}`}
+                        onClick={() => setOpenMenuId(menuOpen ? '' : `pay_${emp.id}`)}
+                        className="p-1.5 rounded-md text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-800 hover:bg-slate-100 transition"
+                      >
+                        <MoreVertical className="w-4 h-4" />
+                      </button>
+                      {menuOpen && (
+                        <div className="absolute right-4 top-10 z-40 w-52 rounded-xl border border-slate-200 bg-white shadow-xl p-1 space-y-0.5 text-left animate-popover-in">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId('');
+                              openPayAdjustDrawer(emp);
+                            }}
+                            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>Xem / Điều chỉnh phụ cấp</span>
+                          </button>
+                          {!paid && calc.netPay > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId('');
+                                setConfirmPayRow(row);
+                              }}
+                              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)]"
+                            >
+                              <Wallet className="w-3.5 h-3.5 shrink-0" />
+                              <span>Chốt &amp; Chi lương</span>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -3491,7 +3600,7 @@ export function HrPayrollPage({
               size="md"
               value={attForm.staffName}
               onChange={(val) => setAttForm((f) => ({ ...f, staffName: val }))}
-              options={staffList.map((e) => ({ value: e.name, label: `${e.name} — ${e.role}` }))}
+              options={activeStaffList.map((e) => ({ value: e.name, label: `${e.name} — ${e.role}` }))}
             />
           </div>
           <div>
@@ -3616,6 +3725,22 @@ export function HrPayrollPage({
           </div>
         </div>
       </SideDrawer>
+
+      <ConfirmDialog
+        open={Boolean(confirmCancelAtt)}
+        tone="danger"
+        title="Hủy lượt chấm công?"
+        description={
+          confirmCancelAtt
+            ? `Lượt chấm công ${confirmCancelAtt.id} (${confirmCancelAtt.staffName} — ${confirmCancelAtt.dateStr || formatIsoToVn(confirmCancelAtt.date)}) sẽ chuyển sang trạng thái Đã hủy và không tính vào bảng lương.`
+            : ''
+        }
+        confirmLabel="Xác nhận hủy"
+        onClose={() => setConfirmCancelAtt(null)}
+        onConfirm={() => {
+          if (confirmCancelAtt) handleCancelAttendance(confirmCancelAtt);
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmPayRow)}

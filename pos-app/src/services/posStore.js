@@ -1038,6 +1038,9 @@ export async function checkoutOrderTransaction({
   trackingCode = '',
   platformOrderId = '',
   shippingAddress = '',
+  shippingProvince = '',
+  shippingWard = '',
+  shippingAddressDetail = '',
   shippingStatus = '',
   expectedCodDate = '',
   platformFee = 0,
@@ -1156,6 +1159,13 @@ export async function checkoutOrderTransaction({
         ? Math.max(0, netAfterDeposit - resolvedCodAmount)
         : netAfterDeposit;
 
+    const cleanShippingProvince = String(shippingProvince || '').trim();
+    const cleanShippingWard = String(shippingWard || '').trim();
+    const cleanShippingDetail = String(shippingAddressDetail || '').trim();
+    const resolvedShippingAddress =
+      String(shippingAddress || '').trim() ||
+      [cleanShippingDetail, cleanShippingWard, cleanShippingProvince].filter(Boolean).join(', ');
+
     tx.set(orderRef, {
       id: orderId,
       orderMode: orderMode || (isDeliveryMode ? 'delivery' : 'standard'),
@@ -1192,7 +1202,10 @@ export async function checkoutOrderTransaction({
       carrier: carrier || '',
       trackingCode: trackingCode || '',
       platformOrderId: platformOrderId || '',
-      shippingAddress: shippingAddress || '',
+      shippingProvince: cleanShippingProvince,
+      shippingWard: cleanShippingWard,
+      shippingAddressDetail: cleanShippingDetail,
+      shippingAddress: resolvedShippingAddress,
       shippingStatus: normalizedShippingStatus,
       expectedCodDate: expectedCodDate || '',
       weightGram: Math.max(0, Number(weightGram) || 0),
@@ -1433,12 +1446,14 @@ export async function cancelStockInTransaction({
   record,
   linkedCashbookIds = [],
 }) {
-  if (!user?.uid || !wsId || !record?.id) return;
+  if (!user?.uid || !wsId || !record?.id) return { ok: true, mode: 'not_found_fallback' };
   const stockInRef = doc(db, 'webapp_workspaces', wsId, 'stock_ins', record.id);
 
-  await runTransaction(db, async (tx) => {
+  const txResult = await runTransaction(db, async (tx) => {
     const stockSnap = await tx.get(stockInRef);
-    if (!stockSnap.exists()) throw new Error('STOCK_SLIP_NOT_FOUND');
+    if (!stockSnap.exists()) {
+      return { ok: true, mode: 'not_found_fallback' };
+    }
     const curRecord = stockSnap.data() || {};
     if (curRecord.status === 'cancelled' || curRecord.stockRestored === true) {
       throw new Error('ALREADY_CANCELLED');
@@ -1497,7 +1512,9 @@ export async function cancelStockInTransaction({
         updatedAt: serverTimestamp(),
       });
     }
+    return { ok: true, mode: 'firestore' };
   });
+  return txResult || { ok: true, mode: 'firestore' };
 }
 
 export async function updateOrderShippingStatus(wsId, order, nextStatus, extra = {}) {

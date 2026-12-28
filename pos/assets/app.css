@@ -712,6 +712,9 @@ video {
 .mb-4 {
   margin-bottom: 1rem;
 }
+.ml-1 {
+  margin-left: 0.25rem;
+}
 .ml-1\.5 {
   margin-left: 0.375rem;
 }
@@ -720,9 +723,6 @@ video {
 }
 .ml-auto {
   margin-left: auto;
-}
-.mr-1 {
-  margin-right: 0.25rem;
 }
 .mr-1\.5 {
   margin-right: 0.375rem;
@@ -1080,8 +1080,11 @@ video {
 .min-w-\[176px\] {
   min-width: 176px;
 }
-.min-w-\[192px\] {
-  min-width: 192px;
+.min-w-\[190px\] {
+  min-width: 190px;
+}
+.min-w-\[196px\] {
+  min-width: 196px;
 }
 .min-w-\[200px\] {
   min-width: 200px;
@@ -2768,11 +2771,6 @@ body.fdl-app-locked {
 
 .hover\:bg-\[var\(--fdl-primary-soft\)\]:hover {
   background-color: var(--fdl-primary-soft);
-}
-
-.hover\:bg-amber-100:hover {
-  --tw-bg-opacity: 1;
-  background-color: rgb(254 243 199 / var(--tw-bg-opacity, 1));
 }
 
 .hover\:bg-amber-50:hover {

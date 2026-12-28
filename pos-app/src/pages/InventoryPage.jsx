@@ -237,6 +237,7 @@ export default function InventoryPage({
   }, [catalogs]);
   const [query, setQuery] = useState('');
   const [stockKindFilter, setStockKindFilter] = useState('all'); // 'all' | 'prd' | 'sem' | 'mat'
+  const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'cancelled' | 'all'
   const [drawerMode, setDrawerMode] = useState(null); // null | 'product' | 'edit' | 'settings' | 'recipe' | 'waste' | 'prep' | 'stocktake'
   const [prepTargetId, setPrepTargetId] = useState('');
   const [prepQty, setPrepQty] = useState('5');
@@ -549,31 +550,60 @@ export default function InventoryPage({
     [catalogs]
   );
 
-  const effectiveCategories = useMemo(() => {
+  const allCategories = useMemo(() => {
     const src = Array.isArray(productCategories) && productCategories.length > 0 ? productCategories : localCategories;
-    return src.filter((c) => c && c.active !== false);
+    return src.filter(Boolean);
   }, [productCategories, localCategories]);
 
-  const effectiveOptionGroups = useMemo(() => {
+  const allOptionGroups = useMemo(() => {
     const src = Array.isArray(optionGroups) && optionGroups.length > 0 ? optionGroups : localOptionGroups;
-    return src.filter((g) => g && g.active !== false);
+    return src.filter(Boolean);
   }, [optionGroups, localOptionGroups]);
 
-  const effectiveCombos = useMemo(() => {
+  const allCombos = useMemo(() => {
     const src = Array.isArray(combos) && combos.length > 0 ? combos : localCombos;
-    return src.filter((c) => c && c.active !== false);
+    return src.filter(Boolean);
   }, [combos, localCombos]);
 
-  const effectivePriceBooks = useMemo(() => {
+  const allPriceBooks = useMemo(() => {
     const src = Array.isArray(priceBooks) && priceBooks.length > 0 ? priceBooks : localPriceBooks;
-    return src.filter((b) => b && b.active !== false);
+    return src.filter(Boolean);
   }, [priceBooks, localPriceBooks]);
+
+  const effectiveCategories = useMemo(
+    () => allCategories.filter((c) => c.active !== false && c.status !== 'cancelled'),
+    [allCategories]
+  );
+
+  const effectiveOptionGroups = useMemo(
+    () => allOptionGroups.filter((g) => g.active !== false && g.status !== 'cancelled'),
+    [allOptionGroups]
+  );
+
+  const effectiveCombos = useMemo(
+    () => allCombos.filter((c) => c.active !== false && c.status !== 'cancelled'),
+    [allCombos]
+  );
+
+  const effectivePriceBooks = useMemo(
+    () => allPriceBooks.filter((b) => b.active !== false && b.status !== 'cancelled'),
+    [allPriceBooks]
+  );
+
+  const matchSubStatus = (item) => {
+    const isCancelled = item?.active === false || item?.status === 'cancelled';
+    if (statusFilter === 'active') return !isCancelled;
+    if (statusFilter === 'cancelled') return isCancelled;
+    return true;
+  };
 
   const sellableProducts = useMemo(
     () =>
       (products || []).filter(
         (p) =>
           p &&
+          p.active !== false &&
+          p.status !== 'cancelled' &&
           !p.isMaterial &&
           !p.isSemiFinished &&
           !String(p.id || '').startsWith('MAT-') &&
@@ -599,16 +629,17 @@ export default function InventoryPage({
   };
 
   const removeSubdoc = async (subcol, docId) => {
-    const softArchive = roleMode !== 'owner' && !isDemoMode;
+    const softArchive = true;
     if (typeof onDeleteSubdoc === 'function') {
       return onDeleteSubdoc(subcol, docId, { softArchive });
     }
     await deleteWorkspaceSubdoc(wsId, subcol, docId, { isDemoMode, softArchive });
-    const filterer = (prev) => prev.filter((x) => x.id !== docId);
-    if (subcol === 'productCategories') setLocalCategories(filterer);
-    else if (subcol === 'optionGroups') setLocalOptionGroups(filterer);
-    else if (subcol === 'combos') setLocalCombos(filterer);
-    else if (subcol === 'priceBooks') setLocalPriceBooks(filterer);
+    const updater = (prev) =>
+      prev.map((x) => (x.id === docId ? { ...x, active: false, status: 'cancelled' } : x));
+    if (subcol === 'productCategories') setLocalCategories(updater);
+    else if (subcol === 'optionGroups') setLocalOptionGroups(updater);
+    else if (subcol === 'combos') setLocalCombos(updater);
+    else if (subcol === 'priceBooks') setLocalPriceBooks(updater);
   };
 
   const handleSeedCategoriesFromCatalog = async () => {
@@ -668,6 +699,7 @@ export default function InventoryPage({
         description: catForm.description.trim(),
         sortOrder: Math.max(0, Number(catForm.sortOrder) || 0),
         active: Boolean(catForm.active),
+        status: catForm.active ? 'active' : 'cancelled',
       });
       onLogAudit?.(editingCat ? 'UPDATE' : 'CREATE', 'Danh mục hàng hóa', `${editingCat ? 'Cập nhật' : 'Thêm'} danh mục "${cleanName}" (${catId})`);
       setMsg(editingCat ? `Đã cập nhật danh mục "${cleanName}".` : `Đã thêm danh mục "${cleanName}".`);
@@ -722,6 +754,7 @@ export default function InventoryPage({
         required: Boolean(optForm.required),
         options: cleanOpts,
         active: Boolean(optForm.active),
+        status: optForm.active ? 'active' : 'cancelled',
       });
       onLogAudit?.(editingOpt ? 'UPDATE' : 'CREATE', 'Nhóm lựa chọn', `${editingOpt ? 'Cập nhật' : 'Thêm'} nhóm "${cleanName}" (${optId})`);
       setMsg(editingOpt ? `Đã cập nhật nhóm "${cleanName}".` : `Đã thêm nhóm lựa chọn "${cleanName}".`);
@@ -793,6 +826,7 @@ export default function InventoryPage({
         retailTotal,
         items: cleanItems,
         active: Boolean(comboForm.active),
+        status: comboForm.active ? 'active' : 'cancelled',
       });
       onLogAudit?.(editingCombo ? 'UPDATE' : 'CREATE', 'Combo', `${editingCombo ? 'Cập nhật' : 'Thêm'} Combo "${cleanName}" (${cmbId})`);
       setMsg(editingCombo ? `Đã cập nhật Combo "${cleanName}".` : `Đã thêm Combo "${cleanName}".`);
@@ -858,6 +892,7 @@ export default function InventoryPage({
         note: pbForm.note.trim(),
         items: cleanItems,
         active: Boolean(pbForm.active),
+        status: pbForm.active ? 'active' : 'cancelled',
       });
       onLogAudit?.(editingPb ? 'UPDATE' : 'CREATE', 'Bảng giá / Thực đơn', `${editingPb ? 'Cập nhật' : 'Thêm'} bảng giá "${cleanName}" (${pbId})`);
       setMsg(editingPb ? `Đã cập nhật bảng giá "${cleanName}".` : `Đã thêm bảng giá "${cleanName}".`);
@@ -1012,7 +1047,9 @@ export default function InventoryPage({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter((p) => {
-      if (p.active === false) return false;
+      const isCancelled = p.active === false || p.status === 'cancelled';
+      if (statusFilter === 'active' && isCancelled) return false;
+      if (statusFilter === 'cancelled' && !isCancelled) return false;
       const idStr = String(p.id || '').toUpperCase();
       const catLow = String(p.category || '').toLowerCase();
       const isMat = p.isMaterial || idStr.startsWith('MAT-') || catLow === 'nguyên liệu';
@@ -1048,15 +1085,17 @@ export default function InventoryPage({
         (p.category || '').toLowerCase().includes(q);
       return matchQ;
     });
-  }, [products, query, stockKindFilter, isMaterialsMode]);
+  }, [products, query, stockKindFilter, statusFilter, isMaterialsMode]);
 
   const semiFinishedItems = useMemo(
     () =>
       products.filter(
         (p) =>
-          p.isSemiFinished ||
-          String(p.id || '').toUpperCase().startsWith('SEM-') ||
-          String(p.category || '').toLowerCase() === 'bán thành phẩm'
+          p.active !== false &&
+          p.status !== 'cancelled' &&
+          (p.isSemiFinished ||
+            String(p.id || '').toUpperCase().startsWith('SEM-') ||
+            String(p.category || '').toLowerCase() === 'bán thành phẩm')
       ),
     [products]
   );
@@ -1195,28 +1234,17 @@ export default function InventoryPage({
 
   const handleDeleteProduct = async (id) => {
     setOpenMenuId(null);
-    const hasUsedInOrders = (orders || []).some(
-      (o) => Array.isArray(o?.items) && o.items.some((it) => it?.id === id || it?.productId === id)
-    );
-    if (hasUsedInOrders) {
-      onLocalProductPatch?.(id, { active: false });
-      onLogAudit?.('ARCHIVE', 'Sản phẩm & Định lượng', `Ngừng kinh doanh mặt hàng đã phát sinh đơn ${id}`);
-      if (user?.uid && wsId && !isDemoMode) {
-        setDoc(
-          doc(db, 'webapp_workspaces', wsId, 'products', id),
-          { active: false, updatedAt: serverTimestamp() },
-          { merge: true }
-        ).catch(() => {});
-      }
-      setMsg(`Đã chuyển ${id} sang Ngừng kinh doanh (bảo toàn lịch sử đơn cũ).`);
-      return;
-    }
-    onLocalProductDelete?.(id);
-    onLogAudit?.('DELETE', 'Sản phẩm & Định lượng', `Xóa mặt hàng ${id}`);
+    const patch = { active: false, status: 'cancelled' };
+    onLocalProductPatch?.(id, patch);
+    onLogAudit?.('ARCHIVE', 'Sản phẩm & Định lượng', `Ngừng kinh doanh / Hủy mặt hàng ${id}`);
     if (user?.uid && wsId && !isDemoMode) {
-      deleteDoc(doc(db, 'webapp_workspaces', wsId, 'products', id)).catch(() => {});
+      setDoc(
+        doc(db, 'webapp_workspaces', wsId, 'products', id),
+        { ...patch, updatedAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
     }
-    setMsg(`Đã xóa mặt hàng ${id}.`);
+    setMsg(`Đã chuyển ${id} sang Ngừng kinh doanh / Đã hủy.`);
   };
 
   const handleSaveSettings = async (e) => {
@@ -1362,6 +1390,16 @@ export default function InventoryPage({
               ]}
             />
           )}
+          <FilterDropdown
+            label="Trạng thái"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: 'active', label: 'Đang hoạt động' },
+              { value: 'cancelled', label: 'Đã hủy' },
+              { value: 'all', label: 'Tất cả' },
+            ]}
+          />
           {msg && <span className="text-xs font-semibold text-[var(--fdl-primary-text)] truncate">{msg}</span>}
         </div>
 
@@ -1587,6 +1625,7 @@ export default function InventoryPage({
           {/* KPI Strip */}
           {(() => {
             const kpiSource = products.filter((p) => {
+              if (p.active === false || p.status === 'cancelled') return false;
               const idStr = String(p.id || '').toUpperCase();
               const catLow = String(p.category || '').toLowerCase();
               const isMatOrSem =
@@ -1644,20 +1683,26 @@ export default function InventoryPage({
           isEmpty={filtered.length === 0}
           emptyText="Không có sản phẩm nào phù hợp bộ lọc."
         >
-          {filtered.map((p) => (
-            <MobileListRow
-              key={p.id}
-              onClick={() => openEditDrawer(p)}
-              title={p.displayName || p.name}
-              rightTop={formatVnd(p.price)}
-              subtitle={`${p.id} • ${p.category || 'Sản phẩm'}`}
-              rightBottom={
-                p.isOutOfStock
-                  ? 'Tạm hết'
-                  : `Tồn: ${Number(p.stock) || 0}`
-              }
-            />
-          ))}
+          {filtered.map((p) => {
+            const isCancelled = p.active === false || p.status === 'cancelled';
+            return (
+              <MobileListRow
+                key={p.id}
+                dimmed={isCancelled}
+                onClick={() => openEditDrawer(p)}
+                title={p.displayName || p.name}
+                rightTop={formatVnd(p.price)}
+                subtitle={`${p.id} • ${p.category || 'Sản phẩm'}`}
+                rightBottom={
+                  isCancelled
+                    ? 'Đã hủy'
+                    : p.isOutOfStock
+                    ? 'Tạm hết'
+                    : `Tồn: ${Number(p.stock) || 0}`
+                }
+              />
+            );
+          })}
         </MobileListView>
         <table className="hidden md:table w-full text-left border-collapse">
           <thead>
@@ -1671,13 +1716,19 @@ export default function InventoryPage({
             </tr>
           </thead>
           <tbody>
-            {filtered.map((p) => (
+            {filtered.map((p) => {
+              const isCancelled = p.active === false || p.status === 'cancelled';
+              return (
               <tr
                 key={p.id}
-                className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                onClick={() => openEditDrawer(p)}
+                className={`group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${isCancelled ? 'opacity-60' : ''}`}
               >
                 <td className="px-3.5 py-2.5 font-mono text-xs font-medium text-slate-900 tabular-nums whitespace-nowrap">
-                  {p.id}
+                  <div>{p.id}</div>
+                  {isCancelled && (
+                    <div className="font-sans text-[11px] font-semibold text-rose-600">Đã hủy</div>
+                  )}
                 </td>
                 <td className="px-3.5 py-2.5 text-[13px] font-normal text-slate-900">
                   <div className="flex items-center gap-2.5">
@@ -1733,23 +1784,24 @@ export default function InventoryPage({
                     );
                   })()}
                 </td>
-                <td data-row-menu className="px-3.5 py-2.5 text-right relative">
+                <td data-row-menu className="px-3.5 py-2.5 text-right relative" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
+                    aria-label={`Thao tác ${p.id}`}
                     onClick={() => setOpenMenuId(openMenuId === p.id ? null : p.id)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    className="p-1.5 rounded-lg text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-700 hover:bg-slate-100 transition"
                   >
                     <MoreVertical className="w-4 h-4" />
                   </button>
                   {openMenuId === p.id && (
-                    <div className="absolute right-4 top-10 z-40 w-max min-w-[192px] rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left whitespace-nowrap">
+                    <div className="absolute right-4 top-10 z-40 w-max min-w-[196px] rounded-2xl border border-slate-200/90 bg-white shadow-xl p-1.5 text-left whitespace-nowrap animate-popover-in">
                       <button
                         type="button"
                         onClick={() => openEditDrawer(p)}
                         className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100/80"
                       >
                         <Settings className="w-3.5 h-3.5 text-slate-400" />
-                        <span>Chỉnh sửa &amp; Phân loại</span>
+                        <span>Xem / Sửa (Đổi tên)</span>
                       </button>
                       <button
                         type="button"
@@ -1792,22 +1844,25 @@ export default function InventoryPage({
                         <Camera className="w-3.5 h-3.5 text-slate-400" />
                         <span>Đổi hình ảnh</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpenMenuId(null);
-                          setDeleteTarget(p);
-                        }}
-                        className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Xóa sản phẩm</span>
-                      </button>
+                      {!isCancelled && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            setDeleteTarget(p);
+                          }}
+                          className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Ngừng kinh doanh / Hủy</span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </td>
               </tr>
-            ))}
+              );
+            })}
             {isLoading && filtered.length === 0 &&
               [0, 1, 2, 3, 4].map((rowIdx) => (
                 <tr key={`inv-skel-${rowIdx}`} className="border-b border-slate-100">
@@ -1835,12 +1890,13 @@ export default function InventoryPage({
       {/* Tab 2: Danh mục */}
       {!isMaterialsMode && activeTab === 'categories' && (() => {
         const q = query.trim().toLowerCase();
-        const rows = effectiveCategories.filter(
+        const rows = allCategories.filter(
           (c) =>
-            !q ||
-            String(c.name || '').toLowerCase().includes(q) ||
-            String(c.id || '').toLowerCase().includes(q) ||
-            String(c.description || '').toLowerCase().includes(q)
+            matchSubStatus(c) &&
+            (!q ||
+              String(c.name || '').toLowerCase().includes(q) ||
+              String(c.id || '').toLowerCase().includes(q) ||
+              String(c.description || '').toLowerCase().includes(q))
         );
         return (
           <div className="flex-1 min-h-0 overflow-auto">
@@ -1859,7 +1915,29 @@ export default function InventoryPage({
                 </button>
               </div>
             )}
-            <table className="w-full text-left border-collapse">
+            <MobileListView
+              isEmpty={rows.length === 0}
+              emptyText="Chưa có danh mục phù hợp."
+            >
+              {rows.map((cat) => {
+                const isCancelled = cat.active === false || cat.status === 'cancelled';
+                const itemCount = sellableProducts.filter(
+                  (p) => String(p.category || '').trim().toLowerCase() === String(cat.name || '').trim().toLowerCase()
+                ).length;
+                return (
+                  <MobileListRow
+                    key={`mob-cat-${cat.id}`}
+                    dimmed={isCancelled}
+                    onClick={() => openCatDrawer(cat)}
+                    title={cat.name}
+                    rightTop={`${itemCount} SP`}
+                    subtitle={`${cat.id}${cat.description ? ` • ${cat.description}` : ''}`}
+                    rightBottom={isCancelled ? 'Đã hủy' : `Thứ tự: ${cat.sortOrder ?? 0}`}
+                  />
+                );
+              })}
+            </MobileListView>
+            <table className="hidden md:table w-full text-left border-collapse">
               <thead>
                 <tr className="text-xs font-semibold text-slate-700">
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã DM</th>
@@ -1867,11 +1945,13 @@ export default function InventoryPage({
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mô tả</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Số mặt hàng</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thứ tự</th>
-                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thao tác</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-10"></th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((cat) => {
+                  const isCancelled = cat.active === false || cat.status === 'cancelled';
+                  const menuOpen = openMenuId === `cat_${cat.id}`;
                   const itemCount = sellableProducts.filter(
                     (p) => String(p.category || '').trim().toLowerCase() === String(cat.name || '').trim().toLowerCase()
                   ).length;
@@ -1879,29 +1959,53 @@ export default function InventoryPage({
                     <tr
                       key={cat.id}
                       onClick={() => openCatDrawer(cat)}
-                      className="group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                      className={`group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${isCancelled ? 'opacity-60' : ''}`}
                     >
-                      <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">{cat.id}</td>
+                      <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                        <div>{cat.id}</div>
+                        {isCancelled && <div className="font-sans text-[11px] font-semibold text-rose-600">Đã hủy</div>}
+                      </td>
                       <td className="px-4 py-2.5 text-[13px] font-medium text-slate-900">{cat.name}</td>
                       <td className="px-4 py-2.5 text-xs font-light text-slate-900">{cat.description || '—'}</td>
                       <td className="px-4 py-2.5 text-right text-xs font-semibold text-[var(--fdl-primary-text)] tabular-nums">{itemCount} SP</td>
                       <td className="px-4 py-2.5 text-right text-xs font-normal text-slate-700 tabular-nums">{cat.sortOrder ?? 0}</td>
-                      <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <td data-row-menu className="px-4 py-2.5 text-right whitespace-nowrap relative" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
-                          onClick={() => openCatDrawer(cat)}
-                          className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 mr-1.5"
+                          aria-label={`Thao tác ${cat.id}`}
+                          onClick={() => setOpenMenuId(menuOpen ? null : `cat_${cat.id}`)}
+                          className="p-1.5 rounded-lg text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-700 hover:bg-slate-100 transition"
                         >
-                          Sửa
+                          <MoreVertical className="w-4 h-4" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteSubdoc({ subcol: 'productCategories', item: cat, label: cat.name })}
-                          className="h-7 px-2 rounded-lg text-rose-600 hover:bg-rose-50 inline-flex items-center align-middle"
-                          title="Xóa danh mục"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {menuOpen && (
+                          <div className="absolute right-4 top-10 z-40 w-max min-w-[176px] rounded-xl border border-slate-200/90 bg-white shadow-xl p-1 text-left whitespace-nowrap animate-popover-in">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                openCatDrawer(cat);
+                              }}
+                              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                              <span>Xem / Sửa (Đổi tên)</span>
+                            </button>
+                            {!isCancelled && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  setConfirmDeleteSubdoc({ subcol: 'productCategories', item: cat, label: cat.name });
+                                }}
+                                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Hủy / Ngừng áp dụng</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1922,33 +2026,59 @@ export default function InventoryPage({
       {/* Tab 3: Nhóm lựa chọn (Topping / Biến thể) */}
       {!isMaterialsMode && activeTab === 'options' && (() => {
         const q = query.trim().toLowerCase();
-        const rows = effectiveOptionGroups.filter(
+        const rows = allOptionGroups.filter(
           (g) =>
-            !q ||
-            String(g.name || '').toLowerCase().includes(q) ||
-            String(g.id || '').toLowerCase().includes(q) ||
-            (Array.isArray(g.options) && g.options.some((o) => String(o.name || '').toLowerCase().includes(q)))
+            matchSubStatus(g) &&
+            (!q ||
+              String(g.name || '').toLowerCase().includes(q) ||
+              String(g.id || '').toLowerCase().includes(q) ||
+              (Array.isArray(g.options) && g.options.some((o) => String(o.name || '').toLowerCase().includes(q))))
         );
         return (
           <div className="flex-1 min-h-0 overflow-auto">
-            <table className="w-full text-left border-collapse">
+            <MobileListView
+              isEmpty={rows.length === 0}
+              emptyText="Chưa có nhóm lựa chọn phù hợp."
+            >
+              {rows.map((grp) => {
+                const isCancelled = grp.active === false || grp.status === 'cancelled';
+                return (
+                  <MobileListRow
+                    key={`mob-opt-${grp.id}`}
+                    dimmed={isCancelled}
+                    onClick={() => openOptDrawer(grp)}
+                    title={grp.name}
+                    rightTop={grp.selectionType === 'multi' ? 'Chọn nhiều' : 'Chọn 1'}
+                    subtitle={`${grp.id} • ${(grp.options || []).map((o) => o.name).join(', ') || '—'}`}
+                    rightBottom={isCancelled ? 'Đã hủy' : grp.required ? 'Bắt buộc' : 'Tùy chọn'}
+                  />
+                );
+              })}
+            </MobileListView>
+            <table className="hidden md:table w-full text-left border-collapse">
               <thead>
                 <tr className="text-xs font-semibold text-slate-700">
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã nhóm</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Tên nhóm lựa chọn</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Kiểu chọn</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Các lựa chọn &amp; Giá cộng thêm</th>
-                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thao tác</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-10"></th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((grp) => (
+                {rows.map((grp) => {
+                  const isCancelled = grp.active === false || grp.status === 'cancelled';
+                  const menuOpen = openMenuId === `opt_${grp.id}`;
+                  return (
                   <tr
                     key={grp.id}
                     onClick={() => openOptDrawer(grp)}
-                    className="group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                    className={`group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${isCancelled ? 'opacity-60' : ''}`}
                   >
-                    <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">{grp.id}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                      <div>{grp.id}</div>
+                      {isCancelled && <div className="font-sans text-[11px] font-semibold text-rose-600">Đã hủy</div>}
+                    </td>
                     <td className="px-4 py-2.5 text-[13px] font-medium text-slate-900">
                       <div>{grp.name}</div>
                       {grp.required && <div className="text-[11px] font-medium text-amber-700">Bắt buộc chọn</div>}
@@ -1959,25 +2089,47 @@ export default function InventoryPage({
                     <td className="px-4 py-2.5 text-xs font-light text-slate-900">
                       {(grp.options || []).map((o) => `${o.name}${Number(o.extraPrice) > 0 ? ` (+${formatVnd(o.extraPrice)})` : ''}`).join(' • ') || '—'}
                     </td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <td data-row-menu className="px-4 py-2.5 text-right whitespace-nowrap relative" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
-                        onClick={() => openOptDrawer(grp)}
-                        className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 mr-1.5"
+                        aria-label={`Thao tác ${grp.id}`}
+                        onClick={() => setOpenMenuId(menuOpen ? null : `opt_${grp.id}`)}
+                        className="p-1.5 rounded-lg text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-700 hover:bg-slate-100 transition"
                       >
-                        Sửa
+                        <MoreVertical className="w-4 h-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteSubdoc({ subcol: 'optionGroups', item: grp, label: grp.name })}
-                        className="h-7 px-2 rounded-lg text-rose-600 hover:bg-rose-50 inline-flex items-center align-middle"
-                        title="Xóa nhóm lựa chọn"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {menuOpen && (
+                        <div className="absolute right-4 top-10 z-40 w-max min-w-[176px] rounded-xl border border-slate-200/90 bg-white shadow-xl p-1 text-left whitespace-nowrap animate-popover-in">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              openOptDrawer(grp);
+                            }}
+                            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Xem / Sửa (Đổi tên)</span>
+                          </button>
+                          {!isCancelled && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setConfirmDeleteSubdoc({ subcol: 'optionGroups', item: grp, label: grp.name });
+                              }}
+                              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Hủy / Ngừng áp dụng</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
                 {rows.length === 0 && (
                   <tr>
                     <td colSpan={5} className="px-4 py-12 text-center text-xs font-light text-slate-900">
@@ -1994,16 +2146,36 @@ export default function InventoryPage({
       {/* Tab 4: Combo */}
       {!isMaterialsMode && activeTab === 'combos' && (() => {
         const q = query.trim().toLowerCase();
-        const rows = effectiveCombos.filter(
+        const rows = allCombos.filter(
           (c) =>
-            !q ||
-            String(c.name || '').toLowerCase().includes(q) ||
-            String(c.id || '').toLowerCase().includes(q) ||
-            (Array.isArray(c.items) && c.items.some((it) => String(it.name || '').toLowerCase().includes(q)))
+            matchSubStatus(c) &&
+            (!q ||
+              String(c.name || '').toLowerCase().includes(q) ||
+              String(c.id || '').toLowerCase().includes(q) ||
+              (Array.isArray(c.items) && c.items.some((it) => String(it.name || '').toLowerCase().includes(q))))
         );
         return (
           <div className="flex-1 min-h-0 overflow-auto">
-            <table className="w-full text-left border-collapse">
+            <MobileListView
+              isEmpty={rows.length === 0}
+              emptyText="Chưa có Combo phù hợp."
+            >
+              {rows.map((cmb) => {
+                const isCancelled = cmb.active === false || cmb.status === 'cancelled';
+                return (
+                  <MobileListRow
+                    key={`mob-cmb-${cmb.id}`}
+                    dimmed={isCancelled}
+                    onClick={() => openComboDrawer(cmb)}
+                    title={cmb.name}
+                    rightTop={formatVnd(cmb.price || 0)}
+                    subtitle={`${cmb.id} • ${(cmb.items || []).map((it) => `${it.qty}× ${it.name}`).join(' + ') || '—'}`}
+                    rightBottom={isCancelled ? 'Đã hủy' : `Giá lẻ: ${formatVnd(cmb.retailTotal || 0)}`}
+                  />
+                );
+              })}
+            </MobileListView>
+            <table className="hidden md:table w-full text-left border-collapse">
               <thead>
                 <tr className="text-xs font-semibold text-slate-700">
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã Combo</th>
@@ -2011,17 +2183,23 @@ export default function InventoryPage({
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Thành phần</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Tổng giá lẻ</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Giá Combo</th>
-                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thao tác</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-10"></th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((cmb) => (
+                {rows.map((cmb) => {
+                  const isCancelled = cmb.active === false || cmb.status === 'cancelled';
+                  const menuOpen = openMenuId === `cmb_${cmb.id}`;
+                  return (
                   <tr
                     key={cmb.id}
                     onClick={() => openComboDrawer(cmb)}
-                    className="group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                    className={`group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${isCancelled ? 'opacity-60' : ''}`}
                   >
-                    <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">{cmb.id}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                      <div>{cmb.id}</div>
+                      {isCancelled && <div className="font-sans text-[11px] font-semibold text-rose-600">Đã hủy</div>}
+                    </td>
                     <td className="px-4 py-2.5 text-[13px] font-medium text-slate-900">{cmb.name}</td>
                     <td className="px-4 py-2.5 text-xs font-light text-slate-900">
                       {(cmb.items || []).map((it) => `${it.qty}× ${it.name}`).join(' + ') || '—'}
@@ -2032,25 +2210,47 @@ export default function InventoryPage({
                     <td className="px-4 py-2.5 text-right text-xs font-bold text-[var(--fdl-primary-text)] tabular-nums whitespace-nowrap">
                       {formatVnd(cmb.price || 0)}
                     </td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <td data-row-menu className="px-4 py-2.5 text-right whitespace-nowrap relative" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
-                        onClick={() => openComboDrawer(cmb)}
-                        className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 mr-1.5"
+                        aria-label={`Thao tác ${cmb.id}`}
+                        onClick={() => setOpenMenuId(menuOpen ? null : `cmb_${cmb.id}`)}
+                        className="p-1.5 rounded-lg text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-700 hover:bg-slate-100 transition"
                       >
-                        Sửa
+                        <MoreVertical className="w-4 h-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteSubdoc({ subcol: 'combos', item: cmb, label: cmb.name })}
-                        className="h-7 px-2 rounded-lg text-rose-600 hover:bg-rose-50 inline-flex items-center align-middle"
-                        title="Xóa Combo"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {menuOpen && (
+                        <div className="absolute right-4 top-10 z-40 w-max min-w-[176px] rounded-xl border border-slate-200/90 bg-white shadow-xl p-1 text-left whitespace-nowrap animate-popover-in">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              openComboDrawer(cmb);
+                            }}
+                            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Xem / Sửa (Đổi tên)</span>
+                          </button>
+                          {!isCancelled && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setConfirmDeleteSubdoc({ subcol: 'combos', item: cmb, label: cmb.name });
+                              }}
+                              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Hủy / Ngừng áp dụng</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
                 {rows.length === 0 && (
                   <tr>
                     <td colSpan={6} className="px-4 py-12 text-center text-xs font-light text-slate-900">
@@ -2067,7 +2267,8 @@ export default function InventoryPage({
       {/* Tab 5: Bảng giá / Thực đơn */}
       {!isMaterialsMode && activeTab === 'price_books' && (() => {
         const q = query.trim().toLowerCase();
-        const rows = effectivePriceBooks.filter((b) => {
+        const rows = allPriceBooks.filter((b) => {
+          if (!matchSubStatus(b)) return false;
           const matchChannel = priceBookChannelFilter === 'ALL' || b.channel === priceBookChannelFilter;
           const matchQ =
             !q ||
@@ -2078,7 +2279,26 @@ export default function InventoryPage({
         });
         return (
           <div className="flex-1 min-h-0 overflow-auto">
-            <table className="w-full text-left border-collapse">
+            <MobileListView
+              isEmpty={rows.length === 0}
+              emptyText="Chưa có bảng giá riêng phù hợp."
+            >
+              {rows.map((pb) => {
+                const isCancelled = pb.active === false || pb.status === 'cancelled';
+                return (
+                  <MobileListRow
+                    key={`mob-pb-${pb.id}`}
+                    dimmed={isCancelled}
+                    onClick={() => openPriceBookDrawer(pb)}
+                    title={pb.name}
+                    rightTop={`${(pb.items || []).length} món`}
+                    subtitle={`${pb.id} • ${pb.channel || internalSalesChannels[0]}`}
+                    rightBottom={isCancelled ? 'Đã hủy' : pb.note || 'Đang áp dụng'}
+                  />
+                );
+              })}
+            </MobileListView>
+            <table className="hidden md:table w-full text-left border-collapse">
               <thead>
                 <tr className="text-xs font-semibold text-slate-700">
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Mã bảng giá</th>
@@ -2086,40 +2306,68 @@ export default function InventoryPage({
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Kênh áp dụng</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Số món điều chỉnh giá</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Ghi chú</th>
-                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 text-right">Thao tác</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-10"></th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((pb) => (
+                {rows.map((pb) => {
+                  const isCancelled = pb.active === false || pb.status === 'cancelled';
+                  const menuOpen = openMenuId === `pb_${pb.id}`;
+                  return (
                   <tr
                     key={pb.id}
                     onClick={() => openPriceBookDrawer(pb)}
-                    className="group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors"
+                    className={`group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${isCancelled ? 'opacity-60' : ''}`}
                   >
-                    <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">{pb.id}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                      <div>{pb.id}</div>
+                      {isCancelled && <div className="font-sans text-[11px] font-semibold text-rose-600">Đã hủy</div>}
+                    </td>
                     <td className="px-4 py-2.5 text-[13px] font-medium text-slate-900">{pb.name}</td>
                     <td className="px-4 py-2.5 text-xs font-semibold text-[var(--fdl-primary-text)] whitespace-nowrap">{pb.channel || internalSalesChannels[0]}</td>
                     <td className="px-4 py-2.5 text-right text-xs font-semibold text-slate-900 tabular-nums">{(pb.items || []).length} món</td>
                     <td className="px-4 py-2.5 text-xs font-light text-slate-900">{pb.note || '—'}</td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <td data-row-menu className="px-4 py-2.5 text-right whitespace-nowrap relative" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
-                        onClick={() => openPriceBookDrawer(pb)}
-                        className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 mr-1.5"
+                        aria-label={`Thao tác ${pb.id}`}
+                        onClick={() => setOpenMenuId(menuOpen ? null : `pb_${pb.id}`)}
+                        className="p-1.5 rounded-lg text-slate-400 opacity-80 group-hover:opacity-100 hover:text-slate-700 hover:bg-slate-100 transition"
                       >
-                        Sửa
+                        <MoreVertical className="w-4 h-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteSubdoc({ subcol: 'priceBooks', item: pb, label: pb.name })}
-                        className="h-7 px-2 rounded-lg text-rose-600 hover:bg-rose-50 inline-flex items-center align-middle"
-                        title="Xóa bảng giá"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {menuOpen && (
+                        <div className="absolute right-4 top-10 z-40 w-max min-w-[176px] rounded-xl border border-slate-200/90 bg-white shadow-xl p-1 text-left whitespace-nowrap animate-popover-in">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              openPriceBookDrawer(pb);
+                            }}
+                            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Xem / Sửa (Đổi tên)</span>
+                          </button>
+                          {!isCancelled && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setConfirmDeleteSubdoc({ subcol: 'priceBooks', item: pb, label: pb.name });
+                              }}
+                              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Hủy / Ngừng áp dụng</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
                 {rows.length === 0 && (
                   <tr>
                     <td colSpan={6} className="px-4 py-12 text-center text-xs font-light text-slate-900">
@@ -3717,13 +3965,13 @@ export default function InventoryPage({
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         tone="danger"
-        title="Xóa mặt hàng"
+        title="Ngừng kinh doanh / Hủy mặt hàng"
         description={
           deleteTarget
-            ? `Bạn có chắc chắn muốn xóa "${deleteTarget.displayName || deleteTarget.name}" (${deleteTarget.id})? Thao tác này không thể hoàn tác.`
+            ? `Mặt hàng "${deleteTarget.displayName || deleteTarget.name}" (${deleteTarget.id}) sẽ chuyển sang trạng thái Đã hủy và ẩn khỏi danh sách đang bán (bảo toàn lịch sử đơn hàng & báo cáo).`
             : ''
         }
-        confirmLabel="Xóa mặt hàng"
+        confirmLabel="Xác nhận hủy"
         cancelLabel="Hủy"
         onConfirm={() => {
           if (deleteTarget) handleDeleteProduct(deleteTarget.id);
@@ -3734,13 +3982,13 @@ export default function InventoryPage({
       <ConfirmDialog
         open={Boolean(confirmDeleteSubdoc)}
         tone="danger"
-        title="Xóa cấu hình"
+        title="Hủy / Ngừng áp dụng cấu hình"
         description={
           confirmDeleteSubdoc
-            ? `Bạn có chắc chắn muốn xóa "${confirmDeleteSubdoc.label}" (${confirmDeleteSubdoc.item?.id})?`
+            ? `"${confirmDeleteSubdoc.label}" (${confirmDeleteSubdoc.item?.id}) sẽ chuyển sang trạng thái Đã hủy và ẩn khỏi danh sách mặc định.`
             : ''
         }
-        confirmLabel="Xóa"
+        confirmLabel="Xác nhận hủy"
         cancelLabel="Hủy"
         onConfirm={async () => {
           if (!confirmDeleteSubdoc) return;
@@ -3748,10 +3996,10 @@ export default function InventoryPage({
           setConfirmDeleteSubdoc(null);
           try {
             await removeSubdoc(subcol, item.id);
-            onLogAudit?.('DELETE', subcol, `Xóa "${label}" (${item.id})`);
-            setMsg(`Đã xóa "${label}".`);
+            onLogAudit?.('CANCEL', subcol, `Hủy / Ngừng áp dụng "${label}" (${item.id})`);
+            setMsg(`Đã hủy "${label}".`);
           } catch (err) {
-            setMsg(`Không thể xóa: ${err?.message || 'Thử lại sau.'}`);
+            setMsg(`Không thể hủy: ${err?.message || 'Thử lại sau.'}`);
           }
         }}
         onClose={() => setConfirmDeleteSubdoc(null)}

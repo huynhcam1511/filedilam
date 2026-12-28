@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, sendEmailVerification, signInWithPopup, signOut } from 'firebase/auth';
-import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
+import { arrayUnion, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   Bell,
   ChevronDown,
@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 import { auth, db, googleProvider } from './firebase';
 import SideDrawer from './components/SideDrawer';
-import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, formatUserIdentity, getEffectiveLimits, getLocationKind, getMonthKey, getTierDisplayName, hasPermission, loadNavPrefs, resolveEffectiveTier, resolveIndustryEntitlement, resolveWeekIsoInfo, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
+import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_PRINT_PAPER_SIZES_BY_TYPE, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, formatUserIdentity, getEffectiveLimits, getLocationKind, getMonthKey, getTierDisplayName, hasPermission, loadNavPrefs, resolveEffectiveTier, resolveIndustryEntitlement, resolveWeekIsoInfo, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
 import { getDefaultBusinessTypesForIndustry, getIndustryPreset, INDUSTRY_PRESETS, resolveIndustryPreset, resolveWorkspaceBusinessTypes } from './services/industryPresets';
 import { DEFAULT_CASHBOOK_CATEGORIES, DEFAULT_CUSTOMER_GROUPS, DEFAULT_LOYALTY_CONFIG, loadWorkspaceCatalogs, saveWorkspaceCatalogs } from './services/masterCatalogs';
 import {
@@ -97,7 +97,7 @@ import SpotlightTour, { hasSeenTour } from './components/SpotlightTour';
 import HelpChatDrawer from './components/HelpChatDrawer';
 import WeeklyFeedbackModal from './components/WeeklyFeedbackModal';
 import WhatsNewModal from './components/WhatsNewModal';
-import { buildBlankWorkspaceState } from './services/setupProgress';
+import { buildBlankWorkspaceState, isDemoRecordId } from './services/setupProgress';
 import { Agentation } from 'agentation';
 
 if (typeof window !== 'undefined') {
@@ -778,6 +778,10 @@ export default function App() {
   }, []);
 
   const demoClearedRef = useRef(false);
+  const workspaceRef = useRef(workspace);
+  useEffect(() => {
+    workspaceRef.current = workspace;
+  }, [workspace]);
   const workspaceIndustryRef = useRef(workspace?.industry || '');
   useEffect(() => {
     workspaceIndustryRef.current = workspace?.industry || '';
@@ -805,6 +809,64 @@ export default function App() {
       setRosterByWeek({});
     }
   }, [workspace?.demoCleared, wsId, brandScopeKey, isDemoMode, allDemoIds]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleSavePaperSize = (ev) => {
+      const docType = String(ev?.detail?.docType || '').trim();
+      const paperSize = String(ev?.detail?.paperSize || '').trim().toUpperCase();
+      if (!docType || !paperSize) return;
+      const prevMap =
+        workspaceRef.current?.printPaperSizesByType ||
+        workspaceRef.current?.printConfig?.printPaperSizesByType ||
+        {};
+      const nextMap = {
+        ...DEFAULT_PRINT_PAPER_SIZES_BY_TYPE,
+        ...(prevMap && typeof prevMap === 'object' ? prevMap : {}),
+        [docType]: paperSize,
+      };
+      try {
+        localStorage.setItem('fdl_pos_print_paper_sizes_by_type', JSON.stringify(nextMap));
+      } catch {}
+      setWorkspace((prev) => ({
+        ...(prev || {}),
+        printPaperSizesByType: nextMap,
+        printConfig: {
+          ...(prev?.printConfig || {}),
+          printPaperSizesByType: nextMap,
+        },
+      }));
+      if (user?.uid && wsId && !isDemoMode) {
+        setDoc(
+          doc(db, 'webapp_workspaces', wsId),
+          {
+            printPaperSizesByType: nextMap,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        ).catch(() => {});
+      }
+    };
+    window.addEventListener('fdl:save-paper-size', handleSavePaperSize);
+    return () => window.removeEventListener('fdl:save-paper-size', handleSavePaperSize);
+  }, [user?.uid, wsId, isDemoMode]);
+
+  const resolvedStockIns = useMemo(() => {
+    const wsCancelled = Array.isArray(workspace?.cancelledDemoStockIds)
+      ? workspace.cancelledDemoStockIds
+      : [];
+    let localCancelled = [];
+    try {
+      const raw = localStorage.getItem(`fdl_cancelled_demo_stockins_${wsId || 'demo'}`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) localCancelled = parsed;
+    } catch {}
+    const cancelledSet = new Set([...wsCancelled, ...localCancelled]);
+    if (cancelledSet.size === 0) return stockIns;
+    return (stockIns || []).map((s) =>
+      s && cancelledSet.has(s.id) ? { ...s, status: 'cancelled', stockRestored: true } : s
+    );
+  }, [stockIns, workspace?.cancelledDemoStockIds, wsId]);
 
   useEffect(() => {
     if (!syncedFlags.products || !syncedFlags.orders || !syncedFlags.cashbook) return;
@@ -1112,31 +1174,47 @@ export default function App() {
       },
       onErr
     );
+    const overlayCancelledDemoStock = (list) => {
+      const wsCancelled = Array.isArray(workspaceRef.current?.cancelledDemoStockIds)
+        ? workspaceRef.current.cancelledDemoStockIds
+        : [];
+      let localCancelled = [];
+      try {
+        const raw = localStorage.getItem(`fdl_cancelled_demo_stockins_${wsId || 'demo'}`);
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(parsed)) localCancelled = parsed;
+      } catch {}
+      const cancelledSet = new Set([...wsCancelled, ...localCancelled]);
+      if (cancelledSet.size === 0) return list;
+      return (list || []).map((s) =>
+        s && cancelledSet.has(s.id) ? { ...s, status: 'cancelled', stockRestored: true } : s
+      );
+    };
     const unsubStockIns = onSnapshot(
       query(collection(db, 'webapp_workspaces', wsId, 'stock_ins'), orderBy('createdAt', 'desc'), limit(200)),
       (snap) => {
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
           if (demoClearedRef.current) {
-            setStockIns(docsList.filter((d) => !allDemoIds.stockIns.has(d.id)));
+            setStockIns(overlayCancelledDemoStock(docsList.filter((d) => !allDemoIds.stockIns.has(d.id))));
             return;
           }
           const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'core';
           const defaultFnbStockIds = new Set(DEMO_STOCK_INS.map((x) => x.id));
           if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbStockIds.has(d.id))) {
-            setStockIns(getDemoDataset('ecom').stockIns);
+            setStockIns(overlayCancelledDemoStock(getDemoDataset('ecom').stockIns));
             return;
           }
           if (docsList.length <= 8 && docsList.every((d) => /^STK-4001/i.test(String(d.id || '')))) {
-            setStockIns(DEMO_STOCK_INS);
+            setStockIns(overlayCancelledDemoStock(DEMO_STOCK_INS));
             upgradeLegacySeedCollection(wsId, 'stock_ins', DEMO_STOCK_INS).catch(() => {});
             return;
           }
-          setStockIns(docsList);
+          setStockIns(overlayCancelledDemoStock(docsList));
         } else if (demoClearedRef.current) {
           setStockIns([]);
         } else {
-          setStockIns(getDemoDataset(launchContext?.industry || workspaceIndustryRef.current).stockIns);
+          setStockIns(overlayCancelledDemoStock(getDemoDataset(launchContext?.industry || workspaceIndustryRef.current).stockIns));
         }
       },
       onErr
@@ -1739,7 +1817,7 @@ export default function App() {
       setter((prev) => {
         const list = Array.isArray(prev) ? prev : [];
         const next = softArchive
-          ? list.map((item) => (item.id === docId ? { ...item, active: false, archived: true } : item))
+          ? list.map((item) => (item.id === docId ? { ...item, active: false, status: 'cancelled' } : item))
           : list.filter((item) => item.id !== docId);
         if (!user) {
           saveDemoSubcollection(brandScopeKey, subcol, next);
@@ -2862,14 +2940,18 @@ export default function App() {
   const handleLocalPartnerDelete = (id) => {
     if (!id) return;
     setPartners((prev) => {
-      const next = prev.filter((p) => p.id !== id);
+      const next = prev.map((p) => (p.id === id ? { ...p, active: false, status: 'cancelled' } : p));
       writeGuestJson(`fdl_guest_partners_${brandScopeKey}`, next);
       return next;
     });
     if (!isDemoMode && wsId && user?.uid && !staffSession && roleMode === 'owner') {
-      deleteDoc(doc(db, 'webapp_workspaces', wsId, 'partners', id)).catch(() => {});
+      setDoc(
+        doc(db, 'webapp_workspaces', wsId, 'partners', id),
+        { active: false, status: 'cancelled', updatedAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
     }
-    logAudit('DELETE', 'Khách hàng & NCC', `Xóa đối tác ${id}`);
+    logAudit('CANCEL', 'Khách hàng & NCC', `Ngừng giao dịch đối tác ${id}`);
   };
 
   const FEEDBACK_TOPICS = [
@@ -3108,6 +3190,14 @@ export default function App() {
                 });
                 logAudit('CREATE', 'Đơn hàng', `Bán POS đơn ${newOrder.id} (${new Intl.NumberFormat('vi-VN').format(Number(newOrder.total) || 0)} đ)`);
               }}
+              onLocalOrderPatch={(orderId, patch) => {
+                setOrders((prev) => {
+                  const next = prev.map((o) => (o.id === orderId ? { ...o, ...patch } : o));
+                  persistGuestList('orders', next);
+                  return next;
+                });
+                logAudit('UPDATE', 'Đơn hàng', `Cập nhật đơn ${orderId}${patch.shippingStatus ? ` → ${patch.shippingStatus}` : patch.codStatus ? ` (COD: ${patch.codStatus})` : ''}`);
+              }}
               onLocalProductPatch={handleLocalProductPatch}
               onLocalCashbookAdd={(entry) => {
                 handleLocalCashbookAdd(entry);
@@ -3139,7 +3229,7 @@ export default function App() {
             products={products}
             orders={orders}
             cashbook={cashbook}
-            stockIns={stockIns}
+            stockIns={resolvedStockIns}
             shifts={shifts}
             auditLogs={auditLogs}
             navItems={navItems}
@@ -3366,7 +3456,7 @@ export default function App() {
               products={products}
               orders={orders}
               cashbook={cashbook}
-              stockIns={stockIns}
+              stockIns={resolvedStockIns}
               shifts={shifts}
               staffList={staffList}
               auditLogs={auditLogs}
@@ -3454,7 +3544,7 @@ export default function App() {
               initialSubTab={tab === 'cashbook_categories' ? 'categories' : 'list'}
               partners={partners}
               orders={orders}
-              stockIns={stockIns}
+              stockIns={resolvedStockIns}
               branchId={workspace?.activeBranchId || masterCatalogs?.warehouses?.[0]?.id || 'main'}
               catalogs={masterCatalogs}
               isDemoMode={isDemoMode}
@@ -3579,7 +3669,7 @@ export default function App() {
               products={products}
               cashbook={cashbook}
               partners={partners}
-              stockIns={stockIns}
+              stockIns={resolvedStockIns}
               shifts={shifts}
               staffList={staffList}
               bookings={bookings}
@@ -3624,6 +3714,7 @@ export default function App() {
               onOpenTour={() => handleOpenTour('customers')}
               onLocalPartnerSave={handleLocalPartnerSave}
               onLocalPartnerDelete={handleLocalPartnerDelete}
+              onLocalCashbookDelete={handleLocalCashbookDelete}
               onLocalCashbookAdd={(entry) => {
                 handleLocalCashbookAdd(entry);
                 logAudit('CREATE', 'Công nợ KH & NCC', `${entry.title} (${new Intl.NumberFormat('vi-VN').format(Number(entry.amount) || 0)} đ)`);
@@ -3796,7 +3887,7 @@ export default function App() {
                   if (!user) {
                     try { localStorage.setItem(`fdl_guest_staff_${brandScopeKey}`, JSON.stringify(next)); } catch {}
                   }
-                  const legacyOnly = next.filter((e) => !e.authUid && e.provisionedBy !== 'admin_api' && !/@phone\.filedilam\.vn$/i.test(String(e.loginEmail || '')));
+                  const legacyOnly = next.filter((e) => e.status !== 'cancelled' && !e.authUid && e.provisionedBy !== 'admin_api' && !/@phone\.filedilam\.vn$/i.test(String(e.loginEmail || '')));
                   const nextMembers = syncStaffToSecurityMembers(legacyOnly, securityConfig?.staffMembers || []);
                   const nextSec = { ...securityConfig, staffMembers: nextMembers };
                   setSecurityConfig(nextSec);
@@ -3825,7 +3916,7 @@ export default function App() {
                   if (!user) {
                     try { localStorage.setItem(`fdl_guest_staff_${brandScopeKey}`, JSON.stringify(next)); } catch {}
                   }
-                  const legacyOnly = next.filter((e) => !e.authUid && e.provisionedBy !== 'admin_api' && !/@phone\.filedilam\.vn$/i.test(String(e.loginEmail || '')));
+                  const legacyOnly = next.filter((e) => e.status !== 'cancelled' && !e.authUid && e.provisionedBy !== 'admin_api' && !/@phone\.filedilam\.vn$/i.test(String(e.loginEmail || '')));
                   const nextMembers = syncStaffToSecurityMembers(legacyOnly, securityConfig?.staffMembers || []);
                   const nextSec = { ...securityConfig, staffMembers: nextMembers };
                   setSecurityConfig(nextSec);
@@ -3877,17 +3968,29 @@ export default function App() {
               onLocalStaffDelete={(id) => {
                 const targetEmp = (staffList || []).find((e) => e.id === id);
                 setStaffList((prev) => {
-                  const next = prev.filter((e) => e.id !== id);
+                  const next = prev.map((e) =>
+                    e.id === id ? { ...e, status: 'cancelled', active: false, loginEnabled: false } : e
+                  );
                   if (!user) {
                     try { localStorage.setItem(`fdl_guest_staff_${brandScopeKey}`, JSON.stringify(next)); } catch {}
                   }
-                  const legacyOnly = next.filter((e) => !e.authUid && e.provisionedBy !== 'admin_api' && !/@phone\.filedilam\.vn$/i.test(String(e.loginEmail || '')));
+                  const legacyOnly = next.filter(
+                    (e) =>
+                      e.status !== 'cancelled' &&
+                      !e.authUid &&
+                      e.provisionedBy !== 'admin_api' &&
+                      !/@phone\.filedilam\.vn$/i.test(String(e.loginEmail || ''))
+                  );
                   const nextMembers = syncStaffToSecurityMembers(legacyOnly, securityConfig?.staffMembers || []);
                   const nextSec = { ...securityConfig, staffMembers: nextMembers };
                   setSecurityConfig(nextSec);
                   saveSecurityConfig(wsId, nextSec);
-                  if (user?.uid && wsId) {
-                    deleteDoc(doc(db, 'webapp_workspaces', wsId, 'staff', id)).catch(() => {});
+                  if (!isDemoMode && user?.uid && wsId) {
+                    setDoc(
+                      doc(db, 'webapp_workspaces', wsId, 'staff', id),
+                      { status: 'cancelled', active: false, loginEnabled: false, updatedAt: serverTimestamp() },
+                      { merge: true }
+                    ).catch(() => {});
                     if (!targetEmp?.authUid && targetEmp?.provisionedBy !== 'admin_api') {
                       syncWorkspaceStaffInvites({
                         ownerUid: user.uid,
@@ -3902,7 +4005,7 @@ export default function App() {
                   }
                   return next;
                 });
-                logAudit('DELETE', 'Nhân sự', `Xóa nhân viên ${id}`);
+                logAudit('CANCEL', 'Nhân sự', `Ngừng làm việc nhân viên ${id}`);
               }}
               onLocalRosterChange={(weekKey, slotKey, empName) => {
                 setRosterByWeek((prev) => {
@@ -3988,7 +4091,7 @@ export default function App() {
               isDemoMode={isDemoMode}
               products={products}
               orders={orders}
-              stockIns={stockIns}
+              stockIns={resolvedStockIns}
               cashbook={cashbook}
               partners={partners}
               catalogs={masterCatalogs}
@@ -4001,6 +4104,7 @@ export default function App() {
               onLocalProductPatch={handleLocalProductPatch}
               onLocalCashbookAdd={handleLocalCashbookAdd}
               onLocalCancelStockIn={(rec, reversedStock, linkedCbIds = []) => {
+                const isDemoSlip = isDemoRecordId(rec.id) || allDemoIds.stockIns.has(rec.id);
                 setStockIns((prev) => {
                   const next = prev.map((x) =>
                     x.id === rec.id ? { ...x, status: 'cancelled', stockRestored: true } : x
@@ -4010,6 +4114,13 @@ export default function App() {
                 });
                 if (rec.productId && reversedStock !== undefined) {
                   handleLocalProductPatch(rec.productId, { stock: reversedStock });
+                  if (user?.uid && wsId && !isDemoMode && !isDemoSlip) {
+                    setDoc(
+                      doc(db, 'webapp_workspaces', wsId, 'products', rec.productId),
+                      { stock: reversedStock, updatedAt: serverTimestamp() },
+                      { merge: true }
+                    ).catch(() => {});
+                  }
                 }
                 if (linkedCbIds.length > 0) {
                   const idSet = new Set(linkedCbIds);
@@ -4020,6 +4131,41 @@ export default function App() {
                     persistGuestList('cashbook', next);
                     return next;
                   });
+                }
+                if (isDemoSlip) {
+                  try {
+                    const lsKey = `fdl_cancelled_demo_stockins_${wsId || 'demo'}`;
+                    const prevIds = readGuestJson(lsKey, []);
+                    const nextIds = Array.from(new Set([...(Array.isArray(prevIds) ? prevIds : []), rec.id]));
+                    writeGuestJson(lsKey, nextIds);
+                  } catch {}
+                  setWorkspace((prev) => ({
+                    ...(prev || {}),
+                    cancelledDemoStockIds: Array.from(
+                      new Set([...(Array.isArray(prev?.cancelledDemoStockIds) ? prev.cancelledDemoStockIds : []), rec.id])
+                    ),
+                  }));
+                }
+                if (user?.uid && wsId && !isDemoMode) {
+                  if (isDemoSlip) {
+                    setDoc(
+                      doc(db, 'webapp_workspaces', wsId),
+                      { cancelledDemoStockIds: arrayUnion(rec.id), updatedAt: serverTimestamp() },
+                      { merge: true }
+                    ).catch(() => {});
+                  } else {
+                    setDoc(
+                      doc(db, 'webapp_workspaces', wsId, 'stock_ins', rec.id),
+                      {
+                        ...rec,
+                        status: 'cancelled',
+                        stockRestored: true,
+                        cancelledAt: serverTimestamp(),
+                        cancelledBy: user.uid,
+                      },
+                      { merge: true }
+                    ).catch(() => {});
+                  }
                 }
                 logAudit('CANCEL', tab === 'production' ? 'Sản xuất' : 'Kho hàng', `Hủy phiếu kho ${rec.id} (${rec.slipType}) — hoàn tồn kho`);
               }}
@@ -4077,7 +4223,7 @@ export default function App() {
               activeEntitlement={activeEntitlement || appEntitlement}
               productsCount={products.filter((p) => !p.isMaterial && !p.isSemiFinished).length}
               monthlyOrdersCount={usage?.ordersCount || 0}
-              staffCount={(staffList || []).filter((e) => e.loginEnabled).length}
+              staffCount={(staffList || []).filter((e) => e.loginEnabled && e.status !== 'cancelled').length}
               branchesCount={branchesCount}
               warehousesCount={warehousesCount}
               preset={preset}

@@ -1477,6 +1477,146 @@ class TestViettelPostEndpoints(unittest.TestCase):
         self.assertEqual(refresh_res.status, 200)
         self.assertEqual(len(json.loads(refresh_res.get_data())["pickupStores"]), 2)
 
+    def test_vtp_config_ownerconnect_flow_precedence_and_zero_credential_storage(self):
+        ws_id = "uid_test_owner_pos"
+        mock_db = self._seed_ws(ws_id)
+        main_mod = _import_main_with_stubs(mock_db)
+
+        secret_user = "0938134576"
+        secret_pass = "SuperSecretVtpPass!99"
+        short_tok = "vtp-short-login-tok-111"
+        partner_tok = "vtp-partner-1yr-tok-9999"
+
+        # 1) Missing password or username -> 400 VTP_MISSING_CREDENTIALS
+        miss_res = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/config",
+            method="POST",
+            body={"wsId": ws_id, "username": secret_user, "password": ""},
+        ))
+        self.assertEqual(miss_res.status, 400)
+        self.assertEqual(json.loads(miss_res.get_data())["error"], "VTP_MISSING_CREDENTIALS")
+
+        # 2) Login failure -> 400 VTP_LOGIN_FAILED
+        with mock.patch.object(
+            main_mod.urllib.request,
+            "urlopen",
+            return_value=_FakeUrlopenResponse({"status": 201, "error": True, "message": "Sai tài khoản hoặc mật khẩu"}),
+        ):
+            bad_login = main_mod.api(_FakeHttpReq(
+                path="/api/vtp/config",
+                method="POST",
+                body={"wsId": ws_id, "username": secret_user, "password": "wrong"},
+            ))
+        self.assertEqual(bad_login.status, 400)
+        self.assertEqual(json.loads(bad_login.get_data())["error"], "VTP_LOGIN_FAILED")
+        self.assertFalse(mock_db.collection("vtp_configs").document(ws_id).get().exists)
+
+        # 3) ownerconnect failure -> 400 VTP_OWNERCONNECT_FAILED
+        def _mock_oc_fail(req_obj, timeout=12):
+            if "/user/Login" in req_obj.full_url:
+                return _FakeUrlopenResponse({"status": 200, "error": False, "data": {"token": short_tok}})
+            if "/user/ownerconnect" in req_obj.full_url:
+                return _FakeUrlopenResponse({"status": 400, "error": True, "message": "Ownerconnect denied"})
+            raise AssertionError(f"Unexpected URL: {req_obj.full_url}")
+
+        with mock.patch.object(main_mod.urllib.request, "urlopen", side_effect=_mock_oc_fail):
+            oc_fail_res = main_mod.api(_FakeHttpReq(
+                path="/api/vtp/config",
+                method="POST",
+                body={"wsId": ws_id, "username": secret_user, "password": secret_pass},
+            ))
+        self.assertEqual(oc_fail_res.status, 400)
+        self.assertEqual(json.loads(oc_fail_res.get_data())["error"], "VTP_OWNERCONNECT_FAILED")
+        self.assertFalse(mock_db.collection("vtp_configs").document(ws_id).get().exists)
+
+        # 4) Full success & precedence: {username, password} overrides token -> Login -> ownerconnect -> listInventory
+        call_log = []
+
+        def _mock_oc_success(req_obj, timeout=12):
+            call_log.append((req_obj.full_url, req_obj.headers.get("Token"), req_obj.data.decode("utf-8") if req_obj.data else ""))
+            if "/user/Login" in req_obj.full_url:
+                return _FakeUrlopenResponse({"status": 200, "error": False, "data": {"token": short_tok}})
+            if "/user/ownerconnect" in req_obj.full_url:
+                self.assertEqual(req_obj.headers.get("Token"), short_tok)
+                return _FakeUrlopenResponse({"status": 200, "error": False, "data": {"token": partner_tok}})
+            if "/user/listInventory" in req_obj.full_url:
+                self.assertEqual(req_obj.headers.get("Token"), partner_tok)
+                return _FakeUrlopenResponse({
+                    "status": 200,
+                    "error": False,
+                    "data": [{"groupaddressId": 556677, "name": "Kho Partner 1Y", "phone": "0909000111", "address": "123 Lê Lợi"}],
+                })
+            raise AssertionError(f"Unexpected URL: {req_obj.full_url}")
+
+        with mock.patch.object(main_mod.urllib.request, "urlopen", side_effect=_mock_oc_success):
+            ok_res = main_mod.api(_FakeHttpReq(
+                path="/api/vtp/config",
+                method="POST",
+                body={
+                    "wsId": ws_id,
+                    "username": secret_user,
+                    "password": secret_pass,
+                    "token": "manual-token-should-be-ignored",
+                    "defaultServiceCode": "LCOD",
+                },
+            ))
+        self.assertEqual(ok_res.status, 200)
+        ok_body = json.loads(ok_res.get_data())
+        self.assertEqual(ok_body["tokenSource"], "ownerconnect")
+        self.assertEqual(ok_body["tokenMasked"], "••••9999")
+        self.assertNotIn(partner_tok, ok_res.get_data())
+        self.assertNotIn(secret_pass, ok_res.get_data())
+        self.assertNotIn(secret_user, ok_res.get_data())
+        self.assertEqual(len(call_log), 3)
+
+        # Zero credential persistence in Firestore
+        saved_cfg = mock_db.collection("vtp_configs").document(ws_id).get().to_dict()
+        saved_ws = mock_db.collection("webapp_workspaces").document(ws_id).get().to_dict()
+        self.assertEqual(saved_cfg["token"], partner_tok)
+        self.assertEqual(saved_cfg["tokenSource"], "ownerconnect")
+        self.assertNotIn("username", saved_cfg)
+        self.assertNotIn("password", saved_cfg)
+        self.assertNotIn(secret_pass, json.dumps(saved_cfg))
+        self.assertNotIn(secret_user, json.dumps(saved_cfg))
+        self.assertNotIn(secret_pass, json.dumps(saved_ws))
+
+        # 5) Config-only update preserves tokenSource: "ownerconnect"
+        cfg_only = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/config",
+            method="POST",
+            body={"wsId": ws_id, "defaultServiceCode": "NCOD", "autoSyncCod": False},
+        ))
+        self.assertEqual(cfg_only.status, 200)
+        cfg_only_body = json.loads(cfg_only.get_data())
+        self.assertEqual(cfg_only_body["tokenSource"], "ownerconnect")
+        self.assertEqual(cfg_only_body["defaultServiceCode"], "NCOD")
+        self.assertEqual(mock_db.collection("vtp_configs").document(ws_id).get().to_dict()["tokenSource"], "ownerconnect")
+
+        # 6) GET /vtp/config returns tokenSource: "ownerconnect"
+        get_res = main_mod.api(_FakeHttpReq(
+            path="/api/vtp/config",
+            method="GET",
+            args={"wsId": ws_id},
+        ))
+        self.assertEqual(get_res.status, 200)
+        self.assertEqual(json.loads(get_res.get_data())["tokenSource"], "ownerconnect")
+
+        # 7) Manual token update switches tokenSource to "manual"
+        with mock.patch.object(
+            main_mod.urllib.request,
+            "urlopen",
+            return_value=_FakeUrlopenResponse({"status": 200, "error": False, "data": []}),
+        ):
+            manual_res = main_mod.api(_FakeHttpReq(
+                path="/api/vtp/config",
+                method="POST",
+                body={"wsId": ws_id, "token": "manual-tok-4321"},
+            ))
+        self.assertEqual(manual_res.status, 200)
+        self.assertEqual(json.loads(manual_res.get_data())["tokenSource"], "manual")
+        get_after_manual = json.loads(main_mod.api(_FakeHttpReq(path="/api/vtp/config", method="GET", args={"wsId": ws_id})).get_data())
+        self.assertEqual(get_after_manual["tokenSource"], "manual")
+
         # 8) DELETE /vtp/config blocked for staff, succeeds for owner
         staff_del = main_mod.api(_FakeHttpReq(
             path="/api/vtp/config",
@@ -2291,10 +2431,125 @@ class TestGhtkEndpoints(unittest.TestCase):
 
         payload = captured_payloads[0]
         self.assertEqual(payload["products"][0]["weight"], 0.75)
-        self.assertEqual(payload["order"]["district"], "Khác")
+        self.assertEqual(payload["order"]["district"], "Quận Hoàn Kiếm")
+        self.assertNotEqual(payload["order"]["district"], "Khác")
         self.assertTrue(payload["order"]["hamlet"])
         self.assertEqual(payload["order"]["is_freeship"], 0)
         self.assertEqual(payload["order"]["pick_money"], 0)
+
+    def test_ghtk_2level_district_resolution_all_63_provinces_and_prelock_validation(self):
+        ws_id = "uid_test_owner_ghtk"
+        mock_db = self._seed_ws(ws_id)
+        main_mod = _import_main_with_stubs(mock_db)
+
+        # 1) All 63 normalized Vietnamese provinces + aliases map to a real district (never "Khác")
+        all_63_provinces = [
+            "TP. Hồ Chí Minh", "Hà Nội", "Đà Nẵng", "Hải Phòng", "Cần Thơ",
+            "An Giang", "Bà Rịa - Vũng Tàu", "Bắc Giang", "Bắc Kạn", "Bạc Liêu",
+            "Bắc Ninh", "Bến Tre", "Bình Định", "Bình Dương", "Bình Phước",
+            "Bình Thuận", "Cà Mau", "Cao Bằng", "Đắk Lắk", "Đắk Nông",
+            "Điện Biên", "Đồng Nai", "Đồng Tháp", "Gia Lai", "Hà Giang",
+            "Hà Nam", "Hà Tĩnh", "Hải Dương", "Hậu Giang", "Hòa Bình",
+            "Hưng Yên", "Khánh Hòa", "Kiên Giang", "Kon Tum", "Lai Châu",
+            "Lâm Đồng", "Lạng Sơn", "Lào Cai", "Long An", "Nam Định",
+            "Nghệ An", "Ninh Bình", "Ninh Thuận", "Phú Thọ", "Phú Yên",
+            "Quảng Bình", "Quảng Nam", "Quảng Ngãi", "Quảng Ninh", "Quảng Trị",
+            "Sóc Trăng", "Sơn La", "Tây Ninh", "Thái Bình", "Thái Nguyên",
+            "Thanh Hóa", "Thừa Thiên Huế", "Tiền Giang", "Trà Vinh", "Tuyên Quang",
+            "Vĩnh Long", "Vĩnh Phúc", "Yên Bái",
+        ]
+        for prov in all_63_provinces:
+            resolved = main_mod._resolve_ghtk_district(prov, "", "", "")
+            self.assertTrue(resolved, f"Missing GHTK default district for {prov}")
+            self.assertNotEqual(resolved, "Khác", f"Resolved Khác for {prov}")
+
+        for alias in ("TP. HCM", "TP.HCM", "TP.Hồ Chí Minh", "HCM", "Sài Gòn", "Huế", "Thừa Thiên Huế", "Thừa Thiên - Huế", "Bà Rịa Vũng Tàu", "Bà Rịa-Vũng Tàu"):
+            resolved_alias = main_mod._resolve_ghtk_district(alias, "", "", "")
+            self.assertTrue(resolved_alias)
+            self.assertNotEqual(resolved_alias, "Khác")
+
+        self.assertEqual(main_mod._resolve_ghtk_district("TP.HCM", "", "Phường Bến Nghé", ""), "Quận 1")
+        self.assertEqual(main_mod._resolve_ghtk_district("Thừa Thiên - Huế", "", "Phường Vĩnh Ninh", ""), "TP. Huế")
+
+        # 2) Specific resolution rules: parenthesized district, city normalization, explicit district in address, never Khác
+        self.assertEqual(
+            main_mod._resolve_ghtk_district("TP. Hồ Chí Minh", "", "Phường 1 (Quận 3)", ""),
+            "Quận 3",
+        )
+        self.assertEqual(
+            main_mod._resolve_ghtk_district("TP. Hồ Chí Minh", "", "Phường Tân Phú (TP. Thủ Đức)", ""),
+            "TP. Thủ Đức",
+        )
+        self.assertEqual(
+            main_mod._resolve_ghtk_district("Bà Rịa - Vũng Tàu", "Vũng Tàu", "Phường 1", ""),
+            "TP. Vũng Tàu",
+        )
+        self.assertEqual(
+            main_mod._resolve_ghtk_district("Đà Nẵng", "", "", "10 Bạch Đằng, Quận Sơn Trà, Đà Nẵng"),
+            "Quận Sơn Trà",
+        )
+        self.assertEqual(
+            main_mod._resolve_ghtk_district("TP. Hồ Chí Minh", "", "Phường Bến Nghé", "123 Nguyễn Huệ, Phường Bến Nghé, TP. Hồ Chí Minh"),
+            "Quận 1",
+        )
+        # Unrecognized province falls back cleanly without returning "Khác"
+        self.assertEqual(main_mod._resolve_ghtk_district("Tỉnh Lạ", "", "Phường Trung Tâm", ""), "Phường Trung Tâm")
+
+        # 3) Pre-lock validation rejects missing shippingProvince BEFORE acquiring lock
+        mock_db.collection("ghtk_configs").document(ws_id).set({
+            "token": "test-ghtk-fixture-00004444",
+            "pickupAddresses": [{"pickAddressId": "112233", "pickName": "Kho HN", "pickAddress": "20 Hai Bà Trưng, Hà Nội", "pickTel": "0909333444"}],
+            "defaultPickAddressId": "112233",
+        })
+        ws_ref = mock_db.collection("webapp_workspaces").document(ws_id)
+        ws_ref.collection("orders").document("POS-GHTK-NOPROV").set({
+            "id": "POS-GHTK-NOPROV",
+            "customerName": "Khách thiếu tỉnh",
+            "customerPhone": "0912345678",
+            "shippingAddress": "Số 5 đường ABC",
+            "weightGram": 500,
+        })
+        no_prov_res = main_mod.api(_FakeHttpReq(
+            path="/api/ghtk/push-order",
+            method="POST",
+            body={"wsId": ws_id, "orderId": "POS-GHTK-NOPROV"},
+        ))
+        self.assertEqual(no_prov_res.status, 400)
+        no_prov_body = json.loads(no_prov_res.get_data())
+        self.assertEqual(no_prov_body["error"], "GHTK_INVALID_ORDER_FIELDS")
+        self.assertIn("shippingProvince", no_prov_body["missingFields"])
+        saved_noprov = ws_ref.collection("orders").document("POS-GHTK-NOPROV").get().to_dict()
+        self.assertNotIn("carrierPushStatus", saved_noprov)
+        self.assertNotIn("carrierPushLockAt", saved_noprov)
+
+        # 4) Detailed error propagation when GHTK rejects payload
+        ws_ref.collection("orders").document("POS-GHTK-ERR").set({
+            "id": "POS-GHTK-ERR",
+            "customerName": "Chị Lan",
+            "customerPhone": "0938111222",
+            "shippingProvince": "TP. Hồ Chí Minh",
+            "shippingWard": "Phường Bến Nghé",
+            "shippingAddress": "123 Nguyễn Huệ, Phường Bến Nghé, TP. Hồ Chí Minh",
+            "weightGram": 500,
+            "total": 200000,
+        })
+        with mock.patch.object(
+            main_mod.urllib.request,
+            "urlopen",
+            return_value=_FakeUrlopenResponse({"success": False, "message": "Địa chỉ không hợp lệ", "error": {"code": "ERR_ADDR"}}),
+        ):
+            err_res = main_mod.api(_FakeHttpReq(
+                path="/api/ghtk/push-order",
+                method="POST",
+                body={"wsId": ws_id, "orderId": "POS-GHTK-ERR"},
+            ))
+        self.assertEqual(err_res.status, 502)
+        err_body = json.loads(err_res.get_data())
+        self.assertIn("Địa chỉ không hợp lệ", err_body["message"])
+        self.assertIn("ERR_ADDR", err_body["message"])
+        failed_order = ws_ref.collection("orders").document("POS-GHTK-ERR").get().to_dict()
+        self.assertEqual(failed_order["carrierPushStatus"], "failed")
+        self.assertIn("ERR_ADDR", failed_order["carrierPushError"])
 
     def test_ghtk_webhook_json_and_form_urlencoded_plus_sync_transitions(self):
         ws_id = "uid_test_owner_ghtk"
