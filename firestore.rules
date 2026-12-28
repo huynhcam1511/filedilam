@@ -191,6 +191,7 @@ service cloud.firestore {
       return hasRequiredFields(['uid', 'appId', 'monthKey', 'ordersCount', 'proActionsCount']) &&
              hasOnlyAllowedFields([
                'uid', 'appId', 'monthKey', 'ordersCount', 'proActionsCount',
+               'weekKey', 'weeklyOrdersCount',
                'createdAt', 'updatedAt'
              ]) &&
              data.uid is string && data.uid == request.auth.uid &&
@@ -200,6 +201,8 @@ service cloud.firestore {
              usageId == data.uid + '_' + data.appId + '_' + data.monthKey &&
              data.ordersCount is int && data.ordersCount >= 0 && data.ordersCount <= 10000000 &&
              data.proActionsCount is int && data.proActionsCount >= 0 && data.proActionsCount <= 10000000 &&
+             (!('weekKey' in data) || (data.weekKey is string && data.weekKey.size() <= 16)) &&
+             (!('weeklyOrdersCount' in data) || (data.weeklyOrdersCount is int && data.weeklyOrdersCount >= 0 && data.weeklyOrdersCount <= 10000000)) &&
              (!('createdAt' in data) || data.createdAt is timestamp) &&
              (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
