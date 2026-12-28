@@ -3846,7 +3846,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798464743769';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798468193429';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -3959,6 +3959,27 @@
             if (window.location.search) {
               window.history.replaceState({}, '', '/');
             }
+          } catch (e) {}
+        };
+
+        window.__FDL_BACK_TO_HOME__ = function () {
+          if (portalShell) portalShell.style.display = 'block';
+          if (rootEl) rootEl.style.display = 'none';
+          if (portalSec) portalSec.style.display = 'none';
+          if (guestSec) guestSec.style.display = 'block';
+          if (auth.currentUser) {
+            if (topLoginBtn) topLoginBtn.style.display = 'none';
+            if (topRegisterBtn) topRegisterBtn.style.display = 'none';
+            if (topUserBox) topUserBox.style.display = 'inline-flex';
+            if (topUserAvatar && auth.currentUser.photoURL) topUserAvatar.src = auth.currentUser.photoURL;
+            if (topUserName) topUserName.textContent = auth.currentUser.displayName || auth.currentUser.email || 'Chủ shop';
+          } else {
+            if (topLoginBtn) topLoginBtn.style.display = 'inline-flex';
+            if (topRegisterBtn) topRegisterBtn.style.display = 'inline-flex';
+            if (topUserBox) topUserBox.style.display = 'none';
+          }
+          try {
+            window.history.replaceState({}, '', auth.currentUser ? '/?view=home' : '/');
           } catch (e) {}
         };
 
@@ -5259,9 +5280,10 @@
           var shopParam = params.get('shop');
           var modeParam = params.get('mode');
           var wantPortal = params.get('view') === 'portal';
+          var wantHome = params.get('view') === 'home';
 
           if (!user) {
-            if ((sParam || shopParam) && !wantPortal) {
+            if ((sParam || shopParam) && !wantPortal && !wantHome) {
               mountWebApp({
                 appId: 'pos',
                 shopCode: sParam || '',
@@ -5272,7 +5294,7 @@
               });
               return;
             }
-            if (urlIndustry && !wantPortal) {
+            if (urlIndustry && !wantPortal && !wantHome) {
               mountWebApp({
                 appId: 'pos',
                 industry: urlIndustry,
@@ -5326,6 +5348,20 @@
               headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }
             });
           }).catch(function () {});
+
+          // Nếu có ?view=home: hiển thị Trang chủ Landing chính thức dù đang đăng nhập
+          if (wantHome) {
+            if (portalShell) portalShell.style.display = 'block';
+            if (rootEl) rootEl.style.display = 'none';
+            guestSec.style.display = 'block';
+            portalSec.style.display = 'none';
+            if (topLoginBtn) topLoginBtn.style.display = 'none';
+            if (topRegisterBtn) topRegisterBtn.style.display = 'none';
+            topUserBox.style.display = 'inline-flex';
+            if (topUserAvatar && user.photoURL) topUserAvatar.src = user.photoURL;
+            if (topUserName) topUserName.textContent = user.displayName || user.email || 'Chủ shop';
+            return;
+          }
 
           // Mặc định đăng nhập Google xong vào thẳng Web App luôn (1 chạm), chỉ hiện Portal khi bấm "Đổi phần mềm" (?view=portal)
           if (!wantPortal) {

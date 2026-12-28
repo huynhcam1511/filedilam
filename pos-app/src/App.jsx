@@ -62,6 +62,7 @@ import {
   saveDemoSubcollection,
   saveWorkspaceSubdoc,
   submitBetaFeedback,
+  submitWeeklyFeedback,
   subscribeWorkspaceSubcollection,
   syncWorkspaceStaffInvites,
   trackSignInTelemetry,
@@ -547,19 +548,27 @@ export default function App() {
     if (!user) {
       try {
         localStorage.removeItem('fdl_needs_onboarding');
+        const rawCtx = localStorage.getItem('fdl_launch_ctx');
+        if (rawCtx) {
+          const parsedCtx = JSON.parse(rawCtx);
+          localStorage.setItem(
+            'fdl_launch_ctx',
+            JSON.stringify({ ...parsedCtx, guestTrial: false })
+          );
+        }
       } catch {}
       setLaunchContext(null);
-      if (typeof window.__FDL_BACK_TO_PORTAL__ === 'function') {
-        window.__FDL_BACK_TO_PORTAL__();
+      if (typeof window.__FDL_BACK_TO_HOME__ === 'function') {
+        window.__FDL_BACK_TO_HOME__();
         return;
       }
-      window.location.assign('/');
+      window.location.assign('/?view=home');
       return;
     }
-    if (typeof window.__FDL_BACK_TO_PORTAL__ === 'function') {
-      window.__FDL_BACK_TO_PORTAL__();
+    if (typeof window.__FDL_BACK_TO_HOME__ === 'function') {
+      window.__FDL_BACK_TO_HOME__();
     } else {
-      window.location.assign('/?view=portal');
+      window.location.assign('/?view=home');
     }
   };
 
@@ -2460,11 +2469,16 @@ export default function App() {
   useEffect(() => {
     if (!isWorkspaceShellActive || showOnboarding || !isWorkspaceHydrated) return undefined;
     const initialTourCtx = tab === 'pos' ? 'pos' : 'welcome';
-    const scopeRunKey = `${brandScopeKey}::${initialTourCtx}`;
-    if (autoWelcomeShownRef.current === scopeRunKey) return undefined;
-    if (hasSeenTour(initialTourCtx, brandScopeKey)) return undefined;
+    if (autoWelcomeShownRef.current === brandScopeKey) return undefined;
+    if (
+      hasSeenTour('__auto__', brandScopeKey) ||
+      hasSeenTour('welcome', brandScopeKey) ||
+      hasSeenTour('pos', brandScopeKey)
+    ) {
+      return undefined;
+    }
     const t = setTimeout(() => {
-      autoWelcomeShownRef.current = scopeRunKey;
+      autoWelcomeShownRef.current = brandScopeKey;
       setTourContext(initialTourCtx);
       setTourAllowDismiss(true);
       setTourOpen(true);
@@ -2492,8 +2506,13 @@ export default function App() {
   useEffect(() => {
     if (!isWorkspaceShellActive || showOnboarding || !isWorkspaceHydrated) return undefined;
     if (tourOpen || staffSession) return undefined;
-    const initialTourCtx = tab === 'pos' ? 'pos' : 'welcome';
-    if (!hasSeenTour(initialTourCtx, brandScopeKey)) return undefined;
+    if (
+      !hasSeenTour('__auto__', brandScopeKey) &&
+      !hasSeenTour('welcome', brandScopeKey) &&
+      !hasSeenTour('pos', brandScopeKey)
+    ) {
+      return undefined;
+    }
     if (!versionInfo.latestCoreVer || versionInfo.rawAckCoreVer === versionInfo.latestCoreVer) {
       return undefined;
     }
@@ -2521,8 +2540,13 @@ export default function App() {
   useEffect(() => {
     if (!isWorkspaceShellActive || showOnboarding || !isWorkspaceHydrated) return undefined;
     if (tourOpen || whatsNewOpen || staffSession || !user?.uid) return undefined;
-    const initialTourCtx = tab === 'pos' ? 'pos' : 'welcome';
-    if (!hasSeenTour(initialTourCtx, brandScopeKey)) return undefined;
+    if (
+      !hasSeenTour('__auto__', brandScopeKey) &&
+      !hasSeenTour('welcome', brandScopeKey) &&
+      !hasSeenTour('pos', brandScopeKey)
+    ) {
+      return undefined;
+    }
     if (versionInfo.latestCoreVer && versionInfo.rawAckCoreVer !== versionInfo.latestCoreVer) {
       return undefined;
     }
@@ -2559,17 +2583,21 @@ export default function App() {
     }
     setWeeklyFeedbackSubmitting(true);
     try {
+      await submitWeeklyFeedback(user, {
+        weekKey: currentWeekInfo.weekKey,
+        weekLabel: currentWeekInfo.weekLabel,
+        sentiment,
+        reasons,
+        note,
+        dismissed,
+        roleMode,
+        wsId: wsId || '',
+        shopName: shopBrand?.name || workspace?.name || '',
+        shopCode: workspace?.shopCode || '',
+        memberCode: staffSession?.staffCode || workspace?.ownerCode || '',
+        industryId: industryId || 'core',
+      });
       if (!dismissed) {
-        const sentimentLabel = sentiment === 'satisfied' ? 'Hài lòng' : 'Không hài lòng';
-        const reasonText = reasons.length ? reasons.join(', ') : sentimentLabel;
-        const msgText = note ? `${reasonText} — ${note}` : reasonText;
-        await submitWebappFeedback({
-          user,
-          industryId: industryId || 'core',
-          topics: [`Đánh giá ${currentWeekInfo.weekLabel}`, sentimentLabel, ...reasons],
-          message: msgText,
-          phone: shopBrand?.phone || workspace?.phone || '',
-        });
         showGlobalToast(`Cảm ơn bạn đã gửi đánh giá ${currentWeekInfo.weekLabel}!`);
       }
       try {
@@ -2647,6 +2675,7 @@ export default function App() {
         <LoginPage
           shopCode={shopCode}
           shopSlug={shopSlug}
+          onBackToHome={handleBackToPortal}
           onSelectPostLoginTab={(nextTab) => {
             if (nextTab) setTab(nextTab);
           }}

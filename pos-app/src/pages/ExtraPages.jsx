@@ -3478,9 +3478,13 @@ export function SimpleSettingsPage({
           : 'Đã lưu cấu hình vận chuyển Viettel Post.',
       });
     } catch (err) {
+      const rawErr = String(err?.message || '');
+      const friendlyErr = /another machine/i.test(rawErr)
+        ? 'Viettel Post báo tài khoản này đang đăng nhập ở máy hoặc trình duyệt khác nên Token vừa bị thu hồi (Account have logged in on another machine!). Hãy vào viettelpost.vn > Cài đặt tài khoản > Quản lý token > Thêm mới token và hạn chế đăng nhập đè trên thiết bị khác.'
+        : rawErr || 'Token Viettel Post không hợp lệ hoặc không thể kết nối.';
       setVtpFeedback({
         tone: 'err',
-        text: err?.message || 'Token Viettel Post không hợp lệ hoặc không thể kết nối.',
+        text: friendlyErr,
       });
     } finally {
       setVtpSaving(false);
@@ -7880,22 +7884,6 @@ export function SimpleSettingsPage({
               </div>
 
               <nav aria-label="Điều hướng nhanh gói dịch vụ" className="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-slate-200 pb-2">
-                <button
-                  type="button"
-                  onClick={() => setSettingsTab('profile')}
-                  className="h-8 px-3 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[var(--fdl-primary-text)] whitespace-nowrap shrink-0 transition"
-                >
-                  Thông tin cửa hàng
-                </button>
-                <span className="text-slate-300 select-none text-xs">&bull;</span>
-                <button
-                  type="button"
-                  onClick={() => setSettingsTab('branches')}
-                  className="h-8 px-3 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[var(--fdl-primary-text)] whitespace-nowrap shrink-0 transition"
-                >
-                  Chi nhánh &amp; Kho hàng
-                </button>
-                <span className="text-slate-300 select-none text-xs">&bull;</span>
                 <button
                   type="button"
                   onClick={() => setSubView('plans')}

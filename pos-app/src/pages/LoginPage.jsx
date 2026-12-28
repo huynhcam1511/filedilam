@@ -19,7 +19,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
-import PricingSection from '../components/PricingSection';
 import { resolveShopCodeOrSlug } from '../services/posStore';
 
 function mapFirebaseAuthError(err) {
@@ -101,6 +100,7 @@ export default function LoginPage({
   shopSlug = '',
   onEnterGuestTrial,
   onSelectPostLoginTab,
+  onBackToHome,
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -727,7 +727,13 @@ export default function LoginPage({
 
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-light text-slate-900">
             <a
-              href="/"
+              href="/?view=home"
+              onClick={(e) => {
+                if (typeof onBackToHome === 'function') {
+                  e.preventDefault();
+                  onBackToHome();
+                }
+              }}
               className="hover:underline font-medium transition"
             >
               Về trang chủ File Đi Làm
@@ -740,9 +746,8 @@ export default function LoginPage({
   }
 
   return (
-    <div className="min-h-screen bg-white py-10 px-4">
-      <div className="max-w-5xl mx-auto space-y-10">
-        <div className="max-w-md mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
+    <div className="min-h-screen bg-white flex items-center justify-center py-8 px-4">
+      <div className="max-w-md w-full mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
           <div className="flex items-center gap-3">
             <img
               src="/assets/logo.jpg"
@@ -847,21 +852,23 @@ export default function LoginPage({
               </div>
             </>
           )}
-        </div>
-
-        {/* Bảng phí công khai ngay trên trang chủ */}
-        <section className="space-y-4">
-          <div className="text-center space-y-1">
-            <h2 className="text-lg sm:text-xl font-bold font-heading text-slate-900">
-              Bảng giá minh bạch — Đầy đủ tính năng ngay từ gói 0đ
-            </h2>
-            <p className="text-xs font-light text-slate-900">
-              Rẻ hơn 3–6 lần phần mềm truyền thống • Dùng thử miễn phí, chỉ nâng cấp khi cửa hàng đông đơn hoặc thêm nhân viên.
-            </p>
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-light text-slate-900">
+            <a
+              href="/?view=home"
+              onClick={(e) => {
+                if (typeof onBackToHome === 'function') {
+                  e.preventDefault();
+                  onBackToHome();
+                }
+              }}
+              className="inline-flex items-center gap-1 hover:underline font-medium transition"
+            >
+              <ArrowLeft className="w-3 h-3" />
+              <span>Về trang chủ File Đi Làm</span>
+            </a>
+            <span>Hỗ trợ: 0938.134.576</span>
           </div>
-          <PricingSection onSelectFree={handleGoogleLogin} compact />
-        </section>
-      </div>
+        </div>
     </div>
   );
 }

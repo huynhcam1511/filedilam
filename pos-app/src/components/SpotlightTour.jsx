@@ -562,11 +562,19 @@ export default function SpotlightTour({
 
   const handleFinish = () => {
     setDismissedLocally(true);
+    if (canPermanentDismiss) {
+      markTourSeen(tourContext, scopeKey);
+      markTourSeen('__auto__', scopeKey);
+    }
     if (onFinish) onFinish();
     else onClose?.();
   };
   const handleSkip = () => {
     setDismissedLocally(true);
+    if (canPermanentDismiss) {
+      markTourSeen(tourContext, scopeKey);
+      markTourSeen('__auto__', scopeKey);
+    }
     if (onSkip) onSkip();
     else onClose?.();
   };
@@ -759,6 +767,7 @@ export default function SpotlightTour({
   const handleDismissForever = () => {
     setDismissedLocally(true);
     markTourSeen(tourContext, scopeKey);
+    markTourSeen('__auto__', scopeKey);
     if (onDismissPermanent) onDismissPermanent(tourContext);
     else handleFinish();
   };

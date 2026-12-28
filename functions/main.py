@@ -2556,7 +2556,14 @@ def _vtp_fetch_pickup_stores(token: str):
     if http_status != 200 or not isinstance(parsed, dict):
         return False, [], err_msg or f"HTTP {http_status}"
     if parsed.get("error") is True or int(parsed.get("status") or 200) != 200:
-        return False, [], str(parsed.get("message") or "Token Viettel Post không hợp lệ.")
+        raw_vtp_msg = str(parsed.get("message") or "Token Viettel Post không hợp lệ.").strip()
+        if "another machine" in raw_vtp_msg.lower():
+            raw_vtp_msg = (
+                "Viettel Post báo tài khoản này đang đăng nhập ở máy hoặc trình duyệt khác "
+                "nên Token vừa bị thu hồi (Account have logged in on another machine!). "
+                "Vui lòng vào viettelpost.vn > Cài đặt tài khoản > Quản lý token > Thêm mới token."
+            )
+        return False, [], raw_vtp_msg
     raw_list = parsed.get("data") if isinstance(parsed.get("data"), list) else []
     stores = []
     for item in raw_list:
