@@ -920,7 +920,7 @@ export default function App() {
   useEffect(() => {
     if (!syncedFlags.workspace || !syncedFlags.products || !syncedFlags.orders || !syncedFlags.cashbook) return;
     setSyncSlow(false);
-    if (user && !workspace?.id) return;
+    if (user && !workspace?.ownerUid && !workspace?.shopName) return;
     if (demoClearedRef.current || workspace?.demoCleared || rawProducts.length > 0 || orders.length > 0 || cashbook.length > 0) return;
     const ds = getDemoDataset(launchContext?.industry);
     setProducts(ds.products.map((p) => ({ ...p, displayName: p.name })));
@@ -2444,8 +2444,14 @@ export default function App() {
   useEffect(() => {
     if (!user || staffSession || previewTier) return;
     const ind = launchContext?.industry || 'retail_fnb';
-    const expectedWsId = `${user.uid}_${APP_ID}${ind && ind !== 'retail_fnb' && ind !== 'core' ? `_${ind}` : ''}`;
-    if (wsId && wsId !== expectedWsId) {
+    const expectedWsId = getWorkspaceId(user.uid, ind);
+    const isResolvedLegacyAlias =
+      (ind === 'retail_general' && wsId === getWorkspaceId(user.uid, 'ecom')) ||
+      (ind === 'beauty_cosmetics' && wsId === getWorkspaceId(user.uid, 'cosmetics')) ||
+      (ind === 'medical_clinic' && wsId === getWorkspaceId(user.uid, 'clinic')) ||
+      (ind === 'rental' && wsId === getWorkspaceId(user.uid, 'hotel_homestay')) ||
+      (ind === 'manufacturing_craft' && wsId === getWorkspaceId(user.uid, 'workshop'));
+    if (wsId && wsId !== expectedWsId && !isResolvedLegacyAlias) {
       ensureWorkspaceAndSeed(user, ind)
         .then((nextId) => setWsId(nextId))
         .catch(() => {});

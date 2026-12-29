@@ -528,19 +528,52 @@ export function readLocalWorkspaceFallback(scopeKey = '') {
   }
 }
 
+const LEGACY_INDUSTRY_MIGRATION_SOURCES = {
+  retail_general: ['ecom'],
+  beauty_cosmetics: ['cosmetics'],
+  medical_clinic: ['clinic'],
+  rental: ['hotel_homestay'],
+  manufacturing_craft: ['workshop'],
+};
+
 export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb', options = {}) {
   const customIndustryNameArg = String(options?.customIndustryName || '').trim();
-  const presetInfo = resolveIndustryPreset(industryId || 'retail_fnb', customIndustryNameArg);
-  const isCustomInd = String(industryId || '').trim().toLowerCase() === 'custom';
-  const ind = isCustomInd ? 'custom' : (presetInfo.id || 'retail_fnb');
-  const wsId = getWorkspaceId(user.uid, ind);
+  const rawInd = String(industryId || 'retail_fnb').trim() || 'retail_fnb';
+  const presetInfo = resolveIndustryPreset(rawInd, customIndustryNameArg);
+  const isCustomInd = rawInd.toLowerCase() === 'custom';
+  // Keep raw industry ID for wsId resolution so legacy workspaces (e.g. _pos_ecom) are NEVER orphaned
+  const ind = isCustomInd ? 'custom' : rawInd;
+  let wsId = getWorkspaceId(user.uid, ind);
+  let wsRef = doc(db, 'webapp_workspaces', wsId);
+  let snap = await getDoc(wsRef);
+
+  // If user arrives with a new L1 ID (e.g. retail_general) that doesn't exist yet (or was just auto-seeded empty),
+  // check if their existing real data lives under a merged legacy workspace (e.g. _pos_ecom)
+  const legacySources = LEGACY_INDUSTRY_MIGRATION_SOURCES[rawInd] || [];
+  if (legacySources.length > 0) {
+    const isCurrentEmptyAutoSeed =
+      !snap.exists() ||
+      (!snap.data()?.demoCleared && (await getDocs(query(collection(db, 'webapp_workspaces', wsId, 'orders'), limit(1)))).empty);
+    if (isCurrentEmptyAutoSeed) {
+      for (const legInd of legacySources) {
+        const legWsId = getWorkspaceId(user.uid, legInd);
+        const legRef = doc(db, 'webapp_workspaces', legWsId);
+        const legSnap = await getDoc(legRef);
+        if (legSnap.exists()) {
+          wsId = legWsId;
+          wsRef = legRef;
+          snap = legSnap;
+          break;
+        }
+      }
+    }
+  }
+
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(LAST_WS_STORAGE_KEY, wsId);
     }
   } catch {}
-  const wsRef = doc(db, 'webapp_workspaces', wsId);
-  const snap = await getDoc(wsRef);
 
   let trialMeta = null;
   try {
