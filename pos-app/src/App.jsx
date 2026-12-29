@@ -226,6 +226,7 @@ export default function App() {
   const [stockIns, setStockIns] = useState([]);
   const [partners, setPartners] = useState([]);
   const [syncedFlags, setSyncedFlags] = useState({ products: false, orders: false, cashbook: false, workspace: false });
+  const [syncSlow, setSyncSlow] = useState(false);
   const [staffList, setStaffList] = useState([]);
   const [rosterByWeek, setRosterByWeek] = useState({});
   const [attendance, setAttendance] = useState([]);
@@ -918,7 +919,9 @@ export default function App() {
 
   useEffect(() => {
     if (!syncedFlags.workspace || !syncedFlags.products || !syncedFlags.orders || !syncedFlags.cashbook) return;
-    if (demoClearedRef.current || rawProducts.length > 0 || orders.length > 0 || cashbook.length > 0) return;
+    setSyncSlow(false);
+    if (user && !workspace?.id) return;
+    if (demoClearedRef.current || workspace?.demoCleared || rawProducts.length > 0 || orders.length > 0 || cashbook.length > 0) return;
     const ds = getDemoDataset(launchContext?.industry);
     setProducts(ds.products.map((p) => ({ ...p, displayName: p.name })));
     setOrders(ds.orders);
@@ -1001,6 +1004,7 @@ export default function App() {
       return undefined;
     }
     setSyncedFlags({ products: false, orders: false, cashbook: false, workspace: false });
+    setSyncSlow(false);
     setRawProducts([]);
     setProducts([]);
     setOrders([]);
@@ -1009,12 +1013,8 @@ export default function App() {
     setStockIns([]);
     setWorkspace(readLocalWorkspaceFallback(wsId));
     const syncFallbackTimer = setTimeout(() => {
-      setSyncedFlags((prev) =>
-        prev.products && prev.orders && prev.cashbook && prev.workspace
-          ? prev
-          : { products: true, orders: true, cashbook: true, workspace: true }
-      );
-    }, 4500);
+      setSyncSlow(true);
+    }, 4000);
     const monthKey = getMonthKey();
     const onErr = (err) => {
       setIsDemoMode(true);
@@ -3292,6 +3292,21 @@ export default function App() {
         >
           <WifiOff className="w-3.5 h-3.5 shrink-0" />
           <span>Đang mất kết nối mạng — Kiểm tra Wi-Fi/4G</span>
+        </div>
+      )}
+      {isOnline && syncSlow && user && wsId && !(syncedFlags.workspace && syncedFlags.products && syncedFlags.orders && syncedFlags.cashbook) && (
+        <div
+          role="status"
+          className="flex-shrink-0 z-50 bg-sky-50 border-b border-sky-200 text-sky-900 px-4 py-1.5 text-xs font-medium flex items-center justify-center gap-2"
+        >
+          <span>Đang đồng bộ dữ liệu cửa hàng từ máy chủ (mạng hơi chậm, dữ liệu vẫn an toàn)...</span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="underline font-semibold hover:text-sky-700"
+          >
+            Tải lại
+          </button>
         </div>
       )}
       {previewTier && (
