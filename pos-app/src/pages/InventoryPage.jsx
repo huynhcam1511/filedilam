@@ -1125,9 +1125,8 @@ export default function InventoryPage({
       if (statusFilter === 'active' && isCancelled) return false;
       if (statusFilter === 'cancelled' && !isCancelled) return false;
       const idStr = String(p.id || '').toUpperCase();
-      const catLow = String(p.category || '').toLowerCase();
-      const isMat = p.isMaterial || idStr.startsWith('MAT-') || catLow === 'nguyên liệu';
-      const isSem = p.isSemiFinished || idStr.startsWith('SEM-') || catLow === 'bán thành phẩm';
+      const isMat = Boolean(p.isMaterial) || idStr.startsWith('MAT-');
+      const isSem = Boolean(p.isSemiFinished) || idStr.startsWith('SEM-');
       const hasRecipe = Array.isArray(p.recipe) && p.recipe.length > 0;
       const isCombo = !isMat && !isSem && hasRecipe && p.deductMode !== 'finished';
       const isManufactured = !isMat && !isSem && hasRecipe && p.deductMode === 'finished';
@@ -1279,6 +1278,7 @@ export default function InventoryPage({
       weightGram: Math.max(0, Number(cWeightGram) || 0),
       isMaterial: cItemKind === 'MAT',
       isSemiFinished: cItemKind === 'SEM',
+      createdAtMs: Date.now(),
       ...(cleanRecipe.length > 0 ? { recipe: cleanRecipe, deductMode: cDeductMode } : {}),
       note: cProdNote.trim(),
       imageUrl: cImageUrl || '',
@@ -1720,17 +1720,14 @@ export default function InventoryPage({
             const kpiSource = products.filter((p) => {
               if (p.active === false || p.status === 'cancelled') return false;
               const idStr = String(p.id || '').toUpperCase();
-              const catLow = String(p.category || '').toLowerCase();
               const isMatOrSem =
-                p.isMaterial ||
-                p.isSemiFinished ||
+                Boolean(p.isMaterial) ||
+                Boolean(p.isSemiFinished) ||
                 idStr.startsWith('MAT-') ||
-                idStr.startsWith('SEM-') ||
-                catLow === 'nguyên liệu' ||
-                catLow === 'bán thành phẩm';
+                idStr.startsWith('SEM-');
               return isMaterialsMode ? isMatOrSem : !isMatOrSem;
             });
-            const lowCount = kpiSource.filter((p) => Number(p.stock ?? 0) <= 5).length;
+            const lowCount = kpiSource.filter((p) => Number(p.stock ?? 0) <= Number(p.minStock ?? 5)).length;
             const totalVal = kpiSource.reduce((s, p) => s + (Number(p.cost) || 0) * Math.max(0, Number(p.stock) || 0), 0);
             return (
               <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">

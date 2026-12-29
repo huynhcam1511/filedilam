@@ -993,9 +993,15 @@ export default function ReportsCatalogPage({
           const stock = Number(p.stock || 0);
           const minStock = Number(p.minStock ?? 5);
           const cost = Number(p.cost || 0);
+          const idStr = String(p.id || '').toUpperCase();
+          const isMat = Boolean(p.isMaterial) || idStr.startsWith('MAT-');
+          const isSem = Boolean(p.isSemiFinished) || idStr.startsWith('SEM-');
+          const itemKindLabel = isMat ? 'Nguyên liệu' : isSem ? 'Bán thành phẩm' : 'Hàng bán';
           return {
             id: p.id,
             name: p.displayName || p.name,
+            itemKindLabel,
+            isMatOrSem: isMat || isSem,
             category: p.category || 'Khác',
             unit: p.unit || 'Cái',
             stock,
@@ -1005,14 +1011,26 @@ export default function ReportsCatalogPage({
           };
         })
         .sort((a, b) => (isLow ? a.stock - b.stock : b.value - a.value));
+      const sellCount = rows.filter((r) => !r.isMatOrSem).length;
+      const matCount = rows.filter((r) => r.isMatOrSem).length;
+      const sellVal = rows.filter((r) => !r.isMatOrSem).reduce((s, r) => s + r.value, 0);
       const totStock = rows.reduce((s, r) => s + r.stock, 0);
       const totVal = rows.reduce((s, r) => s + r.value, 0);
       const topChart = rows.slice(0, 10);
       return {
         kpis: [
-          { label: isLow ? 'Số mã sắp hết' : 'Tổng mã trong kho', value: `${rows.length} mã` },
+          {
+            label: isLow ? 'Số mã sắp hết' : 'Tổng mã trong kho',
+            value: `${rows.length} mã`,
+            sub: matCount > 0 ? `${sellCount} hàng bán • ${matCount} NVL` : undefined,
+          },
           { label: 'Tổng SL tồn', value: fmtNum(totStock) },
-          { label: 'Giá trị tồn (theo giá vốn)', value: fmtVnd(totVal), accent: true },
+          {
+            label: 'Giá trị tồn (theo giá vốn)',
+            value: fmtVnd(totVal),
+            sub: matCount > 0 ? `Hàng bán: ${fmtVnd(sellVal)}` : undefined,
+            accent: true,
+          },
         ],
         chartTitle: isLow ? 'Top mặt hàng tồn thấp cần nhập' : 'Top giá trị tồn kho theo mặt hàng',
         chartOption: {
@@ -1025,6 +1043,7 @@ export default function ReportsCatalogPage({
         columns: [
           { key: 'id', label: 'Mã hàng', mono: true },
           { key: 'name', label: 'Tên mặt hàng' },
+          { key: 'itemKindLabel', label: 'Loại' },
           { key: 'category', label: 'Danh mục' },
           { key: 'unit', label: 'ĐVT' },
           { key: 'stock', label: 'Tồn kho', align: 'right', bold: true },
@@ -1033,7 +1052,7 @@ export default function ReportsCatalogPage({
           { key: 'value', label: 'Giá trị tồn', align: 'right', money: true, bold: true },
         ],
         rows,
-        totalsRow: { id: '', name: 'Tổng cộng', category: '', unit: '', stock: totStock, minStock: '', cost: '', value: totVal },
+        totalsRow: { id: '', name: 'Tổng cộng', itemKindLabel: '', category: '', unit: '', stock: totStock, minStock: '', cost: '', value: totVal },
       };
     }
 

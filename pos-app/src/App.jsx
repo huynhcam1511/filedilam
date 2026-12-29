@@ -1105,7 +1105,16 @@ export default function App() {
       (snap) => {
         setSyncedFlags((prev) => (prev.products ? prev : { ...prev, products: true }));
         if (!snap.empty) {
-          const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const toProdMs = (p) => {
+            if (typeof p?.createdAtMs === 'number') return p.createdAtMs;
+            if (typeof p?.updatedAt?.toMillis === 'function') return p.updatedAt.toMillis();
+            if (typeof p?.createdAt?.toMillis === 'function') return p.createdAt.toMillis();
+            if (typeof p?.createdAt?.seconds === 'number') return p.createdAt.seconds * 1000;
+            return 0;
+          };
+          const docsList = snap.docs
+            .map((d) => ({ ...d.data(), id: d.id }))
+            .sort((a, b) => toProdMs(b) - toProdMs(a));
           if (demoClearedRef.current) {
             setIsDemoMode(false);
             setRawProducts(docsList.filter((d) => !allDemoIds.prods.has(d.id) && !/^sp-\d+$/i.test(d.id)));
@@ -1181,7 +1190,16 @@ export default function App() {
       (snap) => {
         setSyncedFlags((prev) => (prev.cashbook ? prev : { ...prev, cashbook: true }));
         if (!snap.empty) {
-          const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const toProdMs = (p) => {
+            if (typeof p?.createdAtMs === 'number') return p.createdAtMs;
+            if (typeof p?.updatedAt?.toMillis === 'function') return p.updatedAt.toMillis();
+            if (typeof p?.createdAt?.toMillis === 'function') return p.createdAt.toMillis();
+            if (typeof p?.createdAt?.seconds === 'number') return p.createdAt.seconds * 1000;
+            return 0;
+          };
+          const docsList = snap.docs
+            .map((d) => ({ ...d.data(), id: d.id }))
+            .sort((a, b) => toProdMs(b) - toProdMs(a));
           if (demoClearedRef.current) {
             setCashbook(docsList.filter((d) => !allDemoIds.cashbook.has(d.id)));
             return;
@@ -1215,7 +1233,16 @@ export default function App() {
       query(collection(db, 'webapp_workspaces', wsId, 'shifts'), orderBy('createdAt', 'desc'), limit(120)),
       (snap) => {
         if (!snap.empty) {
-          const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const toProdMs = (p) => {
+            if (typeof p?.createdAtMs === 'number') return p.createdAtMs;
+            if (typeof p?.updatedAt?.toMillis === 'function') return p.updatedAt.toMillis();
+            if (typeof p?.createdAt?.toMillis === 'function') return p.createdAt.toMillis();
+            if (typeof p?.createdAt?.seconds === 'number') return p.createdAt.seconds * 1000;
+            return 0;
+          };
+          const docsList = snap.docs
+            .map((d) => ({ ...d.data(), id: d.id }))
+            .sort((a, b) => toProdMs(b) - toProdMs(a));
           if (demoClearedRef.current) {
             setShifts(docsList.filter((d) => !allDemoIds.shifts.has(d.id)));
             return;
@@ -1254,7 +1281,16 @@ export default function App() {
       query(collection(db, 'webapp_workspaces', wsId, 'stock_ins'), orderBy('createdAt', 'desc'), limit(200)),
       (snap) => {
         if (!snap.empty) {
-          const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const toProdMs = (p) => {
+            if (typeof p?.createdAtMs === 'number') return p.createdAtMs;
+            if (typeof p?.updatedAt?.toMillis === 'function') return p.updatedAt.toMillis();
+            if (typeof p?.createdAt?.toMillis === 'function') return p.createdAt.toMillis();
+            if (typeof p?.createdAt?.seconds === 'number') return p.createdAt.seconds * 1000;
+            return 0;
+          };
+          const docsList = snap.docs
+            .map((d) => ({ ...d.data(), id: d.id }))
+            .sort((a, b) => toProdMs(b) - toProdMs(a));
           if (demoClearedRef.current) {
             setStockIns(overlayCancelledDemoStock(docsList.filter((d) => !allDemoIds.stockIns.has(d.id))));
             return;
@@ -1346,7 +1382,16 @@ export default function App() {
       (snap) => {
         const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb';
         if (!snap.empty) {
-          const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const toProdMs = (p) => {
+            if (typeof p?.createdAtMs === 'number') return p.createdAtMs;
+            if (typeof p?.updatedAt?.toMillis === 'function') return p.updatedAt.toMillis();
+            if (typeof p?.createdAt?.toMillis === 'function') return p.createdAt.toMillis();
+            if (typeof p?.createdAt?.seconds === 'number') return p.createdAt.seconds * 1000;
+            return 0;
+          };
+          const docsList = snap.docs
+            .map((d) => ({ ...d.data(), id: d.id }))
+            .sort((a, b) => toProdMs(b) - toProdMs(a));
           setStaffList(docsList);
         } else if (demoClearedRef.current) {
           setStaffList([]);
