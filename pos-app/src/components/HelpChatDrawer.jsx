@@ -112,7 +112,7 @@ export default function HelpChatDrawer({
             onChange={(e) => setInputText(e.target.value)}
             placeholder="Nhập câu hỏi của bạn..."
             aria-label="Nhập câu hỏi trợ lý"
-            className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+            className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
           />
           <button
             type="submit"

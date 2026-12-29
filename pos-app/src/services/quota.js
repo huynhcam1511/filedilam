@@ -25,39 +25,44 @@ export function getTierDisplayName(tier = 'free') {
   return displayMap[key] || 'Miễn phí';
 }
 
+export const USAGE_WARNING_THRESHOLD_PCT = 80;
+export const EXPIRY_WARNING_DAYS = 7;
+
 export const PLAN_LIMITS = {
   free: {
-    label: 'Free (0đ • Dùng thử)',
-    maxProducts: 100,
-    monthlyOrders: 300,
-    weeklyOrders: 80,
-    maxStaff: 0,
+    label: 'Free (0đ • Khởi đầu)',
+    maxProducts: 200,
+    monthlyOrders: 1500,
+    weeklyOrders: -1,
+    maxStaff: 1,
     maxManagers: 0,
     maxBranches: 1,
     maxWarehouses: 1,
-    maxDevices: 1,
-    maxOwnerDevices: 1,
-    monthlyProActions: 5,
-    shiftsPayroll: false,
+    maxOwnerDevices: 3,
+    maxStaffDevices: 1,
+    maxDevices: 4,
+    monthlyProActions: 30,
+    shiftsPayroll: true,
     codReconcile: false,
-    autoBomDeduct: false,
-    comboProduction: false,
+    autoBomDeduct: true,
+    comboProduction: true,
     customRoles: false,
     gpsLock: false,
     auditLog: false,
   },
   lifetime_plus: {
-    label: 'Plus Trọn đời (249k–349k • 2 Quản lý & 8 Nhân viên)',
-    maxProducts: 1000,
-    monthlyOrders: 3000,
-    weeklyOrders: 900,
+    label: 'Plus Trọn đời (2 Quản lý & 8 Nhân viên)',
+    maxProducts: 2000,
+    monthlyOrders: 8000,
+    weeklyOrders: -1,
     maxStaff: 10,
     maxManagers: 2,
     maxBranches: 1,
     maxWarehouses: 1,
-    maxDevices: 8,
-    maxOwnerDevices: 2,
-    monthlyProActions: 20,
+    maxOwnerDevices: 4,
+    maxStaffDevices: 1,
+    maxDevices: 14,
+    monthlyProActions: 200,
     shiftsPayroll: true,
     codReconcile: true,
     autoBomDeduct: true,
@@ -67,16 +72,17 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   lifetime_pro: {
-    label: 'Pro Trọn đời (690k–890k • 5 CN, 5 Quản lý & 35 Nhân viên)',
+    label: 'Pro Trọn đời (5 CN, 5 Quản lý & 35 Nhân viên)',
     maxProducts: 5000,
-    monthlyOrders: 10000,
+    monthlyOrders: 20000,
     weeklyOrders: -1,
     maxStaff: 40,
     maxManagers: 5,
     maxBranches: 5,
     maxWarehouses: 5,
+    maxOwnerDevices: 4,
+    maxStaffDevices: 1,
     maxDevices: -1,
-    maxOwnerDevices: 2,
     monthlyProActions: -1,
     shiftsPayroll: true,
     codReconcile: true,
@@ -87,16 +93,17 @@ export const PLAN_LIMITS = {
     auditLog: true,
   },
   lifetime: {
-    label: 'Pro Trọn đời (690k–890k • 5 CN, 5 Quản lý & 35 Nhân viên)',
+    label: 'Pro Trọn đời (5 CN, 5 Quản lý & 35 Nhân viên)',
     maxProducts: 5000,
-    monthlyOrders: 10000,
+    monthlyOrders: 20000,
     weeklyOrders: -1,
     maxStaff: 40,
     maxManagers: 5,
     maxBranches: 5,
     maxWarehouses: 5,
+    maxOwnerDevices: 4,
+    maxStaffDevices: 1,
     maxDevices: -1,
-    maxOwnerDevices: 2,
     monthlyProActions: -1,
     shiftsPayroll: true,
     codReconcile: true,
@@ -107,37 +114,39 @@ export const PLAN_LIMITS = {
     auditLog: true,
   },
   go: {
-    label: 'Go (19k/tháng • +2 Nhân viên)',
-    maxProducts: 300,
-    monthlyOrders: 1500,
-    weeklyOrders: 450,
-    maxStaff: 2,
+    label: 'Go (29k/tháng • 3 Nhân viên)',
+    maxProducts: 600,
+    monthlyOrders: 4000,
+    weeklyOrders: -1,
+    maxStaff: 3,
     maxManagers: 0,
     maxBranches: 1,
     maxWarehouses: 1,
-    maxDevices: 3,
-    maxOwnerDevices: 2,
-    monthlyProActions: 10,
+    maxOwnerDevices: 4,
+    maxStaffDevices: 1,
+    maxDevices: 7,
+    monthlyProActions: 80,
     shiftsPayroll: true,
     codReconcile: false,
-    autoBomDeduct: false,
-    comboProduction: false,
+    autoBomDeduct: true,
+    comboProduction: true,
     customRoles: false,
     gpsLock: false,
     auditLog: false,
   },
   plus: {
-    label: 'Plus (49k/tháng • 2 Quản lý & 8 Nhân viên • 3.000 đơn • 8 thiết bị)',
-    maxProducts: 1000,
-    monthlyOrders: 3000,
-    weeklyOrders: 900,
+    label: 'Plus (69k/tháng • 2 Quản lý & 8 NV)',
+    maxProducts: 2000,
+    monthlyOrders: 8000,
+    weeklyOrders: -1,
     maxStaff: 10,
     maxManagers: 2,
     maxBranches: 1,
     maxWarehouses: 1,
-    maxDevices: 8,
-    maxOwnerDevices: 2,
-    monthlyProActions: 20,
+    maxOwnerDevices: 4,
+    maxStaffDevices: 1,
+    maxDevices: 14,
+    monthlyProActions: 200,
     shiftsPayroll: true,
     codReconcile: true,
     autoBomDeduct: true,
@@ -147,17 +156,18 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   starter: {
-    label: 'Plus (49k/tháng • 2 Quản lý & 8 Nhân viên • 3.000 đơn • 8 thiết bị)',
-    maxProducts: 1000,
-    monthlyOrders: 3000,
-    weeklyOrders: 900,
+    label: 'Plus (69k/tháng • 2 Quản lý & 8 NV)',
+    maxProducts: 2000,
+    monthlyOrders: 8000,
+    weeklyOrders: -1,
     maxStaff: 10,
     maxManagers: 2,
     maxBranches: 1,
     maxWarehouses: 1,
-    maxDevices: 8,
-    maxOwnerDevices: 2,
-    monthlyProActions: 20,
+    maxOwnerDevices: 4,
+    maxStaffDevices: 1,
+    maxDevices: 14,
+    monthlyProActions: 200,
     shiftsPayroll: true,
     codReconcile: true,
     autoBomDeduct: true,
@@ -167,16 +177,17 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   pro: {
-    label: 'Pro (99k/tháng • 5 CN, 5 Quản lý & 35 Nhân viên)',
+    label: 'Pro (99k/tháng • 5 Quản lý & 35 NV)',
     maxProducts: 5000,
-    monthlyOrders: 10000,
+    monthlyOrders: 20000,
     weeklyOrders: -1,
     maxStaff: 40,
     maxManagers: 5,
-    maxBranches: 5,
-    maxWarehouses: 5,
+    maxBranches: 1,
+    maxWarehouses: 1,
+    maxOwnerDevices: 4,
+    maxStaffDevices: 1,
     maxDevices: -1,
-    maxOwnerDevices: 2,
     monthlyProActions: -1,
     shiftsPayroll: true,
     codReconcile: true,
@@ -336,6 +347,7 @@ const NUMERIC_QUOTA_KEYS = [
   'maxWarehouses',
   'maxDevices',
   'maxOwnerDevices',
+  'maxStaffDevices',
   'monthlyProActions',
 ];
 
@@ -1234,7 +1246,7 @@ export function canAssignStaffLogin(staffList = [], editingEmpId = '', accessRol
       ok: false,
       usedTotal,
       usedManagers,
-      reason: 'Gói Miễn phí dành cho 1 Chủ tiệm. Nâng cấp Cơ bản (2 NV), Nâng cao (2 Quản lý & 8 Nhân viên) hoặc Chuyên nghiệp (5 Quản lý & 35 Nhân viên) để cấp tài khoản nhân viên.',
+      reason: 'Gói hiện tại chưa có tài khoản nhân viên. Nâng cấp Cơ bản (3 NV), Nâng cao (2 Quản lý & 8 NV) hoặc Chuyên nghiệp (5 Quản lý & 35 NV) để cấp tài khoản.',
     };
   }
   if (maxStaff !== -1 && usedTotal >= maxStaff) {
@@ -1242,7 +1254,10 @@ export function canAssignStaffLogin(staffList = [], editingEmpId = '', accessRol
       ok: false,
       usedTotal,
       usedManagers,
-      reason: `Đã đạt tối đa ${maxStaff} tài khoản nhân sự của gói hiện tại. Nâng cấp gói hoặc mua thêm Add-on nhân viên để mở rộng.`,
+      reason:
+        maxStaff === 1
+          ? 'Gói Miễn phí hỗ trợ 1 Chủ + 1 Nhân viên. Nâng cấp Cơ bản (3 NV), Nâng cao (2 Quản lý & 8 NV) hoặc Chuyên nghiệp (5 Quản lý & 35 NV) để thêm nhân viên.'
+          : `Đã đạt tối đa ${maxStaff} tài khoản nhân sự của gói hiện tại. Nâng cấp gói hoặc mua thêm Add-on nhân viên để mở rộng.`,
     };
   }
   if (accessRole === 'manager' && maxManagers !== -1 && usedManagers >= maxManagers) {
@@ -1252,7 +1267,7 @@ export function canAssignStaffLogin(staffList = [], editingEmpId = '', accessRol
       usedManagers,
       reason:
         maxManagers <= 0
-          ? 'Gói Cơ bản chỉ hỗ trợ tài khoản Thu ngân (tối đa 2 NV). Nâng cấp Nâng cao (2 Quản lý & 8 Nhân viên) hoặc Chuyên nghiệp (5 Quản lý & 35 Nhân viên) để cấp quyền Quản lý.'
+          ? 'Gói hiện tại hỗ trợ Thu ngân (tối đa 3 NV ở gói Cơ bản) và chưa có tài khoản Quản lý. Nâng cấp Nâng cao (2 Quản lý & 8 NV) hoặc Chuyên nghiệp (5 Quản lý & 35 NV) để cấp quyền Quản lý.'
           : `Đã đạt tối đa ${maxManagers} tài khoản Quản lý của gói hiện tại. Nâng cấp Chuyên nghiệp để mở tới 5 Quản lý.`,
     };
   }
@@ -1276,7 +1291,10 @@ export function evaluateDeviceSessions(sessions = [], currentDeviceId = '', user
     };
   }
 
-  const maxPerUser = roleMode === 'owner' ? Math.max(1, Number(limits?.maxOwnerDevices) || 2) : 1;
+  const maxPerUser =
+    roleMode === 'owner'
+      ? Math.max(1, Number(limits?.maxOwnerDevices) || 3)
+      : Math.max(1, Number(limits?.maxStaffDevices) || 1);
   if (mine.length > maxPerUser) {
     const allowedIds = new Set(mine.slice(0, maxPerUser).map((s) => s.deviceId));
     if (!allowedIds.has(currentDeviceId)) {
@@ -1303,4 +1321,203 @@ export function computeStockCancelReversal(record, currentStock = 0) {
   }
   const cur = Number(currentStock || 0);
   return Math.max(0, Math.round((cur - delta) * 10000) / 10000);
+}
+
+export function buildUsageMeters({
+  limits = PLAN_LIMITS.free,
+  productsCount = 0,
+  monthlyOrdersCount = 0,
+  staffCount = 0,
+  devicesCount = 1,
+  branchesCount = 1,
+  warehousesCount = 1,
+  proActionsCount = 0,
+  entitlement = null,
+} = {}) {
+  const safeLimits = limits && typeof limits === 'object' ? limits : PLAN_LIMITS.free;
+  const extraStaff = Math.max(0, Number(entitlement?.extraStaff || 0) || 0);
+  const extraBranches = Math.max(0, Number(entitlement?.extraBranches || 0) || 0);
+  const extraWarehouses = Math.max(0, Number(entitlement?.extraWarehouses || 0) || 0);
+  const ownerDevMax = Math.max(1, Number(safeLimits.maxOwnerDevices) || 3);
+  const staffDevMax = Math.max(1, Number(safeLimits.maxStaffDevices) || 1);
+
+  const rawItems = [
+    {
+      key: 'products',
+      label: 'Sản phẩm & NVL',
+      used: Math.max(0, Number(productsCount) || 0),
+      max: Number(safeLimits.maxProducts ?? 200),
+      extraNote: '',
+    },
+    {
+      key: 'orders',
+      label: 'Đơn hàng / tháng',
+      used: Math.max(0, Number(monthlyOrdersCount) || 0),
+      max: Number(safeLimits.monthlyOrders ?? 1500),
+      extraNote: '',
+    },
+    {
+      key: 'staff',
+      label: 'Nhân sự đăng nhập',
+      used: Math.max(0, Number(staffCount) || 0),
+      max: Number(safeLimits.maxStaff ?? 1),
+      extraNote: extraStaff > 0 ? `+${extraStaff} đã mua thêm` : '',
+    },
+    {
+      key: 'devices',
+      label: 'Thiết bị đồng thời',
+      used: Math.max(0, Number(devicesCount) || 0),
+      max: Number(safeLimits.maxDevices ?? 4),
+      extraNote: `Chủ tối đa ${ownerDevMax} • NV ${staffDevMax}/tài khoản`,
+    },
+    {
+      key: 'branches',
+      label: 'Chi nhánh',
+      used: Math.max(0, Number(branchesCount) || 0),
+      max: Number(safeLimits.maxBranches ?? 1),
+      extraNote: extraBranches > 0 ? `+${extraBranches} đã mua thêm` : '',
+    },
+    {
+      key: 'warehouses',
+      label: 'Kho hàng',
+      used: Math.max(0, Number(warehousesCount) || 0),
+      max: Number(safeLimits.maxWarehouses ?? 1),
+      extraNote: extraWarehouses > 0 ? `+${extraWarehouses} đã mua thêm` : '',
+    },
+    {
+      key: 'exports',
+      label: 'Xuất Excel / tháng',
+      used: Math.max(0, Number(proActionsCount) || 0),
+      max: Number(safeLimits.monthlyProActions ?? 30),
+      extraNote: '',
+    },
+  ];
+
+  return rawItems.map((m) => {
+    const isUnlimited = m.max === -1;
+    const pct = isUnlimited
+      ? 15
+      : m.max > 0
+      ? Math.min(100, Math.round((m.used / m.max) * 100))
+      : m.used > 0
+      ? 100
+      : 0;
+    const isWarning = !isUnlimited && pct >= USAGE_WARNING_THRESHOLD_PCT && pct < 100;
+    const isExhausted = !isUnlimited && pct >= 100;
+    return {
+      ...m,
+      pct,
+      isWarning,
+      isExhausted,
+    };
+  });
+}
+
+export function getPlanExpiryMeta(tier = 'free', entitlement = null, nowMs = Date.now()) {
+  const cleanTier = String(tier || entitlement?.tier || 'free').trim().toLowerCase();
+  if (cleanTier.startsWith('lifetime')) {
+    return {
+      kind: 'lifetime',
+      daysLeft: null,
+      label: 'Trọn đời',
+      dateStr: '',
+      isExpiringSoon: false,
+    };
+  }
+
+  const rawExp = entitlement?.expiresAt;
+  let expMs = null;
+  if (rawExp) {
+    if (typeof rawExp?.toMillis === 'function') expMs = rawExp.toMillis();
+    else if (typeof rawExp?.seconds === 'number') expMs = rawExp.seconds * 1000;
+    else {
+      const parsed = new Date(rawExp).getTime();
+      if (!Number.isNaN(parsed)) expMs = parsed;
+    }
+  }
+
+  if (expMs === null) {
+    return {
+      kind: 'unlimited',
+      daysLeft: null,
+      label: cleanTier === 'free' ? 'Không giới hạn ngày' : 'Đang hoạt động',
+      dateStr: '',
+      isExpiringSoon: false,
+    };
+  }
+
+  const d = new Date(expMs);
+  const dateStr = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  const diffMs = expMs - Number(nowMs || Date.now());
+  if (diffMs <= 0) {
+    return {
+      kind: 'expired',
+      daysLeft: 0,
+      label: 'Đã hết hạn',
+      dateStr,
+      isExpiringSoon: true,
+    };
+  }
+
+  const daysLeft = Math.max(1, Math.ceil(diffMs / 86400000));
+  if (daysLeft <= 3) {
+    return {
+      kind: 'danger',
+      daysLeft,
+      label: `Còn ${daysLeft} ngày`,
+      dateStr,
+      isExpiringSoon: true,
+    };
+  }
+  if (daysLeft <= EXPIRY_WARNING_DAYS) {
+    return {
+      kind: 'warn',
+      daysLeft,
+      label: `Còn ${daysLeft} ngày`,
+      dateStr,
+      isExpiringSoon: true,
+    };
+  }
+  return {
+    kind: 'ok',
+    daysLeft,
+    label: `Còn ${daysLeft} ngày`,
+    dateStr,
+    isExpiringSoon: false,
+  };
+}
+
+export function calculateSubscriptionMonths({
+  cycleId = '6month',
+  isFirstPaidOrder = false,
+  firstTimeBonusMonths = 1,
+} = {}) {
+  const cleanCycle = String(cycleId || '6month').trim().toLowerCase();
+  let paidMonths = 6;
+  let cycleBonusMonths = 1;
+  if (cleanCycle === 'monthly' || cleanCycle === '1month') {
+    paidMonths = 1;
+    cycleBonusMonths = 0;
+  } else if (cleanCycle === '3month' || cleanCycle === '3months' || cleanCycle === 'quarter') {
+    paidMonths = 3;
+    cycleBonusMonths = 0;
+  } else if (cleanCycle === 'yearly' || cleanCycle === 'annual' || cleanCycle === 'year' || cleanCycle === '12month') {
+    paidMonths = 12;
+    cycleBonusMonths = 2;
+  } else if (cleanCycle === '6month' || cleanCycle === '6months' || cleanCycle === 'half_year') {
+    paidMonths = 6;
+    cycleBonusMonths = 1;
+  }
+
+  const rawFirst = Number(firstTimeBonusMonths);
+  const safeFirst = Number.isFinite(rawFirst) ? Math.max(0, Math.floor(rawFirst)) : 1;
+  const appliedFirstTime = isFirstPaidOrder ? safeFirst : 0;
+  const totalMonths = paidMonths + cycleBonusMonths + appliedFirstTime;
+  return {
+    paidMonths,
+    cycleBonusMonths,
+    firstTimeBonusMonths: appliedFirstTime,
+    totalMonths,
+    durationDays: totalMonths * 30,
+  };
 }

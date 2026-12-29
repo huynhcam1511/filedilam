@@ -10,6 +10,9 @@ from webapp_plans import (
     should_upgrade_tier,
     build_plan_snapshot,
     merge_grandfathered_limits,
+    calculate_subscription_months,
+    get_first_time_bonus_months_from_config,
+    has_prior_paid_base_order,
     WEBAPP_PLAN_SKUS,
     BASE_PLAN_TIERS,
     ADDON_PLAN_TIERS,
@@ -4442,9 +4445,38 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 snap_tier = str(snap_src.get("webapp_tier") or "plus").strip().lower()
                 snap_cycle = str(snap_src.get("webapp_billing_cycle") or "monthly").strip().lower()
                 snap_days = int(snap_src.get("webapp_duration_days") or 30)
-                snap_amt = int(snap_src.get("price") or 0) * max(1, int(snap_src.get("qty") or 1))
+                snap_qty = max(1, int(snap_src.get("qty") or 1))
+                snap_amt = int(snap_src.get("price") or 0) * snap_qty
                 if snap_amt <= 0:
                     snap_amt = req_amount
+                if snap_tier in ("go", "plus", "pro"):
+                    is_first_paid_preview = True
+                    try:
+                        uid_val = str(user.get("uid") or "").strip()
+                        ent_preview_snap = None
+                        if uid_val and not uid_val.startswith("guest_"):
+                            ent_preview_snap = db.collection("webapp_entitlements").document(uid_val).get()
+                        elif candidate_webapp_email:
+                            ent_preview_snap = db.collection("webapp_pending_entitlements").document(candidate_webapp_email).get()
+                        if ent_preview_snap and ent_preview_snap.exists:
+                            ent_hist = (ent_preview_snap.to_dict() or {}).get("paymentHistory") or []
+                            is_first_paid_preview = not has_prior_paid_base_order(ent_hist)
+                    except Exception:
+                        is_first_paid_preview = True
+                    cfg_first_bonus = get_first_time_bonus_months_from_config(db)
+                    bonus_preview = calculate_subscription_months(
+                        billing_cycle=snap_cycle,
+                        is_first_paid_order=is_first_paid_preview,
+                        first_time_bonus_months=cfg_first_bonus,
+                        qty=snap_qty,
+                    )
+                    snap_days = int(bonus_preview["duration_days"])
+                    order_doc_data["paidMonths"] = bonus_preview["paidMonths"]
+                    order_doc_data["cycleBonusMonths"] = bonus_preview["cycleBonusMonths"]
+                    order_doc_data["firstTimeBonusMonths"] = bonus_preview["firstTimeBonusMonths"]
+                    order_doc_data["totalMonths"] = bonus_preview["totalMonths"]
+                    order_doc_data["duration_days"] = snap_days
+                    order_doc_data["webapp_duration_days"] = snap_days
                 order_doc_data["planSnapshot"] = build_plan_snapshot(
                     snap_app,
                     snap_tier,
@@ -4469,6 +4501,34 @@ def api(req: https_fn.Request) -> https_fn.Response:
                         snap_tier = candidate_tier
                         snap_cycle = str(order_doc_data.get("webapp_billing_cycle") or data.get("webapp_billing_cycle") or "monthly").strip().lower()
                         snap_days = int(order_doc_data.get("webapp_duration_days") or data.get("webapp_duration_days") or 30)
+                    if snap_tier in ("go", "plus", "pro"):
+                        is_first_paid_preview = True
+                        try:
+                            uid_val = str(user.get("uid") or "").strip()
+                            ent_preview_snap = None
+                            if uid_val and not uid_val.startswith("guest_"):
+                                ent_preview_snap = db.collection("webapp_entitlements").document(uid_val).get()
+                            elif candidate_webapp_email:
+                                ent_preview_snap = db.collection("webapp_pending_entitlements").document(candidate_webapp_email).get()
+                            if ent_preview_snap and ent_preview_snap.exists:
+                                ent_hist = (ent_preview_snap.to_dict() or {}).get("paymentHistory") or []
+                                is_first_paid_preview = not has_prior_paid_base_order(ent_hist)
+                        except Exception:
+                            is_first_paid_preview = True
+                        cfg_first_bonus = get_first_time_bonus_months_from_config(db)
+                        bonus_preview = calculate_subscription_months(
+                            billing_cycle=snap_cycle,
+                            is_first_paid_order=is_first_paid_preview,
+                            first_time_bonus_months=cfg_first_bonus,
+                            qty=1,
+                        )
+                        snap_days = int(bonus_preview["duration_days"])
+                        order_doc_data["paidMonths"] = bonus_preview["paidMonths"]
+                        order_doc_data["cycleBonusMonths"] = bonus_preview["cycleBonusMonths"]
+                        order_doc_data["firstTimeBonusMonths"] = bonus_preview["firstTimeBonusMonths"]
+                        order_doc_data["totalMonths"] = bonus_preview["totalMonths"]
+                        order_doc_data["duration_days"] = snap_days
+                        order_doc_data["webapp_duration_days"] = snap_days
                     order_doc_data["planSnapshot"] = build_plan_snapshot(
                         snap_app,
                         snap_tier,
@@ -8603,10 +8663,154 @@ def process_paid_order_retention_vouchers(db=None, schedule_time=None) -> dict:
 
     return {"retention_processed_count": len(processed_ids), "order_ids": processed_ids}
 
+
+def _is_real_customer_email(email_val: str) -> bool:
+    clean = str(email_val or "").strip().lower()
+    if not clean or "@" not in clean or "." not in clean:
+        return False
+    if clean.endswith("@phone.filedilam.vn") or clean.endswith("@khachhang.filedilam.vn"):
+        return False
+    return True
+
+
+def process_plan_renewal_reminders(db=None, schedule_time=None) -> dict:
+    """
+    Quét định kỳ (throttle tối đa 1 lần / 6 giờ qua webapp_config/renewal_reminder_state)
+    để gửi Email nhắc gia hạn gói trả phí (go/plus/pro) ở mốc 7 ngày, 3 ngày và 1 ngày trước expiresAt.
+    """
+    if db is None:
+        db = get_db()
+
+    now = parse_to_utc_datetime(schedule_time) or datetime.now(timezone.utc)
+    state_ref = db.collection("webapp_config").document("renewal_reminder_state")
+    try:
+        state_snap = state_ref.get()
+        if state_snap.exists:
+            last_run = parse_to_utc_datetime((state_snap.to_dict() or {}).get("lastRunAt"))
+            if last_run and (now - last_run).total_seconds() < 6 * 3600:
+                return {"skipped": True, "reason": "throttled", "reminded_count": 0}
+        state_ref.set({"lastRunAt": now, "updatedAt": now}, merge=True)
+    except Exception as se:
+        print(f"[Renewal Reminder] Không đọc/ghi được throttle state: {se}")
+
+    tier_names = {"go": "Cơ bản", "plus": "Nâng cao", "pro": "Chuyên nghiệp"}
+    reminded_uids = []
+
+    try:
+        ent_stream = db.collection("webapp_entitlements").stream()
+        for ent_doc in ent_stream:
+            ent_data = ent_doc.to_dict() if hasattr(ent_doc, "to_dict") else {}
+            if not isinstance(ent_data, dict):
+                continue
+            uid = str(ent_data.get("uid") or getattr(ent_doc, "id", "")).strip()
+            if not uid:
+                continue
+
+            apps_map = ent_data.get("apps") if isinstance(ent_data.get("apps"), dict) else {}
+            pos_app = apps_map.get("pos") if isinstance(apps_map.get("pos"), dict) else {}
+            tier = str(pos_app.get("tier") or "").strip().lower()
+            if tier not in ("go", "plus", "pro"):
+                continue
+
+            exp_dt = parse_to_utc_datetime(pos_app.get("expiresAt"))
+            if not exp_dt:
+                continue
+
+            diff_seconds = (exp_dt - now).total_seconds()
+            if diff_seconds <= 0 or diff_seconds > 7 * 86400:
+                continue
+
+            if diff_seconds <= 86400:
+                milestone = "1d"
+                days_left = 1
+            elif diff_seconds <= 3 * 86400:
+                milestone = "3d"
+                days_left = max(2, int((diff_seconds + 86399) // 86400))
+            else:
+                milestone = "7d"
+                days_left = max(4, int((diff_seconds + 86399) // 86400))
+
+            exp_key = exp_dt.isoformat()
+            milestone_key = f"{exp_key}:{milestone}"
+            reminded_list = pos_app.get("remindedMilestones") if isinstance(pos_app.get("remindedMilestones"), list) else []
+            if milestone_key in reminded_list or exp_dt.strftime("%Y-%m-%d") + f":{milestone}" in reminded_list:
+                continue
+
+            ws_docs = []
+            try:
+                ws_docs = list(db.collection("webapp_workspaces").where("ownerUid", "==", uid).limit(3).stream())
+            except Exception:
+                ws_docs = []
+
+            ws_data = (ws_docs[0].to_dict() or {}) if ws_docs else {}
+            notif_cfg = ws_data.get("notificationSettings") if isinstance(ws_data.get("notificationSettings"), dict) else {}
+            if notif_cfg.get("planRenewalEmail") is False:
+                continue
+
+            candidates = [
+                ent_data.get("linkedEmail"),
+                pos_app.get("linkedEmail"),
+                (ws_data.get("ownerProfile") or {}).get("linkedEmail") if isinstance(ws_data.get("ownerProfile"), dict) else "",
+                ws_data.get("notifyEmail"),
+                ent_data.get("email"),
+                ws_data.get("email"),
+            ]
+            target_email = next((str(c).strip().lower() for c in candidates if _is_real_customer_email(c)), "")
+            if not target_email:
+                continue
+
+            shop_name = escape(str(ws_data.get("shopName") or ws_data.get("name") or "Cửa hàng của bạn"))
+            tier_label = escape(tier_names.get(tier, tier.upper()))
+            exp_vn = (exp_dt + timedelta(hours=7)).strftime("%d/%m/%Y")
+            renew_url = "https://filedilam.web.app/?view=renew"
+
+            subject = f"[File Đi Làm] Gói {tier_names.get(tier, tier.upper())} của {ws_data.get('shopName') or 'bạn'} còn {days_left} ngày ({exp_vn})"
+            html_body = f"""
+            <div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;border:1px solid #e2e8f0;border-radius:12px;">
+              <h2 style="margin:0 0 12px;font-size:18px;color:#0f172a;">Nhắc gia hạn gói {tier_label} — {shop_name}</h2>
+              <p style="font-size:14px;line-height:1.6;margin:0 0 12px;">
+                Gói <strong>{tier_label}</strong> của cửa hàng <strong>{shop_name}</strong> sẽ hết hạn vào ngày <strong>{exp_vn}</strong> (còn khoảng <strong>{days_left} ngày</strong>).
+              </p>
+              <p style="font-size:14px;line-height:1.6;margin:0 0 16px;">
+                Gia hạn sớm ngay hôm nay để giữ nguyên dữ liệu cửa hàng, nhân sự và được <strong>cộng dồn thêm số ngày còn lại</strong> (tặng thêm +1 tháng khi chọn 6 tháng hoặc +2 tháng khi chọn 12 tháng).
+              </p>
+              <div style="margin:20px 0;">
+                <a href="{renew_url}" style="display:inline-block;padding:12px 22px;background:#0f172a;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">
+                  Gia hạn ngay 1 chạm (VietQR)
+                </a>
+              </div>
+              <p style="font-size:12px;color:#475569;margin:16px 0 0;">
+                Hỗ trợ trực tiếp qua Zalo / Hotline: 0938.134.576. Nếu bạn đã gia hạn, vui lòng bỏ qua thông báo này.
+              </p>
+            </div>
+            """
+            plain_body = (
+                f"Goi {tier_names.get(tier, tier)} cua {ws_data.get('shopName') or 'cua hang'} se het han ngay {exp_vn} (con {days_left} ngay). "
+                f"Gia han ngay 1 cham tai: {renew_url}"
+            )
+
+            sent = _send_smtp_html_email(target_email, subject, html_body, plain_body)
+            if sent:
+                updated_milestones = (reminded_list + [milestone_key])[-20:]
+                try:
+                    db.collection("webapp_entitlements").document(uid).set(
+                        {"apps": {"pos": {"remindedMilestones": updated_milestones}}, "updatedAt": now},
+                        merge=True,
+                    )
+                except Exception as ue:
+                    print(f"[Renewal Reminder] Lỗi lưu remindedMilestones cho {uid}: {ue}")
+                reminded_uids.append({"uid": uid, "milestone": milestone, "email": target_email})
+    except Exception as exc:
+        print(f"[Renewal Reminder] Lỗi quét gia hạn: {exc}")
+
+    return {"skipped": False, "reminded_count": len(reminded_uids), "items": reminded_uids}
+
+
 @scheduler_fn.on_schedule(**schedule_kwargs)
 def check_pending_orders_reminder(event: scheduler_fn.ScheduledEvent) -> None:
     db = get_db()
     schedule_time = getattr(event, "schedule_time", None)
     process_pending_order_reminders(db, schedule_time)
     process_paid_order_retention_vouchers(db, schedule_time)
+    process_plan_renewal_reminders(db, schedule_time)
 

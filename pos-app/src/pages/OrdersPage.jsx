@@ -146,7 +146,7 @@ import {
   resolveOrderWeightGram,
   resolveOrdersDefaultCarrierLabel,
 } from '../services/shippingExcel';
-import { computeStockDeductions, getTodayKey } from '../services/quota';
+import { canUseProAction, computeStockDeductions, getTodayKey } from '../services/quota';
 
 const STATUS_BADGE_MAP = {
   new: 'bg-slate-100 text-slate-700',
@@ -179,9 +179,13 @@ export default function OrdersPage({
   isDemoMode = false,
   roleMode = 'owner',
   preset = null,
+  usage = null,
+  limits = null,
   isLoading,
   initialFilterPreset = 'all',
   onNavigateTab,
+  onOpenPricing,
+  onIncrementProAction,
   onPrintOrder,
   onLocalOrderAdd,
   onLocalOrderPatch,
@@ -2725,6 +2729,14 @@ export default function OrdersPage({
         const handleExportCarrierSubmit = (e) => {
           e.preventDefault();
           if (unpushedOrders.length === 0) return;
+          const usedExports = Number(usage?.proActionsCount || 0);
+          if (!canUseProAction(usedExports, limits)) {
+            showToast(
+              `Đã hết ${limits?.monthlyProActions || 30} lượt xuất Excel / tháng của gói hiện tại. Vui lòng nâng cấp để tiếp tục.`,
+              'err'
+            );
+            return;
+          }
           const dateTag = new Date().toISOString().slice(0, 10);
           const effectivePayer = exportFormat === 'jnt' ? exportFeePayer : (exportFeePayer === 'receiver' ? 'receiver' : 'sender');
           if (exportFormat === 'vtp_22') {
@@ -2784,6 +2796,7 @@ export default function OrdersPage({
             XLSX.writeFile(wb, `DoiSoat_VanDon_${dateTag}.xlsx`);
           }
           setExportCarrierOpen(false);
+          Promise.resolve(onIncrementProAction?.()).catch(() => {});
           showToast(`Đã xuất ${unpushedOrders.length} đơn hàng ra file Excel ĐVVC.`);
         };
         return (

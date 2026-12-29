@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import { auth, db, googleProvider } from './firebase';
 import SideDrawer from './components/SideDrawer';
-import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_PRINT_PAPER_SIZES_BY_TYPE, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, formatUserIdentity, getEffectiveLimits, getLocationKind, getMonthKey, getTierDisplayName, hasPermission, hasTierFeature, loadNavPrefs, resolveEffectiveTier, resolveIndustryEntitlement, resolveWeekIsoInfo, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
+import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_PRINT_PAPER_SIZES_BY_TYPE, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, formatUserIdentity, getEffectiveLimits, getLocationKind, getMonthKey, getPlanExpiryMeta, getTierDisplayName, hasPermission, hasTierFeature, loadNavPrefs, resolveEffectiveTier, resolveIndustryEntitlement, resolveWeekIsoInfo, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
 import { getDefaultBusinessTypesForIndustry, getIndustryPreset, INDUSTRY_PRESETS, resolveIndustryPreset, resolveWorkspaceBusinessTypes } from './services/industryPresets';
 import { DEFAULT_CASHBOOK_CATEGORIES, DEFAULT_CUSTOMER_GROUPS, DEFAULT_LOYALTY_CONFIG, loadWorkspaceCatalogs, saveWorkspaceCatalogs } from './services/masterCatalogs';
 import {
@@ -55,6 +55,7 @@ import {
   ensureWorkspaceAndSeed,
   ensureWorkspaceShopCode,
   getWorkspaceId,
+  incrementProActionUsage,
   isValidShopCode,
   loadDemoSubcollection,
   pickNewerSemver,
@@ -96,6 +97,7 @@ import TopNavBar from './components/TopNavBar';
 import SidebarNav, { canAccessNavTab } from './components/SidebarNav';
 import MobileBottomBar from './components/MobileBottomBar';
 import OnboardingModal from './components/OnboardingModal';
+import PasswordConfirmDialog from './components/PasswordConfirmDialog';
 import SpotlightTour, { hasSeenTour } from './components/SpotlightTour';
 import HelpChatDrawer from './components/HelpChatDrawer';
 import ChatCenterPage from './pages/ChatCenterPage';
@@ -268,6 +270,11 @@ export default function App() {
   });
   const [freeBetaMode, setFreeBetaMode] = useState(true);
   const [usage, setUsage] = useState({ ordersCount: 0, proActionsCount: 0 });
+  const [hasPriorPaidBaseOrder, setHasPriorPaidBaseOrder] = useState(false);
+  const [firstTimeBonusMonths, setFirstTimeBonusMonths] = useState(1);
+  const [renewalBannerDismissed, setRenewalBannerDismissed] = useState(false);
+  const [appPosExitPwdOpen, setAppPosExitPwdOpen] = useState(false);
+  const pendingAppPosExitRef = useRef(null);
   const [entitlementReady, setEntitlementReady] = useState(false);
   const [initialUpgradePlan, setInitialUpgradePlan] = useState(() => {
     if (typeof window === 'undefined') return '';
@@ -289,7 +296,13 @@ export default function App() {
           return 'pos';
         }
         const up = params.get('upgrade') || '';
-        if (/^(go|plus|pro|addon_branch|addon_warehouse|addon_staff)(_3month|_6month|_yearly)?$/i.test(up.trim())) {
+        const viewParam = (params.get('view') || '').toLowerCase();
+        const settingsParam = (params.get('settings') || '').toLowerCase();
+        if (
+          /^(go|plus|pro|addon_branch|addon_warehouse|addon_staff)(_3month|_6month|_yearly)?$/i.test(up.trim()) ||
+          viewParam === 'renew' ||
+          settingsParam === 'subscription'
+        ) {
           return 'settings';
         }
       } catch {}
@@ -306,7 +319,21 @@ export default function App() {
   });
   const [syncedEmailMeta, setSyncedEmailMeta] = useState({ email: '', verified: false, verifiedFor: '' });
   const [entitlementEmailMeta, setEntitlementEmailMeta] = useState({ email: '', verified: false, verifiedFor: '' });
-  const [settingsInitialTab, setSettingsInitialTab] = useState(() => (initialUpgradePlan ? 'subscription' : 'hub'));
+  const [settingsInitialTab, setSettingsInitialTab] = useState(() => {
+    if (initialUpgradePlan) return 'subscription';
+    if (typeof window !== 'undefined') {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (
+          (params.get('view') || '').toLowerCase() === 'renew' ||
+          (params.get('settings') || '').toLowerCase() === 'subscription'
+        ) {
+          return 'subscription';
+        }
+      } catch {}
+    }
+    return 'hub';
+  });
   const [settingsNavSeq, setSettingsNavSeq] = useState(0);
   const [hrRouteIntent, setHrRouteIntent] = useState(null);
   const [ordersPreset, setOrdersPreset] = useState('all');
@@ -934,6 +961,7 @@ export default function App() {
 
   useEffect(() => {
     if (!user || !wsId) {
+      setHasPriorPaidBaseOrder(false);
       if (!user && (launchContext?.guestTrial || (launchContext?.industry && !launchContext?.shopLogin))) {
         const scopeKey = brandScopeKey;
         const activeInd = launchContext?.industry || 'retail_fnb';
@@ -1337,6 +1365,18 @@ export default function App() {
       } else {
         setBlockedInfo(null);
       }
+      const paymentHistory = Array.isArray(rootData?.paymentHistory) ? rootData.paymentHistory : [];
+      const paidBaseTiers = new Set(['go', 'plus', 'pro', 'starter', 'lifetime', 'lifetime_plus', 'lifetime_pro']);
+      const hasPaidBase = paymentHistory.some((entry) => {
+        if (!entry || typeof entry !== 'object') return false;
+        if (entry.status && String(entry.status).toUpperCase() !== 'PAID') return false;
+        const entryTier = String(entry.tier || entry.planTier || entry.plan || '').trim().toLowerCase();
+        const entryProd = String(entry.productId || entry.product_id || '').trim().toLowerCase();
+        if (paidBaseTiers.has(entryTier)) return true;
+        if (/^(?:webapp_plan_)?(go|plus|pro)(?:_|$)/.test(entryProd)) return true;
+        return Number(entry.amount || 0) > 0 && !entryProd.includes('addon_');
+      });
+      setHasPriorPaidBaseOrder(hasPaidBase);
       setAppEntitlement(appInfo);
       setTier(resolveEffectiveTier(appInfo));
       const grantedInds = Array.isArray(appInfo?.industries) ? appInfo.industries.filter(Boolean) : [];
@@ -1355,6 +1395,9 @@ export default function App() {
       if (snap.exists()) {
         const d = snap.data() || {};
         setFreeBetaMode(d.freeBetaMode !== false);
+        const bonusEnabled = d.firstTimeBonusEnabled !== false;
+        const rawBonus = Number(d.firstTimeBonusMonths ?? 1);
+        setFirstTimeBonusMonths(bonusEnabled && Number.isFinite(rawBonus) && rawBonus > 0 ? Math.floor(rawBonus) : 0);
         setRemoteVersions({
           coreVersion: d.coreVersion || '',
           industryVersions: (d.industryVersions && typeof d.industryVersions === 'object') ? d.industryVersions : {},
@@ -3339,6 +3382,29 @@ export default function App() {
   const locationList = Array.isArray(masterCatalogs?.warehouses) ? masterCatalogs.warehouses : [];
   const branchesCount = Math.max(1, locationList.filter((w) => getLocationKind(w) === 'branch').length);
   const warehousesCount = Math.max(1, locationList.filter((w) => getLocationKind(w) === 'warehouse').length);
+  const activeProductsCount = (products || []).filter((p) => p && p.active !== false && p.status !== 'cancelled').length;
+  const activeStaffCount = (staffList || []).filter((e) => e.loginEnabled && e.status !== 'inactive' && e.status !== 'cancelled').length;
+  const activeDevicesCount = (activeSessions || []).filter((s) => !s.revoked && s.status !== 'revoked').length || 1;
+  const proActionsCount = Number(usage?.proActionsCount || 0);
+  const rawBaseEntitlementTier = String(activeEntitlement?.tier || appEntitlement?.tier || effectiveTier || 'free').trim().toLowerCase();
+  const planExpiryMeta = getPlanExpiryMeta(rawBaseEntitlementTier, activeEntitlement || appEntitlement);
+  const showInAppRenewalBanner =
+    tab !== 'pos' &&
+    Boolean(user) &&
+    !previewTier &&
+    planExpiryMeta.isExpiringSoon &&
+    workspace?.notificationSettings?.planRenewalInApp !== false &&
+    !renewalBannerDismissed &&
+    !(tab === 'settings' && settingsInitialTab === 'subscription');
+  const guardAppPosExit = (targetTab, fn) => {
+    if (typeof fn !== 'function') return;
+    if (tab === 'pos' && securityConfig?.requirePwdOnPosToAdmin && targetTab && targetTab !== 'pos') {
+      pendingAppPosExitRef.current = fn;
+      setAppPosExitPwdOpen(true);
+      return;
+    }
+    fn();
+  };
 
   return (
     <div
@@ -3367,6 +3433,44 @@ export default function App() {
           >
             Tải lại
           </button>
+        </div>
+      )}
+      {showInAppRenewalBanner && (
+        <div
+          role="status"
+          className="flex-shrink-0 z-40 bg-amber-50 border-b border-amber-200 text-slate-900 px-4 py-2 text-xs flex items-center justify-between gap-3 flex-wrap"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+            <span className="truncate">
+              Gói <strong className="font-semibold">{getTierDisplayName(rawBaseEntitlementTier)}</strong>{' '}
+              {planExpiryMeta.kind === 'expired' ? 'đã hết hạn' : `sắp hết hạn (${planExpiryMeta.label})`}
+              {planExpiryMeta.dateStr ? ` • ${planExpiryMeta.dateStr}` : ''}. Gia hạn sớm để cộng dồn ngày còn lại.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const renewTier = ['go', 'plus', 'pro'].includes(rawBaseEntitlementTier) ? rawBaseEntitlementTier : '';
+                const renewCycle = ['3month', '6month', 'yearly'].includes(activeEntitlement?.billingCycle)
+                  ? activeEntitlement.billingCycle
+                  : '6month';
+                openSubscriptionFullscreen(renewTier ? `renew_${renewTier}_${renewCycle}` : '');
+              }}
+              className="h-7 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition"
+            >
+              Gia hạn ngay
+            </button>
+            <button
+              type="button"
+              onClick={() => setRenewalBannerDismissed(true)}
+              aria-label="Ẩn thông báo gia hạn"
+              className="p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-amber-100/70 transition"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
       {previewTier && (
@@ -3429,7 +3533,8 @@ export default function App() {
               }}
               onReprintOrder={(o) => setReprintOrder(o)}
               onGoInventory={() => setTab('inventory')}
-              onGoSettings={() => {
+              onGoSettings={(subTab) => {
+                setSettingsInitialTab(subTab || 'hub');
                 setSettingsNavSeq((n) => n + 1);
                 setTab('settings');
               }}
@@ -3636,15 +3741,21 @@ export default function App() {
             <ChatCenterPage
               user={user}
               wsId={wsId}
+              workspace={workspace}
+              shopBrand={shopBrand}
+              coreVersion={versionInfo?.currentCoreVer || APP_VERSION}
               context={{
                 roleMode,
                 preset,
                 businessTypes,
+                workspace,
+                shopBrand,
                 products,
                 orders,
                 cashbook,
                 partners,
                 shifts,
+                coreVersion: versionInfo?.currentCoreVer || APP_VERSION,
               }}
               onNavigate={(targetTab, settingsSubTab) => {
                 if (targetTab === 'settings') {
@@ -3801,9 +3912,13 @@ export default function App() {
               isDemoMode={isDemoMode}
               roleMode={roleMode}
               preset={preset}
+              usage={usage}
+              limits={limits}
               isLoading={Boolean(user) && (!wsId || !syncedFlags.orders)}
               initialFilterPreset={ordersPreset}
               onNavigateTab={handleNavigateTab}
+              onOpenPricing={openSubscriptionFullscreen}
+              onIncrementProAction={() => incrementProActionUsage(user)}
               onPrintOrder={(o) => setReprintOrder(o)}
               onLocalOrderAdd={(newOrder) => {
                 setOrders((prev) => {
@@ -3915,6 +4030,7 @@ export default function App() {
               workspace={workspace}
               products={products}
               orders={orders}
+              usage={usage}
               limits={limits}
               privacyPin={privacyPin}
               setPrivacyPin={setPrivacyPin}
@@ -3934,6 +4050,9 @@ export default function App() {
               onSaveSubdoc={handleSaveSubdoc}
               onDeleteSubdoc={handleDeleteSubdoc}
               onOpenTour={() => handleOpenTour('inventory')}
+              onToast={showGlobalToast}
+              onOpenPricing={openSubscriptionFullscreen}
+              onIncrementProAction={() => incrementProActionUsage(user)}
               onLocalImageUpdate={handleLocalProductImage}
               onLogAudit={logAudit}
               onLocalProductAdd={handleLocalProductAdd}
@@ -3985,8 +4104,13 @@ export default function App() {
               activeReportTab={['report', 'report_list', 'reports'].includes(tab) ? 'report_revenue' : tab}
               onSelectReportTab={(nextRep) => setTab(nextRep)}
               period={reportPeriod}
+              usage={usage}
+              limits={limits}
               onChangePeriod={setReportPeriod}
               onOpenTour={() => handleOpenTour('reports')}
+              onOpenPricing={openSubscriptionFullscreen}
+              onIncrementProAction={() => incrementProActionUsage(user)}
+              onToast={showGlobalToast}
               onGoOverview={() => setTab('dashboard')}
             />
           )}
@@ -4527,12 +4651,17 @@ export default function App() {
               staffList={staffList}
               tier={effectiveTier}
               limits={limits}
+              usage={usage}
               activeEntitlement={activeEntitlement || appEntitlement}
-              productsCount={products.filter((p) => !p.isMaterial && !p.isSemiFinished).length}
+              productsCount={activeProductsCount}
               monthlyOrdersCount={usage?.ordersCount || 0}
-              staffCount={(staffList || []).filter((e) => e.loginEnabled && e.status !== 'cancelled').length}
+              staffCount={activeStaffCount}
+              devicesCount={activeDevicesCount}
+              proActionsCount={proActionsCount}
               branchesCount={branchesCount}
               warehousesCount={warehousesCount}
+              hasPriorPaidBaseOrder={hasPriorPaidBaseOrder}
+              firstTimeBonusMonths={firstTimeBonusMonths}
               preset={preset}
               businessTypes={businessTypes}
               initialTab={settingsInitialTab}
@@ -4547,6 +4676,8 @@ export default function App() {
               rolePermissions={rolePermissions}
               linkedEmailStatus={linkedEmailStatus}
               onOpenPricing={openSubscriptionFullscreen}
+              onIncrementProAction={() => incrementProActionUsage(user)}
+              onToast={showGlobalToast}
               onSignInGoogle={() => signInWithPopup(auth, googleProvider).catch(() => {})}
               onNavigateTab={handleNavigateTab}
               onUpdateRolePermissions={handleUpdateRolePermissions}
@@ -5036,7 +5167,9 @@ export default function App() {
         tourContext={tourContext}
         scopeKey={brandScopeKey}
         allowPermanentDismiss={tourAllowDismiss}
-        onNavigateTab={handleNavigateTab}
+        onNavigateTab={(nextTab, opts) => {
+          guardAppPosExit(nextTab, () => handleNavigateTab(nextTab, opts));
+        }}
         onFinish={() => setTourOpen(false)}
         onSkip={() => setTourOpen(false)}
         onDismissPermanent={() => setTourOpen(false)}
@@ -5057,22 +5190,25 @@ export default function App() {
           shifts,
         }}
         onNavigate={(targetTab, settingsSubTab) => {
-          if (targetTab === 'account' && !user) {
-            setSettingsInitialTab('profile');
-            setSettingsNavSeq((n) => n + 1);
-            setTab('settings');
-            showGlobalToast('Đăng nhập tài khoản để dùng trang Hồ sơ cá nhân & Xác thực Gmail', 'info');
+          const runNav = () => {
+            if (targetTab === 'account' && !user) {
+              setSettingsInitialTab('profile');
+              setSettingsNavSeq((n) => n + 1);
+              setTab('settings');
+              showGlobalToast('Đăng nhập tài khoản để dùng trang Hồ sơ cá nhân & Xác thực Gmail', 'info');
+              setAssistantOpen(false);
+              return;
+            }
+            if (targetTab === 'settings') {
+              setSettingsInitialTab(settingsSubTab || 'hub');
+              setSettingsNavSeq((n) => n + 1);
+              setTab('settings');
+            } else if (targetTab) {
+              handleNavigateTab(targetTab);
+            }
             setAssistantOpen(false);
-            return;
-          }
-          if (targetTab === 'settings') {
-            setSettingsInitialTab(settingsSubTab || 'hub');
-            setSettingsNavSeq((n) => n + 1);
-            setTab('settings');
-          } else if (targetTab) {
-            handleNavigateTab(targetTab);
-          }
-          setAssistantOpen(false);
+          };
+          guardAppPosExit(targetTab, runNav);
         }}
         onOpenTour={(ctx) => {
           setAssistantOpen(false);
@@ -5095,20 +5231,42 @@ export default function App() {
             setAssistantOpen(true);
             return;
           }
-          if (targetTab === 'account' && !user) {
-            setSettingsInitialTab('profile');
-            setSettingsNavSeq((n) => n + 1);
-            setTab('settings');
-            showGlobalToast('Đăng nhập tài khoản để dùng trang Hồ sơ cá nhân & Xác thực Gmail', 'info');
-            return;
-          }
-          if (targetTab === 'settings') {
-            setSettingsInitialTab(settingsSubTab || 'hub');
-            setSettingsNavSeq((n) => n + 1);
-            setTab('settings');
-          } else if (targetTab) {
-            handleNavigateTab(targetTab);
-          }
+          const runTry = () => {
+            if (targetTab === 'account' && !user) {
+              setSettingsInitialTab('profile');
+              setSettingsNavSeq((n) => n + 1);
+              setTab('settings');
+              showGlobalToast('Đăng nhập tài khoản để dùng trang Hồ sơ cá nhân & Xác thực Gmail', 'info');
+              return;
+            }
+            if (targetTab === 'settings') {
+              setSettingsInitialTab(settingsSubTab || 'hub');
+              setSettingsNavSeq((n) => n + 1);
+              setTab('settings');
+            } else if (targetTab) {
+              handleNavigateTab(targetTab);
+            }
+          };
+          guardAppPosExit(targetTab, runTry);
+        }}
+      />
+
+      <PasswordConfirmDialog
+        open={appPosExitPwdOpen}
+        title="Xác nhận rời quầy POS"
+        description="Nhập mật khẩu tài khoản để chuyển từ màn Bán hàng sang khu vực Quản lý."
+        user={user}
+        staffSession={staffSession}
+        isDemoMode={isDemoMode}
+        onVerified={() => {
+          setAppPosExitPwdOpen(false);
+          const fn = pendingAppPosExitRef.current;
+          pendingAppPosExitRef.current = null;
+          fn?.();
+        }}
+        onCancel={() => {
+          pendingAppPosExitRef.current = null;
+          setAppPosExitPwdOpen(false);
         }}
       />
 

@@ -39,6 +39,7 @@ rules_version = '2';
 //       (products, orders, shifts, cashbook, stock_ins, audit_logs, partners, roster, attendance,
 //        bookings, productCategories, optionGroups, combos, priceBooks, customerGroups,
 //        loyaltyConfig, cashbookCategories, roles).
+//       Media cap: imageUrl and image <= 150000 chars on create, and on update unless unchanged legacy value.
 //       Zero-snooping: ONLY parent workspace's ownerUid (full CRUD) or active workspace staff
 //       (read/create/update; no delete).
 //   - webapp_workspaces/{workspaceId}/staff/{staffId}: Staff HR & Auth metadata.
@@ -69,6 +70,15 @@ rules_version = '2';
 //       Read/Write: denied (Admin SDK only).
 //   - webapp_support_requests/{reqId}: Public callback requests written via Cloud Function Admin SDK.
 //       Read/Update/Delete: admin only; Create: denied (server-written only).
+//   - webapp_support_tickets/{ticketId}: 2-way customer support tickets (ID = ^TCK-\d{6}$).
+//       Fields: id, uid (immutable), wsId (immutable), shopCode, shopName, contactPhone, contactEmail,
+//               roleMode, appVersion, subject (1..240), status ('Mới tiếp nhận'|'Đang xử lý'|'Đã hoàn tất'),
+//               messages (list 1..100), lastMessageAtMs (int), lastSenderRole ('customer'|'admin'),
+//               unreadByAdmin (bool), unreadByCustomer (bool), createdAt (immutable), updatedAt.
+//       Read: Admin or ticket uid / active workspace member.
+//       Create: Authenticated owner/member (status='Mới tiếp nhận', customer message).
+//       Update: Admin (full workflow) or ticket uid / active member (mark read or append customer reply).
+//       Delete: Admin only.
 //   - webapp_staff_invites/{inviteEmail}: Staff/Manager invite doc (ID = lowercase staff Gmail).
 //       Fields: ownerUid (string, required, immutable), workspaceId (string, required),
 //               email (string, required, matches inviteEmail), role ('staff' | 'manager', required),
@@ -329,6 +339,20 @@ service cloud.firestore {
              (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
+    function isValidWorkspaceSubdocImagesCreate(data) {
+      return (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 150000)) &&
+             (!('image' in data) || (data.image is string && data.image.size() <= 150000));
+    }
+
+    function isValidWorkspaceSubdocImagesUpdate(data, prev) {
+      return (!('imageUrl' in data) ||
+              (data.imageUrl is string && data.imageUrl.size() <= 150000) ||
+              (prev != null && ('imageUrl' in prev) && prev.imageUrl == data.imageUrl)) &&
+             (!('image' in data) ||
+              (data.image is string && data.image.size() <= 150000) ||
+              (prev != null && ('image' in prev) && prev.image == data.image));
+    }
+
     function isValidStaffDoc(data) {
       return data.keys().size() <= 40 &&
              !('password' in data) &&
@@ -488,6 +512,97 @@ service cloud.firestore {
              data.adminEmail is string && data.adminEmail.size() <= 150;
     }
 
+    function isValidSupportTicketMessage(msg) {
+      return msg is map &&
+             msg.keys().hasAll(['id', 'senderRole', 'text', 'createdAtMs']) &&
+             msg.keys().hasOnly(['id', 'senderRole', 'senderName', 'text', 'createdAtMs']) &&
+             msg.id is string && msg.id.size() >= 1 && msg.id.size() <= 64 &&
+             msg.senderRole is string && msg.senderRole in ['customer', 'admin'] &&
+             (!('senderName' in msg) || (msg.senderName is string && msg.senderName.size() <= 120)) &&
+             msg.text is string && msg.text.size() >= 1 && msg.text.size() <= 2000 &&
+             (msg.createdAtMs is int || msg.createdAtMs is float) && msg.createdAtMs > 0;
+    }
+
+    function isValidSupportTicketBase(ticketId, data) {
+      return hasRequiredFields([
+               'id', 'uid', 'wsId', 'subject', 'status',
+               'messages', 'lastMessageAtMs', 'lastSenderRole',
+               'unreadByAdmin', 'unreadByCustomer'
+             ]) &&
+             hasOnlyAllowedFields([
+               'id', 'uid', 'wsId', 'shopCode', 'shopName',
+               'contactPhone', 'contactEmail', 'roleMode', 'appVersion',
+               'subject', 'status', 'messages', 'lastMessageAtMs',
+               'lastSenderRole', 'unreadByAdmin', 'unreadByCustomer',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.id is string && data.id == ticketId &&
+             ticketId.matches('^TCK-\\d{6}$') &&
+             data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+             data.wsId is string && data.wsId.size() <= 128 &&
+             (!('shopCode' in data) || (data.shopCode is string && data.shopCode.size() <= 32)) &&
+             (!('shopName' in data) || (data.shopName is string && data.shopName.size() <= 200)) &&
+             (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 40)) &&
+             (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() <= 150)) &&
+             (!('roleMode' in data) || (data.roleMode is string && data.roleMode in ['owner', 'manager', 'staff', 'guest'])) &&
+             (!('appVersion' in data) || (data.appVersion is string && data.appVersion.size() <= 32)) &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 240 &&
+             data.status is string && data.status in ['Mới tiếp nhận', 'Đang xử lý', 'Đã hoàn tất'] &&
+             data.messages is list && data.messages.size() >= 1 && data.messages.size() <= 100 &&
+             data.lastMessageAtMs is int && data.lastMessageAtMs > 0 &&
+             data.lastSenderRole is string && data.lastSenderRole in ['customer', 'admin'] &&
+             data.unreadByAdmin is bool &&
+             data.unreadByCustomer is bool &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidSupportTicketCreate(ticketId, data) {
+      return isValidSupportTicketBase(ticketId, data) &&
+             data.uid == request.auth.uid &&
+             (data.wsId == '' || isActiveWorkspaceMember(data.wsId)) &&
+             data.status == 'Mới tiếp nhận' &&
+             data.lastSenderRole == 'customer' &&
+             data.unreadByAdmin == true &&
+             data.unreadByCustomer == false &&
+             data.messages.size() == 1 &&
+             isValidSupportTicketMessage(data.messages[0]) &&
+             data.messages[0].senderRole == 'customer';
+    }
+
+    function isValidSupportTicketCustomerUpdate(ticketId, prev, data) {
+      return isValidSupportTicketBase(ticketId, data) &&
+             data.id == prev.id &&
+             data.uid == prev.uid &&
+             data.wsId == prev.wsId &&
+             data.subject == prev.subject &&
+             (!('createdAt' in prev) || data.createdAt == prev.createdAt) &&
+             (data.status == prev.status || (prev.status == 'Đã hoàn tất' && data.status == 'Mới tiếp nhận')) &&
+             prev.messages is list &&
+             data.messages.size() >= prev.messages.size() &&
+             data.messages.size() <= 100 &&
+             (
+               (
+                 data.messages == prev.messages &&
+                 data.lastSenderRole == prev.lastSenderRole &&
+                 data.lastMessageAtMs == prev.lastMessageAtMs &&
+                 data.unreadByAdmin == prev.unreadByAdmin &&
+                 data.unreadByCustomer == false &&
+                 data.status == prev.status
+               ) ||
+               (
+                 data.messages.size() == prev.messages.size() + 1 &&
+                 data.messages[0:prev.messages.size()] == prev.messages &&
+                 isValidSupportTicketMessage(data.messages[prev.messages.size()]) &&
+                 data.messages[prev.messages.size()].senderRole == 'customer' &&
+                 data.lastSenderRole == 'customer' &&
+                 data.unreadByAdmin == true &&
+                 data.unreadByCustomer == false &&
+                 data.lastMessageAtMs >= prev.lastMessageAtMs
+               )
+             );
+    }
+
     // ===============================================================
     // Existing Storefront Collections (Strictly Preserved)
     // ===============================================================
@@ -637,11 +752,13 @@ service cloud.firestore {
         allow create: if isActiveWorkspaceMember(workspaceId) &&
                          isAllowedWorkspaceSubcol(subcol) &&
                          subcol.size() <= 64 &&
-                         isValidWorkspaceSubdoc(request.resource.data);
+                         isValidWorkspaceSubdoc(request.resource.data) &&
+                         isValidWorkspaceSubdocImagesCreate(request.resource.data);
         allow update: if isActiveWorkspaceMember(workspaceId) &&
                          isAllowedWorkspaceSubcol(subcol) &&
                          subcol.size() <= 64 &&
                          isValidWorkspaceSubdoc(request.resource.data) &&
+                         isValidWorkspaceSubdocImagesUpdate(request.resource.data, resource.data) &&
                          (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
         allow delete: if isWorkspaceOwner(workspaceId) &&
                          isAllowedWorkspaceSubcol(subcol);
@@ -753,6 +870,28 @@ service cloud.firestore {
     match /webapp_support_requests/{reqId} {
       allow read, update, delete: if isAdmin();
       allow create: if false;
+    }
+
+    // 6b. 2-way Customer Support Tickets (TCK-XXXXXX)
+    match /webapp_support_tickets/{ticketId} {
+      allow read: if isAdmin() || (
+        isAuthenticated() && (
+          resource.data.uid == request.auth.uid ||
+          (resource.data.wsId is string && resource.data.wsId.size() > 0 && isActiveWorkspaceMember(resource.data.wsId))
+        )
+      );
+      allow create: if isAuthenticated() && isValidSupportTicketCreate(ticketId, request.resource.data);
+      allow update: if (isAdmin() &&
+                        isValidSupportTicketBase(ticketId, request.resource.data) &&
+                        request.resource.data.id == resource.data.id &&
+                        request.resource.data.uid == resource.data.uid &&
+                        request.resource.data.wsId == resource.data.wsId &&
+                        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)) ||
+                       (isAuthenticated() && (
+                         resource.data.uid == request.auth.uid ||
+                         (resource.data.wsId is string && resource.data.wsId.size() > 0 && isActiveWorkspaceMember(resource.data.wsId))
+                       ) && isValidSupportTicketCustomerUpdate(ticketId, resource.data, request.resource.data));
+      allow delete: if isAdmin();
     }
 
     // 7. Web App catalog (module versions, industry presets)

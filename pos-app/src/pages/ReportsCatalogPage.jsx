@@ -15,6 +15,7 @@ import SpotlightTour from '../components/SpotlightTour';
 import { loadSecurityConfig } from '../services/auditLog';
 import { getShopTheme } from '../services/shopTheme';
 import {
+  canUseProAction,
   computeStockDeductions,
   filterByPeriod,
   hasPermission,
@@ -423,8 +424,13 @@ export default function ReportsCatalogPage({
   shopBrand = null,
   lastSyncedAt = null,
   period: controlledPeriod,
+  usage = null,
+  limits = null,
   onChangePeriod,
   onOpenTour,
+  onOpenPricing,
+  onIncrementProAction,
+  onToast,
 }) {
   const normalizedTab = VALID_REPORT_TABS.has(activeReportTab) ? activeReportTab : 'report_revenue';
   const isStaff = roleMode === 'staff';
@@ -1670,6 +1676,14 @@ export default function ReportsCatalogPage({
   }, [reportView, expandedPnl]);
 
   const runExportExcel = () => {
+    const usedExports = Number(usage?.proActionsCount || 0);
+    if (!canUseProAction(usedExports, limits)) {
+      onToast?.(
+        `Đã hết ${limits?.monthlyProActions || 30} lượt xuất Excel / tháng của gói hiện tại. Vui lòng nâng cấp để xuất tiếp.`,
+        'error'
+      );
+      return;
+    }
     const exportRows = visibleRows.map((r) => {
       const obj = {};
       reportView.columns.forEach((col) => {
@@ -1688,10 +1702,20 @@ export default function ReportsCatalogPage({
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'BaoCao');
     XLSX.writeFile(wb, `FileDiLam_${normalizedTab}_${subReportId}_${activePeriodKey.replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`);
+    Promise.resolve(onIncrementProAction?.()).catch(() => {});
+    onToast?.('Đã xuất báo cáo Excel thành công.', 'success');
   };
 
   const handleExportExcel = () => {
     if (visibleRows.length === 0) return;
+    const usedExports = Number(usage?.proActionsCount || 0);
+    if (!canUseProAction(usedExports, limits)) {
+      onToast?.(
+        `Đã hết ${limits?.monthlyProActions || 30} lượt xuất Excel / tháng của gói hiện tại. Vui lòng nâng cấp để xuất tiếp.`,
+        'error'
+      );
+      return;
+    }
     if (resolvedSecurityConfig?.requirePwdOnExcelExport && user) {
       setPwdExportOpen(true);
       return;

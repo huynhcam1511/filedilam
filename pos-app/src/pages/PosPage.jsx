@@ -302,6 +302,16 @@ export default function PosPage({
   const [profileOpen, setProfileOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [pwdPromptOpen, setPwdPromptOpen] = useState(false);
+  const pendingPosExitRef = useRef(null);
+  const requestPosExit = (fn) => {
+    if (typeof fn !== 'function') return;
+    if (securityConfig?.requirePwdOnPosToAdmin) {
+      pendingPosExitRef.current = fn;
+      setPwdPromptOpen(true);
+      return;
+    }
+    fn();
+  };
   const [checkoutStep, setCheckoutStep] = useState('cart'); // 'cart' | 'payment'
   const [shiftDrawerOpen, setShiftDrawerOpen] = useState(false);
   const [confirmCloseShiftOpen, setConfirmCloseShiftOpen] = useState(false);
@@ -602,11 +612,7 @@ export default function PosPage({
 
   const handleClickManagement = () => {
     if (!canEnterManagement || !onExitPos) return;
-    if (securityConfig?.requirePwdOnPosToAdmin) {
-      setPwdPromptOpen(true);
-      return;
-    }
-    onExitPos();
+    requestPosExit(() => onExitPos());
   };
 
   const toggleFullscreen = () => {
@@ -2237,7 +2243,7 @@ export default function PosPage({
                 {' '}
                 <button
                   type="button"
-                  onClick={() => onGoSettings('payment')}
+                  onClick={() => requestPosExit(() => onGoSettings('payment'))}
                   className="underline font-semibold text-[var(--fdl-primary-text)]"
                 >
                   Cài đặt ngay
@@ -2700,7 +2706,7 @@ export default function PosPage({
                         type="button"
                         onClick={() => {
                           setProfileOpen(false);
-                          onOpenAccount();
+                          requestPosExit(() => onOpenAccount());
                         }}
                         className="w-full flex items-center justify-between gap-1.5 pt-0.5 text-left hover:opacity-80 transition"
                       >
@@ -2752,7 +2758,7 @@ export default function PosPage({
                         type="button"
                         onClick={() => {
                           setProfileOpen(false);
-                          onOpenAccount();
+                          requestPosExit(() => onOpenAccount());
                         }}
                         className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
                       >
@@ -3184,7 +3190,7 @@ export default function PosPage({
                       <div className="text-xs font-semibold text-slate-900">Không tìm thấy sản phẩm phù hợp</div>
                       <button
                         type="button"
-                        onClick={onGoInventory}
+                        onClick={() => requestPosExit(() => onGoInventory?.())}
                         className="mt-1 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold"
                       >
                         <Plus className="w-3.5 h-3.5" /> Mở Kho hàng
@@ -3298,7 +3304,7 @@ export default function PosPage({
                       <div className="text-xs font-semibold text-slate-900">Không tìm thấy sản phẩm phù hợp</div>
                       <button
                         type="button"
-                        onClick={onGoInventory}
+                        onClick={() => requestPosExit(() => onGoInventory?.())}
                         className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
                       >
                         <Plus className="w-3.5 h-3.5" /> Mở Kho hàng
@@ -3928,16 +3934,22 @@ export default function PosPage({
 
       <PasswordConfirmDialog
         open={pwdPromptOpen}
-        title="Xác nhận vào Quản lý"
+        title="Xác nhận rời quầy POS"
         description="Nhập mật khẩu tài khoản để chuyển từ màn Bán hàng sang khu vực Quản lý."
         user={user}
         staffSession={staffSession}
         isDemoMode={isDemoMode}
         onVerified={() => {
           setPwdPromptOpen(false);
-          onExitPos?.();
+          const nextFn = pendingPosExitRef.current;
+          pendingPosExitRef.current = null;
+          if (typeof nextFn === 'function') nextFn();
+          else onExitPos?.();
         }}
-        onCancel={() => setPwdPromptOpen(false)}
+        onCancel={() => {
+          pendingPosExitRef.current = null;
+          setPwdPromptOpen(false);
+        }}
       />
 
       <SideDrawer

@@ -9,7 +9,6 @@ import {
   MessageCircle,
   PhoneCall,
   Receipt,
-  Sparkles,
   Truck,
   Users,
 } from 'lucide-react';
@@ -1251,17 +1250,6 @@ export default function DashboardPage({
                     <span>0938.134.576</span>
                   </a>
                 </div>
-
-                {String(tier || 'free').toLowerCase() === 'free' && typeof onOpenPricing === 'function' && (
-                  <button
-                    type="button"
-                    onClick={onOpenPricing}
-                    className="w-full h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                    <span>Kích hoạt gói dịch vụ</span>
-                  </button>
-                )}
               </section>
 
               {/* 1. Thẻ nhắc Khởi tạo nhanh */}

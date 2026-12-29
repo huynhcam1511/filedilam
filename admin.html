@@ -5276,8 +5276,8 @@
             </select>
             <select id="waOrderTierFilter" class="pill-select">
               <option value="ALL">Tất cả gói &amp; Add-on</option>
-              <option value="go">Cơ bản (19k/th)</option>
-              <option value="plus">Nâng cao (49k/th)</option>
+              <option value="go">Cơ bản (29k/th)</option>
+              <option value="plus">Nâng cao (69k/th)</option>
               <option value="pro">Chuyên nghiệp (99k/th)</option>
               <option value="addon">Tiện ích thêm CN / Kho</option>
             </select>
@@ -5313,7 +5313,7 @@
           <div class="wa-kpi-cell">
             <div class="wa-kpi-label">Gói chủ lực (Nâng cao / Pro)</div>
             <div id="waOrdMetricProShare" class="wa-kpi-value" style="color: #2563eb;">0%</div>
-            <div class="wa-kpi-sub">Tỷ lệ đơn từ 49k trở lên</div>
+            <div class="wa-kpi-sub">Tỷ lệ đơn từ 69k trở lên</div>
           </div>
         </div>
 
@@ -5659,13 +5659,13 @@
               <div>
                 <label class="wa-drawer-label" for="waGrantTier">Gói cước &amp; Chu kỳ (Cách 2)</label>
                 <select id="waGrantTier" class="wa-drawer-select">
-                  <option value="free">Miễn phí — 0đ (Dùng thử)</option>
-                  <option value="go_3month">Cơ bản — 3 tháng (57.000đ)</option>
-                  <option value="go_6month">Cơ bản — 6 tháng + 1 tháng (114.000đ)</option>
-                  <option value="go_yearly">Cơ bản — 12 tháng + 2 tháng (228.000đ)</option>
-                  <option value="plus_3month">Nâng cao — 3 tháng (147.000đ)</option>
-                  <option value="plus_6month">Nâng cao — 6 tháng + 1 tháng (294.000đ)</option>
-                  <option value="plus_yearly">Nâng cao — 12 tháng + 2 tháng (588.000đ)</option>
+                  <option value="free">Miễn phí — 0đ (Khởi đầu)</option>
+                  <option value="go_3month">Cơ bản — 3 tháng (87.000đ)</option>
+                  <option value="go_6month">Cơ bản — 6 tháng + 1 tháng (174.000đ)</option>
+                  <option value="go_yearly">Cơ bản — 12 tháng + 2 tháng (348.000đ)</option>
+                  <option value="plus_3month">Nâng cao — 3 tháng (207.000đ)</option>
+                  <option value="plus_6month">Nâng cao — 6 tháng + 1 tháng (414.000đ)</option>
+                  <option value="plus_yearly">Nâng cao — 12 tháng + 2 tháng (828.000đ)</option>
                   <option value="pro_3month">Chuyên nghiệp — 3 tháng (297.000đ)</option>
                   <option value="pro_6month">Chuyên nghiệp — 6 tháng + 1 tháng (594.000đ)</option>
                   <option value="pro_yearly">Chuyên nghiệp — 12 tháng + 2 tháng (1.188.000đ)</option>
@@ -5780,6 +5780,24 @@
             </div>
           </div>
 
+          <div id="waFirstTimeBonusBar" style="margin-top: 12px; padding: 12px 16px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <div style="font-size: 0.84rem; font-weight: 700; color: #0f172a;">Ưu đãi kích hoạt đơn đầu tiên (Tầng 1 • webapp_config/pos)</div>
+              <div style="font-size: 0.76rem; color: #64748b; margin-top: 2px;">Cộng thêm số tháng tặng cho đơn gói trả phí đầu tiên (cộng dồn với ưu đãi chu kỳ 6T+1 / 12T+2).</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.80rem; font-weight: 600; color: #0f172a; cursor: pointer;">
+                <input type="checkbox" id="waFirstTimeBonusEnabled" checked />
+                <span>Bật tặng lần đầu</span>
+              </label>
+              <div style="display: inline-flex; align-items: center; gap: 6px;">
+                <span style="font-size: 0.78rem; color: #475569;">Số tháng tặng:</span>
+                <input type="number" id="waFirstTimeBonusMonths" min="0" max="12" step="1" value="1" style="width: 64px; height: 32px; padding: 0 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.82rem; font-weight: 700; text-align: center; background: #fff;" />
+              </div>
+              <button type="button" id="btnSaveFirstTimeBonus" class="btn-create-pill" style="height: 32px; padding: 0 12px; font-size: 0.78rem;">Lưu ưu đãi lần đầu</button>
+            </div>
+          </div>
+
           <div id="waPricingOverviewWrap" style="margin-top: 16px; display: flex; flex-direction: column; gap: 20px;">
             <div id="waPricingCardsGrid" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;"></div>
             <div id="waPricingMatrixWrap" class="table-responsive" style="border: none; border-radius: 0; background: transparent; border-top: 1px solid #e2e8f0;"></div>
@@ -5791,8 +5809,8 @@
                 <thead>
                   <tr style="background: #f8fafc;">
                     <th style="padding: 10px 14px;">Ngành nghề</th>
-                    <th style="padding: 10px 14px; text-align: right;">Cơ bản (19k/th)</th>
-                    <th style="padding: 10px 14px; text-align: right;">Nâng cao (49k/th)</th>
+                    <th style="padding: 10px 14px; text-align: right;">Cơ bản (29k/th)</th>
+                    <th style="padding: 10px 14px; text-align: right;">Nâng cao (69k/th)</th>
                     <th style="padding: 10px 14px; text-align: right; color: #059669;">Chuyên nghiệp (99k/th)</th>
                     <th style="padding: 10px 14px;">Mốc nâng cấp lên Chuyên nghiệp</th>
                   </tr>
@@ -5945,15 +5963,81 @@
         </div>
       </div>
 
-      <!-- MODULE 4: HỘP THƯ GÓP Ý BETA, ĐÁNH GIÁ TUẦN & HỖ TRỢ SĐT -->
+      <!-- MODULE 4: HỘP THƯ GÓP Ý BETA, ĐÁNH GIÁ TUẦN & HỖ TRỢ 2 CHIỀU -->
       <div id="webappFeedbackTab" class="tab-pane" style="padding: 20px 24px;">
         <div class="tab-header-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
           <div>
-            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Hộp thư Góp ý &amp; Yêu cầu Hỗ trợ</h2>
-            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Theo dõi góp ý Beta, đánh giá hàng tuần của chủ tiệm/nhân viên và các SĐT cần gọi lại tư vấn.</p>
+            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Hộp thư Góp ý &amp; Hỗ trợ Khách hàng (2 chiều)</h2>
+            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Trả lời Ticket hỗ trợ TCK- từ trong Web App, theo dõi góp ý Beta, đánh giá tuần và các SĐT cần gọi lại.</p>
           </div>
           <div style="display: flex; align-items: center; gap: 10px;">
             <button type="button" id="btnRefreshWebAppFeedback" class="btn-create-pill" style="background: #0f172a;">Làm mới dữ liệu</button>
+          </div>
+        </div>
+
+        <!-- 2-WAY CUSTOMER SUPPORT INBOX (webapp_support_tickets) -->
+        <div class="data-table-card" style="border: 1px solid #e2e8f0; box-shadow: none; background: #fff; border-radius: 10px; margin-bottom: 24px;">
+          <div style="padding: 12px 16px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <span style="font-weight: 700; color: #0f172a;">Hộp thư Hỗ trợ Khách hàng (2 chiều)</span>
+              <span id="waTicketCountSummary" style="font-size: 0.80rem; color: #64748b;"></span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <input type="search" id="waTicketSearchInput" placeholder="Tìm TCK-, tên shop, SĐT, email..." style="height: 32px; width: 230px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.78rem;" />
+              <select id="waTicketStatusFilter" class="pill-select" style="height: 32px;">
+                <option value="ALL">Tất cả trạng thái</option>
+                <option value="PENDING">Chờ phản hồi</option>
+                <option value="Đang xử lý">Đang xử lý</option>
+                <option value="Đã hoàn tất">Đã hoàn tất</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="alocal-table">
+              <thead>
+                <tr>
+                  <th style="width: 150px;">Mã Ticket &amp; Thời gian</th>
+                  <th style="width: 240px;">Cửa hàng &amp; Liên hệ</th>
+                  <th>Chủ đề &amp; Tin nhắn cuối</th>
+                  <th style="width: 140px;">Trạng thái</th>
+                  <th style="text-align:right; width: 120px;">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="waTicketsBody">
+                <tr><td colspan="5" style="text-align: center; padding: 24px; color: #64748b;">Đang tải hộp thư hỗ trợ 2 chiều...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Side Drawer Chi tiết & Trả lời Ticket 2 chiều -->
+        <div id="waTicketDrawer" style="display:none; position:fixed; inset:0; z-index:2147483647; background:rgba(15,23,42,0.35); backdrop-filter: blur(2px); justify-content:flex-end;">
+          <div style="background:#fff; width:500px; max-width:100vw; height:100%; border-left:1px solid #e2e8f0; box-shadow:-12px 0 36px rgba(15,23,42,0.12); display:flex; flex-direction:column; overflow:hidden;">
+            <div style="padding:14px 20px; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
+              <div style="min-width:0;">
+                <strong id="waTicketDrawerTitle" style="font-size:0.96rem; color:#0f172a; display:block;">Ticket hỗ trợ</strong>
+                <span id="waTicketDrawerSub" style="font-size:0.74rem; color:#64748b; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+              </div>
+              <button type="button" id="btnCloseWaTicketDrawer" style="border:1px solid #e2e8f0; background:#fff; color:#64748b; width:30px; height:30px; border-radius:8px; cursor:pointer; font-weight:600; display:inline-flex; align-items:center; justify-content:center;">✕</button>
+            </div>
+            <div style="padding:12px 20px; border-bottom:1px solid #f1f5f9; background:#f8fafc; display:flex; flex-direction:column; gap:8px; flex-shrink:0;">
+              <div id="waTicketShopContext" style="font-size:0.76rem; color:#334155; line-height:1.45;"></div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <label for="waTicketDetailStatus" style="font-size:0.76rem; font-weight:600; color:#475569;">Trạng thái:</label>
+                <select id="waTicketDetailStatus" class="wa-drawer-select" style="height:32px; flex:1;">
+                  <option value="Mới tiếp nhận">Mới tiếp nhận</option>
+                  <option value="Đang xử lý">Đang xử lý</option>
+                  <option value="Đã hoàn tất">Đã hoàn tất</option>
+                </select>
+                <button type="button" id="btnUpdateWaTicketStatus" class="wa-action-btn" style="height:32px;">Lưu trạng thái</button>
+              </div>
+            </div>
+            <div id="waTicketMessagesWrap" style="flex:1; overflow-y:auto; padding:16px 20px; display:flex; flex-direction:column; gap:10px; background:#fff;"></div>
+            <form id="waTicketReplyForm" style="padding:12px 20px; border-top:1px solid #e2e8f0; display:flex; gap:8px; align-items:flex-end; background:#fff; flex-shrink:0;">
+              <input type="hidden" id="waTicketDrawerId" />
+              <textarea id="waTicketReplyInput" rows="2" required placeholder="Nhập nội dung phản hồi cho khách hàng..." style="flex:1; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.82rem; resize:none; outline:none;"></textarea>
+              <button type="submit" id="btnSendWaTicketReply" style="height:38px; padding:0 16px; border-radius:8px; border:none; background:#059669; color:#fff; font-weight:600; cursor:pointer; font-size:0.82rem; white-space:nowrap;">Gửi phản hồi</button>
+            </form>
           </div>
         </div>
 

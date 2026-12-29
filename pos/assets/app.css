@@ -637,6 +637,9 @@ video {
 .top-14 {
   top: 3.5rem;
 }
+.top-3 {
+  top: 0.75rem;
+}
 .top-8 {
   top: 2rem;
 }
@@ -714,10 +717,6 @@ video {
 .my-2 {
   margin-top: 0.5rem;
   margin-bottom: 0.5rem;
-}
-.my-6 {
-  margin-top: 1.5rem;
-  margin-bottom: 1.5rem;
 }
 .-mb-5 {
   margin-bottom: -1.25rem;
@@ -1212,6 +1211,9 @@ video {
 }
 .max-w-\[85vw\] {
   max-width: 85vw;
+}
+.max-w-\[92\%\] {
+  max-width: 92%;
 }
 .max-w-\[calc\(100vw-24px\)\] {
   max-width: calc(100vw - 24px);
@@ -2856,6 +2858,10 @@ body.fdl-app-locked {
   background-color: var(--fdl-primary-soft);
 }
 
+.hover\:bg-amber-100\/70:hover {
+  background-color: rgb(254 243 199 / 0.7);
+}
+
 .hover\:bg-amber-50:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(255 251 235 / var(--tw-bg-opacity, 1));
@@ -3147,6 +3153,10 @@ body.fdl-app-locked {
 
   .sm\:w-72 {
     width: 18rem;
+  }
+
+  .sm\:w-auto {
+    width: auto;
   }
 
   .sm\:max-w-\[300px\] {
