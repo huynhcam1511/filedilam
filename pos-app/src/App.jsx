@@ -3757,14 +3757,6 @@ export default function App() {
                 handleLocalCashbookAdd(entry);
                 logAudit('CREATE', 'Thu – Chi', `${entry.title} (${new Intl.NumberFormat('vi-VN').format(Number(entry.amount) || 0)} đ)`);
               }}
-              onLocalOrderDelete={(orderId) => {
-                setOrders((prev) => {
-                  const next = prev.filter((o) => o.id !== orderId);
-                  persistGuestList('orders', next);
-                  return next;
-                });
-                logAudit('DELETE', 'Đơn hàng', `Xóa đơn ${orderId}`);
-              }}
               onLocalCashbookDelete={handleLocalCashbookDelete}
               onLocalProductPatch={handleLocalProductPatch}
             />

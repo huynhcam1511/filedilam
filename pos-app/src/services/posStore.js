@@ -1821,10 +1821,23 @@ export async function deleteOrderTransaction({
     }
 
     for (const cRef of cbRefsToDelete) {
-      tx.delete(cRef);
+      tx.update(cRef, {
+        status: 'cancelled',
+        includeInPnl: false,
+        cancelledAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
     }
 
-    tx.delete(orderRef);
+    tx.update(orderRef, {
+      status: 'cancelled',
+      shippingStatus: 'cancelled',
+      active: false,
+      stockRestored: Boolean(curOrder.stockRestored) || shouldRestoreStock,
+      ...(curOrder.paymentMethod === 'cod' ? { codStatus: 'failed' } : {}),
+      cancelledAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
   });
 
   return { ok: true, restoredAdditions };

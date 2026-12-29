@@ -337,13 +337,16 @@ export default function PosPage({
 
   useEffect(() => {
     if (hydratedDraftWsRef.current !== draftWsKey || hydratedDraftWsKey !== draftWsKey) {
-      return;
+      return undefined;
     }
-    if (invoices.length > 1 || invoices.some(hasInvoiceDraftContent)) {
-      writePosInvoicesDraft(draftWsKey, { invoices, activeInvoiceId });
-    } else {
-      clearPosInvoicesDraft(draftWsKey);
-    }
+    const timer = setTimeout(() => {
+      if (invoices.length > 1 || invoices.some(hasInvoiceDraftContent)) {
+        writePosInvoicesDraft(draftWsKey, { invoices, activeInvoiceId });
+      } else {
+        clearPosInvoicesDraft(draftWsKey);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
   }, [invoices, activeInvoiceId, draftWsKey, hydratedDraftWsKey]);
 
   useEffect(() => {

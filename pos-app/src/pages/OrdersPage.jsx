@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { ArrowDown, ArrowUp, ArrowUpDown, Ban, CheckCircle2, ChevronDown, Eye, FileSpreadsheet, HelpCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Trash2, Truck, Wallet, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Ban, CheckCircle2, ChevronDown, Eye, FileSpreadsheet, HelpCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Truck, Wallet, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -185,7 +185,6 @@ export default function OrdersPage({
   onPrintOrder,
   onLocalOrderAdd,
   onLocalOrderPatch,
-  onLocalOrderDelete,
   onLocalCashbookAdd,
   onLocalCashbookDelete,
   onLocalProductPatch,
@@ -198,7 +197,7 @@ export default function OrdersPage({
   const [query, setQuery] = useState('');
   const [methodFilter, setMethodFilter] = useState('ALL');
   const [channelFilter, setChannelFilter] = useState('ALL');
-  const [shippingFilter, setShippingFilter] = useState(() => (initialFilterPreset === 'returns' ? 'returned' : 'ALL'));
+  const [shippingFilter, setShippingFilter] = useState(() => (initialFilterPreset === 'returns' ? 'returned' : 'ACTIVE'));
   const [codFilter, setCodFilter] = useState(() => (initialFilterPreset === 'cod' ? 'pending' : 'ALL'));
   const [specialFilter, setSpecialFilter] = useState(() =>
     initialFilterPreset === 'debt' || initialFilterPreset === 'pending' ? initialFilterPreset : 'ALL'
@@ -207,7 +206,7 @@ export default function OrdersPage({
   useEffect(() => {
     if (initialFilterPreset === 'cod') {
       setCodFilter('pending');
-      setShippingFilter('ALL');
+      setShippingFilter('ACTIVE');
       setMethodFilter('ALL');
       setSpecialFilter('ALL');
     } else if (initialFilterPreset === 'returns') {
@@ -218,16 +217,16 @@ export default function OrdersPage({
     } else if (initialFilterPreset === 'debt') {
       setSpecialFilter('debt');
       setCodFilter('ALL');
-      setShippingFilter('ALL');
+      setShippingFilter('ACTIVE');
       setMethodFilter('ALL');
     } else if (initialFilterPreset === 'pending') {
       setSpecialFilter('pending');
       setCodFilter('ALL');
-      setShippingFilter('ALL');
+      setShippingFilter('ACTIVE');
       setMethodFilter('ALL');
     } else {
       setCodFilter('ALL');
-      setShippingFilter('ALL');
+      setShippingFilter('ACTIVE');
       setSpecialFilter('ALL');
     }
   }, [initialFilterPreset]);
@@ -268,13 +267,12 @@ export default function OrdersPage({
   const [printOrderModal, setPrintOrderModal] = useState(null);
   const [confirmReturnOrder, setConfirmReturnOrder] = useState(null);
   const [confirmCancelOrder, setConfirmCancelOrder] = useState(null);
-  const [confirmDeleteOrder, setConfirmDeleteOrder] = useState(null);
   const [confirmCodOrder, setConfirmCodOrder] = useState(null);
 
   // Carrier Excel Export Drawer
   const [exportCarrierOpen, setExportCarrierOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState(() => resolveCarrierExportFormat(workspace?.defaultCarrier));
-  const [exportService, setExportService] = useState(() => workspace?.vtpDefaultService || 'LCOD');
+  const [exportService, setExportService] = useState(() => workspace?.vtpDefaultService || 'SCN');
   const [exportFeePayer, setExportFeePayer] = useState('sender'); // 'sender' | 'receiver' | 'monthly'
   const [ghnServicePackage, setGhnServicePackage] = useState('2');
   const [ghnRequiredNoteCode, setGhnRequiredNoteCode] = useState('1');
@@ -390,7 +388,7 @@ export default function OrdersPage({
   } = useFormDraft(
     getDraftStorageKey('order_create', wsId || 'demo'),
     initialQuickOrderDraft,
-    { enabled: createDrawerOpen, debounceMs: 0 }
+    { enabled: createDrawerOpen, debounceMs: 350 }
   );
 
   const cChannel = quickOrderDraft.cChannel || internalChannels[0] || 'Giao tận nơi';
@@ -523,7 +521,7 @@ export default function OrdersPage({
   const openExportCarrierDrawer = () => {
     const fmt = resolveCarrierExportFormat(workspace?.defaultCarrier);
     setExportFormat(fmt);
-    setExportService(workspace?.vtpDefaultService || 'LCOD');
+    setExportService(workspace?.vtpDefaultService || 'SCN');
     if (fmt !== 'jnt' && exportFeePayer === 'monthly') {
       setExportFeePayer('sender');
     }
@@ -749,10 +747,8 @@ export default function OrdersPage({
     }
   };
 
-  const canDeleteOrders = roleMode === 'owner' || isDemoMode;
-
-  const handleDeleteOrder = async (order) => {
-    if (!order || !canDeleteOrders || busyOrderId) return;
+  const handleCancelAndArchiveOrder = async (order) => {
+    if (!order || busyOrderId) return;
     if (isDateLocked(order.date || order.dateStr || order.createdAt, resolvedSecurityConfig)) {
       showToast(
         `Kỳ dữ liệu trước ngày ${formatLockYmdToDmy(resolvedSecurityConfig.lockBeforeDate)} đã được khóa sổ kế toán.`,
@@ -794,16 +790,23 @@ export default function OrdersPage({
       }
 
       linkedCashbookIds.forEach((cid) => onLocalCashbookDelete?.(cid));
-      onLocalOrderDelete?.(order.id);
+      const cancelPatch = {
+        status: 'cancelled',
+        shippingStatus: 'cancelled',
+        active: false,
+        stockRestored: Boolean(order.stockRestored) || shouldRestoreLocal,
+        ...(order.paymentMethod === 'cod' ? { codStatus: 'failed' } : {}),
+      };
+      onLocalOrderPatch?.(order.id, cancelPatch);
       if (detailOrder?.id === order.id) setDetailOrder(null);
       showToast(
         shouldRestoreLocal
-          ? `Đã xóa đơn ${order.id} và tự động hoàn lại tồn kho.`
-          : `Đã xóa đơn ${order.id}.`,
+          ? `Đã hủy & ẩn đơn ${order.id}, tự động hoàn lại tồn kho.`
+          : `Đã hủy & ẩn đơn ${order.id} (xem lại trong bộ lọc Đã hủy).`,
         'ok'
       );
     } catch (err) {
-      showToast(`Lỗi xóa đơn: ${translateAppError(err)}`, 'err');
+      showToast(`Lỗi hủy đơn: ${translateAppError(err)}`, 'err');
     } finally {
       setBusyOrderId('');
     }
@@ -1196,7 +1199,10 @@ export default function OrdersPage({
       const matchMethod = methodFilter === 'ALL' || o.paymentMethod === methodFilter;
       const matchChannel = channelFilter === 'ALL' || (o.channel || 'Tại quầy') === channelFilter;
       const st = o.shippingStatus || 'completed';
-      const matchShipping = shippingFilter === 'ALL' || st === shippingFilter;
+      const isCancelledOrder = st === 'cancelled' || o.status === 'cancelled' || o.active === false;
+      const matchShipping =
+        shippingFilter === 'ALL' ||
+        (shippingFilter === 'ACTIVE' ? !isCancelledOrder : st === shippingFilter);
       const codInfo = getCodStatusInfo(o, todayKey);
       const matchCod = codFilter === 'ALL' || codInfo.code === codFilter;
       const isDebtOrder =
@@ -1316,6 +1322,7 @@ export default function OrdersPage({
                 onChange={setShippingFilter}
                 widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
                 options={[
+                  { value: 'ACTIVE', label: 'Đang hoạt động' },
                   { value: 'ALL', label: 'Tất cả trạng thái' },
                   ...SHIPPING_STATUSES.map((s) => ({ value: s.id, label: s.label })),
                 ]}
@@ -1341,6 +1348,7 @@ export default function OrdersPage({
               onChange={setShippingFilter}
               widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
               options={[
+                { value: 'ACTIVE', label: 'Đang hoạt động' },
                 { value: 'ALL', label: 'Tất cả trạng thái' },
                 { value: 'completed', label: 'Hoàn thành' },
                 { value: 'cancelled', label: 'Đã hủy' },
@@ -1788,7 +1796,9 @@ export default function OrdersPage({
                             <span>In lại phiếu</span>
                           </button>
                           {(showShipping || o.orderMode === 'delivery' || Boolean(o.carrier) || Boolean(o.shippingAddress) || Boolean(workspace?.vtpConnected) || Boolean(workspace?.ghnConnected) || Boolean(workspace?.ghtkConnected)) && (() => {
-                            const isPushed = Boolean(String(o.trackingCode || '').trim()) || o.carrierPushStatus === 'pushed';
+                            const hasTracking = Boolean(String(o.trackingCode || '').trim());
+                            const isApiPushed = o.carrierPushStatus === 'pushed';
+                            const isPushed = hasTracking || isApiPushed;
                             const isPushing = o.carrierPushStatus === 'pushing' || carrierPushingId === o.id;
                             const pushedKey = resolveOrderCarrierKey(o) || 'vtp';
                             const pushedShort = (CARRIER_META[pushedKey] || CARRIER_META.vtp).shortLabel;
@@ -1796,7 +1806,7 @@ export default function OrdersPage({
                               return (
                                 <div className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-[var(--fdl-primary-text)] whitespace-nowrap text-left opacity-80">
                                   <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
-                                  <span>Đã đẩy {pushedShort} • {o.trackingCode || 'Đã tạo'}</span>
+                                  <span>{isApiPushed ? `Đã đẩy ${pushedShort}` : 'Mã vận đơn'} • {o.trackingCode || 'Đã tạo'}</span>
                                 </div>
                               );
                             }
@@ -1876,19 +1886,6 @@ export default function OrdersPage({
                               <span>Hủy đơn (Hoàn kho)</span>
                             </button>
                           )}
-                          {canDeleteOrders && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuId(null);
-                                setConfirmDeleteOrder(o);
-                              }}
-                              className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 whitespace-nowrap text-left"
-                            >
-                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                              <span>Xóa đơn</span>
-                            </button>
-                          )}
                         </div>
                       )}
                     </td>
@@ -1937,18 +1934,20 @@ export default function OrdersPage({
                 >
                   <Printer className="w-3.5 h-3.5" /> In phiếu
                 </button>
-                {canDeleteOrders && (
+                {detailOrder.shippingStatus !== 'cancelled' && detailOrder.status !== 'cancelled' && (
                   <button
                     type="button"
                     disabled={busyOrderId === detailOrder.id}
-                    onClick={() => setConfirmDeleteOrder(detailOrder)}
+                    onClick={() => setConfirmCancelOrder(detailOrder)}
                     className="h-9 px-3 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5"
                   >
-                    <Trash2 className="w-3.5 h-3.5" /> Xóa đơn
+                    <Ban className="w-3.5 h-3.5" /> Hủy đơn
                   </button>
                 )}
                 {(showShipping || detailOrder.orderMode === 'delivery' || Boolean(detailOrder.carrier) || Boolean(detailOrder.shippingAddress) || Boolean(workspace?.vtpConnected) || Boolean(workspace?.ghnConnected) || Boolean(workspace?.ghtkConnected)) && (() => {
-                  const isPushed = Boolean(String(detailOrder.trackingCode || '').trim()) || detailOrder.carrierPushStatus === 'pushed';
+                  const hasTracking = Boolean(String(detailOrder.trackingCode || '').trim());
+                  const isApiPushed = detailOrder.carrierPushStatus === 'pushed';
+                  const isPushed = hasTracking || isApiPushed;
                   const isPushing = detailOrder.carrierPushStatus === 'pushing' || carrierPushingId === detailOrder.id;
                   const pushedKey = resolveOrderCarrierKey(detailOrder) || 'vtp';
                   const pushedShort = (CARRIER_META[pushedKey] || CARRIER_META.vtp).shortLabel;
@@ -1956,7 +1955,7 @@ export default function OrdersPage({
                     return (
                       <span className="h-9 px-3 rounded-lg border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-xs font-semibold text-[var(--fdl-primary-text)] inline-flex items-center gap-1.5">
                         <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
-                        <span>Đã đẩy {pushedShort} • {detailOrder.trackingCode || 'Đã tạo'}</span>
+                        <span>{isApiPushed ? `Đã đẩy ${pushedShort}` : 'Mã vận đơn'} • {detailOrder.trackingCode || 'Đã tạo'}</span>
                       </span>
                     );
                   }
@@ -2033,6 +2032,7 @@ export default function OrdersPage({
               )}
 
             {(Boolean(String(detailOrder.trackingCode || '').trim()) || detailOrder.carrierPushStatus === 'pushed') && (() => {
+              const isApiSynced = detailOrder.carrierPushStatus === 'pushed' || Boolean(detailOrder.carrierStatus);
               const syncedKey = resolveOrderCarrierKey(detailOrder) || 'ghtk';
               const syncedMeta = CARRIER_META[syncedKey] || CARRIER_META.ghtk;
               const isSyncingNow = carrierSyncing === syncedMeta.key;
@@ -2045,6 +2045,18 @@ export default function OrdersPage({
                   syncedAtText = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
                 }
               } catch {}
+              if (!isApiSynced) {
+                return (
+                  <div className="border-l-2 border-slate-300 pl-3 py-1.5 space-y-0.5">
+                    <div className="text-xs font-semibold text-slate-700">
+                      Mã vận đơn nhập tay (chưa kết nối API {syncedMeta.fullName})
+                    </div>
+                    <div className="text-[11px] font-mono font-light text-slate-600 truncate">
+                      {detailOrder.trackingCode}
+                    </div>
+                  </div>
+                );
+              }
               return (
                 <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1.5 flex items-center justify-between gap-3">
                   <div className="min-w-0 space-y-0.5">
@@ -2816,6 +2828,9 @@ export default function OrdersPage({
                     onChange={setExportService}
                     options={VTP_SERVICE_OPTIONS}
                   />
+                  <p className="mt-1 text-[11px] font-light text-slate-500">
+                    Gói phổ thông (<strong className="font-medium text-slate-700">SCN, STK, SCOD, ECOD</strong>) dùng được ngay. Các gói <strong className="font-medium text-slate-700">thỏa thuận</strong> (LCOD, NCOD...) chỉ dùng khi shop đã ký hợp đồng với Viettel Post.
+                  </p>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Người trả cước</label>
@@ -3018,34 +3033,16 @@ export default function OrdersPage({
       <ConfirmDialog
         open={Boolean(confirmCancelOrder)}
         tone="danger"
-        title="Xác nhận hủy đơn & hoàn kho?"
+        title="Xác nhận hủy & ẩn đơn hàng?"
         description={
           confirmCancelOrder
-            ? `Hủy đơn ${confirmCancelOrder.id} (chuyển sang Đã hủy) và tự động hoàn lại tồn kho sản phẩm?`
+            ? `Đơn ${confirmCancelOrder.id} sẽ chuyển sang trạng thái Đã hủy, ẩn khỏi danh sách đang hoạt động (xem lại trong bộ lọc Đã hủy) và tự động hoàn lại tồn kho sản phẩm.`
             : ''
         }
         confirmLabel="Xác nhận hủy đơn"
         onClose={() => setConfirmCancelOrder(null)}
         onConfirm={() => {
-          if (confirmCancelOrder) handleStatusChange(confirmCancelOrder, 'cancelled');
-        }}
-      />
-
-      <ConfirmDialog
-        open={Boolean(confirmDeleteOrder)}
-        tone="danger"
-        title="Xóa vĩnh viễn đơn hàng?"
-        description={
-          confirmDeleteOrder
-            ? `Đơn ${confirmDeleteOrder.id} sẽ bị xóa khỏi danh sách${
-                !confirmDeleteOrder.stockRestored ? ' và tự động hoàn lại tồn kho sản phẩm' : ''
-              }. Hành động này không thể hoàn tác.`
-            : ''
-        }
-        confirmLabel="Xóa đơn"
-        onClose={() => setConfirmDeleteOrder(null)}
-        onConfirm={() => {
-          if (confirmDeleteOrder) handleDeleteOrder(confirmDeleteOrder);
+          if (confirmCancelOrder) handleCancelAndArchiveOrder(confirmCancelOrder);
         }}
       />
 

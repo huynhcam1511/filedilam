@@ -36,10 +36,15 @@ export const VTP_HEADERS = [
 ];
 
 export const VTP_SERVICE_LABELS = {
-  PHS: 'PHS - Nội tỉnh tiết kiệm thỏa thuận',
-  PTN: 'PTN - Nội tỉnh nhanh thỏa thuận',
+  SCN: 'SCN - Chuyển phát nhanh',
+  STK: 'STK - Chuyển phát tiết kiệm',
+  SCOD: 'SCOD - COD Liên tỉnh nhanh',
+  ECOD: 'ECOD - COD Liên tỉnh tiết kiệm',
+  SHT: 'SHT - Chuyển phát hỏa tốc',
   LCOD: 'LCOD - TMĐT tiết kiệm thỏa thuận',
   NCOD: 'NCOD - TMĐT nhanh thỏa thuận',
+  PHS: 'PHS - Nội tỉnh tiết kiệm thỏa thuận',
+  PTN: 'PTN - Nội tỉnh nhanh thỏa thuận',
   VCBO: 'VCBO - Chuyển phát đường bộ',
   VCBA: 'VCBA - Chuyển phát đường bay',
   VSL1: 'VSL1 - Cam kết sản lượng 01',
@@ -55,11 +60,6 @@ export const VTP_SERVICE_LABELS = {
   VTK: 'VTK - CP tiết kiệm thỏa thuận',
   VHT: 'VHT - Hỏa tốc thỏa thuận',
   VHL: 'VHL - Chuyển phát hàng lạnh',
-  SCOD: 'SCOD - COD Liên tỉnh nhanh',
-  ECOD: 'ECOD - COD Liên tỉnh tiết kiệm',
-  SHT: 'SHT - Chuyển phát hỏa tốc',
-  SCN: 'SCN - Chuyển phát nhanh',
-  STK: 'STK - Chuyển phát tiết kiệm',
   BCN: 'BCN - Hàng nặng nhanh',
   BTK: 'BTK - Hàng nặng tiết kiệm',
   VDL: 'VDL - Vận chuyển đại lý',
@@ -325,9 +325,9 @@ export function buildVietPostWorkbook(orders = [], options = {}) {
     rows.push([
       idx + 1,
       String(order?.id || ''),
-      String(order?.customerName || ''),
-      String(order?.customerPhone || ''),
-      String(order?.shippingAddress || ''),
+      String(order?.customerName || '').trim(),
+      String(order?.customerPhone || '').trim(),
+      String(order?.shippingAddress || '').replace(/[\r\n]+/g, ', ').trim(),
       itemsSummary,
       totalQty,
       weightGram,
@@ -418,9 +418,9 @@ export function buildGeneralCarrierWorkbook(orders = [], options = {}) {
       idx + 1,
       String(order?.id || ''),
       String(order?.dateStr || order?.date || ''),
-      String(order?.customerName || ''),
-      String(order?.customerPhone || ''),
-      String(order?.shippingAddress || ''),
+      String(order?.customerName || '').trim(),
+      String(order?.customerPhone || '').trim(),
+      String(order?.shippingAddress || '').replace(/[\r\n]+/g, ', ').trim(),
       itemsSummary,
       totalQty,
       resolveOrderWeightGram(order, productsIndex),
@@ -566,9 +566,9 @@ export function buildGhnLightWorkbook(orders = [], options = {}) {
     const heightCm = Math.max(1, Math.min(200, Math.round(Number(order?.heightCm) || 10)));
 
     rows.push([
-      String(order?.customerName || ''),
-      String(order?.customerPhone || ''),
-      String(order?.shippingAddress || ''),
+      String(order?.customerName || '').trim(),
+      String(order?.customerPhone || '').trim(),
+      String(order?.shippingAddress || '').replace(/[\r\n]+/g, ', ').trim(),
       servicePackage,
       codAmount,
       requiredNoteCode,
@@ -705,9 +705,9 @@ export function buildGhnHeavyWorkbook(orders = [], options = {}) {
     const heightCm = Math.max(1, Math.min(200, Math.round(Number(order?.heightCm) || 10)));
 
     rows.push([
-      String(order?.customerName || ''),
-      String(order?.customerPhone || ''),
-      String(order?.shippingAddress || ''),
+      String(order?.customerName || '').trim(),
+      String(order?.customerPhone || '').trim(),
+      String(order?.shippingAddress || '').replace(/[\r\n]+/g, ', ').trim(),
       pickupShift,
       codAmount,
       requiredNoteCode,
@@ -819,9 +819,9 @@ export function buildGhtkWorkbook(orders = [], options = {}) {
 
     rows.push([
       String(order?.id || ''),
-      String(order?.customerName || ''),
-      String(order?.customerPhone || ''),
-      String(order?.shippingAddress || ''),
+      String(order?.customerName || '').trim(),
+      String(order?.customerPhone || '').trim(),
+      String(order?.shippingAddress || '').replace(/[\r\n]+/g, ', ').trim(),
       buildItemsSummary(order),
       totalQty,
       weightKg,
@@ -936,9 +936,9 @@ export function buildJtExpressWorkbook(orders = [], options = {}) {
 
     rows.push([
       idx + 1,
-      String(order?.customerName || ''),
-      String(order?.customerPhone || ''),
-      String(order?.shippingAddress || ''),
+      String(order?.customerName || '').trim(),
+      String(order?.customerPhone || '').trim(),
+      String(order?.shippingAddress || '').replace(/[\r\n]+/g, ', ').trim(),
       String(order?.id || ''),
       jtService,
       dropoffAtPostOffice ? 'Có' : 'Không',
