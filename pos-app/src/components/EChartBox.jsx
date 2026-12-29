@@ -37,7 +37,7 @@ export default function EChartBox({ option, className = 'w-full h-56', style }) 
     const el = containerRef.current;
     if (!el) return;
 
-    const chart = echarts.init(el, null, { renderer: 'canvas' });
+    const chart = echarts.init(el, null, { renderer: 'svg' });
     chartRef.current = chart;
     lastSizeRef.current = { w: el.clientWidth, h: el.clientHeight };
 

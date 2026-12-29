@@ -27,6 +27,7 @@ const STATIC_MIME_TYPES = {
 
 const ALLOWED_ROOT_JS_FILES = new Set([
   '/admin.js',
+  '/shared-catalog.js',
   '/firebase-config.js',
   '/agentation-vanilla.js',
   '/storefront.js',
@@ -74,7 +75,16 @@ function resolveSafeRootFile(subPath) {
 function serveStaticFile(res, filePath, method) {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = STATIC_MIME_TYPES[ext] || 'application/octet-stream';
-  const data = fs.readFileSync(filePath);
+  let data = fs.readFileSync(filePath);
+  if (path.basename(filePath) === 'admin.html' && ext === '.html') {
+    const html = data
+      .toString('utf8')
+      .replace(
+        /<script\s+src=["']\.\/agentation-vanilla\.js["'][^>]*><\/script>/i,
+        '<script type="module" src="/pos/src/devAgentationMount.js"></script>'
+      );
+    data = Buffer.from(html, 'utf8');
+  }
   res.writeHead(200, {
     'Content-Type': contentType,
     'Cache-Control': 'no-store',

@@ -11912,7 +11912,19 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       if (Array.isArray(cachedVer.releaseHistory)) releaseHistory = cachedVer.releaseHistory;
     }
   } catch {}
+  const SHARED_CATALOG = (typeof window !== 'undefined' && window.FILEDILAM_SHARED_CATALOG) ? window.FILEDILAM_SHARED_CATALOG : {};
+  if (SHARED_CATALOG.coreVersion) coreMasterVersion = pickNewerSemver(coreMasterVersion, SHARED_CATALOG.coreVersion);
   const CORE_MASTER_VERSION = coreMasterVersion;
+  const SHARED_PRICING = SHARED_CATALOG.pricing || {
+    free: { label: 'Miễn phí', price: 0 },
+    go: { label: 'Cơ bản', price: 19000 },
+    plus: { label: 'Nâng cao', price: 49000 },
+    pro: { label: 'Chuyên nghiệp', price: 99000 },
+  };
+  const formatShortK = (val) => {
+    const num = Number(val) || 0;
+    return num > 0 ? `${Math.round(num / 1000)}k` : '0đ';
+  };
 
   const BUSINESS_TYPE_DEFS = [
     { id: 'commerce', label: 'Thương mại', shortLabel: 'TM', color: '#0284c7' },
@@ -11930,8 +11942,18 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       base.name = defItem.name;
       base.indCode = defItem.indCode || FIXED_IND_CODES[defItem.id] || base.indCode;
       base.unit = defItem.unit || base.unit;
+      base.version = defItem.version || base.version || 'v1.0.0';
+      base.hasDemoSeed = Boolean(defItem.hasDemoSeed);
+      base.doneFeatures = Array.isArray(defItem.doneFeatures) ? defItem.doneFeatures : [];
+      base.planFeatures = Array.isArray(defItem.planFeatures) ? defItem.planFeatures : [];
+      base.stage = 'Sẵn sàng';
       base.l2Names = Array.isArray(defItem.l2Names) ? [...defItem.l2Names] : (Array.isArray(base.l2Names) ? base.l2Names : []);
     } else {
+      base.stage = base.stage || 'Kế hoạch';
+      base.version = base.version || 'v0.1.0';
+      base.hasDemoSeed = false;
+      base.doneFeatures = Array.isArray(base.doneFeatures) ? base.doneFeatures : [];
+      base.planFeatures = Array.isArray(base.planFeatures) ? base.planFeatures : ['Chờ phát triển vào Web App'];
       base.l2Names = Array.isArray(base.l2Names) ? base.l2Names : [];
     }
     base.l2Count = base.l2Names.length;
@@ -11940,51 +11962,28 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     return base;
   }
 
-  const DEFAULT_CORE_MODULES = [
-    { id: 'dashboard', group: 'Core 1 • Tổng quan & Báo cáo', name: 'Trang chủ & Việc hôm nay', subfeatures: ['4 biểu đồ ECharts', 'Lọc 4 kỳ', 'Khởi tạo nhanh'], active: true },
-    { id: 'report', group: 'Core 1 • Tổng quan & Báo cáo', name: '6 Báo cáo chuyên sâu', subfeatures: ['Doanh thu & Mặt hàng', 'Kho & Tài chính P&L', 'Khuyến mãi & NV'], active: true },
-    { id: 'pos', group: 'Core 2 • Bán hàng & Ca', name: 'Quầy Thu tiền (POS) & VietQR', subfeatures: ['Chạm 0s', 'Tìm viết tắt', 'Giữ đơn', '2 bước Thanh toán'], active: true },
-    { id: 'orders', group: 'Core 2 • Bán hàng & Ca', name: 'Hóa đơn & In K58/K80/A4', subfeatures: ['In K58/K80/A5/A4', 'ESC/POS', 'Khách hàng & Thẻ'], active: true },
-    { id: 'shifts', group: 'Core 2 • Bán hàng & Ca', name: 'Nhân sự, Ca làm & Đặt lịch', subfeatures: ['Kiểm két SHF-', 'Vai trò & Chuỗi CN', 'OT & Bảng lương', 'Đặt lịch & Cọc'], active: true },
-    { id: 'inventory', group: 'Core 3 • Kho & Định lượng', name: 'Hàng hóa, Kho & Định lượng (BOM)', subfeatures: ['Tồn kho & Danh mục', 'Nhóm lựa chọn / Combo', 'Trừ nguyên liệu BOM'], active: true },
-    { id: 'stock_in', group: 'Core 3 • Kho & Định lượng', name: 'Nhập – Xuất – Kiểm kho & NCC', subfeatures: ['Phiếu nhập STK-', 'Giá vốn bình quân', 'Công nợ NCC'], active: true },
-    { id: 'cashbook', group: 'Core 4 • Tài chính & Khách hàng', name: 'Sổ Thu – Chi & Loại phiếu', subfeatures: ['Thu/Chi TXN-', 'Loại phiếu P&L', 'Chi phí cố định'], active: true },
-    { id: 'expenses', group: 'Core 4 • Tài chính & Khách hàng', name: 'Chi phí định kỳ & Cố định', subfeatures: ['Mặt bằng / Điện nước', 'Theo dõi định kỳ'], active: true },
-    { id: 'customers', group: 'Core 4 • Tài chính & Khách hàng', name: 'Khách hàng, Nhóm & Tích điểm', subfeatures: ['Công nợ DEB-', 'Nhóm KH chiết khấu', 'Tích/Đổi điểm POS'], active: true },
-    { id: 'settings', group: 'Core 5 • Hệ thống & Phân quyền', name: 'Thiết lập Hub, SĐT+Gmail & Phân quyền', subfeatures: ['Logo & Chủ đề', 'SĐT + Gmail Verified', 'Khóa GPS & Nhật ký'], active: true },
-  ];
+  const DEFAULT_CORE_MODULES = Array.isArray(SHARED_CATALOG.coreModules) && SHARED_CATALOG.coreModules.length
+    ? SHARED_CATALOG.coreModules
+    : [
+        { id: 'dashboard', group: 'Core 1 • Tổng quan & Báo cáo', name: 'Trang chủ & Việc hôm nay', subfeatures: ['4 biểu đồ ECharts', 'Lọc 4 kỳ', 'Khởi tạo nhanh'], active: true },
+      ];
 
-  const FIXED_IND_CODES = {
-    // 15 nhóm kế thừa trực tiếp (giữ nguyên mã IND-)
-    retail_fnb: 'IND-482910',
-    restaurant: 'IND-594820',
-    central_kitchen: 'IND-681504',
-    grocery: 'IND-195482',
-    fashion: 'IND-739204',
-    mom_baby: 'IND-250647',
-    pharmacy: 'IND-417935',
-    spa_salon: 'IND-519037',
-    wedding: 'IND-368145',
-    electronics: 'IND-883512',
-    garage: 'IND-936284',
-    transport: 'IND-851390',
-    construction: 'IND-604173',
-    interior: 'IND-742859',
-    rental: 'IND-274618',
-    // 12 nhóm mới cố định mã IND-
-    seafood_fresh: 'IND-314820',
-    retail_general: 'IND-427190',
-    textile_garment: 'IND-538640',
-    flower_gift: 'IND-649270',
-    beauty_cosmetics: 'IND-752310',
-    medical_clinic: 'IND-863420',
-    sports_fitness: 'IND-917530',
-    books_stationery: 'IND-246810',
-    jewelry_watch: 'IND-357920',
-    pet_agri: 'IND-468130',
-    equipment_rental: 'IND-579240',
-    manufacturing_craft: 'IND-680350',
-  };
+  function mergeWithDefaultModules(remoteMods) {
+    const list = Array.isArray(remoteMods) ? remoteMods : [];
+    const byId = new Map(list.map((m) => [m && m.id, m]).filter(([id]) => Boolean(id)));
+    const merged = DEFAULT_CORE_MODULES.map((def) => {
+      const saved = byId.get(def.id);
+      return saved ? { ...def, active: saved.active !== false } : { ...def };
+    });
+    const defIds = new Set(DEFAULT_CORE_MODULES.map((d) => d.id));
+    list.forEach((m) => {
+      if (m && m.id && !defIds.has(m.id)) merged.push(m);
+    });
+    return merged;
+  }
+
+  const DEFAULT_INDUSTRIES = Array.isArray(SHARED_CATALOG.industries) ? SHARED_CATALOG.industries : [];
+  const FIXED_IND_CODES = Object.fromEntries(DEFAULT_INDUSTRIES.map((x) => [x.id, x.indCode]));
 
   const MERGED_LEGACY_INDUSTRY_IDS = new Set(['ecom', 'cosmetics', 'clinic', 'hotel_homestay', 'workshop']);
 
@@ -11992,171 +11991,6 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     { id: 'commerce', name: 'Thương mại', accent: '#0284c7' },
     { id: 'service', name: 'Dịch vụ', accent: '#059669' },
     { id: 'production', name: 'Sản xuất, Xây dựng & Vận hành', accent: '#d97706' },
-  ];
-
-  const DEFAULT_INDUSTRIES = [
-    {
-      id: 'retail_fnb', indCode: 'IND-482910', name: 'Cà phê, Trà sữa & Đồ uống', version: 'v2.2.0', unit: 'Ly / Phần',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Quán Cà phê / Espresso', 'Trà sữa & Trà trái cây', 'Nước ép / Sinh tố / Matcha', 'Xe đẩy / Take-away vỉa hè', 'Quán Trà chanh / Trà đá', 'Phòng trà / Acoustic Cafe', 'Cà phê rang xay & Đóng chai', 'Kiosk Đồ uống văn phòng'],
-    },
-    {
-      id: 'restaurant', indCode: 'IND-594820', name: 'Quán ăn & Nhà hàng', version: 'v2.2.0', unit: 'Đĩa / Nồi / Phần',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Quán cơm / Bún / Phở / Mì', 'Nhà hàng Hải sản / Lẩu nướng', 'Quán Nhậu / Bia hơi / Ốc', 'Đồ ăn nhanh / Gà rán / Burger', 'Bếp Ăn chay / Thực dưỡng', 'Quán Ăn vặt / Xiên que', 'Buffet / Tiệc bàn', 'Bếp Online / Giao đồ ăn'],
-    },
-    {
-      id: 'central_kitchen', indCode: 'IND-681504', name: 'Tiệm bánh & Bếp trung tâm', version: 'v2.2.0', unit: 'Ổ / Hộp / Mẻ',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Tiệm Bánh kem / Bánh sinh nhật', 'Tiệm Bánh mì / Bánh ngọt Âu', 'Bếp trung tâm / Chia chi nhánh', 'Sản xuất Bánh trung thu / Bánh kẹo', 'Cơ sở Giò chả / Chà bông / Xúc xích', 'Xưởng Đồ ăn chế biến sẵn / Meal prep', 'Xưởng Kem tươi / Gelato', 'Cung cấp Suất ăn công nghiệp'],
-    },
-    {
-      id: 'grocery', indCode: 'IND-195482', name: 'Tạp hóa, Siêu thị mini & Thực phẩm', version: 'v2.2.0', unit: 'Cái / Thùng / Gói',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Tiệm Tạp hóa truyền thống', 'Siêu thị mini / Cửa hàng tiện lợi', 'Cửa hàng Thực phẩm nhập khẩu / Hàn-Nhật', 'Đại lý Sữa / Nước ngọt / Bia', 'Cửa hàng Đồ khô / Gia vị / Gạo', 'Cửa hàng Thực phẩm chay / Ngũ cốc', 'Đại lý Bánh kẹo / Đồ ăn vặt', 'Cửa hàng Thực phẩm sạch / Organic'],
-    },
-    {
-      id: 'fashion', indCode: 'IND-739204', name: 'Thời trang, Giày dép & Phụ kiện', version: 'v2.2.0', unit: 'Cái / Đôi / Bộ',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Shop Quần áo Nam / Nữ', 'Shop Giày dép / Sneaker', 'Shop Túi xách / Ví / Thắt lưng', 'Shop Thời trang Trẻ em', 'Cửa hàng Đồ lót / Đồ ngủ / Pyjama', 'Shop Thời trang Thể thao / Streetwear', 'Shop Phụ kiện tóc / Khăn / Mũ', 'Tiệm May đo / Sửa quần áo'],
-    },
-    {
-      id: 'mom_baby', indCode: 'IND-250647', name: 'Mẹ & Bé', version: 'v2.2.0', unit: 'Lon / Bịch / Bộ',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Shop Sữa, Bỉm, Tã & Bình sữa', 'Thời trang Bầu & Sau sinh', 'Đồ dùng Sơ sinh & Trẻ nhỏ', 'Đồ chơi Giáo dục & Xe đẩy', 'Thực phẩm Ăn dặm & Vitamin cho bé', 'Dịch vụ Tắm bé & Chăm sóc sau sinh', 'Siêu thị Mẹ & Bé tổng hợp', 'Ký gửi & Thanh lý đồ Mẹ & Bé'],
-    },
-    {
-      id: 'pharmacy', indCode: 'IND-417935', name: 'Nhà thuốc & Chăm sóc sức khỏe', version: 'v2.2.0', unit: 'Viên / Vỉ / Hộp',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Nhà thuốc Tây / Quầy thuốc GPP', 'Nhà thuốc Đông y / Thuốc Bắc / Thuốc Nam', 'Cửa hàng Thực phẩm chức năng / Sâm yến', 'Thiết bị Y tế gia đình', 'Quầy Vật tư tiêu hao y tế / Khẩu trang', 'Dược mỹ phẩm / Chăm sóc da liễu', 'Trung tâm Dinh dưỡng & Thực phẩm bổ sung', 'Cửa hàng Mắt kính thuốc / Kính áp tròng'],
-    },
-    {
-      id: 'spa_salon', indCode: 'IND-519037', name: 'Spa, Tiệm tóc, Nail & Thẩm mỹ', version: 'v2.2.0', unit: 'Lượt / Gói / Liệu trình',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Hair Salon / Tiệm cắt tóc Nam - Nữ', 'Barber Shop / Cắt tóc nam', 'Tiệm Nail / Nối mi / Phun xăm', 'Spa Chăm sóc da / Trị liệu', 'Gội đầu dưỡng sinh & Massage body', 'Thẩm mỹ viện / Clinic làm đẹp', 'Dịch vụ Triệt lông / Giảm béo', 'Tiệm Chăm sóc chân / Tẩy da chết'],
-    },
-    {
-      id: 'wedding', indCode: 'IND-368145', name: 'Cưới hỏi, Studio & Sự kiện', version: 'v2.2.0', unit: 'Gói / Bộ / Hợp đồng',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Studio Chụp ảnh Cưới / Pre-wedding', 'Photobooth / Chụp ảnh tự động / Kỷ yếu', 'Cho thuê Váy cưới / Vest / Áo dài', 'Trang điểm Cô dâu / Dự tiệc', 'Dịch vụ Rạp cưới & Trang trí Gia tiên', 'Tổ chức Sự kiện / Sinh nhật / Khai trương', 'Âm thanh, Ánh sáng & MC tiệc', 'Dịch vụ Tráp ăn hỏi & Hoa cưới'],
-    },
-    {
-      id: 'electronics', indCode: 'IND-883512', name: 'Điện tử, Điện thoại & Điện máy', version: 'v2.2.0', unit: 'Chiếc / Bộ',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Cửa hàng Điện thoại & Phụ kiện', 'Laptop, PC & Linh kiện máy tính', 'Tiệm Sửa chữa Điện thoại / Ép kính / Laptop', 'Cửa hàng Điện máy / Tivi / Tủ lạnh / Máy giặt', 'Cửa hàng Camera an ninh & Smarthome', 'Cửa hàng Âm thanh / Loa kéo / Micro', 'Cửa hàng Máy in / Thiết bị văn phòng', 'Cửa hàng Máy game / Phụ kiện công nghệ'],
-    },
-    {
-      id: 'garage', indCode: 'IND-936284', name: 'Gara Ô tô & Sửa chữa xe máy', version: 'v2.2.0', unit: 'Lần / Cái / Bộ',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Gara Sửa chữa & Bảo dưỡng Ô tô', 'Tiệm Sửa xe máy & Thay nhớt', 'Trung tâm Rửa xe & Chăm sóc xe (Detailing)', 'Cửa hàng Phụ tùng / Vỏ lốp / Ắc quy', 'Xưởng Sơn, Gò hàn & Đồng sơn', 'Dịch vụ Dán phim cách nhiệt / Đồ chơi xe', 'Cửa hàng Xe máy / Xe đạp điện & Bảo trì', 'Cứu hộ & Sửa xe lưu động'],
-    },
-    {
-      id: 'transport', indCode: 'IND-851390', name: 'Vận tải, Chành xe & Logistics', version: 'v2.2.0', unit: 'Chuyến / Kiện / Tấn',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Chành xe gửi hàng liên tỉnh', 'Vận tải Xe tải / Xe ben / Container', 'Dịch vụ Chuyển nhà & Văn phòng trọn gói', 'Đội xe Du lịch / Hợp đồng / Tự lái', 'Bưu cục / Điểm giao nhận hàng hóa', 'Vận chuyển Hàng lạnh / Nông sản', 'Kho bãi & Thuê kho lưu trữ', 'Dịch vụ Khai báo Hải quan & Giao nhận'],
-    },
-    {
-      id: 'construction', indCode: 'IND-604173', name: 'Vật liệu xây dựng & Điện nước', version: 'v2.2.0', unit: 'Bao / Cây / m³',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Đại lý Xi măng, Cát, Đá, Gạch, Sắt thép', 'Cửa hàng Điện nước dân dụng & Công nghiệp', 'Đại lý Sơn nước & Chống thấm', 'Cửa hàng Gạch men & Thiết bị vệ sinh', 'Cửa hàng Kim khí, Ốc vít & Dụng cụ cầm tay', 'Xưởng Cửa nhôm kính / Cửa cuốn / Sắt', 'Tư vấn & Thi công Điện mặt trời / Nước nóng', 'Cửa hàng Vật tư PCCC & Bảo hộ lao động'],
-    },
-    {
-      id: 'interior', indCode: 'IND-742859', name: 'Nội thất, Gỗ & Thi công', version: 'v2.2.0', unit: 'Bộ / m² / Hạng mục',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Showroom Nội thất Gia đình (Sofa, Giường tủ)', 'Xưởng Mộc / Đóng Tủ bếp & Nội thất gỗ', 'Cửa hàng Chăn ga gối nệm', 'Cửa hàng Rèm cửa, Giấy dán tường & Sàn gỗ', 'Cửa hàng Đèn trang trí & Chiếu sáng', 'Thiết kế & Thi công Nội thất trọn gói', 'Cửa hàng Đồ decor / Tranh treo tường / Gương', 'Cửa hàng Bàn ghế Văn phòng & Quán cafe'],
-    },
-    {
-      id: 'rental', indCode: 'IND-274618', name: 'Lưu trú, Nhà trọ & Cho thuê mặt bằng', version: 'v2.2.0', unit: 'Phòng / Đêm / Tháng',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Nhà trọ / Phòng trọ cho thuê', 'Căn hộ dịch vụ / Chung cư mini', 'Khách sạn / Nhà nghỉ theo giờ & đêm', 'Homestay / Villa / Farmstay nghỉ dưỡng', 'Ký túc xá / Sleepbox sinh viên', 'Cho thuê Văn phòng / Coworking Space', 'Cho thuê Kiot / Mặt bằng / Kho bãi', 'Bãi giữ xe Ô tô / Xe máy theo tháng'],
-    },
-    {
-      id: 'seafood_fresh', indCode: 'IND-314820', name: 'Thực phẩm tươi sống, Vựa cá – Hải sản & Nông sản', version: 'v2.2.0', unit: 'Kg / Con / Thùng',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Vựa Hải sản tươi sống / Tôm cua cá mực', 'Cửa hàng Thịt sạch (Heo, Bò, Gà)', 'Cửa hàng Rau củ quả & Trái cây sạch', 'Vựa Trái cây sỉ / Trái cây nhập khẩu', 'Cơ sở Hải sản khô / Nước mắm / Mắm', 'Đại lý Trứng gia cầm & Đậu phụ', 'Sạp Chợ / Thực phẩm tươi giao tận nhà', 'Nông sản đặc sản vùng miền / Cà phê nhân'],
-    },
-    {
-      id: 'retail_general', indCode: 'IND-427190', name: 'Shop bán lẻ tổng hợp, Hàng theo trend & Gia dụng', version: 'v2.2.0', unit: 'Cái / Bộ / Kiện',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Shop Bán hàng Online / Livestream (Shopee, TikTok)', 'Cửa hàng Đồ gia dụng thông minh & Nhà bếp', 'Shop Hàng theo trend / Phụ kiện hot / Blindbox', 'Cửa hàng Đồng giá 10k / 39k / Tiện ích', 'Shop Hàng xách tay / Nội địa Trung - Nhật - Hàn', 'Cửa hàng Nhựa gia dụng / Hộp đựng / Ly bình', 'Cửa hàng Đồ dùng phòng tắm & Vệ sinh', 'Kho Tổng bán sỉ / CTV Drop-shipping'],
-    },
-    {
-      id: 'textile_garment', indCode: 'IND-538640', name: 'Xưởng dệt may, Vải vóc & Gia công hàng mặc', version: 'v2.2.0', unit: 'Mét / Kg / Cái',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Cửa hàng Vải cây / Vải khúc / Vải thời trang', 'Cửa hàng Phụ liệu may mặc (Chỉ, Cúc, Khóa, Ren)', 'Xưởng May gia công theo đơn (CMT / FOB)', 'Xưởng In ấn & Thêu vi tính lên áo', 'Xưởng Sản xuất Đồng phục công ty / Học sinh', 'Xưởng Dệt kim / Dệt len / Tất vớ', 'Xưởng Gia công Túi vải / Balo / Nón', 'Cửa hàng Máy may công nghiệp & Linh kiện'],
-    },
-    {
-      id: 'flower_gift', indCode: 'IND-649270', name: 'Hoa tươi, Cây cảnh & Quà tặng', version: 'v2.2.0', unit: 'Bó / Chậu / Hộp',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Shop Hoa tươi / Hoa bó / Kệ hoa khai trương', 'Hoa sáp, Hoa kẽm nhung & Hoa khô nghệ thuật', 'Vườn Cây cảnh / Cây văn phòng / Sen đá', 'Cửa hàng Quà tặng, Gấu bông & Thiệp', 'Cửa hàng Đồ lưu niệm & Thủ công mỹ nghệ', 'Dịch vụ Giỏ quà Tết / Quà doanh nghiệp', 'Cửa hàng Chậu cây, Đất trồng & Phân bón kiểng', 'Dịch vụ Trang trí Hoa sự kiện & Bàn thờ'],
-    },
-    {
-      id: 'beauty_cosmetics', indCode: 'IND-752310', name: 'Mỹ phẩm, Nước hoa & Chăm sóc cá nhân', version: 'v2.2.0', unit: 'Chai / Hộp / Set',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Shop Mỹ phẩm Skincare & Trang điểm', 'Shop Nước hoa chính hãng & Chiết', 'Cửa hàng Dầu gội, Sữa tắm & Chăm sóc tóc', 'Đại lý Mỹ phẩm sỉ & CTV', 'Shop Son môi & Phụ kiện trang điểm', 'Cửa hàng Mặt nạ, Bông tẩy trang & Đồ skincare', 'Cửa hàng Dụng cụ làm đẹp', 'Shop Tinh dầu thiên nhiên & Nến thơm'],
-    },
-    {
-      id: 'medical_clinic', indCode: 'IND-863420', name: 'Phòng khám, Nha khoa & Thú y', version: 'v2.2.0', unit: 'Lượt / Ca / Gói',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Phòng khám Đa khoa / Chuyên khoa', 'Phòng khám Nha khoa & Răng hàm mặt', 'Phòng khám Thú y & Tiêm phòng vật nuôi', 'Phòng khám Nhi / Tai mũi họng / Da liễu', 'Phòng khám Y học cổ truyền / Vật lý trị liệu', 'Phòng Xét nghiệm / Siêu âm / Chẩn đoán', 'Phòng khám Mắt & Đo khúc xạ', 'Dịch vụ Y tá / Chăm sóc sức khỏe tại nhà'],
-    },
-    {
-      id: 'sports_fitness', indCode: 'IND-917530', name: 'Thể thao, Gym, Yoga & Dã ngoại', version: 'v2.2.0', unit: 'Gói / Tháng / Bộ',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Phòng tập Gym / Fitness & PT 1-1', 'Studio Yoga / Pilates / Dance', 'Sân Cầu lông / Pickleball / Bóng đá mini', 'Hồ bơi & Trung tâm Dạy bơi', 'Cửa hàng Dụng cụ & Quần áo thể thao', 'Shop Đồ Cắm trại / Dã ngoại / Leo núi', 'Cửa hàng Xe đạp thể thao & Phụ kiện', 'Câu lạc bộ Bida / Bowling / Võ thuật'],
-    },
-    {
-      id: 'books_stationery', indCode: 'IND-246810', name: 'Sách, Văn phòng phẩm & In ấn – Photocopy', version: 'v2.2.0', unit: 'Cuốn / Xấp / Trang',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Nhà sách & Truyện tranh / Sách giáo khoa', 'Cửa hàng Văn phòng phẩm & Dụng cụ học sinh', 'Tiệm Photocopy / In màu / Đóng cuốn', 'Xưởng In nhanh / Catalogue / Tem nhãn / Decal', 'Xưởng In Quảng cáo / Băng rôn / Bảng hiệu', 'Cửa hàng Họa cụ / Màu vẽ / Đất nặn', 'Dịch vụ Khắc dấu / Ép plastic / Scan tài liệu', 'Đại lý Giấy in & Mực in văn phòng'],
-    },
-    {
-      id: 'jewelry_watch', indCode: 'IND-357920', name: 'Vàng bạc, Trang sức, Đồng hồ & Mắt kính', version: 'v2.2.0', unit: 'Chiếc / Chỉ / Bộ',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Tiệm Vàng bạc & Đá quý', 'Shop Trang sức Bạc / Titan / Phụ kiện cao cấp', 'Cửa hàng Đồng hồ đeo tay & Sửa đồng hồ', 'Cửa hàng Mắt kính thời trang & Kính mát', 'Tiệm Gia công / Đánh bóng / Xi mạ trang sức', 'Shop Phong thủy / Vòng trầm / Đá tự nhiên', 'Cửa hàng Đồng hồ treo tường & Quà tặng', 'Dịch vụ Thu mua & Kiểm định trang sức'],
-    },
-    {
-      id: 'pet_agri', indCode: 'IND-468130', name: 'Thú cưng (Pet Shop) & Vật tư Nông nghiệp', version: 'v2.2.0', unit: 'Bao / Chai / Lượt',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Pet Shop Thức ăn, Cát vệ sinh & Phụ kiện', 'Dịch vụ Pet Grooming & Khách sạn thú cưng', 'Shop Cá cảnh / Thủy sinh / Chim cảnh', 'Cửa hàng Phân bón, Thuốc BVTV & Hạt giống', 'Đại lý Thức ăn gia súc, gia cầm & Thủy sản', 'Cửa hàng Máy nông nghiệp & Dụng cụ vườn', 'Trang trại / Vườn ươm cây giống', 'Cửa hàng Thuốc thú y & Chế phẩm sinh học'],
-    },
-    {
-      id: 'equipment_rental', indCode: 'IND-579240', name: 'Cho thuê Thiết bị, Máy ảnh, Trang phục & Xe', version: 'v2.2.0', unit: 'Ngày / Ca / Hợp đồng',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Cho thuê Máy ảnh, Ống kính & Thiết bị quay', 'Cho thuê Xe máy / Xe du lịch tự lái', 'Cho thuê Trang phục biểu diễn, Cosplay & Áo dài', 'Cho thuê Giàn giáo, Máy đục, Máy phát điện', 'Cho thuê Loa kéo, Máy chiếu & Thiết bị sự kiện', 'Cho thuê Lều trại, Bàn ghế & Dụng cụ dã ngoại', 'Cho thuê Xe nâng, Máy công trình & Cẩu', 'Cho thuê Đồ chơi trẻ em, Xe đẩy & Ghế ăn dặm'],
-    },
-    {
-      id: 'manufacturing_craft', indCode: 'IND-680350', name: 'Xưởng sản xuất, Cơ khí & Gia công tổng hợp', version: 'v2.2.0', unit: 'Lô / Chiếc / Kg',
-      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
-      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
-      l2Names: ['Xưởng Cơ khí / Tiện CNC / Hàn cắt kim loại', 'Xưởng Sản xuất Bao bì / Hộp giấy / Túi nilon', 'Xưởng Gia công Nhựa / Ép khuôn / Mica', 'Xưởng Handmade / Nến thơm / Xà phòng / Đồ da', 'Xưởng Lắp ráp Thiết bị điện / Tủ điện', 'Xưởng Sản xuất Mỹ phẩm / Tinh dầu (OEM)', 'Xưởng Gốm sứ / Thủy tinh / Quà tặng khắc laser', 'Xưởng Gia công Nhôm kính / Inox gia dụng'],
-    },
   ];
 
   const DEFAULT_INDUSTRY_EXTENSIONS = [
@@ -12272,7 +12106,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const pr = Number(p.price) || 0;
       const priceLabel = pr > 0 ? `${Math.round(pr / 1000)}k` : '0đ';
       const href = p.sheetUrl || `/ecom?product=${encodeURIComponent(p.id || '')}`;
-      return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" style="display:flex; align-items:baseline; justify-content:space-between; gap:6px; font-size:11.5px; color:#334155; text-decoration:none; line-height:1.38;" onmouseover="this.style.color='#059669'" onmouseout="this.style.color='#334155'"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">• ${escapeHtml(p.name || 'File chưa đặt tên')}</span><span style="font-weight:700; color:#0f172a; flex-shrink:0;">${escapeHtml(priceLabel)}</span></a>`;
+      return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" style="display:flex; align-items:baseline; justify-content:space-between; gap:6px; font-size:11.5px; color:#334155; text-decoration:none; line-height:1.38; break-inside:avoid; margin-bottom:6px;" onmouseover="this.style.color='#059669'" onmouseout="this.style.color='#334155'"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">• ${escapeHtml(p.name || 'File chưa đặt tên')}</span><span style="font-weight:700; color:#0f172a; flex-shrink:0;">${escapeHtml(priceLabel)}</span></a>`;
     };
 
     const ADMIN_ECOM_SATELLITE = [
@@ -12292,17 +12126,50 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       { code: 'DEPT-ADM', name: 'Hành chính & Điều hành', apps: ['Đề xuất & Quy trình duyệt', 'Giao việc phòng ban', 'Tài sản & Kho SOP nội bộ'] },
     ];
 
+    const ADMIN_MINI_WEBAPPS = [
+      {
+        code: 'APP-102001',
+        version: 'v0.1.0',
+        stage: 'Kế hoạch',
+        name: 'Sổ Chu kỳ & Sức khỏe Phụ nữ',
+        audience: 'Nữ giới',
+        pricing: 'Free + Gold 19k',
+        features: [
+          'Dự đoán ngày kinh, rụng trứng & cửa sổ thụ thai',
+          'Nhắc trước 3 ngày qua thông báo chủ động',
+          'Chạm nhanh ghi triệu chứng, đau bụng, tâm trạng',
+          'Thống kê độ đều/lệch chu kỳ 6–12 tháng',
+          'Gold: Khóa mã riêng tư & xuất báo cáo 6 tháng',
+        ],
+      },
+      {
+        code: 'APP-102002',
+        version: 'v0.1.0',
+        stage: 'Kế hoạch',
+        name: 'Nhắc Uống thuốc & Huyết áp / Đường huyết',
+        audience: 'Gia đình',
+        pricing: 'Free + Gold 19k',
+        features: [
+          'Nhắc uống thuốc Sáng–Trưa–Tối kèm ảnh vỉ thuốc',
+          'Ghi huyết áp, nhịp tim, đường huyết thành biểu đồ',
+          'Cảnh báo đỏ khi chỉ số vượt ngưỡng an toàn',
+          'Lưu tên bác sĩ, bệnh viện & lịch tái khám',
+          'Gold: Con cái theo dõi từ xa trên máy mình',
+        ],
+      },
+    ];
+
     const industryOrgHtml = `
       <div class="wa-org-wrap">
         <div class="wa-org-root-wrap" style="position: static; width: max-content; min-width: 100%; align-items: center;">
           <div style="display:flex; align-items:stretch; justify-content:center; width:max-content; gap:0; margin: 0 auto 22px;">
-            <div style="width:1140px; flex-shrink:0; display:flex;">
+            <div style="width:1140px; flex-shrink:0; display:flex; flex-direction:column;">
               ${(() => {
                 const sat = ADMIN_ECOM_SATELLITE[0];
-                const previewList = sat.files.slice(0, 14);
+                const previewList = sat.files.slice(0, 16);
                 const remainCount = Math.max(0, sat.files.length - previewList.length);
                 return `
-                <div class="wa-org-card is-root" style="width:100%; height:100%; display:grid; grid-template-columns:21% 1fr; gap:14px; align-items:stretch; padding:14px 16px;">
+                <div class="wa-org-card is-root" style="width:100%; flex:1; display:grid; grid-template-columns:21% 1fr; gap:14px; align-items:stretch; padding:14px 16px;">
                   <div style="border-right:1px solid #f1f5f9; padding-right:14px; display:flex; flex-direction:column; justify-content:space-between;">
                     <div>
                       <div class="wa-org-code">
@@ -12317,46 +12184,46 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                       <div><div class="wa-org-stat-lbl">Trạng thái</div><div class="wa-org-stat-val" style="color:#059669;">Đang chạy</div></div>
                     </div>
                   </div>
-                  <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px 20px; align-content:start;">
-                    ${previewList.length ? previewList.map(formatFileRow).join('') : `<div style="font-size:11.5px; color:#94a3b8; grid-column:span 2;">${escapeHtml(sat.emptyText)}</div>`}
+                  <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:block; column-count:2; column-gap:22px;">
+                    ${previewList.length ? previewList.map(formatFileRow).join('') : `<div style="font-size:11.5px; color:#94a3b8; column-span:all;">${escapeHtml(sat.emptyText)}</div>`}
                   </div>
                 </div>
                 `;
               })()}
             </div>
             <div style="width:32px; display:flex; align-items:center; flex-shrink:0;">
-              <div style="width:100%; height:1.5px; background:#cbd5e1;"></div>
+              <div style="width:100%; height:1px; background:rgba(15, 23, 42, 0.24);"></div>
             </div>
-            <div style="width:1180px; flex-shrink:0; display:flex; flex-direction:column; align-items:center; position:relative;">
-              <div class="wa-org-card is-root" style="width: 100%; height: 100%; display: grid; grid-template-columns: 27% 1fr; gap: 14px; align-items: stretch; padding: 14px 16px;">
-                <div style="border-right: 1px solid #f1f5f9; padding-right: 14px; display: flex; flex-direction: column; justify-content: space-between;">
+            <div style="width:1760px; flex-shrink:0; display:flex; flex-direction:column; align-items:center; position:relative;">
+              <div class="wa-org-card is-root" style="width: 100%; flex: 1; display: grid; grid-template-columns: 360px 1fr; gap: 16px; align-items: stretch; padding: 14px 16px;">
+                <div style="border-right: 1px solid #f1f5f9; padding-right: 16px; display: flex; flex-direction: column; justify-content: space-between;">
                   <div>
-                    <div class="wa-org-code">
+                    <div class="wa-org-code" style="font-size:11px; font-weight:600; white-space:nowrap;">
                       <span>FILE ĐI LÀM • CORE &bull; ${CORE_MASTER_VERSION}</span>
                       <a href="/?industry=core" target="_blank" rel="noopener" style="color:#059669; font-weight:700; text-decoration:none;">Mở Core ↗</a>
                     </div>
-                    <div class="wa-org-title" style="font-size: 15px; margin-top: 5px;">TRỤC LÕI CHUNG &bull; ${groupEntries.length} PHÂN HỆ &bull; ${totalMods} MODULE</div>
+                    <div class="wa-org-title" style="font-size:14px; font-weight:700; line-height:1.35; margin-top:6px;">TRỤC LÕI CHUNG (${groupEntries.length} PHÂN HỆ)</div>
                   </div>
-                  <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); margin-top: 12px;">
-                    <div><div class="wa-org-stat-lbl">Phân hệ Core</div><div class="wa-org-stat-val">${groupEntries.length} phân hệ</div></div>
-                    <div><div class="wa-org-stat-lbl">Module Core</div><div class="wa-org-stat-val">${activeModsCount} module</div></div>
-                    <div><div class="wa-org-stat-lbl">Ngành áp dụng</div><div class="wa-org-stat-val">${catalogIndustries.length} L1 &bull; ${totalL2Count} L2</div></div>
+                  <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); margin-top: 12px; gap: 8px;">
+                    <div><div class="wa-org-stat-lbl" style="font-size:11px; font-weight:500;">Phân hệ Core</div><div class="wa-org-stat-val" style="font-size:12.5px; font-weight:700; white-space:nowrap;">${groupEntries.length} phân hệ</div></div>
+                    <div><div class="wa-org-stat-lbl" style="font-size:11px; font-weight:500;">Module Core</div><div class="wa-org-stat-val" style="font-size:12.5px; font-weight:700; white-space:nowrap;">${activeModsCount} module</div></div>
+                    <div><div class="wa-org-stat-lbl" style="font-size:11px; font-weight:500;">Ngành áp dụng</div><div class="wa-org-stat-val" style="font-size:12.5px; font-weight:700; white-space:nowrap;">${catalogIndustries.length} L1 &bull; ${totalL2Count} L2</div></div>
                   </div>
-                  <div style="margin-top: 10px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center;">
-                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Miễn phí</div><div style="font-size:11.5px; font-weight:700; color:#0f172a;">0đ</div></div>
-                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Cơ bản</div><div style="font-size:11.5px; font-weight:700; color:#0f172a;">19k</div></div>
-                    <div><div style="font-size:10px; color:#64748b; font-weight:600;">Nâng cao</div><div style="font-size:11.5px; font-weight:700; color:#0f172a;">49k</div></div>
-                    <div><div style="font-size:10px; color:#059669; font-weight:700;">Chuyên nghiệp</div><div style="font-size:11.5px; font-weight:800; color:#059669;">99k</div></div>
+                  <div style="margin-top: 10px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center;">
+                    <div><div style="font-size:11px; color:#64748b; font-weight:500; white-space:nowrap;">${escapeHtml(SHARED_PRICING.free.label)}</div><div style="font-size:12px; font-weight:700; color:#0f172a;">${formatShortK(SHARED_PRICING.free.price)}</div></div>
+                    <div><div style="font-size:11px; color:#64748b; font-weight:500; white-space:nowrap;">${escapeHtml(SHARED_PRICING.go.label)}</div><div style="font-size:12px; font-weight:700; color:#0f172a;">${formatShortK(SHARED_PRICING.go.price)}</div></div>
+                    <div><div style="font-size:11px; color:#64748b; font-weight:500; white-space:nowrap;">${escapeHtml(SHARED_PRICING.plus.label)}</div><div style="font-size:12px; font-weight:700; color:#0f172a;">${formatShortK(SHARED_PRICING.plus.price)}</div></div>
+                    <div><div style="font-size:11px; color:#059669; font-weight:600; white-space:nowrap;">${escapeHtml(SHARED_PRICING.pro.label)}</div><div style="font-size:12px; font-weight:700; color:#059669;">${formatShortK(SHARED_PRICING.pro.price)}</div></div>
                   </div>
                 </div>
-                <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns: repeat(${groupEntries.length}, minmax(120px, 1fr)); gap:0; align-items:start;">
+                <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns: repeat(${groupEntries.length}, minmax(240px, 1fr)); gap:0; align-items:start;">
                   ${groupEntries.map(([gName, mods], idx) => `
-                    <div style="padding: 2px 8px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right: 1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
-                      <div style="font-size:11.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">
+                    <div style="padding: 2px 12px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right: 1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
+                      <div style="font-size:12px; font-weight:700; color:#0f172a; margin-bottom:7px; white-space:nowrap;">
                         ${escapeHtml(gName.replace(/^(Core \d+\s*[•·-]\s*|C\d+\.\s*)/i, ''))}
                       </div>
                       ${mods.map(m => `
-                        <div style="font-size:11.5px; font-weight:500; color:${m.active !== false ? '#334155' : '#94a3b8'}; display:flex; align-items:flex-start; gap:5px; line-height:1.42; margin-bottom:3px;">
+                        <div style="font-size:11.5px; font-weight:500; color:${m.active !== false ? '#334155' : '#94a3b8'}; display:flex; align-items:flex-start; gap:5px; line-height:1.45; margin-bottom:4px;">
                           <span style="flex-shrink:0;">${m.active !== false ? '●' : '○'}</span>
                           <span>${escapeHtml(m.name)}</span>
                         </div>
@@ -12368,10 +12235,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               <div class="wa-org-stem-down" style="position:absolute; bottom:-22px; left:50%; transform:translateX(-50%);"></div>
             </div>
             <div style="width:32px; display:flex; align-items:center; flex-shrink:0;">
-              <div style="width:100%; height:1.5px; background:#cbd5e1;"></div>
+              <div style="width:100%; height:1px; background:rgba(15, 23, 42, 0.24);"></div>
             </div>
-            <div style="width:1120px; flex-shrink:0; display:flex;">
-              <div class="wa-org-card is-root" style="width:100%; height:100%; display:grid; grid-template-columns:24% 1fr; gap:14px; align-items:stretch; padding:14px 16px;">
+            <div style="width:1480px; flex-shrink:0; display:flex; flex-direction:column;">
+              <div class="wa-org-card is-root" style="width:100%; flex:1; display:grid; grid-template-columns:260px 1fr; gap:16px; align-items:stretch; padding:14px 16px;">
                 <div style="border-right:1px solid #f1f5f9; padding-right:14px; display:flex; flex-direction:column; justify-content:space-between;">
                   <div>
                     <div class="wa-org-code">
@@ -12385,7 +12252,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     <div><div class="wa-org-stat-lbl">Phân khúc</div><div class="wa-org-stat-val">Công ty</div></div>
                   </div>
                 </div>
-                <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns:repeat(${ADMIN_DEPARTMENTS.length}, minmax(120px, 1fr)); gap:0; align-items:start;">
+                <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns:repeat(${ADMIN_DEPARTMENTS.length}, minmax(210px, 1fr)); gap:0; align-items:start;">
                   ${ADMIN_DEPARTMENTS.map((dept, idx) => `
                     <div style="padding:2px 8px; min-width:0; ${idx < ADMIN_DEPARTMENTS.length - 1 ? 'border-right:1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === ADMIN_DEPARTMENTS.length - 1 ? 'padding-right:0;' : ''}">
                       <div style="font-size:11.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">
@@ -12404,8 +12271,13 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             </div>
           </div>
         </div>
-        <div class="wa-org-branches" style="flex-wrap:wrap; max-width: 1480px; justify-content: center; gap: 18px 14px;">
-          ${catalogIndustries.map((rawInd) => {
+        <div class="wa-org-branches" style="display:grid; grid-template-columns:repeat(${Math.ceil(catalogIndustries.length / 2)}, 268px); align-items:stretch; gap:24px 14px; width:max-content; max-width:none; margin:0 auto;">
+          ${catalogIndustries.map((rawInd, indIdx) => {
+            const perRow = Math.ceil(catalogIndustries.length / 2);
+            const rowIdx = Math.floor(indIdx / perRow);
+            const posInRow = indIdx % perRow;
+            const isRowFirst = posInRow === 0;
+            const isRowLast = posInRow === perRow - 1 || indIdx === catalogIndustries.length - 1;
             const defaultInd = DEFAULT_INDUSTRIES.find(d => d.id === rawInd.id);
             const ind = normalizeIndustryCatalogItem(rawInd, defaultInd);
             const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
@@ -12416,32 +12288,43 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               ? ind.l2Names
               : (defaultInd && Array.isArray(defaultInd.l2Names) ? defaultInd.l2Names : []);
             const unitText = ind.unit || bp.unit || 'Cái / Phần';
+            const doneFeatures = Array.isArray(ind.doneFeatures) ? ind.doneFeatures : [];
+            const planFeatures = Array.isArray(ind.planFeatures) ? ind.planFeatures : [];
             return `
-              <div class="wa-org-branch" style="display:flex; flex-direction:column;">
-                <div class="wa-org-card" style="border-bottom: 3px solid ${isReady ? '#059669' : '#f59e0b'}; flex:1; min-height:390px; display:flex; flex-direction:column;">
+              <div class="wa-org-branch ${isRowFirst ? 'is-row-first' : ''} ${isRowLast ? 'is-row-last' : ''}" data-row-idx="${rowIdx}" style="display:flex; flex-direction:column; height:100%;">
+                <div class="wa-org-card" style="${isReady ? '' : 'border: 1.5px dashed #f59e0b; '}flex:1; display:flex; flex-direction:column;">
                   <div class="wa-org-code">
-                    <span>${escapeHtml(indCode)} &bull; ${escapeHtml(ind.version || 'v2.2.0')}</span>
-                    <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#64748b'}; font-weight:700; text-decoration:none;">Mở xem ↗</a>
+                    <span>${escapeHtml(indCode)} &bull; ${escapeHtml(ind.version || 'v1.0.0')}</span>
+                    <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#d97706'}; font-weight:700; text-decoration:none;">${isReady ? 'Mở xem ↗' : 'Kế hoạch'}</a>
                   </div>
-                  <div class="wa-org-title">${escapeHtml(ind.name)}</div>
-                  <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:7px;">
-                    <span style="display:inline-flex; align-items:center; gap:3px; padding:2px 7px; border-radius:4px; border:1px solid #a7f3d0; background:#ecfdf5; color:#047857; font-size:10.5px; font-weight:700;">Full 8 Core &bull; TM + BOM + DV</span>
-                    <span style="display:inline-flex; align-items:center; padding:2px 7px; border-radius:4px; border:1px solid #e2e8f0; background:#f8fafc; color:#334155; font-size:10.5px; font-weight:600;">${l2List.length} ngành Cấp 2</span>
-                  </div>
-                  <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 6px; flex: 1;">
-                    <div style="font-size: 12px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
-                      <span style="color:#64748b;">Khả năng lõi:</span>
-                      <span style="font-weight:600; color:#059669;">Bán hàng &bull; BOM &bull; Dịch vụ</span>
+                  <div class="wa-org-title" title="${escapeHtml(ind.name)}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(ind.name)}</div>
+                  <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0;">
+                    <div style="display: grid; grid-template-columns: 62px 1fr; align-items: baseline; gap: 6px; font-size: 11.5px; min-width: 0;">
+                      <span style="color:#64748b; font-size:11px; font-weight:500; white-space:nowrap;">Đơn vị mẫu:</span>
+                      <span title="${escapeHtml(unitText)}" style="font-weight:500; color:#0f172a; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">${escapeHtml(unitText)}</span>
                     </div>
-                    <div style="font-size: 12px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
-                      <span style="color:#64748b;">Đơn vị mẫu:</span>
-                      <span style="font-weight:500; color:#0f172a;">${escapeHtml(unitText)}</span>
-                    </div>
-                    <div style="padding-top: 6px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 4px; flex: 1;">
-                      <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em;">Ngành Cấp 2 trực thuộc (${l2List.length} ngành)</div>
-                      ${l2List.length > 0
-                        ? l2List.map((l2Name) => `<div style="font-size: 11.5px; font-weight: 500; color: #334155; line-height: 1.38;">&bull; ${escapeHtml(l2Name)}</div>`).join('')
-                        : '<div style="font-size: 11.5px; color: #94a3b8;">Dùng chung bộ từ ngữ &amp; dữ liệu chuẩn Lõi</div>'}
+                    ${doneFeatures.length ? `
+                      <div style="display: grid; grid-template-columns: 62px 1fr; align-items: start; gap: 6px; font-size: 11px; line-height: 1.38; min-height: 2.76em; min-width: 0;">
+                        <span style="color:#64748b; font-weight:500; white-space:nowrap;">Đã có:</span>
+                        <span title="${escapeHtml(doneFeatures.join(', '))}" style="color:#059669; font-weight:600; text-align:left; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-width:0;">${escapeHtml(doneFeatures.join(', '))}</span>
+                      </div>
+                    ` : ''}
+                    ${planFeatures.length ? `
+                      <div style="display: grid; grid-template-columns: 62px 1fr; align-items: start; gap: 6px; font-size: 11px; line-height: 1.38; min-height: 2.76em; min-width: 0;">
+                        <span style="color:#64748b; font-weight:500; white-space:nowrap;">Kế hoạch:</span>
+                        <span title="${escapeHtml(planFeatures.join(', '))}" style="color:#d97706; font-weight:600; text-align:left; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-width:0;">${escapeHtml(planFeatures.join(', '))}</span>
+                      </div>
+                    ` : ''}
+                    <div style="padding-top: 6px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; flex: 1; min-width: 0;">
+                      <div class="wa-org-acc-trigger" data-acc-row="${rowIdx}" title="Bấm để mở/thu gọn tất cả card cùng hàng" style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em;">
+                        <span>Ngành Cấp 2</span>
+                        <span class="wa-org-acc-arrow">▾</span>
+                      </div>
+                      <div class="wa-org-l2-body">
+                        ${l2List.length > 0
+                          ? l2List.map((l2Name) => `<div title="${escapeHtml(l2Name)}" style="font-size: 11.5px; font-weight: 500; color: #334155; line-height: 1.38; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">&bull; ${escapeHtml(l2Name)}</div>`).join('')
+                          : '<div style="font-size: 11.5px; color: #94a3b8;">Dùng chung bộ từ ngữ &amp; dữ liệu chuẩn Lõi</div>'}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -12449,18 +12332,54 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             `;
           }).join('')}
         </div>
+        <div style="width:max-content; margin:24px auto 0; padding-top:18px; border-top:1.5px dashed #cbd5e1; display:flex; flex-direction:column; align-items:flex-start;">
+          <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
+            <span style="font-size:11px; font-weight:700; color:#7c3aed; background:#f5f3ff; border:1px solid #ddd6fe; padding:3px 9px; border-radius:99px; letter-spacing:0.03em;">TRỤC 1 • MINI WEB APP (${ADMIN_MINI_WEBAPPS.length} DEMO)</span>
+            <span style="font-size:11.5px; color:#64748b;">Mô hình Free + 1 gói Gold duy nhất • Chạy chung nền tảng Gmail &amp; VietQR</span>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(${ADMIN_MINI_WEBAPPS.length}, 268px); gap:14px; align-items:stretch;">
+            ${ADMIN_MINI_WEBAPPS.map((app) => `
+              <div class="wa-org-card" style="border:1.5px dashed #c4b5fd; border-bottom:3px solid #7c3aed; display:flex; flex-direction:column; min-height:290px;">
+                <div class="wa-org-code">
+                  <span>${escapeHtml(app.code)} &bull; ${escapeHtml(app.version)}</span>
+                  <span style="color:#d97706; font-weight:700; font-size:10.5px;">${escapeHtml(app.stage)}</span>
+                </div>
+                <div class="wa-org-title" title="${escapeHtml(app.name)}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(app.name)}</div>
+                <div class="wa-org-sublist" style="margin-top:9px; padding-top:9px; border-top:1px dashed #e2e8f0; display:flex; flex-direction:column; gap:6px; flex:1; min-width:0;">
+                  <div style="font-size:12px; color:#334155; display:flex; justify-content:space-between; gap:6px; min-width:0;">
+                    <span style="color:#64748b; flex-shrink:0;">Đối tượng:</span>
+                    <span style="font-weight:600; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(app.audience)}</span>
+                  </div>
+                  <div style="font-size:12px; color:#334155; display:flex; justify-content:space-between; gap:6px; min-width:0;">
+                    <span style="color:#64748b; flex-shrink:0;">Gói phí:</span>
+                    <span style="font-weight:700; color:#7c3aed; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(app.pricing)}</span>
+                  </div>
+                  <div style="padding-top:6px; border-top:1px solid #f1f5f9; display:flex; flex-direction:column; gap:4px; flex:1; min-width:0;">
+                    <div style="font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.03em;">Tính năng (${app.features.length})</div>
+                    ${app.features.map((f) => `<div title="${escapeHtml(f)}" style="font-size:11.5px; font-weight:500; color:#334155; line-height:1.38; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">&bull; ${escapeHtml(f)}</div>`).join('')}
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
       </div>
     `;
 
+    const indTag = `TRỤC 1 • ${catalogIndustries.length} NHÓM (${totalL2Count} L2)`;
+    const chunkSize = Math.max(1, Math.ceil(catalogIndustries.length / 3));
     const hubSatellites = [
-      { angle: -152, radius: 270, color: '#059669', tag: 'TRỤC 1 • 27 NHÓM NGÀNH', title: 'F&B, Thực phẩm & Bán lẻ', lines: ['Cà phê, Quán ăn, Tiệm bánh, Hải sản', 'Tạp hóa, Thời trang, Mỹ phẩm, Mẹ & Bé', 'Full 8 Core • TM + BOM + DV'] },
-      { angle: -112, radius: 270, color: '#059669', tag: 'TRỤC 1 • 27 NHÓM NGÀNH', title: 'Dịch vụ, Sức khỏe & Lưu trú', lines: ['Spa/Salon, Phòng khám, Nhà thuốc', 'Cưới hỏi, Nhà trọ, Cho thuê thiết bị', 'Full 8 Core • TM + BOM + DV'] },
-      { angle: -68, radius: 270, color: '#059669', tag: 'TRỤC 1 • 27 NHÓM NGÀNH', title: 'Xây dựng, Xưởng SX & Vận tải', lines: ['VLXD, Nội thất, Cơ khí, Dệt may, In ấn', 'Gara ô tô, Vận tải chành xe, Pet/Nông nghiệp', 'Full 8 Core • TM + BOM + DV'] },
-      { angle: -25, radius: 290, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Phòng Nhân sự (HR)', lines: ['Tuyển dụng (ATS) & Hồ sơ', 'Chấm công, Ca & Tính lương'] },
-      { angle: 12, radius: 300, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Kinh doanh & CSKH', lines: ['CRM & Phễu bán hàng', 'Báo giá B2B, Hoa hồng & BH'] },
-      { angle: 48, radius: 290, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Kế toán & Tài chính', lines: ['Sổ quỹ & Đối soát NH', 'Công nợ, HĐĐT & Thuế'] },
-      { angle: 90, radius: 265, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Kho vận, Mua hàng & SX', lines: ['Mua hàng PO • Đa kho & Lô', 'Lệnh sản xuất & Giá thành BOM'] },
-      { angle: 132, radius: 285, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Hành chính & Điều hành', lines: ['Đề xuất & Quy trình duyệt', 'Giao việc & Kho SOP nội bộ'] },
+      { angle: -152, radius: 270, color: '#059669', tag: indTag, title: `Nhóm 1–${chunkSize}`, lines: [catalogIndustries.slice(0, 4).map((i) => i.name).join(', '), catalogIndustries.slice(4, chunkSize).map((i) => i.name).join(', '), `${activeModsCount} Module Core dùng chung`] },
+      { angle: -112, radius: 270, color: '#059669', tag: indTag, title: `Nhóm ${chunkSize + 1}–${chunkSize * 2}`, lines: [catalogIndustries.slice(chunkSize, chunkSize + 4).map((i) => i.name).join(', '), catalogIndustries.slice(chunkSize + 4, chunkSize * 2).map((i) => i.name).join(', '), `${activeModsCount} Module Core dùng chung`] },
+      { angle: -68, radius: 270, color: '#059669', tag: indTag, title: `Nhóm ${chunkSize * 2 + 1}–${catalogIndustries.length}`, lines: [catalogIndustries.slice(chunkSize * 2, chunkSize * 2 + 4).map((i) => i.name).join(', '), catalogIndustries.slice(chunkSize * 2 + 4).map((i) => i.name).join(', '), `+ ${ADMIN_MINI_WEBAPPS.length} Mini Web App Demo`] },
+      ...ADMIN_DEPARTMENTS.slice(0, 5).map((dept, i) => ({
+        angle: [-25, 12, 48, 90, 132][i],
+        radius: [290, 300, 290, 265, 285][i],
+        color: '#d97706',
+        tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)',
+        title: dept.name,
+        lines: dept.apps.slice(0, 2),
+      })),
       { angle: 170, radius: 295, color: '#0284c7', tag: `TRỤC 3 • KHO FILE (${allFileProds.length} FILE)`, title: 'Kho File & Template (/ecom)', lines: allFileProds.slice(0, 2).map((p) => p.name || 'Template Google Sheets') },
       { angle: -180, radius: 295, color: '#7c3aed', tag: 'DỊCH VỤ MAY ĐO', title: 'Thiết kế hệ thống riêng', lines: ['custom.html • May đo DN', 'Chuẩn hóa quy trình & dữ liệu'] },
     ];
@@ -12533,12 +12452,68 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       btnModeHub.onclick = () => { orgChartMode = 'hub'; renderMatrixPlanView(); };
     }
     if (btnModeCore) {
-      btnModeCore.textContent = `Chi tiết 8 Core (${totalMods} module)`;
+      btnModeCore.textContent = `Chi tiết ${groupEntries.length} Phân hệ (${totalMods} module)`;
       btnModeCore.style.background = orgChartMode === 'core' ? '#059669' : '#fff';
       btnModeCore.style.color = orgChartMode === 'core' ? '#fff' : '#475569';
       btnModeCore.onclick = () => { orgChartMode = 'core'; renderMatrixPlanView(); };
     }
     matrixPlanWrap.innerHTML = orgChartMode === 'core' ? coreOrgHtml : (orgChartMode === 'hub' ? hubOrgHtml : industryOrgHtml);
+    const orgWrapEl = matrixPlanWrap.querySelector('.wa-org-wrap');
+    if (orgWrapEl && !orgWrapEl.dataset.dragBound) {
+      orgWrapEl.dataset.dragBound = '1';
+      let isDown = false;
+      let startX = 0;
+      let startY = 0;
+      let scrollLeft = 0;
+      let scrollTop = 0;
+      let moved = false;
+
+      orgWrapEl.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || e.target.closest('button, input, select, textarea')) return;
+        e.preventDefault();
+        window.getSelection?.()?.removeAllRanges?.();
+        isDown = true;
+        moved = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        scrollLeft = orgWrapEl.scrollLeft;
+        scrollTop = orgWrapEl.scrollTop;
+        orgWrapEl.classList.add('is-dragging');
+        document.body.classList.add('wa-org-dragging');
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDown) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+        orgWrapEl.scrollLeft = scrollLeft - dx;
+        orgWrapEl.scrollTop = scrollTop - dy;
+      });
+
+      const stopDrag = () => {
+        if (!isDown) return;
+        isDown = false;
+        orgWrapEl.classList.remove('is-dragging');
+        document.body.classList.remove('wa-org-dragging');
+      };
+      window.addEventListener('mouseup', stopDrag);
+      orgWrapEl.addEventListener('mouseleave', stopDrag);
+      orgWrapEl.addEventListener('click', (e) => {
+        if (moved) {
+          if (e.target.closest('a')) e.preventDefault();
+          moved = false;
+          return;
+        }
+        const accTrigger = e.target.closest('.wa-org-acc-trigger');
+        if (accTrigger) {
+          const rowIdx = accTrigger.getAttribute('data-acc-row');
+          const rowBranches = orgWrapEl.querySelectorAll(`.wa-org-branch[data-row-idx="${rowIdx}"]`);
+          const shouldOpen = !accTrigger.closest('.wa-org-branch')?.classList.contains('is-row-open');
+          rowBranches.forEach((b) => b.classList.toggle('is-row-open', shouldOpen));
+        }
+      }, true);
+    }
   }
 
   let catalogModules = DEFAULT_CORE_MODULES;
@@ -13246,7 +13221,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     // 1. Render ngay lập tức từ cache hoặc danh sách mặc định (0ms, không chờ mạng)
     try {
       const cached = JSON.parse(localStorage.getItem('fdl_admin_wa_catalog_v5') || 'null');
-      if (cached && Array.isArray(cached.modules) && cached.modules.length) catalogModules = cached.modules;
+      if (cached && Array.isArray(cached.modules) && cached.modules.length) catalogModules = mergeWithDefaultModules(cached.modules);
       if (cached && Array.isArray(cached.industries) && cached.industries.length) {
         catalogIndustries = mergeWithDefaultIndustries(cached.industries);
       }
@@ -13268,7 +13243,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         timeoutPromise,
       ]);
       if (modSnap.exists && Array.isArray(modSnap.data().items)) {
-        catalogModules = modSnap.data().items;
+        catalogModules = mergeWithDefaultModules(modSnap.data().items);
       }
       if (indSnap.exists && Array.isArray(indSnap.data().items)) {
         catalogIndustries = mergeWithDefaultIndustries(indSnap.data().items);

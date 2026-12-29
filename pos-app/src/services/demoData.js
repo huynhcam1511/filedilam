@@ -2404,6 +2404,8 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
   };
 }
 
+export const SEEDED_INDUSTRY_KEYS = Object.keys(SEED_CATALOG_27);
+
 export function getDemoDataset(industryId = 'retail_fnb') {
   const l1Key = resolveCanonicalSeedKey(industryId);
   const preset = resolveIndustryPreset(industryId || l1Key);

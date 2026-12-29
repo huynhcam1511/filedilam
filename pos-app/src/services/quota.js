@@ -25,6 +25,13 @@ export function getTierDisplayName(tier = 'free') {
   return displayMap[key] || 'Miễn phí';
 }
 
+export const PLAN_PRICING = {
+  free: 0,
+  go: 19000,
+  plus: 49000,
+  pro: 99000,
+};
+
 export const PLAN_LIMITS = {
   free: {
     label: 'Free (0đ • Dùng thử)',

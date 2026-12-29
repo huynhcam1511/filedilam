@@ -5420,26 +5420,38 @@
           #webappMatrixTab.active { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; padding-bottom: 6px !important; }
           #webappMatrixTab .data-table-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
           #waMatrixPlanWrap { flex: 1; min-height: 0; flex-direction: column; }
-          .wa-org-wrap { flex: 1; min-height: 0; overflow: auto; padding: 14px 8px 18px; background: transparent; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+          .wa-org-wrap { flex: 1; min-height: 0; overflow: auto; padding: 14px 8px 18px; background: transparent; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; cursor: grab; }
+          .wa-org-wrap.is-dragging, .wa-org-wrap.is-dragging *, body.wa-org-dragging, body.wa-org-dragging * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
           .wa-org-wrap::-webkit-scrollbar { height: 5px; width: 5px; }
           .wa-org-wrap::-webkit-scrollbar-track { background: transparent; }
           .wa-org-wrap::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
           .wa-org-wrap::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
           .wa-org-root-wrap { position: sticky; left: 0; width: 100%; display: flex; flex-direction: column; align-items: center; }
-          .wa-org-stem-down { width: 1.5px; height: 22px; background: #cbd5e1; }
-          .wa-org-branches { display: flex; justify-content: center; align-items: flex-start; gap: 14px; position: relative; padding-top: 20px; padding-bottom: 10px; width: max-content; margin: 0 auto; }
-          .wa-org-branches::before { content: ""; position: absolute; top: 0; left: 134px; right: 134px; height: 1.5px; background: #cbd5e1; }
+          .wa-org-stem-down { width: 1px; height: 22px; background: rgba(15, 23, 42, 0.24); }
+          .wa-org-branches { display: flex; justify-content: center; align-items: flex-start; gap: 14px; position: relative; padding-top: 22px; padding-bottom: 10px; width: max-content; margin: 0 auto; }
+          .wa-org-branches::before { content: ""; position: absolute; top: 0; left: 134px; right: 134px; height: 1px; background: rgba(15, 23, 42, 0.24); }
           .wa-org-branches.wa-org-macro-row { gap: 28px; }
           .wa-org-branches.wa-org-macro-row::before { display: none; }
           .wa-org-branch.wa-org-macro-branch { width: auto; }
-          .wa-org-branch.wa-org-macro-branch::after { content: ""; position: absolute; top: -20px; left: -14px; right: -14px; height: 1.5px; background: #cbd5e1; }
+          .wa-org-branch.wa-org-macro-branch::after { content: ""; position: absolute; top: -22px; left: -14px; right: -14px; height: 1px; background: rgba(15, 23, 42, 0.24); }
           .wa-org-branch.wa-org-macro-branch:first-child::after { left: 50%; }
           .wa-org-branch.wa-org-macro-branch:last-child::after { right: 50%; }
-          html.admin-dark .wa-org-branch.wa-org-macro-branch::after { background: #3f3f46; }
+          html.admin-dark .wa-org-branch.wa-org-macro-branch::after { background: #64748b; }
           .wa-org-branch { position: relative; display: flex; flex-direction: column; align-items: center; width: 268px; flex-shrink: 0; }
-          .wa-org-branch::before { content: ""; position: absolute; top: -20px; left: 50%; transform: translateX(-50%); width: 1.5px; height: 20px; background: #cbd5e1; }
+          .wa-org-branch::before { content: ""; position: absolute; top: -22px; left: 50%; transform: translateX(-50%); width: 1px; height: 22px; background: rgba(15, 23, 42, 0.24); }
+          .wa-org-branch[data-row-idx="1"]::before { top: -12px; height: 12px; }
+          .wa-org-branch[data-row-idx="1"]::after { content: ""; position: absolute; top: -12px; left: -7px; right: -7px; height: 1px; background: rgba(15, 23, 42, 0.24); }
+          .wa-org-branch[data-row-idx="1"].is-row-first::after { left: 50%; }
+          .wa-org-branch[data-row-idx="1"].is-row-last::after { right: 50%; }
+          .wa-org-branch[data-row-idx="1"].is-row-first::before { top: -24px; height: 24px; }
           .wa-org-card { width: 100%; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03); text-align: left; overflow: hidden; transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease; }
           .wa-org-card:hover { transform: translateY(-4px); box-shadow: 0 14px 28px -8px rgba(15, 23, 42, 0.14), 0 4px 10px -2px rgba(15, 23, 42, 0.06); border-color: #cbd5e1; position: relative; z-index: 5; }
+          .wa-org-acc-trigger { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 6px; user-select: none; }
+          .wa-org-acc-arrow { opacity: 0; font-size: 11px; color: #64748b; transition: opacity 0.15s ease, transform 0.18s ease; }
+          .wa-org-card:hover .wa-org-acc-arrow, .wa-org-branch.is-row-open .wa-org-acc-arrow { opacity: 1; }
+          .wa-org-branch.is-row-open .wa-org-acc-arrow { transform: rotate(180deg); color: #059669; }
+          .wa-org-l2-body { display: none; flex-direction: column; gap: 4px; margin-top: 4px; }
+          .wa-org-branch.is-row-open .wa-org-l2-body { display: flex; }
           html.admin-dark .wa-org-card:hover { box-shadow: 0 16px 32px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px #52525b !important; }
           .wa-org-card.is-root { width: 280px; border-color: #cbd5e1; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05); }
           .wa-org-card.is-root:hover { transform: translateY(-3px); box-shadow: 0 14px 28px -8px rgba(15, 23, 42, 0.12); }
@@ -6111,7 +6123,8 @@
   
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="./storefront-products.generated.js?v=20261209_02"></script>
-  <script src="./admin.js?v=20261228_03"></script>
+  <script src="/shared-catalog.js?v=20261229_08"></script>
+  <script src="./admin.js?v=20261229_08"></script>
   <!-- Agentation: Visual Feedback & Annotation for AI agents -->
   <script src="./agentation-vanilla.js"></script>
 

@@ -47,3 +47,38 @@ Tài liệu này ghi nhận các hạng mục nâng cao **ngoài phạm vi phát
   - **Firebase App Check (miễn phí, chạy ngầm):** Xác thực yêu cầu xuất phát từ đúng ứng dụng Web App chính chủ (`filedilam.web.app`), chặn bot gọi trực tiếp Firestore/Cloud Functions từ ngoài trình duyệt.
   - **Rate limit nhẹ ở Cloud Functions (`functions/main.py`):** Trả `429 Too Many Requests` theo IP/UID cho các endpoint nhạy cảm (tạo nhân viên, đồng bộ/đẩy ĐVVC, gửi feedback) khi vượt ngưỡng bất thường theo phút/giờ.
   - **Kiểm soát tạo shop Free hàng loạt (nếu cần):** Giới hạn nhẹ theo SĐT/tần suất khởi tạo khi tệp khách đã lớn.
+
+## 8. Chuyển đổi `/admin` (và `/ecom`) từ HTML/JS thuần sang React
+- **Mục tiêu:** Khi hệ thống lớn lên, tách dần `admin.html` / `admin.js` (~15.600 dòng HTML/JS thuần) sang kiến trúc React + Tailwind giống `pos-app/` để dễ bảo trì, tái sử dụng component (`SideDrawer`, `ConfirmDialog`, `EChartBox`), viết unit test tự động và dùng trực tiếp các công cụ React như `<Agentation />` chuẩn.
+- **Định hướng kỹ thuật:**
+  - Chia theo từng nhóm module độc lập (Ecom/Sản phẩm, Đơn hàng, Khách hàng Web App, Ma trận ngành, Ads/Analytics) để chuyển cuốn chiếu từng phần, không đập đi làm lại một lúc gây gián đoạn vận hành.
+  - Giữ nguyên cấu trúc 3 URL cố định (`/`, `/ecom`, `/admin`) và toàn bộ dữ liệu Firestore/Cloud Functions hiện có.
+
+## 9. Nhánh Mini Web App Cá nhân & Đời sống — Trục 1 (Mô hình Free + 1 gói Gold)
+- **Định vị & Mô hình giá:** Nằm trong **Trục 1** (chạy chung nền tảng React + Đăng nhập Gmail 1 chạm + thanh toán VietQR của FILE ĐI LÀM, tách biệt giao diện với POS kinh doanh). Áp dụng đúng 2 mức đơn giản như Locket Gold: **Free** (dùng cơ bản trên máy) và **Gold (`19k/tháng` hoặc `99k/năm`)** (mở đồng bộ Gmail, nhắc lịch tự động, chia sẻ gia đình & xuất PDF/Excel).
+- **Danh sách 20 Mini Web App (`APP-101001` → `APP-105003`):**
+  - **Nhóm A — Gia đình, Đời sống & Tâm linh:**
+    1. `APP-101001` **Lịch Cúng kiếng & Ngày Giỗ Âm lịch** *(Gia đình)*: Quy đổi Âm ↔ Dương lịch chuẩn theo năm; nhắc trước 3–7 ngày; checklist đồ cúng (Rằm, Mùng 1, Giỗ, Giao thừa); lưu ghi chú mâm cỗ & chi phí từng năm; **Gold:** đồng bộ cho cả nhà cùng xem.
+    2. `APP-101002` **Kế hoạch Đám cưới 2 Người** *(Cặp đôi chuẩn bị cưới)*: Dự toán vs chi thực tế; danh sách khách mời 2 họ & tình trạng gửi thiệp; sơ đồ chia bàn tiệc; đếm ngược & checklist theo mốc 6 tháng → 1 ngày; **Gold:** 2 người chỉnh chung real-time.
+    3. `APP-101003` **Sổ Chăm Bé & Lịch Tiêm chủng (0–6 tuổi)** *(Mẹ bỉm)*: Ghi cữ bú, ăn dặm, giấc ngủ, lượng tã; biểu đồ cân nặng/chiều cao chuẩn WHO; nhắc lịch tiêm chủng; lưu đơn thuốc từng đợt khám; **Gold:** chia sẻ cho ông bà/bảo mẫu cùng theo dõi.
+    4. `APP-101004` **Quản lý Chi phí & Lịch Chăm Thú cưng** *(Nuôi chó/mèo)*: Nhắc lịch tiêm dại, tẩy giun, nhỏ gáy; theo dõi cân nặng & lịch spa; thống kê tiền hạt/cát/thú y theo tháng; lưu hồ sơ dị ứng; **Gold:** không giới hạn số bé & nhắc tự động.
+    5. `APP-101005` **Sổ Bảo trì Xe máy / Ô tô Cá nhân** *(Người đi xe)*: Nhắc thay nhớt, lọc gió, lốp theo km/ngày; nhắc hạn đăng kiểm & bảo hiểm; lưu lịch sử gara & giá phụ tùng; tính lít/100km thực tế; **Gold:** quản lý nhiều xe & xuất lịch sử khi bán xe.
+  - **Nhóm B — Sức khỏe & Thói quen Hằng ngày:**
+    6. `APP-102001` **Sổ Chu kỳ & Sức khỏe Phụ nữ** *(Nữ giới)*: Dự đoán ngày kinh, rụng trứng & cửa sổ thụ thai; nhắc trước 3 ngày; chạm nhanh ghi triệu chứng/tâm trạng; thống kê chu kỳ 6–12 tháng; **Gold:** khóa mã riêng tư & xuất báo cáo 6 tháng gửi bác sĩ.
+    7. `APP-102002` **Nhắc Uống thuốc & Huyết áp / Đường huyết** *(Gia đình)*: Nhắc giờ uống thuốc Sáng–Trưa–Tối kèm ảnh vỉ thuốc; ghi huyết áp, nhịp tim, đường huyết thành biểu đồ; cảnh báo đỏ vượt ngưỡng; lưu lịch tái khám; **Gold:** con cái theo dõi từ xa trên máy mình.
+    8. `APP-102003` **Tính Calo, Macro & Thực đơn Giảm cân / Tăng cơ** *(Gym / Eat Clean)*: Tra calo món ăn Việt (phở, cơm tấm, trà sữa...); tính BMR/TDEE; ghi 3 bữa + nước uống trong 5 giây; biểu đồ cân nặng/vòng eo; **Gold:** gợi ý thực đơn 7 ngày & lưu món riêng.
+    9. `APP-102004` **Theo dõi Thói quen & Bỏ thói quen xấu (Habit Streak)** *(Cá nhân)*: Đếm chuỗi ngày duy trì liên tiếp; bảng ô vuông màu theo năm kiểu GitHub; nhắc đúng khung giờ vàng; chế độ nghỉ phép không mất streak; **Gold:** không giới hạn thói quen & thống kê năm.
+  - **Nhóm C — Tài chính Cá nhân & Gia đình:**
+    10. `APP-103001` **Sổ Chi tiêu Cá nhân & 6 Hũ Tài chính** *(Người đi làm)*: Nhập thu/chi trong 3 giây; tự chia thu nhập vào 6 hũ; cảnh báo chạm 80% ngân sách danh mục; biểu đồ tròn chi tiêu tháng; **Gold:** nhiều ví/ngân hàng & xuất Excel cuối năm.
+    11. `APP-103002` **Chia tiền Nhóm, Đi chơi & Phòng trọ (Split Bill)** *(Nhóm bạn / Ở ghép)*: Ghi ai đã trả tiền ăn/phòng/điện nước; tối ưu "Ai chuyển cho Ai" ít giao dịch nhất; tạo VietQR cá nhân thu nợ 1 chạm; đánh dấu đã trả/còn thiếu; **Gold:** không giới hạn nhóm & gửi link xem không cần đăng nhập.
+    12. `APP-103003` **Theo dõi Trả góp, Nợ thẻ tín dụng & Quỹ Tiết kiệm** *(Cá nhân)*: Liệt kê khoản trả góp, ngày sao kê & hạn thanh toán thẻ; nhắc trước 3 ngày tránh phạt lãi; tính gốc còn lại; thanh tiến độ quỹ tiết kiệm; **Gold:** mô phỏng phương án trả nợ tiết kiệm lãi nhất.
+    13. `APP-103004` **Quản lý Tiền Cho thuê Nhà / Phòng đơn lẻ (1–3 phòng)** *(Chủ nhà nhỏ)*: Ghi chỉ số điện/nước tự nhân tiền phòng; tạo phiếu báo tiền có VietQR gửi Zalo; lưu ảnh công tơ & hạn hợp đồng; đánh dấu đã thu/trễ hạn; **Gold:** nhắc thu tiền tự động & lưu nhiều hợp đồng qua các năm.
+  - **Nhóm D — Học tập, Sinh viên & Nghề nghiệp:**
+    14. `APP-104001` **Tính Tín chỉ, GPA & Dự đoán Điểm Qua môn** *(Sinh viên ĐH)*: Nhập môn, tín chỉ & điểm thành phần; quy đổi thang 10 ↔ thang 4; tính điểm cần thi cuối kỳ; đếm tín chỉ tích lũy vs còn thiếu; **Gold:** lưu trọn 4–5 năm học & xuất bảng điểm PDF.
+    15. `APP-104002` **Flashcard Học Từ vựng Ngoại ngữ & Ôn thi** *(Học sinh / Văn phòng)*: Thẻ 2 mặt Từ–Nghĩa–Ví dụ; thuật toán lặp lại ngắt quãng (Spaced Repetition); kiểm tra nhanh 5 phút mỗi ngày; đếm từ đã thuộc theo chủ đề; **Gold:** nhập hàng loạt từ Excel & phát âm tự động.
+    16. `APP-104003` **Bấm giờ Tập trung Pomodoro & Việc cần làm (To-do)** *(Học sinh / Freelancer)*: Đồng hồ 25p/5p kèm âm thanh trắng; danh sách việc theo độ ưu tiên; thống kê giờ tập trung ngày/tuần; chế độ toàn màn hình tối giản; **Gold:** nhạc nền mở rộng & báo cáo năng suất tháng.
+    17. `APP-104004` **Tính Lương Thực nhận (Gross ↔ Net), OT & Thuế TNCN** *(Người đi làm / HR)*: Quy đổi Gross ↔ Net chuẩn BHXH & giảm trừ gia cảnh; ghi giờ OT (150%/200%/300%) hằng ngày; tự cộng lương dự kiến cuối tháng; tính thuế TNCN; **Gold:** lưu lịch sử lương từng năm & xuất bảng đối chiếu.
+  - **Nhóm E — Sở thích, Đọc sách & Tiện ích Khác:**
+    18. `APP-105001` **Giá sách Cá nhân & Nhật ký Đọc sách** *(Người thích đọc)*: Quản lý sách Đang đọc, Muốn mua, Đã xong & Cho mượn; ghi số trang & trích dẫn hay; đếm mục tiêu đọc năm; nhắc ai mượn quá 30 ngày; **Gold:** xuất ảnh trích dẫn đẹp chia sẻ MXH.
+    19. `APP-105002` **Lịch Chơi Thể thao & Chia tiền Sân Cầu lông / Pickleball** *(Nhóm đánh cầu/bóng)*: Điểm danh thành viên cố định & vãng lai; tự chia tiền sân + ống cầu/bóng theo người đi buổi đó; tạo VietQR thu tiền gửi Zalo; theo dõi quỹ nhóm; **Gold:** quản lý nhiều sân & bốc thăm chia cặp ngẫu nhiên.
+    20. `APP-105003` **Két sắt Ghi chú, Mật khẩu & Giấy tờ Quan trọng (Mã hóa)** *(Cá nhân)*: Lưu nhanh CCCD, GPLX, MST, BHYT, Biển số xe; lưu STK ngân hàng & hợp đồng; khóa 2 lớp mã hóa; nhắc hạn hết CCCD/Hộ chiếu/Bằng lái trước 30 ngày; **Gold:** đồng bộ mã hóa qua Gmail chống mất dữ liệu khi đổi máy.

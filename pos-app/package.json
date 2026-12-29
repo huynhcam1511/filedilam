@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node build.mjs",
+    "sync:catalog": "node scripts/sync-catalog.mjs",
+    "build": "node scripts/sync-catalog.mjs && node build.mjs",
     "preview": "vite preview",
     "test": "node --test src/services/quota.test.js src/services/shippingExcel.test.js src/services/helpAssistant.test.js src/services/industryPresets.test.js src/services/errorMessages.test.js src/services/draftStorage.test.js",
     "audit:ui": "node scripts/audit-ui.mjs"

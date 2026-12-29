@@ -2686,9 +2686,9 @@ describe('Phase XVII & XVIII M1 helpers (legacy address parser, loadPromotions f
   });
 });
 
-describe('Phase XVI.3: 27 L1 demo datasets, demo ID matching & preset/catalog resolution', () => {
-  it('generates 60–90 core demo records across all 27 L1 groups with valid isDemoRecordId prefixes', () => {
-    assert.equal(INDUSTRY_CATEGORIES_L1.length, 27);
+describe('Phase XVI.3 & XXVII: 29 L1 demo datasets, demo ID matching & preset/catalog resolution', () => {
+  it('generates 60–90 core demo records across all 29 L1 groups with valid isDemoRecordId prefixes', () => {
+    assert.equal(INDUSTRY_CATEGORIES_L1.length, 29);
 
     for (const l1 of INDUSTRY_CATEGORIES_L1) {
       const ds = getDemoDataset(l1.id);
