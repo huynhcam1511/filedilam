@@ -26,7 +26,7 @@ import FilterDropdown from '../components/FilterDropdown';
 import SideDrawer from '../components/SideDrawer';
 import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import { loadSecurityConfig } from '../services/auditLog';
-import { canCreateProduct, computeMaxAssemblableQty, computeRecipeCost, computeRecipeRetailValue } from '../services/quota';
+import { canCreateProduct, canUseProAction, computeMaxAssemblableQty, computeRecipeCost, computeRecipeRetailValue } from '../services/quota';
 import { translateAppError } from '../services/errorMessages';
 import { getDraftStorageKey, useFormDraft } from '../services/draftStorage';
 
@@ -141,6 +141,7 @@ export default function InventoryPage({
   workspace,
   products,
   orders,
+  usage = null,
   limits,
   privacyPin,
   setPrivacyPin,
@@ -162,6 +163,8 @@ export default function InventoryPage({
   onDeleteSubdoc,
   onOpenTour,
   onToast,
+  onOpenPricing,
+  onIncrementProAction,
   onLocalImageUpdate,
   onLocalProductAdd,
   onLocalProductPatch,
@@ -307,6 +310,8 @@ export default function InventoryPage({
   const [showCreateTier2, setShowCreateTier2] = useState(false);
   const [showEditTier2, setShowEditTier2] = useState(false);
   const [createFeedback, setCreateFeedback] = useState('');
+  const [createPhotoError, setCreatePhotoError] = useState('');
+  const [editPhotoError, setEditPhotoError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [pwdExportOpen, setPwdExportOpen] = useState(false);
   const keepCreateOpenRef = useRef(false);
@@ -464,6 +469,7 @@ export default function InventoryPage({
     setImageUrl(prod.imageUrl || prod.image || '');
     setEditOutOfStock(!!prod.isOutOfStock);
     setEditVariants(Array.isArray(prod.variants) ? prod.variants.map((v) => ({ ...v })) : []);
+    setEditPhotoError('');
     setShowEditTier2(false);
     setDrawerMode('edit');
   };
@@ -1074,7 +1080,9 @@ export default function InventoryPage({
   };
 
   const handleRowPhotoSelect = async (e) => {
-    const f = e.target.files?.[0];
+    const inputEl = e.target;
+    const f = inputEl?.files?.[0];
+    if (inputEl) inputEl.value = '';
     const target = rowPhotoTargetRef.current;
     if (!f || !target) return;
     setMsg('');
@@ -1112,9 +1120,13 @@ export default function InventoryPage({
           { merge: true }
         );
       }
-      setMsg(`Đã cập nhật ảnh cho "${target.displayName || target.name}".`);
+      const okMsg = `Đã cập nhật ảnh cho "${target.displayName || target.name}".`;
+      setMsg(okMsg);
+      onToast?.(okMsg, 'success');
     } catch (err) {
-      setMsg(translateAppError(err, 'Không thể cập nhật ảnh.'));
+      const errMsg = translateAppError(err, 'Không thể cập nhật ảnh.');
+      setMsg(errMsg);
+      onToast?.(errMsg, 'error');
     }
   };
 
@@ -1361,6 +1373,13 @@ export default function InventoryPage({
   };
 
   const runExportExcel = () => {
+    const usedExports = Number(usage?.proActionsCount || 0);
+    if (!canUseProAction(usedExports, limits)) {
+      const limitMsg = `Đã hết ${limits?.monthlyProActions || 30} lượt xuất Excel / tháng của gói hiện tại. Vui lòng nâng cấp để xuất tiếp.`;
+      setMsg(limitMsg);
+      onToast?.(limitMsg, 'error');
+      return;
+    }
     const wb = XLSX.utils.book_new();
     const prodRows = products.map((p) => {
       const { isMat, isSem } = getKindFlags(p);
@@ -1389,9 +1408,20 @@ export default function InventoryPage({
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(prodRows), 'SanPham');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(orderRows), 'DonHang');
     XLSX.writeFile(wb, `FileDiLam_POS_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    Promise.resolve(onIncrementProAction?.()).catch(() => {});
+    const okMsg = 'Đã xuất file Excel sản phẩm và đơn hàng.';
+    setMsg(okMsg);
+    onToast?.(okMsg, 'success');
   };
 
   const handleExportExcel = () => {
+    const usedExports = Number(usage?.proActionsCount || 0);
+    if (!canUseProAction(usedExports, limits)) {
+      const limitMsg = `Đã hết ${limits?.monthlyProActions || 30} lượt xuất Excel / tháng của gói hiện tại. Vui lòng nâng cấp để xuất tiếp.`;
+      setMsg(limitMsg);
+      onToast?.(limitMsg, 'error');
+      return;
+    }
     if (resolvedSecurityConfig?.requirePwdOnExcelExport && user) {
       setPwdExportOpen(true);
       return;
@@ -2484,6 +2514,7 @@ export default function InventoryPage({
         open={drawerMode === 'product'}
         onClose={() => {
           setCreateFeedback('');
+          setCreatePhotoError('');
           setDrawerMode(null);
         }}
         title={`Thêm sản phẩm (${products.length}${limits.maxProducts === -1 ? '' : `/${limits.maxProducts}`})`}
@@ -2494,6 +2525,7 @@ export default function InventoryPage({
               type="button"
               onClick={() => {
                 setCreateFeedback('');
+                setCreatePhotoError('');
                 setDrawerMode(null);
               }}
               className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
@@ -2951,16 +2983,29 @@ export default function InventoryPage({
                       accept="image/*"
                       className="hidden"
                       onChange={async (e) => {
-                        const f = e.target.files?.[0];
+                        const inputEl = e.target;
+                        const f = inputEl.files?.[0];
+                        inputEl.value = '';
                         if (!f) return;
+                        setCreatePhotoError('');
                         try {
                           const dataUrl = await resizeImageToDataUrl(f, 260);
                           updateCreateDraft({ imageUrl: dataUrl });
-                        } catch {}
+                        } catch (err) {
+                          const errMsg = translateAppError(err, 'Không thể tải ảnh sản phẩm.');
+                          setCreatePhotoError(errMsg);
+                          setMsg(errMsg);
+                          onToast?.(errMsg, 'error');
+                        }
                       }}
                     />
                   </label>
                 </div>
+                {createPhotoError && (
+                  <div className="mt-1.5 border-l-2 border-rose-600 pl-2.5 py-0.5 text-xs text-rose-600">
+                    {createPhotoError}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -3273,16 +3318,29 @@ export default function InventoryPage({
                             accept="image/*"
                             className="hidden"
                             onChange={async (e) => {
-                              const f = e.target.files?.[0];
+                              const inputEl = e.target;
+                              const f = inputEl.files?.[0];
+                              inputEl.value = '';
                               if (!f) return;
+                              setEditPhotoError('');
                               try {
                                 const dataUrl = await resizeImageToDataUrl(f, 260);
                                 setImageUrl(dataUrl);
-                              } catch {}
+                              } catch (err) {
+                                const errMsg = translateAppError(err, 'Không thể tải ảnh sản phẩm.');
+                                setEditPhotoError(errMsg);
+                                setMsg(errMsg);
+                                onToast?.(errMsg, 'error');
+                              }
                             }}
                           />
                         </label>
                       </div>
+                      {editPhotoError && (
+                        <div className="mt-1.5 border-l-2 border-rose-600 pl-2.5 py-0.5 text-xs text-rose-600">
+                          {editPhotoError}
+                        </div>
+                      )}
                     </div>
                     {!editIsMat && (
                       <div className="space-y-2 pt-2 border-t border-slate-100">

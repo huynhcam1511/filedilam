@@ -12,6 +12,7 @@ import {
   PhoneCall,
   Printer,
   Settings,
+  Sparkles,
   Store,
   User,
 } from 'lucide-react';

@@ -79,11 +79,15 @@ import {
 } from '../services/shopTheme';
 import * as quotaService from '../services/quota';
 import {
+  buildUsageMeters,
   buildVietQrUrl,
+  canUseProAction,
   DEFAULT_PRINT_PAPER_SIZES_BY_TYPE,
   DEFAULT_ROLE_PERMISSIONS,
   formatOwnerCode,
   formatUserIdentity,
+  getPlanExpiryMeta,
+  getTierDisplayName,
   normalizeVietQrName,
   PERMISSION_DEFINITIONS,
   slugifyShopName,
@@ -2689,15 +2693,22 @@ export function SimpleSettingsPage({
   staffList = [],
   tier = 'free',
   limits = null,
+  usage = null,
   activeEntitlement = null,
   productsCount,
   monthlyOrdersCount,
   staffCount,
+  devicesCount,
+  proActionsCount,
   branchesCount,
   warehousesCount: warehousesCountProp,
+  hasPriorPaidBaseOrder = false,
+  firstTimeBonusMonths = 1,
   preset = null,
   linkedEmailStatus = null,
   onOpenPricing,
+  onIncrementProAction,
+  onToast,
   onSignInGoogle,
   onNavigateTab,
   onOpenTour,
@@ -3179,9 +3190,14 @@ export function SimpleSettingsPage({
     });
   };
 
+  const [logoError, setLogoError] = useState('');
+
   const handleLogoChange = async (e) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.target;
+    const file = inputEl.files?.[0];
+    inputEl.value = '';
     if (!file) return;
+    setLogoError('');
     try {
       const dataUrl = await resizeImageToDataUrl(file, 180);
       setLogoUrl(dataUrl);
@@ -3195,7 +3211,14 @@ export function SimpleSettingsPage({
           businessTypes: selectedBusinessTypes,
         }).catch(() => {});
       }
-    } catch {}
+      onToast?.('Đã cập nhật logo cửa hàng.', 'success');
+    } catch (err) {
+      const errMsg = translateAppError(err, 'Không thể tải ảnh logo lên.');
+      setLogoError(errMsg);
+      setSaveStatus('error');
+      setSaveErrorMsg(errMsg);
+      onToast?.(errMsg, 'error');
+    }
   };
 
   const handleConfirmRegenerateShopCode = async () => {
@@ -3579,6 +3602,8 @@ export function SimpleSettingsPage({
   const [upgradeTarget, setUpgradeTarget] = useState(() => ({
     planId: initialUpgradePlan || '',
     seq: initialUpgradePlan ? 1 : 0,
+    autoCheckout: false,
+    renewMode: String(initialUpgradePlan || '').startsWith('renew_'),
   }));
   const [settingsTab, setSettingsTab] = useState(() =>
     initialUpgradePlan
@@ -3600,6 +3625,8 @@ export function SimpleSettingsPage({
       setUpgradeTarget((prev) => ({
         planId: initialUpgradePlan,
         seq: prev.seq + 1,
+        autoCheckout: false,
+        renewMode: String(initialUpgradePlan || '').startsWith('renew_'),
       }));
       onClearUpgradePlan?.();
       return;
@@ -4265,41 +4292,78 @@ export function SimpleSettingsPage({
     };
   }, [settingsTab, subView, user]);
 
-  const expiryMeta = useMemo(() => {
-    if (normTier.startsWith('lifetime')) {
-      return { kind: 'lifetime', label: 'Trọn đời', dateStr: '' };
-    }
-    if (normTier === 'free' || !activeEntitlement?.expiresAt) {
-      return {
-        kind: 'unlimited',
-        label: 'Không giới hạn',
-        sub: normTier === 'free' ? 'Dùng thử 0đ' : '',
-        dateStr: '',
-      };
-    }
-    const rawExp = activeEntitlement.expiresAt;
-    let expMs = null;
-    if (typeof rawExp?.toMillis === 'function') expMs = rawExp.toMillis();
-    else if (typeof rawExp?.seconds === 'number') expMs = rawExp.seconds * 1000;
-    else {
-      const parsed = new Date(rawExp).getTime();
-      if (!Number.isNaN(parsed)) expMs = parsed;
-    }
-    if (expMs === null) {
-      return { kind: 'unlimited', label: 'Không giới hạn', sub: '', dateStr: '' };
-    }
-    const daysLeft = Math.max(0, Math.ceil((expMs - Date.now()) / 86400000));
-    const d = new Date(expMs);
-    const dateStr = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(
-      2,
-      '0'
-    )}/${d.getFullYear()}`;
-    return {
-      kind: daysLeft <= 3 ? 'danger' : daysLeft <= 7 ? 'warn' : 'ok',
-      label: `Còn ${daysLeft} ngày`,
-      dateStr,
-    };
-  }, [normTier, activeEntitlement?.expiresAt]);
+  const expiryMeta = useMemo(
+    () => getPlanExpiryMeta(normTier, activeEntitlement),
+    [normTier, activeEntitlement]
+  );
+
+  const resolvedProductsCount = useMemo(
+    () =>
+      productsCount !== undefined && productsCount !== null
+        ? Math.max(0, Number(productsCount) || 0)
+        : (products || []).filter((p) => p && p.active !== false && p.status !== 'cancelled').length,
+    [productsCount, products]
+  );
+  const resolvedMonthlyOrdersCount = useMemo(
+    () =>
+      monthlyOrdersCount !== undefined && monthlyOrdersCount !== null
+        ? Math.max(0, Number(monthlyOrdersCount) || 0)
+        : Math.max(0, Number(usage?.ordersCount || 0)),
+    [monthlyOrdersCount, usage?.ordersCount]
+  );
+  const resolvedStaffCount = useMemo(
+    () =>
+      staffCount !== undefined && staffCount !== null
+        ? Math.max(0, Number(staffCount) || 0)
+        : (staffList || []).filter((e) => e.loginEnabled && e.status !== 'inactive' && e.status !== 'cancelled').length,
+    [staffCount, staffList]
+  );
+  const resolvedDevicesCount = useMemo(
+    () =>
+      devicesCount !== undefined && devicesCount !== null
+        ? Math.max(1, Number(devicesCount) || 1)
+        : (activeSessions || []).filter((s) => !s.revoked && s.status !== 'revoked').length || 1,
+    [devicesCount, activeSessions]
+  );
+  const resolvedProActionsCount = useMemo(
+    () =>
+      proActionsCount !== undefined && proActionsCount !== null
+        ? Math.max(0, Number(proActionsCount) || 0)
+        : Math.max(0, Number(usage?.proActionsCount || 0)),
+    [proActionsCount, usage?.proActionsCount]
+  );
+
+  const profileUsageMeters = useMemo(
+    () =>
+      buildUsageMeters({
+        limits: limits || undefined,
+        productsCount: resolvedProductsCount,
+        monthlyOrdersCount: resolvedMonthlyOrdersCount,
+        staffCount: resolvedStaffCount,
+        devicesCount: resolvedDevicesCount,
+        branchesCount: effectiveBranchesCount,
+        warehousesCount: effectiveWarehousesCount,
+        proActionsCount: resolvedProActionsCount,
+        entitlement: activeEntitlement,
+      }),
+    [
+      limits,
+      resolvedProductsCount,
+      resolvedMonthlyOrdersCount,
+      resolvedStaffCount,
+      resolvedDevicesCount,
+      effectiveBranchesCount,
+      effectiveWarehousesCount,
+      resolvedProActionsCount,
+      activeEntitlement,
+    ]
+  );
+  const rawBaseEntitlementTier = String(activeEntitlement?.tier || normTier || 'free').trim().toLowerCase();
+  const canOneClickRenew =
+    rawBaseEntitlementTier === 'go' || rawBaseEntitlementTier === 'plus' || rawBaseEntitlementTier === 'pro';
+  const defaultRenewCycle = ['3month', '6month', 'yearly'].includes(activeEntitlement?.billingCycle)
+    ? activeEntitlement.billingCycle
+    : '6month';
 
   // 3 Groups x 14 Hub Items (Zero Vaporware!)
   const hubGroups = useMemo(
@@ -4664,6 +4728,13 @@ export function SimpleSettingsPage({
   );
 
   const exportAuditLogsToExcel = () => {
+    if (!canUseProAction(resolvedProActionsCount, limits)) {
+      const limitMsg = `Đã hết ${limits?.monthlyProActions || 30} lượt xuất Excel / tháng của gói hiện tại. Vui lòng nâng cấp để tiếp tục.`;
+      setSaveStatus('error');
+      setSaveErrorMsg(limitMsg);
+      onToast?.(limitMsg, 'error');
+      return;
+    }
     const rows = filteredAuditLogs.map((l) => ({
       'Mã Log': l.id || '',
       'Thời gian': l.timeStr || '',
@@ -4683,7 +4754,9 @@ export function SimpleSettingsPage({
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'NhatKyHeThong');
     XLSX.writeFile(wb, `Nhat_ky_he_thong_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    Promise.resolve(onIncrementProAction?.()).catch(() => {});
     onLogAudit?.('SECURITY', 'Nhật ký hệ thống', `Xuất Excel ${rows.length} dòng nhật ký`);
+    onToast?.('Đã xuất file Excel nhật ký hệ thống.', 'success');
   };
 
   const handleOpenCatalogAdd = (catId) => {
@@ -5316,6 +5389,7 @@ export function SimpleSettingsPage({
                             type="button"
                             onClick={() => {
                               setLogoUrl('');
+                              setLogoError('');
                               saveShopBrand({ shopName: shopName.trim(), logoUrl: '', themeId }, scope);
                               if (user?.uid && resolvedWsId && isValidShopCode(shopCode)) {
                                 syncShopCodeMetadata(user, resolvedWsId, shopCode, {
@@ -5334,6 +5408,11 @@ export function SimpleSettingsPage({
                           </button>
                         )}
                       </div>
+                      {logoError && (
+                        <div className="border-l-2 border-rose-600 pl-2.5 py-0.5 text-xs text-rose-600">
+                          {logoError}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -5709,6 +5788,155 @@ export function SimpleSettingsPage({
                       <FileCheck className="w-3.5 h-3.5" />
                       <span>Điều khoản sử dụng dịch vụ</span>
                     </button>
+                  </div>
+                </div>
+              </SpokeSection>
+
+              {/* Gói dịch vụ & 7 hạn mức đang dùng (XXI.5) */}
+              <SpokeSection
+                id="sec-profile-usage"
+                title="Gói dịch vụ & Hạn mức đang dùng"
+                description="Theo dõi 7 chỉ số sử dụng thực tế trong tháng và gia hạn nhanh chỉ với 1 chạm."
+              >
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-bold font-heading text-slate-900">
+                          Gói {getTierDisplayName(normTier)}
+                        </span>
+                        {expiryMeta.kind === 'lifetime' ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fdl-primary-text)]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                            <span>{expiryMeta.label}</span>
+                          </span>
+                        ) : expiryMeta.kind === 'unlimited' ? (
+                          <span className="text-xs font-light text-slate-900">{expiryMeta.label}</span>
+                        ) : (
+                          <span
+                            className={`inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums ${
+                              expiryMeta.kind === 'danger' || expiryMeta.kind === 'expired'
+                                ? 'text-rose-700'
+                                : expiryMeta.kind === 'warn'
+                                ? 'text-amber-700'
+                                : 'text-[var(--fdl-primary-text)]'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                expiryMeta.kind === 'danger' || expiryMeta.kind === 'expired'
+                                  ? 'bg-rose-600'
+                                  : expiryMeta.kind === 'warn'
+                                  ? 'bg-amber-500'
+                                  : 'bg-[var(--fdl-primary)]'
+                              }`}
+                            />
+                            <span>
+                              {expiryMeta.label}
+                              {expiryMeta.dateStr ? ` • Hết hạn ${expiryMeta.dateStr}` : ''}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-light text-slate-900">
+                        {currentPlanLabel} &bull; {effectiveBranchesCount}/{maxBranchesLabel} Chi nhánh &bull; {effectiveWarehousesCount}/{maxWarehousesLabel} Kho
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {canOneClickRenew && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUpgradeTarget((prev) => ({
+                              planId: `renew_${rawBaseEntitlementTier}_${defaultRenewCycle}`,
+                              seq: prev.seq + 1,
+                              autoCheckout: true,
+                              renewMode: true,
+                            }));
+                            setSubView('plans');
+                            setSettingsTab('subscription');
+                          }}
+                          className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition"
+                        >
+                          Gia hạn ngay 1 chạm
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUpgradeTarget((prev) => ({
+                            planId: '',
+                            seq: prev.seq,
+                            autoCheckout: false,
+                            renewMode: false,
+                          }));
+                          setSubView('plans');
+                          setSettingsTab('subscription');
+                        }}
+                        className="h-9 px-3.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold transition"
+                      >
+                        Xem gói &amp; Nâng cấp
+                      </button>
+                    </div>
+                  </div>
+
+                  {(profileUsageMeters.some((m) => m.isWarning || m.isExhausted) || expiryMeta.isExpiringSoon) && (
+                    <div className="border-l-2 border-amber-500 pl-3 py-1.5 text-xs text-slate-900 space-y-0.5">
+                      {profileUsageMeters.some((m) => m.isWarning || m.isExhausted) && (
+                        <div>
+                          <strong className="font-semibold text-amber-700">Cảnh báo hạn mức (&ge; 80%):</strong>{' '}
+                          {profileUsageMeters
+                            .filter((m) => m.isWarning || m.isExhausted)
+                            .map((m) => `${m.label} (${m.pct}%)`)
+                            .join(', ')}
+                          .
+                        </div>
+                      )}
+                      {expiryMeta.isExpiringSoon && (
+                        <div>
+                          <strong className="font-semibold text-amber-700">Sắp hết hạn gói:</strong>{' '}
+                          {expiryMeta.label}
+                          {expiryMeta.dateStr ? ` (${expiryMeta.dateStr})` : ''}. Gia hạn sớm để cộng dồn ngày sử dụng còn lại.
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    {profileUsageMeters.map((m) => {
+                      const isUnlimited = m.max === -1;
+                      const barColor =
+                        !isUnlimited && m.isExhausted
+                          ? 'bg-rose-500'
+                          : !isUnlimited && m.isWarning
+                          ? 'bg-amber-500'
+                          : 'bg-[var(--fdl-primary)]';
+                      return (
+                        <div key={m.key} className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-medium text-slate-900 truncate">{m.label}</span>
+                            <span
+                              className={`font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+                                !isUnlimited && m.isExhausted
+                                  ? 'text-rose-600'
+                                  : !isUnlimited && m.isWarning
+                                  ? 'text-amber-700'
+                                  : 'text-slate-900'
+                              }`}
+                            >
+                              {m.used.toLocaleString('vi-VN')} / {isUnlimited ? '∞' : m.max.toLocaleString('vi-VN')}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-sm bg-slate-100 overflow-hidden">
+                            <div className={`h-full rounded-sm transition-all ${barColor}`} style={{ width: `${m.pct}%` }} />
+                          </div>
+                          {m.extraNote && (
+                            <div className="text-[11px] font-light text-slate-900 leading-tight">{m.extraNote}</div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </SpokeSection>
@@ -7204,6 +7432,11 @@ export function SimpleSettingsPage({
                       title: 'Phát âm thanh xác nhận khi thanh toán thành công tại quầy POS',
                       desc: 'Phát tiếng chuông nhẹ khi hoàn tất thu tiền đơn hàng trên máy tính tiền',
                     },
+                    {
+                      key: 'planRenewalInApp',
+                      title: 'Nhắc gia hạn gói dịch vụ ngay trên màn hình',
+                      desc: 'Hiển thị thông báo kèm nút Gia hạn ngay khi gói trả phí còn từ 7 ngày trở xuống',
+                    },
                   ].map((item) => {
                     const checked = notificationSettings?.[item.key] !== false;
                     return (
@@ -8354,7 +8587,7 @@ export function SimpleSettingsPage({
               <SpokeSection
                 id="sec-sec-sessions"
                 title={`Thiết bị đang đăng nhập (${(activeSessions || []).filter((s) => !s.revoked).length})`}
-                description="Chủ tối đa 2 máy • Nhân viên hoạt động tối đa 1 máy tại cùng thời điểm."
+                description={`Chủ tối đa ${limits?.maxOwnerDevices || 3} máy • Nhân viên hoạt động tối đa ${limits?.maxStaffDevices || 1} máy tại cùng thời điểm.`}
               >
                 <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
                   {(activeSessions || [])
@@ -8455,6 +8688,13 @@ export function SimpleSettingsPage({
                 <button
                   type="button"
                   onClick={() => {
+                    if (!canUseProAction(resolvedProActionsCount, limits)) {
+                      const limitMsg = `Đã hết ${limits?.monthlyProActions || 30} lượt xuất Excel / tháng của gói hiện tại. Vui lòng nâng cấp để tiếp tục.`;
+                      setSaveStatus('error');
+                      setSaveErrorMsg(limitMsg);
+                      onToast?.(limitMsg, 'error');
+                      return;
+                    }
                     if (safeSec?.requirePwdOnExcelExport && user) {
                       setPwdDialogOpen(true);
                     } else {
@@ -8818,11 +9058,18 @@ export function SimpleSettingsPage({
                   linkedEmailStatus={linkedEmailStatus}
                   entitlement={activeEntitlement}
                   limits={limits}
-                  productsCount={productsCount ?? products.filter((p) => !p.isMaterial && !p.isSemiFinished).length}
-                  monthlyOrdersCount={monthlyOrdersCount ?? 0}
-                  staffCount={staffCount ?? (staffList || []).filter((e) => e.loginEnabled && e.status !== 'cancelled').length}
+                  usage={usage}
+                  productsCount={resolvedProductsCount}
+                  monthlyOrdersCount={resolvedMonthlyOrdersCount}
+                  staffCount={resolvedStaffCount}
+                  devicesCount={resolvedDevicesCount}
                   branchesCount={effectiveBranchesCount}
                   warehousesCount={effectiveWarehousesCount}
+                  proActionsCount={resolvedProActionsCount}
+                  hasPriorPaidBaseOrder={hasPriorPaidBaseOrder}
+                  firstTimeBonusMonths={firstTimeBonusMonths}
+                  autoCheckout={Boolean(upgradeTarget.autoCheckout)}
+                  renewMode={Boolean(upgradeTarget.renewMode)}
                   coreVersion={versionInfo?.currentCoreVer || 'v2.0.0'}
                   industryVersion={versionInfo?.currentIndVer || preset?.version || 'v1.0.0'}
                   onSelectFree={() => setSettingsTab('profile')}

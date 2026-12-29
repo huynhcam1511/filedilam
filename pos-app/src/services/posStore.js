@@ -1535,6 +1535,33 @@ export async function checkoutOrderTransaction({
   return orderId;
 }
 
+export async function incrementProActionUsage(user) {
+  if (!user?.uid) return { ok: false, skipped: true };
+  const monthKey = getMonthKey();
+  const usageId = `${user.uid}_${APP_ID}_${monthKey}`;
+  const usageRef = doc(db, 'webapp_usage', usageId);
+  await runTransaction(db, async (tx) => {
+    const usageSnap = await tx.get(usageRef);
+    if (usageSnap.exists()) {
+      const cur = usageSnap.data() || {};
+      tx.update(usageRef, {
+        proActionsCount: (Number(cur.proActionsCount) || 0) + 1,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      tx.set(usageRef, {
+        uid: user.uid,
+        appId: APP_ID,
+        monthKey,
+        ordersCount: 0,
+        proActionsCount: 1,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  });
+  return { ok: true };
+}
+
 export async function createStockInTransaction({
   user,
   wsId,

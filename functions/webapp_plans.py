@@ -13,7 +13,7 @@ CORE_VERSION = "v2.1.0"
 WEBAPP_PLAN_SKUS = {
     "webapp_plan_go": {
         "name": "Gói Cơ bản — Web App File Đi Làm (1 Tháng)",
-        "price": 19000,
+        "price": 29000,
         "appId": "pos",
         "tier": "go",
         "billing_cycle": "monthly",
@@ -22,7 +22,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_go_3month": {
         "name": "Gói Cơ bản — Web App File Đi Làm (3 Tháng)",
-        "price": 57000,
+        "price": 87000,
         "appId": "pos",
         "tier": "go",
         "billing_cycle": "3month",
@@ -31,7 +31,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_go_6month": {
         "name": "Gói Cơ bản — Web App File Đi Làm (6 Tháng • Tặng +1 tháng)",
-        "price": 114000,
+        "price": 174000,
         "appId": "pos",
         "tier": "go",
         "billing_cycle": "6month",
@@ -40,7 +40,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_go_yearly": {
         "name": "Gói Cơ bản — Web App File Đi Làm (12 Tháng • Tặng +2 tháng)",
-        "price": 228000,
+        "price": 348000,
         "appId": "pos",
         "tier": "go",
         "billing_cycle": "yearly",
@@ -49,7 +49,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_go_2year": {
         "name": "Gói Cơ bản — Web App File Đi Làm (2 Năm • Tiết kiệm 5 tháng)",
-        "price": 360000,
+        "price": 550000,
         "appId": "pos",
         "tier": "go",
         "billing_cycle": "biennial",
@@ -58,7 +58,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus": {
         "name": "Gói Nâng cao — Web App File Đi Làm (1 Tháng)",
-        "price": 49000,
+        "price": 69000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "monthly",
@@ -67,7 +67,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus_3month": {
         "name": "Gói Nâng cao — Web App File Đi Làm (3 Tháng)",
-        "price": 147000,
+        "price": 207000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "3month",
@@ -76,7 +76,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus_6month": {
         "name": "Gói Nâng cao — Web App File Đi Làm (6 Tháng • Tặng +1 tháng)",
-        "price": 294000,
+        "price": 414000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "6month",
@@ -85,7 +85,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus_yearly": {
         "name": "Gói Nâng cao — Web App File Đi Làm (12 Tháng • Tặng +2 tháng)",
-        "price": 588000,
+        "price": 828000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "yearly",
@@ -94,7 +94,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus_2year": {
         "name": "Gói Nâng cao — Web App File Đi Làm (2 Năm • Tiết kiệm 5 tháng)",
-        "price": 890000,
+        "price": 1290000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "biennial",
@@ -148,7 +148,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_addon_branch_monthly": {
         "name": "Mở thêm 1 Chi nhánh phụ (1 Tháng)",
-        "price": 25000,
+        "price": 49000,
         "appId": "pos",
         "tier": "addon_branch",
         "billing_cycle": "monthly",
@@ -242,100 +242,172 @@ WEBAPP_PLAN_SKUS = {
 # -1 nghĩa là Không giới hạn.
 _STANDARD_TIERS = {
     "free": {
-        "label": "Free (0đ • Dùng thử)",
-        "maxProducts": 100,
-        "monthlyOrders": 300,
-        "weeklyOrders": 80,
-        "maxStaff": 0,
+        "label": "Free (0đ • Khởi đầu)",
+        "maxProducts": 200,
+        "monthlyOrders": 1500,
+        "weeklyOrders": -1,
+        "maxStaff": 1,
         "maxManagers": 0,
         "maxBranches": 1,
         "maxWarehouses": 1,
-        "maxDevices": 1,
-        "monthlyProActions": 5,
+        "maxOwnerDevices": 3,
+        "maxStaffDevices": 1,
+        "maxDevices": 4,
+        "monthlyProActions": 30,
+        "shiftsPayroll": True,
+        "codReconcile": False,
+        "autoBomDeduct": True,
+        "comboProduction": True,
+        "customRoles": False,
+        "gpsLock": False,
+        "auditLog": False,
     },
     "go": {
-        "label": "Go (19k/tháng • +2 Nhân viên)",
-        "maxProducts": 300,
-        "monthlyOrders": 1500,
-        "weeklyOrders": 450,
-        "maxStaff": 2,
+        "label": "Go (29k/tháng • 3 Nhân viên)",
+        "maxProducts": 600,
+        "monthlyOrders": 4000,
+        "weeklyOrders": -1,
+        "maxStaff": 3,
         "maxManagers": 0,
         "maxBranches": 1,
         "maxWarehouses": 1,
-        "maxDevices": 3,
-        "monthlyProActions": 10,
+        "maxOwnerDevices": 4,
+        "maxStaffDevices": 1,
+        "maxDevices": 7,
+        "monthlyProActions": 80,
+        "shiftsPayroll": True,
+        "codReconcile": False,
+        "autoBomDeduct": True,
+        "comboProduction": True,
+        "customRoles": False,
+        "gpsLock": False,
+        "auditLog": False,
     },
     "plus": {
-        "label": "Plus (49k/tháng • 2 Quản lý & 8 Nhân viên • 3.000 đơn • 8 thiết bị)",
-        "maxProducts": 1000,
-        "monthlyOrders": 3000,
-        "weeklyOrders": 900,
+        "label": "Plus (69k/tháng • 2 Quản lý & 8 NV)",
+        "maxProducts": 2000,
+        "monthlyOrders": 8000,
+        "weeklyOrders": -1,
         "maxStaff": 10,
         "maxManagers": 2,
         "maxBranches": 1,
         "maxWarehouses": 1,
-        "maxDevices": 8,
-        "monthlyProActions": 20,
+        "maxOwnerDevices": 4,
+        "maxStaffDevices": 1,
+        "maxDevices": 14,
+        "monthlyProActions": 200,
+        "shiftsPayroll": True,
+        "codReconcile": True,
+        "autoBomDeduct": True,
+        "comboProduction": True,
+        "customRoles": True,
+        "gpsLock": False,
+        "auditLog": False,
     },
     "starter": {
-        "label": "Plus (49k/tháng • 2 Quản lý & 8 Nhân viên • 3.000 đơn • 8 thiết bị)",
-        "maxProducts": 1000,
-        "monthlyOrders": 3000,
-        "weeklyOrders": 900,
+        "label": "Plus (69k/tháng • 2 Quản lý & 8 NV)",
+        "maxProducts": 2000,
+        "monthlyOrders": 8000,
+        "weeklyOrders": -1,
         "maxStaff": 10,
         "maxManagers": 2,
         "maxBranches": 1,
         "maxWarehouses": 1,
-        "maxDevices": 8,
-        "monthlyProActions": 20,
+        "maxOwnerDevices": 4,
+        "maxStaffDevices": 1,
+        "maxDevices": 14,
+        "monthlyProActions": 200,
+        "shiftsPayroll": True,
+        "codReconcile": True,
+        "autoBomDeduct": True,
+        "comboProduction": True,
+        "customRoles": True,
+        "gpsLock": False,
+        "auditLog": False,
     },
     "lifetime_plus": {
-        "label": "Plus Trọn đời (2 Quản lý & 8 Nhân viên • 3.000 đơn • 8 thiết bị)",
-        "maxProducts": 1000,
-        "monthlyOrders": 3000,
-        "weeklyOrders": 900,
+        "label": "Plus Trọn đời (2 Quản lý & 8 Nhân viên)",
+        "maxProducts": 2000,
+        "monthlyOrders": 8000,
+        "weeklyOrders": -1,
         "maxStaff": 10,
         "maxManagers": 2,
         "maxBranches": 1,
         "maxWarehouses": 1,
-        "maxDevices": 8,
-        "monthlyProActions": 20,
+        "maxOwnerDevices": 4,
+        "maxStaffDevices": 1,
+        "maxDevices": 14,
+        "monthlyProActions": 200,
+        "shiftsPayroll": True,
+        "codReconcile": True,
+        "autoBomDeduct": True,
+        "comboProduction": True,
+        "customRoles": True,
+        "gpsLock": False,
+        "auditLog": False,
     },
     "lifetime": {
         "label": "Pro Trọn đời (5 CN, 5 Quản lý & 35 Nhân viên)",
         "maxProducts": 5000,
-        "monthlyOrders": 10000,
+        "monthlyOrders": 20000,
         "weeklyOrders": -1,
         "maxStaff": 40,
         "maxManagers": 5,
         "maxBranches": 5,
         "maxWarehouses": 5,
+        "maxOwnerDevices": 4,
+        "maxStaffDevices": 1,
         "maxDevices": -1,
         "monthlyProActions": -1,
+        "shiftsPayroll": True,
+        "codReconcile": True,
+        "autoBomDeduct": True,
+        "comboProduction": True,
+        "customRoles": True,
+        "gpsLock": True,
+        "auditLog": True,
     },
     "lifetime_pro": {
         "label": "Pro Trọn đời (5 CN, 5 Quản lý & 35 Nhân viên)",
         "maxProducts": 5000,
-        "monthlyOrders": 10000,
+        "monthlyOrders": 20000,
         "weeklyOrders": -1,
         "maxStaff": 40,
         "maxManagers": 5,
         "maxBranches": 5,
         "maxWarehouses": 5,
+        "maxOwnerDevices": 4,
+        "maxStaffDevices": 1,
         "maxDevices": -1,
         "monthlyProActions": -1,
+        "shiftsPayroll": True,
+        "codReconcile": True,
+        "autoBomDeduct": True,
+        "comboProduction": True,
+        "customRoles": True,
+        "gpsLock": True,
+        "auditLog": True,
     },
     "pro": {
-        "label": "Pro (99k/tháng • 5 CN, 5 Quản lý & 35 Nhân viên)",
+        "label": "Pro (99k/tháng • 5 Quản lý & 35 NV)",
         "maxProducts": 5000,
-        "monthlyOrders": 10000,
+        "monthlyOrders": 20000,
         "weeklyOrders": -1,
         "maxStaff": 40,
         "maxManagers": 5,
-        "maxBranches": 5,
-        "maxWarehouses": 5,
+        "maxBranches": 1,
+        "maxWarehouses": 1,
+        "maxOwnerDevices": 4,
+        "maxStaffDevices": 1,
         "maxDevices": -1,
         "monthlyProActions": -1,
+        "shiftsPayroll": True,
+        "codReconcile": True,
+        "autoBomDeduct": True,
+        "comboProduction": True,
+        "customRoles": True,
+        "gpsLock": True,
+        "auditLog": True,
     },
 }
 
@@ -349,6 +421,7 @@ NUMERIC_QUOTA_KEYS = (
     "maxWarehouses",
     "maxDevices",
     "maxOwnerDevices",
+    "maxStaffDevices",
     "monthlyProActions",
 )
 
@@ -372,14 +445,101 @@ BASE_PLAN_TIERS = ("free", "go", "starter", "plus", "pro", "lifetime", "lifetime
 ADDON_PLAN_TIERS = ("addon_branch", "addon_warehouse", "addon_staff")
 
 
+def parse_to_utc_datetime(dt_val):
+    """Chuyển đổi linh hoạt datetime, Timestamp, số hoặc chuỗi ISO về datetime UTC."""
+    if not dt_val:
+        return None
+    if isinstance(dt_val, datetime):
+        return dt_val if dt_val.tzinfo else dt_val.replace(tzinfo=timezone.utc)
+    if hasattr(dt_val, "to_datetime"):
+        d = dt_val.to_datetime()
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    if hasattr(dt_val, "seconds") and isinstance(getattr(dt_val, "seconds", None), (int, float)):
+        return datetime.fromtimestamp(float(dt_val.seconds), tz=timezone.utc)
+    if isinstance(dt_val, (int, float)):
+        return datetime.fromtimestamp(float(dt_val), tz=timezone.utc)
+    if isinstance(dt_val, str):
+        cleaned = dt_val.strip().replace("Z", "+00:00")
+        try:
+            d = datetime.fromisoformat(cleaned)
+            return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+        except Exception:
+            return None
+    return None
+
+
+def get_first_time_bonus_months_from_config(db) -> int:
+    """Đọc cấu hình thưởng kích hoạt lần đầu từ webapp_config/pos (mặc định 1 tháng)."""
+    if db is None:
+        return 1
+    try:
+        cfg_snap = db.collection("webapp_config").document("pos").get()
+        if not cfg_snap.exists:
+            return 1
+        cfg = cfg_snap.to_dict() or {}
+        if cfg.get("firstTimeBonusEnabled") is False:
+            return 0
+        raw_val = cfg.get("firstTimeBonusMonths")
+        if raw_val is None:
+            return 1
+        return max(0, int(raw_val))
+    except Exception as exc:
+        print(f"[WebApp] Lỗi đọc webapp_config/pos firstTimeBonusMonths: {exc}")
+        return 1
+
+
+def has_prior_paid_base_order(payment_history) -> bool:
+    """Kiểm tra khách đã có đơn mua gói cơ bản (go/plus/pro/starter/lifetime*) trước đó chưa."""
+    if not isinstance(payment_history, list):
+        return False
+    paid_base_tiers = {"go", "plus", "pro", "starter", "lifetime", "lifetime_plus", "lifetime_pro"}
+    for entry in payment_history:
+        if not isinstance(entry, dict):
+            continue
+        t = str(entry.get("tier") or "").strip().lower()
+        if t in paid_base_tiers:
+            return True
+    return False
+
+
+def calculate_subscription_months(
+    billing_cycle: str,
+    is_first_paid_order: bool = False,
+    first_time_bonus_months: int = 1,
+    qty: int = 1,
+) -> dict:
+    """Công thức tặng tháng 2 tầng: totalMonths = paidMonths + cycleBonusMonths + (firstTimeBonusMonths nếu lần đầu)."""
+    clean_cycle = str(billing_cycle or "6month").strip().lower()
+    if clean_cycle == "monthly":
+        paid_months, cycle_bonus = 1, 0
+    elif clean_cycle in ("3month", "3months", "quarter"):
+        paid_months, cycle_bonus = 3, 0
+    elif clean_cycle in ("yearly", "annual", "year", "12month"):
+        paid_months, cycle_bonus = 12, 2
+    elif clean_cycle in ("biennial", "2year", "2_year", "2years"):
+        paid_months, cycle_bonus = 24, 5
+    else:
+        paid_months, cycle_bonus = 6, 1
+
+    safe_qty = max(1, int(qty or 1))
+    safe_first = max(0, int(first_time_bonus_months or 0))
+    applied_first = safe_first if is_first_paid_order else 0
+    total_months = (paid_months + cycle_bonus) * safe_qty + applied_first
+    return {
+        "paidMonths": paid_months * safe_qty,
+        "cycleBonusMonths": cycle_bonus * safe_qty,
+        "firstTimeBonusMonths": applied_first,
+        "totalMonths": total_months,
+        "duration_days": total_months * 30,
+    }
+
+
 def get_plan_limits(app_id: str, tier: str) -> dict:
     """Trả về bản sao cấu hình hạn mức cho (app_id, tier)."""
     clean_app = str(app_id or "default").strip().lower()
     clean_tier = str(tier or "free").strip().lower()
-    if clean_tier in ("lifetime_plus", "starter"):
+    if clean_tier == "starter":
         clean_tier = "plus"
-    elif clean_tier in ("lifetime_pro", "lifetime"):
-        clean_tier = "pro"
     app_cfg = WEBAPP_PLAN_CONFIG.get(clean_app) or WEBAPP_PLAN_CONFIG["default"]
     limits = app_cfg.get(clean_tier) or app_cfg["free"]
     return dict(limits)
@@ -430,17 +590,7 @@ def _resolve_owner_pos_limits(db_conn, owner_uid: str, industry_id: str = "") ->
 
     tier = str(active_ent.get("tier") or "free").strip().lower()
     if tier not in ("free", "lifetime", "lifetime_plus", "lifetime_pro"):
-        raw_exp = active_ent.get("expiresAt")
-        exp_dt = None
-        if isinstance(raw_exp, datetime):
-            exp_dt = raw_exp if raw_exp.tzinfo else raw_exp.replace(tzinfo=timezone.utc)
-        elif isinstance(raw_exp, str) and raw_exp.strip():
-            try:
-                exp_dt = datetime.fromisoformat(raw_exp.strip().replace("Z", "+00:00"))
-                if exp_dt.tzinfo is None:
-                    exp_dt = exp_dt.replace(tzinfo=timezone.utc)
-            except ValueError:
-                exp_dt = None
+        exp_dt = parse_to_utc_datetime(active_ent.get("expiresAt"))
         if exp_dt and exp_dt < datetime.now(timezone.utc):
             tier = "free"
 
@@ -666,16 +816,24 @@ def extract_webapp_items_from_order(db, order_data: dict) -> list:
 
 
 def _merge_tier_and_expiry(prev_plan: dict, new_payload: dict, now_dt) -> dict:
-    """Merge tier, limits, billingCycle và cộng dồn expiresAt cho 1 gói (app hoặc từng ngành)."""
+    """Merge tier, limits, billingCycle và cộng dồn expiresAt cho cả gia hạn lẫn nâng cấp gói còn hạn."""
     prev = prev_plan if isinstance(prev_plan, dict) else {}
     prev_tier = str(prev.get("tier") or "free").lower()
     new_tier = str(new_payload.get("tier") or "starter").lower()
+    now_utc = parse_to_utc_datetime(now_dt) or datetime.now(timezone.utc)
+    prev_exp = parse_to_utc_datetime(prev.get("expiresAt"))
+
+    effective_prev_tier = (
+        "free"
+        if (prev_tier in ("go", "plus", "pro") and prev_exp is not None and prev_exp <= now_utc)
+        else prev_tier
+    )
 
     merged = dict(prev)
     merged.update(new_payload)
 
     duration_days = max(1, int(new_payload.get("duration_days") or 30))
-    if not should_upgrade_tier(prev_tier, new_tier):
+    if not should_upgrade_tier(effective_prev_tier, new_tier):
         merged["tier"] = prev_tier
         prev_standard = get_plan_limits("pos", prev_tier)
         if prev.get("grandfathering") is True and isinstance(prev.get("lockedLimits"), dict):
@@ -694,10 +852,10 @@ def _merge_tier_and_expiry(prev_plan: dict, new_payload: dict, now_dt) -> dict:
             merged["grandfathering"] = prev.get("grandfathering")
         merged["expiresAt"] = prev.get("expiresAt")
         merged["billingCycle"] = prev.get("billingCycle") or new_payload.get("billingCycle")
-    elif new_tier in ("go", "plus", "pro") and prev_tier == new_tier:
-        prev_exp = prev.get("expiresAt")
-        base_dt = prev_exp if isinstance(prev_exp, datetime) and prev_exp > now_dt else now_dt
+    elif new_tier in ("go", "plus", "pro"):
+        base_dt = prev_exp if (prev_exp is not None and prev_exp > now_utc) else now_utc
         merged["expiresAt"] = base_dt + timedelta(days=duration_days)
+        merged["remindedMilestones"] = []
 
     return merged
 
@@ -776,21 +934,28 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
         target_ref = db.collection("webapp_pending_entitlements").document(email)
 
     already_processed_before_call = False
-    if target_ref is not None and order_ref_id:
+    existing_initial = {}
+    if target_ref is not None:
         try:
             snap_initial = target_ref.get()
             if snap_initial.exists:
-                init_hist = (snap_initial.to_dict() or {}).get("paymentHistory") or []
-                already_processed_before_call = any(
-                    str(h.get("orderId") or "") == order_ref_id
-                    for h in init_hist
-                    if isinstance(h, dict)
-                )
+                existing_initial = snap_initial.to_dict() or {}
+                if order_ref_id:
+                    init_hist = existing_initial.get("paymentHistory") or []
+                    already_processed_before_call = any(
+                        str(h.get("orderId") or "") == order_ref_id
+                        for h in init_hist
+                        if isinstance(h, dict)
+                    )
         except Exception:
             already_processed_before_call = False
+            existing_initial = {}
 
     if order_ref_id and already_processed_before_call:
         return []
+
+    cfg_first_bonus_months = get_first_time_bonus_months_from_config(db)
+    is_first_paid_base_eligible = not has_prior_paid_base_order(existing_initial.get("paymentHistory") or [])
 
     unlocked = []
     for item in webapp_items:
@@ -804,6 +969,17 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
         item_price = max(0, int(item.get("price") or 0))
         snapshot_amount = (item_price * qty) if item_price > 0 else paid_amount
 
+        applied_bonus_meta = None
+        if new_tier in ("go", "plus", "pro"):
+            applied_bonus_meta = calculate_subscription_months(
+                billing_cycle=billing_cycle,
+                is_first_paid_order=is_first_paid_base_eligible,
+                first_time_bonus_months=cfg_first_bonus_months,
+                qty=qty,
+            )
+            duration_days = max(1, int(applied_bonus_meta["duration_days"]))
+            is_first_paid_base_eligible = False
+
         history_entry = {
             "orderId": order_ref_id,
             "tier": new_tier,
@@ -812,7 +988,13 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
             "version": item_version,
             "amount": paid_amount,
             "paidAt": now_dt,
+            "durationDays": duration_days,
         }
+        if applied_bonus_meta:
+            history_entry["paidMonths"] = applied_bonus_meta["paidMonths"]
+            history_entry["cycleBonusMonths"] = applied_bonus_meta["cycleBonusMonths"]
+            history_entry["firstTimeBonusMonths"] = applied_bonus_meta["firstTimeBonusMonths"]
+            history_entry["totalMonths"] = applied_bonus_meta["totalMonths"]
 
         def _append_history(prev_doc: dict):
             prev_hist = list(prev_doc.get("paymentHistory") or [])
@@ -869,6 +1051,7 @@ def unlock_webapp_entitlements(db, order_data: dict, order_id: str = "", now=Non
                     "lastOrderId": order_ref_id,
                     "updatedAt": now_dt,
                     "expiresAt": expires_at,
+                    "remindedMilestones": [],
                 }
                 apps_map[app_id] = _merge_app_entitlement(apps_map.get(app_id), app_payload, now_dt)
 

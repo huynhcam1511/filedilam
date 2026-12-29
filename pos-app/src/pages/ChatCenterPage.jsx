@@ -8,11 +8,15 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
+  where,
 } from 'firebase/firestore';
 import {
+  ArrowLeft,
   ArrowRight,
   Bell,
   Boxes,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Compass,
@@ -26,6 +30,7 @@ import {
   Search,
   Send,
   Settings,
+  Ticket,
   Truck,
   Users,
   Wallet,
@@ -36,6 +41,7 @@ import {
   ZALO_SUPPORT_INFO,
   answerHelpQuestion,
 } from '../services/helpAssistant';
+import { formatUserIdentity } from '../services/quota';
 
 const CHANNELS = [
   {
@@ -55,10 +61,17 @@ const CHANNELS = [
   {
     id: 'support',
     name: 'Hỗ trợ triển khai 1-1',
-    subtitle: 'Chuyên viên Huỳnh Kiến Cẩm • Zalo 0938.134.576',
-    badge: 'Trực tiếp',
+    subtitle: 'Chuyên viên CSKH • Zalo 0938.134.576',
+    badge: 'Ticket 2 chiều',
     icon: Headphones,
   },
+];
+
+const SUPPORT_QUICK_TOPICS = [
+  { id: 'sup_print', label: 'Cài máy in K58/K80', query: 'Thiết lập in bill máy in K80 ở đâu?' },
+  { id: 'sup_ship', label: 'Kết nối VTP / GHN', query: 'Cài đặt token vận chuyển Viettel Post ở đâu?' },
+  { id: 'sup_excel', label: 'Nhập Excel hàng loạt', query: 'Thêm sản phẩm mới, trọng lượng gram và công thức BOM ở đâu?' },
+  { id: 'sup_staff', label: 'Phân quyền nhân viên', query: 'Cách cấp tài khoản SĐT mật khẩu và phân quyền nhân viên?' },
 ];
 
 const QUICK_ACTION_GROUPS = [
@@ -89,28 +102,94 @@ function createWelcomeMessages() {
     {
       id: 'welcome-msg',
       role: 'assistant',
-      text: 'Xin chào! Bạn có thể chọn nhanh gợi ý bên dưới hoặc gõ câu hỏi (VD: "hôm nay bán mấy đơn", "cài VietQR", "sụt tồn") để tra cứu ngay.',
+      text: 'Xin chào! Bạn có thể chọn nhanh gợi ý bên dưới hoặc gõ câu hỏi (VD: "hôm nay bán mấy đơn", "cài VietQR", "sụt tồn", "PRD-100001") để tra cứu ngay.',
       response: null,
       createdAtLabel: 'Hệ thống',
     },
   ];
 }
 
+function formatTimeMs(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) +
+    ' • ' +
+    d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+}
+
+function getTicketStatusMeta(status) {
+  if (status === 'Đã hoàn tất') {
+    return { dotClass: 'bg-emerald-500', textClass: 'text-emerald-700', label: 'Đã hoàn tất' }; // semantic-status
+  }
+  if (status === 'Đang xử lý') {
+    return { dotClass: 'bg-sky-500', textClass: 'text-sky-700', label: 'Đang xử lý' };
+  }
+  return { dotClass: 'bg-amber-500', textClass: 'text-amber-700', label: 'Mới tiếp nhận' };
+}
+
 export default function ChatCenterPage({
   user,
   wsId,
   context = {},
+  workspace,
+  shopBrand,
+  coreVersion,
   onNavigate,
   onOpenTour,
 }) {
   const [activeChannelId, setActiveChannelId] = useState('assistant');
   const [channelQuery, setChannelQuery] = useState('');
   const [inputText, setInputText] = useState('');
-  const [messages, setMessages] = useState(() => createWelcomeMessages());
+  const assistantStorageKey = useMemo(
+    () => `fdl_chat_assistant_msgs_${wsId || 'guest'}_${user?.uid || 'anon'}`,
+    [wsId, user?.uid]
+  );
+
+  const [messages, setMessages] = useState(() => {
+    try {
+      const raw = localStorage.getItem(`fdl_chat_assistant_msgs_${wsId || 'guest'}_${user?.uid || 'anon'}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return createWelcomeMessages();
+  });
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(assistantStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setMessages(parsed);
+          return;
+        }
+      }
+    } catch {}
+    setMessages(createWelcomeMessages());
+  }, [assistantStorageKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(assistantStorageKey, JSON.stringify(messages.slice(-40)));
+    } catch {}
+  }, [assistantStorageKey, messages]);
   const [internalNotes, setInternalNotes] = useState([]);
   const [sendingNote, setSendingNote] = useState(false);
   const [openGroups, setOpenGroups] = useState({ ops: true, setup: true });
   const [showRightPanelMobile, setShowRightPanelMobile] = useState(false);
+
+  // Support ticket (XXIV.4) states
+  const [supportTickets, setSupportTickets] = useState([]);
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
+  const [screeningDraft, setScreeningDraft] = useState(null); // { query, response }
+  const [screeningResolvedNote, setScreeningResolvedNote] = useState('');
+  const [ticketError, setTicketError] = useState('');
+  const [creatingTicket, setCreatingTicket] = useState(false);
+  const [sendingReply, setSendingReply] = useState(false);
+
   const feedEndRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -140,9 +219,59 @@ export default function ChatCenterPage({
     return () => unsub();
   }, [user?.uid, wsId]);
 
+  // Real-time 2-way support tickets (ONLY where + limit, NO orderBy -> sort in JS)
+  useEffect(() => {
+    if (!user?.uid) {
+      setSupportTickets([]);
+      return undefined;
+    }
+    const ticketsCol = collection(db, 'webapp_support_tickets');
+    const qRef = wsId
+      ? query(ticketsCol, where('wsId', '==', wsId), limit(50))
+      : query(ticketsCol, where('uid', '==', user.uid), limit(50));
+
+    const unsub = onSnapshot(
+      qRef,
+      (snap) => {
+        const rows = [];
+        snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
+        rows.sort((a, b) => (Number(b.lastMessageAtMs) || 0) - (Number(a.lastMessageAtMs) || 0));
+        setSupportTickets(rows);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [user?.uid, wsId]);
+
+  const selectedTicket = useMemo(
+    () => supportTickets.find((t) => t.id === selectedTicketId) || null,
+    [supportTickets, selectedTicketId]
+  );
+
+  // Mark customer-unread ticket as read when viewed in support channel
+  useEffect(() => {
+    if (
+      activeChannelId !== 'support' ||
+      !selectedTicket ||
+      !selectedTicket.unreadByCustomer ||
+      !user?.uid
+    ) {
+      return;
+    }
+    updateDoc(doc(db, 'webapp_support_tickets', selectedTicket.id), {
+      unreadByCustomer: false,
+      updatedAt: serverTimestamp(),
+    }).catch(() => {});
+  }, [activeChannelId, selectedTicket, user?.uid]);
+
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, internalNotes, activeChannelId]);
+  }, [messages, internalNotes, supportTickets, selectedTicketId, screeningDraft, activeChannelId]);
+
+  const unreadSupportCount = useMemo(
+    () => supportTickets.filter((t) => t.unreadByCustomer === true).length,
+    [supportTickets]
+  );
 
   const filteredChannels = useMemo(() => {
     const q = channelQuery.trim().toLowerCase();
@@ -173,7 +302,7 @@ export default function ChatCenterPage({
     if (!clean || sendingNote) return;
     const nowMs = Date.now();
     const id = `MSG-${String(nowMs).slice(-6)}`;
-    const senderName = user?.displayName || user?.email || 'Chủ cửa hàng';
+    const senderName = formatUserIdentity(user?.displayName || user?.email) || 'Chủ cửa hàng';
     const noteObj = {
       id,
       text: clean,
@@ -206,13 +335,277 @@ export default function ChatCenterPage({
     }
   };
 
+  // Step 1: Chatbot screening before creating support ticket
+  const startSupportScreening = (rawIssue) => {
+    const clean = String(rawIssue || '').trim();
+    if (!clean) return;
+    setTicketError('');
+    setScreeningResolvedNote('');
+    const response = answerHelpQuestion(clean, context);
+    setScreeningDraft({ query: clean, response });
+    setInputText('');
+  };
+
+  // Step 2: Create TCK-XXXXXX in webapp_support_tickets
+  const handleCreateSupportTicket = async () => {
+    if (!screeningDraft?.query || creatingTicket) return;
+    if (!user?.uid) {
+      setTicketError(
+        'Bạn đang dùng chế độ Dùng thử chưa đăng nhập. Vui lòng đăng nhập để tạo Ticket theo dõi 2 chiều hoặc nhắn trực tiếp Zalo 0938.134.576.'
+      );
+      return;
+    }
+
+    setCreatingTicket(true);
+    setTicketError('');
+    try {
+      const nowMs = Date.now();
+      const ticketId = `TCK-${String(Math.floor(100000 + Math.random() * 900000))}`;
+      const msgId = `MSG-${String(nowMs).slice(-6)}`;
+      const issueText = String(screeningDraft.query).trim().slice(0, 2000);
+      const senderName = formatUserIdentity(user?.displayName || user?.email) || 'Chủ cửa hàng';
+      const safeRoleMode = ['owner', 'manager', 'staff', 'guest'].includes(context?.roleMode)
+        ? context.roleMode
+        : 'owner';
+
+      const resolvedWorkspace = workspace || context?.workspace || {};
+      const resolvedShopBrand = shopBrand || context?.shopBrand || {};
+      const resolvedCoreVersion = coreVersion || context?.coreVersion || 'v2.1.0';
+      const ticketPayload = {
+        id: ticketId,
+        uid: user.uid,
+        wsId: wsId || '',
+        shopCode: String(resolvedWorkspace?.shopCode || '').slice(0, 32),
+        shopName: String(resolvedShopBrand?.shopName || resolvedWorkspace?.shopName || '').slice(0, 200),
+        contactPhone: String(resolvedWorkspace?.phone || resolvedShopBrand?.phone || '').slice(0, 40),
+        contactEmail: String(formatUserIdentity(user?.email) || '').slice(0, 150),
+        roleMode: safeRoleMode,
+        appVersion: String(resolvedCoreVersion).slice(0, 32),
+        subject: issueText.slice(0, 200),
+        status: 'Mới tiếp nhận',
+        messages: [
+          {
+            id: msgId,
+            senderRole: 'customer',
+            senderName: senderName.slice(0, 120),
+            text: issueText,
+            createdAtMs: nowMs,
+          },
+        ],
+        lastMessageAtMs: nowMs,
+        lastSenderRole: 'customer',
+        unreadByAdmin: true,
+        unreadByCustomer: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      await setDoc(doc(db, 'webapp_support_tickets', ticketId), ticketPayload);
+      setScreeningDraft(null);
+      setSelectedTicketId(ticketId);
+    } catch (err) {
+      setTicketError(
+        `Không thể tạo Ticket hỗ trợ (${err?.message || 'Lỗi kết nối'}). Bạn có thể nhắn trực tiếp Zalo 0938.134.576.`
+      );
+    } finally {
+      setCreatingTicket(false);
+    }
+  };
+
+  // Send follow-up customer reply on an open support ticket
+  const handleSendTicketReply = async (rawText) => {
+    const clean = String(rawText || '').trim().slice(0, 2000);
+    if (!clean || !selectedTicket || sendingReply || !user?.uid) return;
+    setSendingReply(true);
+    setTicketError('');
+    try {
+      const nowMs = Date.now();
+      const senderName = formatUserIdentity(user?.displayName || user?.email) || 'Chủ cửa hàng';
+      const existingMessages = Array.isArray(selectedTicket.messages) ? selectedTicket.messages : [];
+      const nextMsg = {
+        id: `MSG-${String(nowMs).slice(-6)}`,
+        senderRole: 'customer',
+        senderName: senderName.slice(0, 120),
+        text: clean,
+        createdAtMs: nowMs,
+      };
+      const nextStatus =
+        selectedTicket.status === 'Đã hoàn tất' ? 'Mới tiếp nhận' : selectedTicket.status;
+
+      await updateDoc(doc(db, 'webapp_support_tickets', selectedTicket.id), {
+        messages: [...existingMessages, nextMsg],
+        status: nextStatus,
+        lastMessageAtMs: nowMs,
+        lastSenderRole: 'customer',
+        unreadByAdmin: true,
+        unreadByCustomer: false,
+        updatedAt: serverTimestamp(),
+      });
+      setInputText('');
+    } catch (err) {
+      setTicketError(`Không gửi được phản hồi: ${err?.message || 'Vui lòng thử lại'}`);
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (activeChannelId === 'assistant') {
       submitAssistantQuery(inputText);
     } else if (activeChannelId === 'internal') {
       submitInternalNote(inputText);
+    } else if (activeChannelId === 'support') {
+      if (selectedTicket) {
+        handleSendTicketReply(inputText);
+      } else {
+        startSupportScreening(inputText);
+      }
     }
+  };
+
+  const renderAssistantCard = (ans, fallbackText = '', opts = {}) => {
+    if (!ans) {
+      return (
+        <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 text-xs text-slate-900 leading-relaxed">
+          {fallbackText}
+        </div>
+      );
+    }
+
+    const isDenied = ans.type === 'permission_denied';
+
+    return (
+      <div
+        className={
+          isDenied
+            ? 'border-l-2 border-rose-500 pl-3 py-1.5 space-y-1.5'
+            : 'rounded-xl border border-slate-200 bg-white p-3 space-y-2.5'
+        }
+      >
+        <div className="space-y-1">
+          {ans.title && (
+            <div className={`text-xs font-semibold ${isDenied ? 'text-rose-700' : 'text-slate-900'}`}>
+              {ans.title}
+            </div>
+          )}
+          <p className="text-xs text-slate-800 leading-relaxed whitespace-pre-line">
+            {ans.answer || fallbackText}
+          </p>
+        </div>
+
+        {Array.isArray(ans.bullets) && ans.bullets.length > 0 && (
+          <ul className="space-y-1 pt-1 border-t border-slate-100 text-[11px] font-normal text-slate-700">
+            {ans.bullets.map((line, idx) => (
+              <li key={idx} className="flex items-start gap-1.5 leading-relaxed">
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] mt-1.5 shrink-0" />
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {Array.isArray(ans.steps) && ans.steps.length > 0 && (
+          <ol className="pt-1 border-t border-slate-100 pl-4 list-decimal space-y-1 text-[11px] text-slate-700">
+            {ans.steps.map((s, idx) => (
+              <li key={idx}>{s}</li>
+            ))}
+          </ol>
+        )}
+
+        {!opts.hideSuggestions && Array.isArray(ans.suggestions) && ans.suggestions.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {ans.suggestions.map((sug) => (
+              <button
+                key={sug.id}
+                type="button"
+                onClick={() => submitAssistantQuery(sug.query)}
+                className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:border-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-soft)] text-[11px] font-medium text-slate-700 hover:text-[var(--fdl-primary-text)] transition"
+              >
+                {sug.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {(ans.targetTab ||
+          (Array.isArray(ans.secondaryActions) && ans.secondaryActions.length > 0) ||
+          (Array.isArray(ans.actions) && ans.actions.length > 0) ||
+          ans.tourContext ||
+          ans.zaloSupport) && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+            {ans.targetTab && (
+              <button
+                type="button"
+                onClick={() => onNavigate?.(ans.targetTab, ans.settingsSubTab || null)}
+                className="h-8 px-2.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-[11px] font-semibold inline-flex items-center gap-1.5 transition"
+              >
+                <span>Đi tới màn hình</span>
+                <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.6} />
+              </button>
+            )}
+
+            {Array.isArray(ans.secondaryActions) &&
+              ans.secondaryActions.map((act) => (
+                <button
+                  key={`${act.targetTab}-${act.label}`}
+                  type="button"
+                  onClick={() => onNavigate?.(act.targetTab, act.settingsSubTab || null)}
+                  className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1 transition"
+                >
+                  <span>{act.label}</span>
+                </button>
+              ))}
+
+            {Array.isArray(ans.actions) &&
+              ans.actions.map((act, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => {
+                    if (act.type === 'tour' && act.tourCtx) {
+                      onOpenTour?.(act.tourCtx);
+                    } else if (act.targetTab) {
+                      onNavigate?.(act.targetTab, act.settingsSubTab || null);
+                    }
+                  }}
+                  className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 hover:border-[var(--fdl-primary)] text-[11px] font-semibold text-[var(--fdl-primary-text)] inline-flex items-center gap-1 transition"
+                >
+                  {act.type === 'tour' ? (
+                    <Compass className="w-3.5 h-3.5" strokeWidth={1.6} />
+                  ) : (
+                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.6} />
+                  )}
+                  <span>{act.label}</span>
+                </button>
+              ))}
+
+            {ans.tourContext && typeof onOpenTour === 'function' && (
+              <button
+                type="button"
+                onClick={() => onOpenTour(ans.tourContext)}
+                className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1.5 transition"
+              >
+                <Compass className="w-3.5 h-3.5 text-slate-500" strokeWidth={1.6} />
+                <span>Xem hướng dẫn tại chỗ</span>
+              </button>
+            )}
+
+            {ans.zaloSupport && (
+              <a
+                href={ans.zaloSupport.url || ZALO_SUPPORT_INFO.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-8 px-2.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold inline-flex items-center gap-1.5 transition"
+              >
+                <PhoneCall className="w-3.5 h-3.5" strokeWidth={1.6} />
+                <span>Zalo {ans.zaloSupport.displayPhone || ZALO_SUPPORT_INFO.displayPhone}</span>
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -224,7 +617,7 @@ export default function ChatCenterPage({
             Chat &amp; Trợ lý
           </h1>
           <p className="text-[11px] font-light text-slate-900 truncate">
-            Hỏi đáp số liệu tức thì, bàn giao nội bộ và thao tác nhanh nghiệp vụ
+            Hỏi đáp số liệu tức thì, bàn giao nội bộ và Ticket hỗ trợ 2 chiều cùng CSKH
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -234,13 +627,17 @@ export default function ChatCenterPage({
             className="xl:hidden h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 inline-flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" strokeWidth={1.6} />
-            <span>Gửi yêu cầu</span>
+            <span>Thao tác nhanh</span>
           </button>
           {activeChannelId === 'assistant' && (
             <button
               type="button"
               onClick={() => {
-                setMessages(createWelcomeMessages());
+                const fresh = createWelcomeMessages();
+                setMessages(fresh);
+                try {
+                  localStorage.setItem(assistantStorageKey, JSON.stringify(fresh));
+                } catch {}
                 setInputText('');
               }}
               className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition"
@@ -264,7 +661,7 @@ export default function ChatCenterPage({
                 value={channelQuery}
                 onChange={(e) => setChannelQuery(e.target.value)}
                 placeholder="Tìm kênh trao đổi..."
-                className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
               />
             </div>
           </div>
@@ -272,6 +669,7 @@ export default function ChatCenterPage({
             {filteredChannels.map((ch) => {
               const Icon = ch.icon;
               const isActive = ch.id === activeChannelId;
+              const hasUnreadSupport = ch.id === 'support' && unreadSupportCount > 0;
               return (
                 <button
                   key={ch.id}
@@ -292,7 +690,12 @@ export default function ChatCenterPage({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1.5">
                       <span className="text-xs font-semibold truncate">{ch.name}</span>
-                      <span className="text-[11px] font-light text-slate-600 shrink-0">{ch.badge}</span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-light text-slate-700 shrink-0">
+                        {hasUnreadSupport && (
+                          <span className="w-2 h-2 rounded-full bg-rose-500" title="Có phản hồi mới" />
+                        )}
+                        <span>{hasUnreadSupport ? `${unreadSupportCount} mới` : ch.badge}</span>
+                      </span>
                     </div>
                     <div className="text-[11px] font-light text-slate-700 truncate mt-0.5">
                       {ch.subtitle}
@@ -308,12 +711,55 @@ export default function ChatCenterPage({
         <section className="lg:col-span-6 xl:col-span-6 flex flex-col min-h-0 bg-white">
           <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
-              <activeChannel.icon className="w-4 h-4 text-[var(--fdl-primary-text)] shrink-0" strokeWidth={1.6} />
+              {activeChannelId === 'support' && selectedTicket ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTicketId(null);
+                    setTicketError('');
+                  }}
+                  className="h-7 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1 shrink-0"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.6} />
+                  <span>Danh sách</span>
+                </button>
+              ) : (
+                <activeChannel.icon className="w-4 h-4 text-[var(--fdl-primary-text)] shrink-0" strokeWidth={1.6} />
+              )}
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-slate-900 truncate">{activeChannel.name}</div>
-                <div className="text-[11px] font-light text-slate-700 truncate">{activeChannel.subtitle}</div>
+                <div className="text-xs font-semibold text-slate-900 truncate">
+                  {activeChannelId === 'support' && selectedTicket
+                    ? `${selectedTicket.id} • ${selectedTicket.subject}`
+                    : activeChannel.name}
+                </div>
+                <div className="text-[11px] font-light text-slate-700 truncate">
+                  {activeChannelId === 'support' && selectedTicket
+                    ? `Trạng thái: ${selectedTicket.status}`
+                    : activeChannel.subtitle}
+                </div>
               </div>
             </div>
+
+            {activeChannelId === 'support' && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <a
+                  href={ZALO_SUPPORT_INFO?.url || 'https://zalo.me/0938134576'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-7 px-2.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                >
+                  <MessageSquareText className="w-3 h-3" strokeWidth={1.6} />
+                  <span>Zalo</span>
+                </a>
+                <a
+                  href="tel:0938134576"
+                  className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                >
+                  <PhoneCall className="w-3 h-3 text-[var(--fdl-primary-text)]" strokeWidth={1.6} />
+                  <span className="hidden sm:inline">0938.134.576</span>
+                </a>
+              </div>
+            )}
           </div>
 
           {/* Message Feed */}
@@ -338,48 +784,16 @@ export default function ChatCenterPage({
                     key={m.id}
                     className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
                   >
-                    <div
-                      className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
-                        m.role === 'user'
-                          ? 'bg-[var(--fdl-primary)] text-white'
-                          : 'bg-slate-50 border border-slate-200/80 text-slate-900'
-                      }`}
-                    >
-                      {m.text}
-                      {m.response?.steps?.length > 0 && (
-                        <ol className="mt-2 pl-4 list-decimal space-y-1 text-[11px] text-slate-700">
-                          {m.response.steps.map((s, idx) => (
-                            <li key={idx}>{s}</li>
-                          ))}
-                        </ol>
-                      )}
-                      {m.response?.actions?.length > 0 && (
-                        <div className="mt-2.5 flex flex-wrap gap-1.5">
-                          {m.response.actions.map((act, idx) => (
-                            <button
-                              key={idx}
-                              type="button"
-                              onClick={() => {
-                                if (act.type === 'tour' && act.tourCtx) {
-                                  onOpenTour?.(act.tourCtx);
-                                } else if (act.targetTab) {
-                                  onNavigate?.(act.targetTab, act.settingsSubTab || null);
-                                }
-                              }}
-                              className="h-7 px-2.5 rounded-lg bg-white border border-slate-200 hover:border-[var(--fdl-primary)] text-[11px] font-semibold text-[var(--fdl-primary-text)] inline-flex items-center gap-1 transition"
-                            >
-                              {act.type === 'tour' ? (
-                                <Compass className="w-3 h-3" strokeWidth={1.6} />
-                              ) : (
-                                <ArrowRight className="w-3 h-3" strokeWidth={1.6} />
-                              )}
-                              <span>{act.label}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <span className="text-[11px] font-light text-slate-500 mt-1 px-1">
+                    {m.role === 'user' ? (
+                      <div className="max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line bg-[var(--fdl-primary)] text-white">
+                        {m.text}
+                      </div>
+                    ) : (
+                      <div className="max-w-[92%] w-full sm:w-auto">
+                        {renderAssistantCard(m.response, m.text)}
+                      </div>
+                    )}
+                    <span className="text-[11px] font-light text-slate-700 mt-1 px-1">
                       {m.createdAtLabel}
                     </span>
                   </div>
@@ -402,7 +816,7 @@ export default function ChatCenterPage({
                         </div>
                         <div className="whitespace-pre-line leading-relaxed">{n.text}</div>
                       </div>
-                      <span className="text-[11px] font-light text-slate-500 mt-1 px-1">
+                      <span className="text-[11px] font-light text-slate-700 mt-1 px-1">
                         {n.createdAtLabel}
                       </span>
                     </div>
@@ -411,32 +825,209 @@ export default function ChatCenterPage({
               </>
             )}
 
-            {activeChannelId === 'support' && (
-              <div className="max-w-md mx-auto my-6 rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-                <div className="text-xs font-semibold text-slate-900">
-                  Hỗ trợ triển khai 1-1 cùng {ZALO_SUPPORT_INFO?.contactName || 'Huỳnh Kiến Cẩm'}
+            {activeChannelId === 'support' && !selectedTicket && (
+              <div className="space-y-4">
+                {/* Step 1: Chatbot Screening Prompt + Quick Topics */}
+                <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-slate-900">
+                      Gửi yêu cầu hỗ trợ kỹ thuật 1-1
+                    </div>
+                    <span className="text-[11px] font-light text-slate-700">
+                      Bước 1: Trợ lý kiểm tra nhanh
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-light text-slate-900 leading-relaxed">
+                    Nhập vấn đề bạn đang gặp ở khung bên dưới hoặc chọn chủ đề gợi ý. Trợ lý sẽ giải đáp tức thì — nếu vẫn cần chuyên viên xử lý, bạn bấm tạo Ticket 2 chiều ngay.
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SUPPORT_QUICK_TOPICS.map((tp) => (
+                      <button
+                        key={tp.id}
+                        type="button"
+                        onClick={() => startSupportScreening(tp.query)}
+                        className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary-border)] text-[11px] font-medium text-slate-700 hover:text-[var(--fdl-primary-text)] transition"
+                      >
+                        {tp.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <p className="text-xs font-light text-slate-800 leading-relaxed">
-                  Hỗ trợ nhập menu/hàng hóa ban đầu, kết nối máy in K58/K80/A5 và đối tác giao hàng GHTK / Viettel Post trực tiếp qua Zalo hoặc điện thoại.
-                </p>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <a
-                    href={ZALO_SUPPORT_INFO?.url || 'https://zalo.me/0938134576'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
-                  >
-                    <MessageSquareText className="w-3.5 h-3.5" strokeWidth={1.6} />
-                    <span>Nhắn Zalo ngay</span>
-                  </a>
-                  <a
-                    href="tel:0938134576"
-                    className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition"
-                  >
-                    <PhoneCall className="w-3.5 h-3.5 text-[var(--fdl-primary)]" strokeWidth={1.6} />
-                    <span>0938.134.576</span>
-                  </a>
+
+                {screeningResolvedNote && (
+                  <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1.5 text-xs text-slate-900 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[var(--fdl-primary-text)] shrink-0" strokeWidth={1.6} />
+                    <span>{screeningResolvedNote}</span>
+                  </div>
+                )}
+
+                {ticketError && (
+                  <div className="border-l-2 border-rose-500 pl-3 py-1.5 text-xs text-rose-700 space-y-2">
+                    <div>{ticketError}</div>
+                  </div>
+                )}
+
+                {/* Step 1 Screening Result Card */}
+                {screeningDraft && (
+                  <div className="rounded-xl border border-[var(--fdl-primary-border)] bg-slate-50/50 p-3.5 space-y-3">
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-light text-slate-700">Câu hỏi của bạn:</div>
+                      <div className="text-xs font-semibold text-slate-900">{screeningDraft.query}</div>
+                    </div>
+
+                    {renderAssistantCard(screeningDraft.response, '', { hideSuggestions: true })}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/80">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setScreeningDraft(null);
+                          setTicketError('');
+                          setScreeningResolvedNote('Tuyệt vời! Rất vui vì hướng dẫn nhanh đã giúp bạn xử lý xong.');
+                        }}
+                        className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" strokeWidth={1.6} />
+                        <span>Vấn đề đã được giải quyết</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={creatingTicket}
+                        onClick={handleCreateSupportTicket}
+                        className="h-8 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                      >
+                        <Ticket className="w-3.5 h-3.5" strokeWidth={1.6} />
+                        <span>{creatingTicket ? 'Đang tạo Ticket...' : 'Vẫn cần gặp CSKH — Tạo Ticket hỗ trợ'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Ticket List */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-900">
+                      Ticket hỗ trợ của cửa hàng ({supportTickets.length})
+                    </span>
+                    {!user?.uid && (
+                      <span className="text-[11px] font-light text-slate-700">
+                        Đăng nhập để lưu &amp; theo dõi Ticket
+                      </span>
+                    )}
+                  </div>
+
+                  {supportTickets.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 py-8 px-4 text-center text-xs font-light text-slate-700">
+                      {user?.uid
+                        ? 'Chưa có Ticket hỗ trợ nào. Nếu trợ lý chưa giải quyết được vấn đề của bạn, hãy bấm "Tạo Ticket hỗ trợ" ở trên.'
+                        : 'Bạn đang ở chế độ Dùng thử. Hãy nhắn Zalo 0938.134.576 hoặc đăng nhập tài khoản để mở Ticket hỗ trợ 2 chiều.'}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white overflow-hidden">
+                      {supportTickets.map((t) => {
+                        const stMeta = getTicketStatusMeta(t.status);
+                        const msgs = Array.isArray(t.messages) ? t.messages : [];
+                        const lastMsg = msgs[msgs.length - 1];
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTicketId(t.id);
+                              setTicketError('');
+                            }}
+                            className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 transition flex items-start justify-between gap-3"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono text-xs font-semibold text-slate-700">
+                                  {t.id}
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                                  <span className={`w-1.5 h-1.5 rounded-full ${stMeta.dotClass}`} />
+                                  <span>{stMeta.label}</span>
+                                </span>
+                                {t.unreadByCustomer && (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                    <span>CSKH vừa trả lời</span>
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs font-semibold text-slate-900 truncate mt-0.5">
+                                {t.subject}
+                              </div>
+                              {lastMsg?.text && (
+                                <div className="text-[11px] font-light text-slate-700 truncate mt-0.5">
+                                  {lastMsg.senderRole === 'admin' ? 'CSKH: ' : 'Bạn: '}
+                                  {lastMsg.text}
+                                </div>
+                              )}
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div className="text-[11px] font-light text-slate-700">
+                                {formatTimeMs(t.lastMessageAtMs)}
+                              </div>
+                              <ChevronRight className="w-3.5 h-3.5 text-slate-400 ml-auto mt-1" strokeWidth={1.6} />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
+              </div>
+            )}
+
+            {activeChannelId === 'support' && selectedTicket && (
+              <div className="space-y-3">
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono font-semibold text-slate-700">{selectedTicket.id}</span>
+                    <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
+                      <span className={`w-1.5 h-1.5 rounded-full ${getTicketStatusMeta(selectedTicket.status).dotClass}`} />
+                      <span>{selectedTicket.status}</span>
+                    </span>
+                  </div>
+                  <div className="font-light text-slate-700 truncate">
+                    {selectedTicket.shopName || 'Cửa hàng'}
+                    {selectedTicket.shopCode ? ` (${selectedTicket.shopCode})` : ''}
+                  </div>
+                </div>
+
+                {ticketError && (
+                  <div className="border-l-2 border-rose-500 pl-3 py-1.5 text-xs text-rose-700">
+                    {ticketError}
+                  </div>
+                )}
+
+                {(Array.isArray(selectedTicket.messages) ? selectedTicket.messages : []).map((msg) => {
+                  const isCust = msg.senderRole === 'customer';
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex flex-col ${isCust ? 'items-end' : 'items-start'}`}
+                    >
+                      <div
+                        className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
+                          isCust
+                            ? 'bg-[var(--fdl-primary)] text-white'
+                            : 'bg-slate-50 border border-slate-200/80 text-slate-900'
+                        }`}
+                      >
+                        {!isCust && (
+                          <div className="text-[11px] font-semibold text-[var(--fdl-primary-text)] mb-0.5">
+                            {msg.senderName || 'CSKH File Đi Làm'}
+                          </div>
+                        )}
+                        <div>{msg.text}</div>
+                      </div>
+                      <span className="text-[11px] font-light text-slate-700 mt-1 px-1">
+                        {formatTimeMs(msg.createdAtMs)}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -444,30 +1035,34 @@ export default function ChatCenterPage({
           </div>
 
           {/* Composer */}
-          {activeChannelId !== 'support' && (
-            <form onSubmit={handleSubmit} className="p-3 border-t border-slate-200 flex items-center gap-2 shrink-0 bg-white">
-              <input
-                ref={inputRef}
-                type="text"
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                placeholder={
-                  activeChannelId === 'assistant'
-                    ? 'Hỏi nhanh số liệu hoặc cách thao tác...'
-                    : 'Nhập tin nhắn bàn giao ca / ghi chú nội bộ...'
-                }
-                className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
-              />
-              <button
-                type="submit"
-                disabled={!inputText.trim() || sendingNote}
-                className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition"
-              >
-                <Send className="w-3.5 h-3.5" strokeWidth={1.6} />
-                <span>Gửi</span>
-              </button>
-            </form>
-          )}
+          <form onSubmit={handleSubmit} className="p-3 border-t border-slate-200 flex items-center gap-2 shrink-0 bg-white">
+            <input
+              ref={inputRef}
+              type="text"
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder={
+                activeChannelId === 'assistant'
+                  ? 'Hỏi nhanh số liệu hoặc cách thao tác...'
+                  : activeChannelId === 'internal'
+                    ? 'Nhập tin nhắn bàn giao ca / ghi chú nội bộ...'
+                    : selectedTicket
+                      ? `Nhắn phản hồi tiếp cho Ticket ${selectedTicket.id}...`
+                      : 'Mô tả vấn đề bạn cần CSKH hỗ trợ...'
+              }
+              className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-base md:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+            />
+            <button
+              type="submit"
+              disabled={!inputText.trim() || sendingNote || sendingReply}
+              className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition"
+            >
+              <Send className="w-3.5 h-3.5" strokeWidth={1.6} />
+              <span>
+                {activeChannelId === 'support' && !selectedTicket ? 'Kiểm tra' : 'Gửi'}
+              </span>
+            </button>
+          </form>
         </section>
 
         {/* Right: Gửi yêu cầu / Thao tác nhanh */}

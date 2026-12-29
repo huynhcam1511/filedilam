@@ -23,7 +23,14 @@ import { sendEmailVerification } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { getIndustryPreset } from '../services/industryPresets';
-import { formatUserIdentity, getEffectiveLimits, getTierDisplayName } from '../services/quota';
+import {
+  buildUsageMeters,
+  calculateSubscriptionMonths,
+  formatUserIdentity,
+  getEffectiveLimits,
+  getPlanExpiryMeta,
+  getTierDisplayName,
+} from '../services/quota';
 import { translateAppError } from '../services/errorMessages';
 
 const BANK_CODE = 'TPB';
@@ -32,16 +39,16 @@ const BANK_ACC = '59215112002';
 const BANK_OWNER = 'HUYNH KIEN CAM';
 
 const MONTHLY_UNIT_PRICES = {
-  go: 19000,
-  plus: 49000,
+  go: 29000,
+  plus: 69000,
   pro: 99000,
   addon_branch: 49000,
   addon_warehouse: 29000,
 };
 
 const PLAN_PRICES = {
-  go: { '3month': 57000, '6month': 114000, yearly: 228000 },
-  plus: { '3month': 147000, '6month': 294000, yearly: 588000 },
+  go: { '3month': 87000, '6month': 174000, yearly: 348000 },
+  plus: { '3month': 207000, '6month': 414000, yearly: 828000 },
   pro: { '3month': 297000, '6month': 594000, yearly: 1188000 },
   addon_branch: { '3month': 147000, '6month': 294000, yearly: 588000 },
   addon_warehouse: { '3month': 87000, '6month': 174000, yearly: 348000 },
@@ -101,25 +108,24 @@ const TIER_CATALOG = [
     tierKey: 'free',
     name: 'Miễn phí',
     badge: '',
-    desc: 'Trải nghiệm trọn quy trình bán hàng hằng ngày',
+    desc: 'Khởi đầu trọn quy trình bán hàng hằng ngày',
     monthlyPrice: '0đ',
-    unit: '/ mãi mãi',
+    unit: '/ tháng',
     lead: 'Gói Miễn phí bao gồm:',
     bullets: [
-      '300 đơn hàng / tháng • 80 đơn / tuần',
-      'Tối đa 100 sản phẩm & nguyên liệu',
-      '1 Chủ tiệm • 1 chi nhánh • 1 kho hàng',
-      '1 thiết bị đăng nhập đồng thời',
+      '1.500 đơn hàng / tháng • Không giới hạn tuần',
+      'Tối đa 200 sản phẩm & nguyên liệu',
+      '1 Chủ tiệm + 1 Nhân viên đăng nhập',
+      'Chủ tối đa 3 thiết bị • NV 1 thiết bị/tài khoản',
+      '1 chi nhánh bán hàng • 1 kho hàng',
       'Đủ 8 phân hệ quản lý bán hàng lõi',
+      'Mở Ca làm, Tự trừ kho BOM & Combo',
       'Quầy POS 0 giây & tìm nhanh viết tắt',
       'Tạo mã VietQR tự động theo từng đơn',
-      'Giữ nhiều hóa đơn & bán giao hàng',
       'In hóa đơn K58, K80, A5, A4 & RawBT',
       'Quản lý tồn kho, nhập hàng & nhà cung cấp',
-      'Theo dõi công nợ khách hàng & NCC',
       'Sổ Thu – Chi & báo cáo Lãi / Lỗ thực tế',
-      'Quản lý nhóm khách hàng & tích điểm',
-      '5 lượt / tháng xuất Excel & báo cáo',
+      '30 lượt / tháng xuất Excel & báo cáo',
     ],
     cta: 'Tiếp tục dùng 0đ',
     highlight: false,
@@ -130,25 +136,24 @@ const TIER_CATALOG = [
     name: 'Cơ bản',
     badge: '',
     desc: 'Mở rộng cho tiệm bán đều & có nhân viên phụ ca',
-    monthlyPrice: '19.000đ',
+    monthlyPrice: '29.000đ',
     unit: '/tháng',
     lead: 'Mọi quyền lợi gói Miễn phí, cộng thêm:',
     bullets: [
-      '1.500 đơn hàng / tháng • 450 đơn / tuần',
-      'Tối đa 300 sản phẩm & nguyên liệu',
-      'Thêm 2 tài khoản Thu ngân đăng nhập',
-      '3 thiết bị hoạt động đồng thời',
+      '4.000 đơn hàng / tháng • Không giới hạn tuần',
+      'Tối đa 600 sản phẩm & nguyên liệu',
+      '1 Chủ + 3 Nhân viên đăng nhập riêng',
+      'Chủ tối đa 4 thiết bị • NV 1 thiết bị/tài khoản',
       '1 chi nhánh bán hàng • 1 kho hàng',
       'Mở đủ 8 phân hệ lõi & toàn bộ báo cáo',
       'Quầy POS 0 giây, giữ đơn & tạo VietQR',
       'In hóa đơn K58 / K80 / A5 / A4 & RawBT',
       'Mở ca, chốt ca & bàn giao két tiền mặt',
-      'Xếp lịch ca tuần & chấm công nhân viên',
-      'Tính bảng lương tháng & hoa hồng tự động',
+      'Xếp lịch ca tuần, chấm công & bảng lương',
       'Quản lý khuyến mãi & bảng giá / thực đơn',
       'Theo dõi công nợ khách quen & nhà cung cấp',
       'Tùy chỉnh màu thương hiệu & mẫu phiếu in',
-      '10 lượt / tháng xuất Excel & báo cáo',
+      '80 lượt / tháng xuất Excel & báo cáo',
     ],
     cta: 'Chọn gói Cơ bản',
     highlight: false,
@@ -159,25 +164,25 @@ const TIER_CATALOG = [
     name: 'Nâng cao',
     badge: 'Phổ biến nhất',
     desc: 'Cho cửa hàng nhiều mã hàng & bán đa kênh',
-    monthlyPrice: '49.000đ',
+    monthlyPrice: '69.000đ',
     unit: '/tháng',
     lead: 'Mọi quyền lợi gói Cơ bản, cộng thêm:',
     bullets: [
-      '3.000 đơn hàng / tháng • 900 đơn / tuần',
-      'Tối đa 1.000 sản phẩm & nguyên liệu',
+      '8.000 đơn hàng / tháng • Không giới hạn tuần',
+      'Tối đa 2.000 sản phẩm & nguyên liệu',
       '2 Quản lý & 8 Nhân viên (10 tài khoản)',
-      '8 thiết bị hoạt động đồng thời',
+      'Chủ tối đa 4 thiết bị • NV 1 thiết bị/tài khoản',
       '1 chi nhánh bán hàng • 1 kho hàng',
+      'Đẩy đơn ĐVVC 2 chiều (GHTK, VTP, GHN)',
+      'Đối soát tiền thu hộ COD đa đơn vị',
+      'Ma trận phân quyền chi tiết theo vai trò',
       'Tự trừ kho nguyên liệu theo định lượng BOM',
       'Lệnh sản xuất, lắp ráp & đóng gói Combo',
       'Nhóm lựa chọn, Topping & biến thể món',
-      'Đối soát tiền thu hộ COD nhiều đơn vị',
-      'Ma trận phân quyền chi tiết theo vai trò',
       'Quản lý đặt lịch, lịch hẹn & tiền cọc',
-      'Xếp lịch ca, chấm công, OT & bảng lương',
       'Thẻ thành viên, tích điểm & chiết khấu nhóm',
       '6 báo cáo phân tích chuyên sâu & dòng tiền',
-      '20 lượt / tháng xuất Excel & báo cáo',
+      '200 lượt / tháng xuất Excel & báo cáo',
       'Ưu tiên hỗ trợ cài đặt danh mục 1-1',
     ],
     cta: 'Chọn gói Nâng cao',
@@ -188,23 +193,23 @@ const TIER_CATALOG = [
     tierKey: 'pro',
     name: 'Chuyên nghiệp',
     badge: '',
-    desc: 'Tối đa kiểm soát cho đội ngũ & nhiều chi nhánh',
+    desc: 'Tối đa kiểm soát cho đội ngũ & vận hành chuẩn',
     monthlyPrice: '99.000đ',
     unit: '/tháng',
     lead: 'Mọi quyền lợi gói Nâng cao, cộng thêm:',
     bullets: [
-      '10.000 đơn hàng / tháng • Không giới hạn tuần',
+      '20.000 đơn hàng / tháng • Không giới hạn tuần',
       'Tối đa 5.000 sản phẩm & nguyên liệu',
       '5 Quản lý & 35 Nhân viên (40 tài khoản)',
-      'Không giới hạn thiết bị đăng nhập đồng thời',
-      'Tới 5 chi nhánh bán hàng & 5 kho hàng',
+      'Chủ tối đa 4 thiết bị • NV 1 thiết bị/tài khoản',
+      '1 chi nhánh • 1 kho (mở thêm qua Add-on)',
       'Khóa tọa độ GPS chấm công & bán tại tiệm',
       'Nhật ký thao tác chống sửa, xóa đơn ngầm',
       'Đăng xuất thiết bị nhân viên từ xa 1 chạm',
       'Khóa sổ kế toán chống chỉnh lùi ngày',
       'Xác thực mật khẩu khi xuất dữ liệu Excel',
       'Tự trừ kho định lượng BOM & lệnh sản xuất',
-      'Đối soát COD, công nợ & sổ quỹ đa chi nhánh',
+      'Đối soát COD, công nợ & sổ quỹ chi tiết',
       '6 báo cáo phân tích chuyên sâu & P&L',
       'Tích điểm thành viên & phân hạng nhóm khách',
       'Không giới hạn xuất Excel & báo cáo',
@@ -220,30 +225,30 @@ const COMPARISON_GROUPS = [
     id: 'sales',
     title: 'Bán hàng & Hóa đơn',
     rows: [
-      { label: 'Số đơn hàng mỗi tháng', free: '300 đơn', go: '1.500 đơn', plus: '3.000 đơn', pro: '10.000 đơn' },
+      { label: 'Số đơn hàng mỗi tháng', free: '1.500 đơn', go: '4.000 đơn', plus: '8.000 đơn', pro: '20.000 đơn' },
       { label: 'Quầy POS bán hàng 0 giây & tạo mã VietQR', free: true, go: true, plus: true, pro: true },
       { label: 'In hóa đơn K58 / K80 / A5 / A4 & RawBT', free: true, go: true, plus: true, pro: true },
       { label: 'Giữ nhiều hóa đơn & Bán giao hàng COD', free: true, go: true, plus: true, pro: true },
-      { label: 'Đối soát tiền thu hộ COD đa đơn vị', free: false, go: false, plus: true, pro: true },
+      { label: 'Đẩy ĐVVC 2 chiều & Đối soát COD đa đơn vị', free: false, go: false, plus: true, pro: true },
     ],
   },
   {
     id: 'inventory',
     title: 'Kho hàng & Định lượng',
     rows: [
-      { label: 'Số sản phẩm & nguyên liệu', free: '100 mã', go: '300 mã', plus: '1.000 mã', pro: '5.000 mã' },
+      { label: 'Số sản phẩm & nguyên liệu', free: '200 mã', go: '600 mã', plus: '2.000 mã', pro: '5.000 mã' },
       { label: 'Cảnh báo sắp hết hàng & Nhập hàng NCC', free: true, go: true, plus: true, pro: true },
-      { label: 'Tự trừ kho nguyên liệu theo định lượng BOM', free: false, go: false, plus: true, pro: true },
-      { label: 'Lệnh sản xuất / đóng gói combo', free: false, go: false, plus: true, pro: true },
+      { label: 'Tự trừ kho nguyên liệu theo định lượng BOM', free: true, go: true, plus: true, pro: true },
+      { label: 'Lệnh sản xuất / đóng gói combo', free: true, go: true, plus: true, pro: true },
     ],
   },
   {
     id: 'hr',
     title: 'Nhân sự & Phân quyền',
     rows: [
-      { label: 'Tài khoản nhân sự đăng nhập riêng', free: '1 Chủ tiệm', go: '2 Nhân viên', plus: '2 Quản lý + 8 NV', pro: '5 Quản lý + 35 NV' },
-      { label: 'Số thiết bị hoạt động đồng thời', free: '1 thiết bị', go: '3 thiết bị', plus: '8 thiết bị', pro: 'Không giới hạn' },
-      { label: 'Xếp lịch ca tuần, chấm công & tính lương', free: false, go: true, plus: true, pro: true },
+      { label: 'Tài khoản nhân sự đăng nhập riêng', free: '1 Chủ + 1 NV', go: '3 Nhân viên', plus: '2 Quản lý + 8 NV', pro: '5 Quản lý + 35 NV' },
+      { label: 'Thiết bị đồng thời theo tài khoản', free: 'Chủ 3 • NV 1/TK', go: 'Chủ 4 • NV 1/TK', plus: 'Chủ 4 • NV 1/TK', pro: 'Chủ 4 • NV 1/TK' },
+      { label: 'Xếp lịch ca tuần, chấm công & tính lương', free: true, go: true, plus: true, pro: true },
       { label: 'Ma trận phân quyền chi tiết theo vai trò', free: false, go: false, plus: true, pro: true },
     ],
   },
@@ -251,9 +256,9 @@ const COMPARISON_GROUPS = [
     id: 'reports',
     title: 'Chi nhánh, Kho & Bảo mật',
     rows: [
-      { label: 'Số chi nhánh & kho hàng mặc định', free: '1 CN • 1 Kho', go: '1 CN • 1 Kho', plus: '1 CN • 1 Kho', pro: '5 CN • 5 Kho' },
+      { label: 'Số chi nhánh & kho hàng mặc định', free: '1 CN • 1 Kho', go: '1 CN • 1 Kho', plus: '1 CN • 1 Kho', pro: '1 CN • 1 Kho' },
       { label: 'Sổ Thu – Chi, Công nợ & Báo cáo Lời / Lỗ', free: true, go: true, plus: true, pro: true },
-      { label: 'Xuất Excel & báo cáo nâng cao', free: '5 lượt/tháng', go: '10 lượt/tháng', plus: '20 lượt/tháng', pro: 'Không giới hạn' },
+      { label: 'Xuất Excel & báo cáo nâng cao', free: '30 lượt/tháng', go: '80 lượt/tháng', plus: '200 lượt/tháng', pro: 'Không giới hạn' },
       { label: 'Khóa định vị GPS & Nhật ký thao tác chống gian lận', free: false, go: false, plus: false, pro: true },
     ],
   },
@@ -274,10 +279,12 @@ function isSafeHttpUrl(url) {
 }
 
 function parseInitialPlanSelection(rawPlanId) {
-  const clean = String(rawPlanId || '').trim().toLowerCase();
+  const rawClean = String(rawPlanId || '').trim().toLowerCase();
+  const clean = rawClean.startsWith('renew_') ? rawClean.slice(6) : rawClean;
   if (!clean) {
-    return { active: false, tierKey: '', cycle: '6month', addonBranch: 0, addonWarehouse: 0 };
+    return { active: false, isRenew: false, tierKey: '', cycle: '6month', addonBranch: 0, addonWarehouse: 0 };
   }
+  const isRenew = rawClean.startsWith('renew_');
   const parseCycle = (str) => {
     if (str.includes('3month')) return '3month';
     if (str.includes('6month')) return '6month';
@@ -286,16 +293,16 @@ function parseInitialPlanSelection(rawPlanId) {
   };
   const cyc = parseCycle(clean);
   if (clean.startsWith('addon_branch') || clean.startsWith('webapp_addon_branch')) {
-    return { active: true, tierKey: '', cycle: cyc, addonBranch: 1, addonWarehouse: 0 };
+    return { active: true, isRenew: false, tierKey: '', cycle: cyc, addonBranch: 1, addonWarehouse: 0 };
   }
   if (clean.startsWith('addon_warehouse') || clean.startsWith('webapp_addon_warehouse')) {
-    return { active: true, tierKey: '', cycle: cyc, addonBranch: 0, addonWarehouse: 1 };
+    return { active: true, isRenew: false, tierKey: '', cycle: cyc, addonBranch: 0, addonWarehouse: 1 };
   }
   const m = clean.match(/^(?:webapp_plan_)?(go|plus|pro)(?:_3month|_6month|_yearly|_2year)?$/);
   if (m) {
-    return { active: true, tierKey: m[1], cycle: cyc, addonBranch: 0, addonWarehouse: 0 };
+    return { active: true, isRenew, tierKey: m[1], cycle: cyc, addonBranch: 0, addonWarehouse: 0 };
   }
-  return { active: false, tierKey: '', cycle: '6month', addonBranch: 0, addonWarehouse: 0 };
+  return { active: false, isRenew: false, tierKey: '', cycle: '6month', addonBranch: 0, addonWarehouse: 0 };
 }
 
 function renderComparisonCell(val, highlight = false) {
@@ -427,8 +434,15 @@ export default function PricingSection({
   usage = null,
   productsCount,
   monthlyOrdersCount,
+  staffCount,
+  devicesCount,
   branchesCount,
   warehousesCount,
+  proActionsCount,
+  hasPriorPaidBaseOrder = false,
+  firstTimeBonusMonths = 1,
+  autoCheckout = false,
+  renewMode = false,
   onSelectFree,
   onRequireLogin,
   onUpgradeSuccess,
@@ -441,6 +455,7 @@ export default function PricingSection({
   const [addonBranchQty, setAddonBranchQty] = useState(initialParsed.addonBranch);
   const [addonWarehouseQty, setAddonWarehouseQty] = useState(initialParsed.addonWarehouse);
   const [expandedCards, setExpandedCards] = useState({});
+  const autoTriggeredSeqRef = useRef('');
 
   useEffect(() => {
     if (!initialPlanId) return;
@@ -687,6 +702,24 @@ export default function PricingSection({
   const warehouseAddonAmount = Math.max(0, addonWarehouseQty) * warehouseUnitAmount;
   const totalAmount = basePlanAmount + branchAddonAmount + warehouseAddonAmount;
 
+  const isFirstPaidOrderForCalc = Boolean(selectedTierKey) && !hasPriorPaidBaseOrder;
+  const activeBonusSummary = calculateSubscriptionMonths({
+    cycleId: activeCycleMeta.id,
+    isFirstPaidOrder: isFirstPaidOrderForCalc,
+    firstTimeBonusMonths,
+  });
+
+  const rawBaseTier = String(entitlement?.tier || '').trim().toLowerCase();
+  const isRenewablePaidBase = rawBaseTier === 'go' || rawBaseTier === 'plus' || rawBaseTier === 'pro';
+  const expiryMeta = getPlanExpiryMeta(normCur || rawBaseTier || 'free', entitlement);
+  const remainingDays =
+    selectedTierKey &&
+    isRenewablePaidBase &&
+    expiryMeta.daysLeft !== null &&
+    expiryMeta.daysLeft > 0
+      ? expiryMeta.daysLeft
+      : 0;
+
   const checkoutSummaryTitle = useMemo(() => {
     const parts = [];
     if (selectedTierObj) {
@@ -704,31 +737,40 @@ export default function PricingSection({
     return parts.join(' ');
   }, [selectedTierObj, activeCycleMeta.shortLabel, addonBranchQty, addonWarehouseQty]);
 
-  const handleCreateInAppOrder = async () => {
-    if (!user || totalAmount <= 0) return;
+  const handleCreateInAppOrder = async (tierOverride = null, cycleOverride = null) => {
+    const effTierKey = tierOverride !== null ? tierOverride : selectedTierKey;
+    const effCycleMeta = CYCLE_MAP[cycleOverride] || activeCycleMeta;
+    const effBaseAmt = effTierKey ? PLAN_PRICES[effTierKey]?.[effCycleMeta.id] || 0 : 0;
+    const effBranchQty = tierOverride !== null ? 0 : Math.max(0, addonBranchQty);
+    const effWhQty = tierOverride !== null ? 0 : Math.max(0, addonWarehouseQty);
+    const effBranchAmt = effBranchQty * (PLAN_PRICES.addon_branch?.[effCycleMeta.id] || 0);
+    const effWhAmt = effWhQty * (PLAN_PRICES.addon_warehouse?.[effCycleMeta.id] || 0);
+    const effTotalAmt = effBaseAmt + effBranchAmt + effWhAmt;
+
+    if (!user || effTotalAmt <= 0) return;
     setOrderError('');
 
     const orderItems = [];
-    if (selectedTierKey && PLAN_PRICES[selectedTierKey]) {
+    if (effTierKey && PLAN_PRICES[effTierKey]) {
       orderItems.push({
-        product_id: `webapp_plan_${selectedTierKey}${activeCycleMeta.suffix}`,
+        product_id: `webapp_plan_${effTierKey}${effCycleMeta.suffix}`,
         qty: 1,
         product_type: 'web_app',
         webapp_industry: industryId || 'retail_fnb',
       });
     }
-    if (addonBranchQty > 0) {
+    if (effBranchQty > 0) {
       orderItems.push({
-        product_id: `webapp_addon_branch${activeCycleMeta.suffix}`,
-        qty: addonBranchQty,
+        product_id: `webapp_addon_branch${effCycleMeta.suffix}`,
+        qty: effBranchQty,
         product_type: 'web_app',
         webapp_industry: industryId || 'retail_fnb',
       });
     }
-    if (addonWarehouseQty > 0) {
+    if (effWhQty > 0) {
       orderItems.push({
-        product_id: `webapp_addon_warehouse${activeCycleMeta.suffix}`,
-        qty: addonWarehouseQty,
+        product_id: `webapp_addon_warehouse${effCycleMeta.suffix}`,
+        qty: effWhQty,
         product_type: 'web_app',
         webapp_industry: industryId || 'retail_fnb',
       });
@@ -739,6 +781,16 @@ export default function PricingSection({
       setOrderError('Vui lòng chọn ít nhất 1 gói dịch vụ hoặc tiện ích mở rộng.');
       return;
     }
+
+    const effTierObj = TIER_CATALOG.find((t) => t.tierKey === effTierKey) || null;
+    const summaryParts = [];
+    if (effTierObj) summaryParts.push(`Gói ${effTierObj.name} (${effCycleMeta.shortLabel})`);
+    if (effBranchQty > 0) summaryParts.push(`${effTierObj ? `+ ${effBranchQty}` : `Mua thêm ${effBranchQty}`} Chi nhánh`);
+    if (effWhQty > 0) summaryParts.push(`${effTierObj || effBranchQty > 0 ? `+ ${effWhQty}` : `Mua thêm ${effWhQty}`} Kho`);
+    const effSummaryTitle =
+      !effTierObj && summaryParts.length > 0
+        ? `${summaryParts.join(' ')} (${effCycleMeta.shortLabel})`
+        : summaryParts.join(' ');
 
     setCreatingOrder(true);
     try {
@@ -789,9 +841,9 @@ export default function PricingSection({
         },
         body: JSON.stringify({
           product_id: filteredItems[0].product_id,
-          product_name: checkoutSummaryTitle,
+          product_name: effSummaryTitle || checkoutSummaryTitle,
           product_type: 'web_app',
-          amount: totalAmount,
+          amount: effTotalAmt,
           items: filteredItems,
           customer_email: checkoutEmail,
           customer_name: user.displayName || '',
@@ -816,6 +868,35 @@ export default function PricingSection({
       setCreatingOrder(false);
     }
   };
+
+  const handleOneClickRenew = () => {
+    if (!isRenewablePaidBase) return;
+    const renewTier = rawBaseTier;
+    const renewCycle = CYCLE_MAP[entitlement?.billingCycle] ? entitlement.billingCycle : '6month';
+    setSelectedTierKey(renewTier);
+    setBillingCycle(renewCycle);
+    setAddonBranchQty(0);
+    setAddonWarehouseQty(0);
+    setInCheckoutStep(true);
+    setActiveOrder(null);
+    setPaidSuccess(false);
+    setOrderError('');
+    if (user && isValidRealEmail(activeRealEmail)) {
+      handleCreateInAppOrder(renewTier, renewCycle);
+    }
+  };
+
+  useEffect(() => {
+    const shouldAuto = Boolean(autoCheckout || renewMode || initialParsed.isRenew);
+    if (!shouldAuto || !initialParsed.active) return;
+    const seqKey = `${initialPlanId}:${initialPlanSeq}`;
+    if (autoTriggeredSeqRef.current === seqKey) return;
+    if (!user || !isValidRealEmail(activeRealEmail)) return;
+    const targetTier = initialParsed.tierKey || (isRenewablePaidBase ? rawBaseTier : '');
+    if (!targetTier) return;
+    autoTriggeredSeqRef.current = seqKey;
+    handleCreateInAppOrder(targetTier, initialParsed.cycle);
+  }, [autoCheckout, renewMode, initialParsed.active, initialParsed.isRenew, initialParsed.tierKey, initialParsed.cycle, initialPlanId, initialPlanSeq, user, activeRealEmail, isRenewablePaidBase, rawBaseTier]);
 
   const handleCopy = (label, text) => {
     try {
@@ -1050,15 +1131,15 @@ export default function PricingSection({
                     </div>
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold">
                       <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                      {activeCycleMeta.durationLabel}
+                      {activeBonusSummary.totalMonths} tháng ({activeBonusSummary.durationDays} ngày)
                     </span>
                   </div>
 
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {[
                       { id: '', label: 'Chỉ mua thêm' },
-                      { id: 'go', label: 'Cơ bản (19k/th)' },
-                      { id: 'plus', label: 'Nâng cao (49k/th)' },
+                      { id: 'go', label: 'Cơ bản (29k/th)' },
+                      { id: 'plus', label: 'Nâng cao (69k/th)' },
                       { id: 'pro', label: 'Chuyên nghiệp (99k/th)' },
                     ].map((opt) => {
                       const active = selectedTierKey === opt.id;
@@ -1093,6 +1174,11 @@ export default function PricingSection({
                         ? PLAN_PRICES[selectedTierKey]?.[cyc.id] || 0
                         : addonBranchQty * (PLAN_PRICES.addon_branch?.[cyc.id] || 0) +
                           addonWarehouseQty * (PLAN_PRICES.addon_warehouse?.[cyc.id] || 0);
+                      const cycBonus = calculateSubscriptionMonths({
+                        cycleId: cyc.id,
+                        isFirstPaidOrder: Boolean(selectedTierKey) && !hasPriorPaidBaseOrder,
+                        firstTimeBonusMonths,
+                      });
                       return (
                         <button
                           key={cyc.id}
@@ -1111,7 +1197,7 @@ export default function PricingSection({
                         >
                           <div className="flex items-start justify-between gap-2 w-full">
                             <span className="text-xs font-bold font-heading text-slate-900 leading-snug">
-                              {cyc.label}
+                              {cyc.paidMonths} tháng
                             </span>
                             <span
                               className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
@@ -1125,8 +1211,20 @@ export default function PricingSection({
                             <div className="text-base font-bold font-heading tracking-tight tabular-nums text-slate-900">
                               {previewAmt > 0 ? formatVnd(previewAmt) : `${cyc.paidMonths} tháng`}
                             </div>
-                            <div className="text-[11px] font-light text-slate-900 mt-0.5">
-                              Thời hạn {cyc.durationLabel}
+                            <div className="text-[11px] font-light text-slate-900 mt-1 space-y-0.5">
+                              {cycBonus.cycleBonusMonths > 0 && (
+                                <div className="font-medium text-[var(--fdl-primary-text)]">
+                                  Ưu đãi chu kỳ ({cycBonus.paidMonths}T): +{cycBonus.cycleBonusMonths} tháng
+                                </div>
+                              )}
+                              {cycBonus.firstTimeBonusMonths > 0 && (
+                                <div className="font-medium text-[var(--fdl-primary-text)]">
+                                  Tặng kích hoạt lần đầu: +{cycBonus.firstTimeBonusMonths} tháng
+                                </div>
+                              )}
+                              <div>
+                                Tổng thời hạn: <strong className="font-semibold text-slate-900">{cycBonus.totalMonths} tháng ({cycBonus.durationDays} ngày)</strong>
+                              </div>
                             </div>
                           </div>
                         </button>
@@ -1321,11 +1419,32 @@ export default function PricingSection({
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-light text-slate-900">Chu kỳ</span>
+                  <span className="font-light text-slate-900">Chu kỳ thanh toán</span>
+                  <span className="font-semibold text-slate-900">{activeBonusSummary.paidMonths} tháng</span>
+                </div>
+                {activeBonusSummary.cycleBonusMonths > 0 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-light text-slate-900">Ưu đãi chu kỳ ({activeBonusSummary.paidMonths}T)</span>
+                    <span className="font-semibold text-[var(--fdl-primary-text)]">+{activeBonusSummary.cycleBonusMonths} tháng</span>
+                  </div>
+                )}
+                {activeBonusSummary.firstTimeBonusMonths > 0 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-light text-slate-900">Tặng kích hoạt lần đầu</span>
+                    <span className="font-semibold text-[var(--fdl-primary-text)]">+{activeBonusSummary.firstTimeBonusMonths} tháng</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-light text-slate-900">Tổng thời hạn nhận được</span>
                   <span className="font-semibold text-slate-900">
-                    {activeCycleMeta.label} ({activeCycleMeta.durationLabel})
+                    {activeBonusSummary.totalMonths} tháng ({activeBonusSummary.durationDays} ngày)
                   </span>
                 </div>
+                {remainingDays > 0 && (
+                  <div className="border-l-2 border-[var(--fdl-primary)] pl-2.5 py-1 text-[11px] font-medium text-slate-900">
+                    Cộng dồn thêm {remainingDays} ngày còn lại từ gói hiện tại (không mất ngày dư).
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-light text-slate-900">Ngành áp dụng</span>
                   <span className="font-semibold text-slate-900">{industryLabel}</span>
@@ -1457,7 +1576,7 @@ export default function PricingSection({
                   <button
                     type="button"
                     disabled={creatingOrder || totalAmount <= 0}
-                    onClick={handleCreateInAppOrder}
+                    onClick={() => handleCreateInAppOrder()}
                     className="w-full h-11 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition"
                   >
                     {creatingOrder ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
@@ -1532,43 +1651,36 @@ export default function PricingSection({
     );
   }
 
-  // ==================== BƯỚC 1: BẢNG GIÁ 4 GÓI + 4 METERS + SO SÁNH + MỞ RỘNG + AFFILIATE ====================
-  const resolvedUsage = usage || {
-    productsCount: productsCount ?? 0,
-    monthlyOrdersCount: monthlyOrdersCount ?? 0,
-    branchesCount: branchesCount ?? 1,
-    warehousesCount: warehousesCount ?? 1,
+  // ==================== BƯỚC 1: BẢNG GIÁ 4 GÓI + 7 METERS + SO SÁNH + MỞ RỘNG + AFFILIATE ====================
+  const resolvedUsage = {
+    productsCount: Number(productsCount ?? usage?.productsCount ?? usage?.products ?? 0),
+    monthlyOrdersCount: Number(
+      monthlyOrdersCount ?? usage?.monthlyOrdersCount ?? usage?.monthlyOrders ?? usage?.ordersCount ?? 0
+    ),
+    staffCount: Number(staffCount ?? usage?.staffCount ?? 0),
+    devicesCount: Number(devicesCount ?? usage?.devicesCount ?? 1),
+    branchesCount: Number(branchesCount ?? usage?.branchesCount ?? usage?.branches ?? 1),
+    warehousesCount: Number(warehousesCount ?? usage?.warehousesCount ?? usage?.warehouses ?? 1),
+    proActionsCount: Number(proActionsCount ?? usage?.proActionsCount ?? 0),
   };
 
-  const extraBranchesCount = Math.max(0, Number(entitlement?.extraBranches || 0));
-  const extraWarehousesCount = Math.max(0, Number(entitlement?.extraWarehouses || 0));
+  const meterItems = buildUsageMeters({
+    limits: effectiveLimits,
+    productsCount: resolvedUsage.productsCount,
+    monthlyOrdersCount: resolvedUsage.monthlyOrdersCount,
+    staffCount: resolvedUsage.staffCount,
+    devicesCount: resolvedUsage.devicesCount,
+    branchesCount: resolvedUsage.branchesCount,
+    warehousesCount: resolvedUsage.warehousesCount,
+    proActionsCount: resolvedUsage.proActionsCount,
+    entitlement,
+  });
 
-  const meterItems = [
-    {
-      label: 'Sản phẩm',
-      used: Number(resolvedUsage.productsCount ?? resolvedUsage.products ?? 0),
-      max: Number(effectiveLimits?.maxProducts ?? 100),
-      extraNote: '',
-    },
-    {
-      label: 'Đơn hàng / tháng',
-      used: Number(resolvedUsage.monthlyOrdersCount ?? resolvedUsage.monthlyOrders ?? resolvedUsage.ordersCount ?? 0),
-      max: Number(effectiveLimits?.monthlyOrders ?? 300),
-      extraNote: '',
-    },
-    {
-      label: 'Chi nhánh',
-      used: Number(resolvedUsage.branchesCount ?? resolvedUsage.branches ?? 1),
-      max: Number(effectiveLimits?.maxBranches ?? 1),
-      extraNote: extraBranchesCount > 0 ? `+${extraBranchesCount} đã mua thêm` : '',
-    },
-    {
-      label: 'Kho hàng',
-      used: Number(resolvedUsage.warehousesCount ?? resolvedUsage.warehouses ?? 1),
-      max: Number(effectiveLimits?.maxWarehouses ?? 1),
-      extraNote: extraWarehousesCount > 0 ? `+${extraWarehousesCount} đã mua thêm` : '',
-    },
-  ];
+  const warningMeters = meterItems.filter((m) => m.isWarning || m.isExhausted);
+  const hasUsageAlert = warningMeters.length > 0;
+  const nextUpgradeTierKey =
+    normCur === 'free' ? 'go' : normCur === 'go' ? 'plus' : normCur === 'plus' || normCur === 'starter' ? 'pro' : '';
+  const nextUpgradeTierObj = TIER_CATALOG.find((t) => t.tierKey === nextUpgradeTierKey) || null;
 
   const DEFAULT_VISIBLE_CAPABILITIES = 6;
 
@@ -1580,12 +1692,24 @@ export default function PricingSection({
           <div className="text-xs font-light text-slate-900">
             Mở đủ 8 phân hệ lõi ở mọi gói • Đổi gói giữ nguyên 100% dữ liệu cửa hàng
           </div>
-          {normCur ? (
-            <div className="text-xs font-light text-slate-900">
-              Gói hiện tại:{' '}
-              <strong className="font-semibold text-slate-900">{getTierDisplayName(normCur)}</strong>
-            </div>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {normCur && (
+              <div className="text-xs font-light text-slate-900">
+                Gói hiện tại:{' '}
+                <strong className="font-semibold text-slate-900">{getTierDisplayName(normCur)}</strong>
+                {expiryMeta.dateStr ? ` (${expiryMeta.label} • hết hạn ${expiryMeta.dateStr})` : ''}
+              </div>
+            )}
+            {isRenewablePaidBase && (
+              <button
+                type="button"
+                onClick={handleOneClickRenew}
+                className="h-8 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0"
+              >
+                <span>Gia hạn ngay 1 chạm</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1692,7 +1816,7 @@ export default function PricingSection({
         </div>
       </div>
 
-      {/* 2. 4 METERS MỨC SỬ DỤNG THỰC TẾ */}
+      {/* 2. 7 METERS MỨC SỬ DỤNG THỰC TẾ */}
       <section className="space-y-3" aria-label="Mức sử dụng hiện tại">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -1706,33 +1830,71 @@ export default function PricingSection({
           </div>
         </div>
 
+        {(hasUsageAlert || expiryMeta.isExpiringSoon) && (
+          <div className="border-l-2 border-amber-500 pl-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-900">
+            <div className="space-y-0.5">
+              {hasUsageAlert && (
+                <div>
+                  <strong className="font-semibold text-amber-700">Sắp chạm ngưỡng hạn mức:</strong>{' '}
+                  {warningMeters.map((m) => `${m.label} (${m.pct}%)`).join(', ')}.
+                </div>
+              )}
+              {expiryMeta.isExpiringSoon && (
+                <div>
+                  <strong className="font-semibold text-amber-700">Thời hạn gói:</strong>{' '}
+                  {expiryMeta.label}
+                  {expiryMeta.dateStr ? ` (Hết hạn ${expiryMeta.dateStr})` : ''}. Gia hạn sớm để cộng dồn ngày sử dụng.
+                </div>
+              )}
+            </div>
+            {isRenewablePaidBase && expiryMeta.isExpiringSoon ? (
+              <button
+                type="button"
+                onClick={handleOneClickRenew}
+                className="h-8 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition shrink-0"
+              >
+                Gia hạn ngay 1 chạm
+              </button>
+            ) : nextUpgradeTierObj ? (
+              <button
+                type="button"
+                onClick={() => handleSelectTier(nextUpgradeTierObj)}
+                className="h-8 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold transition shrink-0"
+              >
+                Nâng cấp {nextUpgradeTierObj.name}
+              </button>
+            ) : null}
+          </div>
+        )}
+
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {meterItems.map((m) => {
             const isUnlimited = m.max === -1;
-            const pct = isUnlimited
-              ? 15
-              : m.max > 0
-              ? Math.min(100, Math.round((m.used / m.max) * 100))
-              : m.used > 0
-              ? 100
-              : 0;
             const barColor =
-              !isUnlimited && pct >= 100
+              !isUnlimited && m.isExhausted
                 ? 'bg-rose-500'
-                : !isUnlimited && pct >= 85
+                : !isUnlimited && m.isWarning
                 ? 'bg-amber-500'
                 : 'bg-[var(--fdl-primary)]';
 
             return (
-              <div key={m.label} className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+              <div key={m.key || m.label} className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-medium text-slate-900 truncate">{m.label}</span>
-                  <span className="font-semibold tabular-nums text-slate-900 whitespace-nowrap shrink-0">
+                  <span
+                    className={`font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+                      !isUnlimited && m.isExhausted
+                        ? 'text-rose-600'
+                        : !isUnlimited && m.isWarning
+                        ? 'text-amber-700'
+                        : 'text-slate-900'
+                    }`}
+                  >
                     {m.used.toLocaleString('vi-VN')} / {isUnlimited ? '∞' : m.max.toLocaleString('vi-VN')}
                   </span>
                 </div>
                 <div className="h-1.5 w-full rounded-sm bg-slate-100 overflow-hidden">
-                  <div className={`h-full rounded-sm transition-all ${barColor}`} style={{ width: `${pct}%` }} />
+                  <div className={`h-full rounded-sm transition-all ${barColor}`} style={{ width: `${m.pct}%` }} />
                 </div>
                 {m.extraNote && (
                   <div className="text-[11px] font-medium text-[var(--fdl-primary-text)] leading-tight">

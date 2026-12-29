@@ -12693,8 +12693,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     };
     const filterOpts = catalogIndustries.map((ind) => `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)}</option>`).join('');
     const modalOpts = catalogIndustries.map((ind) => {
-      const pMo = Number(ind.plusPrice) || 49000;
-      const rMo = Number(ind.proPrice) || 139000;
+      const pMo = Number(ind.plusPrice) || 69000;
+      const rMo = Number(ind.proPrice) || 99000;
       return `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)} — Nâng cao ${fmtKShort(pMo)}/th • Chuyên nghiệp ${fmtKShort(rMo)}/th</option>`;
     }).join('');
     if (filterEl) {
@@ -12705,7 +12705,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
     if (modalEl) {
       const curM = modalEl.value || 'all_industries';
-      modalEl.innerHTML = `<option value="all_industries">Tất cả ngành (Full) — Cơ bản 19k • Nâng cao 49k • Chuyên nghiệp 99k</option>${modalOpts}`;
+      modalEl.innerHTML = `<option value="all_industries">Tất cả ngành (Full) — Cơ bản 29k • Nâng cao 69k • Chuyên nghiệp 99k</option>${modalOpts}`;
       modalEl.value = curM;
       syncSaasSelect(modalEl);
     }
@@ -12730,8 +12730,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const ind = industryId && industryId !== 'all_industries'
       ? (catalogIndustries.find(c => c.id === industryId) || catalogIndustries[0] || {})
       : null;
-    const goMo = 19000;
-    const plusMo = 49000;
+    const goMo = 29000;
+    const plusMo = 69000;
     const proMo = 99000;
     return {
       name: ind ? (ind.name || 'Mặc định') : 'Tất cả ngành (Full)',
@@ -12851,10 +12851,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const hintEl = document.getElementById('waGrantPriceHint');
     if (hintEl) {
       const parsed = parsePlanSelectionKey(curVal);
-      const baseLoc = ['pro', 'lifetime', 'lifetime_pro'].includes(parsed.baseTier) ? 5 : 1;
+      const baseLoc = ['lifetime', 'lifetime_pro'].includes(parsed.baseTier) ? 5 : 1;
       const effB = baseLoc + Math.max(0, Number(extraBranches || 0) || 0);
       const effW = baseLoc + Math.max(0, Number(extraWarehouses || 0) || 0);
-      hintEl.innerHTML = `Cách 2 (<b>${escapeHtml(p.name)}</b>): Cơ bản <b>19k</b>/th &bull; Nâng cao <b>49k</b>/th &bull; Pro <b>99k</b>/th.<br/>Add-on: <b>+1 CN = 49k/th</b> &bull; <b>+1 Kho = 29k/th</b> &bull; Hạn mức sau lưu: <b>${effB} Chi nhánh</b> &bull; <b>${effW} Kho hàng</b>.`;
+      hintEl.innerHTML = `Cách 2 (<b>${escapeHtml(p.name)}</b>): Cơ bản <b>29k</b>/th &bull; Nâng cao <b>69k</b>/th &bull; Pro <b>99k</b>/th.<br/>Add-on: <b>+1 CN = 49k/th</b> &bull; <b>+1 Kho = 29k/th</b> &bull; Hạn mức sau lưu: <b>${effB} Chi nhánh</b> &bull; <b>${effW} Kho hàng</b>.`;
     }
   }
 
@@ -13028,14 +13028,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         return defBt ? `<span style="font-size:10.5px; font-weight:700; color:${defBt.color}; background:${defBt.color}12; padding:1px 6px; border-radius:4px;">${defBt.shortLabel}</span>` : '';
       }).join(' ');
       const quotaTable = {
-        free: { maxProd: 100, maxOrd: 300, maxStaff: 1, maxBranch: 1, maxWarehouse: 1 },
-        go: { maxProd: 300, maxOrd: 1500, maxStaff: 3, maxBranch: 1, maxWarehouse: 1 },
-        plus: { maxProd: 1000, maxOrd: 3000, maxStaff: 11, maxBranch: 1, maxWarehouse: 1 },
-        starter: { maxProd: 1000, maxOrd: 3000, maxStaff: 11, maxBranch: 1, maxWarehouse: 1 },
-        lifetime_plus: { maxProd: 1000, maxOrd: 3000, maxStaff: 11, maxBranch: 1, maxWarehouse: 1 },
-        pro: { maxProd: 5000, maxOrd: 10000, maxStaff: 41, maxBranch: 5, maxWarehouse: 5 },
-        lifetime: { maxProd: 5000, maxOrd: 10000, maxStaff: 41, maxBranch: 5, maxWarehouse: 5 },
-        lifetime_pro: { maxProd: 5000, maxOrd: 10000, maxStaff: 41, maxBranch: 5, maxWarehouse: 5 },
+        free: { maxProd: 200, maxOrd: 1500, maxStaff: 2, maxBranch: 1, maxWarehouse: 1 },
+        go: { maxProd: 600, maxOrd: 4000, maxStaff: 4, maxBranch: 1, maxWarehouse: 1 },
+        plus: { maxProd: 2000, maxOrd: 8000, maxStaff: 11, maxBranch: 1, maxWarehouse: 1 },
+        starter: { maxProd: 2000, maxOrd: 8000, maxStaff: 11, maxBranch: 1, maxWarehouse: 1 },
+        lifetime_plus: { maxProd: 2000, maxOrd: 8000, maxStaff: 11, maxBranch: 1, maxWarehouse: 1 },
+        pro: { maxProd: 5000, maxOrd: 20000, maxStaff: 41, maxBranch: 1, maxWarehouse: 1 },
+        lifetime: { maxProd: 5000, maxOrd: 20000, maxStaff: 41, maxBranch: 5, maxWarehouse: 5 },
+        lifetime_pro: { maxProd: 5000, maxOrd: 20000, maxStaff: 41, maxBranch: 5, maxWarehouse: 5 },
       };
       const qLim = quotaTable[itemTier] || quotaTable.free;
       const extraBranches = Math.max(0, Number(appInfo.extraBranches || 0) || 0);
@@ -13208,7 +13208,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         normalized.push(baseItem);
         return;
       }
-      const isLegacyPricing = Number(baseItem.proPrice || 0) < 99000;
+      const isLegacyPricing = Number(baseItem.plusPrice || 0) < 69000 || Number(baseItem.proPrice || 0) < 99000;
       normalized.push(isLegacyPricing
         ? { ...baseItem, plusPrice: def.plusPrice, proPrice: def.proPrice, fullPrice: def.fullPrice }
         : baseItem);
@@ -13708,19 +13708,208 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
   }
 
+  let cachedSupportTickets = [];
+  let cachedNewFeedbackCount = 0;
+  let cachedNewSupportReqCount = 0;
+  let supportTicketsUnsub = null;
+
+  function updateSidebarFeedbackBadge() {
+    const fbBadge = document.getElementById('sidebarWebAppFeedbackCount');
+    if (!fbBadge) return;
+    const pendingTicketsCount = cachedSupportTickets.filter(
+      (t) => t.unreadByAdmin === true || t.status === 'Mới tiếp nhận'
+    ).length;
+    const totalPending = cachedNewFeedbackCount + cachedNewSupportReqCount + pendingTicketsCount;
+    fbBadge.textContent = String(totalPending);
+    fbBadge.style.display = totalPending > 0 ? 'inline-block' : 'none';
+  }
+
+  function formatTicketMs(ms) {
+    if (!ms) return '-';
+    const d = new Date(Number(ms));
+    if (Number.isNaN(d.getTime())) return '-';
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function renderSupportTicketsTable() {
+    const body = document.getElementById('waTicketsBody');
+    const sumEl = document.getElementById('waTicketCountSummary');
+    if (!body) return;
+    const kw = (document.getElementById('waTicketSearchInput')?.value || '').trim().toLowerCase();
+    const stFilter = document.getElementById('waTicketStatusFilter')?.value || 'ALL';
+
+    const filtered = cachedSupportTickets.filter((t) => {
+      if (stFilter === 'PENDING') {
+        if (!(t.unreadByAdmin === true || t.status === 'Mới tiếp nhận')) return false;
+      } else if (stFilter !== 'ALL') {
+        if (t.status !== stFilter) return false;
+      }
+      if (!kw) return true;
+      return (
+        String(t.id || '').toLowerCase().includes(kw) ||
+        String(t.subject || '').toLowerCase().includes(kw) ||
+        String(t.shopName || '').toLowerCase().includes(kw) ||
+        String(t.shopCode || '').toLowerCase().includes(kw) ||
+        String(t.contactPhone || '').toLowerCase().includes(kw) ||
+        String(t.contactEmail || '').toLowerCase().includes(kw)
+      );
+    });
+
+    const pendingCount = cachedSupportTickets.filter(
+      (t) => t.unreadByAdmin === true || t.status === 'Mới tiếp nhận'
+    ).length;
+    if (sumEl) {
+      sumEl.textContent = `${filtered.length} / ${cachedSupportTickets.length} ticket (${pendingCount} chờ phản hồi)`;
+    }
+
+    if (!filtered.length) {
+      body.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Chưa có Ticket hỗ trợ nào phù hợp bộ lọc.</td></tr>';
+      return;
+    }
+
+    body.innerHTML = filtered.map((t) => {
+      const msgs = Array.isArray(t.messages) ? t.messages : [];
+      const lastMsg = msgs[msgs.length - 1] || {};
+      const stColor = t.status === 'Đã hoàn tất'
+        ? { text: '#059669', dot: '#10b981' }
+        : t.status === 'Đang xử lý'
+          ? { text: '#0284c7', dot: '#0ea5e9' }
+          : { text: '#d97706', dot: '#f59e0b' };
+      const shopTitle = [t.shopCode, t.shopName].filter(Boolean).join(' — ') || 'Cửa hàng';
+      const contactLine = [formatAdminUserIdentity(t.contactPhone || ''), formatAdminUserIdentity(t.contactEmail || '')].filter(Boolean).join(' • ') || t.uid;
+      return `
+        <tr>
+          <td style="white-space:nowrap;">
+            <div class="font-mono" style="font-weight:700; color:#0f172a; font-size:0.82rem;">${escapeHtml(t.id)}</div>
+            <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">${escapeHtml(formatTicketMs(t.lastMessageAtMs))}</div>
+          </td>
+          <td style="min-width:180px; max-width:250px;">
+            <div style="font-weight:600; color:#0f172a; font-size:0.82rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(shopTitle)}</div>
+            <div style="font-size:0.74rem; color:#64748b; word-break:break-word;">${escapeHtml(contactLine)}${t.appVersion ? ` • ${escapeHtml(t.appVersion)}` : ''}</div>
+          </td>
+          <td style="max-width:340px;">
+            <div style="font-weight:600; color:#0f172a; font-size:0.82rem; word-break:break-word;">
+              ${escapeHtml(t.subject || '-')}
+              ${t.unreadByAdmin ? '<span style="margin-left:6px; font-size:0.70rem; font-weight:700; color:#dc2626;">• Mới</span>' : ''}
+            </div>
+            <div style="font-size:0.76rem; color:#475569; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+              ${lastMsg.senderRole === 'admin' ? 'CSKH: ' : 'Khách: '}${escapeHtml(lastMsg.text || '-')}
+            </div>
+          </td>
+          <td style="white-space:nowrap;">
+            <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.80rem; font-weight:600; color:${stColor.text};">
+              <span class="wa-status-dot" style="background:${stColor.dot};"></span>
+              ${escapeHtml(t.status || 'Mới tiếp nhận')}
+            </span>
+          </td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-open-ticket" data-id="${escapeHtml(t.id)}">Mở hội thoại</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderWaTicketMessages(ticket) {
+    const wrap = document.getElementById('waTicketMessagesWrap');
+    if (!wrap || !ticket) return;
+    const msgs = Array.isArray(ticket.messages) ? ticket.messages : [];
+    if (!msgs.length) {
+      wrap.innerHTML = '<div style="text-align:center; padding:24px; color:#64748b; font-size:0.82rem;">Chưa có tin nhắn nào.</div>';
+      return;
+    }
+    wrap.innerHTML = msgs.map((m) => {
+      const isAdminMsg = m.senderRole === 'admin';
+      return `
+        <div style="display:flex; flex-direction:column; align-items:${isAdminMsg ? 'flex-end' : 'flex-start'};">
+          <div style="max-width:85%; padding:10px 12px; border-radius:10px; font-size:0.82rem; line-height:1.45; white-space:pre-line; word-break:break-word; ${
+            isAdminMsg
+              ? 'background:#059669; color:#ffffff;'
+              : 'background:#f8fafc; border:1px solid #e2e8f0; color:#0f172a;'
+          }">
+            <div style="font-size:0.70rem; font-weight:700; margin-bottom:3px; opacity:${isAdminMsg ? '0.9' : '0.8'};">
+              ${escapeHtml(m.senderName || (isAdminMsg ? 'CSKH File Đi Làm' : 'Khách hàng'))}
+            </div>
+            <div>${escapeHtml(m.text || '')}</div>
+          </div>
+          <span style="font-size:0.70rem; color:#64748b; margin-top:3px;">${escapeHtml(formatTicketMs(m.createdAtMs))}</span>
+        </div>
+      `;
+    }).join('');
+    wrap.scrollTop = wrap.scrollHeight;
+  }
+
+  function openWaTicketDrawer(ticketId) {
+    const ticket = cachedSupportTickets.find((t) => t.id === ticketId);
+    const drawer = document.getElementById('waTicketDrawer');
+    if (!ticket || !drawer) return;
+    document.getElementById('waTicketDrawerId').value = ticket.id;
+    document.getElementById('waTicketDrawerTitle').textContent = `${ticket.id} — ${ticket.subject || 'Hỗ trợ'}`;
+    document.getElementById('waTicketDrawerSub').textContent =
+      [ticket.shopCode, ticket.shopName, ticket.appVersion].filter(Boolean).join(' • ') || ticket.uid;
+    const ctxEl = document.getElementById('waTicketShopContext');
+    if (ctxEl) {
+      ctxEl.innerHTML = [
+        ticket.shopName ? `<b>Shop:</b> ${escapeHtml(ticket.shopName)}` : '',
+        ticket.shopCode ? `<b>Mã:</b> <span class="font-mono">${escapeHtml(ticket.shopCode)}</span>` : '',
+        ticket.contactPhone ? `<b>SĐT:</b> ${escapeHtml(formatAdminUserIdentity(ticket.contactPhone))}` : '',
+        ticket.contactEmail ? `<b>Email:</b> ${escapeHtml(formatAdminUserIdentity(ticket.contactEmail))}` : '',
+        ticket.roleMode ? `<b>Vai trò:</b> ${escapeHtml(ticket.roleMode)}` : '',
+        ticket.appVersion ? `<b>Phiên bản:</b> ${escapeHtml(ticket.appVersion)}` : '',
+      ].filter(Boolean).join(' &bull; ');
+    }
+    const statusSel = document.getElementById('waTicketDetailStatus');
+    if (statusSel) {
+      statusSel.value = ticket.status || 'Mới tiếp nhận';
+      syncSaasSelect(statusSel);
+    }
+    renderWaTicketMessages(ticket);
+    drawer.style.display = 'flex';
+  }
+
+  function closeWaTicketDrawer() {
+    const drawer = document.getElementById('waTicketDrawer');
+    if (drawer) drawer.style.display = 'none';
+  }
+
+  function ensureSupportTicketsListener() {
+    if (supportTicketsUnsub || typeof firebase === 'undefined' || !firebase.firestore) return;
+    try {
+      const db = firebase.firestore();
+      supportTicketsUnsub = db.collection('webapp_support_tickets').limit(100).onSnapshot(
+        (snap) => {
+          const rows = [];
+          snap.forEach((doc) => rows.push({ id: doc.id, ...doc.data() }));
+          rows.sort((a, b) => (Number(b.lastMessageAtMs) || 0) - (Number(a.lastMessageAtMs) || 0));
+          cachedSupportTickets = rows;
+          updateSidebarFeedbackBadge();
+          renderSupportTicketsTable();
+          const openId = document.getElementById('waTicketDrawerId')?.value;
+          const drawer = document.getElementById('waTicketDrawer');
+          if (openId && drawer && drawer.style.display === 'flex') {
+            const refreshed = cachedSupportTickets.find((x) => x.id === openId);
+            if (refreshed) renderWaTicketMessages(refreshed);
+          }
+        },
+        () => {}
+      );
+    } catch {}
+  }
+
   async function loadWebAppFeedbackTab() {
     if (typeof firebase === 'undefined' || !firebase.firestore) return;
     const db = firebase.firestore();
+    ensureSupportTicketsListener();
     try {
-      const [fbSnap, supportSnap] = await Promise.all([
+      const [fbSnap, supportSnap, ticketsSnap] = await Promise.all([
         db.collection('webapp_feedback').orderBy('createdAt', 'desc').limit(100).get().catch(() => db.collection('webapp_feedback').limit(100).get()),
         db.collection('webapp_support_requests').orderBy('createdAt', 'desc').limit(100).get().catch(() => db.collection('webapp_support_requests').limit(100).get().catch(() => null)),
+        db.collection('webapp_support_tickets').limit(100).get().catch(() => null),
       ]);
       const fbBody = document.getElementById('waFeedbackBody');
       const fbSummaryEl = document.getElementById('waFeedbackCountSummary');
       const supportBody = document.getElementById('waSupportRequestsBody');
       const supportSummaryEl = document.getElementById('waSupportCountSummary');
-      const fbBadge = document.getElementById('sidebarWebAppFeedbackCount');
 
       const SENTIMENT_MAP = {
         satisfied: { label: 'Hài lòng', color: '#059669' },
@@ -13832,11 +14021,17 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         });
       }
 
-      const totalPending = newFbCount + newSupportCount;
-      if (fbBadge) {
-        fbBadge.textContent = String(totalPending);
-        fbBadge.style.display = totalPending > 0 ? 'inline-block' : 'none';
+      if (ticketsSnap && typeof ticketsSnap.forEach === 'function') {
+        const ticketRows = [];
+        ticketsSnap.forEach((doc) => ticketRows.push({ id: doc.id, ...doc.data() }));
+        ticketRows.sort((a, b) => (Number(b.lastMessageAtMs) || 0) - (Number(a.lastMessageAtMs) || 0));
+        cachedSupportTickets = ticketRows;
       }
+      cachedNewFeedbackCount = newFbCount;
+      cachedNewSupportReqCount = newSupportCount;
+      updateSidebarFeedbackBadge();
+      ['waTicketStatusFilter'].forEach((id) => syncSaasSelect(document.getElementById(id)));
+      renderSupportTicketsTable();
       if (fbSummaryEl) {
         fbSummaryEl.textContent = `${fbRows.length} phản hồi (${newFbCount} mới)`;
       }
@@ -13997,6 +14192,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       } catch (err) {
         if (typeof showToast === 'function') showToast('Lỗi cập nhật yêu cầu hỗ trợ: ' + (err.message || err), true);
       }
+      return;
+    }
+
+    const openTicketBtn = e.target.closest('.btn-wa-open-ticket');
+    if (openTicketBtn) {
+      openWaTicketDrawer(openTicketBtn.dataset.id);
       return;
     }
 
@@ -14233,7 +14434,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         disabledModules: [],
         version: ind.version || 'v2.2.0',
         fullPrice: Number(ind.fullPrice) || 1188000,
-        plusPrice: Number(ind.plusPrice) || 49000,
+        plusPrice: Number(ind.plusPrice) || 69000,
         proPrice: Number(ind.proPrice) || 99000,
       }));
       catalogModules = updatedMods;
@@ -14459,7 +14660,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         name,
         version: 'v2.2.0',
         fullPrice,
-        plusPrice: 49000,
+        plusPrice: 69000,
         proPrice: 99000,
         active: true,
         businessTypes: ['commerce', 'production', 'service'],
@@ -14482,6 +14683,85 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   if (btnRefreshTelemetry) btnRefreshTelemetry.addEventListener('click', loadWebAppTelemetryTab);
   if (btnRefreshEntitlements) btnRefreshEntitlements.addEventListener('click', loadWebAppEntitlementsTab);
   if (btnRefreshFeedback) btnRefreshFeedback.addEventListener('click', loadWebAppFeedbackTab);
+  document.getElementById('waTicketSearchInput')?.addEventListener('input', renderSupportTicketsTable);
+  document.getElementById('waTicketStatusFilter')?.addEventListener('change', renderSupportTicketsTable);
+  document.getElementById('btnCloseWaTicketDrawer')?.addEventListener('click', closeWaTicketDrawer);
+  document.getElementById('btnUpdateWaTicketStatus')?.addEventListener('click', async () => {
+    if (typeof firebase === 'undefined' || !firebase.firestore) return;
+    const ticketId = document.getElementById('waTicketDrawerId')?.value;
+    const nextStatus = document.getElementById('waTicketDetailStatus')?.value || 'Đang xử lý';
+    if (!ticketId) return;
+    try {
+      await firebase.firestore().collection('webapp_support_tickets').doc(ticketId).update({
+        status: nextStatus,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      });
+      const idx = cachedSupportTickets.findIndex((t) => t.id === ticketId);
+      if (idx >= 0) cachedSupportTickets[idx] = { ...cachedSupportTickets[idx], status: nextStatus };
+      updateSidebarFeedbackBadge();
+      renderSupportTicketsTable();
+      if (typeof showToast === 'function') showToast(`Đã cập nhật ${ticketId} → ${nextStatus}`);
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('Lỗi cập nhật trạng thái: ' + (err.message || err), true);
+    }
+  });
+  document.getElementById('waTicketReplyForm')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (typeof firebase === 'undefined' || !firebase.firestore) return;
+    const ticketId = document.getElementById('waTicketDrawerId')?.value;
+    const inputEl = document.getElementById('waTicketReplyInput');
+    const replyText = String(inputEl?.value || '').trim().slice(0, 2000);
+    if (!ticketId || !replyText) return;
+    const ticket = cachedSupportTickets.find((t) => t.id === ticketId);
+    if (!ticket) return;
+    const btn = document.getElementById('btnSendWaTicketReply');
+    if (btn) { btn.disabled = true; btn.textContent = 'Đang gửi...'; }
+    try {
+      const nowMs = Date.now();
+      const existingMsgs = Array.isArray(ticket.messages) ? ticket.messages : [];
+      const newMsg = {
+        id: `MSG-${String(nowMs).slice(-6)}`,
+        senderRole: 'admin',
+        senderName: 'CSKH File Đi Làm',
+        text: replyText,
+        createdAtMs: nowMs,
+      };
+      const selectedStatus = document.getElementById('waTicketDetailStatus')?.value || ticket.status || 'Mới tiếp nhận';
+      const nextStatus = selectedStatus === 'Mới tiếp nhận' ? 'Đang xử lý' : selectedStatus;
+      const nextMsgs = [...existingMsgs, newMsg];
+      await firebase.firestore().collection('webapp_support_tickets').doc(ticketId).update({
+        messages: nextMsgs,
+        status: nextStatus,
+        lastMessageAtMs: nowMs,
+        lastSenderRole: 'admin',
+        unreadByCustomer: true,
+        unreadByAdmin: false,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      });
+      const updatedTicket = {
+        ...ticket,
+        messages: nextMsgs,
+        status: nextStatus,
+        lastMessageAtMs: nowMs,
+        lastSenderRole: 'admin',
+        unreadByCustomer: true,
+        unreadByAdmin: false,
+      };
+      const idx = cachedSupportTickets.findIndex((t) => t.id === ticketId);
+      if (idx >= 0) cachedSupportTickets[idx] = updatedTicket;
+      if (inputEl) inputEl.value = '';
+      const statusSel = document.getElementById('waTicketDetailStatus');
+      if (statusSel) { statusSel.value = nextStatus; syncSaasSelect(statusSel); }
+      renderWaTicketMessages(updatedTicket);
+      renderSupportTicketsTable();
+      updateSidebarFeedbackBadge();
+      if (typeof showToast === 'function') showToast(`Đã gửi phản hồi tới ${ticketId}`);
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('Lỗi gửi phản hồi: ' + (err.message || err), true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Gửi phản hồi'; }
+    }
+  });
   if (btnRefreshErrors) btnRefreshErrors.addEventListener('click', loadWebAppErrorsTab);
   if (btnRefreshAuditLog) btnRefreshAuditLog.addEventListener('click', loadWebAppAuditLogTab);
 
@@ -14561,8 +14841,30 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   }
 
   let adminPricingBillingMode = '3month';
+  let firstTimeBonusLoaded = false;
+
+  async function loadFirstTimeBonusConfig(force = false) {
+    if (firstTimeBonusLoaded && !force) return;
+    if (typeof firebase === 'undefined' || !firebase.firestore) return;
+    const enabledEl = document.getElementById('waFirstTimeBonusEnabled');
+    const monthsEl = document.getElementById('waFirstTimeBonusMonths');
+    if (!enabledEl || !monthsEl) return;
+    try {
+      const appId = getSelectedAppId();
+      const snap = await firebase.firestore().collection('webapp_config').doc(appId).get();
+      firstTimeBonusLoaded = true;
+      const d = snap.exists ? (snap.data() || {}) : {};
+      const isEnabled = d.firstTimeBonusEnabled !== false;
+      const rawMonths = d.firstTimeBonusMonths !== undefined ? Number(d.firstTimeBonusMonths) : 1;
+      const safeMonths = Number.isFinite(rawMonths) ? Math.max(0, Math.min(12, Math.round(rawMonths))) : 1;
+      enabledEl.checked = isEnabled && safeMonths > 0;
+      monthsEl.value = String(isEnabled ? safeMonths : (safeMonths || 1));
+      monthsEl.disabled = !enabledEl.checked;
+    } catch {}
+  }
 
   function renderWebAppPricingTab() {
+    loadFirstTimeBonusConfig(false);
     const cardsGrid = document.getElementById('waPricingCardsGrid');
     const matrixWrap = document.getElementById('waPricingMatrixWrap');
     const bodyEl = document.getElementById('waPricingIndustryBody');
@@ -14576,8 +14878,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         badge: '3 tháng • 90 ngày',
         suffix: '/ 3 tháng',
         shortSuffix: '/3T',
-        goPrice: '57k',
-        plusPrice: '147k',
+        goPrice: '87k',
+        plusPrice: '207k',
         proPrice: '297k',
         branchAddonPrice: '147k',
         warehouseAddonPrice: '87k',
@@ -14588,8 +14890,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         badge: 'Tặng +1 tháng (7T)',
         suffix: '/ 7 tháng',
         shortSuffix: '/6T+1',
-        goPrice: '114k',
-        plusPrice: '294k',
+        goPrice: '174k',
+        plusPrice: '414k',
         proPrice: '594k',
         branchAddonPrice: '294k',
         warehouseAddonPrice: '174k',
@@ -14600,8 +14902,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         badge: 'Tặng +2 tháng (14T)',
         suffix: '/ 14 tháng',
         shortSuffix: '/12T+2',
-        goPrice: '228k',
-        plusPrice: '588k',
+        goPrice: '348k',
+        plusPrice: '828k',
         proPrice: '1.188k',
         branchAddonPrice: '588k',
         warehouseAddonPrice: '348k',
@@ -14628,47 +14930,48 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
               <span style="font-size:0.72rem; font-weight:700; color:#64748b; text-transform:uppercase;">Miễn phí</span>
-              <span style="font-size:0.68rem; font-weight:600; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#475569;">Dùng thử 0đ</span>
+              <span style="font-size:0.68rem; font-weight:600; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#475569;">Khởi đầu 0đ</span>
             </div>
-            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">0đ</span> <span style="font-size:0.74rem; color:#64748b;">/ mãi mãi</span></div>
-            <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">Trải nghiệm đầy đủ công cụ cho 1 chủ cửa hàng.</div>
+            <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">0đ</span> <span style="font-size:0.74rem; color:#64748b;">/ tháng</span></div>
+            <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">Khởi đầu miễn phí 0đ đầy đủ 8 Core vận hành.</div>
           </div>
           <div style="border-top:1px solid #f1f5f9; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem; color:#334155;">
             <div>✓ Full 8 Core vận hành</div>
-            <div>✓ 100 SP • 300 đơn/tháng</div>
-            <div>✓ 1 Chủ • 1 CN • 1 Kho • 1 thiết bị</div>
+            <div>✓ 200 SP • 1.500 đơn/tháng</div>
+            <div>✓ 1 Chủ + 1 NV • 1 CN • 1 Kho</div>
+            <div>✓ 3 TB chủ + 1 TB NV • 30 lượt Excel/th</div>
           </div>
         </div>
 
         <div style="border:1px solid #e2e8f0; border-radius:10px; padding:16px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
-              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">Cơ bản (19k/th)</span>
+              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">Cơ bản (29k/th)</span>
               <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#334155;">${escapeHtml(cm.badge)}</span>
             </div>
             <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">${cm.goPrice}</span> <span style="font-size:0.74rem; color:#64748b;">${cm.suffix}</span></div>
             <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">Gọn nhẹ cho tiệm nhỏ bán hằng ngày.</div>
           </div>
           <div style="border-top:1px solid #f1f5f9; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem; color:#334155;">
-            <div>✓ 300 SP • 1.500 đơn/tháng</div>
-            <div>✓ 1 Chủ + 2 Nhân viên • 1 CN • 1 Kho</div>
-            <div>✓ 3 thiết bị • 10 lượt tiện ích/th</div>
+            <div>✓ 600 SP • 4.000 đơn/tháng</div>
+            <div>✓ 1 Chủ + 3 Nhân viên • 1 CN • 1 Kho</div>
+            <div>✓ 4 TB chủ + 1 TB/NV • 80 lượt Excel/th</div>
           </div>
         </div>
 
         <div style="border:1px solid #e2e8f0; border-radius:10px; padding:16px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
-              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">Nâng cao (49k/th)</span>
+              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">Nâng cao (69k/th)</span>
               <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#ecfdf5; color:#065f46;">${escapeHtml(cm.badge)}</span>
             </div>
             <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">${cm.plusPrice}</span> <span style="font-size:0.74rem; color:#64748b;">${cm.suffix}</span></div>
-            <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">Cho 1 cửa hàng chạy đều, nhiều mã &amp; COD.</div>
+            <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">Cho cửa hàng chạy đều, nhiều mã &amp; COD.</div>
           </div>
           <div style="border-top:1px solid #f1f5f9; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem; color:#334155;">
-            <div>✓ 1.000 SP • 3.000 đơn/tháng</div>
+            <div>✓ 2.000 SP • 8.000 đơn/tháng</div>
             <div>✓ 2 QL + 8 NV • 1 CN • 1 Kho</div>
-            <div>✓ 8 thiết bị • 20 lượt tiện ích/th</div>
+            <div>✓ 4 TB chủ + 1 TB/NV • 200 lượt Excel/th</div>
           </div>
         </div>
 
@@ -14679,12 +14982,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:4px; background:#ecfdf5; color:#065f46;">${escapeHtml(cm.badge)}</span>
             </div>
             <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#059669;">${cm.proPrice}</span> <span style="font-size:0.74rem; color:#64748b;">${cm.suffix}</span></div>
-            <div style="margin-top:6px; font-size:0.76rem; color:#475569;">Đa chi nhánh, đa kho, phân quyền nhân sự &amp; khóa GPS.</div>
+            <div style="margin-top:6px; font-size:0.76rem; color:#475569;">Quy mô lớn, phân quyền sâu, khóa GPS &amp; Nhật ký thao tác.</div>
           </div>
           <div style="border-top:1px solid #e2e8f0; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem;">
-            <div><span style="color:#059669; font-weight:700;">✓</span> 5.000 SP • 10.000 đơn/tháng</div>
-            <div><span style="color:#059669; font-weight:700;">✓</span> Tới 5 CN • 5 Kho • 5 QL &amp; 35 NV</div>
-            <div><span style="color:#059669; font-weight:700;">✓</span> Không giới hạn thiết bị • Khóa GPS</div>
+            <div><span style="color:#059669; font-weight:700;">✓</span> 5.000 SP • 20.000 đơn/tháng</div>
+            <div><span style="color:#059669; font-weight:700;">✓</span> 5 QL &amp; 35 NV • 1 CN • 1 Kho (+Add-on)</div>
+            <div><span style="color:#059669; font-weight:700;">✓</span> 4 TB chủ + 1 TB/NV • Khóa GPS &amp; Nhật ký</div>
           </div>
         </div>
       `;
@@ -14695,24 +14998,25 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         <table class="alocal-table" style="margin:0; font-size:0.81rem; border-collapse:collapse;">
           <thead>
             <tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0;">
-              <th style="width:36%; padding:12px 16px; text-align:left; font-size:0.74rem; color:#64748b;">Chi tiết Quy mô, Kho hàng, Phân quyền &amp; Add-on (Cách 2)</th>
+              <th style="width:36%; padding:12px 16px; text-align:left; font-size:0.74rem; color:#64748b;">Chi tiết Quy mô, Kho hàng, Phân quyền &amp; Add-on</th>
               <th style="width:16%; padding:12px 10px; text-align:center;">Miễn phí <span style="display:block; font-weight:500; font-size:0.72rem; color:#64748b;">0đ</span></th>
-              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">Cơ bản <span style="display:block; font-weight:500; font-size:0.72rem;">${cm.goPrice}${cm.shortSuffix} (19k/th)</span></th>
-              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">Nâng cao <span style="display:block; font-weight:500; font-size:0.72rem;">${cm.plusPrice}${cm.shortSuffix} (49k/th)</span></th>
+              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">Cơ bản <span style="display:block; font-weight:500; font-size:0.72rem;">${cm.goPrice}${cm.shortSuffix} (29k/th)</span></th>
+              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">Nâng cao <span style="display:block; font-weight:500; font-size:0.72rem;">${cm.plusPrice}${cm.shortSuffix} (69k/th)</span></th>
               <th style="width:16%; padding:12px 10px; text-align:center; color:#059669;">Chuyên nghiệp <span style="display:block; font-weight:500; font-size:0.72rem;">${cm.proPrice}${cm.shortSuffix} (99k/th)</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">1. Hạn mức Đơn hàng &amp; Sản phẩm</td></tr>
-            <tr><td style="padding:10px 16px;">Số đơn hàng / tháng</td><td style="text-align:center;">300 đơn</td><td style="text-align:center; font-weight:600;">1.500 đơn</td><td style="text-align:center; font-weight:600;">3.000 đơn</td><td style="text-align:center; font-weight:700; color:#059669;">10.000 đơn</td></tr>
-            <tr><td style="padding:10px 16px;">Số Sản phẩm / Nguyên liệu</td><td style="text-align:center;">100 SP</td><td style="text-align:center; font-weight:600;">300 SP</td><td style="text-align:center; font-weight:600;">1.000 SP</td><td style="text-align:center; font-weight:700; color:#059669;">5.000 SP</td></tr>
+            <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">1. Hạn mức Đơn hàng, Sản phẩm &amp; Xuất Excel</td></tr>
+            <tr><td style="padding:10px 16px;">Số đơn hàng / tháng</td><td style="text-align:center;">1.500 đơn</td><td style="text-align:center; font-weight:600;">4.000 đơn</td><td style="text-align:center; font-weight:600;">8.000 đơn</td><td style="text-align:center; font-weight:700; color:#059669;">20.000 đơn</td></tr>
+            <tr><td style="padding:10px 16px;">Số Sản phẩm / Nguyên liệu</td><td style="text-align:center;">200 SP</td><td style="text-align:center; font-weight:600;">600 SP</td><td style="text-align:center; font-weight:600;">2.000 SP</td><td style="text-align:center; font-weight:700; color:#059669;">5.000 SP</td></tr>
+            <tr><td style="padding:10px 16px;">Lượt Xuất Excel / tháng</td><td style="text-align:center;">30 lượt</td><td style="text-align:center; font-weight:600;">80 lượt</td><td style="text-align:center; font-weight:600;">200 lượt</td><td style="text-align:center; font-weight:700; color:#059669;">Không giới hạn</td></tr>
             <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">2. Số Chi nhánh, Kho hàng &amp; Tài khoản nhân sự</td></tr>
-            <tr><td style="padding:10px 16px;">Số Chi nhánh hoạt động (maxBranches)</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center; font-weight:700; color:#059669;">Tới 5 CN</td></tr>
-            <tr><td style="padding:10px 16px;">Số Kho hàng (maxWarehouses)</td><td style="text-align:center;">1 Kho</td><td style="text-align:center;">1 Kho</td><td style="text-align:center;">1 Kho</td><td style="text-align:center; font-weight:700; color:#059669;">Tới 5 Kho</td></tr>
-            <tr><td style="padding:10px 16px;">Tài khoản nhân sự (SĐT + Gmail)</td><td style="text-align:center;">1 Chủ</td><td style="text-align:center;">1 Chủ + 2 NV</td><td style="text-align:center;">1 Chủ + 2 QL &amp; 8 NV</td><td style="text-align:center; font-weight:700; color:#059669;">1 Chủ + 5 QL &amp; 35 NV</td></tr>
-            <tr><td style="padding:10px 16px;">Thiết bị đồng thời &amp; Khóa GPS</td><td style="text-align:center;">1 thiết bị</td><td style="text-align:center;">3 thiết bị</td><td style="text-align:center;">8 thiết bị</td><td style="text-align:center; font-weight:700; color:#059669;">Không giới hạn • GPS</td></tr>
-            <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">3. Bộ công cụ vận hành &amp; Add-on mở rộng (Cách 2)</td></tr>
-            <tr><td style="padding:10px 16px;">Full 8 Core, Báo cáo chuyên sâu, Thu–Chi &amp; Đặt lịch</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td></tr>
+            <tr><td style="padding:10px 16px;">Số Chi nhánh hoạt động (maxBranches)</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center;">1 CN</td><td style="text-align:center; font-weight:600;">1 CN (+Add-on)</td></tr>
+            <tr><td style="padding:10px 16px;">Số Kho hàng (maxWarehouses)</td><td style="text-align:center;">1 Kho</td><td style="text-align:center;">1 Kho</td><td style="text-align:center;">1 Kho</td><td style="text-align:center; font-weight:600;">1 Kho (+Add-on)</td></tr>
+            <tr><td style="padding:10px 16px;">Tài khoản nhân sự (SĐT + Gmail)</td><td style="text-align:center;">1 Chủ + 1 NV</td><td style="text-align:center;">1 Chủ + 3 NV</td><td style="text-align:center;">1 Chủ + 2 QL &amp; 8 NV</td><td style="text-align:center; font-weight:700; color:#059669;">1 Chủ + 5 QL &amp; 35 NV</td></tr>
+            <tr><td style="padding:10px 16px;">Thiết bị đồng thời &amp; Khóa GPS</td><td style="text-align:center;">3 TB chủ + 1 TB NV</td><td style="text-align:center;">4 TB chủ + 1 TB/NV</td><td style="text-align:center;">4 TB chủ + 1 TB/NV</td><td style="text-align:center; font-weight:700; color:#059669;">4 TB chủ + 1 TB/NV • GPS &amp; Nhật ký</td></tr>
+            <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">3. Bộ công cụ vận hành &amp; Add-on mở rộng</td></tr>
+            <tr><td style="padding:10px 16px;">Full 8 Core, Ca làm &amp; BOM/Combo</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td></tr>
             <tr><td style="padding:10px 16px;">+1 Chi nhánh (49.000đ/tháng) • Kỳ hiện tại: <b>${cm.branchAddonPrice}${cm.shortSuffix}</b></td><td style="text-align:center;" colspan="4">3 tháng: <b>147.000đ</b> &bull; 6 tháng (+1T): <b>294.000đ</b> &bull; 12 tháng (+2T): <b>588.000đ</b></td></tr>
             <tr><td style="padding:10px 16px;">+1 Kho hàng (29.000đ/tháng) • Kỳ hiện tại: <b>${cm.warehouseAddonPrice}${cm.shortSuffix}</b></td><td style="text-align:center;" colspan="4">3 tháng: <b>87.000đ</b> &bull; 6 tháng (+1T): <b>174.000đ</b> &bull; 12 tháng (+2T): <b>348.000đ</b></td></tr>
           </tbody>
@@ -14734,8 +15038,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         interior: 'Nhiều đội thi công / giám sát công trình',
         ecom: 'Nhiều nhân viên chốt đơn & đồng bộ đa kênh realtime',
       };
-      const goUnit = 19000;
-      const plusUnit = 49000;
+      const goUnit = 29000;
+      const plusUnit = 69000;
       const proUnit = 99000;
       bodyEl.innerHTML = catalogIndustries.map((ind) => `
         <tr>
@@ -14745,21 +15049,61 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           </td>
           <td style="padding: 10px 14px; text-align:right; font-variant-numeric:tabular-nums;">
             <div style="font-weight:700; color:#0f172a;">${fmt(goUnit * cm.paidMonths)}${cm.shortSuffix}</div>
-            <div style="font-size:0.72rem; color:#64748b;">3T: 57k • 6T+1: 114k • 12T+2: 228k</div>
+            <div style="font-size:0.72rem; color:#64748b;">3T: 87k • 6T+1: 174k • 12T+2: 348k</div>
           </td>
           <td style="padding: 10px 14px; text-align:right; font-variant-numeric:tabular-nums;">
             <div style="font-weight:700; color:#0f172a;">${fmt(plusUnit * cm.paidMonths)}${cm.shortSuffix}</div>
-            <div style="font-size:0.72rem; color:#64748b;">3T: 147k • 6T+1: 294k • 12T+2: 588k</div>
+            <div style="font-size:0.72rem; color:#64748b;">3T: 207k • 6T+1: 414k • 12T+2: 828k</div>
           </td>
           <td style="padding: 10px 14px; text-align:right; font-variant-numeric:tabular-nums;">
             <div style="font-weight:700; color:#059669;">${fmt(proUnit * cm.paidMonths)}${cm.shortSuffix}</div>
             <div style="font-size:0.72rem; color:#0f172a; font-weight:600;">3T: 297k • 6T+1: 594k • 12T+2: 1.188k</div>
           </td>
-          <td style="padding: 10px 14px; font-size:0.8rem; color:#475569;">${escapeHtml(proUpgradeReason[ind.id] || 'Mở 2+ Chi nhánh / Kho & Nhiều nhân viên (SĐT + Gmail)')}</td>
+          <td style="padding: 10px 14px; font-size:0.8rem; color:#475569;">${escapeHtml(proUpgradeReason[ind.id] || 'Mở rộng quy mô nhân sự, Khóa GPS & Nhật ký thao tác')}</td>
         </tr>
       `).join('');
     }
   }
+
+  document.getElementById('waFirstTimeBonusEnabled')?.addEventListener('change', (e) => {
+    const monthsEl = document.getElementById('waFirstTimeBonusMonths');
+    if (monthsEl) monthsEl.disabled = !e.target.checked;
+  });
+
+  document.getElementById('btnSaveFirstTimeBonus')?.addEventListener('click', async () => {
+    if (typeof firebase === 'undefined' || !firebase.firestore) return;
+    const enabled = Boolean(document.getElementById('waFirstTimeBonusEnabled')?.checked);
+    const rawMonths = Number(document.getElementById('waFirstTimeBonusMonths')?.value ?? 1);
+    const monthsVal = enabled ? Math.max(0, Math.min(12, Math.round(Number.isFinite(rawMonths) ? rawMonths : 1))) : 0;
+    const appId = getSelectedAppId();
+    const btn = document.getElementById('btnSaveFirstTimeBonus');
+    if (btn) { btn.disabled = true; btn.textContent = 'Đang lưu...'; }
+    try {
+      await firebase.firestore().collection('webapp_config').doc(appId).set({
+        appId,
+        firstTimeBonusEnabled: enabled && monthsVal > 0,
+        firstTimeBonusMonths: monthsVal,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
+      logAdminAction({
+        action: 'UPDATE_FIRST_TIME_BONUS',
+        targetUid: appId,
+        targetEmail: `Hệ thống (${appId})`,
+        summary: enabled && monthsVal > 0
+          ? `Tặng +${monthsVal} tháng cho đơn gói trả phí đầu tiên`
+          : 'TẮT ưu đãi tặng tháng đơn đầu tiên (0 tháng)',
+      });
+      if (typeof showToast === 'function') {
+        showToast(enabled && monthsVal > 0
+          ? `Đã lưu ưu đãi đơn đầu tiên: +${monthsVal} tháng`
+          : 'Đã tắt ưu đãi tặng tháng đơn đầu tiên');
+      }
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('Lỗi lưu ưu đãi lần đầu: ' + (err.message || err), true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Lưu ưu đãi lần đầu'; }
+    }
+  });
 
   const btnAdminBill3Month = document.getElementById('btnAdminBill3Month');
   const btnAdminBill6Month = document.getElementById('btnAdminBill6Month');
