@@ -854,6 +854,14 @@ export default function OrdersPage({
     let pendingCodAmount = 0;
     let overdueCodCount = 0;
     (orders || []).forEach((o) => {
+      const isInactive =
+        !o ||
+        o.active === false ||
+        o.status === 'cancelled' ||
+        o.shippingStatus === 'cancelled' ||
+        o.status === 'refunded' ||
+        o.shippingStatus === 'returned';
+      if (isInactive) return;
       if (o.shippingStatus === 'shipping') shippingCount += 1;
       const codInfo = getCodStatusInfo(o, todayKey);
       if (codInfo.code === 'pending' || codInfo.code === 'overdue') {
@@ -866,6 +874,16 @@ export default function OrdersPage({
 
   const pendingCodOrders = useMemo(() => {
     return (orders || []).filter((o) => {
+      if (
+        !o ||
+        o.active === false ||
+        o.status === 'cancelled' ||
+        o.shippingStatus === 'cancelled' ||
+        o.status === 'refunded' ||
+        o.shippingStatus === 'returned'
+      ) {
+        return false;
+      }
       const info = getCodStatusInfo(o, todayKey);
       return info.code === 'pending' || info.code === 'overdue';
     });

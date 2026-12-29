@@ -40,3 +40,10 @@ Tài liệu này ghi nhận các hạng mục nâng cao **ngoài phạm vi phát
 - **Định hướng kỹ thuật:**
   - **Âm thanh POS đa trạng thái (Web Audio API, bật/tắt trong Cài đặt thông báo):** Tiếng *tít* ngắn khi quét mã vạch / thêm món, tiếng *ting* khi thanh toán thành công (đã có nền tảng), tiếng báo lỗi nhẹ khi hết tồn kho / sai thao tác, và thông báo âm thanh khi nhận đơn giao mới hoặc COD đối soát.
   - **Animation tinh tế (`150ms–200ms`):** Số liệu KPI `count-up` mượt khi chuyển kỳ lọc, badge số lượng giỏ hàng nảy nhẹ khi thêm món trên Mobile POS, rung nhẹ ô nhập khi sai mật khẩu, và chuyển cảnh tab mượt không giật khung.
+
+## 7. Chống bot spam & Bảo vệ chi phí quy mô lớn (Firebase App Check & Rate Limit)
+- **Mục tiêu:** Chặn script/bot lạm dụng API và tạo tài khoản/dữ liệu rác khi lượng người dùng tăng cao mà **không làm chậm hoặc gây phiền trải nghiệm người dùng thật** (không hiện CAPTCHA thủ công cho khách).
+- **Định hướng kỹ thuật:**
+  - **Firebase App Check (miễn phí, chạy ngầm):** Xác thực yêu cầu xuất phát từ đúng ứng dụng Web App chính chủ (`filedilam.web.app`), chặn bot gọi trực tiếp Firestore/Cloud Functions từ ngoài trình duyệt.
+  - **Rate limit nhẹ ở Cloud Functions (`functions/main.py`):** Trả `429 Too Many Requests` theo IP/UID cho các endpoint nhạy cảm (tạo nhân viên, đồng bộ/đẩy ĐVVC, gửi feedback) khi vượt ngưỡng bất thường theo phút/giờ.
+  - **Kiểm soát tạo shop Free hàng loạt (nếu cần):** Giới hạn nhẹ theo SĐT/tần suất khởi tạo khi tệp khách đã lớn.

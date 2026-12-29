@@ -899,12 +899,28 @@ export default function ReportsCatalogPage({
         const inMap = new Map();
         const outMap = new Map();
         const prodByIdObj = Object.fromEntries((products || []).filter((p) => p?.id).map((p) => [p.id, p]));
+        const addIn = (pid, qty) => {
+          if (pid && qty > 0) inMap.set(pid, (inMap.get(pid) || 0) + qty);
+        };
+        const addOut = (pid, qty) => {
+          if (pid && qty > 0) outMap.set(pid, (outMap.get(pid) || 0) + qty);
+        };
         periodStockIns.forEach((s) => {
-          const pid = s.productId;
-          if (!pid) return;
-          const q = Math.abs(Number(s.qty) || 0);
-          if (s.slipType === 'XUAT') outMap.set(pid, (outMap.get(pid) || 0) + q);
-          else inMap.set(pid, (inMap.get(pid) || 0) + q);
+          const slipType = String(s?.slipType || 'NHAP').toUpperCase();
+          const lines = Array.isArray(s?.items) && s.items.length > 0 ? s.items : [s];
+          lines.forEach((ln) => {
+            const pid = ln?.productId || ln?.id;
+            if (!pid) return;
+            if (slipType === 'KIEM_KE') {
+              const diff = Number(ln?.diff ?? ln?.delta ?? 0);
+              if (diff > 0) addIn(pid, diff);
+              else if (diff < 0) addOut(pid, Math.abs(diff));
+            } else if (slipType === 'XUAT') {
+              addOut(pid, Math.abs(Number(ln?.qty) || 0));
+            } else {
+              addIn(pid, Math.abs(Number(ln?.qty) || 0));
+            }
+          });
         });
         validOrders.forEach((o) => {
           const deltas = computeStockDeductions(o.items || [], prodByIdObj);

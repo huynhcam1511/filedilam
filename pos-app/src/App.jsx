@@ -1138,11 +1138,20 @@ export default function App() {
       onErr
     );
     const unsubOrders = onSnapshot(
-      query(collection(db, 'webapp_workspaces', wsId, 'orders'), orderBy('createdAt', 'desc'), limit(300)),
+      query(collection(db, 'webapp_workspaces', wsId, 'orders'), limit(500)),
       (snap) => {
         setSyncedFlags((prev) => (prev.orders ? prev : { ...prev, orders: true }));
         if (!snap.empty) {
-          const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const toMs = (o) => {
+            if (typeof o?.createdAtMs === 'number') return o.createdAtMs;
+            if (typeof o?.createdAt?.toMillis === 'function') return o.createdAt.toMillis();
+            if (typeof o?.createdAt?.seconds === 'number') return o.createdAt.seconds * 1000;
+            const parsed = Date.parse(o?.createdAt || o?.dateStr || '');
+            return Number.isNaN(parsed) ? 0 : parsed;
+          };
+          const docsList = snap.docs
+            .map((d) => ({ ...d.data(), id: d.id }))
+            .sort((a, b) => toMs(b) - toMs(a));
           if (demoClearedRef.current) {
             setOrders(docsList.filter((d) => !allDemoIds.orders.has(d.id)));
             return;
