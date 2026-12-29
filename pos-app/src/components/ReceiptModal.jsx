@@ -1050,6 +1050,14 @@ export function DocumentPrintPreview({
 
   // 6 & 7. HÓA ĐƠN THANH TOÁN & PHIẾU TẠM TÍNH
   const isProvisional = resolvedType === 'provisional';
+  const receiptLayout = (() => {
+    const raw =
+      workspace?.printConfig?.receiptLayout ||
+      workspace?.receiptLayout ||
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('fdl_pos_receipt_layout') : '') ||
+      'tabular';
+    return ['tabular', 'compact', 'ticket'].includes(raw) ? raw : 'tabular';
+  })();
   const { items, totalQty, subtotal, discount, surcharge, total } = computeOrderNumbers(srcDoc);
   const cashGiven = Number(srcDoc.cashGiven) || 0;
   const cashChange =
@@ -1098,22 +1106,46 @@ export function DocumentPrintPreview({
         srcDoc.id
       )}
 
-      {!isLargePaper && (
-        <div className="pb-2 mb-2 border-b border-dashed border-slate-300 text-[11px] text-slate-700 space-y-0.5 text-left">
-          <div className="flex justify-between gap-2">
-            <span className="text-slate-600">Mã phiếu:</span>
+      {!isLargePaper && receiptLayout === 'ticket' && (
+        <div className="mb-2 py-1.5 px-2 border-2 border-slate-900 text-center">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-700">
+            {srcDoc.tableName || srcDoc.channel || 'Tại quầy'}
+          </div>
+          <div className="text-base font-extrabold font-mono text-slate-900 leading-tight">
+            #{String(srcDoc.id || '').replace(/^POS-/, '') || srcDoc.id}
+          </div>
+          <div className="text-[11px] text-slate-700 tabular-nums">
+            {formattedTime} {cashierDisplay ? `• ${cashierDisplay}` : ''}
+          </div>
+        </div>
+      )}
+
+      {!isLargePaper && receiptLayout !== 'ticket' && (
+        <div className="pb-2 mb-2 border-b border-dashed border-slate-400 text-[11px] text-slate-800 grid grid-cols-2 gap-x-2 gap-y-0.5 text-left">
+          <div className="truncate">
+            <span className="text-slate-600">Mã HĐ:</span>{' '}
             <span className="font-mono font-semibold text-slate-900">{srcDoc.id}</span>
           </div>
-          <div className="flex justify-between gap-2">
-            <span className="text-slate-600">Thời gian:</span>
-            <span className="tabular-nums text-slate-900">{formattedTime}</span>
+          <div className="truncate text-right">
+            <span className="text-slate-600">TN:</span>{' '}
+            <span className="font-semibold text-slate-900">{cashierDisplay || 'Thu ngân'}</span>
           </div>
-          {cashierDisplay && (
-            <div className="flex justify-between gap-2">
-              <span className="text-slate-600">Thu ngân:</span>
-              <span className="font-semibold text-slate-900">{cashierDisplay}</span>
-            </div>
-          )}
+          <div className="truncate">
+            <span className="text-slate-600">Kênh/Bàn:</span>{' '}
+            <span className="font-medium text-slate-900">{srcDoc.tableName || srcDoc.channel || 'Tại quầy'}</span>
+          </div>
+          <div className="truncate text-right tabular-nums">
+            <span className="text-slate-600">Ngày:</span>{' '}
+            <span className="text-slate-900">{dateParts.dateOnly}</span>
+          </div>
+          <div className="truncate tabular-nums">
+            <span className="text-slate-600">Giờ:</span>{' '}
+            <span className="text-slate-900">{dateParts.timeOnly}</span>
+          </div>
+          <div className="truncate text-right">
+            <span className="text-slate-600">KH:</span>{' '}
+            <span className="font-medium text-slate-900">{srcDoc.customerName || 'Khách lẻ'}</span>
+          </div>
         </div>
       )}
 
@@ -1179,7 +1211,7 @@ export function DocumentPrintPreview({
             })}
           </tbody>
         </table>
-      ) : (
+      ) : receiptLayout === 'compact' ? (
         <div className="border-b border-dashed border-slate-300 pb-2 mb-2 text-xs">
           <div className="flex justify-between text-[11px] font-semibold text-slate-600 border-b border-dotted border-slate-300 pb-1 mb-1.5">
             <span>Mặt hàng (SL × Đ.giá)</span>
@@ -1197,7 +1229,7 @@ export function DocumentPrintPreview({
                     <div className="font-semibold text-slate-900">
                       {idx + 1}. {it.name}
                     </div>
-                    {it.note && <div className="text-[11px] text-slate-600 italic">* {it.note}</div>}
+                    {it.note && <div className="text-[11px] text-slate-600 pl-2">- {it.note}</div>}
                     <div className="text-[11px] text-slate-600 tabular-nums pl-3">
                       {it.qty} × {formatVnd(it.price)}
                       {Number(it.itemDiscount) > 0 ? ` (-${formatVnd(it.itemDiscount)})` : ''}
@@ -1209,6 +1241,55 @@ export function DocumentPrintPreview({
                 </div>
               );
             })}
+          </div>
+        </div>
+      ) : (
+        <div className="mb-2">
+          <table className="w-full text-[11px] border-collapse border border-slate-700 text-slate-900">
+            <thead>
+              <tr className="border-b border-slate-700 font-bold">
+                <th className="py-1 px-1 text-center border-r border-slate-700 w-7">STT</th>
+                <th className="py-1 px-1.5 text-left border-r border-slate-700">Tên món</th>
+                <th className="py-1 px-1 text-center border-r border-slate-700 w-7">SL</th>
+                <th className="py-1 px-1 text-right border-r border-slate-700 w-14">Đ.giá</th>
+                <th className="py-1 px-1 text-right w-16">T.tiền</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((it, idx) => {
+                const lineTotal = Math.max(
+                  0,
+                  (Number(it.qty) || 0) * (Number(it.price) || 0) - (Number(it.itemDiscount) || 0)
+                );
+                return (
+                  <tr key={it.id || idx} className="border-b border-slate-300 align-top">
+                    <td className="py-1 px-1 text-center border-r border-slate-700 tabular-nums">{idx + 1}</td>
+                    <td className="py-1 px-1.5 border-r border-slate-700">
+                      <div className="font-semibold leading-snug">{it.name}</div>
+                      {it.note && (
+                        <div className="text-[11px] text-slate-700 pl-1.5 leading-snug">- {it.note}</div>
+                      )}
+                      {Number(it.itemDiscount) > 0 && (
+                        <div className="text-[11px] text-slate-700 pl-1.5 tabular-nums">
+                          - Giảm: {formatVnd(it.itemDiscount)}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-1 px-1 text-center border-r border-slate-700 tabular-nums">{it.qty}</td>
+                    <td className="py-1 px-1 text-right border-r border-slate-700 tabular-nums">
+                      {Number(it.price || 0).toLocaleString('vi-VN')}
+                    </td>
+                    <td className="py-1 px-1 text-right font-semibold tabular-nums whitespace-nowrap">
+                      {lineTotal.toLocaleString('vi-VN')}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <div className="flex justify-between text-[11px] font-medium text-slate-800 pt-1.5 pb-1 border-b border-dashed border-slate-400 tabular-nums">
+            <span>Tổng số món:</span>
+            <span className="font-semibold">{totalQty} {meta.itemUnit}</span>
           </div>
         </div>
       )}

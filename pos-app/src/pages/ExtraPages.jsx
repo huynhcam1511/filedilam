@@ -3090,6 +3090,15 @@ export function SimpleSettingsPage({
     }
     return { showLogo: true, showQr: true, showAddress: true, showCashier: true, showNote: true };
   });
+  const [receiptLayout, setReceiptLayout] = useState(() => {
+    const fromWs = workspace?.printConfig?.receiptLayout || workspace?.receiptLayout;
+    if (['tabular', 'compact', 'ticket'].includes(fromWs)) return fromWs;
+    try {
+      const fromLs = localStorage.getItem('fdl_pos_receipt_layout');
+      if (['tabular', 'compact', 'ticket'].includes(fromLs)) return fromLs;
+    } catch {}
+    return 'tabular';
+  });
   const [selectedPrintDocType, setSelectedPrintDocType] = useState('sales_receipt');
   const [testPrintPayload, setTestPrintPayload] = useState(null);
   const [saveStatus, setSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
@@ -4604,7 +4613,9 @@ export function SimpleSettingsPage({
         printPaperSizesByType,
         printCopies: Math.max(1, Number(printCopies) || 1),
         thermalBold,
+        receiptLayout,
       },
+      receiptLayout,
       printPaperSizesByType,
     }),
     [
@@ -4623,6 +4634,7 @@ export function SimpleSettingsPage({
       printPaperSizesByType,
       printCopies,
       thermalBold,
+      receiptLayout,
     ]
   );
 
@@ -7766,6 +7778,35 @@ export function SimpleSettingsPage({
                           }))}
                         />
                       </div>
+                      {(selectedPrintDocType === 'sales_receipt' || selectedPrintDocType === 'provisional') && (
+                        <div>
+                          <label className="block text-xs font-medium text-slate-700 mb-1">
+                            Kiểu bố cục bill nhiệt (K58 / K80)
+                          </label>
+                          <SaasSelect
+                            size="md"
+                            value={receiptLayout}
+                            onChange={(nextLayout) => {
+                              setReceiptLayout(nextLayout);
+                              try {
+                                localStorage.setItem('fdl_pos_receipt_layout', nextLayout);
+                              } catch {}
+                              onWorkspaceUpdate?.({
+                                receiptLayout: nextLayout,
+                                printConfig: {
+                                  ...(workspace?.printConfig || {}),
+                                  receiptLayout: nextLayout,
+                                },
+                              });
+                            }}
+                            options={[
+                              { value: 'tabular', label: 'Kẻ bảng chi tiết (Mặc định)' },
+                              { value: 'compact', label: 'Danh sách tối giản (Tiết kiệm giấy)' },
+                              { value: 'ticket', label: 'Nổi bật số đơn / Bàn (Quán nước, Bếp)' },
+                            ]}
+                          />
+                        </div>
+                      )}
                       <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
                         {[
                           { key: 'showLogo', label: 'Hiện Logo cửa hàng' },
