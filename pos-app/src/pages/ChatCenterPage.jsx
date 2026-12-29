@@ -141,7 +141,41 @@ export default function ChatCenterPage({
   const [activeChannelId, setActiveChannelId] = useState('assistant');
   const [channelQuery, setChannelQuery] = useState('');
   const [inputText, setInputText] = useState('');
-  const [messages, setMessages] = useState(() => createWelcomeMessages());
+  const assistantStorageKey = useMemo(
+    () => `fdl_chat_assistant_msgs_${wsId || 'guest'}_${user?.uid || 'anon'}`,
+    [wsId, user?.uid]
+  );
+
+  const [messages, setMessages] = useState(() => {
+    try {
+      const raw = localStorage.getItem(`fdl_chat_assistant_msgs_${wsId || 'guest'}_${user?.uid || 'anon'}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return createWelcomeMessages();
+  });
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(assistantStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setMessages(parsed);
+          return;
+        }
+      }
+    } catch {}
+    setMessages(createWelcomeMessages());
+  }, [assistantStorageKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(assistantStorageKey, JSON.stringify(messages.slice(-40)));
+    } catch {}
+  }, [assistantStorageKey, messages]);
   const [internalNotes, setInternalNotes] = useState([]);
   const [sendingNote, setSendingNote] = useState(false);
   const [openGroups, setOpenGroups] = useState({ ops: true, setup: true });
@@ -599,7 +633,11 @@ export default function ChatCenterPage({
             <button
               type="button"
               onClick={() => {
-                setMessages(createWelcomeMessages());
+                const fresh = createWelcomeMessages();
+                setMessages(fresh);
+                try {
+                  localStorage.setItem(assistantStorageKey, JSON.stringify(fresh));
+                } catch {}
                 setInputText('');
               }}
               className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition"
