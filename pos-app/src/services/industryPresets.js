@@ -6,6 +6,8 @@ const BASE_L1_LABELS = {
   enableRecipe: true,
   enableShifts: true,
   hasBom: true,
+  enableSessionPackages: false,
+  enableTicketFlow: false,
 };
 
 export const INDUSTRY_CATEGORIES_L1 = [
@@ -286,6 +288,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định mức Vật tư tiêu hao',
     enableChannel: false,
     enableShipping: false,
+    enableSessionPackages: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -313,6 +316,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định lượng Vật tư tiêu hao',
     enableChannel: false,
     enableShipping: false,
+    enableSessionPackages: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -341,6 +345,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Thành phần Gói cưới trọn gói',
     enableChannel: false,
     enableShipping: false,
+    enableTicketFlow: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -391,6 +396,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Combo Lắp đặt / Bộ phụ kiện',
     enableChannel: true,
     enableShipping: true,
+    enableTicketFlow: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -418,6 +424,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Combo Bảo dưỡng định kỳ',
     enableChannel: false,
     enableShipping: false,
+    enableTicketFlow: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -554,6 +561,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Bộ Kit phụ kiện đi kèm',
     enableChannel: false,
     enableShipping: false,
+    enableTicketFlow: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -579,6 +587,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Combo Hội viên & Phụ kiện',
     enableChannel: false,
     enableShipping: false,
+    enableSessionPackages: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -715,7 +724,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     shortDesc: 'Tiệm giặt sấy theo kg, giặt hấp vest/váy cưới, spa giày & vệ sinh',
     version: 'v1.0.0',
     unitDefault: 'Kg / Món / Đôi',
-    demoBaseId: 'spa_salon',
+    demoBaseId: 'laundry_cleaning',
     defaultShopName: 'Tiệm Giặt Sấy & Spa Giày',
     posLabel: 'Nhận đồ & Thu tiền',
     ordersLabel: 'Phiếu giặt & Hẹn trả đồ',
@@ -731,6 +740,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định mức Nước giặt / Xả',
     enableChannel: false,
     enableShipping: true,
+    enableTicketFlow: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -741,7 +751,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     shortDesc: 'Trung tâm tiếng Anh, dạy thêm, luyện thi, gia sư 1-1 & lớp năng khiếu',
     version: 'v1.0.0',
     unitDefault: 'Khóa / Buổi / Tháng',
-    demoBaseId: 'spa_salon',
+    demoBaseId: 'education_tutoring',
     defaultShopName: 'Trung Tâm Ngoại Ngữ & Gia Sư',
     posLabel: 'Đăng ký khóa & Thu học phí',
     ordersLabel: 'Phiếu thu học phí & Bảo lưu',
@@ -757,6 +767,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Bộ giáo trình & Học cụ kèm khóa',
     enableChannel: false,
     enableShipping: false,
+    enableSessionPackages: true,
   },
 ];
 
@@ -1119,6 +1130,8 @@ const LEGACY_PRESET_ALIASES_MAP = {
     enableRecipe: true,
     enableShifts: true,
     hasBom: true,
+    enableSessionPackages: false,
+    enableTicketFlow: false,
     recipeLabel: 'Định lượng & Giá vốn',
   },
   ecom: {
@@ -1266,6 +1279,13 @@ export const SHIPPING_STATUSES = [
   { id: 'cancelled', label: 'Hủy', tone: 'rose' },
 ];
 
+export const TICKET_STATUSES = [
+  { id: 'received', label: 'Tiếp nhận', tone: 'slate' },
+  { id: 'processing', label: 'Đang xử lý', tone: 'sky' },
+  { id: 'ready', label: 'Chờ khách lấy', tone: 'amber' },
+  { id: 'returned', label: 'Đã trả', tone: 'primary' },
+];
+
 export function getCodStatusInfo(order, todayKey = new Date().toISOString().slice(0, 10)) {
   if (!order || order.paymentMethod !== 'cod') {
     return { code: 'none', label: 'Không áp dụng', tone: 'slate' };
@@ -1397,6 +1417,8 @@ export function getIndustryPreset(industryId) {
     enableShifts: true,
     enableChannel: resolvedBase === 'fashion' || resolvedBase === 'ecom' || resolvedBase === 'retail_general',
     enableShipping: resolvedBase === 'fashion' || resolvedBase === 'ecom' || resolvedBase === 'retail_general',
+    enableSessionPackages: false,
+    enableTicketFlow: false,
     hasBom,
     shortDesc,
     ...base,

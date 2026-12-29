@@ -3498,6 +3498,417 @@ def _apply_carrier_status_transition(
     return _tx_apply(transaction)
 
 
+def _foodapp_mask_secret(raw_val: str) -> str:
+    s = str(raw_val or "").strip()
+    if not s:
+        return ""
+    if len(s) <= 4:
+        return "****"
+    return "****" + s[-4:]
+
+
+def _foodapp_is_masked_placeholder(raw_val: str) -> bool:
+    s = str(raw_val or "").strip()
+    return s.startswith("****") or s.startswith("••••")
+
+
+def _build_foodapp_webhook_url(req, ws_id: str, webhook_secret: str) -> str:
+    req_host = str(req.headers.get("X-Forwarded-Host") or getattr(req, "host", "") or "").strip()
+    if req_host.startswith("localhost") or req_host.startswith("127.0.0.1"):
+        base_url = f"http://{req_host}"
+    elif "filedilam" in req_host and "cloudfunctions.net" not in req_host:
+        base_url = f"https://{req_host}"
+    else:
+        base_url = "https://filedilam.web.app"
+    return (
+        f"{base_url}/api/foodapp/webhook?wsId={urllib.parse.quote(str(ws_id or ''))}"
+        f"&token={urllib.parse.quote(str(webhook_secret or ''))}"
+    )
+
+
+def _foodapp_compute_flags(cfg: dict) -> dict:
+    grab_enabled = bool(cfg.get("grabEnabled", False))
+    shopee_enabled = bool(cfg.get("shopeeEnabled", False))
+    grab_connected = bool(
+        grab_enabled
+        and str(cfg.get("grabMerchantId") or "").strip()
+        and str(cfg.get("grabClientId") or "").strip()
+        and str(cfg.get("grabClientSecret") or "").strip()
+    )
+    shopee_connected = bool(
+        shopee_enabled
+        and str(cfg.get("shopeeAppId") or "").strip()
+        and str(cfg.get("shopeePartnerKey") or "").strip()
+        and str(cfg.get("shopeeShopId") or "").strip()
+    )
+    return {
+        "connected": bool(grab_connected or shopee_connected or grab_enabled or shopee_enabled),
+        "grabConnected": grab_connected,
+        "shopeeConnected": shopee_connected,
+        "autoPrintLabels": bool(cfg.get("autoPrintLabels", False)),
+        "autoPrintReceipt": bool(cfg.get("autoPrintReceipt", False)),
+    }
+
+
+def _foodapp_detect_provider(req, req_args, payload: dict, cfg: dict) -> str:
+    explicit = str(
+        req_args.get("provider")
+        or req.headers.get("X-FoodApp-Provider")
+        or payload.get("provider")
+        or payload.get("channel")
+        or payload.get("source")
+        or ""
+    ).strip().lower()
+    if explicit in ("grab", "grabfood", "grab_food", "grab-food"):
+        return "grabfood"
+    if explicit in ("shopee", "shopeefood", "shopee_food", "shopee-food", "now", "nowfood"):
+        return "shopeefood"
+    grab_keys = ("merchantID", "grabOrderID", "shortOrderNumber", "diner")
+    if any(k in payload for k in grab_keys):
+        return "grabfood"
+    shopee_keys = ("shopee_order_id", "order_sn", "shop_id", "partner_id", "item_list")
+    if any(k in payload for k in shopee_keys):
+        return "shopeefood"
+    if cfg.get("grabEnabled") and not cfg.get("shopeeEnabled"):
+        return "grabfood"
+    if cfg.get("shopeeEnabled") and not cfg.get("grabEnabled"):
+        return "shopeefood"
+    return "grabfood"
+
+
+def _foodapp_safe_num(val, default=0.0) -> float:
+    if val is None or val == "":
+        return float(default)
+    try:
+        num = float(val)
+        return num if num == num else float(default)
+    except (TypeError, ValueError):
+        return float(default)
+
+
+def _foodapp_normalize_order_payload(provider: str, payload: dict) -> tuple:
+    platform_order_id = str(
+        payload.get("platformOrderId")
+        or payload.get("orderID")
+        or payload.get("orderId")
+        or payload.get("shortOrderNumber")
+        or payload.get("grabOrderID")
+        or payload.get("order_sn")
+        or payload.get("shopee_order_id")
+        or payload.get("id")
+        or ""
+    ).strip()
+    if not platform_order_id:
+        return None, "MISSING_PLATFORM_ORDER_ID"
+
+    raw_items = (
+        payload.get("items")
+        or payload.get("orderItems")
+        or payload.get("item_list")
+        or []
+    )
+    if not isinstance(raw_items, list):
+        raw_items = []
+
+    norm_items = []
+    computed_subtotal = 0
+    for it in raw_items[:80]:
+        if not isinstance(it, dict):
+            continue
+        iname = str(
+            it.get("name")
+            or it.get("itemName")
+            or it.get("item_name")
+            or it.get("title")
+            or "Món Food App"
+        ).strip()[:200]
+        iqty = max(1, int(round(_foodapp_safe_num(it.get("qty") or it.get("quantity") or it.get("model_quantity_purchased") or 1, 1))))
+        iprice = max(0, int(round(_foodapp_safe_num(it.get("price") or it.get("unitPrice") or it.get("item_price") or it.get("model_discounted_price") or 0, 0))))
+        raw_mods = it.get("modifiers") or it.get("toppings") or []
+        mod_names = []
+        if isinstance(raw_mods, list):
+            for mod in raw_mods[:20]:
+                if isinstance(mod, dict):
+                    mn = str(mod.get("name") or mod.get("modifierName") or "").strip()
+                    if mn:
+                        mod_names.append(mn)
+                elif isinstance(mod, str) and mod.strip():
+                    mod_names.append(mod.strip())
+        item_note_parts = []
+        base_item_note = str(it.get("note") or it.get("comment") or it.get("specifications") or "").strip()
+        if base_item_note:
+            item_note_parts.append(base_item_note)
+        if mod_names:
+            item_note_parts.append(", ".join(mod_names))
+        item_entry = {
+            "id": str(it.get("id") or it.get("productId") or it.get("itemID") or it.get("item_id") or "").strip(),
+            "productId": str(it.get("productId") or it.get("id") or it.get("itemID") or it.get("item_id") or "").strip(),
+            "sku": str(it.get("sku") or it.get("itemCode") or it.get("model_sku") or "").strip(),
+            "name": iname,
+            "price": iprice,
+            "qty": iqty,
+            "note": " • ".join(item_note_parts)[:300],
+            "itemDiscount": max(0, int(round(_foodapp_safe_num(it.get("itemDiscount") or 0, 0)))),
+        }
+        if it.get("size"):
+            item_entry["size"] = str(it.get("size")).strip()[:40]
+        if it.get("sugar"):
+            item_entry["sugar"] = str(it.get("sugar")).strip()[:40]
+        if it.get("ice"):
+            item_entry["ice"] = str(it.get("ice")).strip()[:40]
+        if mod_names:
+            item_entry["toppings"] = mod_names
+        norm_items.append(item_entry)
+        computed_subtotal += iprice * iqty
+
+    diner = payload.get("diner") if isinstance(payload.get("diner"), dict) else {}
+    recipient = payload.get("recipient_address") if isinstance(payload.get("recipient_address"), dict) else {}
+    receiver = payload.get("receiver") if isinstance(payload.get("receiver"), dict) else {}
+    price_obj = payload.get("price") if isinstance(payload.get("price"), dict) else {}
+
+    customer_name = str(
+        payload.get("customerName")
+        or payload.get("customer_name")
+        or diner.get("name")
+        or recipient.get("name")
+        or receiver.get("name")
+        or ("Khách GrabFood" if provider == "grabfood" else "Khách ShopeeFood")
+    ).strip()[:150]
+    customer_phone = str(
+        payload.get("customerPhone")
+        or payload.get("customer_phone")
+        or diner.get("phone")
+        or recipient.get("phone")
+        or receiver.get("phone")
+        or ""
+    ).strip()[:30]
+    shipping_address = str(
+        payload.get("shippingAddress")
+        or payload.get("deliveryAddress")
+        or payload.get("address")
+        or diner.get("address")
+        or recipient.get("full_address")
+        or receiver.get("address")
+        or ""
+    ).strip()[:400]
+    note_val = str(
+        payload.get("note")
+        or payload.get("orderNote")
+        or payload.get("message_to_seller")
+        or payload.get("cutleryNote")
+        or ""
+    ).strip()[:2000]
+
+    subtotal_val = max(0, int(round(_foodapp_safe_num(payload.get("subtotal") or price_obj.get("subtotal") or computed_subtotal, computed_subtotal))))
+    discount_val = max(0, int(round(_foodapp_safe_num(payload.get("discount") or price_obj.get("merchantFundPromo") or 0, 0))))
+    surcharge_val = max(0, int(round(_foodapp_safe_num(payload.get("surcharge") or price_obj.get("deliveryFee") or 0, 0))))
+    platform_fee_val = max(0, int(round(_foodapp_safe_num(payload.get("platformFee") or payload.get("commissionFee") or price_obj.get("grabFundPromo") or 0, 0))))
+    raw_total = payload.get("total") or payload.get("totalAmount") or payload.get("total_amount") or price_obj.get("eaterPayment")
+    if raw_total is not None and raw_total != "":
+        total_val = max(0, int(round(_foodapp_safe_num(raw_total, 0))))
+    else:
+        total_val = max(0, subtotal_val - discount_val + surcharge_val)
+
+    raw_pay = str(payload.get("paymentMethod") or payload.get("paymentType") or payload.get("payment_method") or "").strip().lower()
+    if raw_pay in ("cash", "cod"):
+        pay_method = "cod"
+    elif raw_pay in ("wallet", "ewallet", "grabpay", "shopeepay", "bank", "transfer", "online", "card"):
+        pay_method = "transfer"
+    else:
+        pay_method = "transfer"
+
+    raw_status = str(payload.get("status") or "").strip().lower()
+    order_status = "unpaid" if (raw_status == "unpaid" or pay_method == "cod") else "paid"
+
+    return {
+        "platformOrderId": platform_order_id,
+        "items": norm_items,
+        "customerName": customer_name,
+        "customerPhone": customer_phone,
+        "shippingAddress": shipping_address,
+        "note": note_val,
+        "subtotal": subtotal_val,
+        "discount": discount_val,
+        "surcharge": surcharge_val,
+        "platformFee": platform_fee_val,
+        "total": total_val,
+        "paymentMethod": pay_method,
+        "status": order_status,
+    }, ""
+
+
+def _ingest_foodapp_order_tx(db_conn, ws_id: str, provider: str, norm_order: dict, auto_print_labels: bool = False) -> dict:
+    ws_ref = db_conn.collection("webapp_workspaces").document(ws_id)
+    platform_order_id = str(norm_order.get("platformOrderId") or "").strip()
+    dedup_key = re.sub(r"[^A-Za-z0-9_.-]+", "_", f"{ws_id}_{provider}_{platform_order_id}")[:240]
+    dedup_ref = db_conn.collection("food_app_order_dedup").document(dedup_key)
+
+    # Pre-index workspace products for SKU/name matching; transactional reads below keep stock atomic.
+    catalog_docs = {}
+    sku_to_pid = {}
+    name_to_pid = {}
+    for idx, pdoc in enumerate(ws_ref.collection("products").stream()):
+        if idx >= 500:
+            break
+        pdata = pdoc.to_dict() or {}
+        pid = str(pdata.get("id") or pdoc.id).strip()
+        catalog_docs[pdoc.id] = pdata
+        for k in (pdata.get("sku"), pdata.get("barcode"), pdata.get("code")):
+            k_clean = str(k or "").strip().lower()
+            if k_clean and k_clean not in sku_to_pid:
+                sku_to_pid[k_clean] = pdoc.id
+        pname = _vn_strip_accents(pdata.get("name") or "")
+        if pname and pname not in name_to_pid:
+            name_to_pid[pname] = pdoc.id
+
+    matched_items = []
+    candidate_pids = set()
+    for it in (norm_order.get("items") or []):
+        item_copy = dict(it)
+        raw_id = str(it.get("id") or it.get("productId") or "").strip()
+        raw_sku = str(it.get("sku") or "").strip().lower()
+        raw_name = _vn_strip_accents(it.get("name") or "")
+        resolved_pid = ""
+        if raw_id and raw_id in catalog_docs:
+            resolved_pid = raw_id
+        elif raw_sku and raw_sku in sku_to_pid:
+            resolved_pid = sku_to_pid[raw_sku]
+        elif raw_name and raw_name in name_to_pid:
+            resolved_pid = name_to_pid[raw_name]
+        if resolved_pid:
+            item_copy["id"] = resolved_pid
+            item_copy["productId"] = resolved_pid
+            candidate_pids.add(resolved_pid)
+        item_copy.pop("sku", None)
+        matched_items.append(item_copy)
+
+    transaction = db_conn.transaction()
+
+    @firestore.transactional
+    def _tx_ingest(tx):
+        dedup_snap = dedup_ref.get(transaction=tx)
+        if dedup_snap.exists:
+            ddata = dedup_snap.to_dict() or {}
+            return {
+                "ok": True,
+                "duplicate": True,
+                "orderId": str(ddata.get("orderId") or ""),
+                "platformOrderId": platform_order_id,
+                "provider": provider,
+            }
+
+        snap_map = {}
+        product_docs_map = {}
+        for pid in sorted(candidate_pids):
+            p_ref = ws_ref.collection("products").document(pid)
+            p_snap = p_ref.get(transaction=tx)
+            snap_map[pid] = {"ref": p_ref, "snap": p_snap}
+            if p_snap.exists:
+                product_docs_map[pid] = p_snap.to_dict() or {}
+
+        material_ids = set()
+        for pdata in product_docs_map.values():
+            recipe = pdata.get("recipe") if isinstance(pdata.get("recipe"), list) else []
+            for r in recipe:
+                if isinstance(r, dict):
+                    mid = str(r.get("materialId") or "").strip()
+                    if mid and mid not in snap_map:
+                        material_ids.add(mid)
+        for mat_id in sorted(material_ids):
+            m_ref = ws_ref.collection("products").document(mat_id)
+            m_snap = m_ref.get(transaction=tx)
+            snap_map[mat_id] = {"ref": m_ref, "snap": m_snap}
+            if m_snap.exists:
+                product_docs_map[mat_id] = m_snap.to_dict() or {}
+
+        deductions = _compute_order_stock_deltas(matched_items, product_docs_map)
+
+        order_id = ""
+        order_ref = None
+        for _ in range(5):
+            cand_id = f"POS-{secrets.randbelow(900000) + 100000}"
+            cand_ref = ws_ref.collection("orders").document(cand_id)
+            if not cand_ref.get(transaction=tx).exists:
+                order_id = cand_id
+                order_ref = cand_ref
+                break
+        if not order_id or order_ref is None:
+            raise RuntimeError("FAILED_TO_ALLOCATE_ORDER_ID")
+
+        now_vn = datetime.now(timezone.utc) + timedelta(hours=7)
+        channel_label = "GrabFood" if provider == "grabfood" else "ShopeeFood"
+        pay_method = norm_order.get("paymentMethod") or "transfer"
+        order_status = norm_order.get("status") or "paid"
+        total_val = int(norm_order.get("total") or 0)
+
+        order_doc = {
+            "id": order_id,
+            "orderMode": "delivery",
+            "channel": channel_label,
+            "foodAppProvider": provider,
+            "platformOrderId": platform_order_id,
+            "items": matched_items,
+            "subtotal": int(norm_order.get("subtotal") or 0),
+            "discount": int(norm_order.get("discount") or 0),
+            "surcharge": int(norm_order.get("surcharge") or 0),
+            "platformFee": int(norm_order.get("platformFee") or 0),
+            "total": total_val,
+            "paymentMethod": pay_method,
+            "status": order_status,
+            "paidAmount": total_val if order_status == "paid" else 0,
+            "debtAmount": 0 if order_status == "paid" else total_val,
+            "codAmount": total_val if pay_method == "cod" else 0,
+            "codStatus": "pending" if pay_method == "cod" else "none",
+            "customerId": "",
+            "customerName": str(norm_order.get("customerName") or "")[:150],
+            "customerPhone": str(norm_order.get("customerPhone") or "")[:30],
+            "shippingAddress": str(norm_order.get("shippingAddress") or "")[:400],
+            "shippingStatus": "new",
+            "carrier": channel_label,
+            "trackingCode": platform_order_id,
+            "stockRestored": False,
+            "foodAppAutoPrintPending": bool(auto_print_labels),
+            "note": str(norm_order.get("note") or "")[:2000],
+            "date": now_vn.strftime("%Y-%m-%d"),
+            "dateStr": now_vn.strftime("%d/%m/%Y"),
+            "timeStr": now_vn.strftime("%H:%M"),
+            "createdAt": firestore.SERVER_TIMESTAMP,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }
+
+        for target_id, deduct_qty in deductions.items():
+            entry = snap_map.get(target_id)
+            if entry and entry["snap"].exists:
+                cur_stock = float((entry["snap"].to_dict() or {}).get("stock") or 0)
+                next_stock = max(0.0, round(cur_stock - deduct_qty, 4))
+                tx.update(entry["ref"], {
+                    "stock": next_stock,
+                    "updatedAt": firestore.SERVER_TIMESTAMP,
+                })
+
+        tx.set(dedup_ref, {
+            "wsId": ws_id,
+            "provider": provider,
+            "platformOrderId": platform_order_id,
+            "orderId": order_id,
+            "createdAt": firestore.SERVER_TIMESTAMP,
+        })
+        tx.set(order_ref, order_doc)
+
+        return {
+            "ok": True,
+            "duplicate": False,
+            "orderId": order_id,
+            "platformOrderId": platform_order_id,
+            "provider": provider,
+            "channel": channel_label,
+            "foodAppAutoPrintPending": bool(auto_print_labels),
+            "deductedCount": len(deductions),
+        }
+
+    return _tx_ingest(transaction)
+
+
 def _validate_support_phone(raw_phone: str) -> str:
     clean = normalize_vietnam_phone(raw_phone)
     if clean:
@@ -3942,7 +4353,13 @@ def api(req: https_fn.Request) -> https_fn.Response:
             return json_response({"error": "AUTH_REQUIRED"}, 401)
         data = req.get_json(silent=True) or {}
         uid = str(user["uid"]).strip()
-        email = str(user.get("email") or data.get("email") or "").strip().lower()
+        token_email = str(user.get("email") or "").strip().lower()
+        email = str(token_email or data.get("email") or "").strip().lower()
+        is_token_email_verified = bool(
+            user.get("email_verified") is True
+            and _is_valid_real_email(token_email)
+            and not token_email.endswith("@phone.filedilam.vn")
+        )
         display_name = str(user.get("name") or data.get("displayName") or "").strip()
         photo_url = str(user.get("picture") or data.get("photoURL") or "").strip()
         last_industry = str(data.get("industry") or "retail_fnb").strip().lower()
@@ -3996,6 +4413,10 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "apps": apps_map,
             "updatedAt": now,
         }
+        if is_token_email_verified:
+            profile_doc["linkedEmail"] = token_email
+            profile_doc["linkedEmailVerified"] = True
+            profile_doc["linkedEmailVerifiedFor"] = token_email
         if not existing.get("firstLoginAt"):
             profile_doc["firstLoginAt"] = now
         if existing.get("paymentHistory"):
@@ -4005,10 +4426,38 @@ def api(req: https_fn.Request) -> https_fn.Response:
 
         ent_ref.set(profile_doc, merge=True)
 
-        synced_linked_email = str(existing.get("linkedEmail") or "").strip().lower()
-        synced_verified = bool(existing.get("linkedEmailVerified"))
-        synced_verified_for = str(existing.get("linkedEmailVerifiedFor") or "").strip().lower()
-        if not synced_linked_email:
+        synced_linked_email = str(profile_doc.get("linkedEmail") or existing.get("linkedEmail") or "").strip().lower()
+        synced_verified = bool(profile_doc.get("linkedEmailVerified") if is_token_email_verified else existing.get("linkedEmailVerified"))
+        synced_verified_for = str(profile_doc.get("linkedEmailVerifiedFor") or existing.get("linkedEmailVerifiedFor") or "").strip().lower()
+        if is_token_email_verified:
+            try:
+                ws_snaps = list(db.collection("webapp_workspaces").where("ownerUid", "==", uid).limit(5).stream())
+                for ws_snap in ws_snaps:
+                    op = (ws_snap.to_dict() or {}).get("ownerProfile") or {}
+                    op_email = str(op.get("linkedEmail") or "").strip().lower() if isinstance(op, dict) else ""
+                    op_verified = bool(op.get("linkedEmailVerified")) if isinstance(op, dict) else False
+                    op_v_for = str(op.get("linkedEmailVerifiedFor") or "").strip().lower() if isinstance(op, dict) else ""
+                    has_conflicting_verified = bool(
+                        op_email
+                        and op_email != token_email
+                        and op_verified
+                        and op_v_for == op_email
+                        and _is_valid_real_email(op_email)
+                    )
+                    already_synced = bool(op_email == token_email and op_verified and op_v_for == token_email)
+                    if not has_conflicting_verified and not already_synced:
+                        ws_snap.reference.set({
+                            "ownerProfile": {
+                                "linkedEmail": token_email,
+                                "linkedEmailVerified": True,
+                                "linkedEmailVerifiedFor": token_email,
+                                "updatedAt": firestore.SERVER_TIMESTAMP,
+                            },
+                            "updatedAt": firestore.SERVER_TIMESTAMP,
+                        }, merge=True)
+            except Exception:
+                pass
+        elif not synced_linked_email:
             try:
                 ws_snaps = list(db.collection("webapp_workspaces").where("ownerUid", "==", uid).limit(1).stream())
                 if ws_snaps:
@@ -4029,6 +4478,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
         is_verified_match = bool(
             synced_linked_email
             and _is_valid_real_email(synced_linked_email)
+            and not synced_linked_email.endswith("@phone.filedilam.vn")
             and synced_verified
             and synced_verified_for == synced_linked_email
         )
@@ -6042,10 +6492,11 @@ def api(req: https_fn.Request) -> https_fn.Response:
             if raw_email and not raw_email.endswith("@phone.filedilam.vn"):
                 acc["email"] = raw_email
             acc["displayName"] = str(d.get("displayName") or acc["displayName"] or "").strip()
-            acc["linkedEmail"] = str(d.get("linkedEmail") or acc["linkedEmail"] or "").strip().lower()
-            v_for = str(d.get("linkedEmailVerifiedFor") or "").strip().lower()
-            if d.get("linkedEmailVerified") and acc["linkedEmail"] and (not v_for or v_for == acc["linkedEmail"]):
-                acc["linkedEmailVerified"] = True
+            ent_linked = str(d.get("linkedEmail") or "").strip().lower()
+            if ent_linked and not ent_linked.endswith("@phone.filedilam.vn") and _is_valid_real_email(ent_linked):
+                v_for = str(d.get("linkedEmailVerifiedFor") or "").strip().lower()
+                acc["linkedEmail"] = ent_linked
+                acc["linkedEmailVerified"] = bool(d.get("linkedEmailVerified")) and (v_for == ent_linked)
             apps = d.get("apps") if isinstance(d.get("apps"), dict) else {}
             app_info = apps.get(app_id) if isinstance(apps.get(app_id), dict) else {}
             acc["blocked"] = bool(d.get("blocked") or app_info.get("blocked"))
@@ -6073,6 +6524,18 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 acc["email"] = m_email
             if not acc["displayName"]:
                 acc["displayName"] = str(t.get("displayName") or meta.get("displayName") or "").strip()
+            meta_linked = str(meta.get("linkedEmail") or "").strip().lower()
+            if meta_linked and not meta_linked.endswith("@phone.filedilam.vn") and _is_valid_real_email(meta_linked):
+                meta_v_for = str(meta.get("linkedEmailVerifiedFor") or "").strip().lower()
+                meta_is_verified = bool(meta.get("linkedEmailVerified")) and (meta_v_for == meta_linked)
+                if not acc["linkedEmail"]:
+                    acc["linkedEmail"] = meta_linked
+                    acc["linkedEmailVerified"] = meta_is_verified
+                elif acc["linkedEmail"] == meta_linked and meta_is_verified:
+                    acc["linkedEmailVerified"] = True
+                elif (not acc["linkedEmailVerified"]) and meta_is_verified:
+                    acc["linkedEmail"] = meta_linked
+                    acc["linkedEmailVerified"] = True
             acc["sessionsCount"] = max(acc["sessionsCount"], int(t.get("sessionsCount") or 0))
             acc["activated"] = acc["activated"] or bool(t.get("activated"))
             acc["firstSeenDate"] = acc["firstSeenDate"] or str(meta.get("firstSeenDate") or "")
@@ -6121,11 +6584,18 @@ def api(req: https_fn.Request) -> https_fn.Response:
             if op:
                 acc["phone"] = acc["phone"] or str(op.get("phone") or "").strip()
                 op_email = str(op.get("linkedEmail") or "").strip().lower()
-                if op_email:
-                    acc["linkedEmail"] = op_email
-                    v_for = str(op.get("linkedEmailVerifiedFor") or "").strip().lower()
-                    if op.get("linkedEmailVerified") and (not v_for or v_for == op_email):
-                        acc["linkedEmailVerified"] = True
+                if op_email and not op_email.endswith("@phone.filedilam.vn") and _is_valid_real_email(op_email):
+                    op_v_for = str(op.get("linkedEmailVerifiedFor") or "").strip().lower()
+                    op_is_verified = bool(op.get("linkedEmailVerified")) and (op_v_for == op_email)
+                    if not acc["linkedEmail"]:
+                        acc["linkedEmail"] = op_email
+                        acc["linkedEmailVerified"] = op_is_verified
+                    elif acc["linkedEmail"] == op_email:
+                        if op_is_verified:
+                            acc["linkedEmailVerified"] = True
+                    elif (not acc["linkedEmailVerified"]) and (op_v_for == op_email):
+                        acc["linkedEmail"] = op_email
+                        acc["linkedEmailVerified"] = op_is_verified
             acc["phone"] = acc["phone"] or str(ws.get("shopPhone") or ws.get("phone") or "").strip()
             staff_emails = ws.get("staffEmails") if isinstance(ws.get("staffEmails"), list) else []
             staff_uids = ws.get("staffUids") if isinstance(ws.get("staffUids"), list) else []
@@ -8516,6 +8986,338 @@ def api(req: https_fn.Request) -> https_fn.Response:
             cashbook_prefix="GHTK",
             auto_sync_cod=bool(cfg.get("autoSyncCod", True)),
             tracking_code_hint=tracking_code,
+        )
+        return json_response(res)
+
+    elif path == "/foodapp/config" and method in ("GET", "POST", "DELETE"):
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        req_args = getattr(req, "args", None) or {}
+        data = req.get_json(silent=True) or {} if method in ("POST", "DELETE") else {}
+        ws_id = str(req_args.get("wsId") or data.get("wsId") or "").strip()
+
+        ws_ref, ws_data, _owner_uid, _is_owner, err_resp = _verify_vtp_caller(
+            db,
+            caller_uid,
+            ws_id,
+            owner_only=True,
+            caller_email=caller_email,
+        )
+        if err_resp is not None:
+            return err_resp
+
+        cfg_ref = db.collection("food_app_configs").document(ws_id)
+
+        if method == "GET":
+            cfg_doc = cfg_ref.get()
+            cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+            grab_secret = str(cfg.get("grabClientSecret") or "").strip()
+            shopee_key = str(cfg.get("shopeePartnerKey") or "").strip()
+            webhook_secret = str(cfg.get("webhookSecret") or "").strip()
+            if cfg_doc.exists and not webhook_secret:
+                webhook_secret = secrets.token_urlsafe(24)
+                cfg_ref.set({"webhookSecret": webhook_secret, "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
+            flags = _foodapp_compute_flags(cfg)
+            return json_response({
+                "ok": True,
+                **flags,
+                "grabEnabled": bool(cfg.get("grabEnabled", False)),
+                "grabMerchantId": str(cfg.get("grabMerchantId") or ""),
+                "grabClientId": str(cfg.get("grabClientId") or ""),
+                "grabClientSecretMasked": _foodapp_mask_secret(grab_secret),
+                "hasGrabClientSecret": bool(grab_secret),
+                "shopeeEnabled": bool(cfg.get("shopeeEnabled", False)),
+                "shopeeAppId": str(cfg.get("shopeeAppId") or ""),
+                "shopeePartnerKeyMasked": _foodapp_mask_secret(shopee_key),
+                "hasShopeePartnerKey": bool(shopee_key),
+                "shopeeShopId": str(cfg.get("shopeeShopId") or ""),
+                "webhookSecretMasked": _foodapp_mask_secret(webhook_secret),
+                "webhookUrl": _build_foodapp_webhook_url(req, ws_id, webhook_secret) if webhook_secret else "",
+            })
+
+        if method == "DELETE":
+            cfg_ref.delete()
+            empty_flags = {
+                "connected": False,
+                "grabConnected": False,
+                "shopeeConnected": False,
+                "autoPrintLabels": False,
+                "autoPrintReceipt": False,
+            }
+            ws_ref.set({
+                "foodAppSettings": empty_flags,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+            return json_response({
+                "ok": True,
+                **empty_flags,
+                "foodAppSettings": empty_flags,
+            })
+
+        # POST /foodapp/config (Owner only)
+        existing_doc = cfg_ref.get()
+        existing_cfg = existing_doc.to_dict() if existing_doc.exists else {}
+
+        grab_enabled = bool(data["grabEnabled"]) if "grabEnabled" in data else bool(existing_cfg.get("grabEnabled", False))
+        grab_merchant_id = str(data.get("grabMerchantId") if "grabMerchantId" in data else (existing_cfg.get("grabMerchantId") or "")).strip()[:120]
+        grab_client_id = str(data.get("grabClientId") if "grabClientId" in data else (existing_cfg.get("grabClientId") or "")).strip()[:120]
+        raw_grab_secret = str(data.get("grabClientSecret") or "").strip()
+        if data.get("clearGrabClientSecret") is True:
+            grab_client_secret = ""
+        elif raw_grab_secret and not _foodapp_is_masked_placeholder(raw_grab_secret):
+            grab_client_secret = raw_grab_secret[:256]
+        else:
+            grab_client_secret = str(existing_cfg.get("grabClientSecret") or "").strip()
+
+        shopee_enabled = bool(data["shopeeEnabled"]) if "shopeeEnabled" in data else bool(existing_cfg.get("shopeeEnabled", False))
+        shopee_app_id = str(data.get("shopeeAppId") if "shopeeAppId" in data else (existing_cfg.get("shopeeAppId") or "")).strip()[:120]
+        shopee_shop_id = str(data.get("shopeeShopId") if "shopeeShopId" in data else (existing_cfg.get("shopeeShopId") or "")).strip()[:120]
+        raw_shopee_key = str(data.get("shopeePartnerKey") or "").strip()
+        if data.get("clearShopeePartnerKey") is True:
+            shopee_partner_key = ""
+        elif raw_shopee_key and not _foodapp_is_masked_placeholder(raw_shopee_key):
+            shopee_partner_key = raw_shopee_key[:256]
+        else:
+            shopee_partner_key = str(existing_cfg.get("shopeePartnerKey") or "").strip()
+
+        auto_print_labels = bool(data["autoPrintLabels"]) if "autoPrintLabels" in data else bool(existing_cfg.get("autoPrintLabels", False))
+        auto_print_receipt = bool(data["autoPrintReceipt"]) if "autoPrintReceipt" in data else bool(existing_cfg.get("autoPrintReceipt", False))
+
+        if data.get("regenerateWebhookSecret") is True:
+            webhook_secret = secrets.token_urlsafe(24)
+        else:
+            webhook_secret = str(existing_cfg.get("webhookSecret") or "").strip() or secrets.token_urlsafe(24)
+
+        cfg_payload = {
+            "workspaceId": ws_id,
+            "ownerUid": _owner_uid,
+            "grabEnabled": grab_enabled,
+            "grabMerchantId": grab_merchant_id,
+            "grabClientId": grab_client_id,
+            "grabClientSecret": grab_client_secret,
+            "shopeeEnabled": shopee_enabled,
+            "shopeeAppId": shopee_app_id,
+            "shopeePartnerKey": shopee_partner_key,
+            "shopeeShopId": shopee_shop_id,
+            "autoPrintLabels": auto_print_labels,
+            "autoPrintReceipt": auto_print_receipt,
+            "webhookSecret": webhook_secret,
+            "updatedBy": caller_uid,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }
+        cfg_ref.set(cfg_payload, merge=True)
+
+        flags = _foodapp_compute_flags(cfg_payload)
+        ws_ref.set({
+            "foodAppSettings": flags,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+
+        return json_response({
+            "ok": True,
+            **flags,
+            "foodAppSettings": flags,
+            "grabEnabled": grab_enabled,
+            "grabMerchantId": grab_merchant_id,
+            "grabClientId": grab_client_id,
+            "grabClientSecretMasked": _foodapp_mask_secret(grab_client_secret),
+            "hasGrabClientSecret": bool(grab_client_secret),
+            "shopeeEnabled": shopee_enabled,
+            "shopeeAppId": shopee_app_id,
+            "shopeePartnerKeyMasked": _foodapp_mask_secret(shopee_partner_key),
+            "hasShopeePartnerKey": bool(shopee_partner_key),
+            "shopeeShopId": shopee_shop_id,
+            "webhookSecretMasked": _foodapp_mask_secret(webhook_secret),
+            "webhookUrl": _build_foodapp_webhook_url(req, ws_id, webhook_secret),
+        })
+
+    elif path == "/foodapp/sync-orders" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        ws_id = str(data.get("wsId") or "").strip()
+
+        _ws_ref, _ws_data, _owner_uid, _is_owner, err_resp = _verify_vtp_caller(
+            db, caller_uid, ws_id, owner_only=False, caller_email=caller_email
+        )
+        if err_resp is not None:
+            return err_resp
+
+        cfg_doc = db.collection("food_app_configs").document(ws_id).get()
+        cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+
+        grab_merchant_id = str(cfg.get("grabMerchantId") or "").strip()
+        grab_client_id = str(cfg.get("grabClientId") or "").strip()
+        grab_client_secret = str(cfg.get("grabClientSecret") or "").strip()
+        has_grab_creds = bool(cfg.get("grabEnabled") and grab_merchant_id and grab_client_id and grab_client_secret)
+
+        shopee_app_id = str(cfg.get("shopeeAppId") or "").strip()
+        shopee_partner_key = str(cfg.get("shopeePartnerKey") or "").strip()
+        shopee_shop_id = str(cfg.get("shopeeShopId") or "").strip()
+        has_shopee_creds = bool(cfg.get("shopeeEnabled") and shopee_app_id and shopee_partner_key and shopee_shop_id)
+
+        if not has_grab_creds and not has_shopee_creds:
+            return json_response({
+                "ok": False,
+                "error": "FOODAPP_NOT_CONNECTED",
+                "message": "Chưa cấu hình API đối tác GrabFood / ShopeeFood. Vui lòng nhập API key trong Thiết lập hoặc cấu hình Webhook.",
+            }, 400)
+
+        auto_print_labels = bool(cfg.get("autoPrintLabels", False))
+        synced_orders = []
+        duplicate_orders = []
+        errors = []
+
+        if has_grab_creds:
+            oauth_status, oauth_json, oauth_err = _carrier_http_json(
+                "POST",
+                "https://api.grab.com/grabid/v1/oauth2/token",
+                payload={
+                    "client_id": grab_client_id,
+                    "client_secret": grab_client_secret,
+                    "grant_type": "client_credentials",
+                    "scope": "food.partner_api",
+                },
+                timeout=12,
+            )
+            access_token = str(oauth_json.get("access_token") or "").strip() if isinstance(oauth_json, dict) else ""
+            if oauth_status != 200 or not access_token:
+                errors.append({
+                    "provider": "grabfood",
+                    "error": "GRABFOOD_AUTH_FAILED",
+                    "status": oauth_status,
+                    "message": oauth_err or (oauth_json.get("error_description") if isinstance(oauth_json, dict) else "") or f"GrabFood xác thực thất bại (HTTP {oauth_status}).",
+                })
+            else:
+                ord_status, ord_json, ord_err = _carrier_http_json(
+                    "GET",
+                    f"https://partner-api.grab.com/grabfood/partner/v1/orders?merchantID={urllib.parse.quote(grab_merchant_id)}",
+                    headers={"Authorization": f"Bearer {access_token}"},
+                    timeout=12,
+                )
+                if ord_status != 200 or not isinstance(ord_json, dict):
+                    errors.append({
+                        "provider": "grabfood",
+                        "error": "GRABFOOD_FETCH_FAILED",
+                        "status": ord_status,
+                        "message": ord_err or (ord_json.get("message") if isinstance(ord_json, dict) else "") or f"GrabFood không trả về danh sách đơn (HTTP {ord_status}).",
+                    })
+                else:
+                    raw_list = ord_json.get("orders") if isinstance(ord_json.get("orders"), list) else []
+                    for raw_ord in raw_list[:30]:
+                        if not isinstance(raw_ord, dict):
+                            continue
+                        norm_ord, norm_err = _foodapp_normalize_order_payload("grabfood", raw_ord)
+                        if norm_err or not norm_ord:
+                            continue
+                        res_tx = _ingest_foodapp_order_tx(db, ws_id, "grabfood", norm_ord, auto_print_labels=auto_print_labels)
+                        if res_tx.get("duplicate"):
+                            duplicate_orders.append(res_tx)
+                        else:
+                            synced_orders.append(res_tx)
+
+        if has_shopee_creds:
+            now_ts = int(datetime.now(timezone.utc).timestamp())
+            api_path = "/api/v2/order/get_order_list"
+            base_sign_str = f"{shopee_app_id}{api_path}{now_ts}{shopee_shop_id}"
+            sign = hmac.new(shopee_partner_key.encode("utf-8"), base_sign_str.encode("utf-8"), hashlib.sha256).hexdigest()
+            query_str = urllib.parse.urlencode({
+                "partner_id": shopee_app_id,
+                "shop_id": shopee_shop_id,
+                "timestamp": now_ts,
+                "sign": sign,
+                "time_range_field": "create_time",
+                "time_from": now_ts - 86400,
+                "time_to": now_ts,
+                "page_size": 20,
+            })
+            sh_status, sh_json, sh_err = _carrier_http_json(
+                "GET",
+                f"https://partner.shopeemobile.com{api_path}?{query_str}",
+                timeout=12,
+            )
+            sh_err_code = str(sh_json.get("error") or "").strip() if isinstance(sh_json, dict) else ""
+            if sh_status != 200 or not isinstance(sh_json, dict) or sh_err_code:
+                errors.append({
+                    "provider": "shopeefood",
+                    "error": sh_err_code or "SHOPEEFOOD_FETCH_FAILED",
+                    "status": sh_status,
+                    "message": (sh_json.get("message") if isinstance(sh_json, dict) else "") or sh_err or f"ShopeeFood từ chối đồng bộ (HTTP {sh_status}).",
+                })
+            else:
+                resp_obj = sh_json.get("response") if isinstance(sh_json.get("response"), dict) else {}
+                raw_list = resp_obj.get("order_list") if isinstance(resp_obj.get("order_list"), list) else []
+                for raw_ord in raw_list[:30]:
+                    if not isinstance(raw_ord, dict):
+                        continue
+                    norm_ord, norm_err = _foodapp_normalize_order_payload("shopeefood", raw_ord)
+                    if norm_err or not norm_ord:
+                        continue
+                    res_tx = _ingest_foodapp_order_tx(db, ws_id, "shopeefood", norm_ord, auto_print_labels=auto_print_labels)
+                    if res_tx.get("duplicate"):
+                        duplicate_orders.append(res_tx)
+                    else:
+                        synced_orders.append(res_tx)
+
+        if errors and not synced_orders and not duplicate_orders:
+            return json_response({
+                "ok": False,
+                "error": "FOODAPP_SYNC_FAILED",
+                "message": errors[0]["message"],
+                "errors": errors,
+                "synced": 0,
+            }, 502)
+
+        return json_response({
+            "ok": True,
+            "synced": len(synced_orders),
+            "duplicates": len(duplicate_orders),
+            "orders": synced_orders,
+            "errors": errors,
+        })
+
+    elif path == "/foodapp/webhook" and method == "POST":
+        req_args = getattr(req, "args", None) or {}
+        payload = req.get_json(silent=True) or (req.form.to_dict() if getattr(req, "form", None) else {})
+        if not isinstance(payload, dict):
+            payload = {}
+        ws_id = str(req_args.get("wsId") or payload.get("wsId") or "").strip()
+        if not ws_id:
+            return json_response({"ok": False, "error": "MISSING_WORKSPACE_ID"}, 400)
+
+        cfg_doc = db.collection("food_app_configs").document(ws_id).get()
+        if not cfg_doc.exists:
+            return json_response({"ok": False, "error": "UNAUTHORIZED_WEBHOOK"}, 401)
+        cfg = cfg_doc.to_dict() or {}
+        expected_secret = str(cfg.get("webhookSecret") or "").strip()
+        provided_token = str(
+            req_args.get("token")
+            or req_args.get("secret")
+            or req.headers.get("X-FoodApp-Token")
+            or req.headers.get("X-FoodApp-Secret")
+            or payload.get("token")
+            or ""
+        ).strip()
+        if not expected_secret or not provided_token or not hmac.compare_digest(provided_token, expected_secret):
+            return json_response({"ok": False, "error": "UNAUTHORIZED_WEBHOOK"}, 401)
+
+        provider = _foodapp_detect_provider(req, req_args, payload, cfg)
+        norm_order, norm_err = _foodapp_normalize_order_payload(provider, payload)
+        if norm_err or not norm_order:
+            return json_response({"ok": False, "error": norm_err or "INVALID_FOODAPP_PAYLOAD"}, 400)
+
+        res = _ingest_foodapp_order_tx(
+            db,
+            ws_id,
+            provider,
+            norm_order,
+            auto_print_labels=bool(cfg.get("autoPrintLabels", False)),
         )
         return json_response(res)
 

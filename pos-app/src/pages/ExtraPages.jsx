@@ -43,7 +43,17 @@ import {
 } from 'lucide-react';
 import { auth, db } from '../firebase';
 import { getProvincesLevel2, getWardsByProvince } from '../services/vnAddressData';
-import { normalizeDateToYmd } from '../services/auditLog';
+import {
+  getPosLockModeStorage,
+  normalizeDateToYmd,
+  normalizePosLockIdleMinutes,
+  setPosLockModeStorage,
+} from '../services/auditLog';
+import {
+  hashManagerPasscode,
+  isValidSixDigitPasscode,
+  verifyManagerPasscode,
+} from '../services/crypto';
 import BankPicker, { findBankByBin } from '../components/BankPicker';
 import SideDrawer from '../components/SideDrawer';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -55,6 +65,11 @@ import AddressPicker2Level, { composeFullAddress } from '../components/AddressPi
 import IndustryPicker from '../components/IndustryPicker';
 import PricingSection from '../components/PricingSection';
 import { translateAppError } from '../services/errorMessages';
+import {
+  formatSessionProgressLabel,
+  isSessionPackageExpired,
+  isSessionPackageUsable,
+} from '../services/sessionPackages';
 import {
   DEFAULT_CUSTOMER_GROUPS,
   DEFAULT_LOYALTY_CONFIG,
@@ -90,6 +105,7 @@ import {
   getTierDisplayName,
   normalizeVietQrName,
   PERMISSION_DEFINITIONS,
+  resolvePaperSizeForDocType,
   slugifyShopName,
   summarizePeriodFinancials,
 } from '../services/quota';
@@ -105,12 +121,14 @@ const resolveLocationKind = (item) => {
 };
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
+  deleteFoodAppConfig,
   deleteGhnConfig,
   deleteGhtkConfig,
   deleteVtpConfig,
   deleteWorkspaceSubdoc,
   ensureWorkspaceShopCode,
   generateRecordId,
+  getFoodAppConfig,
   getGhnConfig,
   getGhtkConfig,
   getVtpConfig,
@@ -121,6 +139,7 @@ import {
   refreshVtpStores,
   regenerateWorkspaceShopCode,
   saveDemoSubcollection,
+  saveFoodAppConfig,
   saveGhnConfig,
   saveGhtkConfig,
   saveVtpConfig,
@@ -137,6 +156,7 @@ const PRINT_DOC_TYPES = [
   { id: 'sales_receipt', label: 'Hóa đơn bán hàng' },
   { id: 'provisional', label: 'Phiếu tạm tính' },
   { id: 'delivery', label: 'Phiếu giao hàng' },
+  { id: 'label', label: 'Tem nhãn / Tem ly' },
   { id: 'return', label: 'Phiếu trả / hoàn hàng' },
   { id: 'stock_in', label: 'Phiếu nhập kho' },
   { id: 'cash_in', label: 'Phiếu thu' },
@@ -736,6 +756,8 @@ export function CustomersPage({
   const [confirmDebtRow, setConfirmDebtRow] = useState(null);
   const [confirmDeletePartner, setConfirmDeletePartner] = useState(null);
   const [confirmCancelDebt, setConfirmCancelDebt] = useState(null);
+  const [confirmPkgAction, setConfirmPkgAction] = useState(null);
+  const [pkgBusyId, setPkgBusyId] = useState('');
   const [openMenuKey, setOpenMenuKey] = useState(null);
 
   // Unified Partner + Debt 2-Tier form state
@@ -829,6 +851,11 @@ export function CustomersPage({
   const provincesList = useMemo(() => getProvincesLevel2(), []);
   const availableWards = useMemo(() => getWardsByProvince(province), [province]);
 
+  const activePartner = useMemo(
+    () => (partners || []).find((p) => p.id === editingPartnerId) || null,
+    [partners, editingPartnerId]
+  );
+
   const groupNameOptions = useMemo(() => {
     const names = effectiveGroups
       .filter((g) => g && g.status !== 'cancelled' && g.active !== false)
@@ -899,6 +926,7 @@ export function CustomersPage({
       String(c.title || '').toLowerCase().includes('nợ ncc');
 
     const partnerById = new Map((partners || []).map((p) => [p.id, p]));
+    const todayIso = new Date().toISOString().slice(0, 10);
 
     const partnerRows = (partners || []).map((p) => {
       const kind = p.kind === 'supplier' ? 'supplier' : 'customer';
@@ -913,6 +941,13 @@ export function CustomersPage({
         )
         .reduce((s, c) => s + (Number(c.amount) || 0), 0);
       const subtitleParts = [p.address, p.ward, p.province, p.title].filter(Boolean);
+      const allPackages = Array.isArray(p.sessionPackages) ? p.sessionPackages : [];
+      const usablePackages = allPackages.filter((pkg) => isSessionPackageUsable(pkg, todayIso));
+      const totalRemainingSessions = usablePackages.reduce(
+        (sum, pkg) => sum + Math.max(0, (Number(pkg.totalSessions) || 0) - (Number(pkg.usedSessions) || 0)),
+        0
+      );
+      const primaryPkg = usablePackages[0] || allPackages[0] || null;
       return {
         id: p.id || (kind === 'supplier' ? 'SUPP-000000' : 'CUS-000000'),
         rowType: 'partner',
@@ -926,6 +961,10 @@ export function CustomersPage({
         taxId: kind === 'supplier' ? p.taxId || '' : '',
         province: p.province || '',
         loyaltyPoints: Number(p.loyaltyPoints) || 0,
+        sessionPackages: allPackages,
+        usablePackageCount: usablePackages.length,
+        totalRemainingSessions,
+        primaryPkg,
         title: subtitleParts.length
           ? subtitleParts.join(' • ')
           : kind === 'supplier'
@@ -1139,6 +1178,19 @@ export function CustomersPage({
       dueDate: debtDueDate.trim(),
       refCode: debtRefCode.trim(),
       title: debtTitle.trim(),
+      ...(existingPartner?.sessionPackages !== undefined
+        ? { sessionPackages: existingPartner.sessionPackages }
+        : {}),
+      ...(existingPartner?.totalSpent !== undefined
+        ? { totalSpent: existingPartner.totalSpent }
+        : {}),
+      ...(existingPartner?.debtBalance !== undefined || amt > 0
+        ? { debtBalance: (Number(existingPartner?.debtBalance) || 0) + amt }
+        : {}),
+      ...(existingPartner?.loyaltyPoints !== undefined
+        ? { loyaltyPoints: existingPartner.loyaltyPoints }
+        : {}),
+      ...(existingPartner?.lastOrderId ? { lastOrderId: existingPartner.lastOrderId } : {}),
       createdAtStr: existingPartner?.createdAtStr || nowDate,
       updatedAtStr: nowDate,
     };
@@ -1179,6 +1231,62 @@ export function CustomersPage({
         : `Đã lưu hồ sơ ${isSup ? 'NCC' : 'khách hàng'} ${partnerRecord.name} (${partnerId}).`
     );
     setTimeout(() => setMsg(''), 3500);
+  };
+
+  const handleConfirmPackageAction = async () => {
+    if (!confirmPkgAction?.partner?.id || !confirmPkgAction?.pkg?.id || pkgBusyId) return;
+    const { partner: targetPartner, pkg: targetPkg, action } = confirmPkgAction;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const prevPartner = {
+      ...targetPartner,
+      sessionPackages: Array.isArray(targetPartner.sessionPackages)
+        ? targetPartner.sessionPackages.map((p) => ({ ...p }))
+        : [],
+    };
+    const nextPackages = prevPartner.sessionPackages.map((p) => {
+      if (p.id !== targetPkg.id) return p;
+      if (action === 'cancel') {
+        return { ...p, status: 'cancelled' };
+      }
+      const total = Math.max(0, Math.floor(Number(p.totalSessions) || 0));
+      const curUsed = Math.max(0, Math.floor(Number(p.usedSessions) || 0));
+      if (p.status === 'cancelled' || isSessionPackageExpired(p, todayIso) || curUsed >= total) {
+        return p;
+      }
+      const nextUsed = Math.min(total, curUsed + 1);
+      return {
+        ...p,
+        usedSessions: nextUsed,
+        status: nextUsed >= total ? 'completed' : 'active',
+      };
+    });
+    const updatedPartner = {
+      ...targetPartner,
+      sessionPackages: nextPackages,
+      updatedAtStr: todayDdMmYyyy(),
+    };
+    setPkgBusyId(targetPkg.id);
+    onLocalPartnerSave?.(updatedPartner, { localOnly: true });
+    try {
+      if (!isDemoMode && wsId) {
+        await saveWorkspaceSubdoc(wsId, 'partners', updatedPartner, { isDemoMode: false });
+      }
+      const okMsg =
+        action === 'cancel'
+          ? `Đã hủy thẻ "${targetPkg.packageName}".`
+          : `Đã trừ 1 buổi thẻ "${targetPkg.packageName}".`;
+      setMsg(okMsg);
+      onToast?.(okMsg, 'success');
+      setTimeout(() => setMsg(''), 3000);
+    } catch (err) {
+      onLocalPartnerSave?.(prevPartner, { localOnly: true });
+      const errMsg = translateAppError(err, 'Không thể cập nhật thẻ liệu trình.');
+      setMsg(errMsg);
+      onToast?.(errMsg, 'error');
+      setTimeout(() => setMsg(''), 4000);
+    } finally {
+      setPkgBusyId('');
+    }
   };
 
   const openCreateGroupDrawer = () => {
@@ -1526,7 +1634,7 @@ export function CustomersPage({
                     onClick={r.rowType === 'partner' ? () => openEditPartnerDrawer(r.raw) : undefined}
                     title={r.partner || r.id}
                     rightTop={r.status === 'partner' && r.amount === 0 ? '—' : formatVnd(r.amount)}
-                    subtitle={`${r.id} • ${r.date || '-'}${r.title ? ` • ${r.title}` : ''}`}
+                    subtitle={`${r.id} • ${r.date || '-'}${r.title ? ` • ${r.title}` : ''}${r.primaryPkg ? ` • ${formatSessionProgressLabel(r.primaryPkg)}` : ''}`}
                     rightBottom={
                       <span
                         className={`inline-flex items-center gap-1 text-[11px] font-medium ${
@@ -1610,6 +1718,12 @@ export function CustomersPage({
                       {(r.phone || r.email) && (
                         <div className="text-[11px] font-light text-slate-900 mt-0.5">
                           {[r.phone, r.email].filter(Boolean).join(' • ')}
+                        </div>
+                      )}
+                      {r.primaryPkg && (
+                        <div className="text-[11px] font-medium text-[var(--fdl-primary-text)] mt-0.5 tabular-nums">
+                          {r.usablePackageCount > 1 ? `${r.usablePackageCount} thẻ đang dùng • ` : ''}
+                          {formatSessionProgressLabel(r.primaryPkg)}
                         </div>
                       )}
                     </td>
@@ -2158,6 +2272,122 @@ export function CustomersPage({
           </>
         )}
 
+        {/* Thẻ liệu trình / Gói buổi (Module 1) */}
+        {editingPartnerId &&
+          partnerKind === 'customer' &&
+          ((Array.isArray(activePartner?.sessionPackages) && activePartner.sessionPackages.length > 0) ||
+            preset?.enableSessionPackages) && (
+            <div className="border-t border-slate-200 pt-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700">Thẻ liệu trình / Gói buổi</span>
+                {Array.isArray(activePartner?.sessionPackages) && activePartner.sessionPackages.length > 0 && (
+                  <span className="text-[11px] font-light text-slate-900 tabular-nums">
+                    {activePartner.sessionPackages.length} thẻ
+                  </span>
+                )}
+              </div>
+              {Array.isArray(activePartner?.sessionPackages) && activePartner.sessionPackages.length > 0 ? (
+                <div className="divide-y divide-slate-100 border-t border-slate-100">
+                  {activePartner.sessionPackages.map((pkg) => {
+                    const total = Math.max(0, Math.floor(Number(pkg.totalSessions) || 0));
+                    const used = Math.max(0, Math.min(total, Math.floor(Number(pkg.usedSessions) || 0)));
+                    const pct = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0;
+                    const usable = isSessionPackageUsable(pkg);
+                    const expired = isSessionPackageExpired(pkg);
+                    const cancelled = pkg.status === 'cancelled';
+                    const completed = !cancelled && total > 0 && used >= total;
+                    const expiryVn = /^\d{4}-\d{2}-\d{2}$/.test(String(pkg.expiryDate || '').trim())
+                      ? String(pkg.expiryDate).trim().split('-').reverse().join('/')
+                      : pkg.expiryDate || '';
+                    return (
+                      <div key={pkg.id} className="py-2.5 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-900 truncate">
+                              {pkg.packageName || 'Gói liệu trình'}
+                            </div>
+                            <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
+                              {formatSessionProgressLabel(pkg)}
+                              {expiryVn ? ` • HSD: ${expiryVn}` : ''}
+                            </div>
+                          </div>
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium shrink-0">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                cancelled
+                                  ? 'bg-rose-500'
+                                  : expired
+                                  ? 'bg-amber-500'
+                                  : completed
+                                  ? 'bg-slate-400'
+                                  : 'bg-[var(--fdl-primary)]'
+                              }`}
+                            />
+                            <span className={cancelled ? 'text-rose-700' : 'text-slate-700'}>
+                              {cancelled
+                                ? 'Đã hủy'
+                                : expired
+                                ? 'Hết hạn'
+                                : completed
+                                ? 'Hoàn thành'
+                                : 'Đang dùng'}
+                            </span>
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-sm bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-sm bg-[var(--fdl-primary)] transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        {(usable || !cancelled) && (
+                          <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                            {usable && (
+                              <button
+                                type="button"
+                                disabled={pkgBusyId === pkg.id}
+                                onClick={() =>
+                                  setConfirmPkgAction({
+                                    partner: activePartner,
+                                    pkg,
+                                    action: 'deduct',
+                                  })
+                                }
+                                className="h-7 px-2.5 rounded-md border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[11px] font-semibold text-[var(--fdl-primary-text)] disabled:opacity-50 transition"
+                              >
+                                Trừ 1 buổi
+                              </button>
+                            )}
+                            {!cancelled && (
+                              <button
+                                type="button"
+                                disabled={pkgBusyId === pkg.id}
+                                onClick={() =>
+                                  setConfirmPkgAction({
+                                    partner: activePartner,
+                                    pkg,
+                                    action: 'cancel',
+                                  })
+                                }
+                                className="h-7 px-2.5 rounded-md border border-rose-200 bg-white hover:bg-rose-50 text-[11px] font-semibold text-rose-600 disabled:opacity-50 transition"
+                              >
+                                Hủy thẻ
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-xs font-light text-slate-900 py-1">
+                  Khách hàng chưa có thẻ liệu trình / gói buổi nào.
+                </div>
+              )}
+            </div>
+          )}
+
         {/* Tier 2: Thông tin mở rộng (Collapsible Accordion) */}
         <div className="border-t border-slate-200 pt-3">
           <button
@@ -2447,6 +2677,26 @@ export function CustomersPage({
         onClose={() => setConfirmDeleteGroup(null)}
         onConfirm={handleConfirmDeleteGroup}
       />
+
+      <ConfirmDialog
+        open={Boolean(confirmPkgAction)}
+        tone={confirmPkgAction?.action === 'cancel' ? 'danger' : 'primary'}
+        title={
+          confirmPkgAction?.action === 'cancel'
+            ? 'Xác nhận hủy thẻ liệu trình?'
+            : 'Xác nhận trừ 1 buổi liệu trình?'
+        }
+        description={
+          confirmPkgAction
+            ? confirmPkgAction.action === 'cancel'
+              ? `Hủy thẻ "${confirmPkgAction.pkg?.packageName || ''}" của khách hàng ${confirmPkgAction.partner?.name || ''}? Thẻ đã hủy không thể tiếp tục sử dụng tại quầy POS.`
+              : `Trừ 1 buổi sử dụng cho thẻ "${confirmPkgAction.pkg?.packageName || ''}" của khách hàng ${confirmPkgAction.partner?.name || ''}?`
+            : ''
+        }
+        confirmLabel={confirmPkgAction?.action === 'cancel' ? 'Xác nhận hủy thẻ' : 'Trừ 1 buổi'}
+        onClose={() => setConfirmPkgAction(null)}
+        onConfirm={handleConfirmPackageAction}
+      />
     </div>
   );
 }
@@ -2712,6 +2962,7 @@ export function SimpleSettingsPage({
   onSignInGoogle,
   onNavigateTab,
   onOpenTour,
+  onPosLockModeChange = null,
   roleMode = 'owner',
   isDemoMode = false,
 }) {
@@ -2895,6 +3146,8 @@ export function SimpleSettingsPage({
       lockBeforeDate: '',
       requirePwdOnExcelExport: false,
       requirePwdOnPosToAdmin: false,
+      managerPasscodeHash: '',
+      posLockIdleMinutes: 15,
       ...(securityConfig || {}),
     }),
     [securityConfig, user?.email]
@@ -2907,6 +3160,34 @@ export function SimpleSettingsPage({
     setLockDateInput(ymdToDmyDisplay(safeSec.lockBeforeDate || ''));
     setLockDateError('');
   }, [safeSec.lockBeforeDate]);
+
+  const [posLockMode, setPosLockMode] = useState(() =>
+    getPosLockModeStorage(resolvedWsId || 'demo')
+  );
+  useEffect(() => {
+    setPosLockMode(getPosLockModeStorage(resolvedWsId || 'demo'));
+  }, [resolvedWsId]);
+  useEffect(() => {
+    const handlePosLockSync = (ev) => {
+      if (ev?.detail?.wsId && resolvedWsId && ev.detail.wsId !== resolvedWsId) return;
+      setPosLockMode(getPosLockModeStorage(resolvedWsId || 'demo'));
+    };
+    window.addEventListener('fdl:pos-lock-changed', handlePosLockSync);
+    return () => window.removeEventListener('fdl:pos-lock-changed', handlePosLockSync);
+  }, [resolvedWsId]);
+
+  const [passcodeEditorOpen, setPasscodeEditorOpen] = useState(false);
+  const [passcodeCurrentInput, setPasscodeCurrentInput] = useState('');
+  const [passcodeNewInput, setPasscodeNewInput] = useState('');
+  const [passcodeConfirmInput, setPasscodeConfirmInput] = useState('');
+  const [showCurrentPasscode, setShowCurrentPasscode] = useState(false);
+  const [showNewPasscode, setShowNewPasscode] = useState(false);
+  const [showConfirmPasscode, setShowConfirmPasscode] = useState(false);
+  const [passcodeSaving, setPasscodeSaving] = useState(false);
+  const [passcodeFeedback, setPasscodeFeedback] = useState({ tone: '', text: '' });
+  const [passcodeOwnerReauthed, setPasscodeOwnerReauthed] = useState(false);
+  const [passcodeReauthIntent, setPasscodeReauthIntent] = useState('');
+  const [confirmDisablePasscode, setConfirmDisablePasscode] = useState(false);
 
   const [newLocName, setNewLocName] = useState('');
   const [newLocLat, setNewLocLat] = useState('');
@@ -2990,21 +3271,43 @@ export function SimpleSettingsPage({
         if (parsed && typeof parsed === 'object') fromLs = parsed;
       }
     } catch {}
-    return {
-      ...DEFAULT_PRINT_PAPER_SIZES_BY_TYPE,
-      ...fromLs,
-      ...(workspace?.printPaperSizesByType || workspace?.printConfig?.printPaperSizesByType || {}),
-    };
+    const fromWs =
+      workspace?.printPaperSizesByType || workspace?.printConfig?.printPaperSizesByType || {};
+    const docIds = Array.from(
+      new Set([
+        ...Object.keys(DEFAULT_PRINT_PAPER_SIZES_BY_TYPE),
+        ...Object.keys(fromLs || {}),
+        ...Object.keys(fromWs || {}),
+      ])
+    );
+    const normalized = {};
+    docIds.forEach((docId) => {
+      const resolved = resolvePaperSizeForDocType(
+        docId,
+        workspace,
+        fromWs?.[docId] || fromLs?.[docId] || ''
+      );
+      normalized[docId] =
+        docId === 'label' && resolved !== '50x30' && resolved !== '40x30'
+          ? DEFAULT_PRINT_PAPER_SIZES_BY_TYPE.label
+          : resolved;
+    });
+    return normalized;
   });
   useEffect(() => {
     const handleExternalSavePaperSize = (ev) => {
       const dType = ev?.detail?.docType;
       const pSize = ev?.detail?.paperSize;
       if (!dType || !pSize) return;
+      const resolved = resolvePaperSizeForDocType(dType, workspace, pSize);
+      const nextSize =
+        dType === 'label' && resolved !== '50x30' && resolved !== '40x30'
+          ? DEFAULT_PRINT_PAPER_SIZES_BY_TYPE.label
+          : resolved;
       setPrintPaperSizesByType((prev) => ({
         ...DEFAULT_PRINT_PAPER_SIZES_BY_TYPE,
         ...(prev || {}),
-        [dType]: pSize,
+        [dType]: nextSize,
       }));
     };
     window.addEventListener('fdl:save-paper-size', handleExternalSavePaperSize);
@@ -3023,6 +3326,7 @@ export function SimpleSettingsPage({
       sales_receipt: 'portrait',
       provisional: 'portrait',
       delivery: 'portrait',
+      label: 'landscape',
       cash_in: 'landscape',
       cash_out: 'landscape',
       stock_in: 'landscape',
@@ -3719,6 +4023,42 @@ export function SimpleSettingsPage({
   const [ghtkFeedback, setGhtkFeedback] = useState({ tone: '', text: '' });
   const [confirmDisconnectGhtk, setConfirmDisconnectGhtk] = useState(false);
 
+  // Sàn Food App (GrabFood & ShopeeFood) Integration state (Spoke 'shipping')
+  const [foodAppLoading, setFoodAppLoading] = useState(false);
+  const [foodAppSaving, setFoodAppSaving] = useState(false);
+  const [foodAppDisconnecting, setFoodAppDisconnecting] = useState(false);
+  const [foodAppConnected, setFoodAppConnected] = useState(() =>
+    Boolean(workspace?.foodAppSettings?.connected)
+  );
+  const [foodAppGrabEnabled, setFoodAppGrabEnabled] = useState(() =>
+    Boolean(workspace?.foodAppSettings?.grabConnected)
+  );
+  const [foodAppGrabMerchantId, setFoodAppGrabMerchantId] = useState('');
+  const [foodAppGrabClientId, setFoodAppGrabClientId] = useState('');
+  const [foodAppGrabClientSecret, setFoodAppGrabClientSecret] = useState('');
+  const [foodAppGrabSecretMasked, setFoodAppGrabSecretMasked] = useState('');
+  const [foodAppHasGrabSecret, setFoodAppHasGrabSecret] = useState(false);
+  const [foodAppShowGrabSecret, setFoodAppShowGrabSecret] = useState(false);
+  const [foodAppShopeeEnabled, setFoodAppShopeeEnabled] = useState(() =>
+    Boolean(workspace?.foodAppSettings?.shopeeConnected)
+  );
+  const [foodAppShopeeAppId, setFoodAppShopeeAppId] = useState('');
+  const [foodAppShopeeShopId, setFoodAppShopeeShopId] = useState('');
+  const [foodAppShopeePartnerKey, setFoodAppShopeePartnerKey] = useState('');
+  const [foodAppShopeeKeyMasked, setFoodAppShopeeKeyMasked] = useState('');
+  const [foodAppHasShopeeKey, setFoodAppHasShopeeKey] = useState(false);
+  const [foodAppShowShopeeKey, setFoodAppShowShopeeKey] = useState(false);
+  const [foodAppAutoPrintLabels, setFoodAppAutoPrintLabels] = useState(() =>
+    Boolean(workspace?.foodAppSettings?.autoPrintLabels)
+  );
+  const [foodAppAutoPrintReceipt, setFoodAppAutoPrintReceipt] = useState(() =>
+    Boolean(workspace?.foodAppSettings?.autoPrintReceipt)
+  );
+  const [foodAppWebhookUrl, setFoodAppWebhookUrl] = useState('');
+  const [foodAppWebhookCopied, setFoodAppWebhookCopied] = useState(false);
+  const [foodAppFeedback, setFoodAppFeedback] = useState({ tone: '', text: '' });
+  const [confirmDisconnectFoodApp, setConfirmDisconnectFoodApp] = useState(false);
+
   useEffect(() => {
     if (settingsTab !== 'shipping' || isDemoMode || !user?.uid || !resolvedWsId) return undefined;
     let cancelled = false;
@@ -3799,10 +4139,43 @@ export function SimpleSettingsPage({
         if (!cancelled) setGhtkLoading(false);
       });
 
+    if (effectiveRoleMode === 'owner') {
+      setFoodAppLoading(true);
+      setFoodAppFeedback({ tone: '', text: '' });
+      getFoodAppConfig(user, resolvedWsId)
+        .then((res) => {
+          if (cancelled) return;
+          setFoodAppConnected(Boolean(res?.connected));
+          setFoodAppGrabEnabled(Boolean(res?.grabEnabled));
+          setFoodAppGrabMerchantId(res?.grabMerchantId || '');
+          setFoodAppGrabClientId(res?.grabClientId || '');
+          setFoodAppGrabSecretMasked(res?.grabClientSecretMasked || '');
+          setFoodAppHasGrabSecret(Boolean(res?.hasGrabClientSecret));
+          setFoodAppShopeeEnabled(Boolean(res?.shopeeEnabled));
+          setFoodAppShopeeAppId(res?.shopeeAppId || '');
+          setFoodAppShopeeShopId(res?.shopeeShopId || '');
+          setFoodAppShopeeKeyMasked(res?.shopeePartnerKeyMasked || '');
+          setFoodAppHasShopeeKey(Boolean(res?.hasShopeePartnerKey));
+          setFoodAppAutoPrintLabels(Boolean(res?.autoPrintLabels));
+          setFoodAppAutoPrintReceipt(Boolean(res?.autoPrintReceipt));
+          setFoodAppWebhookUrl(res?.webhookUrl || '');
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setFoodAppFeedback({
+            tone: 'err',
+            text: translateAppError(err, 'Không tải được cấu hình Sàn Food App.'),
+          });
+        })
+        .finally(() => {
+          if (!cancelled) setFoodAppLoading(false);
+        });
+    }
+
     return () => {
       cancelled = true;
     };
-  }, [settingsTab, isDemoMode, user?.uid, resolvedWsId]);
+  }, [settingsTab, isDemoMode, user?.uid, resolvedWsId, effectiveRoleMode]);
 
   const handleSaveVtpConfig = async (e) => {
     e?.preventDefault?.();
@@ -4189,6 +4562,226 @@ export function SimpleSettingsPage({
     }
   };
 
+  const handleSaveFoodAppConfig = async (e) => {
+    e?.preventDefault?.();
+    if (foodAppSaving || effectiveRoleMode !== 'owner') return;
+    if (!user?.uid || !resolvedWsId || isDemoMode) {
+      setFoodAppFeedback({
+        tone: 'err',
+        text: 'Vui lòng đăng nhập tài khoản Chủ cửa hàng để lưu cấu hình Sàn Food App.',
+      });
+      return;
+    }
+    setFoodAppSaving(true);
+    setFoodAppFeedback({ tone: '', text: '' });
+    try {
+      const cleanGrabSecret = foodAppGrabClientSecret.trim();
+      const cleanShopeeKey = foodAppShopeePartnerKey.trim();
+      const res = await saveFoodAppConfig(user, resolvedWsId, {
+        grabEnabled: foodAppGrabEnabled,
+        grabMerchantId: foodAppGrabMerchantId.trim(),
+        grabClientId: foodAppGrabClientId.trim(),
+        ...(cleanGrabSecret ? { grabClientSecret: cleanGrabSecret } : {}),
+        shopeeEnabled: foodAppShopeeEnabled,
+        shopeeAppId: foodAppShopeeAppId.trim(),
+        shopeeShopId: foodAppShopeeShopId.trim(),
+        ...(cleanShopeeKey ? { shopeePartnerKey: cleanShopeeKey } : {}),
+        autoPrintLabels: foodAppAutoPrintLabels,
+        autoPrintReceipt: foodAppAutoPrintReceipt,
+      });
+      const nextFlags = res?.foodAppSettings || {
+        connected: Boolean(res?.connected),
+        grabConnected: Boolean(res?.grabConnected),
+        shopeeConnected: Boolean(res?.shopeeConnected),
+        autoPrintLabels: Boolean(res?.autoPrintLabels),
+        autoPrintReceipt: Boolean(res?.autoPrintReceipt),
+      };
+      setFoodAppConnected(Boolean(res?.connected));
+      setFoodAppGrabEnabled(Boolean(res?.grabEnabled));
+      setFoodAppGrabMerchantId(res?.grabMerchantId || '');
+      setFoodAppGrabClientId(res?.grabClientId || '');
+      setFoodAppGrabSecretMasked(res?.grabClientSecretMasked || '');
+      setFoodAppHasGrabSecret(Boolean(res?.hasGrabClientSecret));
+      setFoodAppGrabClientSecret('');
+      setFoodAppShowGrabSecret(false);
+      setFoodAppShopeeEnabled(Boolean(res?.shopeeEnabled));
+      setFoodAppShopeeAppId(res?.shopeeAppId || '');
+      setFoodAppShopeeShopId(res?.shopeeShopId || '');
+      setFoodAppShopeeKeyMasked(res?.shopeePartnerKeyMasked || '');
+      setFoodAppHasShopeeKey(Boolean(res?.hasShopeePartnerKey));
+      setFoodAppShopeePartnerKey('');
+      setFoodAppShowShopeeKey(false);
+      setFoodAppAutoPrintLabels(Boolean(res?.autoPrintLabels));
+      setFoodAppAutoPrintReceipt(Boolean(res?.autoPrintReceipt));
+      setFoodAppWebhookUrl(res?.webhookUrl || '');
+      onWorkspaceUpdate?.({ foodAppSettings: nextFlags });
+      onLogAudit?.('CONFIG', 'Kết nối vận chuyển', 'Cập nhật cấu hình Sàn Food App (GrabFood & ShopeeFood)');
+      setFoodAppFeedback({
+        tone: 'ok',
+        text: 'Đã lưu cấu hình Sàn Food App thành công.',
+      });
+    } catch (err) {
+      setFoodAppFeedback({
+        tone: 'err',
+        text: translateAppError(err, 'Không thể lưu cấu hình Sàn Food App.'),
+      });
+    } finally {
+      setFoodAppSaving(false);
+    }
+  };
+
+  const handleExecuteDisconnectFoodApp = async () => {
+    if (foodAppDisconnecting || !user?.uid || !resolvedWsId || effectiveRoleMode !== 'owner') return;
+    setFoodAppDisconnecting(true);
+    setFoodAppFeedback({ tone: '', text: '' });
+    try {
+      await deleteFoodAppConfig(user, resolvedWsId);
+      const emptyFlags = {
+        connected: false,
+        grabConnected: false,
+        shopeeConnected: false,
+        autoPrintLabels: false,
+        autoPrintReceipt: false,
+      };
+      setFoodAppConnected(false);
+      setFoodAppGrabEnabled(false);
+      setFoodAppGrabMerchantId('');
+      setFoodAppGrabClientId('');
+      setFoodAppGrabClientSecret('');
+      setFoodAppGrabSecretMasked('');
+      setFoodAppHasGrabSecret(false);
+      setFoodAppShowGrabSecret(false);
+      setFoodAppShopeeEnabled(false);
+      setFoodAppShopeeAppId('');
+      setFoodAppShopeeShopId('');
+      setFoodAppShopeePartnerKey('');
+      setFoodAppShopeeKeyMasked('');
+      setFoodAppHasShopeeKey(false);
+      setFoodAppShowShopeeKey(false);
+      setFoodAppAutoPrintLabels(false);
+      setFoodAppAutoPrintReceipt(false);
+      setFoodAppWebhookUrl('');
+      onWorkspaceUpdate?.({ foodAppSettings: emptyFlags });
+      onLogAudit?.('CONFIG', 'Kết nối vận chuyển', 'Ngắt kết nối Sàn Food App (GrabFood & ShopeeFood)');
+      setFoodAppFeedback({
+        tone: 'ok',
+        text: 'Đã ngắt kết nối Sàn Food App.',
+      });
+    } catch (err) {
+      setFoodAppFeedback({
+        tone: 'err',
+        text: translateAppError(err, 'Không thể ngắt kết nối Sàn Food App.'),
+      });
+    } finally {
+      setFoodAppDisconnecting(false);
+      setConfirmDisconnectFoodApp(false);
+    }
+  };
+
+  const handleSaveManagerPasscode = async () => {
+    if (passcodeSaving || effectiveRoleMode !== 'owner') return;
+    const hasExisting = Boolean(String(safeSec.managerPasscodeHash || '').trim());
+    if (hasExisting && !passcodeOwnerReauthed) {
+      if (!isValidSixDigitPasscode(passcodeCurrentInput)) {
+        setPasscodeFeedback({
+          tone: 'err',
+          text: 'Vui lòng nhập đúng Passcode hiện tại gồm 6 chữ số.',
+        });
+        return;
+      }
+    }
+    if (!isValidSixDigitPasscode(passcodeNewInput)) {
+      setPasscodeFeedback({
+        tone: 'err',
+        text: 'Passcode Quản lý mới phải gồm đúng 6 chữ số (0-9).',
+      });
+      return;
+    }
+    if (passcodeNewInput !== passcodeConfirmInput) {
+      setPasscodeFeedback({
+        tone: 'err',
+        text: 'Hai lần nhập Passcode mới không khớp.',
+      });
+      return;
+    }
+    setPasscodeSaving(true);
+    setPasscodeFeedback({ tone: '', text: '' });
+    try {
+      const targetWsId = resolvedWsId || 'demo';
+      if (hasExisting && !passcodeOwnerReauthed) {
+        const okCurrent = await verifyManagerPasscode(
+          passcodeCurrentInput,
+          targetWsId,
+          safeSec.managerPasscodeHash
+        );
+        if (!okCurrent) {
+          setPasscodeFeedback({
+            tone: 'err',
+            text: 'Passcode hiện tại không chính xác.',
+          });
+          return;
+        }
+      }
+      const nextHash = await hashManagerPasscode(passcodeNewInput, targetWsId);
+      const nextIdle = normalizePosLockIdleMinutes(safeSec.posLockIdleMinutes, 15);
+      onUpdateSecurityConfig?.(
+        {
+          ...safeSec,
+          managerPasscodeHash: nextHash,
+          posLockIdleMinutes: nextIdle,
+        },
+        hasExisting ? 'Đổi Passcode Quản lý 6 số' : 'Thiết lập Passcode Quản lý 6 số'
+      );
+      setPasscodeCurrentInput('');
+      setPasscodeNewInput('');
+      setPasscodeConfirmInput('');
+      setShowCurrentPasscode(false);
+      setShowNewPasscode(false);
+      setShowConfirmPasscode(false);
+      setPasscodeOwnerReauthed(false);
+      setPasscodeEditorOpen(false);
+      setPasscodeFeedback({
+        tone: 'ok',
+        text: hasExisting
+          ? 'Đã cập nhật Passcode Quản lý 6 số thành công.'
+          : 'Đã thiết lập Passcode Quản lý 6 số thành công.',
+      });
+    } catch (err) {
+      setPasscodeFeedback({
+        tone: 'err',
+        text: translateAppError(err, 'Không thể lưu Passcode Quản lý 6 số.'),
+      });
+    } finally {
+      setPasscodeSaving(false);
+    }
+  };
+
+  const handleRequestDisablePasscode = async () => {
+    if (passcodeSaving || effectiveRoleMode !== 'owner') return;
+    if (passcodeOwnerReauthed) {
+      setConfirmDisablePasscode(true);
+      return;
+    }
+    if (isValidSixDigitPasscode(passcodeCurrentInput)) {
+      const okCurrent = await verifyManagerPasscode(
+        passcodeCurrentInput,
+        resolvedWsId || 'demo',
+        safeSec.managerPasscodeHash
+      );
+      if (okCurrent) {
+        setPasscodeFeedback({ tone: '', text: '' });
+        setConfirmDisablePasscode(true);
+        return;
+      }
+      setPasscodeFeedback({
+        tone: 'err',
+        text: 'Passcode hiện tại không chính xác.',
+      });
+      return;
+    }
+    setPasscodeReauthIntent('disable');
+  };
+
   const previewQrUrl = useMemo(() => {
     if (!bankBin || !bankAcc.trim()) return '';
     return buildVietQrUrl({
@@ -4526,6 +5119,40 @@ export function SimpleSettingsPage({
       return {
         docType: 'provisional',
         order: { ...baseOrder, isProvisional: true, cashGiven: 0, cashChange: 0 },
+        docData: null,
+      };
+    }
+    if (selectedPrintDocType === 'label') {
+      return {
+        docType: 'label',
+        order: {
+          ...baseOrder,
+          channel: 'Tại quầy',
+          sttLabel: '#08',
+          items: [
+            {
+              id: 'PRD-000001',
+              sku: 'SP-001',
+              name: 'Trà sữa trân châu đường đen',
+              qty: 1,
+              price: 45000,
+              size: 'Size L',
+              sugar: '70% đường',
+              ice: 'Ít đá',
+              toppings: ['Trân châu đen'],
+              note: 'Ít ngọt',
+            },
+            {
+              id: 'PRD-000002',
+              sku: 'SP-002',
+              name: 'Cà phê sữa đá',
+              qty: 1,
+              price: 25000,
+              size: 'Size M',
+              note: 'Mang đi',
+            },
+          ],
+        },
         docData: null,
       };
     }
@@ -7399,6 +8026,405 @@ export function SimpleSettingsPage({
                   )}
                 </SpokeSection>
               </form>
+
+              <form onSubmit={handleSaveFoodAppConfig}>
+                <SpokeSection
+                  id="sec-shipping-foodapp"
+                  title="Sàn Food App (GrabFood & ShopeeFood)"
+                  description="Kết nối API hoặc Webhook từ GrabFood / ShopeeFood để tự động đẩy đơn về Đơn hàng và mở in tách tem 50x30."
+                >
+                  {!user || isDemoMode ? (
+                    <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
+                      Vui lòng đăng nhập bằng tài khoản Chủ cửa hàng thật để kết nối Sàn Food App (GrabFood &amp; ShopeeFood).
+                    </div>
+                  ) : effectiveRoleMode !== 'owner' ? (
+                    <div className="space-y-4">
+                      <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
+                        Chỉ <strong className="font-semibold">Chủ cửa hàng</strong> mới có quyền cập nhật hoặc ngắt kết nối API GrabFood / ShopeeFood.
+                      </div>
+                      <div className="divide-y divide-slate-100 border-t border-b border-slate-100 text-xs">
+                        <div className="py-2.5 flex items-center justify-between gap-3">
+                          <span className="font-light text-slate-900">Trạng thái kết nối</span>
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                            <span
+                              className={`w-2 h-2 rounded-full ${
+                                foodAppConnected ? 'bg-[var(--fdl-primary)]' : 'bg-slate-400'
+                              }`}
+                            />
+                            <span>{foodAppConnected ? 'Đã kết nối' : 'Chưa kết nối'}</span>
+                          </span>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between gap-3">
+                          <span className="font-light text-slate-900">GrabFood</span>
+                          <span className="font-medium text-slate-900">
+                            {workspace?.foodAppSettings?.grabConnected ? 'Đang bật' : 'Chưa bật'}
+                          </span>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between gap-3">
+                          <span className="font-light text-slate-900">ShopeeFood</span>
+                          <span className="font-medium text-slate-900">
+                            {workspace?.foodAppSettings?.shopeeConnected ? 'Đang bật' : 'Chưa bật'}
+                          </span>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between gap-3">
+                          <span className="font-light text-slate-900">Tự động mở in tách tem 50x30</span>
+                          <span className="font-medium text-slate-900">
+                            {workspace?.foodAppSettings?.autoPrintLabels ? 'Đang bật' : 'Đang tắt'}
+                          </span>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between gap-3">
+                          <span className="font-light text-slate-900">Tự động mở in hóa đơn</span>
+                          <span className="font-medium text-slate-900">
+                            {workspace?.foodAppSettings?.autoPrintReceipt ? 'Đang bật' : 'Đang tắt'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-100">
+                        <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900">
+                          <span
+                            className={`w-2 h-2 rounded-full ${
+                              foodAppConnected ? 'bg-[var(--fdl-primary)]' : 'bg-slate-300'
+                            }`}
+                          />
+                          <span>
+                            {foodAppLoading
+                              ? 'Đang kiểm tra kết nối...'
+                              : foodAppConnected
+                              ? 'Đã kết nối Sàn Food App'
+                              : 'Chưa kết nối Sàn Food App'}
+                          </span>
+                        </div>
+                        {(foodAppHasGrabSecret || foodAppHasShopeeKey) && (
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {foodAppHasGrabSecret && foodAppGrabSecretMasked && (
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-mono font-semibold text-slate-700">
+                                Grab: {foodAppGrabSecretMasked}
+                              </span>
+                            )}
+                            {foodAppHasShopeeKey && foodAppShopeeKeyMasked && (
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-mono font-semibold text-slate-700">
+                                Shopee: {foodAppShopeeKeyMasked}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {foodAppFeedback.text && (
+                        <div
+                          className={`border-l-2 pl-3 py-1 text-xs font-medium ${
+                            foodAppFeedback.tone === 'err'
+                              ? 'border-rose-600 text-rose-600'
+                              : 'border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                          }`}
+                        >
+                          {foodAppFeedback.text}
+                        </div>
+                      )}
+
+                      <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
+                        <div className="py-3.5 space-y-3">
+                          <div className="flex items-center justify-between gap-4">
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium text-slate-900">Kết nối GrabFood</div>
+                              <div className="text-[11px] font-light text-slate-900">
+                                Nhập thông tin GrabFood Partner API hoặc bật để nhận đơn qua Webhook
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={foodAppGrabEnabled}
+                              aria-label="Kết nối GrabFood"
+                              onClick={() => setFoodAppGrabEnabled((v) => !v)}
+                              className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                                foodAppGrabEnabled ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                                  foodAppGrabEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          {foodAppGrabEnabled && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                              <div>
+                                <label htmlFor="foodapp-grab-merchant" className="block text-xs font-medium text-slate-700 mb-1">
+                                  Merchant ID GrabFood
+                                </label>
+                                <input
+                                  id="foodapp-grab-merchant"
+                                  type="text"
+                                  autoComplete="off"
+                                  value={foodAppGrabMerchantId}
+                                  onChange={(e) => setFoodAppGrabMerchantId(e.target.value)}
+                                  placeholder="VD: 1-C34X..."
+                                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                                />
+                              </div>
+                              <div>
+                                <label htmlFor="foodapp-grab-client" className="block text-xs font-medium text-slate-700 mb-1">
+                                  Client ID GrabFood
+                                </label>
+                                <input
+                                  id="foodapp-grab-client"
+                                  type="text"
+                                  autoComplete="off"
+                                  value={foodAppGrabClientId}
+                                  onChange={(e) => setFoodAppGrabClientId(e.target.value)}
+                                  placeholder="Client ID từ Grab Portal"
+                                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                                />
+                              </div>
+                              <div>
+                                <label htmlFor="foodapp-grab-secret" className="block text-xs font-medium text-slate-700 mb-1">
+                                  Client Secret GrabFood
+                                </label>
+                                <div className="relative">
+                                  <input
+                                    id="foodapp-grab-secret"
+                                    type={foodAppShowGrabSecret ? 'text' : 'password'}
+                                    autoComplete="new-password"
+                                    value={foodAppGrabClientSecret}
+                                    onChange={(e) => setFoodAppGrabClientSecret(e.target.value)}
+                                    placeholder={
+                                      foodAppHasGrabSecret && foodAppGrabSecretMasked
+                                        ? `Đã lưu (${foodAppGrabSecretMasked})`
+                                        : 'Nhập Client Secret...'
+                                    }
+                                    className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setFoodAppShowGrabSecret((v) => !v)}
+                                    aria-label={foodAppShowGrabSecret ? 'Ẩn Client Secret' : 'Hiện Client Secret'}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                                  >
+                                    {foodAppShowGrabSecret ? (
+                                      <EyeOff className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <Eye className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="py-3.5 space-y-3">
+                          <div className="flex items-center justify-between gap-4">
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium text-slate-900">Kết nối ShopeeFood</div>
+                              <div className="text-[11px] font-light text-slate-900">
+                                Nhập App ID, Shop ID và Partner Key từ ShopeeFood Open Platform
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={foodAppShopeeEnabled}
+                              aria-label="Kết nối ShopeeFood"
+                              onClick={() => setFoodAppShopeeEnabled((v) => !v)}
+                              className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                                foodAppShopeeEnabled ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                                  foodAppShopeeEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          {foodAppShopeeEnabled && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                              <div>
+                                <label htmlFor="foodapp-shopee-app" className="block text-xs font-medium text-slate-700 mb-1">
+                                  App ID ShopeeFood
+                                </label>
+                                <input
+                                  id="foodapp-shopee-app"
+                                  type="text"
+                                  autoComplete="off"
+                                  value={foodAppShopeeAppId}
+                                  onChange={(e) => setFoodAppShopeeAppId(e.target.value)}
+                                  placeholder="VD: 100234..."
+                                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                                />
+                              </div>
+                              <div>
+                                <label htmlFor="foodapp-shopee-shop" className="block text-xs font-medium text-slate-700 mb-1">
+                                  Shop ID ShopeeFood
+                                </label>
+                                <input
+                                  id="foodapp-shopee-shop"
+                                  type="text"
+                                  autoComplete="off"
+                                  value={foodAppShopeeShopId}
+                                  onChange={(e) => setFoodAppShopeeShopId(e.target.value)}
+                                  placeholder="Mã quán ShopeeFood"
+                                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                                />
+                              </div>
+                              <div>
+                                <label htmlFor="foodapp-shopee-key" className="block text-xs font-medium text-slate-700 mb-1">
+                                  Partner Key ShopeeFood
+                                </label>
+                                <div className="relative">
+                                  <input
+                                    id="foodapp-shopee-key"
+                                    type={foodAppShowShopeeKey ? 'text' : 'password'}
+                                    autoComplete="new-password"
+                                    value={foodAppShopeePartnerKey}
+                                    onChange={(e) => setFoodAppShopeePartnerKey(e.target.value)}
+                                    placeholder={
+                                      foodAppHasShopeeKey && foodAppShopeeKeyMasked
+                                        ? `Đã lưu (${foodAppShopeeKeyMasked})`
+                                        : 'Nhập Partner Key...'
+                                    }
+                                    className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setFoodAppShowShopeeKey((v) => !v)}
+                                    aria-label={foodAppShowShopeeKey ? 'Ẩn Partner Key' : 'Hiện Partner Key'}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                                  >
+                                    {foodAppShowShopeeKey ? (
+                                      <EyeOff className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <Eye className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="py-3.5 flex items-center justify-between gap-4">
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-slate-900">
+                              Tự động mở in tách tem 50x30 khi có đơn Food App mới
+                            </div>
+                            <div className="text-[11px] font-light text-slate-900">
+                              Khi nhận đơn GrabFood hoặc ShopeeFood mới, tự động mở mẫu in tem từng ly / từng món
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={foodAppAutoPrintLabels}
+                            aria-label="Tự động mở in tách tem 50x30 khi có đơn Food App mới"
+                            onClick={() => setFoodAppAutoPrintLabels((v) => !v)}
+                            className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                              foodAppAutoPrintLabels ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                                foodAppAutoPrintLabels ? 'translate-x-5' : 'translate-x-0.5'
+                              }`}
+                            />
+                          </button>
+                        </div>
+
+                        <div className="py-3.5 flex items-center justify-between gap-4">
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-slate-900">
+                              Tự động mở in hóa đơn khi có đơn Food App mới
+                            </div>
+                            <div className="text-[11px] font-light text-slate-900">
+                              In kèm phiếu bill kẹp túi giao cho tài xế Grab / Shopee
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={foodAppAutoPrintReceipt}
+                            aria-label="Tự động mở in hóa đơn khi có đơn Food App mới"
+                            onClick={() => setFoodAppAutoPrintReceipt((v) => !v)}
+                            className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                              foodAppAutoPrintReceipt ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                                foodAppAutoPrintReceipt ? 'translate-x-5' : 'translate-x-0.5'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </div>
+
+                      {foodAppWebhookUrl && (
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-medium text-slate-700">
+                            Webhook URL nhận đơn tự động từ GrabFood / ShopeeFood
+                          </label>
+                          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                            <input
+                              type="text"
+                              readOnly
+                              value={foodAppWebhookUrl}
+                              className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono text-slate-900 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard
+                                  ?.writeText(foodAppWebhookUrl)
+                                  .then(() => {
+                                    setFoodAppWebhookCopied(true);
+                                    setTimeout(() => setFoodAppWebhookCopied(false), 2000);
+                                  })
+                                  .catch(() => {});
+                              }}
+                              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 transition"
+                            >
+                              {foodAppWebhookCopied ? (
+                                <Check className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5 text-slate-500" />
+                              )}
+                              <span>{foodAppWebhookCopied ? 'Đã chép' : 'Chép URL'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="pt-2 flex items-center justify-between gap-3 flex-wrap">
+                        <button
+                          type="submit"
+                          disabled={foodAppSaving}
+                          className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold transition"
+                        >
+                          {foodAppSaving ? 'Đang lưu...' : 'Lưu cấu hình Food App'}
+                        </button>
+                        {(foodAppConnected || foodAppWebhookUrl || foodAppGrabEnabled || foodAppShopeeEnabled) && (
+                          <button
+                            type="button"
+                            disabled={foodAppDisconnecting}
+                            onClick={() => setConfirmDisconnectFoodApp(true)}
+                            className="h-9 px-3.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Ngắt kết nối</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </SpokeSection>
+              </form>
             </div>
           )}
 
@@ -7888,6 +8914,11 @@ export function SimpleSettingsPage({
                             sizes: ['K80', 'A6', 'A5', 'A4'],
                           },
                           {
+                            id: 'label',
+                            label: 'Tem nhãn / Tem ly',
+                            sizes: ['50x30', '40x30'],
+                          },
+                          {
                             id: 'cash_pair',
                             label: 'Phiếu Thu – Chi',
                             sizes: ['K58', 'K80', 'A5', 'A4'],
@@ -7903,6 +8934,7 @@ export function SimpleSettingsPage({
                             sizes: ['K58', 'K80', 'A5', 'A4'],
                           },
                         ].map((row) => {
+                          const isLabelDoc = row.id === 'label';
                           const curSize =
                             row.id === 'cash_pair'
                               ? printPaperSizesByType.cash_in || DEFAULT_PRINT_PAPER_SIZES_BY_TYPE.cash_in
@@ -7910,7 +8942,8 @@ export function SimpleSettingsPage({
                           const curOrient =
                             row.id === 'cash_pair'
                               ? printOrientationsByType.cash_in || 'landscape'
-                              : printOrientationsByType[row.id] || (row.id === 'stock_in' ? 'landscape' : 'portrait');
+                              : printOrientationsByType[row.id] ||
+                                (row.id === 'stock_in' || isLabelDoc ? 'landscape' : 'portrait');
                           const isSheetSize = curSize === 'A5' || curSize === 'A4';
                           return (
                             <tr key={row.id} className="hover:bg-slate-50/70">
@@ -7941,8 +8974,8 @@ export function SimpleSettingsPage({
                               <td className="py-2 pl-2 text-right">
                                 <SaasSelect
                                   size="md"
-                                  value={isSheetSize ? curOrient : 'portrait'}
-                                  disabled={!isSheetSize}
+                                  value={isLabelDoc ? 'landscape' : isSheetSize ? curOrient : 'portrait'}
+                                  disabled={!isSheetSize || isLabelDoc}
                                   onChange={(nextOr) => {
                                     setPrintOrientationsByType((prev) => {
                                       const base = { ...(prev || {}) };
@@ -7977,7 +9010,7 @@ export function SimpleSettingsPage({
 
               <SpokeSection
                 id="sec-print-templates"
-                title="Quản lý mẫu in & Xem trước 8 chứng từ"
+                title="Quản lý mẫu in & Xem trước 9 chứng từ"
                 description="Chọn từng loại chứng từ để xem trước bố cục thực tế, tùy chỉnh lời cảm ơn và Wi-Fi quán."
               >
                 <div className="space-y-4">
@@ -8036,6 +9069,31 @@ export function SimpleSettingsPage({
                               { value: 'tabular', label: 'Kẻ bảng chi tiết (Mặc định)' },
                               { value: 'compact', label: 'Danh sách tối giản (Tiết kiệm giấy)' },
                               { value: 'ticket', label: 'Nổi bật số đơn / Bàn (Quán nước, Bếp)' },
+                            ]}
+                          />
+                        </div>
+                      )}
+                      {selectedPrintDocType === 'label' && (
+                        <div>
+                          <label className="block text-xs font-medium text-slate-700 mb-1">
+                            Kích thước tem nhãn
+                          </label>
+                          <SaasSelect
+                            size="md"
+                            value={printPaperSizesByType.label || DEFAULT_PRINT_PAPER_SIZES_BY_TYPE.label || '50x30'}
+                            onChange={(nextSz) => {
+                              setPrintPaperSizesByType((prev) => {
+                                const base = { ...DEFAULT_PRINT_PAPER_SIZES_BY_TYPE, ...(prev || {}) };
+                                const next = { ...base, label: nextSz };
+                                try {
+                                  localStorage.setItem('fdl_pos_print_paper_sizes_by_type', JSON.stringify(next));
+                                } catch {}
+                                return next;
+                              });
+                            }}
+                            options={[
+                              { value: '50x30', label: '50x30 mm (Phổ thông)' },
+                              { value: '40x30', label: '40x30 mm (Tem nhỏ)' },
                             ]}
                           />
                         </div>
@@ -8099,8 +9157,16 @@ export function SimpleSettingsPage({
                           docType={selectedPrintDocType}
                           order={previewSamplePayload.order}
                           docData={previewSamplePayload.docData}
-                          paperSize={printPaperSizesByType[selectedPrintDocType] || paperSize}
-                          orientation={printOrientationsByType[selectedPrintDocType] || 'portrait'}
+                          paperSize={
+                            printPaperSizesByType[selectedPrintDocType] ||
+                            DEFAULT_PRINT_PAPER_SIZES_BY_TYPE[selectedPrintDocType] ||
+                            paperSize
+                          }
+                          orientation={
+                            selectedPrintDocType === 'label'
+                              ? 'landscape'
+                              : printOrientationsByType[selectedPrintDocType] || 'portrait'
+                          }
                           thermalBold={thermalBold}
                           shopBrand={livePreviewShopBrand}
                           workspace={{ ...livePreviewWorkspace, printOrientationsByType }}
@@ -8397,6 +9463,341 @@ export function SimpleSettingsPage({
                     </button>
                   </div>
                 </div>
+              </SpokeSection>
+
+              <SpokeSection
+                id="sec-sec-pos-lock"
+                title="Passcode Quản lý 6 số & Khóa Quầy POS"
+                description="Khóa thiết bị tại Quầy Thu tiền (POS) và yêu cầu Passcode 6 số khi chuyển sang màn hình Quản lý."
+              >
+                {effectiveRoleMode !== 'owner' ? (
+                  <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
+                    Chỉ <strong className="font-semibold">Chủ cửa hàng</strong> mới có quyền thiết lập Passcode Quản lý 6 số và bật/tắt chế độ khóa máy tại quầy POS.
+                  </div>
+                ) : (
+                  (() => {
+                    const hasManagerPasscode = Boolean(String(safeSec.managerPasscodeHash || '').trim());
+                    const currentIdleMinutes = normalizePosLockIdleMinutes(safeSec.posLockIdleMinutes, 15);
+                    return (
+                      <div className="space-y-4">
+                        <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
+                          <div className="py-3.5 space-y-3">
+                            <div className="flex items-center justify-between gap-3 flex-wrap">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-medium text-slate-900">Passcode Quản lý 6 số</span>
+                                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-900">
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full ${
+                                        hasManagerPasscode ? 'bg-[var(--fdl-primary)]' : 'bg-slate-300'
+                                      }`}
+                                    />
+                                    <span>{hasManagerPasscode ? 'Đã thiết lập' : 'Chưa thiết lập'}</span>
+                                  </span>
+                                </div>
+                                <div className="text-[11px] font-light text-slate-900 mt-0.5">
+                                  Dùng để mở khóa từ Quầy POS sang Quản lý mà không cần nhập lại mật khẩu tài khoản dài
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                {!hasManagerPasscode ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPasscodeFeedback({ tone: '', text: '' });
+                                      setPasscodeCurrentInput('');
+                                      setPasscodeNewInput('');
+                                      setPasscodeConfirmInput('');
+                                      setPasscodeOwnerReauthed(false);
+                                      setPasscodeEditorOpen((v) => !v);
+                                    }}
+                                    className="h-8 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition"
+                                  >
+                                    {passcodeEditorOpen ? 'Đóng' : 'Thiết lập Passcode'}
+                                  </button>
+                                ) : (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setPasscodeFeedback({ tone: '', text: '' });
+                                        setPasscodeCurrentInput('');
+                                        setPasscodeNewInput('');
+                                        setPasscodeConfirmInput('');
+                                        setPasscodeOwnerReauthed(false);
+                                        setPasscodeEditorOpen((v) => !v);
+                                      }}
+                                      className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
+                                    >
+                                      {passcodeEditorOpen ? 'Đóng' : 'Đổi Passcode'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={handleRequestDisablePasscode}
+                                      className="h-8 px-3 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-xs font-semibold text-rose-600 transition"
+                                    >
+                                      Tắt Passcode
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+
+                            {passcodeFeedback.text && (
+                              <div
+                                className={`border-l-2 pl-3 py-1 text-xs font-medium ${
+                                  passcodeFeedback.tone === 'err'
+                                    ? 'border-rose-600 text-rose-600'
+                                    : 'border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                                }`}
+                              >
+                                {passcodeFeedback.text}
+                              </div>
+                            )}
+
+                            {passcodeEditorOpen && (
+                              <div className="pt-2 space-y-3">
+                                {hasManagerPasscode && !passcodeOwnerReauthed && (
+                                  <div className="space-y-1.5 max-w-sm">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <label htmlFor="sec-passcode-current" className="block text-xs font-medium text-slate-700">
+                                        Passcode hiện tại (6 số)
+                                      </label>
+                                      <button
+                                        type="button"
+                                        onClick={() => setPasscodeReauthIntent('reset_or_change')}
+                                        className="text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline"
+                                      >
+                                        Quên Passcode?
+                                      </button>
+                                    </div>
+                                    <div className="relative">
+                                      <input
+                                        id="sec-passcode-current"
+                                        type={showCurrentPasscode ? 'text' : 'password'}
+                                        inputMode="numeric"
+                                        pattern="[0-9]*"
+                                        maxLength={6}
+                                        autoComplete="off"
+                                        value={passcodeCurrentInput}
+                                        onChange={(e) =>
+                                          setPasscodeCurrentInput(e.target.value.replace(/\D/g, '').slice(0, 6))
+                                        }
+                                        placeholder="••••••"
+                                        className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-base md:text-sm font-mono tracking-widest text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => setShowCurrentPasscode((v) => !v)}
+                                        aria-label={showCurrentPasscode ? 'Ẩn Passcode hiện tại' : 'Hiện Passcode hiện tại'}
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                                      >
+                                        {showCurrentPasscode ? (
+                                          <EyeOff className="w-3.5 h-3.5" />
+                                        ) : (
+                                          <Eye className="w-3.5 h-3.5" />
+                                        )}
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+
+                                {hasManagerPasscode && passcodeOwnerReauthed && (
+                                  <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 text-xs font-medium text-[var(--fdl-primary-text)]">
+                                    Đã xác thực Chủ cửa hàng — vui lòng nhập Passcode 6 số mới bên dưới.
+                                  </div>
+                                )}
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+                                  <div>
+                                    <label htmlFor="sec-passcode-new" className="block text-xs font-medium text-slate-700 mb-1">
+                                      Passcode mới (6 số)
+                                    </label>
+                                    <div className="relative">
+                                      <input
+                                        id="sec-passcode-new"
+                                        type={showNewPasscode ? 'text' : 'password'}
+                                        inputMode="numeric"
+                                        pattern="[0-9]*"
+                                        maxLength={6}
+                                        autoComplete="new-password"
+                                        value={passcodeNewInput}
+                                        onChange={(e) =>
+                                          setPasscodeNewInput(e.target.value.replace(/\D/g, '').slice(0, 6))
+                                        }
+                                        placeholder="••••••"
+                                        className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-base md:text-sm font-mono tracking-widest text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => setShowNewPasscode((v) => !v)}
+                                        aria-label={showNewPasscode ? 'Ẩn Passcode mới' : 'Hiện Passcode mới'}
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                                      >
+                                        {showNewPasscode ? (
+                                          <EyeOff className="w-3.5 h-3.5" />
+                                        ) : (
+                                          <Eye className="w-3.5 h-3.5" />
+                                        )}
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  <div>
+                                    <label htmlFor="sec-passcode-confirm" className="block text-xs font-medium text-slate-700 mb-1">
+                                      Nhập lại Passcode mới
+                                    </label>
+                                    <div className="relative">
+                                      <input
+                                        id="sec-passcode-confirm"
+                                        type={showConfirmPasscode ? 'text' : 'password'}
+                                        inputMode="numeric"
+                                        pattern="[0-9]*"
+                                        maxLength={6}
+                                        autoComplete="new-password"
+                                        value={passcodeConfirmInput}
+                                        onChange={(e) =>
+                                          setPasscodeConfirmInput(e.target.value.replace(/\D/g, '').slice(0, 6))
+                                        }
+                                        placeholder="••••••"
+                                        className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-base md:text-sm font-mono tracking-widest text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => setShowConfirmPasscode((v) => !v)}
+                                        aria-label={showConfirmPasscode ? 'Ẩn xác nhận Passcode' : 'Hiện xác nhận Passcode'}
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                                      >
+                                        {showConfirmPasscode ? (
+                                          <EyeOff className="w-3.5 h-3.5" />
+                                        ) : (
+                                          <Eye className="w-3.5 h-3.5" />
+                                        )}
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <button
+                                    type="button"
+                                    disabled={passcodeSaving}
+                                    onClick={handleSaveManagerPasscode}
+                                    className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold transition"
+                                  >
+                                    {passcodeSaving ? 'Đang lưu...' : 'Lưu Passcode 6 số'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={passcodeSaving}
+                                    onClick={() => {
+                                      setPasscodeEditorOpen(false);
+                                      setPasscodeCurrentInput('');
+                                      setPasscodeNewInput('');
+                                      setPasscodeConfirmInput('');
+                                      setPasscodeOwnerReauthed(false);
+                                      setPasscodeFeedback({ tone: '', text: '' });
+                                    }}
+                                    className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
+                                  >
+                                    Hủy
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="py-3.5 flex items-center justify-between gap-4">
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium text-slate-900">
+                                Khóa máy này ở Quầy POS (Yêu cầu Passcode 6 số khi sang Quản lý)
+                              </div>
+                              <div className="text-[11px] font-light text-slate-900">
+                                Lưu riêng cho trình duyệt này — khi bật, thu ngân chỉ thao tác được tại quầy POS và cần Passcode 6 số để mở Quản lý
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={Boolean(posLockMode && hasManagerPasscode)}
+                              aria-label="Khóa máy này ở Quầy POS"
+                              onClick={() => {
+                                if (!hasManagerPasscode) {
+                                  setPasscodeFeedback({
+                                    tone: 'err',
+                                    text: 'Vui lòng thiết lập Passcode Quản lý 6 số ở trên trước khi bật Khóa máy này ở Quầy POS.',
+                                  });
+                                  setPasscodeEditorOpen(true);
+                                  return;
+                                }
+                                const nextVal = !posLockMode;
+                                const targetWsId = resolvedWsId || 'demo';
+                                setPosLockModeStorage(targetWsId, nextVal);
+                                setPosLockMode(nextVal);
+                                onPosLockModeChange?.(nextVal);
+                                try {
+                                  window.dispatchEvent(
+                                    new CustomEvent('fdl:pos-lock-changed', {
+                                      detail: { wsId: targetWsId, enabled: nextVal },
+                                    })
+                                  );
+                                } catch {}
+                                onLogAudit?.(
+                                  'SECURITY',
+                                  'Bảo mật & Khóa sổ',
+                                  nextVal
+                                    ? 'Bật khóa máy này ở Quầy POS (Passcode 6 số)'
+                                    : 'Tắt khóa máy này ở Quầy POS'
+                                );
+                              }}
+                              className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                                posLockMode && hasManagerPasscode ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                                  posLockMode && hasManagerPasscode ? 'translate-x-5' : 'translate-x-0.5'
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          <div className="py-3.5 flex items-center justify-between gap-4 flex-wrap">
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium text-slate-900">
+                                Tự khóa lại khi không thao tác
+                              </div>
+                              <div className="text-[11px] font-light text-slate-900">
+                                Tự động khóa lại về Quầy POS nếu màn Quản lý không có thao tác trong khoảng thời gian đã chọn
+                              </div>
+                            </div>
+                            <div className="w-44 shrink-0">
+                              <SaasSelect
+                                size="md"
+                                value={String(currentIdleMinutes)}
+                                onChange={(val) => {
+                                  const nextMins = normalizePosLockIdleMinutes(val, 15);
+                                  onUpdateSecurityConfig?.(
+                                    { ...safeSec, posLockIdleMinutes: nextMins },
+                                    nextMins === 0
+                                      ? 'Tắt tự khóa lại POS khi không thao tác'
+                                      : `Đặt tự khóa lại POS sau ${nextMins} phút không thao tác`
+                                  );
+                                }}
+                                options={[
+                                  { value: '0', label: 'Không tự khóa' },
+                                  { value: '5', label: '5 phút' },
+                                  { value: '15', label: '15 phút' },
+                                  { value: '30', label: '30 phút' },
+                                ]}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()
+                )}
               </SpokeSection>
 
               <SpokeSection
@@ -9361,6 +10762,77 @@ export function SimpleSettingsPage({
         confirmLabel="Ngắt kết nối"
         onClose={() => setConfirmDisconnectGhtk(false)}
         onConfirm={handleExecuteDisconnectGhtk}
+      />
+
+      <ConfirmDialog
+        open={confirmDisconnectFoodApp}
+        tone="danger"
+        title="Ngắt kết nối Sàn Food App (GrabFood & ShopeeFood)?"
+        description="Hệ thống sẽ xóa cấu hình API & Webhook Food App khỏi cửa hàng. Các đơn đã đồng bộ trước đó vẫn được giữ nguyên."
+        confirmLabel="Ngắt kết nối"
+        onClose={() => setConfirmDisconnectFoodApp(false)}
+        onConfirm={handleExecuteDisconnectFoodApp}
+      />
+
+      <PasswordConfirmDialog
+        open={Boolean(passcodeReauthIntent)}
+        title={
+          passcodeReauthIntent === 'disable'
+            ? 'Xác thực Chủ cửa hàng để tắt Passcode'
+            : 'Xác thực Chủ cửa hàng để đặt lại Passcode'
+        }
+        description={
+          passcodeReauthIntent === 'disable'
+            ? 'Vui lòng xác nhận mật khẩu tài khoản (hoặc Google) trước khi tắt Passcode Quản lý 6 số.'
+            : 'Vui lòng xác nhận mật khẩu tài khoản (hoặc Google) để đặt lại Passcode Quản lý 6 số mới.'
+        }
+        user={user}
+        isDemoMode={isDemoMode || !user}
+        onCancel={() => setPasscodeReauthIntent('')}
+        onVerified={() => {
+          const intent = passcodeReauthIntent;
+          setPasscodeReauthIntent('');
+          setPasscodeOwnerReauthed(true);
+          setPasscodeFeedback({ tone: '', text: '' });
+          if (intent === 'disable') {
+            setConfirmDisablePasscode(true);
+          } else {
+            setPasscodeEditorOpen(true);
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmDisablePasscode}
+        tone="danger"
+        title="Tắt Passcode Quản lý 6 số?"
+        description="Sau khi tắt, Passcode 6 số sẽ bị xóa và chế độ Khóa máy này ở Quầy POS sẽ tự động tắt."
+        confirmLabel="Tắt Passcode"
+        onClose={() => setConfirmDisablePasscode(false)}
+        onConfirm={() => {
+          setConfirmDisablePasscode(false);
+          onUpdateSecurityConfig?.(
+            { ...safeSec, managerPasscodeHash: '' },
+            'Tắt Passcode Quản lý 6 số'
+          );
+          const targetWsId = resolvedWsId || 'demo';
+          setPosLockModeStorage(targetWsId, false);
+          setPosLockMode(false);
+          onPosLockModeChange?.(false);
+          try {
+            window.dispatchEvent(
+              new CustomEvent('fdl:pos-lock-changed', {
+                detail: { wsId: targetWsId, enabled: false },
+              })
+            );
+          } catch {}
+          setPasscodeEditorOpen(false);
+          setPasscodeCurrentInput('');
+          setPasscodeNewInput('');
+          setPasscodeConfirmInput('');
+          setPasscodeOwnerReauthed(false);
+          setPasscodeFeedback({ tone: 'ok', text: 'Đã tắt Passcode Quản lý 6 số.' });
+        }}
       />
 
       <ConfirmDialog

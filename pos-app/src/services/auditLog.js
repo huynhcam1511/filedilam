@@ -170,6 +170,17 @@ export function isDateLocked(dateInput, securityConfig) {
   return targetYmd < lockYmd;
 }
 
+const VALID_POS_LOCK_IDLE_MINUTES = new Set([0, 5, 15, 30]);
+
+export function normalizePosLockIdleMinutes(rawValue, fallback = 15) {
+  if (rawValue === '' || rawValue === null || rawValue === undefined) return fallback;
+  const num = Number(rawValue);
+  if (Number.isFinite(num) && VALID_POS_LOCK_IDLE_MINUTES.has(num)) {
+    return num;
+  }
+  return fallback;
+}
+
 export function loadSecurityConfig(wsId, ownerEmailDefault = '') {
   const defaults = {
     ownerEmail: ownerEmailDefault || '',
@@ -180,6 +191,8 @@ export function loadSecurityConfig(wsId, ownerEmailDefault = '') {
     lockBeforeDate: '',
     requirePwdOnExcelExport: false,
     requirePwdOnPosToAdmin: false,
+    managerPasscodeHash: '',
+    posLockIdleMinutes: 15,
   };
   try {
     const raw = localStorage.getItem(`fdl_security_cfg_${wsId || 'demo'}`);
@@ -194,6 +207,8 @@ export function loadSecurityConfig(wsId, ownerEmailDefault = '') {
         lockBeforeDate: normalizeDateToYmd(parsed.lockBeforeDate || ''),
         requirePwdOnExcelExport: !!parsed.requirePwdOnExcelExport,
         requirePwdOnPosToAdmin: !!parsed.requirePwdOnPosToAdmin,
+        managerPasscodeHash: typeof parsed.managerPasscodeHash === 'string' ? parsed.managerPasscodeHash.trim().toLowerCase() : '',
+        posLockIdleMinutes: normalizePosLockIdleMinutes(parsed.posLockIdleMinutes, 15),
       };
     }
   } catch {}
@@ -211,7 +226,83 @@ export function saveSecurityConfig(wsId, cfg) {
       lockBeforeDate: normalizeDateToYmd(cfg?.lockBeforeDate || ''),
       requirePwdOnExcelExport: !!cfg?.requirePwdOnExcelExport,
       requirePwdOnPosToAdmin: !!cfg?.requirePwdOnPosToAdmin,
+      managerPasscodeHash: typeof cfg?.managerPasscodeHash === 'string' ? cfg.managerPasscodeHash.trim().toLowerCase() : '',
+      posLockIdleMinutes: normalizePosLockIdleMinutes(cfg?.posLockIdleMinutes, 15),
     };
     localStorage.setItem(`fdl_security_cfg_${wsId || 'demo'}`, JSON.stringify(next));
   } catch {}
+}
+
+export function getPosLockModeStorageKey(wsId) {
+  return `fdl_pos_lock_mode_${wsId || 'demo'}`;
+}
+
+export function getPosLockModeStorage(wsId) {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    return localStorage.getItem(getPosLockModeStorageKey(wsId)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setPosLockModeStorage(wsId, enabled) {
+  const flag = Boolean(enabled);
+  try {
+    if (typeof localStorage === 'undefined') return flag;
+    const key = getPosLockModeStorageKey(wsId);
+    if (flag) {
+      localStorage.setItem(key, '1');
+    } else {
+      localStorage.setItem(key, '0');
+    }
+  } catch {}
+  return flag;
+}
+
+export function getPasscodeLockoutStorageKey(wsId) {
+  return `fdl_passcode_lockout_${wsId || 'demo'}`;
+}
+
+export function loadPasscodeLockoutState(wsId, nowMs = Date.now()) {
+  const fallback = { attempts: 0, cooldownUntilMs: 0 };
+  try {
+    if (typeof localStorage === 'undefined') return fallback;
+    const raw = localStorage.getItem(getPasscodeLockoutStorageKey(wsId));
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return fallback;
+    const attempts = Math.max(0, Math.floor(Number(parsed.attempts) || 0));
+    const cooldownUntilMs = Math.max(0, Math.floor(Number(parsed.cooldownUntilMs) || 0));
+    if (cooldownUntilMs > 0 && cooldownUntilMs <= nowMs) {
+      const reset = { attempts: 0, cooldownUntilMs: 0 };
+      localStorage.setItem(getPasscodeLockoutStorageKey(wsId), JSON.stringify(reset));
+      return reset;
+    }
+    return { attempts, cooldownUntilMs };
+  } catch {
+    return fallback;
+  }
+}
+
+export function savePasscodeLockoutState(wsId, state = {}) {
+  const next = {
+    attempts: Math.max(0, Math.floor(Number(state?.attempts) || 0)),
+    cooldownUntilMs: Math.max(0, Math.floor(Number(state?.cooldownUntilMs) || 0)),
+  };
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(getPasscodeLockoutStorageKey(wsId), JSON.stringify(next));
+    }
+  } catch {}
+  return next;
+}
+
+export function clearPasscodeLockoutState(wsId) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(getPasscodeLockoutStorageKey(wsId));
+    }
+  } catch {}
+  return { attempts: 0, cooldownUntilMs: 0 };
 }

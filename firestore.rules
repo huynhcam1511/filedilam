@@ -30,6 +30,7 @@ rules_version = '2';
 //               name/shopName (string <= 200, optional),
 //               shopCode (string '' or 10-char [A-Za-z0-9], optional),
 //               industry (string <= 64, optional),
+//               foodAppSettings (map <= 10 keys, optional),
 //               staffEmails (list <= 80, optional), staffUids (list <= 80, optional),
 //               staffRoles (map <= 80 keys, optional), ownerProfile (map <= 15 keys, optional),
 //               acknowledgedVersions (map <= 20 keys, optional),
@@ -67,6 +68,10 @@ rules_version = '2';
 //   - ghn_configs/{workspaceId}: Server-only GHN integration secrets & shops.
 //       Read/Write: denied (Admin SDK only).
 //   - ghtk_configs/{workspaceId}: Server-only GHTK integration secrets & pickup addresses.
+//       Read/Write: denied (Admin SDK only).
+//   - food_app_configs/{workspaceId}: Server-only GrabFood / ShopeeFood integration secrets & settings.
+//       Read/Write: denied (Admin SDK only).
+//   - food_app_order_dedup/{dedupId}: Server-only Food App webhook idempotency markers.
 //       Read/Write: denied (Admin SDK only).
 //   - webapp_support_requests/{reqId}: Public callback requests written via Cloud Function Admin SDK.
 //       Read/Update/Delete: admin only; Create: denied (server-written only).
@@ -256,6 +261,15 @@ service cloud.firestore {
              (!('ghnServiceTypeId' in data) || data.ghnServiceTypeId is int || (data.ghnServiceTypeId is string && data.ghnServiceTypeId.size() <= 16)) &&
              (!('ghtkConnected' in data) || data.ghtkConnected is bool) &&
              (!('ghtkPickupName' in data) || (data.ghtkPickupName is string && data.ghtkPickupName.size() <= 200)) &&
+             (!('foodAppSettings' in data) || (
+               data.foodAppSettings is map &&
+               data.foodAppSettings.keys().size() <= 10 &&
+               (!('connected' in data.foodAppSettings) || data.foodAppSettings.connected is bool) &&
+               (!('grabConnected' in data.foodAppSettings) || data.foodAppSettings.grabConnected is bool) &&
+               (!('shopeeConnected' in data.foodAppSettings) || data.foodAppSettings.shopeeConnected is bool) &&
+               (!('autoPrintLabels' in data.foodAppSettings) || data.foodAppSettings.autoPrintLabels is bool) &&
+               (!('autoPrintReceipt' in data.foodAppSettings) || data.foodAppSettings.autoPrintReceipt is bool)
+             )) &&
              (!('staffEmails' in data) || (data.staffEmails is list && data.staffEmails.size() <= 80)) &&
              (!('staffUids' in data) || (data.staffUids is list && data.staffUids.size() <= 80)) &&
              (!('staffRoles' in data) || (data.staffRoles is map && data.staffRoles.keys().size() <= 80)) &&
@@ -786,6 +800,15 @@ service cloud.firestore {
     }
 
     match /ghtk_configs/{workspaceId} {
+      allow read, write: if false;
+    }
+
+    // 4f. Server-only Food App (GrabFood / ShopeeFood) secrets & webhook idempotency (Admin SDK only)
+    match /food_app_configs/{workspaceId} {
+      allow read, write: if false;
+    }
+
+    match /food_app_order_dedup/{dedupId} {
       allow read, write: if false;
     }
 

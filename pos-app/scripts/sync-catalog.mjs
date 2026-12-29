@@ -11,7 +11,7 @@ const rootOut = path.resolve(__dirname, '../../shared-catalog.js');
 
 const seededSet = new Set(SEEDED_INDUSTRY_KEYS);
 
-const CORE_MODULES = [
+const CORE_BASE_MODULES = [
   { id: 'dashboard', group: 'Core 1 • Tổng quan & Báo cáo', name: 'Trang chủ & Việc hôm nay', subfeatures: ['4 biểu đồ ECharts', 'Lọc 4 kỳ', 'Khởi tạo nhanh'], active: true },
   { id: 'report', group: 'Core 1 • Tổng quan & Báo cáo', name: '6 Báo cáo chuyên sâu', subfeatures: ['Doanh thu & Mặt hàng', 'Kho XNT & P&L', 'Khuyến mãi & NV'], active: true },
   { id: 'pos', group: 'Core 2 • Bán hàng & Ca', name: 'Quầy Thu tiền (POS) & VietQR', subfeatures: ['Chạm 0s', 'Tìm viết tắt', 'Giữ đơn', 'Thanh toán 2 bước'], active: true },
@@ -28,51 +28,194 @@ const CORE_MODULES = [
   { id: 'customers', group: 'Core 4 • Tài chính & Khách hàng', name: 'Khách hàng, Công nợ & Tích điểm', subfeatures: ['Công nợ DEB-', 'Nhóm KH chiết khấu', 'Tích/Đổi điểm POS'], active: true },
   { id: 'hr_staff', group: 'Core 5 • Nhân sự & Hệ thống', name: 'Nhân viên & Lịch ca', subfeatures: ['Hồ sơ EMP-', 'Xếp lịch ca'], active: true },
   { id: 'hr_payroll', group: 'Core 5 • Nhân sự & Hệ thống', name: 'Chấm công & Bảng lương', subfeatures: ['Chấm công GPS', 'OT & Chốt lương'], active: true },
-  { id: 'chat', group: 'Core 5 • Nhân sự & Hệ thống', name: 'Chat nội bộ & Trợ lý AI', subfeatures: ['Trợ lý tra cứu', 'Hỗ trợ 1-1'], active: true },
-  { id: 'settings', group: 'Core 5 • Nhân sự & Hệ thống', name: 'Thiết lập Hub, SĐT+Gmail & Phân quyền', subfeatures: ['Logo & Chủ đề', 'Hybrid Auth', 'Khóa GPS & Nhật ký'], active: true },
+  { id: 'chat', group: 'Core 5 • Nhân sự & Hệ thống', name: 'Chat & Trợ lý AI', subfeatures: ['Tra cứu số liệu shop', 'Hỏi đáp nghiệp vụ'], active: true },
+  { id: 'support_tickets', group: 'Core 5 • Nhân sự & Hệ thống', name: 'Hỗ trợ Ticket 2 chiều (CSKH)', subfeatures: ['Gửi kèm ngữ cảnh shop', 'Nhắn real-time với /admin'], active: true },
+  { id: 'settings', group: 'Core 5 • Nhân sự & Hệ thống', name: 'Thiết lập cửa hàng (Logo, Màu thương hiệu, Máy in, ĐVVC, Chi nhánh, GPS)', subfeatures: ['Logo & Chủ đề 3 màu', 'Máy in & ĐVVC 2 chiều', 'Đa Chi nhánh & Khoá GPS'], active: true },
+  { id: 'subscription_billing', group: 'Core 5 • Nhân sự & Hệ thống', name: 'Quản lý Gói dịch vụ & Thanh toán VietQR', subfeatures: ['4 gói 0đ–99k', 'Tặng tháng 2 tầng', 'Gia hạn 1 chạm VietQR'], active: true },
+  { id: 'account_rbac', group: 'Core 5 • Nhân sự & Hệ thống', name: 'Tài khoản & Ma trận Phân quyền', subfeatures: ['Hybrid Auth SĐT+Gmail', 'Single Active Session', 'Phân quyền & Nhật ký LOG-'], active: true },
 ];
 
 const INDUSTRY_SPECIAL_FEATURES = {
-  retail_fnb: { done: ['Định lượng BOM', 'Bàn/Khu vực'], plan: ['In tem dán ly', 'Màn hình bếp/bar'] },
-  restaurant: { done: ['Định lượng BOM', 'Gọi món theo bàn'], plan: ['In phiếu chế biến bếp', 'Tách/Gộp bàn'] },
-  central_kitchen: { done: ['BOM mẻ bánh', 'Chia chi nhánh'], plan: ['Lệnh sản xuất theo mẻ'] },
-  grocery: { done: ['Quét mã vạch POS', 'Bán sỉ/lẻ'], plan: ['Cảnh báo cận HSD'] },
-  fashion: { done: ['Đổi trả / Chiết khấu', 'Bán đa kênh'], plan: ['Quản lý Size & Màu'] },
-  mom_baby: { done: ['Tích điểm & Công nợ', 'Combo set'], plan: ['Cảnh báo HSD sữa/bỉm'] },
-  pharmacy: { done: ['Định lượng & Đơn vị', 'Bán theo toa'], plan: ['Quản lý Số lô & HSD'] },
-  spa_salon: { done: ['Đặt lịch & Tiền cọc', 'Hoa hồng thợ'], plan: ['Thẻ liệu trình / Số buổi'] },
-  wedding: { done: ['Đặt lịch & Tiền cọc', 'Hợp đồng gói'], plan: ['Phiếu thuê & Hẹn trả đồ'] },
-  electronics: { done: ['Bảo hành & Công nợ', 'Đẩy ĐVVC'], plan: ['Quản lý IMEI / Serial', 'Phiếu sửa chữa'] },
-  garage: { done: ['BOM phụ tùng', 'Đặt lịch bảo dưỡng'], plan: ['Phiếu nhận xe & Biển số'] },
-  transport: { done: ['Quản lý Tuyến & Kiện', 'Đối soát COD'], plan: ['Bảng kê chuyến xe'] },
-  construction: { done: ['Bán theo Bao/Cây/m³', 'Công nợ thầu'], plan: ['Giao hàng nhiều đợt'] },
-  interior: { done: ['BOM vật tư gỗ', 'Đặt cọc thi công'], plan: ['Tiến độ hạng mục'] },
-  rental: { done: ['Hóa đơn Phòng/Tháng', 'Tiền cọc'], plan: ['Chốt chỉ số Điện – Nước'] },
-  seafood_fresh: { done: ['Bán cân ký linh hoạt', 'Công nợ sỉ'], plan: ['Cân điện tử trực tiếp'] },
-  retail_general: { done: ['Đẩy ĐVVC & COD', 'Combo/Set'], plan: ['Đồng bộ đơn sàn TMĐT'] },
-  textile_garment: { done: ['BOM vải & Phụ liệu', 'Đơn gia công'], plan: ['Theo dõi lô cắt & Size'] },
-  flower_gift: { done: ['Đặt lịch giao hoa', 'BOM phụ liệu bó'], plan: ['Ảnh mẫu thành phẩm'] },
-  beauty_cosmetics: { done: ['Tích điểm & Nhóm KH', 'Đẩy ĐVVC'], plan: ['Quản lý Số lô & HSD'] },
-  medical_clinic: { done: ['Đặt lịch khám & Cọc', 'Kê đơn/Dịch vụ'], plan: ['Thẻ liệu trình', 'Hồ sơ tái khám'] },
-  sports_fitness: { done: ['Đặt lịch sân/lớp', 'Thuê đồ'], plan: ['Thẻ hội viên & Số buổi'] },
-  books_stationery: { done: ['Quét mã & Bán sỉ/lẻ', 'In ấn'], plan: ['Giá sỉ bậc thang'] },
-  jewelry_watch: { done: ['Lưu độ/Ghi chú riêng', 'Tiền công'], plan: ['Quản lý Trọng lượng & Serial'] },
-  pet_agri: { done: ['Đặt lịch Grooming', 'Bán bao/lẻ'], plan: ['Nhắc lịch tiêm phòng'] },
-  equipment_rental: { done: ['Đặt lịch & Tiền cọc', 'Giá theo ngày/ca'], plan: ['Cảnh báo quá hạn trả'] },
-  manufacturing_craft: { done: ['BOM nguyên liệu', 'Bán thành phẩm'], plan: ['Lệnh SX nhiều công đoạn'] },
-  laundry_cleaning: { done: ['Tính giá theo Kg/Món'], plan: ['Dữ liệu mẫu riêng', 'Phiếu nhận – Hẹn trả'] },
-  education_tutoring: { done: ['Đặt lịch lớp/học'], plan: ['Dữ liệu mẫu riêng', 'Thẻ số buổi / Khóa học'] },
+  retail_fnb: [
+    { name: 'In tách tem từng ly (Combo 50x30)', status: 'done' },
+    { name: 'Đồng bộ đơn Food App (Grab/Shopee)', status: 'done' },
+    { name: 'Màn hình bếp / Bar', status: 'plan' },
+  ],
+  restaurant: [
+    { name: 'Tách / Gộp bàn & Phiếu bếp', status: 'plan' },
+    { name: 'Đồng bộ đơn Food App (Grab/Shopee)', status: 'done' },
+    { name: 'Màn hình bếp / Bar', status: 'plan' },
+  ],
+  central_kitchen: [
+    { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'plan' },
+    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+    { name: 'In tách tem từng ly (Combo 50x30)', status: 'done' },
+  ],
+  grocery: [
+    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+    { name: 'Cân điện tử & Mã vạch cân ký', status: 'plan' },
+  ],
+  seafood_fresh: [
+    { name: 'Cân điện tử & Mã vạch cân ký', status: 'plan' },
+    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+  ],
+  retail_general: [
+    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
+    { name: 'In tem mã vạch & Tem giá (50x30)', status: 'done' },
+  ],
+  fashion: [
+    { name: 'Quản lý Size / Màu & Biến thể', status: 'plan' },
+    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
+    { name: 'In tem mã vạch & Tem giá (50x30)', status: 'done' },
+  ],
+  beauty_cosmetics: [
+    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
+  ],
+  mom_baby: [
+    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
+  ],
+  pharmacy: [
+    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+    { name: 'In tem mã vạch & Tem giá (50x30)', status: 'done' },
+  ],
+  medical_clinic: [
+    { name: 'Hồ sơ tái khám / Nhắc lịch hẹn', status: 'plan' },
+  ],
+  spa_salon: [
+    { name: 'Hồ sơ tái khám / Nhắc lịch hẹn', status: 'plan' },
+  ],
+  wedding: [
+    { name: 'Phiếu thuê & Đặt cọc', status: 'done' },
+    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'plan' },
+    { name: 'Ảnh mẫu thành phẩm & Thiệp chúc', status: 'plan' },
+  ],
+  flower_gift: [
+    { name: 'Ảnh mẫu thành phẩm & Thiệp chúc', status: 'plan' },
+    { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'plan' },
+  ],
+  electronics: [
+    { name: 'IMEI / Serial & Bảo hành', status: 'plan' },
+  ],
+  garage: [
+    { name: 'Biển số xe & Nhắc bảo dưỡng', status: 'plan' },
+    { name: 'Hồ sơ tái khám / Nhắc lịch hẹn', status: 'plan' },
+  ],
+  transport: [
+    { name: 'Bảng kê chuyến xe', status: 'plan' },
+    { name: 'Giao hàng nhiều đợt & Bảng kê', status: 'plan' },
+  ],
+  construction: [
+    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'plan' },
+    { name: 'Giao hàng nhiều đợt & Bảng kê', status: 'plan' },
+  ],
+  interior: [
+    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'plan' },
+    { name: 'Ảnh mẫu thành phẩm & Thiệp chúc', status: 'plan' },
+  ],
+  rental: [
+    { name: 'Phiếu thuê & Đặt cọc', status: 'done' },
+    { name: 'Chốt chỉ số Điện – Nước', status: 'plan' },
+  ],
+  equipment_rental: [
+    { name: 'Phiếu thuê & Đặt cọc', status: 'done' },
+    { name: 'IMEI / Serial & Bảo hành', status: 'plan' },
+  ],
+  sports_fitness: [
+    { name: 'Điểm danh & Check-in Thẻ hội viên', status: 'plan' },
+  ],
+  books_stationery: [
+    { name: 'In tem mã vạch & Tem giá (50x30)', status: 'done' },
+    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
+  ],
+  jewelry_watch: [
+    { name: 'IMEI / Serial & Bảo hành', status: 'plan' },
+    { name: 'Quản lý Trọng lượng & Tuổi vàng', status: 'plan' },
+  ],
+  pet_agri: [
+    { name: 'Hồ sơ tái khám / Nhắc lịch hẹn', status: 'plan' },
+    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+  ],
+  textile_garment: [
+    { name: 'Quản lý Size / Màu & Biến thể', status: 'plan' },
+    { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'plan' },
+  ],
+  manufacturing_craft: [
+    { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'plan' },
+    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'plan' },
+  ],
+  laundry_cleaning: [
+    { name: 'Nhắc lịch lấy đồ & Giặt theo cân', status: 'plan' },
+  ],
+  education_tutoring: [
+    { name: 'Điểm danh & Check-in Thẻ hội viên', status: 'plan' },
+    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'plan' },
+  ],
 };
+
+function slugifyToggle(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
 
 const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
   const l2Items = getL2IndustriesByL1(l1.id);
   const hasDemoSeed = seededSet.has(l1.id);
-  const spec = INDUSTRY_SPECIAL_FEATURES[l1.id] || { done: ['Bán hàng & Định lượng BOM'], plan: [] };
+
+  // Auto-collect industry-specific Core toggles from L1 flags + INDUSTRY_SPECIAL_FEATURES
+  const toggleMap = new Map();
+  const registerToggle = (name, status = 'plan', customId = '') => {
+    const cleanName = String(name || '').trim();
+    if (!cleanName) return;
+    const id = String(customId || '').trim() || slugifyToggle(cleanName);
+    const normalizedStatus = status === 'done' ? 'done' : 'plan';
+    const existing = toggleMap.get(id);
+    if (!existing) {
+      toggleMap.set(id, { id, name: cleanName, status: normalizedStatus });
+    } else if (normalizedStatus === 'done') {
+      existing.status = 'done';
+    }
+  };
+
+  if (l1.enableSessionPackages) {
+    registerToggle('Thẻ liệu trình & Hội viên', 'done');
+  }
+  if (l1.enableTicketFlow) {
+    registerToggle('Phiếu nhận – Hẹn trả', 'done');
+  }
+  if (Array.isArray(l1.featureToggles)) {
+    l1.featureToggles.forEach((item) => {
+      if (typeof item === 'string') {
+        registerToggle(item, 'plan');
+      } else if (item && item.name) {
+        registerToggle(item.name, item.status || 'plan', item.id || '');
+      }
+    });
+  }
+  const mappedSpecials = INDUSTRY_SPECIAL_FEATURES[l1.id] || [];
+  mappedSpecials.forEach((item) => {
+    if (typeof item === 'string') {
+      registerToggle(item, 'plan');
+    } else if (item && item.name) {
+      registerToggle(item.name, item.status || 'plan', item.id || '');
+    }
+  });
+
+  const featureToggles = Array.from(toggleMap.values());
+  const doneFeatures = featureToggles.filter((t) => t.status === 'done').map((t) => t.name);
+  const planFeatures = featureToggles.filter((t) => t.status === 'plan').map((t) => t.name);
+  if (!hasDemoSeed) planFeatures.push('Dữ liệu mẫu riêng');
 
   // Computed version from actual capabilities (never hardcoded uniformly)
-  const computedVersion = hasDemoSeed
-    ? (spec.plan.length <= 1 ? 'v2.2.0' : 'v2.0.0')
-    : 'v1.0.0';
+  const computedVersion = !hasDemoSeed
+    ? 'v1.0.0'
+    : (planFeatures.length > 0 ? 'v2.0.0' : 'v2.2.0');
 
   return {
     id: l1.id,
@@ -91,10 +234,58 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
     businessTypes: ['commerce', 'production', 'service'],
     disabledModules: [],
     l2Names: l2Items.map((x) => x.name),
-    doneFeatures: spec.done,
-    planFeatures: spec.plan,
+    doneFeatures,
+    planFeatures,
+    featureToggles,
   };
 });
+
+function buildAutoAbsorbedCoreModules(industries) {
+  const absorbedMap = new Map();
+  (Array.isArray(industries) ? industries : []).forEach((ind) => {
+    const toggles = Array.isArray(ind.featureToggles) ? ind.featureToggles : [];
+    toggles.forEach((t) => {
+      const slug = t.id || slugifyToggle(t.name);
+      if (!slug) return;
+      let entry = absorbedMap.get(slug);
+      if (!entry) {
+        entry = {
+          slug,
+          name: t.name,
+          statuses: [],
+          indRefs: new Map(),
+        };
+        absorbedMap.set(slug, entry);
+      }
+      entry.statuses.push(t.status === 'done' ? 'done' : 'plan');
+      if (ind.indCode && !entry.indRefs.has(ind.indCode)) {
+        entry.indRefs.set(ind.indCode, { indCode: ind.indCode, name: ind.name });
+      }
+    });
+  });
+
+  const modules = Array.from(absorbedMap.values()).map((entry) => {
+    const isDone = entry.statuses.length > 0 && entry.statuses.every((s) => s === 'done');
+    const sharedIndNames = Array.from(entry.indRefs.values());
+    const sharedIndCodes = sharedIndNames.map((x) => x.indCode);
+    return {
+      id: `toggle_${entry.slug}`,
+      group: 'Core 6 • Module Công tắc (Hút từ IND)',
+      name: entry.name,
+      subfeatures: sharedIndCodes,
+      active: isDone,
+      isAutoAbsorbed: true,
+      statusLabel: isDone ? 'Đã có trong Core' : 'Đang chuẩn hóa Core',
+      sharedIndCodes,
+      sharedIndNames,
+    };
+  });
+
+  return modules.sort((a, b) => Number(b.active) - Number(a.active));
+}
+
+const AUTO_ABSORBED_MODULES = buildAutoAbsorbedCoreModules(INDUSTRIES);
+const CORE_MODULES = [...CORE_BASE_MODULES, ...AUTO_ABSORBED_MODULES];
 
 const payload = {
   generatedAt: new Date().toISOString(),
@@ -107,10 +298,16 @@ const payload = {
     pro: { label: 'Chuyên nghiệp', price: PLAN_PRICING.pro, maxProducts: PLAN_LIMITS.pro.maxProducts, monthlyOrders: PLAN_LIMITS.pro.monthlyOrders },
   },
   coreModules: CORE_MODULES,
+  autoAbsorbedSummary: {
+    totalToggles: AUTO_ABSORBED_MODULES.length,
+    doneCount: AUTO_ABSORBED_MODULES.filter((m) => m.active).length,
+    planCount: AUTO_ABSORBED_MODULES.filter((m) => !m.active).length,
+    toggleIds: AUTO_ABSORBED_MODULES.map((m) => m.id),
+  },
   industries: INDUSTRIES,
   seededIndustryKeys: SEEDED_INDUSTRY_KEYS,
 };
 
 const banner = `/* AUTO-GENERATED FROM pos-app (SOURCE OF TRUTH) — DO NOT EDIT MANUALLY */\n`;
 fs.writeFileSync(rootOut, `${banner}window.FILEDILAM_SHARED_CATALOG = ${JSON.stringify(payload, null, 2)};\n`, 'utf8');
-console.log(`Synced ${INDUSTRIES.length} L1 (${INDUSTRIES.reduce((s, x) => s + x.l2Names.length, 0)} L2), ${CORE_MODULES.length} Core modules -> ${rootOut}`);
+console.log(`Synced ${INDUSTRIES.length} L1 (${INDUSTRIES.reduce((s, x) => s + x.l2Names.length, 0)} L2), ${CORE_BASE_MODULES.length} Base + ${AUTO_ABSORBED_MODULES.length} Auto-Absorbed = ${CORE_MODULES.length} Core modules -> ${rootOut}`);

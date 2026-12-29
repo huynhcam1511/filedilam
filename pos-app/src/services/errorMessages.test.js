@@ -47,6 +47,12 @@ describe('errorMessages — translateAppError', () => {
     assert.match(translateAppError('ORDER_NOT_FOUND'), /Không tìm thấy chứng từ/i);
     assert.match(translateAppError('ALREADY_CANCELLED'), /đã được hủy trước đó/i);
     assert.match(translateAppError('ORDER_ALREADY_PUSHED'), /đẩy sang đơn vị vận chuyển/i);
+
+    const sessionErrMsg = translateAppError(new Error('SESSION_PACKAGE_EXHAUSTED'));
+    assertNoTechnicalLeak(sessionErrMsg);
+    assert.ok(isCleanVietnameseMessage(sessionErrMsg));
+    assert.match(sessionErrMsg, /hết lượt|hết hạn/i);
+    assert.equal(translateAppError({ code: 'SESSION_PACKAGE_EXHAUSTED' }), sessionErrMsg);
   });
 
   it('translates network and timeout errors cleanly', () => {

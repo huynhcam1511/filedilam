@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as echarts from 'echarts';
 import {
   AlertTriangle,
@@ -24,6 +24,64 @@ import {
 import PeriodFilterBar, { formatPeriodLabel } from '../components/PeriodFilterBar';
 import { EXPENSE_GROUPS, classifyExpenseGroup } from './CoreOperationsPages';
 import EChartBox from '../components/EChartBox';
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function AnimatedNumber({ value, formatter = (v) => String(v), duration = 500, enabled = true }) {
+  const numericValue = Number(value);
+  const target = Number.isFinite(numericValue) ? Math.round(numericValue) : 0;
+  const reduced = prefersReducedMotion();
+  const shouldAnimate = enabled && !reduced && duration > 0;
+
+  const [displayValue, setDisplayValue] = useState(() => (shouldAnimate ? 0 : target));
+  const currentValueRef = useRef(shouldAnimate ? 0 : target);
+
+  useEffect(() => {
+    if (!shouldAnimate) {
+      currentValueRef.current = target;
+      setDisplayValue(target);
+      return undefined;
+    }
+
+    const from = Number.isFinite(currentValueRef.current) ? currentValueRef.current : 0;
+    if (from === target) {
+      currentValueRef.current = target;
+      setDisplayValue(target);
+      return undefined;
+    }
+
+    let rafId = 0;
+    let startTime = null;
+
+    const tick = (now) => {
+      if (startTime === null) startTime = now;
+      const elapsed = now - startTime;
+      const progress = Math.min(1, Math.max(0, elapsed / duration));
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const next = progress >= 1 ? target : Math.round(from + (target - from) * eased);
+
+      currentValueRef.current = next;
+      setDisplayValue(next);
+
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [target, duration, shouldAnimate]);
+
+  return <>{formatter(shouldAnimate ? displayValue : target)}</>;
+}
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 const formatShort = (n) => {
@@ -197,6 +255,7 @@ export default function DashboardPage({
     const priorRevenue = priorOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
     let vsPriorState = 'none'; // 'up' | 'down' | 'flat' | 'new' | 'none'
     let vsPriorText = '—';
+    let vsPriorPct = null;
     if (priorRevenue === 0) {
       if (todayRevenue > 0) {
         vsPriorState = 'new';
@@ -207,6 +266,7 @@ export default function DashboardPage({
       }
     } else {
       const pct = Math.round(((todayRevenue - priorRevenue) / priorRevenue) * 100);
+      vsPriorPct = pct;
       if (pct > 0) {
         vsPriorState = 'up';
         vsPriorText = `+${pct}%`;
@@ -232,6 +292,7 @@ export default function DashboardPage({
       priorRevenue,
       vsPriorState,
       vsPriorText,
+      vsPriorPct,
     };
   }, [orders, cashbook, products]);
 
@@ -507,6 +568,7 @@ export default function DashboardPage({
       ? Math.round(chartSeries.reduce((s, d) => s + (Number(d.inc) || 0), 0) / chartSeries.length)
       : 0;
     return {
+      animation: true,
       animationDuration: 550,
       animationEasing: 'cubicOut',
       tooltip: {
@@ -576,6 +638,8 @@ export default function DashboardPage({
 
   // Secondary Chart 1: Grouped Bars Doanh thu vs Lãi ròng / Chi phí
   const trendAreaOption = useMemo(() => ({
+    animation: true,
+    animationEasing: 'cubicOut',
     animationDuration: 550,
     tooltip: {
       trigger: 'axis',
@@ -626,6 +690,8 @@ export default function DashboardPage({
 
   // Secondary Chart 2: Smooth Area Line Dòng tiền (Tiền vào vs Tiền ra)
   const waterfallOption = useMemo(() => ({
+    animation: true,
+    animationEasing: 'cubicOut',
     animationDuration: 550,
     tooltip: {
       trigger: 'axis',
@@ -701,6 +767,9 @@ export default function DashboardPage({
       : [{ name: 'Chưa có chi phí', value: 1, itemStyle: { color: '#e2e8f0' } }];
 
     return {
+      animation: true,
+      animationEasing: 'cubicOut',
+      animationDuration: 550,
       tooltip: {
         trigger: 'item',
         backgroundColor: '#0f172a',
@@ -815,9 +884,9 @@ export default function DashboardPage({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.85fr)_minmax(260px,1fr)] gap-4 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.85fr)_minmax(260px,1fr)] gap-4 items-stretch">
             {/* LEFT COLUMN (~74%) */}
-            <div className="min-w-0 space-y-4">
+            <div className="min-w-0 flex flex-col gap-4">
               {/* 1. Kết quả hôm nay (Flat Grid — Zero Nested Cards) */}
               <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
@@ -847,7 +916,7 @@ export default function DashboardPage({
                   <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">Doanh thu hôm nay</div>
                     <div className="font-heading text-lg font-bold text-slate-900 tabular-nums truncate">
-                      {formatVnd(todayStats.todayRevenue)}
+                      <AnimatedNumber value={todayStats.todayRevenue} formatter={formatVnd} enabled={!isLoading} />
                     </div>
                     <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
                       QR {formatShort(todayStats.todayQr)} • Mặt {formatShort(todayStats.todayCash)}
@@ -857,7 +926,11 @@ export default function DashboardPage({
                   <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">Số đơn</div>
                     <div className="font-heading text-lg font-bold text-slate-900 tabular-nums">
-                      {todayStats.todayOrderCount} đơn
+                      <AnimatedNumber
+                        value={todayStats.todayOrderCount}
+                        formatter={(v) => `${Math.round(v)} đơn`}
+                        enabled={!isLoading}
+                      />
                     </div>
                     <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
                       TB/đơn: {formatVnd(todayStats.todayAvgOrder)}
@@ -871,7 +944,7 @@ export default function DashboardPage({
                         todayStats.todayNetProfit < 0 ? 'text-rose-600' : 'text-emerald-700' // semantic-status
                       }`}
                     >
-                      {formatVnd(todayStats.todayNetProfit)}
+                      <AnimatedNumber value={todayStats.todayNetProfit} formatter={formatVnd} enabled={!isLoading} />
                     </div>
                     <div className="text-[11px] font-light text-slate-900 tabular-nums">
                       Biên ước tính: {todayStats.todayMarginPct}%
@@ -890,7 +963,20 @@ export default function DashboardPage({
                             : 'text-slate-700'
                         }`}
                       >
-                        {todayStats.vsPriorText}
+                        {todayStats.vsPriorState === 'up' ||
+                        todayStats.vsPriorState === 'down' ||
+                        todayStats.vsPriorState === 'flat' ? (
+                          <AnimatedNumber
+                            value={todayStats.vsPriorPct}
+                            formatter={(v) => {
+                              const rounded = Math.round(v);
+                              return rounded > 0 ? `+${rounded}%` : `${rounded}%`;
+                            }}
+                            enabled={!isLoading}
+                          />
+                        ) : (
+                          todayStats.vsPriorText
+                        )}
                       </span>
                       {todayStats.vsPriorState === 'new' && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)]">
@@ -955,8 +1041,19 @@ export default function DashboardPage({
                                 Hóa đơn / Công nợ cần xử lý
                               </div>
                               <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
-                                {actionQueue.debtCount} hóa đơn •{' '}
-                                <strong className="text-amber-700">{formatVnd(actionQueue.debtTotal)}</strong>
+                                <AnimatedNumber
+                                  value={actionQueue.debtCount}
+                                  formatter={(v) => String(Math.round(v))}
+                                  enabled={!isLoading}
+                                />{' '}
+                                hóa đơn •{' '}
+                                <strong className="text-amber-700">
+                                  <AnimatedNumber
+                                    value={actionQueue.debtTotal}
+                                    formatter={formatVnd}
+                                    enabled={!isLoading}
+                                  />
+                                </strong>
                               </div>
                             </div>
                           </div>
@@ -976,8 +1073,19 @@ export default function DashboardPage({
                                 Đơn hàng cần xử lý
                               </div>
                               <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
-                                {actionQueue.pendingCount} đơn chờ giao / COD •{' '}
-                                <strong className="text-[var(--fdl-primary-text)]">{formatVnd(actionQueue.pendingTotal)}</strong>
+                                <AnimatedNumber
+                                  value={actionQueue.pendingCount}
+                                  formatter={(v) => String(Math.round(v))}
+                                  enabled={!isLoading}
+                                />{' '}
+                                đơn chờ giao / COD •{' '}
+                                <strong className="text-[var(--fdl-primary-text)]">
+                                  <AnimatedNumber
+                                    value={actionQueue.pendingTotal}
+                                    formatter={formatVnd}
+                                    enabled={!isLoading}
+                                  />
+                                </strong>
                               </div>
                             </div>
                           </div>
@@ -1008,7 +1116,14 @@ export default function DashboardPage({
                             <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
                               {lowStockItems.length > 0 ? (
                                 <>
-                                  <strong className="text-amber-700">{lowStockItems.length} mặt hàng</strong> cần nhập thêm
+                                  <strong className="text-amber-700">
+                                    <AnimatedNumber
+                                      value={lowStockItems.length}
+                                      formatter={(v) => `${Math.round(v)} mặt hàng`}
+                                      enabled={!isLoading}
+                                    />
+                                  </strong>{' '}
+                                  cần nhập thêm
                                 </>
                               ) : (
                                 'Tồn kho đang ở mức an toàn'
@@ -1024,8 +1139,8 @@ export default function DashboardPage({
 
               {/* 2. Biểu đồ Doanh thu thuần */}
               <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-                <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <div className="flex items-center gap-3 flex-wrap">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2.5 flex-wrap min-w-0">
                     <div>
                       <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                         Biểu đồ Doanh thu thuần
@@ -1080,7 +1195,7 @@ export default function DashboardPage({
               </section>
 
               {/* 3. Top 10 hàng bán chạy & Top 10 khách mua nhiều nhất */}
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
+              <div className="flex-1 grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
                 {/* Top 10 hàng bán chạy */}
                 <section className="rounded-xl border border-slate-200 bg-white overflow-hidden h-full flex flex-col">
                   <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
@@ -1113,11 +1228,11 @@ export default function DashboardPage({
                   </div>
 
                   {topProducts.length === 0 ? (
-                    <div className="px-4 py-8 text-center text-xs font-light text-slate-900">
+                    <div className="flex-1 flex items-center justify-center px-4 py-8 text-center text-xs font-light text-slate-900">
                       Chưa có dữ liệu bán hàng trong kỳ này.
                     </div>
                   ) : (
-                    <div className="divide-y divide-slate-100">
+                    <div className="flex-1 divide-y divide-slate-100">
                       {topProducts.map((item, idx) => (
                         <div
                           key={item.id || item.name}
@@ -1166,11 +1281,11 @@ export default function DashboardPage({
                   </div>
 
                   {topCustomers.length === 0 ? (
-                    <div className="px-4 py-8 text-center text-xs font-light text-slate-900">
+                    <div className="flex-1 flex items-center justify-center px-4 py-8 text-center text-xs font-light text-slate-900">
                       Chưa có đơn hàng gắn tên hoặc số điện thoại khách trong kỳ này.
                     </div>
                   ) : (
-                    <div className="divide-y divide-slate-100">
+                    <div className="flex-1 divide-y divide-slate-100">
                       {topCustomers.map((c, idx) => (
                         <div
                           key={c.key}
@@ -1203,7 +1318,7 @@ export default function DashboardPage({
                   )}
 
                   {anonymousOrdersCount > 0 && (
-                    <div className="px-4 py-2 border-t border-slate-100 bg-slate-50/60 text-[11px] font-light text-slate-900">
+                    <div className="mt-auto px-4 py-2 border-t border-slate-100 bg-slate-50/60 text-[11px] font-light text-slate-900">
                       Không tính {anonymousOrdersCount} đơn khách lẻ không lưu tên/SĐT.
                     </div>
                   )}
@@ -1212,7 +1327,7 @@ export default function DashboardPage({
             </div>
 
             {/* RIGHT COLUMN (~26%) */}
-            <aside className="min-w-0 space-y-4">
+            <aside className="min-w-0 flex flex-col gap-4">
               {/* 0. Banner "Hỗ trợ triển khai 1-1" */}
               <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -1382,7 +1497,7 @@ export default function DashboardPage({
               </section>
 
               {/* 3. Hoạt động gần đây (Live Feed) */}
-              <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <section className="flex-1 flex flex-col rounded-xl border border-slate-200 bg-white overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
                   <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                     Hoạt động gần đây
@@ -1394,11 +1509,11 @@ export default function DashboardPage({
                 </div>
 
                 {liveFeed.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-xs font-light text-slate-900">
+                  <div className="flex-1 flex items-center justify-center px-4 py-8 text-center text-xs font-light text-slate-900">
                     Chưa có hoạt động nào được ghi nhận.
                   </div>
                 ) : (
-                  <div className="p-4">
+                  <div className="flex-1 p-4">
                     <div className="relative pl-4 space-y-3.5 before:content-[''] before:absolute before:left-[3px] before:top-1.5 before:bottom-1.5 before:w-px before:bg-slate-200">
                       {liveFeed.slice(0, 10).map((ev) => (
                         <div key={ev.id} className="relative">

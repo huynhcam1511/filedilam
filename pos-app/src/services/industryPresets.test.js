@@ -6,6 +6,7 @@ import {
   INDUSTRY_CATALOG_L2,
   INDUSTRY_CATALOG_L2_MAP,
   INDUSTRY_PRESETS,
+  TICKET_STATUSES,
   LEGACY_INDUSTRY_ALIAS,
   UI_MERGED_INDUSTRY_ALIAS,
   getL2IndustriesByL1,
@@ -183,5 +184,54 @@ describe('Phase XIV & XXVII: 2-Level Industry Catalog (29 L1 + 230+ L2) & Master
       assert.ok(cat.salesChannels.length >= 3, `${l2.id} salesChannels`);
       assert.equal(cat.salesChannels.some((ch) => /GrabFood|ShopeeFood|Xanh SM/i.test(ch)), false);
     }
+  });
+
+  it('configures enableSessionPackages, enableTicketFlow, TICKET_STATUSES, and dedicated demoBaseIds', () => {
+    const expectedSessionGroups = new Set([
+      'spa_salon',
+      'sports_fitness',
+      'medical_clinic',
+      'education_tutoring',
+    ]);
+    const expectedTicketGroups = new Set([
+      'laundry_cleaning',
+      'electronics',
+      'garage',
+      'wedding',
+      'equipment_rental',
+    ]);
+
+    for (const l1 of INDUSTRY_CATEGORIES_L1) {
+      assert.equal(
+        l1.enableSessionPackages,
+        expectedSessionGroups.has(l1.id),
+        `${l1.id} enableSessionPackages`
+      );
+      assert.equal(
+        l1.enableTicketFlow,
+        expectedTicketGroups.has(l1.id),
+        `${l1.id} enableTicketFlow`
+      );
+    }
+
+    // L2 inherits parent L1 flags
+    assert.equal(resolveIndustryPreset('beauty_spa_skincare').enableSessionPackages, true);
+    assert.equal(resolveIndustryPreset('english_language_center').enableSessionPackages, true);
+    assert.equal(resolveIndustryPreset('phone_repair_shop').enableTicketFlow, true);
+    assert.equal(resolveIndustryPreset('bridal_studio').enableTicketFlow, true);
+    assert.equal(resolveIndustryPreset('coffee_tea').enableSessionPackages, false);
+    assert.equal(resolveIndustryPreset('coffee_tea').enableTicketFlow, false);
+
+    // Dedicated demoBaseId for laundry_cleaning and education_tutoring
+    assert.equal(INDUSTRY_CATEGORIES_L1_MAP.laundry_cleaning.demoBaseId, 'laundry_cleaning');
+    assert.equal(INDUSTRY_CATEGORIES_L1_MAP.education_tutoring.demoBaseId, 'education_tutoring');
+
+    // TICKET_STATUSES exact structure with primary tone for returned
+    assert.deepEqual(TICKET_STATUSES, [
+      { id: 'received', label: 'Tiếp nhận', tone: 'slate' },
+      { id: 'processing', label: 'Đang xử lý', tone: 'sky' },
+      { id: 'ready', label: 'Chờ khách lấy', tone: 'amber' },
+      { id: 'returned', label: 'Đã trả', tone: 'primary' },
+    ]);
   });
 });

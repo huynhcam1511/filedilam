@@ -30,6 +30,7 @@ import {
   Clock,
   Sparkles,
   Tag,
+  Calendar,
 } from 'lucide-react';
 import { db } from '../firebase';
 import SideDrawer from '../components/SideDrawer';
@@ -73,6 +74,12 @@ import {
   readPosInvoicesDraft,
   writePosInvoicesDraft,
 } from '../services/draftStorage';
+import {
+  applySessionCheckoutToPackages,
+  formatSessionProgressLabel,
+  isSessionPackageUsable,
+  resolveProductSessionCount,
+} from '../services/sessionPackages';
 import ReceiptModal from '../components/ReceiptModal';
 import FilterDropdown from '../components/FilterDropdown';
 import SaasSelect from '../components/SaaSSelect';
@@ -140,6 +147,23 @@ function ProductThumb({ item, sizeClass = 'w-9 h-9' }) {
   );
 }
 
+function vnDateToIso(vnStr) {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(vnStr || '').trim());
+  if (!m) return '';
+  return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+}
+
+function isoToVnDate(isoStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoStr || '').trim());
+  if (!m) return '';
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+function offsetVnDate(daysOffset = 0) {
+  const d = new Date(Date.now() + daysOffset * 86400000);
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+}
+
 function hasInvoiceDraftContent(inv) {
   if (!inv || typeof inv !== 'object') return false;
   if (Array.isArray(inv.cart) && inv.cart.length > 0) return true;
@@ -161,7 +185,11 @@ function hasInvoiceDraftContent(inv) {
     String(inv.orderNote || '').trim() ||
     String(inv.shippingAddressDetail || '').trim() ||
     String(inv.shippingAddress || '').trim() ||
-    String(inv.trackingCode || '').trim()
+    String(inv.trackingCode || '').trim() ||
+    Boolean(inv.ticketEnabled) ||
+    Boolean(String(inv.returnDate || '').trim()) ||
+    Boolean(String(inv.returnTime || '').trim()) ||
+    Boolean(String(inv.conditionNotes || '').trim())
   ) {
     return true;
   }
@@ -227,6 +255,10 @@ function createEmptyInvoice(seq, preset, workspace) {
     customerGroupId: '',
     customerGroupDiscount: 0,
     redeemPoints: false,
+    ticketEnabled: false,
+    returnDate: '',
+    returnTime: '',
+    conditionNotes: '',
   };
 }
 
@@ -272,9 +304,11 @@ export default function PosPage({
   onOpenFeedback,
   onSignOut,
   onReprintOrder,
+  onReprint,
   onLocalOrderAdd,
   onLocalOrderPatch,
   onLocalProductPatch,
+  onLocalPartnerSync,
   onLocalCashbookAdd,
   onLocalShiftAdd,
   onLocalShiftUpdate,
@@ -305,7 +339,7 @@ export default function PosPage({
   const pendingPosExitRef = useRef(null);
   const requestPosExit = (fn) => {
     if (typeof fn !== 'function') return;
-    if (securityConfig?.requirePwdOnPosToAdmin) {
+    if (securityConfig?.requirePwdOnPosToAdmin && !securityConfig?.managerPasscodeHash) {
       pendingPosExitRef.current = fn;
       setPwdPromptOpen(true);
       return;
@@ -414,6 +448,24 @@ export default function PosPage({
     };
   }, []);
   const [lastOrder, setLastOrder] = useState(null);
+  const [lastOrderDocType, setLastOrderDocType] = useState('');
+  const handleReprint = (order, docType) => {
+    if (!order) return;
+    setOldOrdersOpen(false);
+    const reprintHandler =
+      typeof onReprintOrder === 'function'
+        ? onReprintOrder
+        : typeof onReprint === 'function'
+        ? onReprint
+        : null;
+    if (reprintHandler) {
+      if (docType) reprintHandler(order, docType);
+      else reprintHandler(order);
+      return;
+    }
+    setLastOrderDocType(docType || '');
+    setLastOrder(order);
+  };
   const [pendingQrOrders, setPendingQrOrders] = useState([]);
   const [pendingQrRefs, setPendingQrRefs] = useState({});
   const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
@@ -427,7 +479,10 @@ export default function PosPage({
   );
 
   const customerPartners = useMemo(
-    () => (partners || []).filter((p) => p && p.kind !== 'supplier'),
+    () =>
+      (partners || []).filter(
+        (p) => p && p.kind !== 'supplier' && p.status !== 'cancelled' && p.active !== false
+      ),
     [partners]
   );
 
@@ -683,6 +738,10 @@ export default function PosPage({
   const customerGroupId = activeInvoice.customerGroupId || '';
   const customerGroupDiscount = Math.max(0, Number(activeInvoice.customerGroupDiscount) || 0);
   const redeemPoints = Boolean(activeInvoice.redeemPoints);
+  const ticketEnabled = Boolean(activeInvoice.ticketEnabled);
+  const returnDate = activeInvoice.returnDate || '';
+  const returnTime = activeInvoice.returnTime || '';
+  const conditionNotes = activeInvoice.conditionNotes || '';
 
   const activePriceBook = useMemo(
     () => resolvedPriceBooks.find((pb) => pb.id === activePriceBookId) || null,
@@ -764,6 +823,27 @@ export default function PosPage({
     }
     return null;
   }, [customerPartners, customerId, customerPhone]);
+
+  const todayIso = getTodayKey(new Date());
+
+  const usableCustomerPackages = useMemo(() => {
+    if (!matchedCustomerPartner || !Array.isArray(matchedCustomerPartner.sessionPackages)) {
+      return [];
+    }
+    return matchedCustomerPartner.sessionPackages.filter((pkg) =>
+      isSessionPackageUsable(pkg, todayIso)
+    );
+  }, [matchedCustomerPartner, todayIso]);
+
+  const queuedRedeemByPkgId = useMemo(() => {
+    const map = {};
+    (cart || []).forEach((it) => {
+      if (it?.isSessionRedeem && it.sessionPackageId) {
+        map[it.sessionPackageId] = (map[it.sessionPackageId] || 0) + Math.max(0, Number(it.qty) || 0);
+      }
+    });
+    return map;
+  }, [cart]);
 
   const activeCustomerGroup = useMemo(() => {
     if (customerGroupId) {
@@ -1049,6 +1129,13 @@ export default function PosPage({
               qty: 1,
               weightGram: unitWeightGram,
               note: '',
+              ...(prod.category ? { category: prod.category } : {}),
+              ...(Number(prod.sessionCount) >= 2
+                ? {
+                    sessionCount: Math.floor(Number(prod.sessionCount)),
+                    sessionValidityDays: Math.max(0, Math.floor(Number(prod.sessionValidityDays) || 0)),
+                  }
+                : {}),
               ...(prod.isComboItem ? { isCombo: true, comboItems: prod.comboItems || [] } : {}),
             },
           ];
@@ -1056,10 +1143,92 @@ export default function PosPage({
     });
   };
 
+  const handleRedeemSession = (pkg) => {
+    if (!pkg || !pkg.id) return;
+    const total = Math.max(0, Math.floor(Number(pkg.totalSessions) || 0));
+    const used = Math.max(0, Math.floor(Number(pkg.usedSessions) || 0));
+    const queued = queuedRedeemByPkgId[pkg.id] || 0;
+    if (used + queued >= total) {
+      showPosToast('Đã dùng hết số buổi còn lại của thẻ này.');
+      return;
+    }
+    const cartKey = `REDEEM__${pkg.id}`;
+    updateActiveInvoice((inv) => {
+      const prevCart = inv.cart || [];
+      const existing = prevCart.find((it) => (it.cartKey || it.id) === cartKey);
+      if (existing) {
+        const nextQty = existing.qty + 1;
+        return {
+          cart: prevCart.map((it) =>
+            (it.cartKey || it.id) === cartKey
+              ? {
+                  ...it,
+                  qty: nextQty,
+                  note:
+                    nextQty === 1
+                      ? `Buổi ${used + 1}/${total}`
+                      : `Trừ ${nextQty} buổi (${used + 1}-${used + nextQty}/${total})`,
+                }
+              : it
+          ),
+        };
+      }
+      return {
+        cart: [
+          ...prevCart,
+          {
+            id: pkg.productId || pkg.id,
+            cartKey,
+            name: `Sử dụng buổi: ${pkg.packageName}`,
+            basePrice: 0,
+            price: 0,
+            qty: 1,
+            weightGram: 0,
+            isSessionRedeem: true,
+            sessionPackageId: pkg.id,
+            note: `Buổi ${used + 1}/${total}`,
+          },
+        ],
+      };
+    });
+  };
+
   const updateQty = (key, delta) => {
+    const target = cart.find((it) => (it.cartKey || it.id) === key);
+    if (target?.isSessionRedeem && delta > 0) {
+      const pkg = (matchedCustomerPartner?.sessionPackages || []).find(
+        (p) => p.id === target.sessionPackageId
+      );
+      const total = Math.max(0, Math.floor(Number(pkg?.totalSessions) || 0));
+      const used = Math.max(0, Math.floor(Number(pkg?.usedSessions) || 0));
+      const maxAvail = Math.max(0, total - used);
+      if (target.qty + delta > maxAvail) {
+        showPosToast('Đã đạt tối đa số buổi còn lại của thẻ liệu trình.');
+        return;
+      }
+    }
     updateActiveInvoice((inv) => ({
       cart: (inv.cart || [])
-        .map((it) => ((it.cartKey || it.id) === key ? { ...it, qty: it.qty + delta } : it))
+        .map((it) => {
+          if ((it.cartKey || it.id) !== key) return it;
+          const nextQty = it.qty + delta;
+          if (it.isSessionRedeem && nextQty > 0) {
+            const pkg = (matchedCustomerPartner?.sessionPackages || []).find(
+              (p) => p.id === it.sessionPackageId
+            );
+            const total = Math.max(0, Math.floor(Number(pkg?.totalSessions) || 0));
+            const used = Math.max(0, Math.floor(Number(pkg?.usedSessions) || 0));
+            return {
+              ...it,
+              qty: nextQty,
+              note:
+                nextQty === 1
+                  ? `Buổi ${used + 1}/${total}`
+                  : `Trừ ${nextQty} buổi (${used + 1}-${used + nextQty}/${total})`,
+            };
+          }
+          return { ...it, qty: nextQty };
+        })
         .filter((it) => it.qty > 0),
     }));
   };
@@ -1225,6 +1394,14 @@ export default function PosPage({
 
   const handlePrintProvisional = () => {
     if (!cart.length) return;
+    const hasTicketData = Boolean(
+      preset?.enableTicketFlow ||
+        ticketEnabled ||
+        String(returnDate || '').trim() ||
+        String(returnTime || '').trim() ||
+        String(conditionNotes || '').trim()
+    );
+    setLastOrderDocType('');
     setLastOrder({
       id: draftOrderCode || `POS-${Date.now().toString().slice(-6)}`,
       isProvisional: true,
@@ -1242,6 +1419,14 @@ export default function PosPage({
       note: orderNote,
       customerName,
       customerPhone,
+      ...(hasTicketData
+        ? {
+            ticketStatus: 'received',
+            returnDate: String(returnDate || '').trim(),
+            returnTime: String(returnTime || '').trim(),
+            conditionNotes: String(conditionNotes || '').trim().slice(0, 500),
+          }
+        : {}),
     });
   };
 
@@ -1336,6 +1521,43 @@ export default function PosPage({
         ? Math.max(0, netTotal - resolvedCod)
         : netTotal;
 
+    const byId = Object.fromEntries((products || []).map((p) => [p.id, p]));
+    const existingPartner =
+      (payload.customerId && customerPartners.find((p) => p.id === payload.customerId)) ||
+      customerPartners.find(
+        (p) =>
+          (payload.customerPhone && p.phone === payload.customerPhone) ||
+          (payload.customerName && String(p.name || '').toLowerCase() === payload.customerName.toLowerCase())
+      ) ||
+      null;
+    const existingPackages = Array.isArray(existingPartner?.sessionPackages)
+      ? existingPartner.sessionPackages
+      : [];
+    const { nextPackages, events: sessionPackageSummary } = applySessionCheckoutToPackages(
+      existingPackages,
+      {
+        cartItems: payload.cartItems,
+        orderId,
+        productsMap: byId,
+        todayIso,
+        strictRedeem: true,
+      }
+    );
+    const hasGrantedPackage = sessionPackageSummary.some((ev) => ev.action === 'grant');
+    let resolvedCustomerId = String(existingPartner?.id || payload.customerId || '').trim();
+    if (!resolvedCustomerId && hasGrantedPackage) {
+      resolvedCustomerId = `CUS-${Date.now().toString().slice(-6)}`;
+    }
+
+    const cleanTicketStatus = ['received', 'processing', 'ready', 'returned'].includes(
+      String(payload.ticketStatus || '').trim()
+    )
+      ? String(payload.ticketStatus).trim()
+      : '';
+    const cleanReturnDate = String(payload.returnDate || '').trim().slice(0, 20);
+    const cleanReturnTime = String(payload.returnTime || '').trim().slice(0, 10);
+    const cleanConditionNotes = String(payload.conditionNotes || '').trim().slice(0, 500);
+
     const localOrder = {
       id: orderId,
       orderMode: payload.orderMode,
@@ -1348,6 +1570,8 @@ export default function PosPage({
         note: it.note || '',
         itemDiscount: Number(it.itemDiscount) || 0,
         ...(it.weightGram !== undefined ? { weightGram: Math.max(0, Number(it.weightGram) || 0) } : {}),
+        ...(it.isSessionRedeem ? { isSessionRedeem: true } : {}),
+        ...(it.sessionPackageId ? { sessionPackageId: String(it.sessionPackageId) } : {}),
       })),
       subtotal: payload.totals.subtotal,
       discount: payload.totals.discount,
@@ -1382,9 +1606,14 @@ export default function PosPage({
       codStatus: resolvedCod > 0 ? 'pending' : 'none',
       stockRestored: false,
       note: payload.orderNote || '',
-      customerId: payload.customerId || '',
+      customerId: resolvedCustomerId,
       customerName: payload.customerName || '',
       customerPhone: payload.customerPhone || '',
+      ...(sessionPackageSummary.length > 0 ? { sessionPackageSummary } : {}),
+      ...(cleanTicketStatus ? { ticketStatus: cleanTicketStatus } : {}),
+      ...(cleanReturnDate ? { returnDate: cleanReturnDate } : {}),
+      ...(cleanReturnTime ? { returnTime: cleanReturnTime } : {}),
+      ...(cleanConditionNotes ? { conditionNotes: cleanConditionNotes } : {}),
       shiftId: payload.shiftId || '',
       branchId: payload.branchId || '',
       cashierId: payload.cashierId || '',
@@ -1395,7 +1624,6 @@ export default function PosPage({
       createdAt: now.toISOString(),
     };
 
-    const byId = Object.fromEntries((products || []).map((p) => [p.id, p]));
     const deductions = computeStockDeductions(payload.cartItems, byId);
     Object.entries(deductions).forEach(([targetId, deductQty]) => {
       const target = byId[targetId];
@@ -1406,13 +1634,47 @@ export default function PosPage({
       }
     });
 
+    const ptsDelta = (Math.max(0, Number(payload.pointsEarned) || 0)) - (Math.max(0, Number(payload.pointsRedeemed) || 0));
+    if (existingPartner) {
+      if (
+        sessionPackageSummary.length > 0 ||
+        resolvedDebt > 0 ||
+        ptsDelta !== 0 ||
+        Number(payload.totals?.total || 0) > 0
+      ) {
+        onLocalPartnerSync?.({
+          ...existingPartner,
+          totalSpent: Math.max(0, Number(existingPartner.totalSpent || 0) + (Number(payload.totals?.total) || 0)),
+          ...(resolvedDebt > 0 ? { debtBalance: Math.max(0, Number(existingPartner.debtBalance || 0) + resolvedDebt) } : {}),
+          ...(ptsDelta !== 0 ? { loyaltyPoints: Math.max(0, Number(existingPartner.loyaltyPoints || 0) + ptsDelta) } : {}),
+          ...(sessionPackageSummary.length > 0 ? { sessionPackages: nextPackages } : {}),
+          lastOrderId: orderId,
+          updatedAtStr: todayVn,
+        });
+      }
+    } else if (hasGrantedPackage && resolvedCustomerId) {
+      onLocalPartnerSync?.({
+        id: resolvedCustomerId,
+        kind: 'customer',
+        name: String(payload.customerName || payload.customerPhone || 'Khách liệu trình').trim().slice(0, 300),
+        phone: String(payload.customerPhone || '').trim().slice(0, 30),
+        totalSpent: Math.max(0, Number(payload.totals?.total) || 0),
+        debtBalance: resolvedDebt,
+        loyaltyPoints: Math.max(0, Number(payload.pointsEarned) || 0),
+        sessionPackages: nextPackages,
+        lastOrderId: orderId,
+        createdAtStr: todayVn,
+        updatedAtStr: todayVn,
+      });
+    }
+
     if (resolvedDebt > 0 && typeof onLocalCashbookAdd === 'function') {
       onLocalCashbookAdd({
         id: `DEB-${Date.now().toString().slice(-6)}`,
         type: 'debt',
         debtType: 'customer',
         title: `Ghi nợ đơn ${orderId}`,
-        partnerId: payload.customerId || '',
+        partnerId: resolvedCustomerId,
         partner: payload.customerName || payload.customerPhone || 'Khách lẻ ghi nợ',
         phone: payload.customerPhone || '',
         refOrderId: orderId,
@@ -1439,7 +1701,7 @@ export default function PosPage({
             : 'Tiền mặt tại két',
         title: `Thu tiền đơn ${orderId}`,
         partnerType: 'customer',
-        partnerId: payload.customerId || '',
+        partnerId: resolvedCustomerId,
         partner: payload.customerName || payload.customerPhone || 'Khách lẻ',
         refOrderId: orderId,
         orderId,
@@ -1452,6 +1714,11 @@ export default function PosPage({
     }
 
     onLocalOrderAdd?.(localOrder);
+    payload.onResult?.({
+      orderId,
+      customerId: resolvedCustomerId,
+      sessionPackageSummary,
+    });
     return orderId;
   };
 
@@ -1470,6 +1737,13 @@ export default function PosPage({
 
     if (finalPaymentMethod === 'debt' && !customerName.trim() && !customerPhone.trim()) {
       setToast('Vui lòng nhập Tên hoặc SĐT khách hàng để lưu sổ Ghi nợ.');
+      return;
+    }
+    const hasSessionCartItem = cart.some(
+      (it) => it && (it.isSessionRedeem || resolveProductSessionCount(it) >= 2)
+    );
+    if (hasSessionCartItem && !customerName.trim() && !customerPhone.trim()) {
+      setToast('Vui lòng chọn hoặc nhập Tên / SĐT khách hàng để lưu Thẻ liệu trình / Gói buổi.');
       return;
     }
     if (isDelivery) {
@@ -1549,6 +1823,20 @@ export default function PosPage({
             (customerName.trim() && String(p.name || '').toLowerCase() === customerName.trim().toLowerCase())
         );
 
+      const hasTicketData = Boolean(
+        preset?.enableTicketFlow ||
+          ticketEnabled ||
+          String(returnDate || '').trim() ||
+          String(returnTime || '').trim() ||
+          String(conditionNotes || '').trim()
+      );
+
+      let checkoutOutcome = {
+        orderId: '',
+        customerId: matchedPartner?.id || customerId || '',
+        sessionPackageSummary: [],
+      };
+
       const txPayload = {
         user,
         wsId,
@@ -1592,6 +1880,25 @@ export default function PosPage({
         customerGroupId: activeCustomerGroup?.id || customerGroupId || '',
         customerGroupDiscount: activeCustomerGroup?.discountPercent || customerGroupDiscount || 0,
         weightGram: isDelivery ? resolvedPackageWeightGram : cartWeightGram,
+        ...(hasTicketData
+          ? {
+              ticketStatus: 'received',
+              returnDate: String(returnDate || '').trim(),
+              returnTime: String(returnTime || '').trim(),
+              conditionNotes: String(conditionNotes || '').trim().slice(0, 500),
+            }
+          : {}),
+        onResult: (res) => {
+          if (res && typeof res === 'object') {
+            checkoutOutcome = {
+              orderId: res.orderId || checkoutOutcome.orderId,
+              customerId: res.customerId ?? checkoutOutcome.customerId,
+              sessionPackageSummary: Array.isArray(res.sessionPackageSummary)
+                ? res.sessionPackageSummary
+                : [],
+            };
+          }
+        },
       };
 
       const pushTarget =
@@ -1692,6 +1999,7 @@ export default function PosPage({
         }
       }
 
+      setLastOrderDocType('');
       setLastOrder({
         id: orderId,
         orderMode: posMode,
@@ -1727,8 +2035,16 @@ export default function PosPage({
         cashChange: finalPaymentMethod === 'cash' ? cashChange : 0,
         createdAt: new Date().toISOString(),
         note: combinedNote,
+        customerId: checkoutOutcome.customerId || txPayload.customerId || '',
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
+        ...(checkoutOutcome.sessionPackageSummary?.length > 0
+          ? { sessionPackageSummary: checkoutOutcome.sessionPackageSummary }
+          : {}),
+        ...(txPayload.ticketStatus ? { ticketStatus: txPayload.ticketStatus } : {}),
+        ...(txPayload.returnDate ? { returnDate: txPayload.returnDate } : {}),
+        ...(txPayload.returnTime ? { returnTime: txPayload.returnTime } : {}),
+        ...(txPayload.conditionNotes ? { conditionNotes: txPayload.conditionNotes } : {}),
       });
 
       resetActiveInvoiceAfterCheckout();
@@ -1782,6 +2098,7 @@ export default function PosPage({
         delete next[pq.id];
         return next;
       });
+      setLastOrderDocType('');
       setLastOrder({ ...pq, id: orderId, paymentMethod: 'vietqr', note: noteText });
     } catch (err) {
       setToast(translateAppError(err, 'Không thể xác nhận Tạm Thu QR, vui lòng thử lại.'));
@@ -2093,6 +2410,41 @@ export default function PosPage({
         </div>
       )}
 
+      {matchedCustomerPartner && usableCustomerPackages.length > 0 && (
+        <div className="border-l-2 border-[var(--fdl-primary)] pl-2.5 py-1 space-y-1">
+          <div className="text-[11px] font-semibold text-slate-900">
+            Thẻ liệu trình / Gói buổi
+          </div>
+          <div className="divide-y divide-slate-100">
+            {usableCustomerPackages.map((pkg) => {
+              const total = Math.max(0, Math.floor(Number(pkg.totalSessions) || 0));
+              const used = Math.max(0, Math.floor(Number(pkg.usedSessions) || 0));
+              const queued = queuedRedeemByPkgId[pkg.id] || 0;
+              const canDeduct = used + queued < total;
+              return (
+                <div key={pkg.id} className="py-1 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-slate-900 truncate">{pkg.packageName}</div>
+                    <div className="text-[11px] font-light text-slate-900 tabular-nums">
+                      {formatSessionProgressLabel(pkg, todayIso)}
+                      {pkg.expiryDate ? ` • HSD: ${isoToVnDate(pkg.expiryDate)}` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canDeduct}
+                    onClick={() => handleRedeemSession(pkg)}
+                    className="h-7 px-2.5 rounded-md border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-semibold text-[var(--fdl-primary-text)] whitespace-nowrap shrink-0 transition"
+                  >
+                    Trừ 1 buổi
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {customerDropdownOpen && customerPartners.length > 0 && (
         <div className="absolute left-0 right-0 top-14 z-30 max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg p-1">
           {customerPartners
@@ -2329,6 +2681,95 @@ export default function PosPage({
         placeholder={preset?.orderTargetPlaceholder || 'Ghi chú đơn hàng...'}
         className="w-full h-7 px-2.5 rounded border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
       />
+
+      {!preset?.enableTicketFlow && (
+        <label className="flex items-center justify-between gap-2 pt-1 cursor-pointer select-none">
+          <span className="text-[11px] font-medium text-slate-900">Phiếu nhận – Hẹn trả</span>
+          <input
+            type="checkbox"
+            checked={ticketEnabled}
+            onChange={(e) => updateActiveInvoice({ ticketEnabled: e.target.checked })}
+            className="w-3.5 h-3.5 accent-[var(--fdl-primary)]"
+          />
+        </label>
+      )}
+
+      {(preset?.enableTicketFlow || ticketEnabled) && (
+        <div className="pt-2 border-t border-slate-100 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-900">Phiếu nhận – Hẹn trả</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => updateActiveInvoice({ returnDate: offsetVnDate(0), ticketEnabled: true })}
+                className="h-6 px-2 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700"
+              >
+                Hôm nay
+              </button>
+              <button
+                type="button"
+                onClick={() => updateActiveInvoice({ returnDate: offsetVnDate(1), ticketEnabled: true })}
+                className="h-6 px-2 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700"
+              >
+                Ngày mai
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <span className="block text-[11px] font-light text-slate-900 mb-0.5">Ngày hẹn trả</span>
+              <div className="relative w-full h-7 px-2 rounded border border-slate-200 bg-white flex items-center justify-between text-xs tabular-nums">
+                <span className={returnDate ? 'text-slate-900 font-medium' : 'text-slate-400'}>
+                  {returnDate || 'dd/mm/yyyy'}
+                </span>
+                <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <input
+                  type="date"
+                  value={vnDateToIso(returnDate)}
+                  onChange={(e) =>
+                    updateActiveInvoice({
+                      returnDate: isoToVnDate(e.target.value),
+                      ticketEnabled: true,
+                    })
+                  }
+                  onClick={(e) => e.currentTarget.showPicker?.()}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                />
+              </div>
+            </div>
+            <div>
+              <span className="block text-[11px] font-light text-slate-900 mb-0.5">Giờ hẹn trả</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={5}
+                value={returnTime}
+                onChange={(e) =>
+                  updateActiveInvoice({
+                    returnTime: e.target.value.replace(/[^\d:]/g, '').slice(0, 5),
+                    ticketEnabled: true,
+                  })
+                }
+                placeholder="17:30"
+                className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
+              />
+            </div>
+          </div>
+          <input
+            type="text"
+            maxLength={500}
+            value={conditionNotes}
+            onChange={(e) =>
+              updateActiveInvoice({
+                conditionNotes: e.target.value.slice(0, 500),
+                ticketEnabled: true,
+              })
+            }
+            placeholder="Tình trạng đồ nhận / Ghi chú kỹ thuật..."
+            className="w-full h-7 px-2.5 rounded border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+          />
+        </div>
+      )}
 
       <div className="space-y-1 text-xs pt-1">
         <div className="flex items-center justify-between text-slate-900 font-light">
@@ -3188,13 +3629,15 @@ export default function PosPage({
                   {filtered.length === 0 && (
                     <div className="py-10 px-4 text-center rounded-xl border border-dashed border-slate-200 space-y-2">
                       <div className="text-xs font-semibold text-slate-900">Không tìm thấy sản phẩm phù hợp</div>
-                      <button
-                        type="button"
-                        onClick={() => requestPosExit(() => onGoInventory?.())}
-                        className="mt-1 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold"
-                      >
-                        <Plus className="w-3.5 h-3.5" /> Mở Kho hàng
-                      </button>
+                      {canEnterManagement && onGoInventory && (
+                        <button
+                          type="button"
+                          onClick={() => requestPosExit(() => onGoInventory())}
+                          className="mt-1 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Mở Kho hàng
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -3302,13 +3745,15 @@ export default function PosPage({
                   {filtered.length === 0 && (
                     <div className="col-span-full py-12 px-6 text-center rounded-xl border border-dashed border-slate-200 space-y-2">
                       <div className="text-xs font-semibold text-slate-900">Không tìm thấy sản phẩm phù hợp</div>
-                      <button
-                        type="button"
-                        onClick={() => requestPosExit(() => onGoInventory?.())}
-                        className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
-                      >
-                        <Plus className="w-3.5 h-3.5" /> Mở Kho hàng
-                      </button>
+                      {canEnterManagement && onGoInventory && (
+                        <button
+                          type="button"
+                          onClick={() => requestPosExit(() => onGoInventory())}
+                          className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Mở Kho hàng
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -3378,7 +3823,7 @@ export default function PosPage({
                   {renderCartLines(false)}
 
                   {/* Step 1: Compact Bottom Summary & Proceed CTA */}
-                  <div className="border-t border-slate-200 p-3 space-y-2.5 bg-slate-50/40 shrink-0">
+                  <div className="border-t border-slate-200 p-3 space-y-2.5 bg-slate-50/40 shrink-0 max-h-[58%] overflow-y-auto">
                     {renderCustomerInputs()}
                     {renderDiscountAndTotals(true)}
                     {toast && (
@@ -3795,6 +4240,30 @@ export default function PosPage({
         title="Hóa đơn cũ"
         subtitle="Xem nhanh và in lại hóa đơn ngay tại quầy"
         widthClass="max-w-lg"
+        footer={
+          canEnterManagement && onGoOrders ? (
+            <div className="w-full flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setOldOrdersOpen(false);
+                  requestPosExit(() => onGoOrders());
+                }}
+                className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
+              >
+                <Receipt className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
+                <span>Mở trang Đơn hàng</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setOldOrdersOpen(false)}
+                className="h-9 px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+              >
+                Đóng
+              </button>
+            </div>
+          ) : undefined
+        }
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="relative flex-1">
@@ -3888,18 +4357,25 @@ export default function PosPage({
                       <div className="text-xs font-bold text-slate-900 tabular-nums">
                         {formatVnd(ord.total)}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOldOrdersOpen(false);
-                          if (typeof onReprintOrder === 'function') onReprintOrder(ord);
-                          else setLastOrder(ord);
-                        }}
-                        className="h-7 px-2.5 rounded-md bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-[11px] font-semibold inline-flex items-center gap-1 transition"
-                      >
-                        <Printer className="w-3 h-3 shrink-0" />
-                        <span>In lại hóa đơn</span>
-                      </button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleReprint(ord, 'label')}
+                          title="In tem từng ly / sản phẩm"
+                          className="h-7 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                        >
+                          <Tag className="w-3 h-3 shrink-0" />
+                          <span>In tem</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleReprint(ord)}
+                          className="h-7 px-2.5 rounded-md bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                        >
+                          <Printer className="w-3 h-3 shrink-0" />
+                          <span>In lại hóa đơn</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -4262,10 +4738,14 @@ export default function PosPage({
       {lastOrder && (
         <ReceiptModal
           order={lastOrder}
+          docType={lastOrderDocType || undefined}
           workspace={workspace}
           shopBrand={shopBrand}
           preset={preset}
-          onClose={() => setLastOrder(null)}
+          onClose={() => {
+            setLastOrder(null);
+            setLastOrderDocType('');
+          }}
         />
       )}
 

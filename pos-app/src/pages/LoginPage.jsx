@@ -1,8 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  browserLocalPersistence,
-  browserSessionPersistence,
-  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
 } from 'firebase/auth';
@@ -18,7 +15,7 @@ import {
   Store,
   Zap,
 } from 'lucide-react';
-import { auth, googleProvider } from '../firebase';
+import { applyAuthPersistence, auth, googleProvider } from '../firebase';
 import { resolveShopCodeOrSlug } from '../services/posStore';
 import { translateAppError } from '../services/errorMessages';
 
@@ -107,9 +104,20 @@ export default function LoginPage({
   const [error, setError] = useState('');
   const [rememberMe, setRememberMe] = useState(() => {
     try {
-      return localStorage.getItem('fdl_remember_login') !== '0';
+      const stored = localStorage.getItem('fdl_remember_login');
+      if (stored === '0') return false;
+      if (stored === '1') return true;
+      return true;
     } catch {
       return true;
+    }
+  });
+  const [portalTarget, setPortalTarget] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('fdl_post_login_portal');
+      return saved === 'pos' ? 'pos' : 'dashboard';
+    } catch {
+      return 'dashboard';
     }
   });
   const [identifier, setIdentifier] = useState(() => {
@@ -186,10 +194,43 @@ export default function LoginPage({
     setViewMode('login');
   };
 
+  const handleSelectPortal = (nextPortal) => {
+    const normalized = nextPortal === 'pos' ? 'pos' : 'dashboard';
+    setPortalTarget(normalized);
+    try {
+      sessionStorage.setItem('fdl_post_login_portal', normalized);
+    } catch {}
+  };
+
+  const handleToggleRememberMe = (checked) => {
+    const next = Boolean(checked);
+    setRememberMe(next);
+    try {
+      localStorage.setItem('fdl_remember_login', next ? '1' : '0');
+      if (!next) {
+        localStorage.removeItem('fdl_saved_login_id');
+      }
+    } catch {}
+  };
+
+  const commitPostLoginPortal = (targetTab) => {
+    const chosenPortal = targetTab === 'pos' || targetTab === 'dashboard' ? targetTab : portalTarget;
+    try {
+      sessionStorage.setItem('fdl_post_login_portal', chosenPortal);
+    } catch {}
+    onSelectPostLoginTab?.(chosenPortal);
+    return chosenPortal;
+  };
+
   const handleGoogleLogin = async () => {
     setLoading(true);
     setError('');
     try {
+      localStorage.setItem('fdl_remember_login', rememberMe ? '1' : '0');
+    } catch {}
+    commitPostLoginPortal(portalTarget);
+    try {
+      await applyAuthPersistence(rememberMe);
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
       setError(mapFirebaseAuthError(err));
@@ -217,7 +258,7 @@ export default function LoginPage({
 
     setLoading(true);
     setError('');
-    if (targetTab) onSelectPostLoginTab?.(targetTab);
+    commitPostLoginPortal(targetTab);
 
     try {
       localStorage.setItem('fdl_remember_login', rememberMe ? '1' : '0');
@@ -229,10 +270,7 @@ export default function LoginPage({
     } catch {}
 
     try {
-      await setPersistence(
-        auth,
-        rememberMe ? browserLocalPersistence : browserSessionPersistence
-      ).catch(() => {});
+      await applyAuthPersistence(rememberMe);
       await signInWithEmailAndPassword(auth, parsed.primaryAuthEmail, cleanPass);
     } catch (err) {
       const code = String(err?.code || '').toLowerCase();
@@ -519,8 +557,57 @@ export default function LoginPage({
     </div>
   );
 
+  const renderPortalSelector = (idPrefix) => (
+    <div className="space-y-1.5" role="radiogroup" aria-labelledby={`${idPrefix}-portal-label`}>
+      <span
+        id={`${idPrefix}-portal-label`}
+        className="block text-xs font-medium text-slate-900"
+      >
+        Chọn màn hình khi vào app
+      </span>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          role="radio"
+          aria-checked={portalTarget === 'dashboard'}
+          disabled={loading}
+          onClick={() => handleSelectPortal('dashboard')}
+          className={`min-h-[44px] px-3 py-2 rounded-lg border text-left transition flex items-center gap-2 disabled:opacity-60 ${
+            portalTarget === 'dashboard'
+              ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
+              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <LayoutDashboard className="w-4 h-4 shrink-0" />
+          <span className="text-xs font-semibold leading-tight">
+            Vào Quản lý cửa hàng
+          </span>
+        </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={portalTarget === 'pos'}
+          disabled={loading}
+          onClick={() => handleSelectPortal('pos')}
+          className={`min-h-[44px] px-3 py-2 rounded-lg border text-left transition flex items-center gap-2 disabled:opacity-60 ${
+            portalTarget === 'pos'
+              ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
+              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <ShoppingCart className="w-4 h-4 shrink-0" />
+          <span className="text-xs font-semibold leading-tight">
+            Vào Quầy Thu tiền (POS)
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+
   const renderHybridCredentialsFields = (idPrefix) => (
     <>
+      {renderPortalSelector(idPrefix)}
+
       <div className="space-y-1.5">
         <label
           htmlFor={`${idPrefix}-identifier`}
@@ -536,7 +623,7 @@ export default function LoginPage({
           onChange={(e) => setIdentifier(e.target.value)}
           placeholder="0938 134 576 hoặc ten@gmail.com"
           disabled={loading}
-          className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50"
+          className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50"
         />
       </div>
 
@@ -565,7 +652,7 @@ export default function LoginPage({
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Nhập mật khẩu"
             disabled={loading}
-            className="w-full h-10 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
+            className="w-full h-10 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-base md:text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
           />
           <button
             type="button"
@@ -584,11 +671,11 @@ export default function LoginPage({
           <input
             type="checkbox"
             checked={rememberMe}
-            onChange={(e) => setRememberMe(e.target.checked)}
+            onChange={(e) => handleToggleRememberMe(e.target.checked)}
             disabled={loading}
             className="w-3.5 h-3.5 rounded accent-[var(--fdl-primary)]"
           />
-          <span>Ghi nhớ đăng nhập</span>
+          <span>Ghi nhớ đăng nhập trên thiết bị này</span>
         </label>
       </div>
     </>
@@ -674,31 +761,23 @@ export default function LoginPage({
               )}
 
               <form
-                onSubmit={(e) => handleHybridLogin('dashboard', e)}
+                onSubmit={(e) => handleHybridLogin(portalTarget, e)}
                 className="space-y-3.5"
                 noValidate
               >
                 {renderHybridCredentialsFields('shop-login')}
 
-                <div className="grid grid-cols-2 gap-2.5 pt-1">
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
-                  >
-                    <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-                    <span>{loading ? 'Đang vào...' : 'Quản lý'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => handleHybridLogin('pos')}
-                    className="h-10 rounded-lg border border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] hover:opacity-90 disabled:opacity-60 text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
-                  >
-                    <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
-                    <span>Bán hàng</span>
-                  </button>
-                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center transition"
+                >
+                  {loading
+                    ? 'Đang đăng nhập...'
+                    : portalTarget === 'pos'
+                      ? 'Đăng nhập vào Quầy Thu tiền'
+                      : 'Đăng nhập vào Quản lý cửa hàng'}
+                </button>
               </form>
 
               <div className="relative flex items-center py-0.5">
@@ -791,7 +870,7 @@ export default function LoginPage({
               )}
 
               <form
-                onSubmit={(e) => handleHybridLogin(undefined, e)}
+                onSubmit={(e) => handleHybridLogin(portalTarget, e)}
                 className="space-y-3.5"
                 noValidate
               >
@@ -802,7 +881,11 @@ export default function LoginPage({
                   disabled={loading}
                   className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center transition"
                 >
-                  {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
+                  {loading
+                    ? 'Đang đăng nhập...'
+                    : portalTarget === 'pos'
+                      ? 'Đăng nhập vào Quầy Thu tiền'
+                      : 'Đăng nhập vào Quản lý cửa hàng'}
                 </button>
               </form>
 

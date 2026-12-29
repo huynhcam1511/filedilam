@@ -42,6 +42,10 @@ const DEMO_BOOKING_PATTERNS = [
   /^BOK-910\d{3}$/,
 ];
 
+const DEMO_PARTNER_PATTERNS = [
+  /^CUS-910/i,
+];
+
 const PATTERN_BY_KIND = {
   product: DEMO_PRODUCT_PATTERNS,
   order: DEMO_ORDER_PATTERNS,
@@ -51,6 +55,7 @@ const PATTERN_BY_KIND = {
   shift: DEMO_SHIFT_PATTERNS,
   attendance: DEMO_ATTENDANCE_PATTERNS,
   booking: DEMO_BOOKING_PATTERNS,
+  partner: DEMO_PARTNER_PATTERNS,
 };
 
 export function isDemoRecordId(id, kind) {

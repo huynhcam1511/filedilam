@@ -79,6 +79,25 @@ body.fdl-app-locked,
   scrollbar-width: none;
 }
 
+.fdl-thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+.fdl-thin-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.fdl-thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.fdl-thin-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+.fdl-thin-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.65);
+}
+
 #root *,
 html.fdl-app-locked,
 body.fdl-app-locked {

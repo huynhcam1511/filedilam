@@ -547,6 +547,7 @@ import {
   DEFAULT_LOYALTY_CONFIG,
   getDefaultCatalogs,
 } from './masterCatalogs.js';
+import { computeSessionExpiryIso, resolveProductSessionCount } from './sessionPackages.js';
 
 function createDeterministicRng(seedInput) {
   let a = (Number(seedInput) || 1) >>> 0;
@@ -588,6 +589,8 @@ function buildSeededProducts(catIdx, sellableSpecs, materialSpecs, semiSpecs) {
       cost: Number(p.cost) || 0,
       stock: p.stock ?? 24,
       minStock: p.minStock ?? 5,
+      ...(Number(p.sessionCount) >= 2 ? { sessionCount: Number(p.sessionCount) } : {}),
+      ...(Number(p.sessionValidityDays) > 0 ? { sessionValidityDays: Number(p.sessionValidityDays) } : {}),
       ...(recipe ? { recipe, deductMode: p.deductMode || 'recipe' } : {}),
     };
   });
@@ -1052,7 +1055,8 @@ const SEED_CATALOG_27 = {
       { name: 'Dung Dịch Súc Miệng Chuyên Dụng 250ml', cat: 'Thuốc & Dược phẩm', unit: 'Chai', price: 120000, cost: 68000, stock: 4, minStock: 6 },
       { name: 'Bàn Chải Kẽ & Chỉ Nha Khoa Y Tế', cat: 'Thuốc & Dược phẩm', unit: 'Bộ', price: 85000, cost: 42000, stock: 28, minStock: 6 },
       { name: 'Máy Tăm Nước Cầm Tay Bảo Hành 12T', cat: 'Vật tư y tế tiêu hao', unit: 'Chiếc', price: 890000, cost: 560000, stock: 3, minStock: 4 },
-      { name: 'Gói Khám & Chăm Sóc Răng Gia Đình (4 Lượt)', cat: 'Gói liệu trình', unit: 'Gói', price: 1250000, cost: 280000, stock: 30, minStock: 3 },
+      { name: 'Gói Khám & Chăm Sóc Răng Gia Đình (4 Buổi)', cat: 'Gói liệu trình', unit: 'Gói', price: 1250000, cost: 280000, stock: 30, minStock: 3, sessionCount: 4, sessionValidityDays: 365 },
+      { name: 'Liệu Trình Vật Lý Trị Liệu Cột Sống (10 Buổi)', cat: 'Gói liệu trình', unit: 'Gói', price: 2800000, cost: 650000, stock: 25, minStock: 3, sessionCount: 10, sessionValidityDays: 180 },
     ],
     materials: [
       { name: 'Bộ Khám Vô Trùng Dùng 1 Lần (Găng + Khẩu Trang)', unit: 'Bộ', cost: 18000, stock: 150, minStock: 30 },
@@ -1092,7 +1096,8 @@ const SEED_CATALOG_27 = {
       { name: 'Tinh Chất Phục Hồi Tóc Argan 100ml', cat: 'Mỹ phẩm bán lẻ', unit: 'Chai', price: 360000, cost: 195000, stock: 12, minStock: 4 },
       { name: 'Cắt Tỉa & Tạo Kiểu Tóc Nữ', cat: 'Tóc & Tạo kiểu', unit: 'Lượt', price: 150000, cost: 20000, stock: 99, minStock: 5 },
       { name: 'Sữa Rửa Mặt Thảo Mộc Dịu Nhẹ', cat: 'Mỹ phẩm bán lẻ', unit: 'Tuýp', price: 290000, cost: 155000, stock: 3, minStock: 5 },
-      { name: 'Liệu Trình 5 Buổi Trẻ Hóa Da', cat: 'Liệu trình', unit: 'Gói', price: 1950000, cost: 320000, stock: 20, minStock: 2, recipe: [{ idx: 0, qty: 8 }, { idx: 2, qty: 5 }] },
+      { name: 'Liệu Trình 5 Buổi Trẻ Hóa Da', cat: 'Liệu trình', unit: 'Gói', price: 1950000, cost: 320000, stock: 20, minStock: 2, sessionCount: 5, sessionValidityDays: 90, recipe: [{ idx: 0, qty: 8 }, { idx: 2, qty: 5 }] },
+      { name: 'Thẻ Gội Đầu Dưỡng Sinh & Thư Giãn 10 Buổi', cat: 'Liệu trình', unit: 'Gói', price: 1490000, cost: 210000, stock: 25, minStock: 3, sessionCount: 10, sessionValidityDays: 180, recipe: [{ idx: 1, qty: 10 }] },
     ],
     materials: [
       { name: 'Tinh Chất Serum B5 Phục Hồi (Lần)', unit: 'Lần', cost: 18000, stock: 45, minStock: 10 },
@@ -1483,7 +1488,8 @@ const SEED_CATALOG_27 = {
     ],
     products: [
       { name: 'Gói Tập Gym & Yoga 1 Tháng Full-Day', cat: 'Gói hội viên', unit: 'Gói', price: 650000, cost: 140000, stock: 99, minStock: 5 },
-      { name: 'Gói Tập PT Kèm Riêng 12 Buổi', cat: 'Gói hội viên', unit: 'Gói', price: 4200000, cost: 1800000, stock: 50, minStock: 3 },
+      { name: 'Gói Tập PT Kèm Riêng 12 Buổi', cat: 'Gói hội viên', unit: 'Gói', price: 4200000, cost: 1800000, stock: 50, minStock: 3, sessionCount: 12, sessionValidityDays: 90 },
+      { name: 'Thẻ Hội Viên Tập Luyện 20 Buổi Linh Hoạt', cat: 'Gói hội viên', unit: 'Gói', price: 1100000, cost: 250000, stock: 60, minStock: 5, sessionCount: 20, sessionValidityDays: 120 },
       { name: 'Thuê Sân Pickleball / Cầu Lông (1 Giờ)', cat: 'Sân bãi & Đặt giờ', unit: 'Giờ', price: 140000, cost: 35000, stock: 99, minStock: 5 },
       { name: 'Vé Tập Lẻ Theo Ngày (Drop-in)', cat: 'Gói hội viên', unit: 'Lượt', price: 70000, cost: 15000, stock: 99, minStock: 5 },
       { name: 'Ống Cầu Lông Thành Công (12 Quả)', cat: 'Phụ kiện thể thao', unit: 'Ống', price: 245000, cost: 190000, stock: 24, minStock: 6 },
@@ -1710,6 +1716,86 @@ const SEED_CATALOG_27 = {
       'Khách hàng đặt gia công 15 bộ kệ kho tải nặng',
     ],
   },
+  laundry_cleaning: {
+    catIdx: 28,
+    defaultChannel: 'Tại tiệm (POS)',
+    channels: ['Tại tiệm (POS)', 'Nhận / Trả tận nhà', 'Zalo / Hotline', 'Khách sạn / Đối tác'],
+    area: 'Quầy nhận đồ & Xưởng giặt sấy',
+    suppliers: ['NPP Nước Giặt Xả Công Nghiệp OMO/Downy', 'Kho Hóa Chất Tẩy Điểm & Bao Bì', 'NCC Móc Treo & Túi Bọc Vest'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Thị Kim Liên', role: 'Quản lý ca & Nhận trả đồ', payPerShift: 215000, otRate: 40000, allowance: 500000 },
+      { id: 'EMP-200002', name: 'Trần Văn Quốc', role: 'Kỹ thuật giặt hấp & Spa giày', payPerShift: 230000, otRate: 45000, allowance: 550000 },
+      { id: 'EMP-200003', name: 'Lê Minh Tuấn', role: 'Giao nhận tận nhà', payPerShift: 195000, otRate: 38000, allowance: 400000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Giặt Sấy Thường Quần Áo (Theo Kg)', cat: 'Giặt sấy theo kg', unit: 'Kg', price: 18000, cost: 4500, stock: 999, minStock: 20, recipe: [{ idx: 0, qty: 0.05 }, { idx: 1, qty: 0.04 }] },
+      { name: 'Giặt Sấy Lấy Liền Trong 3 Giờ (Theo Kg)', cat: 'Giặt sấy theo kg', unit: 'Kg', price: 28000, cost: 7000, stock: 999, minStock: 20, recipe: [{ idx: 0, qty: 0.06 }, { idx: 1, qty: 0.05 }] },
+      { name: 'Giặt Chăn Mền / Ga Gối Cao Cấp (Món)', cat: 'Giặt sấy theo kg', unit: 'Món', price: 75000, cost: 18000, stock: 99, minStock: 5, recipe: [{ idx: 0, qty: 0.12 }, { idx: 1, qty: 0.1 }] },
+      { name: 'Giặt Hấp Áo Vest / Blazer Cao Cấp', cat: 'Giặt hấp cao cấp', unit: 'Bộ', price: 110000, cost: 28000, stock: 99, minStock: 5, recipe: [{ idx: 2, qty: 1 }] },
+      { name: 'Giặt Hấp Váy Cưới / Áo Dài Lụa', cat: 'Giặt hấp cao cấp', unit: 'Món', price: 180000, cost: 45000, stock: 99, minStock: 5, recipe: [{ idx: 2, qty: 1 }] },
+      { name: 'Spa Vệ Sinh Giày Sneaker Chuyên Sâu', cat: 'Spa giày & Túi hiệu', unit: 'Đôi', price: 95000, cost: 22000, stock: 99, minStock: 5 },
+      { name: 'Tẩy Ố Đế & Phục Hồi Form Giày Trắng', cat: 'Spa giày & Túi hiệu', unit: 'Đôi', price: 145000, cost: 35000, stock: 99, minStock: 5 },
+      { name: 'Giặt Rèm Cửa Tháo Lắp Tận Nhà (Kg)', cat: 'Vệ sinh rèm – sofa – nệm', unit: 'Kg', price: 45000, cost: 14000, stock: 99, minStock: 5 },
+      { name: 'Vệ Sinh Sofa Vải / Nệm Lò Xo Tại Nhà', cat: 'Vệ sinh rèm – sofa – nệm', unit: 'Bộ', price: 380000, cost: 110000, stock: 99, minStock: 3 },
+      { name: 'Nước Xả Vải Thơm Lâu Chai 1.8L (Bán lẻ)', cat: 'Nước giặt & Phụ liệu', unit: 'Chai', price: 135000, cost: 92000, stock: 4, minStock: 6 },
+      { name: 'Combo Giặt Sấy + Xịt Thơm + Túi Bọc 5kg', cat: 'Giặt sấy theo kg', unit: 'Bộ', price: 115000, cost: 32000, stock: 50, minStock: 5, recipe: [{ kind: 'SEM', idx: 0, qty: 1 }, { idx: 2, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Nước Giặt Công Nghiệp Đậm Đặc (Lít)', unit: 'Lít', cost: 42000, stock: 60, minStock: 12 },
+      { name: 'Nước Xả Vải Hương Nước Hoa (Lít)', unit: 'Lít', cost: 38000, stock: 50, minStock: 10 },
+      { name: 'Túi Bọc Áo Vest + Móc Nhựa + Tem Đánh Dấu', unit: 'Bộ', cost: 6500, stock: 120, minStock: 25 },
+    ],
+    semis: [
+      { name: 'Bộ Dung Dịch Giặt & Xịt Thơm Pha Sẵn (Lượt 5kg)', unit: 'Bộ', cost: 18000, stock: 24, minStock: 6, recipe: [{ idx: 0, qty: 0.25 }, { idx: 1, qty: 0.2 }] },
+      { name: 'Bộ Kit Vệ Sinh & Khử Mùi Giày Sẵn', unit: 'Bộ', cost: 20000, stock: 15, minStock: 4, recipe: [{ idx: 2, qty: 1 }] },
+    ],
+    bookings: [
+      'Chị Mai hẹn giao trả 8kg đồ giặt sấy + 2 áo vest 17h30',
+      'Anh Khoa gửi 2 đôi Sneaker vệ sinh sâu + tẩy ố đế',
+      'Khách sạn Bình Minh đặt giặt 35kg ga gối định kỳ',
+      'Chị Hương đặt lịch vệ sinh sofa phòng khách sáng thứ Bảy',
+    ],
+  },
+  education_tutoring: {
+    catIdx: 29,
+    defaultChannel: 'Tại trung tâm (POS)',
+    channels: ['Tại trung tâm (POS)', 'Tư vấn Zalo / Hotline', 'Facebook / Fanpage', 'Phụ huynh giới thiệu'],
+    area: 'Quầy ghi danh & Tư vấn học phí',
+    suppliers: ['NXB Giáo Dục & Cambridge Books', 'Kho Văn Phòng Phẩm & Học Cụ', 'Đơn Vị In Ấn Tài Liệu Giảng Dạy'],
+    staff: [
+      { id: 'EMP-200001', name: 'Cô Nguyễn Minh Anh', role: 'Giáo viên IELTS & Giao tiếp', payPerShift: 350000, otRate: 80000, allowance: 800000 },
+      { id: 'EMP-200002', name: 'Thầy Trần Quang Huy', role: 'Gia sư Toán – Lý & Luyện thi', payPerShift: 320000, otRate: 75000, allowance: 700000 },
+      { id: 'EMP-200003', name: 'Phạm Thảo Vy', role: 'Tư vấn tuyển sinh & Thu học phí', payPerShift: 210000, otRate: 40000, allowance: 500000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Khóa Tiếng Anh Giao Tiếp Thực Chiến (24 Buổi)', cat: 'Khóa học theo gói buổi', unit: 'Khóa', price: 3600000, cost: 950000, stock: 40, minStock: 5, sessionCount: 24, sessionValidityDays: 180, recipe: [{ idx: 0, qty: 1 }, { idx: 2, qty: 1 }] },
+      { name: 'Khóa Luyện Thi IELTS Foundation (24 Buổi)', cat: 'Khóa học theo gói buổi', unit: 'Khóa', price: 4800000, cost: 1250000, stock: 30, minStock: 5, sessionCount: 24, sessionValidityDays: 180, recipe: [{ idx: 0, qty: 1 }] },
+      { name: 'Gói Gia Sư Kèm Riêng 1-1 Toán & Tiếng Anh (12 Buổi)', cat: 'Gia sư kèm 1-1', unit: 'Khóa', price: 2900000, cost: 1100000, stock: 25, minStock: 3, sessionCount: 12, sessionValidityDays: 90 },
+      { name: 'Lớp Bồi Dưỡng Văn Hóa Toán – Văn (10 Buổi)', cat: 'Học phí theo tháng', unit: 'Khóa', price: 1250000, cost: 420000, stock: 50, minStock: 5, sessionCount: 10, sessionValidityDays: 60 },
+      { name: 'Lớp Năng Khiếu Vẽ & Piano Thiếu Nhi (8 Buổi)', cat: 'Lớp năng khiếu & Luyện thi', unit: 'Khóa', price: 1450000, cost: 480000, stock: 35, minStock: 4, sessionCount: 8, sessionValidityDays: 60 },
+      { name: 'Buổi Học Kèm Lẻ / Kiểm Tra Đầu Vào 1-1', cat: 'Gia sư kèm 1-1', unit: 'Buổi', price: 250000, cost: 95000, stock: 99, minStock: 5 },
+      { name: 'Bộ Giáo Trình Cambridge + Sách Bài Tập', cat: 'Giáo trình & Học cụ', unit: 'Bộ', price: 280000, cost: 165000, stock: 28, minStock: 6 },
+      { name: 'Bộ Học Cụ Vẽ Mỹ Thuật & Màu Nước 24 Màu', cat: 'Giáo trình & Học cụ', unit: 'Bộ', price: 195000, cost: 110000, stock: 4, minStock: 6 },
+      { name: 'Áo Đồng Phục & Balo Trung Tâm', cat: 'Giáo trình & Học cụ', unit: 'Bộ', price: 240000, cost: 135000, stock: 3, minStock: 5 },
+      { name: 'Lớp Kỹ Năng Tin Học Văn Phòng Excel (12 Buổi)', cat: 'Khóa học theo gói buổi', unit: 'Khóa', price: 1850000, cost: 520000, stock: 30, minStock: 4, sessionCount: 12, sessionValidityDays: 90 },
+      { name: 'Combo Khóa Giao Tiếp + Giáo Trình + Học Cụ', cat: 'Khóa học theo gói buổi', unit: 'Bộ', price: 3850000, cost: 1120000, stock: 20, minStock: 3, sessionCount: 24, sessionValidityDays: 180, recipe: [{ kind: 'SEM', idx: 0, qty: 1 }, { idx: 2, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Bộ Tài Liệu Đề Cương In Ấn Theo Khóa', unit: 'Cuốn', cost: 45000, stock: 80, minStock: 15 },
+      { name: 'Vở Ghi Chép + Bút Dạ Quang + Bảng Tên', unit: 'Bộ', cost: 28000, stock: 90, minStock: 20 },
+      { name: 'Túi Vải Trung Tâm & Thẻ Học Viên', unit: 'Bộ', cost: 22000, stock: 70, minStock: 15 },
+    ],
+    semis: [
+      { name: 'Bộ Học Liệu Khai Giảng Đóng Sẵn (Sách + Túi)', unit: 'Bộ', cost: 88000, stock: 16, minStock: 4, recipe: [{ idx: 0, qty: 1 }, { idx: 1, qty: 1 }, { idx: 2, qty: 1 }] },
+      { name: 'Bộ Đề Thi Thử IELTS / Chuyển Cấp Đóng Tập', unit: 'Bộ', cost: 35000, stock: 20, minStock: 5, recipe: [{ idx: 0, qty: 1 }] },
+    ],
+    bookings: [
+      'Bé Minh Anh hẹn kiểm tra trình độ Tiếng Anh lúc 17h30',
+      'Phụ huynh Anh Tuấn đặt lịch tư vấn lộ trình IELTS 6.5',
+      'Học viên Gia Bảo đăng ký giữ chỗ lớp Toán ôn thi 10',
+      'Chị Lan hẹn nhận bộ giáo trình & đóng học phí khóa mới',
+    ],
+  },
 };
 
 function generateSeededIndustryDataset(l1Key, seed, preset) {
@@ -1782,6 +1868,42 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
     'Khách sỉ / Đại lý': 'GHN',
   };
 
+  const ticketNotesByGroup = {
+    laundry_cleaning: [
+      'Tách đồ trắng & màu, có vết ố cổ áo',
+      'Giặt hấp nhẹ, treo móc bọc túi chống bụi',
+      'Vệ sinh đế giày sneaker, khử mùi tinh dầu',
+      'Đã giặt sấy sạch, gấp gọn thơm tho',
+    ],
+    electronics: [
+      'Kiểm tra chân sạc & pin, máy lên nguồn bình thường',
+      'Trầy viền nhẹ, test đầy đủ loa mic trước khi giao',
+      'Đã thay linh kiện zin, dán tem bảo hành 12 tháng',
+      'Vệ sinh sạch bụi, cài sẵn phần mềm theo yêu cầu',
+    ],
+    garage: [
+      'Kiểm tra tiếng kêu gầm trước, báo giá trước khi thay',
+      'Xe trầy nhẹ cản trước bên phải, đã chụp ảnh nhận xe',
+      'Đã thay nhớt + lọc, kiểm tra áp suất 4 lốp',
+      'Chờ khách nghiệm thu chạy thử trước khi bàn giao',
+    ],
+    wedding: [
+      'Thử lại size váy trước ngày tiệc 3 ngày, kèm voan',
+      'Kèm 2 vest + phụ kiện cài tóc, kiểm đủ khi trả',
+      'Đã chỉnh sửa gấu váy theo số đo, hấp ủi phẳng',
+      'Khách đã nhận đủ trang phục & phụ kiện ngày lễ',
+    ],
+    equipment_rental: [
+      'Sensor sạch, kèm 2 pin zin + thẻ nhớ 64GB',
+      'Cọc CCCD + 2.000.000đ, kiểm tra không trầy xước',
+      'Đã kiểm đếm đủ phụ kiện tripod + túi chống sốc',
+      'Đã nhận lại thiết bị nguyên vẹn và hoàn cọc',
+    ],
+  };
+  const hasTicketFlow = Boolean(preset?.enableTicketFlow);
+  const ticketCycle = ['received', 'processing', 'ready', 'returned'];
+  const ticketReturnTimes = ['17:00', '18:30', '10:30', '15:00'];
+
   const orders = daysDistribution.map((daysAgo, idx) => {
     const hour = 8 + ((idx * 3 + Math.floor(rng() * 3)) % 13);
     const minute = (idx * 17 + 10) % 60;
@@ -1841,6 +1963,24 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       }
     }
 
+    const ticketFields =
+      hasTicketFlow && daysAgo <= 6
+        ? (() => {
+            const ticketStatus =
+              daysAgo === 0
+                ? ticketCycle[idx % 3]
+                : ticketCycle[2 + (idx % 2)];
+            const retDt = fmtDate(ticketStatus === 'returned' ? daysAgo : daysAgo - 1);
+            const notesPool = ticketNotesByGroup[l1Key] || ticketNotesByGroup.laundry_cleaning;
+            return {
+              ticketStatus,
+              returnDate: retDt.dateStr,
+              returnTime: ticketReturnTimes[idx % ticketReturnTimes.length],
+              conditionNotes: notesPool[idx % notesPool.length],
+            };
+          })()
+        : {};
+
     const emp = staff[idx % staff.length];
     return {
       id: `POS-82${cc}${String(idx + 1).padStart(2, '0')}`,
@@ -1854,6 +1994,7 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       codStatus,
       ...(expectedCodDate ? { expectedCodDate } : {}),
       ...(debtAmount > 0 ? { debtAmount, status: 'unpaid' } : { status: 'completed' }),
+      ...ticketFields,
       splitCashAmount,
       splitQrAmount,
       items,
@@ -2354,8 +2495,51 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
     };
   });
 
-  const firstProd = buildSeededProducts(seed.catIdx, seed.products, seed.materials, seed.semis)[0];
-  const secondProd = buildSeededProducts(seed.catIdx, seed.products, seed.materials, seed.semis)[1];
+  const seededAllProducts = buildSeededProducts(seed.catIdx, seed.products, seed.materials, seed.semis);
+  const firstProd = seededAllProducts[0];
+  const secondProd = seededAllProducts[1];
+  const packageProducts = seededAllProducts.filter((p) => !p.isMaterial && !p.isSemiFinished && resolveProductSessionCount(p) >= 2);
+  const todayVn = todayIso.split('-').reverse().join('/');
+
+  const partners = custPool.slice(0, 5).map((cust, idx) => {
+    const cusId = `CUS-${910001 + idx}`;
+    const pkgProd = packageProducts.length > 0 ? packageProducts[idx % packageProducts.length] : null;
+    const shouldSeedPkg = Boolean(preset?.enableSessionPackages && pkgProd && idx < 3);
+    const totalSessions = shouldSeedPkg ? resolveProductSessionCount(pkgProd) : 0;
+    const usedSessions = shouldSeedPkg ? Math.min(totalSessions - 1, idx + 1) : 0;
+    const validityDays = Number(pkgProd?.sessionValidityDays || 180) || 180;
+    const sessionPackages = shouldSeedPkg
+      ? [
+          {
+            id: `PKG-${910001 + idx}`,
+            productId: pkgProd.id,
+            packageName: pkgProd.name,
+            totalSessions,
+            usedSessions,
+            purchasedAt: todayIso,
+            purchasedDateStr: todayVn,
+            expiryDate: computeSessionExpiryIso(todayIso, validityDays),
+            orderId: `POS-91000${idx + 1}`,
+            status: 'active',
+          },
+        ]
+      : [];
+
+    return {
+      id: cusId,
+      kind: 'customer',
+      name: cust.name,
+      phone: cust.phone,
+      customerGroup: idx === 0 ? 'Khách VIP' : idx < 3 ? 'Khách thân thiết' : 'Khách lẻ',
+      totalSpent: 1850000 + idx * 650000,
+      debtBalance: idx === 0 ? 180000 : 0,
+      loyaltyPoints: 25 + idx * 15,
+      sessionPackages,
+      createdAtStr: todayVn,
+      updatedAtStr: todayVn,
+    };
+  });
+
   const combos = firstProd && secondProd
     ? [
         {
@@ -2394,6 +2578,7 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
 
   return {
     bookings,
+    partners,
     productCategories,
     optionGroups,
     combos,

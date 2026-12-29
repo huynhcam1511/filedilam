@@ -3641,10 +3641,11 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     const cartDropOffRate = effectiveAddToCart > 0 ? Math.round((cartDropOffCount / effectiveAddToCart) * 100) : 0;
     const addToCartRate = effectiveWebSessions > 0 ? ((effectiveAddToCart / effectiveWebSessions) * 100).toFixed(1) : 0;
 
-    // --- SO SÁNH VỚI LẦN MỞ ADMIN TRƯỚC ĐÓ (SINCE LAST VISIT) ---
+    // --- SO SÁNH VỚI NGÀY TRƯỚC ĐÓ (DAILY BASELINE SNAPSHOTS) ---
     const funnelFilterKey = (statsFilterMonth !== 'ALL' ? 'M_' + statsFilterMonth : 'P_' + statsFilterPeriod);
-    const lsKey = 'fdl_admin_funnel_last_seen_' + funnelFilterKey;
-    if (!window._fdlSessionFunnelPrev) window._fdlSessionFunnelPrev = {};
+    const snapshotLsKey = 'fdl_funnel_daily_snapshots_' + funnelFilterKey;
+    const yesterdayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const yesterdayKey = toLocalYMD(yesterdayDate);
 
     const splitOrdersByFlow = (orders) => {
       const isPaidOrder = (o) => String(o && o.status || '').toUpperCase() === 'PAID';
@@ -3693,51 +3694,120 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
 
     const flowOrderCounts = splitOrdersByFlow(filteredOrders);
 
-    // Chỉ đọc mốc cũ & ghi mốc mới 1 lần cho mỗi filterKey trong 1 phiên mở trang
-    if (!window._fdlSessionFunnelPrev[funnelFilterKey] && effectiveWebSessions + ordersCreatedInPeriod + ordersPaidInPeriod > 0) {
-      let storedPrev = null;
-      try {
-        const raw = localStorage.getItem(lsKey);
-        if (raw) storedPrev = JSON.parse(raw);
-      } catch (e) {}
-
-      window._fdlSessionFunnelPrev[funnelFilterKey] = storedPrev || { isFirstVisit: true };
-
-      try {
-        localStorage.setItem(lsKey, JSON.stringify({
-          webSessions: effectiveWebSessions,
-          avgDwell: avgDwellSeconds,
-          addToCart: effectiveAddToCart,
-          ordersCreated: ordersCreatedInPeriod,
-          ordersPaid: ordersPaidInPeriod,
-          viewDetail: totalViewDetail,
-          viewDetailFlow: totalViewDetailFlow,
-          addHome: totalAddHome,
-          addDetail: totalAddDetail,
-          buyNow: totalBuyNow,
-          openCartF1: totalOpenCartF1,
-          openCartF2: totalOpenCartF2,
-          f1Created: flowOrderCounts.f1Created,
-          f1Paid: flowOrderCounts.f1Paid,
-          f2Created: flowOrderCounts.f2Created,
-          f2Paid: flowOrderCounts.f2Paid,
-          f3Created: flowOrderCounts.f3Created,
-          f3Paid: flowOrderCounts.f3Paid,
-          savedAt: new Date().toISOString()
-        }));
-      } catch (e) {}
-    }
-
-    const lastSeen = window._fdlSessionFunnelPrev[funnelFilterKey] || { isFirstVisit: true };
-    const hasLastSeen = !lastSeen.isFirstVisit;
-
-    let lastSeenTimeStr = '';
-    if (hasLastSeen && lastSeen.savedAt) {
-      const d = new Date(lastSeen.savedAt);
-      if (!isNaN(d.getTime())) {
-        lastSeenTimeStr = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    // Đọc snapshot map theo ngày (YYYY-MM-DD) từ localStorage + Firestore daily_analytics
+    let snapshots = {};
+    try {
+      const raw = localStorage.getItem(snapshotLsKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          snapshots = parsed;
+        }
       }
+    } catch (e) {}
+
+    (cachedAnalytics || []).forEach((doc) => {
+      const docDate = String(doc && doc.date || '').trim().slice(0, 10);
+      const snapMap = doc && typeof doc.sankeySnapshots === 'object' ? doc.sankeySnapshots : null;
+      const entry = snapMap && snapMap[funnelFilterKey];
+      if (entry && typeof entry === 'object') {
+        const dk = String(entry.dateKey || docDate || '').trim().slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dk)) {
+          const prev = snapshots[dk];
+          if (!prev || String(entry.savedAt || '') >= String(prev.savedAt || '')) {
+            snapshots[dk] = { ...entry, dateKey: dk };
+          }
+        }
+      }
+    });
+
+    if (effectiveWebSessions + ordersCreatedInPeriod + ordersPaidInPeriod > 0) {
+      const todaySnapshot = {
+        webSessions: effectiveWebSessions,
+        avgDwell: avgDwellSeconds,
+        addToCart: effectiveAddToCart,
+        ordersCreated: ordersCreatedInPeriod,
+        ordersPaid: ordersPaidInPeriod,
+        viewDetail: totalViewDetail,
+        viewDetailFlow: totalViewDetailFlow,
+        addHome: totalAddHome,
+        addDetail: totalAddDetail,
+        buyNow: totalBuyNow,
+        openCartF1: totalOpenCartF1,
+        openCartF2: totalOpenCartF2,
+        f1Created: flowOrderCounts.f1Created,
+        f1Paid: flowOrderCounts.f1Paid,
+        f2Created: flowOrderCounts.f2Created,
+        f2Paid: flowOrderCounts.f2Paid,
+        f3Created: flowOrderCounts.f3Created,
+        f3Paid: flowOrderCounts.f3Paid,
+        dateKey: todayStr,
+        savedAt: new Date().toISOString()
+      };
+      snapshots[todayStr] = todaySnapshot;
+
+      // Giữ tối đa 60 ngày gần nhất trong localStorage
+      const sortedAllKeys = Object.keys(snapshots)
+        .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k))
+        .sort()
+        .reverse()
+        .slice(0, 60);
+      const prunedSnapshots = {};
+      sortedAllKeys.forEach((k) => { prunedSnapshots[k] = snapshots[k]; });
+      snapshots = prunedSnapshots;
+
+      try {
+        localStorage.setItem(snapshotLsKey, JSON.stringify(snapshots));
+      } catch (e) {}
+
+      // Đồng bộ snapshot hôm nay lên Firestore daily_analytics/{todayStr}.sankeySnapshots[funnelFilterKey]
+      try {
+        if (!window._fdlSyncedFunnelSnapshotSig) window._fdlSyncedFunnelSnapshotSig = {};
+        const sigKey = funnelFilterKey + '_' + todayStr;
+        const metricSig = [
+          effectiveWebSessions, avgDwellSeconds, effectiveAddToCart,
+          ordersCreatedInPeriod, ordersPaidInPeriod, totalViewDetail,
+          totalViewDetailFlow, totalAddHome, totalAddDetail, totalBuyNow,
+          totalOpenCartF1, totalOpenCartF2,
+          flowOrderCounts.f1Created, flowOrderCounts.f1Paid,
+          flowOrderCounts.f2Created, flowOrderCounts.f2Paid,
+          flowOrderCounts.f3Created, flowOrderCounts.f3Paid
+        ].join('|');
+        const fsDb = (typeof db !== 'undefined' && db)
+          ? db
+          : ((typeof firebase !== 'undefined' && firebase.firestore) ? firebase.firestore() : null);
+        if (fsDb && window._fdlSyncedFunnelSnapshotSig[sigKey] !== metricSig) {
+          window._fdlSyncedFunnelSnapshotSig[sigKey] = metricSig;
+          fsDb.collection('daily_analytics').doc(todayStr).set({
+            date: todayStr,
+            sankeySnapshots: { [funnelFilterKey]: todaySnapshot }
+          }, { merge: true }).catch(() => {});
+          const cachedToday = (cachedAnalytics || []).find((x) => String(x && x.date || '').slice(0, 10) === todayStr);
+          if (cachedToday) {
+            cachedToday.sankeySnapshots = { ...(cachedToday.sankeySnapshots || {}), [funnelFilterKey]: todaySnapshot };
+          }
+        }
+      } catch (e) {}
     }
+
+    // Luôn lấy mốc trước hôm nay (ưu tiên hôm qua, ổn định cả ngày khi F5)
+    const priorDateKeys = Object.keys(snapshots)
+      .filter((dk) => /^\d{4}-\d{2}-\d{2}$/.test(dk) && dk < todayStr)
+      .sort()
+      .reverse();
+    const baselineKey = snapshots[yesterdayKey] ? yesterdayKey : (priorDateKeys[0] || '');
+    const baseline = baselineKey ? snapshots[baselineKey] : null;
+    const lastSeen = baseline || { isFirstVisit: true };
+    const hasLastSeen = Boolean(baseline);
+
+    let baselineDdMm = '';
+    if (baseline && baseline.dateKey) {
+      const parts = String(baseline.dateKey).split('-');
+      if (parts.length === 3) baselineDdMm = parts[2] + '/' + parts[1];
+    }
+    const baselineShortLabel = hasLastSeen
+      ? (baseline.dateKey === yesterdayKey ? 'So với hôm qua' : ('So với ngày ' + baselineDdMm))
+      : 'So với hôm qua';
 
     const renderSinceLastBadge = (deltaEl, curr, prev) => {
       if (!deltaEl) return;
@@ -3760,9 +3830,13 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     const bCompareLabel = document.getElementById('behaviorCompareLabel');
     const bOverallConv = document.getElementById('behaviorOverallConv');
     if (bCompareLabel) {
-      bCompareLabel.textContent = hasLastSeen
-        ? ('So với lần mở trước' + (lastSeenTimeStr ? ' (' + lastSeenTimeStr + ')' : ''))
-        : 'Đã ghi nhận mốc hiện tại';
+      if (hasLastSeen && baseline.dateKey === yesterdayKey) {
+        bCompareLabel.textContent = 'So với hôm qua • ' + baselineDdMm;
+      } else if (hasLastSeen) {
+        bCompareLabel.textContent = 'So với ngày ' + baselineDdMm;
+      } else {
+        bCompareLabel.textContent = 'Đã ghi nhận mốc hôm nay';
+      }
     }
     if (bOverallConv) {
       const overallRate = effectiveWebSessions > 0 ? ((ordersPaidInPeriod / effectiveWebSessions) * 100).toFixed(1) : '0';
@@ -4144,7 +4218,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         const deltaTspan = deltaStr
           ? ' <tspan font-size="10" font-weight="700" fill="' + deltaColor + '" font-family="Inter, -apple-system, sans-serif">(' + deltaStr + ')</tspan>'
           : '';
-        const tipDelta = deltaStr ? (' · So với lần mở trước: ' + deltaStr) : '';
+        const tipDelta = deltaStr ? (' · ' + baselineShortLabel + ': ' + deltaStr) : '';
         const tipSub = fmtNum(val) + ' lượt' + (prevVal > 0 ? ' · ' + pctOfPrev(val, prevVal) + ' từ bước trước' : '') + ' · ' + pctOfWeb(val) + ' tổng web' + tipDelta;
 
         let tx, ty1, ty2, anchor;
@@ -4441,7 +4515,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         const deltaColor = flowKey === 'drop'
           ? (deltaVal > 0 ? '#cf5c68' : '#059669')
           : (deltaVal > 0 ? '#059669' : '#cf5c68');
-        const tipDelta = deltaStr ? (' · So với lần mở trước: ' + deltaStr) : '';
+        const tipDelta = deltaStr ? (' · ' + baselineShortLabel + ': ' + deltaStr) : '';
         const tipSub = fmtNum(val) + ' lượt' + (prevVal > 0 ? ' · ' + pctOfPrev(val, prevVal) + ' từ bước trước' : '') + ' · ' + pctOfWeb(val) + ' tổng web' + tipDelta;
 
         const barW = Math.max(streamW, 8);
@@ -6964,23 +7038,19 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         </div>` : ''}
         <div class="inspector-row" style="align-items: center;">
           <span class="inspector-label">Số điện thoại</span>
-          <div class="inspector-val" style="display: flex; align-items: center; justify-content: flex-end; gap: 6px;">
+          <div class="inspector-val" style="display: flex; align-items: center; justify-content: flex-start; gap: 8px;">
             <span style="font-weight: 600; color: #0f172a; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${escapeHtml(order.customer_phone || 'Khách vãng lai')}</span>
             ${cleanPhone ? `
-              <a href="https://zalo.me/${cleanPhone}" target="_blank" rel="noopener noreferrer" class="btn-zalo-badge" title="Mở Zalo ${cleanPhone}">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
-                <span>Zalo 1 chạm</span>
-              </a>
+              <a href="https://zalo.me/${cleanPhone}" target="_blank" rel="noopener noreferrer" class="btn-zalo-badge" title="Mở Zalo ${cleanPhone}">Zalo</a>
             ` : ''}
           </div>
         </div>
         <div class="inspector-row" style="align-items: center;">
-          <span class="inspector-label">Email nhận file</span>
-          <div class="inspector-val" style="display: flex; align-items: center; justify-content: flex-end; gap: 6px;">
-            <span style="font-size: 0.8rem; color: #0f172a; font-weight: 600; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;" id="inspectorCurrentEmail">${escapeHtml(cleanEmail || 'Chưa có email')}</span>
-            <button type="button" class="btn-edit-order-email" data-order="${escapeHtml(orderId)}" data-email="${escapeHtml(order.customer_email || '')}" style="height: 22px; padding: 0 8px; font-size: 0.72rem; border-radius: 4px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; flex-shrink: 0;" title="Sửa lại email khi khách nhập sai">
+          <span class="inspector-label">Email</span>
+          <div class="inspector-val" style="display: flex; align-items: center; justify-content: flex-start; gap: 6px;">
+            <span style="font-size: 0.8rem; color: #0f172a; font-weight: 600; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" id="inspectorCurrentEmail" title="${escapeHtml(cleanEmail || 'Chưa có email')}">${escapeHtml(cleanEmail || 'Chưa có email')}</span>
+            <button type="button" class="btn-edit-order-email" data-order="${escapeHtml(orderId)}" data-email="${escapeHtml(order.customer_email || '')}" style="width: 24px; height: 22px; padding: 0; border-radius: 4px; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;" title="Sửa email khách hàng" aria-label="Sửa email">
               <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-              <span>Sửa</span>
             </button>
           </div>
         </div>
@@ -7005,7 +7075,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         </div>
         <div class="inspector-row">
           <span class="inspector-label">Sản phẩm</span>
-          <span class="inspector-val" style="font-weight: 500; color: #1e293b;">${escapeHtml(order.product_name || 'File')}</span>
+          <span class="inspector-val" title="${escapeHtml(order.product_name || 'File')}" style="font-weight: 500; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(order.product_name || 'File')}</span>
         </div>
         ${isCoaching ? `
         <div class="inspector-row">
@@ -7020,11 +7090,11 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         ${Number(order.discount_amount || 0) > 0 ? `
         <div class="inspector-row">
           <span class="inspector-label">Số tiền giảm</span>
-          <span class="inspector-val" style="font-size: 0.86rem; color: #ef4444; font-weight: 600;">-${formatCurrency(order.discount_amount)}</span>
+          <span class="inspector-val is-money" style="font-size: 0.86rem; color: #ef4444; font-weight: 600;">-${formatCurrency(order.discount_amount)}</span>
         </div>` : ''}
         <div class="inspector-row" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e2e8f0; align-items: baseline;">
           <span class="inspector-label" style="font-size: 0.84rem; font-weight: 500; color: #334155;">${isCustomOrder ? 'Thu đợt này (Vào QR)' : 'Thành tiền'}</span>
-          <span class="inspector-val" style="font-size: 0.98rem; color: var(--mint-primary); font-weight: 700; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${formatCurrency(amountVal)}</span>
+          <span class="inspector-val is-money" style="font-size: 0.98rem; color: var(--mint-primary); font-weight: 700; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;">${formatCurrency(amountVal)}</span>
         </div>
         ${isCustomOrder ? `
         <div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 8px;">
@@ -11944,16 +12014,20 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       base.unit = defItem.unit || base.unit;
       base.version = defItem.version || base.version || 'v1.0.0';
       base.hasDemoSeed = Boolean(defItem.hasDemoSeed);
-      base.doneFeatures = Array.isArray(defItem.doneFeatures) ? defItem.doneFeatures : [];
-      base.planFeatures = Array.isArray(defItem.planFeatures) ? defItem.planFeatures : [];
+      base.doneFeatures = Array.isArray(defItem.doneFeatures) ? [...defItem.doneFeatures] : [];
+      base.planFeatures = Array.isArray(defItem.planFeatures) ? [...defItem.planFeatures] : [];
+      base.featureToggles = Array.isArray(defItem.featureToggles)
+        ? [...defItem.featureToggles]
+        : (Array.isArray(base.featureToggles) ? [...base.featureToggles] : []);
       base.stage = 'Sẵn sàng';
       base.l2Names = Array.isArray(defItem.l2Names) ? [...defItem.l2Names] : (Array.isArray(base.l2Names) ? base.l2Names : []);
     } else {
       base.stage = base.stage || 'Kế hoạch';
       base.version = base.version || 'v0.1.0';
       base.hasDemoSeed = false;
-      base.doneFeatures = Array.isArray(base.doneFeatures) ? base.doneFeatures : [];
-      base.planFeatures = Array.isArray(base.planFeatures) ? base.planFeatures : ['Chờ phát triển vào Web App'];
+      base.doneFeatures = Array.isArray(base.doneFeatures) ? [...base.doneFeatures] : [];
+      base.planFeatures = Array.isArray(base.planFeatures) ? [...base.planFeatures] : ['Chờ phát triển vào Web App'];
+      base.featureToggles = Array.isArray(base.featureToggles) ? [...base.featureToggles] : [];
       base.l2Names = Array.isArray(base.l2Names) ? base.l2Names : [];
     }
     base.l2Count = base.l2Names.length;
@@ -11972,12 +12046,23 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const list = Array.isArray(remoteMods) ? remoteMods : [];
     const byId = new Map(list.map((m) => [m && m.id, m]).filter(([id]) => Boolean(id)));
     const merged = DEFAULT_CORE_MODULES.map((def) => {
+      if (def.isAutoAbsorbed === true) {
+        return {
+          ...def,
+          active: def.active !== false,
+          sharedIndCodes: Array.isArray(def.sharedIndCodes) ? [...def.sharedIndCodes] : [],
+          sharedIndNames: Array.isArray(def.sharedIndNames) ? [...def.sharedIndNames] : [],
+          subfeatures: Array.isArray(def.subfeatures) ? [...def.subfeatures] : [],
+        };
+      }
       const saved = byId.get(def.id);
       return saved ? { ...def, active: saved.active !== false } : { ...def };
     });
     const defIds = new Set(DEFAULT_CORE_MODULES.map((d) => d.id));
     list.forEach((m) => {
-      if (m && m.id && !defIds.has(m.id)) merged.push(m);
+      if (!m || !m.id || defIds.has(m.id)) return;
+      if (String(m.id).startsWith('toggle_') || m.isAutoAbsorbed === true) return;
+      merged.push(m);
     });
     return merged;
   }
@@ -11988,9 +12073,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   const MERGED_LEGACY_INDUSTRY_IDS = new Set(['ecom', 'cosmetics', 'clinic', 'hotel_homestay', 'workshop']);
 
   const ADMIN_MACRO_PILLARS = [
-    { id: 'commerce', name: 'Thương mại', accent: '#0284c7' },
-    { id: 'service', name: 'Dịch vụ', accent: '#059669' },
-    { id: 'production', name: 'Sản xuất, Xây dựng & Vận hành', accent: '#d97706' },
+    { id: 'truc_3', axis: 'TRỤC 3', route: '/ecom', name: 'Kho File Sheets & Mini App', subtitle: 'Cá nhân & Phễu 19k–149k', accent: '#0284c7' },
+    { id: 'truc_1', axis: 'TRỤC 1', route: '/', name: 'Phần mềm Quản lý Quán / Shop / Xưởng', subtitle: '29 Ngành nghề • Từ 0đ–99k/tháng', accent: '#059669' },
+    { id: 'truc_2', axis: 'TRỤC 2', route: 'GĐ 2', name: 'Phần mềm Quản trị Công ty & Phòng ban', subtitle: 'ERP tinh gọn • Đa phòng ban', accent: '#d97706' },
   ];
 
   const DEFAULT_INDUSTRY_EXTENSIONS = [
@@ -12102,33 +12187,343 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
     const allFileProds = (typeof getCurrentProducts === 'function' ? getCurrentProducts() : (typeof currentProducts !== 'undefined' ? currentProducts : []))
       .filter((p) => p && p.type !== 'web_app' && (!Number(p.price) || Number(p.price) >= 10000));
+    const getEcomProdCode = (p) => {
+      const explicit = String(p?.code || p?.sku || '').trim();
+      if (/^[A-Z]{3}-\d{6}$/.test(explicit)) return explicit;
+      const seedStr = String(p?.id || p?.name || 'ecom');
+      let h = 2166136261;
+      for (let i = 0; i < seedStr.length; i += 1) {
+        h ^= seedStr.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      const digits = String(100000 + (Math.abs(h) % 900000));
+      const cat = String(p?.category || p?.line || '').toLowerCase();
+      const prefix = cat.includes('bum') || cat.includes('tài liệu') || cat.includes('sop') ? 'DOC' : 'SHS';
+      return `${prefix}-${digits}`;
+    };
     const formatFileRow = (p) => {
       const pr = Number(p.price) || 0;
       const priceLabel = pr > 0 ? `${Math.round(pr / 1000)}k` : '0đ';
-      const href = p.sheetUrl || `/ecom?product=${encodeURIComponent(p.id || '')}`;
-      return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" style="display:flex; align-items:baseline; justify-content:space-between; gap:6px; font-size:11.5px; color:#334155; text-decoration:none; line-height:1.38; break-inside:avoid; margin-bottom:6px;" onmouseover="this.style.color='#059669'" onmouseout="this.style.color='#334155'"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">• ${escapeHtml(p.name || 'File chưa đặt tên')}</span><span style="font-weight:700; color:#0f172a; flex-shrink:0;">${escapeHtml(priceLabel)}</span></a>`;
+      const prodCode = getEcomProdCode(p);
+      return `<div style="display:flex; align-items:baseline; justify-content:space-between; gap:6px; font-size:11.5px; color:#334155; line-height:1.38; break-inside:avoid; margin-bottom:6px;"><span style="display:flex; align-items:baseline; gap:5px; min-width:0; overflow:hidden;"><span style="font-size:10px; font-weight:600; color:#64748b; font-variant-numeric:tabular-nums; flex-shrink:0;">${escapeHtml(prodCode)}</span><span title="${escapeHtml(p.name || 'File chưa đặt tên')}" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(p.name || 'File chưa đặt tên')}</span></span><span style="font-weight:700; color:#0f172a; flex-shrink:0;">${escapeHtml(priceLabel)}</span></div>`;
     };
 
     const ADMIN_ECOM_SATELLITE = [
       {
         code: `ECOM-FILES • ${allFileProds.length} FILE`,
-        name: 'Kho File & Template (/ecom)',
+        name: 'Kho File Sheets & Mini App',
         files: allFileProds,
         emptyText: 'Chưa có file nào trong Kho',
       },
     ];
 
+    const ADMIN_COMPANY_INDUSTRIES = [
+      { id: 'b2b_trade', name: 'Thương mại B2B' },
+      { id: 'marketing_agency', name: 'Marketing Agency' },
+      { id: 'logistics_transport', name: 'Logistics & Vận tải' },
+      { id: 'construction_project', name: 'Xây dựng & Dự án' },
+      { id: 'manufacturing_factory', name: 'Sản xuất & Nhà máy' },
+    ];
+
     const ADMIN_DEPARTMENTS = [
-      { code: 'DEPT-HR', name: 'Phòng Nhân sự (HR)', apps: ['Tuyển dụng (ATS)', 'Hồ sơ & Hợp đồng', 'Chấm công, Ca & Lương'] },
-      { code: 'DEPT-SALES', name: 'Phòng Kinh doanh & CSKH', apps: ['CRM & Phễu bán hàng', 'Báo giá & Hợp đồng B2B', 'Hoa hồng & Bảo hành'] },
-      { code: 'DEPT-FIN', name: 'Phòng Kế toán & Tài chính', apps: ['Sổ quỹ & Đối soát NH', 'Công nợ Phải thu / trả', 'Hóa đơn điện tử & Thuế'] },
-      { code: 'DEPT-OPS', name: 'Kho vận, Mua hàng & SX', apps: ['Mua hàng NCC (PO)', 'Đa kho & Lô / Hạn dùng', 'Lệnh SX & Giá thành BOM'] },
-      { code: 'DEPT-ADM', name: 'Hành chính & Điều hành', apps: ['Đề xuất & Quy trình duyệt', 'Giao việc phòng ban', 'Tài sản & Kho SOP nội bộ'] },
+      {
+        code: 'DEPT-482915',
+        name: 'Phòng Nhân sự (HR)',
+        coreGroups: [
+          {
+            groupName: 'Tuyển dụng & Tiếp nhận',
+            modules: [
+              { name: 'Tin tuyển dụng & Hồ sơ ứng viên', done: false },
+              { name: 'Onboarding, Thử việc & Bàn giao', done: false },
+            ],
+          },
+          {
+            groupName: 'Hồ sơ, Hợp đồng & Kỷ luật',
+            modules: [
+              { name: 'Hồ sơ EMP- & Phân quyền', done: true },
+              { name: 'Hợp đồng LĐ, Phụ lục & Gia hạn', done: false },
+              { name: 'Khen thưởng, Vi phạm & Kỷ luật', done: false },
+            ],
+          },
+          {
+            groupName: 'Lịch ca, Chấm công & Phép',
+            modules: [
+              { name: 'Lịch làm việc, Ca kíp & OT', done: true },
+              { name: 'Chấm công GPS & Đơn nghỉ phép', done: true },
+            ],
+          },
+          {
+            groupName: 'Lương, Phúc lợi & Đánh giá',
+            modules: [
+              { name: 'Bảng lương & Phiếu lương tự động', done: true },
+              { name: 'BHXH, Thuế TNCN & Giảm trừ', done: false },
+              { name: 'KPI & Đánh giá nhân sự định kỳ', done: false },
+            ],
+          },
+        ],
+        industryToggles: [
+          { industryTag: 'Agency', name: 'Chia % hoa hồng theo chiến dịch', done: false },
+          { industryTag: 'Agency', name: 'Quản lý CTV & Freelancer theo task', done: false },
+          { industryTag: 'Xây dựng', name: 'Chấm công đội thợ theo công trình', done: true },
+          { industryTag: 'Xây dựng', name: 'Quản lý chứng chỉ an toàn lao động', done: false },
+          { industryTag: 'Sản xuất', name: 'Lương sản phẩm theo công đoạn', done: false },
+          { industryTag: 'Sản xuất', name: 'Chia ca kíp 3 ca (Ngày / Đêm)', done: false },
+        ],
+      },
+      {
+        code: 'DEPT-739204',
+        name: 'Phòng Kinh doanh & CSKH',
+        coreGroups: [
+          {
+            groupName: 'Lead & Pipeline Bán hàng',
+            modules: [
+              { name: 'Quản lý Lead & Cơ hội (CRM)', done: false },
+              { name: 'Lịch hẹn & Nhật ký chăm sóc', done: false },
+            ],
+          },
+          {
+            groupName: 'Báo giá, Đơn hàng & Hợp đồng',
+            modules: [
+              { name: 'Đơn hàng, Báo giá & VietQR', done: true },
+              { name: 'Hợp đồng B2B & Theo dõi gia hạn', done: false },
+            ],
+          },
+          {
+            groupName: 'Khách hàng & Công nợ',
+            modules: [
+              { name: 'Khách hàng, Nhóm chiết khấu & Nợ DEB-', done: true },
+              { name: 'Hạn mức công nợ & Nhắc nợ quá hạn', done: false },
+            ],
+          },
+          {
+            groupName: 'Chính sách & Hậu mãi',
+            modules: [
+              { name: 'Khuyến mãi, Hoa hồng Sales', done: true },
+              { name: 'Phiếu bảo hành, Đổi trả & Khiếu nại', done: false },
+            ],
+          },
+        ],
+        industryToggles: [
+          { industryTag: 'Thương mại B2B', name: 'Bảng giá sỉ bậc thang theo SL', done: false },
+          { industryTag: 'Thương mại B2B', name: 'Quản lý đại lý & Khu vực phân phối', done: false },
+          { industryTag: 'Agency', name: 'Quản lý Brief, Retainer & Nghiệm thu', done: false },
+          { industryTag: 'Agency', name: 'Báo giá gói dịch vụ & Pitching', done: false },
+          { industryTag: 'Logistics', name: 'Báo giá cước tuyến & Khách gửi', done: true },
+          { industryTag: 'Logistics', name: 'Quản lý hợp đồng vận chuyển định kỳ', done: false },
+        ],
+      },
+      {
+        code: 'DEPT-314826',
+        name: 'Kho vận, Mua hàng & SX',
+        coreGroups: [
+          {
+            groupName: 'Mua hàng & Nhà cung cấp',
+            modules: [
+              { name: 'Đề xuất mua (PR) & Đơn mua (PO)', done: false },
+              { name: 'So sánh báo giá & Công nợ NCC', done: true },
+            ],
+          },
+          {
+            groupName: 'Quản lý Kho & Tồn kho',
+            modules: [
+              { name: 'Nhập–Xuất–Kiểm kho STK-', done: true },
+              { name: 'Chuyển kho nội bộ & Đa kho', done: false },
+              { name: 'Quản lý Số lô, HSD & Vị trí kệ', done: false },
+            ],
+          },
+          {
+            groupName: 'Định mức & Sản xuất',
+            modules: [
+              { name: 'Công thức BOM, NVL MAT- & Lệnh SX', done: true },
+              { name: 'Bán thành phẩm SEM- & Hao hụt', done: true },
+              { name: 'Tính giá thành sản xuất thực tế', done: false },
+            ],
+          },
+          {
+            groupName: 'Giao nhận & Đối soát',
+            modules: [
+              { name: 'Điều phối ĐVVC & Bàn giao hàng', done: true },
+              { name: 'Đối soát chênh lệch kiểm kê', done: true },
+            ],
+          },
+        ],
+        industryToggles: [
+          { industryTag: 'Logistics', name: 'Điều phối xe, Chuyến & Bảo trì xe', done: false },
+          { industryTag: 'Logistics', name: 'Bảng kê hàng hóa & Đối soát COD', done: true },
+          { industryTag: 'Sản xuất', name: 'Kế hoạch MRP & Lịch chạy máy', done: false },
+          { industryTag: 'Sản xuất', name: 'Kiểm soát chất lượng (QC) đầu ra', done: false },
+          { industryTag: 'Thương mại B2B', name: 'Nhập khẩu, Tờ khai & Phân bổ kho', done: false },
+          { industryTag: 'Thương mại B2B', name: 'Quản lý Serial / IMEI xuất nhập', done: false },
+        ],
+      },
+      {
+        code: 'DEPT-864209',
+        name: 'Hành chính & Điều hành',
+        coreGroups: [
+          {
+            groupName: 'Phê duyệt & Văn bản',
+            modules: [
+              { name: 'Quy trình duyệt & Đề xuất đa cấp', done: false },
+              { name: 'Lưu trữ Công văn, Hợp đồng & Con dấu', done: false },
+            ],
+          },
+          {
+            groupName: 'Giao việc & Vận hành',
+            modules: [
+              { name: 'Giao việc phòng ban & Checklist', done: false },
+              { name: 'Ticket nội bộ & Thông báo toàn cty', done: true },
+            ],
+          },
+          {
+            groupName: 'Tài sản & Văn phòng phẩm',
+            modules: [
+              { name: 'Cấp phát Tài sản, Thiết bị & Bảo trì', done: false },
+              { name: 'Quản lý VPP, Đặt phòng & Xe công', done: false },
+            ],
+          },
+          {
+            groupName: 'Quy chuẩn & Kiểm soát',
+            modules: [
+              { name: 'Kho Quy trình SOP & Biểu mẫu chuẩn', done: false },
+              { name: 'Nhật ký hệ thống LOG- & Đa chi nhánh', done: true },
+            ],
+          },
+        ],
+        industryToggles: [
+          { industryTag: 'Agency', name: 'Lịch sản xuất nội dung & KPI phòng', done: false },
+          { industryTag: 'Agency', name: 'Quản lý thiết bị quay chụp & Studio', done: false },
+          { industryTag: 'Xây dựng', name: 'Hồ sơ pháp lý, An toàn lao động', done: false },
+          { industryTag: 'Xây dựng', name: 'Cấp phát bảo hộ & Máy công trình', done: false },
+          { industryTag: 'Sản xuất', name: 'Hồ sơ PCCC, Môi trường & Bảo trì máy', done: false },
+          { industryTag: 'Sản xuất', name: 'Kiểm định thiết bị & An toàn xưởng', done: false },
+        ],
+      },
+      {
+        code: 'DEPT-264918',
+        name: 'Phòng Marketing & Tăng trưởng',
+        coreGroups: [
+          {
+            groupName: 'Ngân sách & Quảng cáo',
+            modules: [
+              { name: 'Quản lý Ngân sách Ads (FB/TikTok)', done: false },
+              { name: 'Đo ROI chiến dịch, CPA & ROAS', done: false },
+            ],
+          },
+          {
+            groupName: 'Content & Thương hiệu',
+            modules: [
+              { name: 'Lịch đăng bài & Kho tài nguyên Content', done: false },
+              { name: 'Duyệt ấn phẩm, Banner & Brand Kit', done: false },
+            ],
+          },
+          {
+            groupName: 'KOC/KOL & Sự kiện',
+            modules: [
+              { name: 'Booking KOC/KOL & Nghiệm thu bài', done: false },
+              { name: 'Tổ chức Sự kiện, Workshop & Tài trợ', done: false },
+            ],
+          },
+          {
+            groupName: 'Phễu & Chuyển đổi',
+            modules: [
+              { name: 'Link Tracking, UTM & QR Chiến dịch', done: false },
+              { name: 'Đẩy Lead nóng tự động về Sales', done: false },
+            ],
+          },
+        ],
+        industryToggles: [
+          { industryTag: 'Agency', name: 'Báo cáo hiệu suất kênh cho Khách', done: false },
+          { industryTag: 'Agency', name: 'Quản lý tài khoản Ads đa khách hàng', done: false },
+          { industryTag: 'Thương mại B2B', name: 'Lead sự kiện, Hội chợ & Hội thảo B2B', done: false },
+          { industryTag: 'Thương mại B2B', name: 'Catalogue điện tử & Tài liệu Sales', done: false },
+        ],
+      },
+      {
+        code: 'DEPT-618352',
+        name: 'Phòng Dự án & Triển khai',
+        coreGroups: [
+          {
+            groupName: 'Lập kế hoạch & WBS',
+            modules: [
+              { name: 'Phân rã hạng mục (WBS) & Mốc giao', done: false },
+              { name: 'Phân công Task, Phụ thuộc & Deadline', done: false },
+            ],
+          },
+          {
+            groupName: 'Nguồn lực & Thời gian',
+            modules: [
+              { name: 'Timesheet nhân sự theo từng dự án', done: false },
+              { name: 'Cảnh báo quá tải & Trễ tiến độ', done: false },
+            ],
+          },
+          {
+            groupName: 'Nghiệm thu & Thanh toán',
+            modules: [
+              { name: 'Nghiệm thu từng đợt & Biên bản', done: false },
+              { name: 'Đề nghị thanh toán theo tiến độ', done: false },
+            ],
+          },
+          {
+            groupName: 'Rủi ro & Tài liệu',
+            modules: [
+              { name: 'Theo dõi Vấn đề, Phát sinh & Rủi ro', done: false },
+              { name: 'Lưu trữ hồ sơ & Tài liệu bàn giao', done: false },
+            ],
+          },
+        ],
+        industryToggles: [
+          { industryTag: 'Agency', name: 'Quản lý Sprint & Phê duyệt Creative', done: false },
+          { industryTag: 'Agency', name: 'Theo dõi Retainer & Số giờ còn lại', done: false },
+          { industryTag: 'Xây dựng', name: 'Nhật ký công trình & Nghiệm thu khối lượng', done: false },
+          { industryTag: 'Xây dựng', name: 'Quản lý thầu phụ & Tạm ứng vật tư', done: false },
+        ],
+      },
+      {
+        code: 'DEPT-947105',
+        name: 'Ban Giám đốc (Điều hành)',
+        coreGroups: [
+          {
+            groupName: 'Tài chính & Dòng tiền',
+            modules: [
+              { name: 'Dashboard Dòng tiền & P&L toàn cty', done: true },
+              { name: 'Công nợ Phải thu DEB- / Phải trả NCC', done: true },
+              { name: 'Dự báo dòng tiền & Xuất dữ liệu MISA', done: false },
+            ],
+          },
+          {
+            groupName: 'Hiệu suất & Mục tiêu',
+            modules: [
+              { name: 'OKR / KPI tất cả Phòng ban', done: false },
+              { name: 'So sánh Hiệu suất theo Chi nhánh', done: true },
+            ],
+          },
+          {
+            groupName: 'Phê duyệt & Ký số',
+            modules: [
+              { name: 'Duyệt chi, PO & Hợp đồng giá trị lớn', done: false },
+              { name: 'Phê duyệt Đề xuất nhân sự & Tăng lương', done: false },
+            ],
+          },
+          {
+            groupName: 'Kiểm soát rủi ro',
+            modules: [
+              { name: 'Nhật ký hệ thống LOG- đa chi nhánh', done: true },
+              { name: 'Cảnh báo thất thoát kho & Chênh lệch ca', done: true },
+            ],
+          },
+        ],
+        industryToggles: [
+          { industryTag: 'Logistics', name: 'Lãi lỗ theo Đầu xe & Tuyến chạy', done: false },
+          { industryTag: 'Logistics', name: 'Kiểm soát định mức nhiên liệu & Cước', done: false },
+          { industryTag: 'Sản xuất', name: 'Hiệu suất xưởng & Giá vốn thành phẩm', done: true },
+          { industryTag: 'Sản xuất', name: 'Tỷ lệ hao hụt NVL & Năng suất chuyền', done: false },
+        ],
+      },
     ];
 
     const ADMIN_MINI_WEBAPPS = [
       {
-        code: 'APP-102001',
+        code: 'APP-638491',
         version: 'v0.1.0',
         stage: 'Kế hoạch',
         name: 'Sổ Chu kỳ & Sức khỏe Phụ nữ',
@@ -12143,7 +12538,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         ],
       },
       {
-        code: 'APP-102002',
+        code: 'APP-915274',
         version: 'v0.1.0',
         stage: 'Kế hoạch',
         name: 'Nhắc Uống thuốc & Huyết áp / Đường huyết',
@@ -12157,31 +12552,153 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           'Gold: Con cái theo dõi từ xa trên máy mình',
         ],
       },
+      {
+        code: 'APP-482195',
+        version: 'v0.1.0',
+        stage: 'Kế hoạch',
+        name: 'Sổ Tích lũy Vàng & Giá vốn TB',
+        audience: 'Tích sản cá nhân',
+        pricing: 'Free + Gold 19k',
+        features: [
+          'Ghi 0.1 chỉ, 1 chỉ, 10 chỉ (9999 / SJC / 610)',
+          'Lưu tên tiệm vàng để bán lại không mất giá',
+          'Ghi tiền công chế tác & ảnh tem hóa đơn',
+          'Tính tổng số chỉ, giá vốn TB & lời/lỗ hiện tại',
+          'Gold: Khóa mã riêng tư & theo dõi nhiều loại',
+        ],
+      },
+      {
+        code: 'APP-735820',
+        version: 'v0.1.0',
+        stage: 'Kế hoạch',
+        name: 'Sổ Hụi & Lịch Đóng / Hốt Hụi',
+        audience: 'Người chơi hụi',
+        pricing: 'Free + Gold 19k',
+        features: [
+          'Theo dõi nhiều dây hụi ngày/tuần/tháng',
+          'Phân biệt hụi sống vs hụi chết (đã hốt)',
+          'Nhắc đúng ngày đóng & tổng tiền cần đóng',
+          'Tính lãi/lỗ thực tế từng dây hụi rõ ràng',
+          'Gold: Quản lý nhiều dây & link đối chiếu',
+        ],
+      },
+      {
+        code: 'APP-391648',
+        version: 'v0.1.0',
+        stage: 'Kế hoạch',
+        name: 'Sổ Mừng Cưới, Sinh nhật & Đối ứng Quà',
+        audience: 'Gia đình / Cá nhân',
+        pricing: 'Free + Gold 19k',
+        features: [
+          'Ghi ai mừng mình & mình đi mừng ai',
+          'Truy xuất đối ứng 2 chiều theo tên/nhóm bạn',
+          'Nhắc sinh nhật, thôi nôi, đám cưới sắp tới',
+          'Thống kê tổng chi đi tiệc theo năm',
+          'Gold: Đồng bộ 2 vợ chồng cùng xem',
+        ],
+      },
+      {
+        code: 'APP-842519',
+        version: 'v0.1.0',
+        stage: 'Kế hoạch',
+        name: 'Du lịch Nhóm: Lịch trình & Chia tiền',
+        audience: 'Nhóm bạn / Gia đình',
+        pricing: 'Free + Gold 19k',
+        features: [
+          'Lập lịch trình (Agenda) theo ngày/giờ & checklist',
+          'Ghi nhanh ai đã chi tiền ăn/vé/khách sạn',
+          'Thuật toán Min-Cash-Flow ít lệnh CK nhất',
+          'Tạo mã VietQR cá nhân thu tiền 1 chạm',
+          'Gold: Gửi link lịch trình chung & xuất PDF',
+        ],
+      },
+      {
+        code: 'APP-519304',
+        version: 'v0.1.0',
+        stage: 'Kế hoạch',
+        name: 'Lịch Cúng kiếng & Ngày Giỗ Âm lịch',
+        audience: 'Gia đình',
+        pricing: 'Free + Gold 19k',
+        features: [
+          'Quy đổi Âm ↔ Dương chuẩn thiên văn UTC+7',
+          'Nhắc ngày Giỗ, Rằm, Mùng 1 trước 3–7 ngày',
+          'Checklist đồ cúng & mâm cỗ từng năm',
+          'Lưu ghi chú chi phí & người tham dự',
+          'Gold: Đồng bộ nhắc lịch cho cả gia đình',
+        ],
+      },
+      {
+        code: 'APP-264781',
+        version: 'v0.1.0',
+        stage: 'Kế hoạch',
+        name: 'Kế hoạch Đám cưới 2 Người',
+        audience: 'Cặp đôi sắp cưới',
+        pricing: 'Free + Gold 19k',
+        features: [
+          'Dự toán chi phí cưới vs chi thực tế',
+          'Danh sách khách mời 2 họ & tình trạng gửi thiệp',
+          'Sơ đồ chia bàn tiệc theo nhóm khách',
+          'Checklist mốc 6 tháng → ngày cưới',
+          'Gold: Cô dâu & chú rể chỉnh chung real-time',
+        ],
+      },
+      {
+        code: 'APP-673912',
+        version: 'v0.1.0',
+        stage: 'Kế hoạch',
+        name: 'Tính Tín chỉ, GPA & Điểm Qua môn',
+        audience: 'Sinh viên ĐH',
+        pricing: 'Free + Gold 19k',
+        features: [
+          'Nhập môn học, số tín chỉ & điểm thành phần',
+          'Quy đổi chuẩn thang điểm 10 ↔ thang 4',
+          'Tính điểm tối thiểu cần đạt để qua môn / GPA',
+          'Đếm tín chỉ tích lũy vs tín chỉ còn thiếu',
+          'Gold: Lưu trọn 4–5 năm & xuất bảng điểm PDF',
+        ],
+      },
+      {
+        code: 'APP-904258',
+        version: 'v0.1.0',
+        stage: 'Kế hoạch',
+        name: 'Lịch Thể thao & Chia tiền Sân Cầu lông',
+        audience: 'Nhóm đánh cầu / Pickleball',
+        pricing: 'Free + Gold 19k',
+        features: [
+          'Điểm danh thành viên cố định & khách vãng lai',
+          'Tự chia tiền sân + ống cầu theo người đi buổi đó',
+          'Tạo mã VietQR thu tiền 1 chạm gửi nhóm Zalo',
+          'Theo dõi quỹ nhóm & công nợ từng buổi',
+          'Gold: Quản lý nhiều sân & bốc thăm chia cặp',
+        ],
+      },
     ];
 
     const industryOrgHtml = `
       <div class="wa-org-wrap">
-        <div class="wa-org-root-wrap" style="position: static; width: max-content; min-width: 100%; align-items: center;">
-          <div style="display:flex; align-items:stretch; justify-content:center; width:max-content; gap:0; margin: 0 auto 22px;">
-            <div style="width:1140px; flex-shrink:0; display:flex; flex-direction:column;">
+        <div style="display:grid; grid-template-columns:auto 48px auto 48px auto; grid-template-rows:auto auto; align-items:stretch; width:max-content; min-width:100%; margin:0 auto;">
+          <!-- HÀNG 1, CỘT 1: TRỤC 3 • KHO FILE SHEETS & MINI APP -->
+          <div style="grid-column:1; grid-row:1; display:flex; align-items:stretch; width:100%;">
+            <div style="width:1320px; flex-shrink:0; display:flex; flex-direction:column;">
               ${(() => {
                 const sat = ADMIN_ECOM_SATELLITE[0];
                 const previewList = sat.files.slice(0, 16);
                 const remainCount = Math.max(0, sat.files.length - previewList.length);
                 return `
-                <div class="wa-org-card is-root" style="width:100%; flex:1; display:grid; grid-template-columns:21% 1fr; gap:14px; align-items:stretch; padding:14px 16px;">
+                <div class="wa-org-card is-root" style="width:100%; height:100%; flex:1; display:grid; grid-template-columns:240px 1fr; gap:14px; align-items:stretch; padding:14px 16px;">
                   <div style="border-right:1px solid #f1f5f9; padding-right:14px; display:flex; flex-direction:column; justify-content:space-between;">
                     <div>
                       <div class="wa-org-code">
                         <span>TRỤC 3 &bull; /ECOM</span>
                         <a href="/ecom" target="_blank" rel="noopener" style="color:#059669; font-weight:700; text-decoration:none;">Mở /ecom ↗</a>
                       </div>
-                      <div class="wa-org-title" style="font-size:15px; margin-top:5px;">KHO FILE &amp; TEMPLATE</div>
+                      <div class="wa-org-title" style="font-size:14.5px; margin-top:5px;">KHO FILE SHEETS &amp; MINI APP</div>
+                      <div style="font-size:11px; font-weight:600; color:#0284c7; margin-top:4px;">Cá nhân &amp; Phễu 19k–149k</div>
                       ${remainCount > 0 ? `<div style="font-size:11px; font-weight:600; color:#64748b; margin-top:6px;">+ ${remainCount} file khác trong Kho →</div>` : ''}
                     </div>
                     <div class="wa-org-stats" style="grid-template-columns:repeat(2, 1fr); margin-top:12px;">
-                      <div><div class="wa-org-stat-lbl">Sản phẩm</div><div class="wa-org-stat-val">${sat.files.length} file</div></div>
-                      <div><div class="wa-org-stat-lbl">Trạng thái</div><div class="wa-org-stat-val" style="color:#059669;">Đang chạy</div></div>
+                      <div><div class="wa-org-stat-lbl">File Sheets</div><div class="wa-org-stat-val">${sat.files.length} file</div></div>
+                      <div><div class="wa-org-stat-lbl">Mini App</div><div class="wa-org-stat-val">${ADMIN_MINI_WEBAPPS.length} app</div></div>
                     </div>
                   </div>
                   <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:block; column-count:2; column-gap:22px;">
@@ -12191,196 +12708,315 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                 `;
               })()}
             </div>
-            <div style="width:32px; display:flex; align-items:center; flex-shrink:0;">
-              <div style="width:100%; height:1px; background:rgba(15, 23, 42, 0.24);"></div>
-            </div>
-            <div style="width:1760px; flex-shrink:0; display:flex; flex-direction:column; align-items:center; position:relative;">
-              <div class="wa-org-card is-root" style="width: 100%; flex: 1; display: grid; grid-template-columns: 360px 1fr; gap: 16px; align-items: stretch; padding: 14px 16px;">
-                <div style="border-right: 1px solid #f1f5f9; padding-right: 16px; display: flex; flex-direction: column; justify-content: space-between;">
+            <div class="wa-org-h-line" style="flex:1; align-self:center; min-width:0;"></div>
+          </div>
+
+          <!-- HÀNG 1, CỘT 2: ĐƯỜNG NỐI NGANG TRỤC 3 ↔ TRỤC 1 -->
+          <div style="grid-column:2; grid-row:1; display:flex; align-items:center;">
+            <div class="wa-org-h-line"></div>
+          </div>
+
+          <!-- HÀNG 1, CỘT 3: TRỤC 1 • TRỤC LÕI CHUNG -->
+          <div style="grid-column:3; grid-row:1; display:flex; align-items:stretch; width:100%;">
+            <div class="wa-org-h-line" style="flex:1; align-self:center; min-width:0;"></div>
+            <div style="width:1920px; flex-shrink:0; display:flex; flex-direction:column;">
+              <div class="wa-org-card is-root" style="width:100%; height:100%; flex:1; display:grid; grid-template-columns:340px 1fr; gap:16px; align-items:stretch; padding:14px 16px;">
+                <div style="border-right:1px solid #f1f5f9; padding-right:16px; display:flex; flex-direction:column; justify-content:space-between;">
                   <div>
                     <div class="wa-org-code" style="font-size:11px; font-weight:600; white-space:nowrap;">
-                      <span>FILE ĐI LÀM • CORE &bull; ${CORE_MASTER_VERSION}</span>
+                      <span>TRỤC 1 &bull; CORE ${escapeHtml(CORE_MASTER_VERSION)}</span>
                       <a href="/?industry=core" target="_blank" rel="noopener" style="color:#059669; font-weight:700; text-decoration:none;">Mở Core ↗</a>
                     </div>
-                    <div class="wa-org-title" style="font-size:14px; font-weight:700; line-height:1.35; margin-top:6px;">TRỤC LÕI CHUNG (${groupEntries.length} PHÂN HỆ)</div>
+                    <div class="wa-org-title" style="font-size:15px; font-weight:700; line-height:1.35; margin-top:6px;">TRỤC LÕI CHUNG</div>
+                    <div style="font-size:11px; font-weight:600; color:#059669; margin-top:4px; line-height:1.35;">Phần mềm Quản lý Quán / Shop / Xưởng (29 Ngành &bull; 0đ–99k/tháng)</div>
                   </div>
-                  <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); margin-top: 12px; gap: 8px;">
+                  <div class="wa-org-stats" style="grid-template-columns:repeat(3, 1fr); margin-top:12px; gap:8px;">
                     <div><div class="wa-org-stat-lbl" style="font-size:11px; font-weight:500;">Phân hệ Core</div><div class="wa-org-stat-val" style="font-size:12.5px; font-weight:700; white-space:nowrap;">${groupEntries.length} phân hệ</div></div>
-                    <div><div class="wa-org-stat-lbl" style="font-size:11px; font-weight:500;">Module Core</div><div class="wa-org-stat-val" style="font-size:12.5px; font-weight:700; white-space:nowrap;">${activeModsCount} module</div></div>
+                    <div><div class="wa-org-stat-lbl" style="font-size:11px; font-weight:500;">Module Core</div><div class="wa-org-stat-val" style="font-size:12.5px; font-weight:700; white-space:nowrap;">${activeModsCount}/${totalMods} module</div></div>
                     <div><div class="wa-org-stat-lbl" style="font-size:11px; font-weight:500;">Ngành áp dụng</div><div class="wa-org-stat-val" style="font-size:12.5px; font-weight:700; white-space:nowrap;">${catalogIndustries.length} L1 &bull; ${totalL2Count} L2</div></div>
                   </div>
-                  <div style="margin-top: 10px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center;">
+                  <div style="margin-top:10px; padding-top:9px; border-top:1px dashed #e2e8f0; display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; text-align:center;">
                     <div><div style="font-size:11px; color:#64748b; font-weight:500; white-space:nowrap;">${escapeHtml(SHARED_PRICING.free.label)}</div><div style="font-size:12px; font-weight:700; color:#0f172a;">${formatShortK(SHARED_PRICING.free.price)}</div></div>
                     <div><div style="font-size:11px; color:#64748b; font-weight:500; white-space:nowrap;">${escapeHtml(SHARED_PRICING.go.label)}</div><div style="font-size:12px; font-weight:700; color:#0f172a;">${formatShortK(SHARED_PRICING.go.price)}</div></div>
                     <div><div style="font-size:11px; color:#64748b; font-weight:500; white-space:nowrap;">${escapeHtml(SHARED_PRICING.plus.label)}</div><div style="font-size:12px; font-weight:700; color:#0f172a;">${formatShortK(SHARED_PRICING.plus.price)}</div></div>
                     <div><div style="font-size:11px; color:#059669; font-weight:600; white-space:nowrap;">${escapeHtml(SHARED_PRICING.pro.label)}</div><div style="font-size:12px; font-weight:700; color:#059669;">${formatShortK(SHARED_PRICING.pro.price)}</div></div>
                   </div>
                 </div>
-                <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns: repeat(${groupEntries.length}, minmax(240px, 1fr)); gap:0; align-items:start;">
-                  ${groupEntries.map(([gName, mods], idx) => `
-                    <div style="padding: 2px 12px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right: 1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
-                      <div style="font-size:12px; font-weight:700; color:#0f172a; margin-bottom:7px; white-space:nowrap;">
-                        ${escapeHtml(gName.replace(/^(Core \d+\s*[•·-]\s*|C\d+\.\s*)/i, ''))}
-                      </div>
-                      ${mods.map(m => `
-                        <div style="font-size:11.5px; font-weight:500; color:${m.active !== false ? '#334155' : '#94a3b8'}; display:flex; align-items:flex-start; gap:5px; line-height:1.45; margin-bottom:4px;">
-                          <span style="flex-shrink:0;">${m.active !== false ? '●' : '○'}</span>
-                          <span>${escapeHtml(m.name)}</span>
+                <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns:${groupEntries.map(([gName]) => (gName.includes('Core 6') ? 'minmax(220px, 1.15fr)' : 'minmax(185px, 1fr)')).join(' ')}; gap:0; align-items:start;">
+                  ${groupEntries.map(([gName, mods], idx) => {
+                    const isCore6 = gName.includes('Core 6') || mods.some((m) => Array.isArray(m.sharedIndCodes) && m.sharedIndCodes.length);
+                    const renderCoreItem = (m) => {
+                      const isDone = m.active !== false;
+                      const indNames = Array.isArray(m.sharedIndNames) ? m.sharedIndNames : [];
+                      const indCodes = Array.isArray(m.sharedIndCodes) ? m.sharedIndCodes : [];
+                      const indTooltip = indNames.length
+                        ? indNames.map((x) => `${x.indCode}: ${x.name}`).join(' | ')
+                        : indCodes.join(', ');
+                      return `
+                        <div title="${escapeHtml(indTooltip)}" style="font-size:11.5px; font-weight:600; color:${isDone ? '#059669' : '#d97706'}; line-height:1.45; margin-bottom:4px; min-width:0;">
+                          ${escapeHtml(m.name)}
                         </div>
-                      `).join('')}
-                    </div>
-                  `).join('')}
+                      `;
+                    };
+                    if (isCore6) {
+                      const doneMods = mods.filter((m) => m.active !== false);
+                      return `
+                        <div style="padding:2px 12px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right:1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
+                          <div style="font-size:12px; font-weight:700; color:#0f172a; margin-bottom:7px; white-space:normal; line-height:1.3;">
+                            ${escapeHtml(gName)}
+                          </div>
+                          ${doneMods.map(renderCoreItem).join('')}
+                        </div>
+                      `;
+                    }
+                    return `
+                      <div style="padding:2px 12px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right:1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
+                        <div style="font-size:12px; font-weight:700; color:#0f172a; margin-bottom:7px; white-space:normal; line-height:1.3;">
+                          ${escapeHtml(gName)}
+                        </div>
+                        ${mods.map(renderCoreItem).join('')}
+                      </div>
+                    `;
+                  }).join('')}
                 </div>
               </div>
-              <div class="wa-org-stem-down" style="position:absolute; bottom:-22px; left:50%; transform:translateX(-50%);"></div>
             </div>
-            <div style="width:32px; display:flex; align-items:center; flex-shrink:0;">
-              <div style="width:100%; height:1px; background:rgba(15, 23, 42, 0.24);"></div>
-            </div>
-            <div style="width:1480px; flex-shrink:0; display:flex; flex-direction:column;">
-              <div class="wa-org-card is-root" style="width:100%; flex:1; display:grid; grid-template-columns:260px 1fr; gap:16px; align-items:stretch; padding:14px 16px;">
+            <div class="wa-org-h-line" style="flex:1; align-self:center; min-width:0;"></div>
+          </div>
+
+          <!-- HÀNG 1, CỘT 4: ĐƯỜNG NỐI NGANG TRỤC 1 ↔ TRỤC 2 -->
+          <div style="grid-column:4; grid-row:1; display:flex; align-items:center;">
+            <div class="wa-org-h-line"></div>
+          </div>
+
+          <!-- HÀNG 1, CỘT 5: TRỤC 2 • PHÒNG BAN CHUYÊN MÔN -->
+          <div style="grid-column:5; grid-row:1; display:flex; align-items:stretch; width:100%;">
+            <div class="wa-org-h-line" style="flex:1; align-self:center; min-width:0;"></div>
+            <div style="width:1060px; flex-shrink:0; display:flex; flex-direction:column;">
+              <div class="wa-org-card is-root" style="width:100%; height:100%; flex:1; display:grid; grid-template-columns:300px 1fr; gap:16px; align-items:stretch; padding:14px 16px;">
                 <div style="border-right:1px solid #f1f5f9; padding-right:14px; display:flex; flex-direction:column; justify-content:space-between;">
                   <div>
                     <div class="wa-org-code">
-                      <span>TRỤC 2 &bull; PHÒNG BAN</span>
-                      <span style="color:#64748b; font-weight:600;">Kế hoạch GĐ 2</span>
+                      <span>TRỤC 2 &bull; PHÒNG BAN (GĐ 2)</span>
+                      <span style="color:#d97706; font-weight:700;">ERP tinh gọn</span>
                     </div>
                     <div class="wa-org-title" style="font-size:15px; margin-top:5px;">PHÒNG BAN CHUYÊN MÔN</div>
+                    <div style="font-size:11px; font-weight:600; color:#d97706; margin-top:4px; line-height:1.35;">Phần mềm Quản trị Công ty &amp; Phòng ban</div>
                   </div>
                   <div class="wa-org-stats" style="grid-template-columns:repeat(2, 1fr); margin-top:12px;">
                     <div><div class="wa-org-stat-lbl">Phòng ban</div><div class="wa-org-stat-val">${ADMIN_DEPARTMENTS.length} phòng</div></div>
-                    <div><div class="wa-org-stat-lbl">Phân khúc</div><div class="wa-org-stat-val">Công ty</div></div>
+                    <div><div class="wa-org-stat-lbl">Ngành Công ty</div><div class="wa-org-stat-val">${ADMIN_COMPANY_INDUSTRIES.length} ngành (Hướng B)</div></div>
                   </div>
                 </div>
-                <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns:repeat(${ADMIN_DEPARTMENTS.length}, minmax(210px, 1fr)); gap:0; align-items:start;">
-                  ${ADMIN_DEPARTMENTS.map((dept, idx) => `
-                    <div style="padding:2px 8px; min-width:0; ${idx < ADMIN_DEPARTMENTS.length - 1 ? 'border-right:1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === ADMIN_DEPARTMENTS.length - 1 ? 'padding-right:0;' : ''}">
-                      <div style="font-size:11.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">
-                        ${escapeHtml(dept.name)}
+                <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start;">
+                  <div>
+                    <div style="font-size:11.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">Ngành Công ty mục tiêu (Hướng B)</div>
+                    ${ADMIN_COMPANY_INDUSTRIES.map((ci) => `
+                      <div style="font-size:11.5px; font-weight:500; color:#334155; display:flex; align-items:center; gap:5px; line-height:1.45; margin-bottom:3px;">
+                        <span style="color:#d97706; flex-shrink:0;">◆</span>
+                        <span>${escapeHtml(ci.name)}</span>
                       </div>
-                      ${dept.apps.map(a => `
-                        <div style="font-size:11.5px; font-weight:500; color:#334155; display:flex; align-items:flex-start; gap:5px; line-height:1.42; margin-bottom:3px;">
-                          <span style="flex-shrink:0;">●</span>
-                          <span>${escapeHtml(a)}</span>
-                        </div>
-                      `).join('')}
-                    </div>
-                  `).join('')}
+                    `).join('')}
+                  </div>
+                  <div style="border-left:1px solid #f1f5f9; padding-left:14px;">
+                    <div style="font-size:11.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">${ADMIN_DEPARTMENTS.length} Phòng ban trực thuộc (Hướng A + B)</div>
+                    ${ADMIN_DEPARTMENTS.map((dept) => `
+                      <div style="font-size:11.5px; font-weight:500; color:#334155; display:flex; align-items:baseline; justify-content:space-between; gap:6px; line-height:1.45; margin-bottom:3px;">
+                        <span>&bull; ${escapeHtml(dept.name)}</span>
+                        <span style="font-size:10.5px; font-weight:700; color:#64748b; flex-shrink:0;">${escapeHtml(dept.code)}</span>
+                      </div>
+                    `).join('')}
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-        <div class="wa-org-branches" style="display:grid; grid-template-columns:repeat(${Math.ceil(catalogIndustries.length / 2)}, 268px); align-items:stretch; gap:24px 14px; width:max-content; max-width:none; margin:0 auto;">
-          ${catalogIndustries.map((rawInd, indIdx) => {
-            const perRow = Math.ceil(catalogIndustries.length / 2);
-            const rowIdx = Math.floor(indIdx / perRow);
-            const posInRow = indIdx % perRow;
-            const isRowFirst = posInRow === 0;
-            const isRowLast = posInRow === perRow - 1 || indIdx === catalogIndustries.length - 1;
-            const defaultInd = DEFAULT_INDUSTRIES.find(d => d.id === rawInd.id);
-            const ind = normalizeIndustryCatalogItem(rawInd, defaultInd);
-            const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
-            const stage = ind.stage || bp.stage || 'Sẵn sàng';
-            const isReady = stage === 'Sẵn sàng' || stage === 'Đang chạy';
-            const indCode = FIXED_IND_CODES[ind.id] || ind.indCode || 'IND-990001';
-            const l2List = Array.isArray(ind.l2Names) && ind.l2Names.length
-              ? ind.l2Names
-              : (defaultInd && Array.isArray(defaultInd.l2Names) ? defaultInd.l2Names : []);
-            const unitText = ind.unit || bp.unit || 'Cái / Phần';
-            const doneFeatures = Array.isArray(ind.doneFeatures) ? ind.doneFeatures : [];
-            const planFeatures = Array.isArray(ind.planFeatures) ? ind.planFeatures : [];
-            return `
-              <div class="wa-org-branch ${isRowFirst ? 'is-row-first' : ''} ${isRowLast ? 'is-row-last' : ''}" data-row-idx="${rowIdx}" style="display:flex; flex-direction:column; height:100%;">
-                <div class="wa-org-card" style="${isReady ? '' : 'border: 1.5px dashed #f59e0b; '}flex:1; display:flex; flex-direction:column;">
-                  <div class="wa-org-code">
-                    <span>${escapeHtml(indCode)} &bull; ${escapeHtml(ind.version || 'v1.0.0')}</span>
-                    <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#d97706'}; font-weight:700; text-decoration:none;">${isReady ? 'Mở xem ↗' : 'Kế hoạch'}</a>
-                  </div>
-                  <div class="wa-org-title" title="${escapeHtml(ind.name)}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(ind.name)}</div>
-                  <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0;">
-                    <div style="display: grid; grid-template-columns: 62px 1fr; align-items: baseline; gap: 6px; font-size: 11.5px; min-width: 0;">
-                      <span style="color:#64748b; font-size:11px; font-weight:500; white-space:nowrap;">Đơn vị mẫu:</span>
-                      <span title="${escapeHtml(unitText)}" style="font-weight:500; color:#0f172a; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">${escapeHtml(unitText)}</span>
-                    </div>
-                    ${doneFeatures.length ? `
-                      <div style="display: grid; grid-template-columns: 62px 1fr; align-items: start; gap: 6px; font-size: 11px; line-height: 1.38; min-height: 2.76em; min-width: 0;">
-                        <span style="color:#64748b; font-weight:500; white-space:nowrap;">Đã có:</span>
-                        <span title="${escapeHtml(doneFeatures.join(', '))}" style="color:#059669; font-weight:600; text-align:left; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-width:0;">${escapeHtml(doneFeatures.join(', '))}</span>
+
+          <!-- HÀNG 2, CỘT 1: NHÁNH DỌC TRỤC 3 (CHỈ MINI WEB APP) -->
+          <div style="grid-column:1; grid-row:2; display:flex; flex-direction:column; align-items:center; align-self:start;">
+            <div class="wa-org-stem-down"></div>
+            <div class="wa-org-branches is-scoped" style="display:grid; grid-template-columns:repeat(5, 268px); gap:22px 14px; align-items:stretch; width:max-content; margin:0 auto;">
+              ${ADMIN_MINI_WEBAPPS.map((app, appIdx) => {
+                const perRow = 5;
+                const rowIdx = Math.floor(appIdx / perRow);
+                const posInRow = appIdx % perRow;
+                const isRowFirst = posInRow === 0;
+                const isRowLast = posInRow === perRow - 1 || appIdx === ADMIN_MINI_WEBAPPS.length - 1;
+                return `
+                  <div class="wa-org-branch is-scoped-item ${isRowFirst ? 'is-row-first' : ''} ${isRowLast ? 'is-row-last' : ''}" data-row-idx="${rowIdx}" style="width:268px; display:flex; flex-direction:column; height:100%;">
+                    <div class="wa-org-card" style="display:flex; flex-direction:column; flex:1;">
+                      <div class="wa-org-code">
+                        <span>${escapeHtml(app.code)} &bull; ${escapeHtml(app.version)}</span>
+                        <a href="/ecom?app=${encodeURIComponent(app.code)}" target="_blank" rel="noopener" style="color:#059669; font-weight:700; text-decoration:none;">Mở xem ↗</a>
                       </div>
-                    ` : ''}
-                    ${planFeatures.length ? `
-                      <div style="display: grid; grid-template-columns: 62px 1fr; align-items: start; gap: 6px; font-size: 11px; line-height: 1.38; min-height: 2.76em; min-width: 0;">
-                        <span style="color:#64748b; font-weight:500; white-space:nowrap;">Kế hoạch:</span>
-                        <span title="${escapeHtml(planFeatures.join(', '))}" style="color:#d97706; font-weight:600; text-align:left; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-width:0;">${escapeHtml(planFeatures.join(', '))}</span>
-                      </div>
-                    ` : ''}
-                    <div style="padding-top: 6px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; flex: 1; min-width: 0;">
-                      <div class="wa-org-acc-trigger" data-acc-row="${rowIdx}" title="Bấm để mở/thu gọn tất cả card cùng hàng" style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em;">
-                        <span>Ngành Cấp 2</span>
-                        <span class="wa-org-acc-arrow">▾</span>
-                      </div>
-                      <div class="wa-org-l2-body">
-                        ${l2List.length > 0
-                          ? l2List.map((l2Name) => `<div title="${escapeHtml(l2Name)}" style="font-size: 11.5px; font-weight: 500; color: #334155; line-height: 1.38; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">&bull; ${escapeHtml(l2Name)}</div>`).join('')
-                          : '<div style="font-size: 11.5px; color: #94a3b8;">Dùng chung bộ từ ngữ &amp; dữ liệu chuẩn Lõi</div>'}
+                      <div class="wa-org-title" title="${escapeHtml(app.name)}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(app.name)}</div>
+                      <div class="wa-org-sublist" style="margin-top:9px; padding-top:9px; border-top:1px dashed #e2e8f0; display:flex; flex-direction:column; gap:5px; flex:1; min-width:0;">
+                        <div style="display:grid; grid-template-columns:64px 1fr; align-items:baseline; gap:6px; font-size:11.5px; min-width:0;">
+                          <span style="color:#64748b; font-size:11px; font-weight:500; white-space:nowrap;">Đối tượng:</span>
+                          <span style="font-weight:500; color:#0f172a; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">${escapeHtml(app.audience)}</span>
+                        </div>
+                        <div style="display:grid; grid-template-columns:64px 1fr; align-items:baseline; gap:6px; font-size:11.5px; min-width:0;">
+                          <span style="color:#64748b; font-size:11px; font-weight:500; white-space:nowrap;">Gói phí:</span>
+                          <span style="font-weight:600; color:#059669; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">${escapeHtml(app.pricing)}</span>
+                        </div>
+                        <div style="padding-top:6px; border-top:1px dashed #e2e8f0; display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; margin-top:2px;">
+                          <div style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:2px; line-height:1.3;">Tính năng (${app.features.length})</div>
+                          ${app.features.map((f) => `<div style="font-size:11.5px; font-weight:600; color:#d97706; line-height:1.4; margin-bottom:2px;">${escapeHtml(f)}</div>`).join('')}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-        <div style="width:max-content; margin:24px auto 0; padding-top:18px; border-top:1.5px dashed #cbd5e1; display:flex; flex-direction:column; align-items:flex-start;">
-          <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
-            <span style="font-size:11px; font-weight:700; color:#7c3aed; background:#f5f3ff; border:1px solid #ddd6fe; padding:3px 9px; border-radius:99px; letter-spacing:0.03em;">TRỤC 1 • MINI WEB APP (${ADMIN_MINI_WEBAPPS.length} DEMO)</span>
-            <span style="font-size:11.5px; color:#64748b;">Mô hình Free + 1 gói Gold duy nhất • Chạy chung nền tảng Gmail &amp; VietQR</span>
+                `;
+              }).join('')}
+            </div>
           </div>
-          <div style="display:grid; grid-template-columns:repeat(${ADMIN_MINI_WEBAPPS.length}, 268px); gap:14px; align-items:stretch;">
-            ${ADMIN_MINI_WEBAPPS.map((app) => `
-              <div class="wa-org-card" style="border:1.5px dashed #c4b5fd; border-bottom:3px solid #7c3aed; display:flex; flex-direction:column; min-height:290px;">
-                <div class="wa-org-code">
-                  <span>${escapeHtml(app.code)} &bull; ${escapeHtml(app.version)}</span>
-                  <span style="color:#d97706; font-weight:700; font-size:10.5px;">${escapeHtml(app.stage)}</span>
-                </div>
-                <div class="wa-org-title" title="${escapeHtml(app.name)}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(app.name)}</div>
-                <div class="wa-org-sublist" style="margin-top:9px; padding-top:9px; border-top:1px dashed #e2e8f0; display:flex; flex-direction:column; gap:6px; flex:1; min-width:0;">
-                  <div style="font-size:12px; color:#334155; display:flex; justify-content:space-between; gap:6px; min-width:0;">
-                    <span style="color:#64748b; flex-shrink:0;">Đối tượng:</span>
-                    <span style="font-weight:600; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(app.audience)}</span>
+
+          <!-- HÀNG 2, CỘT 2: SPACER -->
+          <div style="grid-column:2; grid-row:2;"></div>
+
+          <!-- HÀNG 2, CỘT 3: NHÁNH DỌC TRỤC 1 (THUẦN 29 NHÓM NGÀNH IND-) -->
+          <div style="grid-column:3; grid-row:2; display:flex; flex-direction:column; align-items:center; align-self:start;">
+            <div class="wa-org-stem-down"></div>
+            <div class="wa-org-branches" style="display:grid; grid-template-columns:repeat(${Math.ceil(catalogIndustries.length / 3)}, 316px); align-items:stretch; gap:24px 14px; width:max-content; max-width:none; margin:0 auto;">
+              ${catalogIndustries.map((rawInd, indIdx) => {
+                const perRow = Math.ceil(catalogIndustries.length / 3);
+                const rowIdx = Math.floor(indIdx / perRow);
+                const posInRow = indIdx % perRow;
+                const isRowFirst = posInRow === 0;
+                const isRowLast = posInRow === perRow - 1 || indIdx === catalogIndustries.length - 1;
+                const defaultInd = DEFAULT_INDUSTRIES.find(d => d.id === rawInd.id);
+                const ind = normalizeIndustryCatalogItem(rawInd, defaultInd);
+                const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
+                const stage = ind.stage || bp.stage || 'Sẵn sàng';
+                const isReady = stage === 'Sẵn sàng' || stage === 'Đang chạy';
+                const indCode = FIXED_IND_CODES[ind.id] || ind.indCode || 'IND-990001';
+                const l2List = Array.isArray(ind.l2Names) && ind.l2Names.length
+                  ? ind.l2Names
+                  : (defaultInd && Array.isArray(defaultInd.l2Names) ? defaultInd.l2Names : []);
+                const unitText = ind.unit || bp.unit || 'Cái / Phần';
+                const doneFeatures = (Array.isArray(ind.doneFeatures) && ind.doneFeatures.length)
+                  ? ind.doneFeatures
+                  : ((defaultInd && Array.isArray(defaultInd.doneFeatures) && defaultInd.doneFeatures.length) ? defaultInd.doneFeatures : ['Full 8 Core chuẩn']);
+                const planFeatures = (Array.isArray(ind.planFeatures) && ind.planFeatures.length)
+                  ? ind.planFeatures
+                  : ((defaultInd && Array.isArray(defaultInd.planFeatures) && defaultInd.planFeatures.length) ? defaultInd.planFeatures : ['Mở rộng theo ngành']);
+                return `
+                  <div class="wa-org-branch ${isRowFirst ? 'is-row-first' : ''} ${isRowLast ? 'is-row-last' : ''}" data-row-idx="${rowIdx}" style="display:flex; flex-direction:column; height:100%;">
+                    <div class="wa-org-card" data-ind-acc-row="${rowIdx}" title="Nhấp vào thẻ để xem/ẩn danh sách Ngành Cấp 2" style="cursor:pointer; ${isReady ? '' : 'border: 1.5px dashed #f59e0b; '}flex:1; display:flex; flex-direction:column;">
+                      <div class="wa-org-code">
+                        <span>${escapeHtml(indCode)} &bull; ${escapeHtml(ind.version || 'v1.0.0')}</span>
+                        <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#d97706'}; font-weight:700; text-decoration:none;">${isReady ? 'Mở xem ↗' : 'Kế hoạch'}</a>
+                      </div>
+                      <div class="wa-org-title" title="${escapeHtml(ind.name)}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(ind.name)}</div>
+                      <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0;">
+                        <div style="display:flex; flex-direction:column; gap:2px; flex:1; min-width:0;">
+                          ${doneFeatures.map((feat) => `<div style="font-size:11.5px; font-weight:600; color:#059669; line-height:1.4;">${escapeHtml(feat)}</div>`).join('')}
+                          ${planFeatures.map((feat) => `<div style="font-size:11.5px; font-weight:600; color:#d97706; line-height:1.4;">${escapeHtml(feat)}</div>`).join('')}
+                        </div>
+                        <div class="wa-org-l2-body" style="padding-top: 6px; border-top: 1px solid #f1f5f9; margin-top: 4px;">
+                          ${l2List.length > 0
+                            ? l2List.map((l2Name) => `<div title="${escapeHtml(l2Name)}" style="font-size: 11.5px; font-weight: 500; color: #334155; line-height: 1.38; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">&bull; ${escapeHtml(l2Name)}</div>`).join('')
+                            : '<div style="font-size: 11.5px; color: #94a3b8;">Dùng chung bộ từ ngữ &amp; dữ liệu chuẩn Lõi</div>'}
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                  <div style="font-size:12px; color:#334155; display:flex; justify-content:space-between; gap:6px; min-width:0;">
-                    <span style="color:#64748b; flex-shrink:0;">Gói phí:</span>
-                    <span style="font-weight:700; color:#7c3aed; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(app.pricing)}</span>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- HÀNG 2, CỘT 4: SPACER -->
+          <div style="grid-column:4; grid-row:2;"></div>
+
+          <!-- HÀNG 2, CỘT 5: NHÁNH DỌC TRỤC 2 (5 CARD PHÒNG BAN: HƯỚNG A + B) -->
+          <div style="grid-column:5; grid-row:2; display:flex; flex-direction:column; align-items:center; align-self:start;">
+            <div class="wa-org-stem-down"></div>
+            <div class="wa-org-branches is-scoped" style="display:grid; grid-template-columns:repeat(${ADMIN_DEPARTMENTS.length}, 256px); align-items:stretch; gap:22px 14px; width:max-content; margin:0 auto;">
+              ${ADMIN_DEPARTMENTS.map((dept, deptIdx) => {
+                const perRow = ADMIN_DEPARTMENTS.length;
+                const rowIdx = Math.floor(deptIdx / perRow);
+                const posInRow = deptIdx % perRow;
+                const isRowFirst = posInRow === 0;
+                const isRowLast = posInRow === perRow - 1 || deptIdx === ADMIN_DEPARTMENTS.length - 1;
+                const allDeptMods = [
+                  ...(dept.coreGroups || []).flatMap((cg) => cg.modules || []),
+                  ...(dept.industryToggles || []),
+                ];
+                const doneCount = allDeptMods.filter((m) => m && m.done).length;
+                const deptVersion = dept.version || (doneCount === 0 ? 'v0.1.0' : (doneCount === allDeptMods.length ? 'v2.0.0' : 'v1.0.0'));
+                return `
+                  <div class="wa-org-branch is-scoped-item ${isRowFirst ? 'is-row-first' : ''} ${isRowLast ? 'is-row-last' : ''}" data-row-idx="${rowIdx}" style="width:256px; display:flex; flex-direction:column; height:100%;">
+                    <div class="wa-org-card" style="display:flex; flex-direction:column; flex:1;">
+                      <div class="wa-org-code">
+                        <span>${escapeHtml(dept.code)} &bull; ${escapeHtml(deptVersion)}</span>
+                        <a href="/?department=${encodeURIComponent(dept.code)}" target="_blank" rel="noopener" style="color:#059669; font-weight:700; text-decoration:none;">Mở xem ↗</a>
+                      </div>
+                      <div class="wa-org-title" title="${escapeHtml(dept.name)}">${escapeHtml(dept.name)}</div>
+                      <div class="wa-org-sublist" style="margin-top:9px; padding-top:9px; border-top:1px dashed #e2e8f0; display:flex; flex-direction:column; gap:8px; flex:1; min-width:0;">
+                        ${dept.coreGroups.map((cg) => `
+                          <div>
+                            <div style="font-size:13.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;">${escapeHtml(cg.groupName)}</div>
+                            ${cg.modules.map((mod) => `
+                              <div style="font-size:11.5px; font-weight:600; color:${mod.done ? '#059669' : '#d97706'}; line-height:1.4; margin-bottom:2px;">
+                                ${escapeHtml(mod.name)}
+                              </div>
+                            `).join('')}
+                          </div>
+                        `).join('')}
+                        ${dept.industryToggles && dept.industryToggles.length ? (() => {
+                          const indToggleGroups = [];
+                          const seenTag = new Map();
+                          dept.industryToggles.forEach((tg) => {
+                            const key = tg.industryTag || 'Ngành mở rộng';
+                            if (!seenTag.has(key)) {
+                              const grp = { groupName: key, modules: [] };
+                              seenTag.set(key, grp);
+                              indToggleGroups.push(grp);
+                            }
+                            seenTag.get(key).modules.push(tg);
+                          });
+                          return `
+                            <div style="padding-top:6px; border-top:1px dashed #e2e8f0; margin-top:auto; display:flex; flex-direction:column; gap:8px;">
+                              ${indToggleGroups.map((ig) => `
+                                <div>
+                                  <div style="font-size:13.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;">${escapeHtml(ig.groupName)}</div>
+                                  ${ig.modules.map((tg) => `
+                                    <div style="font-size:11.5px; font-weight:600; color:${tg.done ? '#059669' : '#d97706'}; line-height:1.4; margin-bottom:2px;">
+                                      ${escapeHtml(tg.name)}
+                                    </div>
+                                  `).join('')}
+                                </div>
+                              `).join('')}
+                            </div>
+                          `;
+                        })() : ''}
+                      </div>
+                    </div>
                   </div>
-                  <div style="padding-top:6px; border-top:1px solid #f1f5f9; display:flex; flex-direction:column; gap:4px; flex:1; min-width:0;">
-                    <div style="font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.03em;">Tính năng (${app.features.length})</div>
-                    ${app.features.map((f) => `<div title="${escapeHtml(f)}" style="font-size:11.5px; font-weight:500; color:#334155; line-height:1.38; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">&bull; ${escapeHtml(f)}</div>`).join('')}
-                  </div>
-                </div>
-              </div>
-            `).join('')}
+                `;
+              }).join('')}
+            </div>
           </div>
         </div>
       </div>
     `;
 
-    const indTag = `TRỤC 1 • ${catalogIndustries.length} NHÓM (${totalL2Count} L2)`;
+    const indTag = `TRỤC 1 • QUÁN / SHOP / XƯỞNG (${catalogIndustries.length} NHÓM • ${totalL2Count} L2)`;
     const chunkSize = Math.max(1, Math.ceil(catalogIndustries.length / 3));
     const hubSatellites = [
-      { angle: -152, radius: 270, color: '#059669', tag: indTag, title: `Nhóm 1–${chunkSize}`, lines: [catalogIndustries.slice(0, 4).map((i) => i.name).join(', '), catalogIndustries.slice(4, chunkSize).map((i) => i.name).join(', '), `${activeModsCount} Module Core dùng chung`] },
-      { angle: -112, radius: 270, color: '#059669', tag: indTag, title: `Nhóm ${chunkSize + 1}–${chunkSize * 2}`, lines: [catalogIndustries.slice(chunkSize, chunkSize + 4).map((i) => i.name).join(', '), catalogIndustries.slice(chunkSize + 4, chunkSize * 2).map((i) => i.name).join(', '), `${activeModsCount} Module Core dùng chung`] },
-      { angle: -68, radius: 270, color: '#059669', tag: indTag, title: `Nhóm ${chunkSize * 2 + 1}–${catalogIndustries.length}`, lines: [catalogIndustries.slice(chunkSize * 2, chunkSize * 2 + 4).map((i) => i.name).join(', '), catalogIndustries.slice(chunkSize * 2 + 4).map((i) => i.name).join(', '), `+ ${ADMIN_MINI_WEBAPPS.length} Mini Web App Demo`] },
+      { angle: -152, radius: 270, color: '#059669', tag: indTag, title: `Nhóm 1–${chunkSize}`, lines: [catalogIndustries.slice(0, 4).map((i) => i.name).join(', '), catalogIndustries.slice(4, chunkSize).map((i) => i.name).join(', '), `${activeModsCount}/${totalMods} Module Core dùng chung`] },
+      { angle: -112, radius: 270, color: '#059669', tag: indTag, title: `Nhóm ${chunkSize + 1}–${chunkSize * 2}`, lines: [catalogIndustries.slice(chunkSize, chunkSize + 4).map((i) => i.name).join(', '), catalogIndustries.slice(chunkSize + 4, chunkSize * 2).map((i) => i.name).join(', '), `${activeModsCount}/${totalMods} Module Core dùng chung`] },
+      { angle: -68, radius: 270, color: '#059669', tag: indTag, title: `Nhóm ${chunkSize * 2 + 1}–${catalogIndustries.length}`, lines: [catalogIndustries.slice(chunkSize * 2, chunkSize * 2 + 4).map((i) => i.name).join(', '), catalogIndustries.slice(chunkSize * 2 + 4).map((i) => i.name).join(', '), `${activeModsCount}/${totalMods} Module Core dùng chung`] },
       ...ADMIN_DEPARTMENTS.slice(0, 5).map((dept, i) => ({
         angle: [-25, 12, 48, 90, 132][i],
         radius: [290, 300, 290, 265, 285][i],
         color: '#d97706',
-        tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)',
+        tag: 'TRỤC 2 • CÔNG TY & PHÒNG BAN (GĐ 2)',
         title: dept.name,
-        lines: dept.apps.slice(0, 2),
+        lines: (dept.coreGroups[0]?.modules || []).slice(0, 2).map((m) => m.name),
       })),
-      { angle: 170, radius: 295, color: '#0284c7', tag: `TRỤC 3 • KHO FILE (${allFileProds.length} FILE)`, title: 'Kho File & Template (/ecom)', lines: allFileProds.slice(0, 2).map((p) => p.name || 'Template Google Sheets') },
+      { angle: 170, radius: 295, color: '#0284c7', tag: 'TRỤC 3 • KHO FILE SHEETS & MINI APP', title: 'Kho File & Mini App (/ecom)', lines: [`${allFileProds.length} File Sheets & Template`, `${ADMIN_MINI_WEBAPPS.length} Mini Web App Demo`] },
       { angle: -180, radius: 295, color: '#7c3aed', tag: 'DỊCH VỤ MAY ĐO', title: 'Thiết kế hệ thống riêng', lines: ['custom.html • May đo DN', 'Chuẩn hóa quy trình & dữ liệu'] },
     ];
     // Spread 10 satellites evenly around 360deg (starting from top-left -144deg)
@@ -12415,7 +13051,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           <div class="wa-org-card is-root" style="position:absolute; left:${cx}px; top:${cy}px; transform:translate(-50%, -50%); width:212px; height:212px; border-radius:999px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:18px; border:2.5px solid #059669; z-index:4;">
             <div style="font-size:10.5px; font-weight:700; color:#059669; letter-spacing:0.04em;">CORE ${escapeHtml(CORE_MASTER_VERSION)}</div>
             <div style="font-family:'Montserrat','Inter',sans-serif; font-size:16px; font-weight:800; color:#0f172a; margin-top:4px; line-height:1.2;">FILE ĐI LÀM</div>
-            <div style="font-size:11.5px; font-weight:600; color:#475569; margin-top:6px; line-height:1.4;">5 Phân hệ &bull; ${totalMods} Module<br/>Gmail &bull; VietQR &bull; Firestore</div>
+            <div style="font-size:11.5px; font-weight:600; color:#475569; margin-top:6px; line-height:1.4;">${groupEntries.length} Phân hệ &bull; ${totalMods} Module<br/>Gmail &bull; VietQR &bull; Firestore</div>
             <a href="/?industry=core" target="_blank" rel="noopener" style="margin-top:8px; font-size:11px; font-weight:700; color:#059669; text-decoration:none;">Mở Core ↗</a>
           </div>
 
@@ -12505,11 +13141,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           moved = false;
           return;
         }
-        const accTrigger = e.target.closest('.wa-org-acc-trigger');
-        if (accTrigger) {
-          const rowIdx = accTrigger.getAttribute('data-acc-row');
-          const rowBranches = orgWrapEl.querySelectorAll(`.wa-org-branch[data-row-idx="${rowIdx}"]`);
-          const shouldOpen = !accTrigger.closest('.wa-org-branch')?.classList.contains('is-row-open');
+        if (e.target.closest('a')) return;
+        const indCard = e.target.closest('.wa-org-card[data-ind-acc-row]');
+        if (indCard) {
+          const rowIdx = indCard.getAttribute('data-ind-acc-row');
+          const branchEl = indCard.closest('.wa-org-branch');
+          const branchesContainer = indCard.closest('.wa-org-branches');
+          const rowBranches = (branchesContainer || orgWrapEl).querySelectorAll(`.wa-org-branch[data-row-idx="${rowIdx}"]`);
+          const shouldOpen = !branchEl?.classList.contains('is-row-open');
           rowBranches.forEach((b) => b.classList.toggle('is-row-open', shouldOpen));
         }
       }, true);
@@ -13020,13 +13659,6 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         const found = catalogIndustries.find(c => c.id === id);
         return found ? found.name : id;
       });
-      const resolvedBtypes = Array.isArray(item.businessTypes) && item.businessTypes.length
-        ? item.businessTypes
-        : inferDefaultBusinessTypes(inds[0] || 'retail_fnb');
-      const btTagHtml = resolvedBtypes.map((bt) => {
-        const defBt = BUSINESS_TYPE_DEFS.find((b) => b.id === bt);
-        return defBt ? `<span style="font-size:10.5px; font-weight:700; color:${defBt.color}; background:${defBt.color}12; padding:1px 6px; border-radius:4px;">${defBt.shortLabel}</span>` : '';
-      }).join(' ');
       const quotaTable = {
         free: { maxProd: 200, maxOrd: 1500, maxStaff: 2, maxBranch: 1, maxWarehouse: 1 },
         go: { maxProd: 600, maxOrd: 4000, maxStaff: 4, maxBranch: 1, maxWarehouse: 1 },
@@ -13141,7 +13773,6 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             <div style="font-weight:600; color:#0f172a; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
               ${escapeHtml((indLabels.length ? indLabels : ['Chưa gắn ngành']).join(' • '))}
             </div>
-            <div style="font-size:11px; color:#0f172a; margin-top:3px; display:flex; align-items:center; gap:4px; flex-wrap:wrap;">${btTagHtml}</div>
           </td>
           <td style="min-width:190px;">
             <div style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
@@ -13258,7 +13889,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         if (cfgData.industryVersions && typeof cfgData.industryVersions === 'object') {
           catalogIndustries = catalogIndustries.map((ind) => ({
             ...ind,
-            version: cfgData.industryVersions[ind.id] || ind.version,
+            version: pickNewerSemver(cfgData.industryVersions[ind.id], ind.version),
           }));
         }
         try {
@@ -13281,7 +13912,37 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     if (typeof firebase === 'undefined' || !firebase.firestore) return;
     const db = firebase.firestore();
     const appId = getSelectedAppId();
-    const todayKey = new Date().toISOString().slice(0, 10);
+    const toLocalYmd = (ms) => {
+      if (!ms) return '';
+      const dt = new Date(ms);
+      if (Number.isNaN(dt.getTime())) return '';
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    };
+    const toMs = (ts) => {
+      if (!ts) return 0;
+      if (typeof ts.toMillis === 'function') return ts.toMillis();
+      if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+      const m = new Date(ts).getTime();
+      return Number.isNaN(m) ? 0 : m;
+    };
+    const fmtTelemetryDateTime = (ms, fallbackDateStr) => {
+      if (ms > 0) {
+        const dt = new Date(ms);
+        if (!Number.isNaN(dt.getTime())) {
+          const hh = String(dt.getHours()).padStart(2, '0');
+          const min = String(dt.getMinutes()).padStart(2, '0');
+          const dd = String(dt.getDate()).padStart(2, '0');
+          const mm = String(dt.getMonth() + 1).padStart(2, '0');
+          const yyyy = dt.getFullYear();
+          return `${hh}:${min} • ${dd}/${mm}/${yyyy}`;
+        }
+      }
+      if (fallbackDateStr && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDateStr)) {
+        return fallbackDateStr.split('-').reverse().join('/');
+      }
+      return fallbackDateStr || '-';
+    };
+    const todayKey = toLocalYmd(Date.now());
     try {
       const [cfgSnap, telSnap, entSnap, usersSnap] = await Promise.all([
         db.collection('webapp_config').doc(appId).get(),
@@ -13319,14 +13980,20 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const cfg = cfgSnap.exists ? cfgSnap.data() : { freeBetaMode: true };
       if (betaToggle) betaToggle.checked = cfg.freeBetaMode !== false;
 
-      let signins = 0, activated = 0, dau = 0, quotaHits = 0;
+      let signins = 0, newSigninsToday = 0, activated = 0, dau = 0, quotaHits = 0;
       const telRows = [];
       telSnap.forEach(doc => {
         const d = doc.data() || {};
         signins += 1;
         if (d.activated) activated += 1;
-        const lastDate = (d.meta && d.meta.lastActiveDate) || d.lastActiveDate;
-        if (lastDate === todayKey) dau += 1;
+        const firstMs = toMs(d.firstSeenAt);
+        if ((d.meta && d.meta.firstSeenDate === todayKey) || (firstMs > 0 && toLocalYmd(firstMs) === todayKey)) {
+          newSigninsToday += 1;
+        }
+        const lastMs = toMs(d.lastSeenAt) || toMs(d.updatedAt);
+        const lastDate = String((d.meta && d.meta.lastActiveDate) || d.lastActiveDate || '').trim();
+        const isActiveToday = (lastMs > 0 && toLocalYmd(lastMs) === todayKey) || lastDate === todayKey;
+        if (isActiveToday) dau += 1;
         const hitQuota = Boolean((d.meta && d.meta.quotaHit) || (d.quotaHits || 0) > 0);
         if (hitQuota) quotaHits += 1;
 
@@ -13343,12 +14010,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           }
           displayUid = `USR-${String(100000 + h).padStart(6, '0')}`;
         }
-        const fmtDate = lastDate && /^\d{4}-\d{2}-\d{2}$/.test(lastDate)
-          ? lastDate.split('-').reverse().join('/')
-          : (lastDate || '-');
+        const fmtDate = fmtTelemetryDateTime(lastMs, lastDate);
+        const sortMs = lastMs || (lastDate && /^\d{4}-\d{2}-\d{2}$/.test(lastDate) ? new Date(`${lastDate}T00:00:00`).getTime() : 0);
         const sessions = Number(d.sessionsCount || 1);
+        const dailySessionsToday = (d.meta && d.meta.dailySessionsDate === todayKey && Number(d.meta.dailySessionsCount) > 0)
+          ? Number(d.meta.dailySessionsCount)
+          : 0;
         telRows.push({
-          sortKey: lastDate || '',
+          sortMs,
           html: `
             <tr>
               <td>
@@ -13359,8 +14028,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                   <span>• v${escapeHtml(String(d.version || '1.0.0').replace(/^v/i, ''))}</span>
                 </div>
               </td>
-              <td style="font-weight:600; color:#334155; font-variant-numeric:tabular-nums;">${sessions} phiên</td>
-              <td style="color:${lastDate === todayKey ? '#059669' : '#475569'}; font-weight:${lastDate === todayKey ? '600' : '500'};">${escapeHtml(fmtDate)}${lastDate === todayKey ? ' (Hôm nay)' : ''}</td>
+              <td style="font-weight:600; color:#334155; font-variant-numeric:tabular-nums;">
+                <div>${sessions} phiên</div>
+                ${dailySessionsToday > 0 ? `<div style="font-size:11px; font-weight:500; color:#059669; margin-top:2px;">+${dailySessionsToday} hôm nay</div>` : ''}
+              </td>
+              <td style="color:${isActiveToday ? '#059669' : '#475569'}; font-weight:${isActiveToday ? '600' : '500'}; font-variant-numeric:tabular-nums;">${escapeHtml(fmtDate)}${isActiveToday ? ' (Hôm nay)' : ''}</td>
               <td>
                 <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; font-weight:500; color:${d.activated ? '#059669' : '#64748b'};">
                   <span class="wa-status-dot" style="background:${d.activated ? '#10b981' : '#cbd5e1'};"></span>
@@ -13377,7 +14049,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           `
         });
       });
-      telRows.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+      telRows.sort((a, b) => (b.sortMs || 0) - (a.sortMs || 0));
       const telBody = document.getElementById('waTelemetryBody');
       if (telBody) {
         telBody.innerHTML = telRows.length
@@ -13387,6 +14059,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const actRate = signins > 0 ? Math.round((activated / signins) * 100) : 0;
       const setEl = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
       setEl('waMetricSignins', String(signins));
+      setEl('waMetricSigninsToday', `+${newSigninsToday} hôm nay`);
       setEl('waMetricActivated', `${activated} (${actRate}%)`);
       setEl('waMetricDau', String(dau));
       setEl('waMetricQuotaHits', String(quotaHits));
@@ -13478,13 +14151,29 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         return Number.isNaN(m) ? 0 : m;
       };
 
+      const isValidRealEmail = (em) => {
+        const s = String(em || '').trim().toLowerCase();
+        return Boolean(s && s.includes('@') && !s.endsWith('@phone.filedilam.vn'));
+      };
+      const isStrictVerified = (verified, email, verifiedFor) => {
+        const em = String(email || '').trim().toLowerCase();
+        const vf = String(verifiedFor || '').trim().toLowerCase();
+        return Boolean(verified && isValidRealEmail(em) && (!vf || vf === em));
+      };
+
       entSnap.forEach(doc => {
         const d = doc.data() || {};
         const appInfo = (d.apps && d.apps[appId]) || {};
+        const entLinkedEmail = String(d.linkedEmail || '').trim().toLowerCase();
+        const entVerifiedFor = String(d.linkedEmailVerifiedFor || '').trim().toLowerCase();
+        const entVerified = isStrictVerified(d.linkedEmailVerified, entLinkedEmail, entVerifiedFor);
         mergedMap.set(doc.id, {
           uid: doc.id,
           email: d.email || '',
           displayName: d.displayName || '',
+          linkedEmail: isValidRealEmail(entLinkedEmail) ? entLinkedEmail : '',
+          linkedEmailVerified: entVerified,
+          linkedEmailVerifiedFor: entVerified ? (entVerifiedFor || entLinkedEmail) : '',
           blocked: Boolean(d.blocked || appInfo.blocked),
           apps: d.apps || {},
           signedUpMs: toMs(d.createdAt) || toMs(appInfo.updatedAt),
@@ -13503,10 +14192,27 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         const meta = t.meta || {};
         const firstMs = toMs(t.firstSeenAt);
         const lastMs = toMs(t.lastSeenAt) || toMs(t.updatedAt);
+        const metaLinkedEmail = String(meta.linkedEmail || '').trim().toLowerCase();
+        const metaVerifiedFor = String(meta.linkedEmailVerifiedFor || '').trim().toLowerCase();
+        const metaVerified = isStrictVerified(meta.linkedEmailVerified, metaLinkedEmail, metaVerifiedFor);
         const existing = mergedMap.get(uid);
         if (existing) {
           existing.email = existing.email || meta.email || '';
           existing.displayName = existing.displayName || meta.displayName || '';
+          if (isValidRealEmail(metaLinkedEmail)) {
+            if (!existing.linkedEmail) {
+              existing.linkedEmail = metaLinkedEmail;
+              existing.linkedEmailVerified = metaVerified;
+              existing.linkedEmailVerifiedFor = metaVerified ? (metaVerifiedFor || metaLinkedEmail) : '';
+            } else if (existing.linkedEmail === metaLinkedEmail && !existing.linkedEmailVerified && metaVerified) {
+              existing.linkedEmailVerified = true;
+              existing.linkedEmailVerifiedFor = metaVerifiedFor || metaLinkedEmail;
+            } else if (!existing.linkedEmailVerified && metaVerified) {
+              existing.linkedEmail = metaLinkedEmail;
+              existing.linkedEmailVerified = true;
+              existing.linkedEmailVerifiedFor = metaVerifiedFor || metaLinkedEmail;
+            }
+          }
           existing.signedUpMs = firstMs || existing.signedUpMs;
           existing.lastLoginMs = Math.max(existing.lastLoginMs || 0, lastMs || 0);
           existing.sessionsCount = Number(t.sessionsCount || 0);
@@ -13517,6 +14223,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             uid,
             email: meta.email || '',
             displayName: meta.displayName || '',
+            linkedEmail: isValidRealEmail(metaLinkedEmail) ? metaLinkedEmail : '',
+            linkedEmailVerified: metaVerified,
+            linkedEmailVerifiedFor: metaVerified ? (metaVerifiedFor || metaLinkedEmail) : '',
             blocked: false,
             apps: { [appId]: { tier: 'free', industries: ['retail_fnb'], lastOrderId: '-' } },
             signedUpMs: firstMs,

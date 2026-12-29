@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bluetooth, Check, Copy, ExternalLink, Printer } from 'lucide-react';
-import { buildVietQrUrl, resolvePaperSizeForDocType } from '../services/quota';
+import { TICKET_STATUSES } from '../services/industryPresets';
+import { buildVietQrUrl, expandOrderItemsToLabels, resolvePaperSizeForDocType } from '../services/quota';
 import { loadShopBrand } from '../services/shopTheme';
 import { numberToVietnameseWords } from '../services/vnNumberWords';
 import { findBankByBin } from './BankPicker';
@@ -12,12 +13,22 @@ const PAPER_WIDTHS = {
   A6: 'max-w-[400px]',
   A5: 'max-w-[540px]',
   A4: 'max-w-[720px]',
+  '50x30': 'max-w-[280px]',
+  '40x30': 'max-w-[240px]',
 };
+
+const LABEL_PAPER_OPTIONS = ['50x30', '40x30'];
+
+function isLabelPaperSize(size) {
+  const clean = String(size || '').trim().toLowerCase();
+  return clean === '50x30' || clean === '40x30';
+}
 
 const VALID_DOC_TYPES = new Set([
   'sales_receipt',
   'provisional',
   'delivery',
+  'label',
   'return',
   'stock_in',
   'cash_in',
@@ -29,6 +40,7 @@ const DOC_TITLES = {
   sales_receipt: 'HÓA ĐƠN THANH TOÁN',
   provisional: 'PHIẾU TẠM TÍNH',
   delivery: 'PHIẾU GIAO HÀNG',
+  label: 'TEM NHÃN / TEM LY',
   return: 'PHIẾU TRẢ / HOÀN HÀNG',
   stock_in: 'PHIẾU NHẬP HÀNG',
   cash_in: 'PHIẾU THU',
@@ -40,6 +52,7 @@ const DRAWER_TITLES = {
   sales_receipt: 'Hóa đơn thanh toán',
   provisional: 'Phiếu tạm tính',
   delivery: 'Phiếu giao hàng',
+  label: 'In tem từng ly / sản phẩm',
   return: 'Phiếu trả / hoàn hàng',
   stock_in: 'Phiếu nhập hàng',
   cash_in: 'Phiếu thu tiền',
@@ -92,6 +105,20 @@ function formatVnd(n) {
 
 function formatVndAscii(n) {
   return `${new Intl.NumberFormat('vi-VN').format(Number(n) || 0)}d`;
+}
+
+function formatDateOnlyVn(val) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  return s;
+}
+
+function resolveTicketStatusLabel(statusId) {
+  if (!statusId) return '';
+  const found = TICKET_STATUSES.find((s) => s.id === statusId);
+  return found ? found.label : String(statusId);
 }
 
 function formatPayLabel(doc) {
@@ -266,6 +293,42 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
   const displayShop = shopName || meta.shopName || 'FILE DI LAM POS';
   const timeStr = formatOrderTimestamp(doc.createdAt || doc.dateStr || doc.date);
 
+  if (resolvedType === 'label') {
+    const labels = expandOrderItemsToLabels(doc);
+    if (labels.length === 0) {
+      return [
+        displayShop.toUpperCase(),
+        'TEM NHAN / TEM LY',
+        `Ma: ${doc.id || '-'} | ${timeStr}`,
+        line,
+        '(Khong co san pham de in tem)',
+      ].join('\n');
+    }
+    const labelBlocks = labels.map((lbl) => {
+      const headLeft = lbl.sttLabel || lbl.orderId || '#1';
+      const headRight = `${lbl.index}/${lbl.totalLabels}`;
+      const modParts = [lbl.size, lbl.sugar, lbl.ice].filter(Boolean);
+      const hasFnbMods = Boolean(modParts.length > 0 || lbl.toppings);
+      const retailParts = [
+        !hasFnbMods && lbl.price > 0 ? formatVndAscii(lbl.price) : '',
+        !hasFnbMods && lbl.sku ? `SKU: ${lbl.sku}` : '',
+        lbl.expiryDate ? `HSD: ${formatDateOnlyVn(lbl.expiryDate)}` : '',
+      ].filter(Boolean);
+      return [
+        `${headLeft} | ${headRight}${lbl.timeLabel ? ` | ${lbl.timeLabel}` : ''}`,
+        `${displayShop.toUpperCase()}${lbl.channelOrTable ? ` - ${lbl.channelOrTable}` : ''}`,
+        line,
+        lbl.name,
+        ...(modParts.length > 0 ? [modParts.join(' - ')] : []),
+        ...(lbl.toppings ? [`+ ${lbl.toppings}`] : []),
+        ...(lbl.note ? [`* ${lbl.note}`] : []),
+        ...(retailParts.length > 0 ? [retailParts.join(' | ')] : []),
+        line,
+      ].join('\n');
+    });
+    return labelBlocks.join('\n\x0c\n');
+  }
+
   if (resolvedType === 'cash_in' || resolvedType === 'cash_out') {
     const isOut = resolvedType === 'cash_out';
     const amount = Math.max(0, Number(doc.amount ?? doc.total ?? 0));
@@ -366,6 +429,46 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
     ].join('\n');
   }
 
+  const hasTicketInfo = Boolean(
+    doc.ticketStatus || doc.returnDate || doc.returnTime || doc.conditionNotes
+  );
+  const ticketLines = hasTicketInfo
+    ? [
+        line,
+        'PHIEU NHAN & HEN TRA',
+        ...(doc.ticketStatus
+          ? [`Trang thai: ${resolveTicketStatusLabel(doc.ticketStatus)}`]
+          : []),
+        ...(doc.returnTime || doc.returnDate
+          ? [`Hen tra: ${[doc.returnTime, formatDateOnlyVn(doc.returnDate)].filter(Boolean).join(' ')}`]
+          : []),
+        ...(doc.conditionNotes ? [`Tinh trang nhan: ${doc.conditionNotes}`] : []),
+      ]
+    : [];
+
+  const sessionLines =
+    Array.isArray(doc.sessionPackageSummary) && doc.sessionPackageSummary.length > 0
+      ? [
+          line,
+          'THE LIEU TRINH / GOI BUOI',
+          ...doc.sessionPackageSummary.flatMap((pkg) => {
+            if (!pkg || typeof pkg !== 'object') return [];
+            const total = Math.max(0, Math.floor(Number(pkg.totalSessions) || 0));
+            const used = Math.max(0, Math.min(total, Math.floor(Number(pkg.usedSessions) || 0)));
+            const rem =
+              pkg.remainingSessions !== undefined
+                ? Math.max(0, Math.floor(Number(pkg.remainingSessions) || 0))
+                : Math.max(0, total - used);
+            const hsd = formatDateOnlyVn(pkg.expiryDate || '');
+            return [
+              `${pkg.packageName || 'Goi lieu trinh'}`,
+              `  Da dung ${used}/${total} buoi - Con ${rem} buoi`,
+              ...(hsd ? [`  HSD: ${hsd}`] : []),
+            ];
+          }),
+        ]
+      : [];
+
   const rows = [
     displayShop.toUpperCase(),
     ...(meta.shopAddress ? [meta.shopAddress] : []),
@@ -409,6 +512,8 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
           `STK: ${workspace.accountNo}${workspace.accountName ? ` - ${workspace.accountName}` : ''}`,
         ]
       : []),
+    ...ticketLines,
+    ...sessionLines,
     line,
     ...(meta.receiptFooter ? [meta.receiptFooter] : []),
     ...(meta.receiptWifi ? [`Wi-Fi: ${meta.receiptWifi}`] : []),
@@ -441,7 +546,14 @@ export function DocumentPrintPreview({
     [shopBrand, workspace, preset]
   );
 
-  const safePaper = PAPER_WIDTHS[paperSize] ? paperSize : 'K80';
+  const normalizedPaper = isLabelPaperSize(paperSize)
+    ? String(paperSize || '').trim().toLowerCase()
+    : String(paperSize || '').trim().toUpperCase();
+  const safePaper = PAPER_WIDTHS[normalizedPaper]
+    ? normalizedPaper
+    : resolvedType === 'label'
+    ? '50x30'
+    : 'K80';
   const isLargePaper = safePaper === 'A4' || safePaper === 'A5';
   const formattedTime = formatOrderTimestamp(
     srcDoc.createdAt || srcDoc.dateStr || srcDoc.date
@@ -542,6 +654,179 @@ export function DocumentPrintPreview({
     </div>
   );
 
+  const hasTicketBlock = Boolean(
+    srcDoc.ticketStatus || srcDoc.returnDate || srcDoc.returnTime || srcDoc.conditionNotes
+  );
+  const sessionSummaryList = Array.isArray(srcDoc.sessionPackageSummary)
+    ? srcDoc.sessionPackageSummary.filter((item) => item && typeof item === 'object')
+    : [];
+
+  const renderTicketBlock = () => {
+    if (!hasTicketBlock) return null;
+    const ticketLabel = resolveTicketStatusLabel(srcDoc.ticketStatus);
+    const returnSchedule = [srcDoc.returnTime, formatDateOnlyVn(srcDoc.returnDate)]
+      .filter(Boolean)
+      .join(' ');
+    return (
+      <div className="py-2 my-2 border-y border-dashed border-slate-300 text-[11px] space-y-1 text-left">
+        <div className="font-bold text-slate-900 uppercase tracking-wide">
+          Phiếu nhận &amp; Hẹn trả
+        </div>
+        {ticketLabel && (
+          <div className="flex justify-between gap-2">
+            <span className="text-slate-600">Trạng thái:</span>
+            <span className="font-semibold text-slate-900">{ticketLabel}</span>
+          </div>
+        )}
+        {returnSchedule && (
+          <div className="flex justify-between gap-2 tabular-nums">
+            <span className="text-slate-600">Hẹn trả:</span>
+            <span className="font-semibold text-slate-900">{returnSchedule}</span>
+          </div>
+        )}
+        {srcDoc.conditionNotes && (
+          <div className="text-slate-800">
+            <span className="text-slate-600">Tình trạng nhận: </span>
+            <span>{srcDoc.conditionNotes}</span>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderSessionPackageBlock = () => {
+    if (sessionSummaryList.length === 0) return null;
+    return (
+      <div className="py-2 my-2 border-y border-dashed border-slate-300 text-[11px] space-y-1.5 text-left">
+        <div className="font-bold text-slate-900 uppercase tracking-wide">
+          Thẻ liệu trình / Gói buổi
+        </div>
+        <div className="space-y-1">
+          {sessionSummaryList.map((pkg, idx) => {
+            const total = Math.max(0, Math.floor(Number(pkg.totalSessions) || 0));
+            const used = Math.max(0, Math.min(total, Math.floor(Number(pkg.usedSessions) || 0)));
+            const remaining =
+              pkg.remainingSessions !== undefined
+                ? Math.max(0, Math.floor(Number(pkg.remainingSessions) || 0))
+                : Math.max(0, total - used);
+            const hsd = formatDateOnlyVn(pkg.expiryDate || '');
+            return (
+              <div key={pkg.packageId || idx} className="space-y-0.5">
+                <div className="font-semibold text-slate-900">
+                  {pkg.packageName || 'Gói liệu trình'}
+                </div>
+                <div className="text-slate-700 tabular-nums">
+                  Đã dùng {used}/{total} buổi • Còn {remaining} buổi
+                </div>
+                {hsd && <div className="text-slate-600 tabular-nums">HSD: {hsd}</div>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  // 0. TEM NHÃN / TEM LY (50x30 / 40x30)
+  if (resolvedType === 'label') {
+    const labels = expandOrderItemsToLabels(srcDoc);
+    const is40x30 = safePaper === '40x30';
+    const stickerSizeCls = is40x30 ? 'w-[220px] min-h-[165px]' : 'w-[265px] min-h-[159px]';
+
+    if (labels.length === 0) {
+      return (
+        <div className="py-8 text-center text-xs text-slate-600">
+          Chưa có sản phẩm trong đơn hàng để tạo tem nhãn.
+        </div>
+      );
+    }
+
+    return (
+      <div className="fdl-label-list flex flex-col items-center gap-3">
+        {labels.map((lbl) => {
+          const modifierParts = [lbl.size, lbl.sugar, lbl.ice].filter(Boolean);
+          const hasFnbModifiers = Boolean(modifierParts.length > 0 || lbl.toppings);
+          const orderHead =
+            lbl.sttLabel && lbl.orderId && lbl.sttLabel !== lbl.orderId
+              ? `${lbl.sttLabel} • ${lbl.orderId}`
+              : lbl.sttLabel || lbl.orderId || '#1';
+          const hsdFormatted = lbl.expiryDate ? formatDateOnlyVn(lbl.expiryDate) : '';
+          const showRetailFooter = !hasFnbModifiers || Boolean(hsdFormatted);
+
+          return (
+            <div
+              key={`${lbl.index}-${lbl.sku || lbl.name}`}
+              className={`fdl-label-sticker ${stickerSizeCls} bg-white border border-slate-300 rounded-md p-2.5 shadow-2xs text-slate-900 flex flex-col justify-between gap-1`}
+            >
+              <div>
+                <div className="fdl-label-meta flex items-center justify-between gap-1.5 text-[11px] leading-tight">
+                  <span className="font-mono font-bold text-slate-900 truncate">{orderHead}</span>
+                  <span className="font-mono font-bold text-slate-900 shrink-0 tabular-nums">
+                    {lbl.index}/{lbl.totalLabels}
+                  </span>
+                </div>
+                <div className="fdl-label-meta flex items-center justify-between gap-1.5 text-[11px] text-slate-700 border-b border-dashed border-slate-300 pb-1 mt-0.5 leading-tight">
+                  <span className="truncate font-medium">
+                    {meta.shopName}
+                    {lbl.channelOrTable ? ` • ${lbl.channelOrTable}` : ''}
+                  </span>
+                  {lbl.timeLabel && (
+                    <span className="shrink-0 tabular-nums font-medium">{lbl.timeLabel}</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex-1 flex flex-col justify-center py-0.5 min-w-0">
+                <div className="fdl-label-title text-xs font-bold text-slate-900 leading-snug line-clamp-2">
+                  {lbl.name}
+                </div>
+                {modifierParts.length > 0 && (
+                  <div className="fdl-label-meta text-[11px] font-semibold text-slate-900 leading-snug mt-0.5">
+                    {modifierParts.join(' • ')}
+                  </div>
+                )}
+                {lbl.toppings && (
+                  <div className="fdl-label-meta text-[11px] text-slate-800 leading-snug">
+                    + {lbl.toppings}
+                  </div>
+                )}
+                {lbl.note && (
+                  <div className="fdl-label-meta text-[11px] italic text-slate-700 leading-snug">
+                    * {lbl.note}
+                  </div>
+                )}
+              </div>
+
+              {showRetailFooter && (
+                <div className="fdl-label-meta flex items-center justify-between gap-1.5 border-t border-dashed border-slate-200 pt-1 text-[11px] leading-tight">
+                  {!hasFnbModifiers ? (
+                    <>
+                      <span className="font-bold text-slate-900 tabular-nums">
+                        {lbl.price > 0 ? formatVnd(lbl.price) : ''}
+                      </span>
+                      <span className="font-mono text-slate-700 truncate">
+                        {[
+                          lbl.sku ? `Mã: ${lbl.sku}` : '',
+                          hsdFormatted ? `HSD: ${hsdFormatted}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-slate-700 tabular-nums">
+                      HSD: {hsdFormatted}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   // 1. PHIẾU GIAO HÀNG
   if (resolvedType === 'delivery') {
     const items = Array.isArray(srcDoc.items) ? srcDoc.items : [];
@@ -629,6 +914,8 @@ export function DocumentPrintPreview({
             <div className="mt-2">Chữ ký người nhận</div>
           </div>
         </div>
+        {renderTicketBlock()}
+        {renderSessionPackageBlock()}
         {renderFooter()}
       </div>
     );
@@ -1359,6 +1646,9 @@ export function DocumentPrintPreview({
         )}
       </div>
 
+      {renderTicketBlock()}
+      {renderSessionPackageBlock()}
+
       {qrUrl && (
         <div className="flex flex-col items-center my-2 pt-3 border-t border-dashed border-slate-300">
           <div className="p-1.5 rounded-xl border border-slate-200 bg-white">
@@ -1423,17 +1713,25 @@ export default function ReceiptModal({
     setActiveDocType(resolvePrintDocType(docType, order, docData));
   }, [docType, order, docData]);
 
-  const configuredPaperSize = useMemo(
-    () => resolvePaperSizeForDocType(activeDocType, workspace, initialPaperSize),
-    [
-      activeDocType,
-      initialPaperSize,
-      workspace?.printPaperSizesByType?.[activeDocType],
-      workspace?.printConfig?.printPaperSizesByType?.[activeDocType],
-      workspace?.printPaperSize,
-      workspace?.printConfig?.paperSize,
-    ]
-  );
+  const configuredPaperSize = useMemo(() => {
+    if (activeDocType === 'label') {
+      const labelOverride = isLabelPaperSize(initialPaperSize) ? initialPaperSize : '';
+      const resolved = resolvePaperSizeForDocType('label', workspace, labelOverride);
+      return isLabelPaperSize(resolved) ? resolved : '50x30';
+    }
+    const nonLabelOverride = isLabelPaperSize(initialPaperSize) ? '' : initialPaperSize;
+    const resolved = resolvePaperSizeForDocType(activeDocType, workspace, nonLabelOverride);
+    return isLabelPaperSize(resolved)
+      ? resolvePaperSizeForDocType(activeDocType, workspace, '')
+      : resolved;
+  }, [
+    activeDocType,
+    initialPaperSize,
+    workspace?.printPaperSizesByType?.[activeDocType],
+    workspace?.printConfig?.printPaperSizesByType?.[activeDocType],
+    workspace?.printPaperSize,
+    workspace?.printConfig?.paperSize,
+  ]);
 
   const [paperSize, setPaperSize] = useState(configuredPaperSize);
   const [savedDefaultFeedback, setSavedDefaultFeedback] = useState(false);
@@ -1491,12 +1789,23 @@ export default function ReceiptModal({
 
   if (!order && !docData) return null;
 
+  const isLabelMode = activeDocType === 'label';
   const isLargePaper = paperSize === 'A4' || paperSize === 'A5';
-  const paperOptions =
-    activeDocType === 'delivery' ? ['K80', 'A6', 'A5', 'A4'] : ['K58', 'K80', 'A5', 'A4'];
+  const paperOptions = isLabelMode
+    ? LABEL_PAPER_OPTIONS
+    : activeDocType === 'delivery'
+    ? ['K80', 'A6', 'A5', 'A4']
+    : ['K58', 'K80', 'A5', 'A4'];
+
+  const showQuickDocToggle =
+    Boolean(order) && ['sales_receipt', 'provisional', 'delivery', 'label'].includes(activeDocType);
+  const receiptDocType =
+    order?.isProvisional || docType === 'provisional' ? 'provisional' : 'sales_receipt';
+  const receiptToggleLabel = receiptDocType === 'provisional' ? 'Phiếu tạm tính' : 'Hóa đơn';
 
   const handleCopyEscPos = () => {
-    const chars = paperSize === 'K58' ? 32 : 42;
+    const chars =
+      paperSize === '40x30' ? 24 : paperSize === '50x30' || paperSize === 'K58' ? 32 : 42;
     const txt = buildEscPosText(order, workspace, meta.shopName, chars, {
       docType: activeDocType,
       docData,
@@ -1509,7 +1818,8 @@ export default function ReceiptModal({
   };
 
   const handleRawBt = () => {
-    const chars = paperSize === 'K58' ? 32 : 42;
+    const chars =
+      paperSize === '40x30' ? 24 : paperSize === '50x30' || paperSize === 'K58' ? 32 : 42;
     const txt =
       buildEscPosText(order, workspace, meta.shopName, chars, {
         docType: activeDocType,
@@ -1519,6 +1829,12 @@ export default function ReceiptModal({
     const b64 = btoa(unescape(encodeURIComponent(txt)));
     window.location.href = `rawbt:base64,${b64}`;
   };
+
+  const is40x30Label = String(paperSize || '').trim().toLowerCase() === '40x30';
+  const labelPageSize = is40x30Label ? '40mm 30mm' : '50mm 30mm';
+  const labelWidth = is40x30Label ? '37mm' : '47mm';
+  const labelHeight = '27mm';
+  const labelPrintCss = `@page{size:${labelPageSize};margin:1.5mm;}body{background:#fff !important;margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}#receipt-print-area{width:auto !important;max-width:none !important;border:none !important;box-shadow:none !important;border-radius:0 !important;padding:0 !important;margin:0 !important;background:transparent !important;}.fdl-label-list{display:block !important;gap:0 !important;}.fdl-label-sticker{width:${labelWidth};height:${labelHeight};max-width:none !important;min-height:0 !important;margin:0 !important;padding:1.5mm 2mm !important;border:none !important;border-radius:0 !important;box-shadow:none !important;page-break-after:always;break-after:page;overflow:hidden;box-sizing:border-box;font-size:8.5pt !important;line-height:1.2 !important;}.fdl-label-sticker:last-child{page-break-after:auto;break-after:auto;}.fdl-label-sticker .fdl-label-title{font-size:10pt !important;line-height:1.15 !important;}.fdl-label-sticker .fdl-label-meta{font-size:7.5pt !important;line-height:1.15 !important;}`;
 
   const handlePrintNewWindow = () => {
     const area = document.getElementById('receipt-print-area');
@@ -1531,9 +1847,13 @@ export default function ReceiptModal({
       .join('\n');
     const docId = order?.id || docData?.id || 'phieu-in';
     const printOrient = workspace?.printOrientationsByType?.[activeDocType] || 'portrait';
-    const pageSizeCss = isLargePaper ? `size:${safePaper} ${printOrient};` : '';
+    const safePrintPaper = PAPER_WIDTHS[paperSize] ? paperSize : 'K80';
+    const pageSizeCss = isLargePaper ? `size:${safePrintPaper} ${printOrient};` : '';
+    const printStyleBlock = isLabelMode
+      ? labelPrintCss
+      : `@page{${pageSizeCss}margin:8mm;}body{background:#fff !important;margin:0;padding:12px;display:flex;justify-content:center;-webkit-print-color-adjust:exact;print-color-adjust:exact;}#receipt-print-area{box-shadow:none !important;border-radius:0 !important;}`;
     w.document.write(
-      `<!doctype html><html><head><meta charset="utf-8" /><title>${docId}</title>${stylesHtml}<style>@page{${pageSizeCss}margin:8mm;}body{background:#fff !important;margin:0;padding:12px;display:flex;justify-content:center;-webkit-print-color-adjust:exact;print-color-adjust:exact;}#receipt-print-area{box-shadow:none !important;border-radius:0 !important;}</style></head><body>${area.outerHTML}</body></html>`
+      `<!doctype html><html><head><meta charset="utf-8" /><title>${docId}</title>${stylesHtml}<style>${printStyleBlock}</style></head><body>${area.outerHTML}</body></html>`
     );
     w.document.close();
     w.focus();
@@ -1584,7 +1904,7 @@ export default function ReceiptModal({
             className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>In phiếu</span>
+            <span>{isLabelMode ? 'In tem' : 'In phiếu'}</span>
           </button>
         </div>
       }
@@ -1623,33 +1943,48 @@ export default function ReceiptModal({
           </button>
         </div>
 
-        {hasShippingInfo && (activeDocType === 'delivery' || activeDocType === 'sales_receipt') && (
+        {showQuickDocToggle && (
           <div className="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5">
+            {hasShippingInfo && (
+              <button
+                type="button"
+                onClick={() => setActiveDocType('delivery')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
+                  activeDocType === 'delivery'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Phiếu gửi hàng
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setActiveDocType('delivery')}
+              onClick={() => setActiveDocType(receiptDocType)}
               className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                activeDocType === 'delivery'
+                activeDocType === 'sales_receipt' || activeDocType === 'provisional'
                   ? 'bg-white text-slate-900 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Phiếu gửi hàng
+              {receiptToggleLabel}
             </button>
             <button
               type="button"
-              onClick={() => setActiveDocType('sales_receipt')}
+              onClick={() => setActiveDocType('label')}
               className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                activeDocType === 'sales_receipt'
+                activeDocType === 'label'
                   ? 'bg-white text-slate-900 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Hóa đơn
+              In tem
             </button>
           </div>
         )}
       </div>
+
+      {isLabelMode && <style media="print">{labelPrintCss}</style>}
 
       {(!String(order?.trackingCode || '').trim() && order?.carrierPushStatus !== 'pushed') &&
         (order?.carrierPushStatus === 'failed' || Boolean(String(order?.carrierPushError || '').trim())) && (
@@ -1661,11 +1996,17 @@ export default function ReceiptModal({
       <div className="-mx-5 -mb-5 bg-slate-50/80 p-5 flex justify-center min-h-full">
         <div
           id="receipt-print-area"
-          className={`w-full ${PAPER_WIDTHS[paperSize] || PAPER_WIDTHS.K80} bg-white border border-slate-200/90 ${
-            isLargePaper || paperSize === 'A6' ? 'p-5 sm:p-6' : 'p-4 sm:p-5'
-          } rounded-xl shadow-sm text-slate-900 ${
-            thermalBold ? 'font-medium contrast-125' : ''
-          }`}
+          className={
+            isLabelMode
+              ? `w-full ${PAPER_WIDTHS[paperSize] || PAPER_WIDTHS['50x30']} text-slate-900 ${
+                  thermalBold ? 'font-medium contrast-125' : ''
+                }`
+              : `w-full ${PAPER_WIDTHS[paperSize] || PAPER_WIDTHS.K80} bg-white border border-slate-200/90 ${
+                  isLargePaper || paperSize === 'A6' ? 'p-5 sm:p-6' : 'p-4 sm:p-5'
+                } rounded-xl shadow-sm text-slate-900 ${
+                  thermalBold ? 'font-medium contrast-125' : ''
+                }`
+          }
         >
           <DocumentPrintPreview
             docType={activeDocType}

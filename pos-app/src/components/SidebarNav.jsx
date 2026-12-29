@@ -506,10 +506,10 @@ export default function SidebarNav({
               }
               className={`group w-full h-9 px-2 rounded-lg flex items-center justify-between gap-2 text-xs transition ${
                 isSingleItem && hasActiveChild
-                  ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                  ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold'
                   : hasActiveChild
                   ? 'text-slate-900 font-semibold bg-slate-50/80'
-                  : 'text-slate-700 font-medium hover:bg-slate-50 hover:text-slate-900'
+                  : 'text-slate-800 font-semibold hover:bg-slate-50 hover:text-slate-900'
               }`}
             >
               <span className="flex items-center gap-2 min-w-0">
@@ -558,8 +558,8 @@ export default function SidebarNav({
                           onClick={() => handleNavigate(item.id, grp.id)}
                           className={`w-full h-8 px-2 rounded-lg flex items-center justify-between gap-2 text-xs transition text-left ${
                             isItemActive
-                              ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                              : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900 font-medium'
+                              ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-medium'
+                              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-normal'
                           }`}
                         >
                           <span className="flex items-center gap-2 min-w-0">
@@ -572,9 +572,8 @@ export default function SidebarNav({
                             <span className="truncate">{item.label}</span>
                           </span>
                           {badgeSet.has(item.id) && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                              <span>Mới</span>
+                            <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
+                              Mới
                             </span>
                           )}
                         </button>
@@ -601,8 +600,8 @@ export default function SidebarNav({
               aria-current={tab === 'settings' ? 'page' : undefined}
               className={`w-full h-9 px-2 rounded-lg flex items-center justify-between gap-2 text-xs transition ${
                 tab === 'settings'
-                  ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                  : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900 font-medium'
+                  ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold'
+                  : 'text-slate-800 hover:bg-slate-50 hover:text-slate-900 font-semibold'
               }`}
             >
               <span className="flex items-center gap-2 min-w-0">
@@ -616,9 +615,8 @@ export default function SidebarNav({
               </span>
               <span className="flex items-center gap-1.5 shrink-0">
                 {badgeSet.has('settings') && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                    <span>Mới</span>
+                  <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
+                    Mới
                   </span>
                 )}
                 <span className="text-[11px] font-light text-slate-400 tabular-nums shrink-0">
@@ -669,7 +667,7 @@ export default function SidebarNav({
         }`}
       >
         <div className="w-56 min-w-[14rem] h-full flex flex-col">
-          <div className="flex-1 min-h-0 overflow-y-auto px-1.5 py-2 space-y-2">
+          <div className="flex-1 min-h-0 overflow-y-auto fdl-thin-scroll px-1.5 py-2 space-y-2">
             {renderAccordionList()}
           </div>
           {renderBottomSettingsAndFooter()}
@@ -708,7 +706,7 @@ export default function SidebarNav({
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto px-2 py-3 space-y-3">
+            <div className="flex-1 min-h-0 overflow-y-auto fdl-thin-scroll px-2 py-3 space-y-3">
               {renderAccordionList()}
             </div>
 

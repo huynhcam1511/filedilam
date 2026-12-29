@@ -64,3 +64,46 @@ export async function decryptText(cipherText, pin) {
     return '[Sai mã PIN giải mã]';
   }
 }
+
+export function isValidSixDigitPasscode(code) {
+  return /^\d{6}$/.test(String(code ?? ''));
+}
+
+export async function hashManagerPasscode(passcode, wsId = 'demo') {
+  const cleanCode = String(passcode ?? '');
+  if (!isValidSixDigitPasscode(cleanCode)) {
+    throw new Error('Passcode Quản lý phải gồm đúng 6 chữ số (0–9).');
+  }
+  const cryptoObj = globalThis.crypto;
+  if (!cryptoObj?.subtle) {
+    throw new Error('Trình duyệt không hỗ trợ Web Crypto SHA-256.');
+  }
+  const saltWs = String(wsId || 'demo') || 'demo';
+  const payload = new TextEncoder().encode(`${saltWs}::${cleanCode}`);
+  const digest = await cryptoObj.subtle.digest('SHA-256', payload);
+  const bytes = new Uint8Array(digest);
+  let hex = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+export async function verifyManagerPasscode(passcode, wsId = 'demo', expectedHash = '') {
+  const cleanCode = String(passcode ?? '');
+  const cleanExpected = String(expectedHash ?? '').trim().toLowerCase();
+  if (!isValidSixDigitPasscode(cleanCode) || !/^[0-9a-f]{64}$/.test(cleanExpected)) {
+    return false;
+  }
+  try {
+    const actualHex = await hashManagerPasscode(cleanCode, wsId);
+    if (actualHex.length !== cleanExpected.length) return false;
+    let diff = 0;
+    for (let i = 0; i < actualHex.length; i += 1) {
+      diff |= actualHex.charCodeAt(i) ^ cleanExpected.charCodeAt(i);
+    }
+    return diff === 0;
+  } catch {
+    return false;
+  }
+}

@@ -304,6 +304,8 @@ export default function InventoryPage({
   const [shelfLocation, setShelfLocation] = useState('');
   const [weightGram, setWeightGram] = useState(() => (isMaterialsMode ? '0' : '250'));
   const [prodNote, setProdNote] = useState('');
+  const [sessionCount, setSessionCount] = useState('');
+  const [sessionValidityDays, setSessionValidityDays] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [newRecipeRows, setNewRecipeRows] = useState([]);
   const [deductMode, setDeductMode] = useState('recipe'); // 'recipe' | 'finished'
@@ -346,6 +348,8 @@ export default function InventoryPage({
       shelfLocation: '',
       weightGram: kind === 'PRD' ? '250' : '0',
       prodNote: '',
+      sessionCount: '',
+      sessionValidityDays: '',
       imageUrl: '',
       newRecipeRows: [],
       deductMode: kind === 'MAT' ? 'recipe' : 'finished',
@@ -389,6 +393,8 @@ export default function InventoryPage({
   const cShelfLocation = createDraft.shelfLocation || '';
   const cWeightGram = createDraft.weightGram ?? (isMaterialsMode ? '0' : '250');
   const cProdNote = createDraft.prodNote || '';
+  const cSessionCount = createDraft.sessionCount ?? '';
+  const cSessionValidityDays = createDraft.sessionValidityDays ?? '';
   const cImageUrl = createDraft.imageUrl || '';
   const cNewRecipeRows = Array.isArray(createDraft.newRecipeRows) ? createDraft.newRecipeRows : [];
   const cDeductMode = createDraft.deductMode || 'finished';
@@ -434,6 +440,8 @@ export default function InventoryPage({
     setShelfLocation('');
     setWeightGram(kind === 'PRD' ? '250' : '0');
     setProdNote('');
+    setSessionCount('');
+    setSessionValidityDays('');
     setImageUrl('');
     setNewRecipeRows([]);
     setDeductMode(kind === 'MAT' ? 'recipe' : 'finished');
@@ -466,6 +474,8 @@ export default function InventoryPage({
         : '250'
     );
     setProdNote(prod.note || '');
+    setSessionCount(Number(prod.sessionCount) > 0 ? String(prod.sessionCount) : '');
+    setSessionValidityDays(Number(prod.sessionValidityDays) > 0 ? String(prod.sessionValidityDays) : '');
     setImageUrl(prod.imageUrl || prod.image || '');
     setEditOutOfStock(!!prod.isOutOfStock);
     setEditVariants(Array.isArray(prod.variants) ? prod.variants.map((v) => ({ ...v })) : []);
@@ -481,6 +491,12 @@ export default function InventoryPage({
     const cleanVariants = editVariants
       .filter((v) => String(v.name || '').trim())
       .map((v) => ({ name: String(v.name).trim(), extraPrice: Number(v.extraPrice) || 0 }));
+    const parsedSessionCount = isMat
+      ? 0
+      : Math.max(0, Math.min(200, Math.floor(Number(sessionCount) || 0)));
+    const parsedSessionValidity = isMat
+      ? 0
+      : Math.max(0, Math.floor(Number(sessionValidityDays) || 0));
     const patch = {
       name: name.trim(),
       displayName: name.trim(),
@@ -498,6 +514,8 @@ export default function InventoryPage({
       allowDirectSale: isMat ? false : Boolean(allowDirectSale),
       shelfLocation: shelfLocation.trim(),
       weightGram: Math.max(0, Number(weightGram) || 0),
+      sessionCount: parsedSessionCount,
+      sessionValidityDays: parsedSessionValidity,
       note: prodNote.trim(),
       imageUrl: imageUrl || '',
       isOutOfStock: editOutOfStock,
@@ -1271,6 +1289,12 @@ export default function InventoryPage({
     const isManufacturedOrCombo = cItemKind === 'PRD' && cleanRecipe.length > 0;
     const finalInitialStock = isManufacturedOrCombo ? 0 : (Number(cStock) || 0);
     const storedName = privacyPin ? await encryptText(trimmedName, privacyPin) : trimmedName;
+    const parsedSessionCount = cItemKind === 'MAT'
+      ? 0
+      : Math.max(0, Math.min(200, Math.floor(Number(cSessionCount) || 0)));
+    const parsedSessionValidity = cItemKind === 'MAT'
+      ? 0
+      : Math.max(0, Math.floor(Number(cSessionValidityDays) || 0));
     const baseProduct = {
       id,
       name: storedName,
@@ -1288,6 +1312,8 @@ export default function InventoryPage({
       allowDirectSale: cItemKind === 'MAT' ? false : Boolean(cAllowDirectSale),
       shelfLocation: cShelfLocation.trim(),
       weightGram: Math.max(0, Number(cWeightGram) || 0),
+      sessionCount: parsedSessionCount,
+      sessionValidityDays: parsedSessionValidity,
       isMaterial: cItemKind === 'MAT',
       isSemiFinished: cItemKind === 'SEM',
       createdAtMs: Date.now(),
@@ -2596,6 +2622,8 @@ export default function InventoryPage({
                         category: 'Nguyên liệu',
                         allowDirectSale: false,
                         weightGram: '0',
+                        sessionCount: '',
+                        sessionValidityDays: '',
                       };
                     }
                     if (k.id === 'SEM') {
@@ -2842,6 +2870,34 @@ export default function InventoryPage({
                   className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs"
                 />
               </div>
+
+              {cItemKind !== 'MAT' && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Số buổi thẻ/gói</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="200"
+                      value={cSessionCount}
+                      onChange={(e) => updateCreateDraft({ sessionCount: e.target.value })}
+                      placeholder="0"
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Hạn dùng gói (ngày)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={cSessionValidityDays}
+                      onChange={(e) => updateCreateDraft({ sessionValidityDays: e.target.value })}
+                      placeholder="0 = không hạn"
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                    />
+                  </div>
+                </div>
+              )}
 
               {cItemKind !== 'MAT' && (
                 <div className="pt-3 border-t border-slate-100 space-y-2">
@@ -3300,6 +3356,33 @@ export default function InventoryPage({
                         className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs"
                       />
                     </div>
+                    {!editIsMat && (
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">Số buổi thẻ/gói</label>
+                          <input
+                            type="number"
+                            min="0"
+                            max="200"
+                            value={sessionCount}
+                            onChange={(e) => setSessionCount(e.target.value)}
+                            placeholder="0"
+                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">Hạn dùng gói (ngày)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={sessionValidityDays}
+                            onChange={(e) => setSessionValidityDays(e.target.value)}
+                            placeholder="0 = không hạn"
+                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                          />
+                        </div>
+                      </div>
+                    )}
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1.5">Ảnh sản phẩm</label>
                       <div className="flex items-center gap-3">

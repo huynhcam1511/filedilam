@@ -48,6 +48,7 @@ import {
 import { LAST_WS_STORAGE_KEY, loadShopBrand } from './shopTheme';
 import { isDemoRecordId } from './setupProgress';
 import { isCleanVietnameseMessage, translateAppError } from './errorMessages';
+import { applySessionCheckoutToPackages } from './sessionPackages';
 
 export const CORE_VERSION = 'v2.1.0';
 export const DEFAULT_VERSIONS = {
@@ -819,6 +820,7 @@ export async function clearWorkspaceDemoData(wsId) {
     ]),
     attendance: new Set(DEMO_ATTENDANCE.map((x) => x.id)),
     bookings: new Set(['BOK-910001', 'BOK-910002', 'BOK-910003', 'BOK-910004']),
+    partners: new Set(),
     roster: new Set(['default']),
   };
   const allIndustryIds = Array.from(
@@ -838,6 +840,7 @@ export async function clearWorkspaceDemoData(wsId) {
     (ds.attendance || []).forEach((x) => demoSets.attendance.add(x.id));
     const extra = getExtraDemoCollections(indId);
     (extra.bookings || []).forEach((x) => demoSets.bookings.add(x.id));
+    (extra.partners || []).forEach((x) => demoSets.partners.add(x.id));
   });
 
   const kindBySubcol = {
@@ -847,6 +850,7 @@ export async function clearWorkspaceDemoData(wsId) {
     staff: 'staff',
     attendance: 'attendance',
     bookings: 'booking',
+    partners: 'partner',
     stock_ins: 'stockIn',
     shifts: 'shift',
   };
@@ -876,37 +880,75 @@ export async function clearWorkspaceDemoData(wsId) {
   );
 }
 
+export function getLocalTodayKey(dateInput = new Date()) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput || Date.now());
+  const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+  const y = safe.getFullYear();
+  const m = String(safe.getMonth() + 1).padStart(2, '0');
+  const day = String(safe.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export async function trackSignInTelemetry(user) {
+  if (!user?.uid) return;
   const telRef = doc(db, 'webapp_telemetry', `${user.uid}_${APP_ID}`);
-  const todayKey = getTodayKey();
-  const meta = {
-    lastActiveDate: todayKey,
-    email: String(user.email || '').slice(0, 150),
-    displayName: String(user.displayName || '').slice(0, 100),
-  };
-  let existingFirstSeen = '';
+  const localTodayKey = getLocalTodayKey();
+  const rawEmail = String(user.email || '').trim().slice(0, 150);
+  const emailLower = rawEmail.toLowerCase();
+  const displayName = String(user.displayName || '').trim().slice(0, 100);
+  const isVerifiedRealEmail = Boolean(
+    user.emailVerified === true &&
+      emailLower &&
+      emailLower.includes('@') &&
+      !/@phone\.filedilam\.vn$/i.test(emailLower)
+  );
+
+  let existingMeta = {};
+  let hasFirstSeenAt = false;
   try {
     const existing = await getDoc(telRef);
     if (existing.exists()) {
-      existingFirstSeen = existing.data()?.meta?.firstSeenDate || '';
+      const existingData = existing.data() || {};
+      existingMeta = existingData.meta && typeof existingData.meta === 'object' ? existingData.meta : {};
+      hasFirstSeenAt = Boolean(existingData.firstSeenAt);
     }
   } catch {}
-  meta.firstSeenDate = existingFirstSeen || todayKey;
-  await setDoc(
-    telRef,
-    {
-      uid: user.uid,
-      appId: APP_ID,
-      event: 'sign_in',
-      platform: 'web',
-      version: '2.1.0',
-      sessionsCount: increment(1),
-      lastSeenAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      meta,
-    },
-    { merge: true }
-  );
+
+  const nextDailyCount =
+    existingMeta.dailySessionsDate === localTodayKey
+      ? Math.max(1, (Number(existingMeta.dailySessionsCount) || 0) + 1)
+      : 1;
+
+  const meta = {
+    lastActiveDate: localTodayKey,
+    firstSeenDate: existingMeta.firstSeenDate || localTodayKey,
+    dailySessionsDate: localTodayKey,
+    dailySessionsCount: nextDailyCount,
+  };
+  if (rawEmail) meta.email = rawEmail;
+  if (displayName) meta.displayName = displayName;
+  if (isVerifiedRealEmail) {
+    meta.linkedEmail = emailLower;
+    meta.linkedEmailVerified = true;
+    meta.linkedEmailVerifiedFor = emailLower;
+  }
+
+  const payload = {
+    uid: user.uid,
+    appId: APP_ID,
+    event: 'sign_in',
+    platform: 'web',
+    version: '2.1.0',
+    sessionsCount: increment(1),
+    lastSeenAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    meta,
+  };
+  if (!hasFirstSeenAt) {
+    payload.firstSeenAt = serverTimestamp();
+  }
+
+  await setDoc(telRef, payload, { merge: true });
 }
 
 const recentErrorCache = new Map();
@@ -946,7 +988,7 @@ export async function markActivatedTelemetry(uid) {
       activated: true,
       lastSeenAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-      meta: { lastActiveDate: getTodayKey() },
+      meta: { lastActiveDate: getLocalTodayKey() },
     },
     { merge: true }
   );
@@ -962,7 +1004,7 @@ export async function trackQuotaHitTelemetry(uid) {
       event: 'quota_hit',
       lastSeenAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-      meta: { lastActiveDate: getTodayKey(), quotaHit: true },
+      meta: { lastActiveDate: getLocalTodayKey(), quotaHit: true },
     },
     { merge: true }
   );
@@ -1133,6 +1175,41 @@ export async function submitWeeklyFeedback(user, payload = {}) {
 
   await setDoc(doc(db, 'webapp_feedback', fbId), docData);
 
+  const weeklyStatus = dismissed ? 'skipped' : 'submitted';
+  try {
+    await setDoc(
+      doc(db, 'webapp_telemetry', `${user.uid}_${APP_ID}`),
+      {
+        uid: user.uid,
+        appId: APP_ID,
+        lastSeenAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        meta: {
+          weeklyFeedbackDoneWeek: weekKey,
+          weeklyFeedbackStatus: weeklyStatus,
+        },
+      },
+      { merge: true }
+    );
+  } catch {
+    // Non-blocking telemetry persistence
+  }
+
+  if (wsId && payload?.roleMode === 'owner') {
+    try {
+      await setDoc(
+        doc(db, 'webapp_workspaces', wsId),
+        {
+          weeklyFeedbackDoneWeeks: { [weekKey]: weeklyStatus },
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } catch {
+      // Non-blocking workspace persistence
+    }
+  }
+
   if (!dismissed) {
     try {
       const token = await user.getIdToken();
@@ -1164,6 +1241,18 @@ export async function submitWeeklyFeedback(user, payload = {}) {
   }
 
   return { ok: true, id: fbId, dismissed };
+}
+
+export async function fetchWeeklyFeedbackTelemetryDoneWeek(uid) {
+  const cleanUid = String(uid || '').trim();
+  if (!cleanUid) return '';
+  try {
+    const snap = await getDoc(doc(db, 'webapp_telemetry', `${cleanUid}_${APP_ID}`));
+    if (!snap.exists()) return '';
+    return String(snap.data()?.meta?.weeklyFeedbackDoneWeek || '').trim();
+  } catch {
+    return '';
+  }
 }
 
 export async function submitSupportRequest({ phone, name = '', note = '', source = 'login_page' } = {}) {
@@ -1255,6 +1344,11 @@ export async function checkoutOrderTransaction({
   customerGroupId = '',
   customerGroupDiscount = 0,
   weightGram = 0,
+  ticketStatus = '',
+  returnDate = '',
+  returnTime = '',
+  conditionNotes = '',
+  onResult = null,
 }) {
   const monthKey = getMonthKey();
   const usageId = `${user.uid}_${APP_ID}_${monthKey}`;
@@ -1267,6 +1361,7 @@ export async function checkoutOrderTransaction({
   const todayIso = getTodayKey(now);
   const todayVn = todayIso.split('-').reverse().join('/');
   const timeHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  let txOutcome = { orderId, customerId: String(customerId || '').trim(), sessionPackageSummary: [] };
 
   await runTransaction(db, async (tx) => {
     const usageSnap = await tx.get(usageRef);
@@ -1324,6 +1419,28 @@ export async function checkoutOrderTransaction({
       bookingSnap = await tx.get(bookingRef);
     }
 
+    const existingPartnerData = partnerSnap?.exists() ? partnerSnap.data() || {} : null;
+    const existingPackages = Array.isArray(existingPartnerData?.sessionPackages)
+      ? existingPartnerData.sessionPackages
+      : [];
+    const { nextPackages, events: sessionPackageSummary } = applySessionCheckoutToPackages(
+      existingPackages,
+      {
+        cartItems,
+        orderId,
+        productsMap: productDocsMap,
+        todayIso,
+        strictRedeem: true,
+      }
+    );
+    const hasGrantedPackage = sessionPackageSummary.some((ev) => ev.action === 'grant');
+    let resolvedCustomerId = String(customerId || '').trim();
+    let createdPartnerRef = null;
+    if (!resolvedCustomerId && hasGrantedPackage) {
+      resolvedCustomerId = `CUS-${Date.now().toString().slice(-6)}`;
+      createdPartnerRef = doc(db, 'webapp_workspaces', wsId, 'partners', resolvedCustomerId);
+    }
+
     const deductions = computeStockDeductions(cartItems, productDocsMap);
     for (const [targetId, deductQty] of Object.entries(deductions)) {
       const entry = snapMap.get(targetId);
@@ -1368,6 +1485,14 @@ export async function checkoutOrderTransaction({
     const resolvedShippingAddress =
       String(shippingAddress || '').trim() ||
       [cleanShippingDetail, cleanShippingWard, cleanShippingProvince].filter(Boolean).join(', ');
+    const cleanTicketStatus = ['received', 'processing', 'ready', 'returned'].includes(
+      String(ticketStatus || '').trim()
+    )
+      ? String(ticketStatus).trim()
+      : '';
+    const cleanReturnDate = String(returnDate || '').trim().slice(0, 20);
+    const cleanReturnTime = String(returnTime || '').trim().slice(0, 10);
+    const cleanConditionNotes = String(conditionNotes || '').trim().slice(0, 500);
 
     tx.set(orderRef, {
       id: orderId,
@@ -1381,6 +1506,8 @@ export async function checkoutOrderTransaction({
         note: it.note || '',
         itemDiscount: Number(it.itemDiscount) || 0,
         ...(it.weightGram !== undefined ? { weightGram: Math.max(0, Number(it.weightGram) || 0) } : {}),
+        ...(it.isSessionRedeem ? { isSessionRedeem: true } : {}),
+        ...(it.sessionPackageId ? { sessionPackageId: String(it.sessionPackageId) } : {}),
       })),
       subtotal: totals.subtotal,
       discount: totals.discount,
@@ -1415,9 +1542,14 @@ export async function checkoutOrderTransaction({
       codStatus,
       stockRestored: false,
       note: orderNote || '',
-      customerId: customerId || '',
+      customerId: resolvedCustomerId,
       customerName: customerName || '',
       customerPhone: customerPhone || '',
+      ...(sessionPackageSummary.length > 0 ? { sessionPackageSummary } : {}),
+      ...(cleanTicketStatus ? { ticketStatus: cleanTicketStatus } : {}),
+      ...(cleanReturnDate ? { returnDate: cleanReturnDate } : {}),
+      ...(cleanReturnTime ? { returnTime: cleanReturnTime } : {}),
+      ...(cleanConditionNotes ? { conditionNotes: cleanConditionNotes } : {}),
       shiftId: shiftId || '',
       branchId: branchId || '',
       cashierId: cashierId || user.uid || '',
@@ -1436,7 +1568,7 @@ export async function checkoutOrderTransaction({
         type: 'debt',
         debtType: 'customer',
         title: `Ghi nợ đơn ${orderId}`,
-        partnerId: customerId || '',
+        partnerId: resolvedCustomerId,
         partner: customerName || customerPhone || 'Khách lẻ ghi nợ',
         phone: customerPhone || '',
         refOrderId: orderId,
@@ -1471,7 +1603,7 @@ export async function checkoutOrderTransaction({
         accountLabel: pmAccountLabel,
         title: `Thu tiền đơn ${orderId}`,
         partnerType: 'customer',
-        partnerId: customerId || '',
+        partnerId: resolvedCustomerId,
         partner: customerName || customerPhone || 'Khách lẻ',
         phone: customerPhone || '',
         refOrderId: orderId,
@@ -1495,11 +1627,35 @@ export async function checkoutOrderTransaction({
         totalSpent: increment(Math.max(0, Number(totals.total) || 0)),
         ...(resolvedDebtAmount > 0 ? { debtBalance: increment(resolvedDebtAmount) } : {}),
         ...(ptsDelta !== 0 ? { loyaltyPoints: increment(ptsDelta) } : {}),
+        ...(sessionPackageSummary.length > 0 ? { sessionPackages: nextPackages } : {}),
         lastOrderId: orderId,
         updatedAtStr: todayVn,
         updatedAt: serverTimestamp(),
       });
+    } else if ((partnerRef || createdPartnerRef) && hasGrantedPackage) {
+      const targetPartnerRef = partnerRef || createdPartnerRef;
+      tx.set(targetPartnerRef, {
+        id: resolvedCustomerId,
+        kind: 'customer',
+        name: String(customerName || customerPhone || 'Khách liệu trình').trim().slice(0, 300),
+        phone: String(customerPhone || '').trim().slice(0, 30),
+        totalSpent: Math.max(0, Number(totals.total) || 0),
+        debtBalance: resolvedDebtAmount,
+        loyaltyPoints: Math.max(0, Number(pointsEarned) || 0),
+        sessionPackages: nextPackages,
+        lastOrderId: orderId,
+        createdAtStr: todayVn,
+        updatedAtStr: todayVn,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
     }
+
+    txOutcome = {
+      orderId,
+      customerId: resolvedCustomerId,
+      sessionPackageSummary,
+    };
 
     if (bookingRef && bookingSnap?.exists()) {
       tx.update(bookingRef, {
@@ -1532,6 +1688,7 @@ export async function checkoutOrderTransaction({
   });
 
   await markActivatedTelemetry(user.uid);
+  onResult?.(txOutcome);
   return orderId;
 }
 
@@ -2666,5 +2823,46 @@ export async function cancelVtpOrder(user, wsId, orderId, trackingCode = '') {
     method: 'POST',
     body: { wsId: cleanWsId, orderId, ...(trackingCode ? { trackingCode } : {}) },
     carrierLabel: 'Viettel Post',
+  });
+}
+
+export async function getFoodAppConfig(user, wsId) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, `/foodapp/config?wsId=${encodeURIComponent(cleanWsId)}`, {
+    method: 'GET',
+    carrierLabel: 'Food App (GrabFood / ShopeeFood)',
+  });
+}
+
+export async function saveFoodAppConfig(user, wsId, payload = {}) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/foodapp/config', {
+    method: 'POST',
+    body: { ...(payload || {}), wsId: cleanWsId },
+    carrierLabel: 'Food App (GrabFood / ShopeeFood)',
+  });
+}
+
+export async function deleteFoodAppConfig(user, wsId) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, `/foodapp/config?wsId=${encodeURIComponent(cleanWsId)}`, {
+    method: 'DELETE',
+    carrierLabel: 'Food App (GrabFood / ShopeeFood)',
+  });
+}
+
+export async function syncFoodAppOrders(user, wsId, payload = {}) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  const body = Array.isArray(payload)
+    ? { wsId: cleanWsId, orderIds: payload }
+    : { ...(payload || {}), wsId: cleanWsId };
+  return callCarrierApi(user, '/foodapp/sync-orders', {
+    method: 'POST',
+    body,
+    carrierLabel: 'Food App (GrabFood / ShopeeFood)',
   });
 }

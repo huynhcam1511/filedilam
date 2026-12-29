@@ -20,6 +20,7 @@ import {
   loadPromotions,
   DEFAULT_PRINT_PAPER_SIZES_BY_TYPE,
   resolvePaperSizeForDocType,
+  expandOrderItemsToLabels,
   matchesInitials,
   computeRecipeCost,
   computeRecipeRetailValue,
@@ -64,7 +65,7 @@ import {
   INDUSTRY_PRESETS,
 } from './industryPresets.js';
 import { getDefaultCatalogs, DEFAULT_SHIFT_CHECKLISTS, DEFAULT_CASHBOOK_CATEGORIES } from './masterCatalogs.js';
-import { getDemoDataset, getExtraDemoCollections } from './demoData.js';
+import { getDemoDataset, getExtraDemoCollections, SEEDED_INDUSTRY_KEYS } from './demoData.js';
 import {
   getBrandStorageKey,
   getBrandPrefsKey,
@@ -86,7 +87,25 @@ import {
   extractAddressDetailFromFull,
 } from './vnAddressData.js';
 import { numberToVietnameseWords } from './vnNumberWords.js';
-import { normalizeDateToYmd, isDateLocked, loadSecurityConfig, saveSecurityConfig, recordAuditLog } from './auditLog.js';
+import {
+  normalizeDateToYmd,
+  isDateLocked,
+  loadSecurityConfig,
+  saveSecurityConfig,
+  recordAuditLog,
+  getPosLockModeStorageKey,
+  getPosLockModeStorage,
+  setPosLockModeStorage,
+  getPasscodeLockoutStorageKey,
+  loadPasscodeLockoutState,
+  savePasscodeLockoutState,
+  clearPasscodeLockoutState,
+} from './auditLog.js';
+import {
+  isValidSixDigitPasscode,
+  hashManagerPasscode,
+  verifyManagerPasscode,
+} from './crypto.js';
 import {
   isDemoRecordId,
   evaluateStoreSetup,
@@ -249,6 +268,16 @@ describe('quota & POS calculation helpers', () => {
       'sp-chai': 2,
       'sp-prepacked': 4,
     });
+
+    // 0đ session redemptions must NEVER deduct product or BOM stock
+    const dedWithRedeem = computeStockDeductions(
+      [
+        { id: 'sp-cf', qty: 1, price: 0, isSessionRedeem: true, sessionPackageId: 'PKG-100001' },
+        { id: 'sp-chai', qty: 2 },
+      ],
+      byId
+    );
+    assert.deepEqual(dedWithRedeem, { 'sp-chai': 2 });
   });
 
   it('filters orders and cashbook accurately across today, 7d, and month', () => {
@@ -2340,6 +2369,112 @@ describe('Phase IV M2: shopCode, CORE_VERSION v2.1.0 & pickNewerSemver', async (
       /ALREADY_CANCELLED/
     );
   });
+
+  it('persists sessionPackages grant/redeem and ticket fields atomically in checkoutOrderTransaction', async () => {
+    memDocs.clear();
+    const user = { uid: 'uid_spa_tx', displayName: 'Chủ Spa', email: 'spa@gmail.com' };
+    const wsId = 'uid_spa_tx_pos_spa_salon';
+    memDocs.set(`webapp_workspaces/${wsId}/products/PRD-SPA-PKG`, {
+      id: 'PRD-SPA-PKG',
+      name: 'Liệu trình Chăm sóc da 5 buổi',
+      stock: 10,
+      sessionCount: 5,
+      sessionValidityDays: 90,
+      deductMode: 'finished',
+    });
+
+    let grantOutcome = null;
+    const grantOrderId = await checkoutOrderTransaction({
+      user,
+      wsId,
+      cartItems: [{ id: 'PRD-SPA-PKG', name: 'Liệu trình Chăm sóc da 5 buổi', price: 1500000, qty: 1 }],
+      totals: { subtotal: 1500000, discount: 0, surcharge: 0, total: 1500000 },
+      limits: { monthlyOrders: 1000, weeklyOrders: -1 },
+      paymentMethod: 'vietqr',
+      customerName: 'Chị Hương',
+      customerPhone: '0901222333',
+      ticketStatus: 'received',
+      returnDate: '31/12/2026',
+      returnTime: '17:30',
+      conditionNotes: 'Da nhạy cảm, dùng serum dịu nhẹ',
+      onResult: (res) => {
+        grantOutcome = res;
+      },
+    });
+    assert.equal(typeof grantOrderId, 'string');
+    assert.match(grantOrderId, /^POS-\d{6}$/);
+    assert.ok(grantOutcome && grantOutcome.customerId.startsWith('CUS-'));
+    assert.equal(grantOutcome.sessionPackageSummary.length, 1);
+    assert.equal(grantOutcome.sessionPackageSummary[0].action, 'grant');
+    assert.equal(grantOutcome.sessionPackageSummary[0].totalSessions, 5);
+
+    const grantOrder = memDocs.get(`webapp_workspaces/${wsId}/orders/${grantOrderId}`);
+    assert.equal(grantOrder.customerId, grantOutcome.customerId);
+    assert.equal(grantOrder.ticketStatus, 'received');
+    assert.equal(grantOrder.returnDate, '31/12/2026');
+    assert.equal(grantOrder.returnTime, '17:30');
+    assert.equal(grantOrder.conditionNotes, 'Da nhạy cảm, dùng serum dịu nhẹ');
+    assert.equal(grantOrder.sessionPackageSummary.length, 1);
+
+    const createdPartner = memDocs.get(`webapp_workspaces/${wsId}/partners/${grantOutcome.customerId}`);
+    assert.ok(createdPartner);
+    assert.equal(createdPartner.sessionPackages.length, 1);
+    const pkgId = createdPartner.sessionPackages[0].id;
+
+    // 0đ redeem deducts 1 session without deducting product stock
+    let redeemOutcome = null;
+    const redeemOrderId = await checkoutOrderTransaction({
+      user,
+      wsId,
+      customerId: grantOutcome.customerId,
+      customerName: 'Chị Hương',
+      customerPhone: '0901222333',
+      cartItems: [
+        {
+          id: 'PRD-SPA-PKG',
+          name: 'Sử dụng buổi: Liệu trình Chăm sóc da 5 buổi',
+          price: 0,
+          qty: 1,
+          isSessionRedeem: true,
+          sessionPackageId: pkgId,
+        },
+      ],
+      totals: { subtotal: 0, discount: 0, surcharge: 0, total: 0 },
+      limits: { monthlyOrders: 1000, weeklyOrders: -1 },
+      paymentMethod: 'cash',
+      onResult: (res) => {
+        redeemOutcome = res;
+      },
+    });
+    assert.match(redeemOrderId, /^POS-\d{6}$/);
+    assert.equal(memDocs.get(`webapp_workspaces/${wsId}/products/PRD-SPA-PKG`).stock, 9);
+    const updatedPartner = memDocs.get(`webapp_workspaces/${wsId}/partners/${grantOutcome.customerId}`);
+    assert.equal(updatedPartner.sessionPackages[0].usedSessions, 1);
+    assert.equal(redeemOutcome.sessionPackageSummary[0].remainingSessions, 4);
+
+    // Over-redeeming beyond remaining sessions throws SESSION_PACKAGE_EXHAUSTED
+    await assert.rejects(
+      () =>
+        checkoutOrderTransaction({
+          user,
+          wsId,
+          customerId: grantOutcome.customerId,
+          cartItems: [
+            {
+              id: 'PRD-SPA-PKG',
+              price: 0,
+              qty: 5,
+              isSessionRedeem: true,
+              sessionPackageId: pkgId,
+            },
+          ],
+          totals: { subtotal: 0, discount: 0, surcharge: 0, total: 0 },
+          limits: { monthlyOrders: 1000, weeklyOrders: -1 },
+          paymentMethod: 'cash',
+        }),
+      /SESSION_PACKAGE_EXHAUSTED/
+    );
+  });
 });
 
 describe('Phase IV M3: SidebarNav SX/DV gating across industries & v2.1.0 defaults', async () => {
@@ -2768,7 +2903,20 @@ describe('Phase XVI.3 & XXVII: 29 L1 demo datasets, demo ID matching & preset/ca
       for (const att of ds.attendance || []) {
         assert.equal(isDemoRecordId(att.id, 'attendance'), true, `${l1.id} attendance id "${att.id}" failed isDemoRecordId`);
       }
+      for (const partner of extra.partners || []) {
+        assert.equal(isDemoRecordId(partner.id, 'partner'), true, `${l1.id} partner id "${partner.id}" failed isDemoRecordId`);
+      }
     }
+
+    // All 29 L1 keys seeded directly in SEED_CATALOG_27 + demo partners & ticket/session seeds
+    assert.equal(SEEDED_INDUSTRY_KEYS.length, 29);
+    assert.equal(isDemoRecordId('CUS-910001', 'partner'), true);
+    assert.equal(isDemoRecordId('CUS-482910', 'partner'), false);
+
+    const laundryDs = getDemoDataset('laundry_cleaning');
+    assert.ok(laundryDs.orders.some((o) => o.ticketStatus && o.returnDate && o.conditionNotes));
+    const eduExtra = getExtraDemoCollections('education_tutoring');
+    assert.ok(eduExtra.partners.some((p) => Array.isArray(p.sessionPackages) && p.sessionPackages.length > 0));
   });
 
   it('resolves presets and default catalogs cleanly for all 27 L1 groups and custom industries', () => {
@@ -3005,5 +3153,369 @@ describe('PHASE XXI: 7 Usage Meters, 80% Warning Threshold, Expiry Meta & 2-Tier
       assert.equal(evaluateDeviceSessions(mixedSessions, 'S1', 'staff@shop.vn', 'manager', tierLimits).allowed, false);
       assert.equal(evaluateDeviceSessions(mixedSessions, 'S2', 'staff@shop.vn', 'manager', tierLimits).allowed, true);
     }
+  });
+});
+
+describe('M1b (PHASE XXXI–XXXVI): label expansion, passcode hashing, security config & posStore helpers', () => {
+  it('supports 50x30 and 40x30 label paper sizes case-insensitively while keeping receipt sizes uppercase', () => {
+    assert.equal(DEFAULT_PRINT_PAPER_SIZES_BY_TYPE.label, '50x30');
+    assert.equal(resolvePaperSizeForDocType('label', {}, ''), '50x30');
+    assert.equal(resolvePaperSizeForDocType('label', {}, '50X30'), '50x30');
+    assert.equal(resolvePaperSizeForDocType('label', {}, '40X30'), '40x30');
+    assert.equal(resolvePaperSizeForDocType('label', { printPaperSizesByType: { label: '40X30' } }, ''), '40x30');
+    assert.equal(resolvePaperSizeForDocType('sales_receipt', {}, 'k80'), 'K80');
+    assert.equal(resolvePaperSizeForDocType('cash_in', {}, 'a5'), 'A5');
+  });
+
+  it('expands multi-qty items, comboItems, modifiers, retail fields, and edge cases into 1/N..N/N labels', () => {
+    assert.deepEqual(expandOrderItemsToLabels(null), []);
+    assert.deepEqual(expandOrderItemsToLabels({ id: 'POS-1', items: [] }), []);
+
+    const order = {
+      id: 'POS-123456',
+      sttLabel: '#08',
+      timeStr: '14:25',
+      channel: 'GrabFood',
+      items: [
+        {
+          id: 'PRD-100001',
+          name: 'Trà Sữa Ô Long',
+          qty: 2,
+          price: 35000,
+          note: 'Size L, 50% đường, Ít đá, Trân châu trắng, Không lấy ống hút',
+        },
+        {
+          id: 'CMB-100001',
+          name: 'Combo Sáng',
+          qty: 1,
+          price: 59000,
+          comboItems: [
+            { id: 'PRD-100002', name: 'Bạc Xỉu', qty: 1, size: 'M', sugar: '70% đường', ice: 'Đá riêng', toppings: ['Kem cheese'] },
+            { id: 'PRD-100003', name: 'Bánh Croissant', qty: 0, sku: 'SKU-CR01', price: 25000, expiryDate: '30/12/2026' },
+          ],
+        },
+      ],
+    };
+
+    const labels = expandOrderItemsToLabels(order);
+    assert.equal(labels.length, 4);
+    assert.equal(labels[0].index, 1);
+    assert.equal(labels[0].totalLabels, 4);
+    assert.equal(labels[0].orderId, 'POS-123456');
+    assert.equal(labels[0].sttLabel, '#08');
+    assert.equal(labels[0].timeLabel, '14:25');
+    assert.equal(labels[0].channelOrTable, 'GrabFood');
+    assert.equal(labels[0].name, 'Trà Sữa Ô Long');
+    assert.equal(labels[0].size, 'Size L');
+    assert.equal(labels[0].sugar, '50% đường');
+    assert.equal(labels[0].ice, 'Ít đá');
+    assert.equal(labels[0].toppings, 'Trân châu trắng');
+    assert.equal(labels[0].note, 'Không lấy ống hút');
+
+    assert.equal(labels[1].index, 2);
+    assert.equal(labels[1].totalLabels, 4);
+
+    assert.equal(labels[2].index, 3);
+    assert.equal(labels[2].name, 'Bạc Xỉu');
+    assert.equal(labels[2].size, 'M');
+    assert.equal(labels[2].toppings, 'Kem cheese');
+
+    assert.equal(labels[3].index, 4);
+    assert.equal(labels[3].totalLabels, 4);
+    assert.equal(labels[3].name, 'Bánh Croissant');
+    assert.equal(labels[3].sku, 'SKU-CR01');
+    assert.equal(labels[3].price, 25000);
+    assert.equal(labels[3].expiryDate, '30/12/2026');
+
+    // Regression checks: percentage ice never misclassified as sugar, and qty: Infinity safely bounded
+    const iceOnlyLabels = expandOrderItemsToLabels({
+      id: 'POS-REG1',
+      items: [
+        { id: 'PRD-1', name: 'Trà Đào', qty: 1, note: 'Size L, 70% đá' },
+        { id: 'PRD-2', name: 'Hồng Trà', qty: 1, note: '50% đá, ít ngọt' },
+        { id: 'PRD-3', name: 'Cà Phê Đá', qty: Infinity },
+        { id: 'PRD-4', name: 'Trà Chanh', qty: 9999 },
+      ],
+    });
+    assert.equal(iceOnlyLabels[0].size, 'Size L');
+    assert.equal(iceOnlyLabels[0].sugar, '');
+    assert.equal(iceOnlyLabels[0].ice, '70% đá');
+    assert.equal(iceOnlyLabels[1].sugar, 'ít ngọt');
+    assert.equal(iceOnlyLabels[1].ice, '50% đá');
+    assert.equal(iceOnlyLabels.filter((l) => l.name === 'Cà Phê Đá').length, 1);
+    assert.equal(iceOnlyLabels.filter((l) => l.name === 'Trà Chanh').length, 500);
+  });
+
+  it('validates, hashes with wsId salt, and constant-time verifies 6-digit manager passcodes', async () => {
+    assert.equal(isValidSixDigitPasscode('123456'), true);
+    assert.equal(isValidSixDigitPasscode('000000'), true);
+    assert.equal(isValidSixDigitPasscode('12345'), false);
+    assert.equal(isValidSixDigitPasscode('1234567'), false);
+    assert.equal(isValidSixDigitPasscode('12a456'), false);
+    assert.equal(isValidSixDigitPasscode(' 123456'), false);
+    assert.equal(isValidSixDigitPasscode(''), false);
+
+    const h1 = await hashManagerPasscode('246810', 'ws_alpha');
+    const h2 = await hashManagerPasscode('246810', 'ws_beta');
+    assert.match(h1, /^[0-9a-f]{64}$/);
+    assert.notEqual(h1, h2);
+
+    assert.equal(await verifyManagerPasscode('246810', 'ws_alpha', h1), true);
+    assert.equal(await verifyManagerPasscode('246810', 'ws_beta', h1), false);
+    assert.equal(await verifyManagerPasscode('999999', 'ws_alpha', h1), false);
+    assert.equal(await verifyManagerPasscode('bad', 'ws_alpha', h1), false);
+    assert.equal(await verifyManagerPasscode('246810', 'ws_alpha', 'short'), false);
+  });
+
+  it('persists managerPasscodeHash, posLockIdleMinutes (including 0), posLockMode & lockout state in auditLog.js', () => {
+    const origLs = globalThis.localStorage;
+    const store = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    };
+    try {
+      const def = loadSecurityConfig('ws_sec_1', 'owner@shop.vn');
+      assert.equal(def.managerPasscodeHash, '');
+      assert.equal(def.posLockIdleMinutes, 15);
+      assert.equal(def.requirePwdOnPosToAdmin, false);
+
+      saveSecurityConfig('ws_sec_1', {
+        ownerEmail: 'owner@shop.vn',
+        requirePwdOnPosToAdmin: true,
+        managerPasscodeHash: 'A'.repeat(64),
+        posLockIdleMinutes: 0,
+      });
+      const loaded = loadSecurityConfig('ws_sec_1');
+      assert.equal(loaded.requirePwdOnPosToAdmin, true);
+      assert.equal(loaded.managerPasscodeHash, 'a'.repeat(64));
+      assert.equal(loaded.posLockIdleMinutes, 0);
+
+      assert.equal(getPosLockModeStorageKey('ws_sec_1'), 'fdl_pos_lock_mode_ws_sec_1');
+      assert.equal(getPosLockModeStorage('ws_sec_1'), false);
+      setPosLockModeStorage('ws_sec_1', true);
+      assert.equal(getPosLockModeStorage('ws_sec_1'), true);
+      setPosLockModeStorage('ws_sec_1', false);
+      assert.equal(getPosLockModeStorage('ws_sec_1'), false);
+
+      assert.equal(getPasscodeLockoutStorageKey('ws_sec_1'), 'fdl_passcode_lockout_ws_sec_1');
+      savePasscodeLockoutState('ws_sec_1', { attempts: 5, cooldownUntilMs: 20000 });
+      assert.deepEqual(loadPasscodeLockoutState('ws_sec_1', 10000), { attempts: 5, cooldownUntilMs: 20000 });
+      assert.deepEqual(loadPasscodeLockoutState('ws_sec_1', 25000), { attempts: 0, cooldownUntilMs: 0 });
+      clearPasscodeLockoutState('ws_sec_1');
+      assert.deepEqual(loadPasscodeLockoutState('ws_sec_1', 10000), { attempts: 0, cooldownUntilMs: 0 });
+    } finally {
+      globalThis.localStorage = origLs;
+    }
+  });
+
+  it('tracks local daily telemetry (<=15 meta keys), verified email, weekly feedback persistence, and non-faking Food App APIs in posStore.js', async () => {
+    const writes = [];
+    const docsState = new Map();
+    const fetchCalls = [];
+    const origFetch = globalThis.fetch;
+
+    const stubPlugin = {
+      name: 'stub-firebase-for-posstore-test',
+      setup(build) {
+        build.onResolve({ filter: /^\.\.\/firebase$/ }, () => ({
+          path: 'stub-firebase',
+          namespace: 'stub-fb',
+        }));
+        build.onResolve({ filter: /^firebase\/firestore$/ }, () => ({
+          path: 'stub-firestore',
+          namespace: 'stub-fs',
+        }));
+        build.onLoad({ filter: /.*/, namespace: 'stub-fb' }, () => ({
+          contents: 'export const db = {}; export const auth = {};',
+          loader: 'js',
+        }));
+        build.onLoad({ filter: /.*/, namespace: 'stub-fs' }, () => ({
+          contents: `
+            const h = globalThis.__fdlPosStoreTestHooks;
+            export const doc = (_db, ...segs) => ({ path: segs.join('/') });
+            export const collection = (_db, ...segs) => ({ path: segs.join('/') });
+            export const getDoc = async (ref) => h.getDoc(ref);
+            export const setDoc = async (ref, data, opts) => h.setDoc(ref, data, opts);
+            export const getDocs = async () => ({ empty: true, docs: [], forEach: () => {} });
+            export const addDoc = async () => ({ id: 'err-1' });
+            export const deleteDoc = async () => {};
+            export const increment = (n) => ({ __inc: n });
+            export const limit = (n) => ({ __limit: n });
+            export const onSnapshot = () => () => {};
+            export const query = (x) => x;
+            export const runTransaction = async () => {};
+            export const serverTimestamp = () => ({ __ts: true });
+            export const where = () => ({});
+            export const writeBatch = () => ({ set: () => {}, delete: () => {}, commit: async () => {} });
+          `,
+          loader: 'js',
+        }));
+      },
+    };
+
+    globalThis.__fdlPosStoreTestHooks = {
+      getDoc: async (ref) => {
+        const val = docsState.get(ref.path);
+        return {
+          exists: () => val !== undefined,
+          data: () => val,
+        };
+      },
+      setDoc: async (ref, data, opts) => {
+        writes.push({ path: ref.path, data, opts });
+        const prev = docsState.get(ref.path) || {};
+        if (opts?.merge) {
+          const next = { ...prev, ...data };
+          if (prev.meta && data.meta) {
+            next.meta = { ...prev.meta, ...data.meta };
+          }
+          docsState.set(ref.path, next);
+        } else {
+          docsState.set(ref.path, data);
+        }
+      },
+    };
+
+    globalThis.fetch = async (url, opts) => {
+      fetchCalls.push({ url, opts });
+      if (String(url).includes('/api/foodapp/sync-orders')) {
+        return {
+          ok: false,
+          status: 400,
+          json: async () => ({
+            ok: false,
+            error: 'FOODAPP_NOT_CONNECTED',
+            message: 'Chưa cấu hình API đối tác GrabFood / ShopeeFood.',
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, connected: false }),
+      };
+    };
+
+    try {
+      const posStorePath = fileURLToPath(new URL('./posStore.js', import.meta.url));
+      const bundled = await esbuildBundle({
+        entryPoints: [posStorePath],
+        bundle: true,
+        write: false,
+        format: 'esm',
+        platform: 'node',
+        plugins: [stubPlugin],
+      });
+      const mod = await import(
+        `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`
+      );
+
+      const d = new Date(2026, 11, 29, 0, 15, 0);
+      assert.equal(mod.getLocalTodayKey(d), '2026-12-29');
+
+      const user = {
+        uid: 'uid_google_1',
+        email: 'ChuTiem@Gmail.com',
+        emailVerified: true,
+        displayName: 'Chủ Tiệm',
+        getIdToken: async () => 'tok-123',
+      };
+
+      // 1st sign-in today
+      await mod.trackSignInTelemetry(user);
+      const telDoc1 = docsState.get('webapp_telemetry/uid_google_1_pos');
+      assert.ok(telDoc1);
+      assert.equal(telDoc1.meta.dailySessionsDate, mod.getLocalTodayKey());
+      assert.equal(telDoc1.meta.dailySessionsCount, 1);
+      assert.equal(telDoc1.meta.linkedEmail, 'chutiem@gmail.com');
+      assert.equal(telDoc1.meta.linkedEmailVerified, true);
+      assert.equal(telDoc1.meta.linkedEmailVerifiedFor, 'chutiem@gmail.com');
+      assert.equal('emailVerified' in telDoc1.meta, false);
+      assert.ok(Object.keys(telDoc1.meta).length <= 15);
+
+      // 2nd sign-in same day increments dailySessionsCount
+      await mod.trackSignInTelemetry(user);
+      const telDoc2 = docsState.get('webapp_telemetry/uid_google_1_pos');
+      assert.equal(telDoc2.meta.dailySessionsCount, 2);
+
+      // Submit weekly feedback persists both telemetry and owner workspace
+      await mod.submitWeeklyFeedback(user, {
+        weekKey: '2026-W53',
+        weekLabel: '53/2026',
+        dismissed: true,
+        wsId: 'ws_owner_1',
+        roleMode: 'owner',
+      });
+      const telDoc3 = docsState.get('webapp_telemetry/uid_google_1_pos');
+      assert.equal(telDoc3.meta.weeklyFeedbackDoneWeek, '2026-W53');
+      assert.equal(telDoc3.meta.weeklyFeedbackStatus, 'skipped');
+      assert.ok(Object.keys(telDoc3.meta).length <= 15);
+      const wsDoc = docsState.get('webapp_workspaces/ws_owner_1');
+      assert.deepEqual(wsDoc.weeklyFeedbackDoneWeeks, { '2026-W53': 'skipped' });
+      assert.equal(await mod.fetchWeeklyFeedbackTelemetryDoneWeek('uid_google_1'), '2026-W53');
+      assert.equal(await mod.fetchWeeklyFeedbackTelemetryDoneWeek('missing_uid'), '');
+
+      // Food App helpers pass ID token and never fake success on 400
+      const cfgRes = await mod.getFoodAppConfig(user, 'ws_owner_1');
+      assert.equal(cfgRes.ok, true);
+      assert.equal(fetchCalls[0].opts.headers.Authorization, 'Bearer tok-123');
+      await assert.rejects(
+        () => mod.syncFoodAppOrders(user, 'ws_owner_1', { provider: 'grabfood' }),
+        /Chưa cấu hình API đối tác GrabFood/
+      );
+    } finally {
+      delete globalThis.__fdlPosStoreTestHooks;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('Gate 2 regression: locks down expandOrderItemsToLabels boundary qty/note/combo/retail & passcode tamper resistance', async () => {
+    // qty: 0, negative qty, decimal qty, missing note, combo qty multiplication, retail SKU/barcode/price/HSD
+    const edgeOrder = {
+      id: 'POS-900001',
+      orderMode: 'delivery',
+      items: [
+        { id: 'PRD-1', name: 'Cà phê sữa', qty: 0, price: 29000 },
+        { id: 'PRD-2', name: 'Trà đào', qty: -4, price: 32000, note: undefined },
+        { id: 'PRD-3', name: 'Matcha Latte', qty: 2.6, price: 45000, note: 'Size L, 50% đường, Ít đá' },
+        {
+          id: 'CMB-1',
+          name: 'Combo Đôi',
+          qty: 2,
+          price: 99000,
+          comboItems: [
+            { id: 'PRD-4', name: 'Sữa tươi trân châu', qty: 2, size: 'L', toppings: ['Trân châu đen'] },
+            { barcode: '8931234567890', name: 'Bánh quy bơ', qty: 0, price: 18000, hsd: '2027-01-15' },
+          ],
+        },
+      ],
+    };
+    const labels = expandOrderItemsToLabels(edgeOrder);
+    // 1 (qty 0->1) + 1 (qty -4->1) + 3 (qty 2.6->3) + (2*2=4) + (2*1=2) = 11
+    assert.equal(labels.length, 11);
+    assert.equal(labels[0].index, 1);
+    assert.equal(labels[0].totalLabels, 11);
+    assert.equal(labels[0].channelOrTable, 'Giao hàng');
+    assert.equal(labels[0].note, '');
+    assert.equal(labels[1].name, 'Trà đào');
+    assert.equal(labels[1].note, '');
+    assert.equal(labels[2].size, 'Size L');
+    assert.equal(labels[2].sugar, '50% đường');
+    assert.equal(labels[2].ice, 'Ít đá');
+    assert.equal(labels[9].name, 'Bánh quy bơ');
+    assert.equal(labels[9].sku, '8931234567890');
+    assert.equal(labels[9].price, 18000);
+    assert.equal(labels[9].expiryDate, '2027-01-15');
+    assert.equal(labels[10].index, 11);
+    assert.equal(labels[10].totalLabels, 11);
+
+    // Passcode constant-time verification rejects uppercase-vs-tampered hex, empty/non-6-digit, and cross-wsId
+    const hash = await hashManagerPasscode('007007', 'ws_lock_1');
+    assert.equal(await verifyManagerPasscode('007007', 'ws_lock_1', hash.toUpperCase()), true);
+    assert.equal(await verifyManagerPasscode('007007', 'ws_lock_2', hash), false);
+    assert.equal(await verifyManagerPasscode('00700', 'ws_lock_1', hash), false);
+    assert.equal(await verifyManagerPasscode('007007', 'ws_lock_1', ''), false);
   });
 });

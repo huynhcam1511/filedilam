@@ -493,7 +493,7 @@ export function computeStockDeductions(cartItems = [], productDocsMap = {}) {
   const deductions = {};
   for (const item of cartItems || []) {
     const soldQty = Math.max(0, Number(item.qty) || 0);
-    if (soldQty <= 0) continue;
+    if (soldQty <= 0 || item?.isSessionRedeem) continue;
     const pData = productDocsMap[item.id];
     const recipe = Array.isArray(pData?.recipe) ? pData.recipe : [];
     const useRecipeOnSale = recipe.length > 0 && pData?.deductMode !== 'finished';
@@ -842,6 +842,7 @@ export const DEFAULT_PRINT_PAPER_SIZES_BY_TYPE = {
   sales_receipt: 'K80', // Hóa đơn bán hàng
   provisional: 'K80', // Phiếu tạm tính
   delivery: 'A6', // Phiếu giao hàng / Vận đơn
+  label: '50x30', // Tem nhãn / Tem ly (50x30 / 40x30)
   cash_in: 'A5', // Phiếu Thu
   cash_out: 'A5', // Phiếu Chi
   stock_in: 'A5', // Phiếu Nhập / Xuất / Kiểm kê kho
@@ -849,21 +850,28 @@ export const DEFAULT_PRINT_PAPER_SIZES_BY_TYPE = {
   warranty: 'A5', // Phiếu bảo hành
 };
 
-const VALID_PRINT_PAPER_SIZES = new Set(['K58', 'K80', 'A6', 'A5', 'A4']);
+export const VALID_PRINT_PAPER_SIZES = new Set(['K58', 'K80', 'A6', 'A5', 'A4', '50x30', '40x30']);
+
+function normalizePrintPaperSize(raw) {
+  const clean = String(raw || '').trim();
+  if (!clean) return '';
+  const lower = clean.toLowerCase();
+  if (lower === '50x30') return '50x30';
+  if (lower === '40x30') return '40x30';
+  return clean.toUpperCase();
+}
 
 export function resolvePaperSizeForDocType(docType, workspace = null, explicitOverride = '') {
-  const cleanOverride = String(explicitOverride || '').trim().toUpperCase();
+  const cleanOverride = normalizePrintPaperSize(explicitOverride);
   if (VALID_PRINT_PAPER_SIZES.has(cleanOverride)) {
     return cleanOverride;
   }
 
-  const fromWs = String(
+  const fromWs = normalizePrintPaperSize(
     workspace?.printPaperSizesByType?.[docType] ||
       workspace?.printConfig?.printPaperSizesByType?.[docType] ||
       ''
-  )
-    .trim()
-    .toUpperCase();
+  );
   if (VALID_PRINT_PAPER_SIZES.has(fromWs)) {
     return fromWs;
   }
@@ -873,7 +881,7 @@ export function resolvePaperSizeForDocType(docType, workspace = null, explicitOv
       const raw = localStorage.getItem('fdl_pos_print_paper_sizes_by_type');
       if (raw) {
         const parsed = JSON.parse(raw);
-        const fromLs = String(parsed?.[docType] || '').trim().toUpperCase();
+        const fromLs = normalizePrintPaperSize(parsed?.[docType] || '');
         if (VALID_PRINT_PAPER_SIZES.has(fromLs)) {
           return fromLs;
         }
@@ -884,16 +892,188 @@ export function resolvePaperSizeForDocType(docType, workspace = null, explicitOv
   const defaultForType = DEFAULT_PRINT_PAPER_SIZES_BY_TYPE[docType];
   if (defaultForType) return defaultForType;
 
-  const fallbackLegacy = String(
+  const fallbackLegacy = normalizePrintPaperSize(
     workspace?.printPaperSize || workspace?.printConfig?.paperSize || ''
-  )
-    .trim()
-    .toUpperCase();
+  );
   if (VALID_PRINT_PAPER_SIZES.has(fallbackLegacy)) {
     return fallbackLegacy;
   }
 
   return 'K80';
+}
+
+function parseLabelModifiers(item = {}, fallbackNote = '') {
+  let size = String(item?.size || '').trim();
+  let sugar = String(item?.sugar || '').trim();
+  let ice = String(item?.ice || '').trim();
+  const structuredToppings = Array.isArray(item?.toppings)
+    ? item.toppings
+        .map((t) => (typeof t === 'string' ? t.trim() : String(t?.name || t?.label || '').trim()))
+        .filter(Boolean)
+    : String(item?.toppings || '')
+        .split(/[,•|;]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+  const rawNote = String(item?.note ?? fallbackNote ?? '').trim();
+  const extractedToppings = [];
+  const remainingNotes = [];
+
+  if (rawNote) {
+    const tokens = rawNote
+      .split(/[,•|;\n]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    for (const tok of tokens) {
+      if (!size && /^(?:size|sz|cỡ|ly)\s*[:\-]?\s*(?:s|m|l|xl|xxl|nhỏ|vừa|lớn|\d+\s*(?:ml|oz))$/i.test(tok)) {
+        size = tok;
+        continue;
+      }
+      if (
+        !ice &&
+        /(?:^|\s)(?:ít\s*đá|nhiều\s*đá|không\s*đá|ko\s*đá|0\s*đá|đá\s*riêng|đá\s*chung|bình\s*thường\s*đá|\d{1,3}%\s*đ[áa]|đá\s*vừa|nóng)(?:$|\s)/i.test(
+          tok
+        )
+      ) {
+        ice = tok;
+        continue;
+      }
+      if (!sugar && /(?:đường|duong|ngọt|ngot|\b(?:0|30|50|70|100)%\s*đ(?![áa]))/i.test(tok)) {
+        sugar = tok;
+        continue;
+      }
+      const explicitToppingMatch = tok.match(/^(?:topping|toppings|thêm)\s*[:\-]\s*(.+)$/i);
+      if (explicitToppingMatch) {
+        if (structuredToppings.length === 0 && explicitToppingMatch[1].trim()) {
+          extractedToppings.push(explicitToppingMatch[1].trim());
+        }
+        continue;
+      }
+      if (
+        /(?:trân\s*châu|thạch|pudding|kem\s*cheese|macchiato|foam|sương\s*sáo|hạt\s*sen|củ\s*năng|đào\s*miếng|nha\s*đam|flan|bánh\s*flan|khúc\s*bạch|shot\s*espresso)/i.test(
+          tok
+        )
+      ) {
+        if (structuredToppings.length === 0) {
+          extractedToppings.push(tok);
+        }
+        continue;
+      }
+      remainingNotes.push(tok);
+    }
+  }
+
+  const toppingsList = structuredToppings.length > 0 ? structuredToppings : extractedToppings;
+  return {
+    size,
+    sugar,
+    ice,
+    toppings: toppingsList.join(', '),
+    note: remainingNotes.join(', '),
+  };
+}
+
+function resolveOrderTimeLabel(order, options = {}) {
+  if (options?.timeLabel) return String(options.timeLabel).trim();
+  if (order?.timeStr) return String(order.timeStr).trim();
+  const raw = order?.createdAt;
+  let d = null;
+  if (raw && typeof raw.toDate === 'function') d = raw.toDate();
+  else if (raw && typeof raw.seconds === 'number') d = new Date(raw.seconds * 1000);
+  else if (raw) {
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) d = parsed;
+  }
+  if (!d) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+const MAX_LABEL_QTY_PER_ITEM = 500;
+
+function sanitizeLabelQty(rawQty, maxQty = MAX_LABEL_QTY_PER_ITEM) {
+  const num = Number(rawQty);
+  if (!Number.isFinite(num) || num <= 0) return 1;
+  return Math.min(maxQty, Math.max(1, Math.round(num)));
+}
+
+export function expandOrderItemsToLabels(order, options = {}) {
+  if (!order || !Array.isArray(order.items) || order.items.length === 0) {
+    return [];
+  }
+
+  const orderId = String(options.orderId ?? order.id ?? '').trim();
+  const sttLabel = String(
+    options.sttLabel ?? order.sttLabel ?? order.dailyOrderNo ?? order.stt ?? orderId
+  ).trim();
+  const timeLabel = resolveOrderTimeLabel(order, options);
+  const channelOrTable = String(
+    options.channelOrTable ??
+      order.tableName ??
+      order.table ??
+      order.channel ??
+      (order.orderMode === 'delivery' ? 'Giao hàng' : 'Tại quầy')
+  ).trim();
+
+  const rawLabels = [];
+  for (const item of order.items) {
+    if (!item || typeof item !== 'object') continue;
+    const itemQty = sanitizeLabelQty(item.qty);
+
+    if (Array.isArray(item.comboItems) && item.comboItems.length > 0) {
+      for (const sub of item.comboItems) {
+        if (!sub || typeof sub !== 'object') continue;
+        const subQty = sanitizeLabelQty(sub.qty);
+        const expandCount = Math.min(MAX_LABEL_QTY_PER_ITEM, itemQty * subQty);
+        const mods = parseLabelModifiers(sub, sub.note ?? item.note ?? '');
+        const base = {
+          orderId,
+          sttLabel,
+          timeLabel,
+          channelOrTable,
+          name: String(sub.name || sub.displayName || item.name || 'Sản phẩm').trim(),
+          size: mods.size,
+          sugar: mods.sugar,
+          ice: mods.ice,
+          toppings: mods.toppings,
+          note: mods.note,
+          sku: String(sub.sku || sub.barcode || sub.id || item.sku || item.barcode || item.id || '').trim(),
+          price: sub.price !== undefined && sub.price !== null ? Number(sub.price) || 0 : Number(item.price) || 0,
+          expiryDate: String(sub.expiryDate || sub.hsd || item.expiryDate || item.hsd || '').trim(),
+        };
+        for (let i = 0; i < expandCount; i += 1) {
+          rawLabels.push({ ...base });
+        }
+      }
+    } else {
+      const mods = parseLabelModifiers(item, item.note ?? '');
+      const base = {
+        orderId,
+        sttLabel,
+        timeLabel,
+        channelOrTable,
+        name: String(item.name || item.displayName || 'Sản phẩm').trim(),
+        size: mods.size,
+        sugar: mods.sugar,
+        ice: mods.ice,
+        toppings: mods.toppings,
+        note: mods.note,
+        sku: String(item.sku || item.barcode || item.id || '').trim(),
+        price: Number(item.price) || 0,
+        expiryDate: String(item.expiryDate || item.hsd || '').trim(),
+      };
+      for (let i = 0; i < itemQty; i += 1) {
+        rawLabels.push({ ...base });
+      }
+    }
+  }
+
+  const totalLabels = rawLabels.length;
+  return rawLabels.map((lbl, idx) => ({
+    ...lbl,
+    index: idx + 1,
+    totalLabels,
+  }));
 }
 
 export function savePromotions(wsId, list) {

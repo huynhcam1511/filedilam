@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Filter, X } from 'lucide-react';
 
 export default function FilterDropdown({
@@ -9,7 +10,9 @@ export default function FilterDropdown({
   widthClass = 'w-44 min-w-[176px] max-w-[200px]',
 }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef(null);
+  const [menuStyle, setMenuStyle] = useState(null);
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
 
   const resetOpt = options.find((opt) => String(opt.value).toLowerCase() === 'all');
   const hasReset = Boolean(resetOpt);
@@ -18,24 +21,127 @@ export default function FilterDropdown({
     ? Boolean(value) && String(value).toLowerCase() !== 'all'
     : false;
 
+  const updatePosition = useCallback(() => {
+    const triggerEl = triggerRef.current;
+    if (!triggerEl) return;
+    const rect = triggerEl.getBoundingClientRect();
+    if (rect.bottom < 0 || rect.top > window.innerHeight) {
+      setOpen(false);
+      return;
+    }
+    const menuW = menuRef.current?.offsetWidth || Math.max(rect.width, 200);
+    const left = Math.max(
+      8,
+      Math.min(rect.left, window.innerWidth - Math.min(menuW, 320) - 8)
+    );
+    const minWidth = Math.max(140, rect.width);
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const flipUp = spaceBelow < 220 && rect.top > spaceBelow;
+
+    if (flipUp) {
+      setMenuStyle({
+        position: 'fixed',
+        bottom: window.innerHeight - rect.top + 6,
+        top: 'auto',
+        left,
+        minWidth,
+        maxHeight: Math.min(240, Math.max(96, rect.top - 14)),
+      });
+    } else {
+      setMenuStyle({
+        position: 'fixed',
+        top: rect.bottom + 6,
+        bottom: 'auto',
+        left,
+        minWidth,
+        maxHeight: Math.min(240, Math.max(96, spaceBelow - 14)),
+      });
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuStyle(null);
+      return;
+    }
+    updatePosition();
+  }, [open, options, updatePosition]);
+
   useEffect(() => {
     if (!open) return undefined;
     const handleOutside = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+      if (
+        triggerRef.current?.contains(e.target) ||
+        menuRef.current?.contains(e.target)
+      ) {
+        return;
+      }
+      setOpen(false);
     };
     const handleKey = (e) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    const handleScroll = (e) => {
+      if (e.target && menuRef.current?.contains(e.target)) return;
+      updatePosition();
+    };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleKey);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', updatePosition);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', updatePosition);
     };
-  }, [open]);
+  }, [open, updatePosition]);
+
+  const menuNode =
+    open && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            ref={menuRef}
+            style={
+              menuStyle || {
+                position: 'fixed',
+                top: -9999,
+                left: -9999,
+                visibility: 'hidden',
+              }
+            }
+            className="fixed z-[60] w-max max-w-xs rounded-lg border border-slate-200 bg-white shadow-[0_10px_28px_-6px_rgba(15,23,42,0.14)] py-1 no-scrollbar max-h-60 overflow-y-auto animate-popover-in"
+          >
+            {options.map((opt) => {
+              const selected = String(value) === String(opt.value);
+              return (
+                <button
+                  key={String(opt.value)}
+                  type="button"
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between gap-3 px-2.5 py-1.5 text-xs text-left transition ${
+                    selected
+                      ? 'bg-slate-50 text-slate-900 font-medium'
+                      : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="truncate">{opt.label}</span>
+                  {selected && (
+                    <Check className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </div>,
+          document.body
+        )
+      : null;
 
   return (
-    <div ref={ref} className="relative inline-flex items-center">
+    <div ref={triggerRef} className="relative inline-flex items-center">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -102,31 +208,7 @@ export default function FilterDropdown({
         </span>
       </button>
 
-      {open && (
-        <div className="absolute left-0 top-10 z-50 min-w-full w-max max-w-xs rounded-lg border border-slate-200 bg-white shadow-[0_10px_28px_-6px_rgba(15,23,42,0.14)] py-1 no-scrollbar max-h-60 overflow-y-auto animate-popover-in">
-          {options.map((opt) => {
-            const selected = String(value) === String(opt.value);
-            return (
-              <button
-                key={String(opt.value)}
-                type="button"
-                onClick={() => {
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                className={`w-full flex items-center justify-between gap-3 px-2.5 py-1.5 text-xs text-left transition ${
-                  selected
-                    ? 'bg-slate-50 text-slate-900 font-medium'
-                    : 'text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <span className="truncate">{opt.label}</span>
-                {selected && <Check className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {menuNode}
     </div>
   );
 }

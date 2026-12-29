@@ -1,9 +1,15 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getApps, initializeApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+} from 'firebase/auth';
+import {
+  getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  memoryLocalCache,
 } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -16,15 +22,29 @@ const firebaseConfig = {
   appId: '1:808461994761:web:filedilam',
 };
 
-const app = initializeApp(firebaseConfig);
+const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-// Bật Firestore Persistent Local Cache & Force Long Polling để tránh treo kết nối QUIC/WebChannel (ERR_QUIC_PROTOCOL_ERROR) trên mạng chập chờn
-export const db = initializeFirestore(app, {
-  experimentalForceLongPolling: true,
-  localCache: persistentLocalCache({
-    tabManager: persistentMultipleTabManager(),
-  }),
-});
+export async function applyAuthPersistence(rememberMe = true) {
+  const mode = rememberMe ? browserLocalPersistence : browserSessionPersistence;
+  try {
+    await setPersistence(auth, mode);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Dùng memoryLocalCache + AutoDetectLongPolling (và guard HMR) để tránh lỗi Firestore SDK 10.14.1 INTERNAL ASSERTION FAILED khi mở nhiều tab hoặc Vite HMR
+let firestoreDb;
+try {
+  firestoreDb = initializeFirestore(app, {
+    experimentalAutoDetectLongPolling: true,
+    localCache: memoryLocalCache(),
+  });
+} catch {
+  firestoreDb = getFirestore(app);
+}
+export const db = firestoreDb;

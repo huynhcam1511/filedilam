@@ -1767,7 +1767,7 @@ export default function ReportsCatalogPage({
         data-tour="report-filters"
         className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2"
       >
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto lg:overflow-visible no-scrollbar pb-0.5 lg:pb-0">
           <FilterDropdown
             label="Loại báo cáo"
             value={subReportId}

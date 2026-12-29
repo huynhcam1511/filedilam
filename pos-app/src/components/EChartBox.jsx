@@ -14,20 +14,44 @@ export default function EChartBox({ option, className = 'w-full h-56', style }) 
 
   latestOptionRef.current = option;
 
+  const isReducedMotion = () =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   const applyChartOption = (chart, opt, replay = false) => {
     if (!chart || !opt) return;
     lastAppliedOptRef.current = opt;
     if (replay) chart.clear();
+    const reduced = isReducedMotion();
+    const animConfig = reduced
+      ? {
+          animation: false,
+          animationDuration: 0,
+          animationDurationUpdate: 0,
+          animationDelay: 0,
+        }
+      : {
+          animation: true,
+          animationDuration: 550,
+          animationEasing: 'cubicOut',
+          animationDelay: (idx) => Math.min(idx * 25, 160),
+          animationDurationUpdate: 400,
+          animationEasingUpdate: 'cubicOut',
+        };
     chart.setOption(
       {
-        animation: true,
-        animationDuration: 650,
-        animationEasing: 'cubicOut',
-        animationDelay: (idx) => Math.min(idx * 25, 160),
-        animationDurationUpdate: 450,
-        animationEasingUpdate: 'cubicOut',
+        ...animConfig,
         textStyle: { fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif' },
         ...opt,
+        ...(reduced
+          ? {
+              animation: false,
+              animationDuration: 0,
+              animationDurationUpdate: 0,
+              animationDelay: 0,
+            }
+          : {}),
       },
       true
     );

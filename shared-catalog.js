@@ -1,6 +1,6 @@
 /* AUTO-GENERATED FROM pos-app (SOURCE OF TRUTH) — DO NOT EDIT MANUALLY */
 window.FILEDILAM_SHARED_CATALOG = {
-  "generatedAt": "2026-12-29T12:41:24.218Z",
+  "generatedAt": "2026-12-29T18:02:54.239Z",
   "source": "pos-app",
   "coreVersion": "v2.1.0",
   "pricing": {
@@ -200,25 +200,826 @@ window.FILEDILAM_SHARED_CATALOG = {
     {
       "id": "chat",
       "group": "Core 5 • Nhân sự & Hệ thống",
-      "name": "Chat nội bộ & Trợ lý AI",
+      "name": "Chat & Trợ lý AI",
       "subfeatures": [
-        "Trợ lý tra cứu",
-        "Hỗ trợ 1-1"
+        "Tra cứu số liệu shop",
+        "Hỏi đáp nghiệp vụ"
+      ],
+      "active": true
+    },
+    {
+      "id": "support_tickets",
+      "group": "Core 5 • Nhân sự & Hệ thống",
+      "name": "Hỗ trợ Ticket 2 chiều (CSKH)",
+      "subfeatures": [
+        "Gửi kèm ngữ cảnh shop",
+        "Nhắn real-time với /admin"
       ],
       "active": true
     },
     {
       "id": "settings",
       "group": "Core 5 • Nhân sự & Hệ thống",
-      "name": "Thiết lập Hub, SĐT+Gmail & Phân quyền",
+      "name": "Thiết lập cửa hàng (Logo, Màu thương hiệu, Máy in, ĐVVC, Chi nhánh, GPS)",
       "subfeatures": [
-        "Logo & Chủ đề",
-        "Hybrid Auth",
-        "Khóa GPS & Nhật ký"
+        "Logo & Chủ đề 3 màu",
+        "Máy in & ĐVVC 2 chiều",
+        "Đa Chi nhánh & Khoá GPS"
       ],
       "active": true
+    },
+    {
+      "id": "subscription_billing",
+      "group": "Core 5 • Nhân sự & Hệ thống",
+      "name": "Quản lý Gói dịch vụ & Thanh toán VietQR",
+      "subfeatures": [
+        "4 gói 0đ–99k",
+        "Tặng tháng 2 tầng",
+        "Gia hạn 1 chạm VietQR"
+      ],
+      "active": true
+    },
+    {
+      "id": "account_rbac",
+      "group": "Core 5 • Nhân sự & Hệ thống",
+      "name": "Tài khoản & Ma trận Phân quyền",
+      "subfeatures": [
+        "Hybrid Auth SĐT+Gmail",
+        "Single Active Session",
+        "Phân quyền & Nhật ký LOG-"
+      ],
+      "active": true
+    },
+    {
+      "id": "toggle_in_tach_tem_tung_ly_combo_50x30",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "In tách tem từng ly (Combo 50x30)",
+      "subfeatures": [
+        "IND-482910",
+        "IND-681504"
+      ],
+      "active": true,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đã có trong Core",
+      "sharedIndCodes": [
+        "IND-482910",
+        "IND-681504"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-482910",
+          "name": "Cà phê, Trà sữa & Đồ uống"
+        },
+        {
+          "indCode": "IND-681504",
+          "name": "Tiệm bánh & Bếp trung tâm"
+        }
+      ]
+    },
+    {
+      "id": "toggle_dong_bo_don_food_app_grab_shopee",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Đồng bộ đơn Food App (Grab/Shopee)",
+      "subfeatures": [
+        "IND-482910",
+        "IND-594820"
+      ],
+      "active": true,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đã có trong Core",
+      "sharedIndCodes": [
+        "IND-482910",
+        "IND-594820"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-482910",
+          "name": "Cà phê, Trà sữa & Đồ uống"
+        },
+        {
+          "indCode": "IND-594820",
+          "name": "Quán ăn & Nhà hàng"
+        }
+      ]
+    },
+    {
+      "id": "toggle_in_tem_ma_vach_tem_gia_50x30",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "In tem mã vạch & Tem giá (50x30)",
+      "subfeatures": [
+        "IND-427190",
+        "IND-739204",
+        "IND-417935",
+        "IND-246810"
+      ],
+      "active": true,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đã có trong Core",
+      "sharedIndCodes": [
+        "IND-427190",
+        "IND-739204",
+        "IND-417935",
+        "IND-246810"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-427190",
+          "name": "Shop bán lẻ tổng hợp, Hàng theo trend & Gia dụng"
+        },
+        {
+          "indCode": "IND-739204",
+          "name": "Thời trang, Giày dép & Phụ kiện"
+        },
+        {
+          "indCode": "IND-417935",
+          "name": "Nhà thuốc & Chăm sóc sức khỏe"
+        },
+        {
+          "indCode": "IND-246810",
+          "name": "Sách, Văn phòng phẩm & In ấn – Photocopy"
+        }
+      ]
+    },
+    {
+      "id": "toggle_the_lieu_trinh_hoi_vien",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Thẻ liệu trình & Hội viên",
+      "subfeatures": [
+        "IND-863420",
+        "IND-519037",
+        "IND-917530",
+        "IND-824650"
+      ],
+      "active": true,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đã có trong Core",
+      "sharedIndCodes": [
+        "IND-863420",
+        "IND-519037",
+        "IND-917530",
+        "IND-824650"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-863420",
+          "name": "Phòng khám, Nha khoa & Thú y"
+        },
+        {
+          "indCode": "IND-519037",
+          "name": "Spa, Tiệm tóc, Nail & Thẩm mỹ"
+        },
+        {
+          "indCode": "IND-917530",
+          "name": "Thể thao, Gym, Yoga & Dã ngoại"
+        },
+        {
+          "indCode": "IND-824650",
+          "name": "Giáo dục, Trung tâm Ngoại ngữ & Gia sư"
+        }
+      ]
+    },
+    {
+      "id": "toggle_phieu_nhan_hen_tra",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Phiếu nhận – Hẹn trả",
+      "subfeatures": [
+        "IND-368145",
+        "IND-883512",
+        "IND-936284",
+        "IND-579240",
+        "IND-791420"
+      ],
+      "active": true,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đã có trong Core",
+      "sharedIndCodes": [
+        "IND-368145",
+        "IND-883512",
+        "IND-936284",
+        "IND-579240",
+        "IND-791420"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-368145",
+          "name": "Cưới hỏi, Studio & Sự kiện"
+        },
+        {
+          "indCode": "IND-883512",
+          "name": "Điện tử, Điện thoại & Điện máy"
+        },
+        {
+          "indCode": "IND-936284",
+          "name": "Gara Ô tô & Sửa chữa xe máy"
+        },
+        {
+          "indCode": "IND-579240",
+          "name": "Cho thuê Thiết bị, Máy ảnh, Trang phục & Xe"
+        },
+        {
+          "indCode": "IND-791420",
+          "name": "Giặt sấy, Giặt ủi & Vệ sinh"
+        }
+      ]
+    },
+    {
+      "id": "toggle_phieu_thue_dat_coc",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Phiếu thuê & Đặt cọc",
+      "subfeatures": [
+        "IND-368145",
+        "IND-274618",
+        "IND-579240"
+      ],
+      "active": true,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đã có trong Core",
+      "sharedIndCodes": [
+        "IND-368145",
+        "IND-274618",
+        "IND-579240"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-368145",
+          "name": "Cưới hỏi, Studio & Sự kiện"
+        },
+        {
+          "indCode": "IND-274618",
+          "name": "Lưu trú, Nhà trọ & Cho thuê mặt bằng"
+        },
+        {
+          "indCode": "IND-579240",
+          "name": "Cho thuê Thiết bị, Máy ảnh, Trang phục & Xe"
+        }
+      ]
+    },
+    {
+      "id": "toggle_man_hinh_bep_bar",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Màn hình bếp / Bar",
+      "subfeatures": [
+        "IND-482910",
+        "IND-594820"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-482910",
+        "IND-594820"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-482910",
+          "name": "Cà phê, Trà sữa & Đồ uống"
+        },
+        {
+          "indCode": "IND-594820",
+          "name": "Quán ăn & Nhà hàng"
+        }
+      ]
+    },
+    {
+      "id": "toggle_tach_gop_ban_phieu_bep",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Tách / Gộp bàn & Phiếu bếp",
+      "subfeatures": [
+        "IND-594820"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-594820"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-594820",
+          "name": "Quán ăn & Nhà hàng"
+        }
+      ]
+    },
+    {
+      "id": "toggle_lenh_san_xuat_theo_me_chia_cn",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Lệnh sản xuất theo mẻ & Chia CN",
+      "subfeatures": [
+        "IND-681504",
+        "IND-649270",
+        "IND-538640",
+        "IND-680350"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-681504",
+        "IND-649270",
+        "IND-538640",
+        "IND-680350"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-681504",
+          "name": "Tiệm bánh & Bếp trung tâm"
+        },
+        {
+          "indCode": "IND-649270",
+          "name": "Hoa tươi, Cây cảnh & Quà tặng"
+        },
+        {
+          "indCode": "IND-538640",
+          "name": "Xưởng dệt may, Vải vóc & Gia công hàng mặc"
+        },
+        {
+          "indCode": "IND-680350",
+          "name": "Xưởng sản xuất, Cơ khí & Gia công tổng hợp"
+        }
+      ]
+    },
+    {
+      "id": "toggle_quan_ly_so_lo_hsd",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Quản lý Số lô & HSD",
+      "subfeatures": [
+        "IND-681504",
+        "IND-195482",
+        "IND-314820",
+        "IND-752310",
+        "IND-250647",
+        "IND-417935",
+        "IND-468130"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-681504",
+        "IND-195482",
+        "IND-314820",
+        "IND-752310",
+        "IND-250647",
+        "IND-417935",
+        "IND-468130"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-681504",
+          "name": "Tiệm bánh & Bếp trung tâm"
+        },
+        {
+          "indCode": "IND-195482",
+          "name": "Tạp hóa, Siêu thị mini & Thực phẩm"
+        },
+        {
+          "indCode": "IND-314820",
+          "name": "Thực phẩm tươi sống, Vựa cá – Hải sản & Nông sản"
+        },
+        {
+          "indCode": "IND-752310",
+          "name": "Mỹ phẩm, Nước hoa & Chăm sóc cá nhân"
+        },
+        {
+          "indCode": "IND-250647",
+          "name": "Mẹ & Bé"
+        },
+        {
+          "indCode": "IND-417935",
+          "name": "Nhà thuốc & Chăm sóc sức khỏe"
+        },
+        {
+          "indCode": "IND-468130",
+          "name": "Thú cưng (Pet Shop) & Vật tư Nông nghiệp"
+        }
+      ]
+    },
+    {
+      "id": "toggle_can_dien_tu_ma_vach_can_ky",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Cân điện tử & Mã vạch cân ký",
+      "subfeatures": [
+        "IND-195482",
+        "IND-314820"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-195482",
+        "IND-314820"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-195482",
+          "name": "Tạp hóa, Siêu thị mini & Thực phẩm"
+        },
+        {
+          "indCode": "IND-314820",
+          "name": "Thực phẩm tươi sống, Vựa cá – Hải sản & Nông sản"
+        }
+      ]
+    },
+    {
+      "id": "toggle_dong_bo_don_san_tmdt_shopee_tiktok",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)",
+      "subfeatures": [
+        "IND-427190",
+        "IND-739204",
+        "IND-752310",
+        "IND-250647",
+        "IND-246810"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-427190",
+        "IND-739204",
+        "IND-752310",
+        "IND-250647",
+        "IND-246810"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-427190",
+          "name": "Shop bán lẻ tổng hợp, Hàng theo trend & Gia dụng"
+        },
+        {
+          "indCode": "IND-739204",
+          "name": "Thời trang, Giày dép & Phụ kiện"
+        },
+        {
+          "indCode": "IND-752310",
+          "name": "Mỹ phẩm, Nước hoa & Chăm sóc cá nhân"
+        },
+        {
+          "indCode": "IND-250647",
+          "name": "Mẹ & Bé"
+        },
+        {
+          "indCode": "IND-246810",
+          "name": "Sách, Văn phòng phẩm & In ấn – Photocopy"
+        }
+      ]
+    },
+    {
+      "id": "toggle_quan_ly_size_mau_bien_the",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Quản lý Size / Màu & Biến thể",
+      "subfeatures": [
+        "IND-739204",
+        "IND-538640"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-739204",
+        "IND-538640"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-739204",
+          "name": "Thời trang, Giày dép & Phụ kiện"
+        },
+        {
+          "indCode": "IND-538640",
+          "name": "Xưởng dệt may, Vải vóc & Gia công hàng mặc"
+        }
+      ]
+    },
+    {
+      "id": "toggle_ho_so_tai_kham_nhac_lich_hen",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Hồ sơ tái khám / Nhắc lịch hẹn",
+      "subfeatures": [
+        "IND-863420",
+        "IND-519037",
+        "IND-936284",
+        "IND-468130"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-863420",
+        "IND-519037",
+        "IND-936284",
+        "IND-468130"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-863420",
+          "name": "Phòng khám, Nha khoa & Thú y"
+        },
+        {
+          "indCode": "IND-519037",
+          "name": "Spa, Tiệm tóc, Nail & Thẩm mỹ"
+        },
+        {
+          "indCode": "IND-936284",
+          "name": "Gara Ô tô & Sửa chữa xe máy"
+        },
+        {
+          "indCode": "IND-468130",
+          "name": "Thú cưng (Pet Shop) & Vật tư Nông nghiệp"
+        }
+      ]
+    },
+    {
+      "id": "toggle_quan_ly_hop_dong_tien_do",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Quản lý Hợp đồng & Tiến độ",
+      "subfeatures": [
+        "IND-368145",
+        "IND-604173",
+        "IND-742859",
+        "IND-680350",
+        "IND-824650"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-368145",
+        "IND-604173",
+        "IND-742859",
+        "IND-680350",
+        "IND-824650"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-368145",
+          "name": "Cưới hỏi, Studio & Sự kiện"
+        },
+        {
+          "indCode": "IND-604173",
+          "name": "Vật liệu xây dựng & Điện nước"
+        },
+        {
+          "indCode": "IND-742859",
+          "name": "Nội thất, Gỗ & Thi công"
+        },
+        {
+          "indCode": "IND-680350",
+          "name": "Xưởng sản xuất, Cơ khí & Gia công tổng hợp"
+        },
+        {
+          "indCode": "IND-824650",
+          "name": "Giáo dục, Trung tâm Ngoại ngữ & Gia sư"
+        }
+      ]
+    },
+    {
+      "id": "toggle_anh_mau_thanh_pham_thiep_chuc",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Ảnh mẫu thành phẩm & Thiệp chúc",
+      "subfeatures": [
+        "IND-368145",
+        "IND-649270",
+        "IND-742859"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-368145",
+        "IND-649270",
+        "IND-742859"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-368145",
+          "name": "Cưới hỏi, Studio & Sự kiện"
+        },
+        {
+          "indCode": "IND-649270",
+          "name": "Hoa tươi, Cây cảnh & Quà tặng"
+        },
+        {
+          "indCode": "IND-742859",
+          "name": "Nội thất, Gỗ & Thi công"
+        }
+      ]
+    },
+    {
+      "id": "toggle_imei_serial_bao_hanh",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "IMEI / Serial & Bảo hành",
+      "subfeatures": [
+        "IND-883512",
+        "IND-579240",
+        "IND-357920"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-883512",
+        "IND-579240",
+        "IND-357920"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-883512",
+          "name": "Điện tử, Điện thoại & Điện máy"
+        },
+        {
+          "indCode": "IND-579240",
+          "name": "Cho thuê Thiết bị, Máy ảnh, Trang phục & Xe"
+        },
+        {
+          "indCode": "IND-357920",
+          "name": "Vàng bạc, Trang sức, Đồng hồ & Mắt kính"
+        }
+      ]
+    },
+    {
+      "id": "toggle_bien_so_xe_nhac_bao_duong",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Biển số xe & Nhắc bảo dưỡng",
+      "subfeatures": [
+        "IND-936284"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-936284"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-936284",
+          "name": "Gara Ô tô & Sửa chữa xe máy"
+        }
+      ]
+    },
+    {
+      "id": "toggle_bang_ke_chuyen_xe",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Bảng kê chuyến xe",
+      "subfeatures": [
+        "IND-851390"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-851390"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-851390",
+          "name": "Vận tải, Chành xe & Logistics"
+        }
+      ]
+    },
+    {
+      "id": "toggle_giao_hang_nhieu_dot_bang_ke",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Giao hàng nhiều đợt & Bảng kê",
+      "subfeatures": [
+        "IND-851390",
+        "IND-604173"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-851390",
+        "IND-604173"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-851390",
+          "name": "Vận tải, Chành xe & Logistics"
+        },
+        {
+          "indCode": "IND-604173",
+          "name": "Vật liệu xây dựng & Điện nước"
+        }
+      ]
+    },
+    {
+      "id": "toggle_chot_chi_so_dien_nuoc",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Chốt chỉ số Điện – Nước",
+      "subfeatures": [
+        "IND-274618"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-274618"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-274618",
+          "name": "Lưu trú, Nhà trọ & Cho thuê mặt bằng"
+        }
+      ]
+    },
+    {
+      "id": "toggle_diem_danh_check_in_the_hoi_vien",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Điểm danh & Check-in Thẻ hội viên",
+      "subfeatures": [
+        "IND-917530",
+        "IND-824650"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-917530",
+        "IND-824650"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-917530",
+          "name": "Thể thao, Gym, Yoga & Dã ngoại"
+        },
+        {
+          "indCode": "IND-824650",
+          "name": "Giáo dục, Trung tâm Ngoại ngữ & Gia sư"
+        }
+      ]
+    },
+    {
+      "id": "toggle_quan_ly_trong_luong_tuoi_vang",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Quản lý Trọng lượng & Tuổi vàng",
+      "subfeatures": [
+        "IND-357920"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-357920"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-357920",
+          "name": "Vàng bạc, Trang sức, Đồng hồ & Mắt kính"
+        }
+      ]
+    },
+    {
+      "id": "toggle_nhac_lich_lay_do_giat_theo_can",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Nhắc lịch lấy đồ & Giặt theo cân",
+      "subfeatures": [
+        "IND-791420"
+      ],
+      "active": false,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đang chuẩn hóa Core",
+      "sharedIndCodes": [
+        "IND-791420"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-791420",
+          "name": "Giặt sấy, Giặt ủi & Vệ sinh"
+        }
+      ]
     }
   ],
+  "autoAbsorbedSummary": {
+    "totalToggles": 24,
+    "doneCount": 6,
+    "planCount": 18,
+    "toggleIds": [
+      "toggle_in_tach_tem_tung_ly_combo_50x30",
+      "toggle_dong_bo_don_food_app_grab_shopee",
+      "toggle_in_tem_ma_vach_tem_gia_50x30",
+      "toggle_the_lieu_trinh_hoi_vien",
+      "toggle_phieu_nhan_hen_tra",
+      "toggle_phieu_thue_dat_coc",
+      "toggle_man_hinh_bep_bar",
+      "toggle_tach_gop_ban_phieu_bep",
+      "toggle_lenh_san_xuat_theo_me_chia_cn",
+      "toggle_quan_ly_so_lo_hsd",
+      "toggle_can_dien_tu_ma_vach_can_ky",
+      "toggle_dong_bo_don_san_tmdt_shopee_tiktok",
+      "toggle_quan_ly_size_mau_bien_the",
+      "toggle_ho_so_tai_kham_nhac_lich_hen",
+      "toggle_quan_ly_hop_dong_tien_do",
+      "toggle_anh_mau_thanh_pham_thiep_chuc",
+      "toggle_imei_serial_bao_hanh",
+      "toggle_bien_so_xe_nhac_bao_duong",
+      "toggle_bang_ke_chuyen_xe",
+      "toggle_giao_hang_nhieu_dot_bang_ke",
+      "toggle_chot_chi_so_dien_nuoc",
+      "toggle_diem_danh_check_in_the_hoi_vien",
+      "toggle_quan_ly_trong_luong_tuoi_vang",
+      "toggle_nhac_lich_lay_do_giat_theo_can"
+    ]
+  },
   "industries": [
     {
       "id": "retail_fnb",
@@ -251,12 +1052,28 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Tiệm Kem, Chè & Tráng miệng"
       ],
       "doneFeatures": [
-        "Định lượng BOM",
-        "Bàn/Khu vực"
+        "In tách tem từng ly (Combo 50x30)",
+        "Đồng bộ đơn Food App (Grab/Shopee)"
       ],
       "planFeatures": [
-        "In tem dán ly",
-        "Màn hình bếp/bar"
+        "Màn hình bếp / Bar"
+      ],
+      "featureToggles": [
+        {
+          "id": "in_tach_tem_tung_ly_combo_50x30",
+          "name": "In tách tem từng ly (Combo 50x30)",
+          "status": "done"
+        },
+        {
+          "id": "dong_bo_don_food_app_grab_shopee",
+          "name": "Đồng bộ đơn Food App (Grab/Shopee)",
+          "status": "done"
+        },
+        {
+          "id": "man_hinh_bep_bar",
+          "name": "Màn hình bếp / Bar",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -290,12 +1107,28 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Bếp giao đồ ăn Online (Cloud Kitchen)"
       ],
       "doneFeatures": [
-        "Định lượng BOM",
-        "Gọi món theo bàn"
+        "Đồng bộ đơn Food App (Grab/Shopee)"
       ],
       "planFeatures": [
-        "In phiếu chế biến bếp",
-        "Tách/Gộp bàn"
+        "Tách / Gộp bàn & Phiếu bếp",
+        "Màn hình bếp / Bar"
+      ],
+      "featureToggles": [
+        {
+          "id": "tach_gop_ban_phieu_bep",
+          "name": "Tách / Gộp bàn & Phiếu bếp",
+          "status": "plan"
+        },
+        {
+          "id": "dong_bo_don_food_app_grab_shopee",
+          "name": "Đồng bộ đơn Food App (Grab/Shopee)",
+          "status": "done"
+        },
+        {
+          "id": "man_hinh_bep_bar",
+          "name": "Màn hình bếp / Bar",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -304,7 +1137,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 3,
       "name": "Tiệm bánh & Bếp trung tâm",
       "shortDesc": "Tiệm bánh kem, bánh mì, bếp trung tâm & suất ăn",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Ổ / Hộp / Mẻ",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -329,11 +1162,28 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Xưởng Nước sốt & Thực phẩm sơ chế sẵn"
       ],
       "doneFeatures": [
-        "BOM mẻ bánh",
-        "Chia chi nhánh"
+        "In tách tem từng ly (Combo 50x30)"
       ],
       "planFeatures": [
-        "Lệnh sản xuất theo mẻ"
+        "Lệnh sản xuất theo mẻ & Chia CN",
+        "Quản lý Số lô & HSD"
+      ],
+      "featureToggles": [
+        {
+          "id": "lenh_san_xuat_theo_me_chia_cn",
+          "name": "Lệnh sản xuất theo mẻ & Chia CN",
+          "status": "plan"
+        },
+        {
+          "id": "quan_ly_so_lo_hsd",
+          "name": "Quản lý Số lô & HSD",
+          "status": "plan"
+        },
+        {
+          "id": "in_tach_tem_tung_ly_combo_50x30",
+          "name": "In tách tem từng ly (Combo 50x30)",
+          "status": "done"
+        }
       ]
     },
     {
@@ -342,7 +1192,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 4,
       "name": "Tạp hóa, Siêu thị mini & Thực phẩm",
       "shortDesc": "Tạp hóa, siêu thị mini, đồ khô, sữa bỉm & thực phẩm",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Cái / Thùng / Gói",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -366,12 +1216,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Cửa hàng Thực phẩm đông lạnh & Viên thả lẩu",
         "Đại lý Phân phối hàng tiêu dùng (FMCG)"
       ],
-      "doneFeatures": [
-        "Quét mã vạch POS",
-        "Bán sỉ/lẻ"
-      ],
+      "doneFeatures": [],
       "planFeatures": [
-        "Cảnh báo cận HSD"
+        "Quản lý Số lô & HSD",
+        "Cân điện tử & Mã vạch cân ký"
+      ],
+      "featureToggles": [
+        {
+          "id": "quan_ly_so_lo_hsd",
+          "name": "Quản lý Số lô & HSD",
+          "status": "plan"
+        },
+        {
+          "id": "can_dien_tu_ma_vach_can_ky",
+          "name": "Cân điện tử & Mã vạch cân ký",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -380,7 +1240,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 5,
       "name": "Thực phẩm tươi sống, Vựa cá – Hải sản & Nông sản",
       "shortDesc": "Vựa cá, hải sản tươi sống, thịt tươi, trái cây & nông sản",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Kg / Khay / Thùng",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -404,12 +1264,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Đại lý Trứng gia cầm, Đậu hũ & Bún tươi",
         "Cửa hàng Đặc sản vùng miền & Nông sản OCOP"
       ],
-      "doneFeatures": [
-        "Bán cân ký linh hoạt",
-        "Công nợ sỉ"
-      ],
+      "doneFeatures": [],
       "planFeatures": [
-        "Cân điện tử trực tiếp"
+        "Cân điện tử & Mã vạch cân ký",
+        "Quản lý Số lô & HSD"
+      ],
+      "featureToggles": [
+        {
+          "id": "can_dien_tu_ma_vach_can_ky",
+          "name": "Cân điện tử & Mã vạch cân ký",
+          "status": "plan"
+        },
+        {
+          "id": "quan_ly_so_lo_hsd",
+          "name": "Quản lý Số lô & HSD",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -418,7 +1288,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 6,
       "name": "Shop bán lẻ tổng hợp, Hàng theo trend & Gia dụng",
       "shortDesc": "Hàng theo trend, kẽm nhung, gia dụng, bao bì & bán online",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Cái / Bó / Kiện",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -444,11 +1314,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Shop Hàng xách tay & Nội địa Trung – Nhật – Hàn"
       ],
       "doneFeatures": [
-        "Đẩy ĐVVC & COD",
-        "Combo/Set"
+        "In tem mã vạch & Tem giá (50x30)"
       ],
       "planFeatures": [
-        "Đồng bộ đơn sàn TMĐT"
+        "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)"
+      ],
+      "featureToggles": [
+        {
+          "id": "dong_bo_don_san_tmdt_shopee_tiktok",
+          "name": "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)",
+          "status": "plan"
+        },
+        {
+          "id": "in_tem_ma_vach_tem_gia_50x30",
+          "name": "In tem mã vạch & Tem giá (50x30)",
+          "status": "done"
+        }
       ]
     },
     {
@@ -457,7 +1338,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 7,
       "name": "Thời trang, Giày dép & Phụ kiện",
       "shortDesc": "Cửa hàng quần áo, giày dép, túi xách & phụ kiện",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Cái / Bộ / Đôi",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -482,11 +1363,28 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Shop Phụ kiện thời trang (Mũ, Thắt lưng, Tất)"
       ],
       "doneFeatures": [
-        "Đổi trả / Chiết khấu",
-        "Bán đa kênh"
+        "In tem mã vạch & Tem giá (50x30)"
       ],
       "planFeatures": [
-        "Quản lý Size & Màu"
+        "Quản lý Size / Màu & Biến thể",
+        "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)"
+      ],
+      "featureToggles": [
+        {
+          "id": "quan_ly_size_mau_bien_the",
+          "name": "Quản lý Size / Màu & Biến thể",
+          "status": "plan"
+        },
+        {
+          "id": "dong_bo_don_san_tmdt_shopee_tiktok",
+          "name": "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)",
+          "status": "plan"
+        },
+        {
+          "id": "in_tem_ma_vach_tem_gia_50x30",
+          "name": "In tem mã vạch & Tem giá (50x30)",
+          "status": "done"
+        }
       ]
     },
     {
@@ -495,7 +1393,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 8,
       "name": "Mỹ phẩm, Nước hoa & Chăm sóc cá nhân",
       "shortDesc": "Mỹ phẩm, skincare, nước hoa, phụ liệu tóc & nail",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Chai / Hộp / Tuýp",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -519,12 +1417,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Kho Mỹ phẩm Sỉ & Cộng tác viên Online",
         "Shop Chăm sóc cá nhân & Tạo kiểu Nam"
       ],
-      "doneFeatures": [
-        "Tích điểm & Nhóm KH",
-        "Đẩy ĐVVC"
-      ],
+      "doneFeatures": [],
       "planFeatures": [
-        "Quản lý Số lô & HSD"
+        "Quản lý Số lô & HSD",
+        "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)"
+      ],
+      "featureToggles": [
+        {
+          "id": "quan_ly_so_lo_hsd",
+          "name": "Quản lý Số lô & HSD",
+          "status": "plan"
+        },
+        {
+          "id": "dong_bo_don_san_tmdt_shopee_tiktok",
+          "name": "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -533,7 +1441,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 9,
       "name": "Mẹ & Bé",
       "shortDesc": "Sữa bỉm, đồ sơ sinh, thời trang trẻ em & xe đẩy",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Lon / Bịch / Bộ",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -557,12 +1465,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Shop Giày dép, Balo & Phụ kiện học sinh",
         "Đại lý Sữa bột & Tã giấy chính hãng"
       ],
-      "doneFeatures": [
-        "Tích điểm & Công nợ",
-        "Combo set"
-      ],
+      "doneFeatures": [],
       "planFeatures": [
-        "Cảnh báo HSD sữa/bỉm"
+        "Quản lý Số lô & HSD",
+        "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)"
+      ],
+      "featureToggles": [
+        {
+          "id": "quan_ly_so_lo_hsd",
+          "name": "Quản lý Số lô & HSD",
+          "status": "plan"
+        },
+        {
+          "id": "dong_bo_don_san_tmdt_shopee_tiktok",
+          "name": "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -571,7 +1489,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 10,
       "name": "Nhà thuốc & Chăm sóc sức khỏe",
       "shortDesc": "Nhà thuốc tây, thực phẩm chức năng, thiết bị y tế",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Hộp / Vỉ / Chai",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -597,11 +1515,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Cửa hàng Yến sào, Yến chưng & Đông trùng hạ thảo"
       ],
       "doneFeatures": [
-        "Định lượng & Đơn vị",
-        "Bán theo toa"
+        "In tem mã vạch & Tem giá (50x30)"
       ],
       "planFeatures": [
         "Quản lý Số lô & HSD"
+      ],
+      "featureToggles": [
+        {
+          "id": "quan_ly_so_lo_hsd",
+          "name": "Quản lý Số lô & HSD",
+          "status": "plan"
+        },
+        {
+          "id": "in_tem_ma_vach_tem_gia_50x30",
+          "name": "In tem mã vạch & Tem giá (50x30)",
+          "status": "done"
+        }
       ]
     },
     {
@@ -635,12 +1564,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Trung tâm Xét nghiệm & Chẩn đoán hình ảnh"
       ],
       "doneFeatures": [
-        "Đặt lịch khám & Cọc",
-        "Kê đơn/Dịch vụ"
+        "Thẻ liệu trình & Hội viên"
       ],
       "planFeatures": [
-        "Thẻ liệu trình",
-        "Hồ sơ tái khám"
+        "Hồ sơ tái khám / Nhắc lịch hẹn"
+      ],
+      "featureToggles": [
+        {
+          "id": "the_lieu_trinh_hoi_vien",
+          "name": "Thẻ liệu trình & Hội viên",
+          "status": "done"
+        },
+        {
+          "id": "ho_so_tai_kham_nhac_lich_hen",
+          "name": "Hồ sơ tái khám / Nhắc lịch hẹn",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -649,7 +1588,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 12,
       "name": "Spa, Tiệm tóc, Nail & Thẩm mỹ",
       "shortDesc": "Spa, tiệm tóc, nail, gội đầu dưỡng sinh & giặt ủi",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Lượt / Gói / Liệu trình",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -674,11 +1613,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Tiệm Chăm sóc chân & Tẩy da chết"
       ],
       "doneFeatures": [
-        "Đặt lịch & Tiền cọc",
-        "Hoa hồng thợ"
+        "Thẻ liệu trình & Hội viên"
       ],
       "planFeatures": [
-        "Thẻ liệu trình / Số buổi"
+        "Hồ sơ tái khám / Nhắc lịch hẹn"
+      ],
+      "featureToggles": [
+        {
+          "id": "the_lieu_trinh_hoi_vien",
+          "name": "Thẻ liệu trình & Hội viên",
+          "status": "done"
+        },
+        {
+          "id": "ho_so_tai_kham_nhac_lich_hen",
+          "name": "Hồ sơ tái khám / Nhắc lịch hẹn",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -687,7 +1637,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 13,
       "name": "Cưới hỏi, Studio & Sự kiện",
       "shortDesc": "Studio áo cưới, chụp ảnh, photobooth & tổ chức sự kiện",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Gói / Bộ / Hợp đồng",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -712,11 +1662,34 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Ekip Quay phim Phóng sự & Livestream sự kiện"
       ],
       "doneFeatures": [
-        "Đặt lịch & Tiền cọc",
-        "Hợp đồng gói"
+        "Phiếu nhận – Hẹn trả",
+        "Phiếu thuê & Đặt cọc"
       ],
       "planFeatures": [
-        "Phiếu thuê & Hẹn trả đồ"
+        "Quản lý Hợp đồng & Tiến độ",
+        "Ảnh mẫu thành phẩm & Thiệp chúc"
+      ],
+      "featureToggles": [
+        {
+          "id": "phieu_nhan_hen_tra",
+          "name": "Phiếu nhận – Hẹn trả",
+          "status": "done"
+        },
+        {
+          "id": "phieu_thue_dat_coc",
+          "name": "Phiếu thuê & Đặt cọc",
+          "status": "done"
+        },
+        {
+          "id": "quan_ly_hop_dong_tien_do",
+          "name": "Quản lý Hợp đồng & Tiến độ",
+          "status": "plan"
+        },
+        {
+          "id": "anh_mau_thanh_pham_thiep_chuc",
+          "name": "Ảnh mẫu thành phẩm & Thiệp chúc",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -725,7 +1698,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 14,
       "name": "Hoa tươi, Cây cảnh & Quà tặng",
       "shortDesc": "Shop hoa tươi, cây cảnh bonsai, sen đá, giỏ quà & gói quà",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Bó / Chậu / Giỏ",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -750,12 +1723,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Vựa Hoa tươi cắt cành & Phụ liệu ngành hoa",
         "Cửa hàng Đồ thờ cúng, Hương nến & Vật phẩm tâm linh"
       ],
-      "doneFeatures": [
-        "Đặt lịch giao hoa",
-        "BOM phụ liệu bó"
-      ],
+      "doneFeatures": [],
       "planFeatures": [
-        "Ảnh mẫu thành phẩm"
+        "Ảnh mẫu thành phẩm & Thiệp chúc",
+        "Lệnh sản xuất theo mẻ & Chia CN"
+      ],
+      "featureToggles": [
+        {
+          "id": "anh_mau_thanh_pham_thiep_chuc",
+          "name": "Ảnh mẫu thành phẩm & Thiệp chúc",
+          "status": "plan"
+        },
+        {
+          "id": "lenh_san_xuat_theo_me_chia_cn",
+          "name": "Lệnh sản xuất theo mẻ & Chia CN",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -789,12 +1772,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Cửa hàng Dàn Âm thanh, Loa kéo & Micro Karaoke"
       ],
       "doneFeatures": [
-        "Bảo hành & Công nợ",
-        "Đẩy ĐVVC"
+        "Phiếu nhận – Hẹn trả"
       ],
       "planFeatures": [
-        "Quản lý IMEI / Serial",
-        "Phiếu sửa chữa"
+        "IMEI / Serial & Bảo hành"
+      ],
+      "featureToggles": [
+        {
+          "id": "phieu_nhan_hen_tra",
+          "name": "Phiếu nhận – Hẹn trả",
+          "status": "done"
+        },
+        {
+          "id": "imei_serial_bao_hanh",
+          "name": "IMEI / Serial & Bảo hành",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -803,7 +1796,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 16,
       "name": "Gara Ô tô & Sửa chữa xe máy",
       "shortDesc": "Gara ô tô, sửa xe máy, rửa xe detailing, phụ tùng & xe điện",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Lần / Cái / Bộ",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -828,11 +1821,28 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Dịch vụ Cứu hộ giao thông & Vá vỏ lưu động"
       ],
       "doneFeatures": [
-        "BOM phụ tùng",
-        "Đặt lịch bảo dưỡng"
+        "Phiếu nhận – Hẹn trả"
       ],
       "planFeatures": [
-        "Phiếu nhận xe & Biển số"
+        "Biển số xe & Nhắc bảo dưỡng",
+        "Hồ sơ tái khám / Nhắc lịch hẹn"
+      ],
+      "featureToggles": [
+        {
+          "id": "phieu_nhan_hen_tra",
+          "name": "Phiếu nhận – Hẹn trả",
+          "status": "done"
+        },
+        {
+          "id": "bien_so_xe_nhac_bao_duong",
+          "name": "Biển số xe & Nhắc bảo dưỡng",
+          "status": "plan"
+        },
+        {
+          "id": "ho_so_tai_kham_nhac_lich_hen",
+          "name": "Hồ sơ tái khám / Nhắc lịch hẹn",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -841,7 +1851,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 17,
       "name": "Vận tải, Chành xe & Logistics",
       "shortDesc": "Chành xe liên tỉnh, xe tải chở hàng, chuyển nhà & kho vận",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Chuyến / Kiện",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -865,12 +1875,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Dịch vụ Giao hàng xe máy & Shipper tự do",
         "Kho lưu trữ & Đóng gói Fulfillment TMĐT"
       ],
-      "doneFeatures": [
-        "Quản lý Tuyến & Kiện",
-        "Đối soát COD"
-      ],
+      "doneFeatures": [],
       "planFeatures": [
-        "Bảng kê chuyến xe"
+        "Bảng kê chuyến xe",
+        "Giao hàng nhiều đợt & Bảng kê"
+      ],
+      "featureToggles": [
+        {
+          "id": "bang_ke_chuyen_xe",
+          "name": "Bảng kê chuyến xe",
+          "status": "plan"
+        },
+        {
+          "id": "giao_hang_nhieu_dot_bang_ke",
+          "name": "Giao hàng nhiều đợt & Bảng kê",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -879,7 +1899,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 18,
       "name": "Vật liệu xây dựng & Điện nước",
       "shortDesc": "Vật liệu xây dựng, điện nước, sơn, kim khí & nhôm kính",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Bao / Cây / m³",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -903,12 +1923,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Xưởng Nhôm kính, Cửa cuốn & Kính cường lực",
         "Đội Thầu xây dựng & Sửa chữa nhà dân dụng"
       ],
-      "doneFeatures": [
-        "Bán theo Bao/Cây/m³",
-        "Công nợ thầu"
-      ],
+      "doneFeatures": [],
       "planFeatures": [
-        "Giao hàng nhiều đợt"
+        "Quản lý Hợp đồng & Tiến độ",
+        "Giao hàng nhiều đợt & Bảng kê"
+      ],
+      "featureToggles": [
+        {
+          "id": "quan_ly_hop_dong_tien_do",
+          "name": "Quản lý Hợp đồng & Tiến độ",
+          "status": "plan"
+        },
+        {
+          "id": "giao_hang_nhieu_dot_bang_ke",
+          "name": "Giao hàng nhiều đợt & Bảng kê",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -917,7 +1947,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 19,
       "name": "Nội thất, Gỗ & Thi công",
       "shortDesc": "Xưởng nội thất, showroom bàn ghế, rèm cửa, nệm & thi công",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Bộ / m² / Hạng mục",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -941,12 +1971,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Cửa hàng Bàn ghế Văn phòng & Setup không gian làm việc",
         "Shop Đèn trang trí & Đồ Decor nhà cửa"
       ],
-      "doneFeatures": [
-        "BOM vật tư gỗ",
-        "Đặt cọc thi công"
-      ],
+      "doneFeatures": [],
       "planFeatures": [
-        "Tiến độ hạng mục"
+        "Quản lý Hợp đồng & Tiến độ",
+        "Ảnh mẫu thành phẩm & Thiệp chúc"
+      ],
+      "featureToggles": [
+        {
+          "id": "quan_ly_hop_dong_tien_do",
+          "name": "Quản lý Hợp đồng & Tiến độ",
+          "status": "plan"
+        },
+        {
+          "id": "anh_mau_thanh_pham_thiep_chuc",
+          "name": "Ảnh mẫu thành phẩm & Thiệp chúc",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -955,7 +1995,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 20,
       "name": "Lưu trú, Nhà trọ & Cho thuê mặt bằng",
       "shortDesc": "Nhà trọ, phòng cho thuê, homestay, khách sạn & ki-ốt",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Phòng / Tháng / Đêm",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -980,11 +2020,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Cho thuê Mặt bằng tổ chức Workshop & Hội thảo"
       ],
       "doneFeatures": [
-        "Hóa đơn Phòng/Tháng",
-        "Tiền cọc"
+        "Phiếu thuê & Đặt cọc"
       ],
       "planFeatures": [
         "Chốt chỉ số Điện – Nước"
+      ],
+      "featureToggles": [
+        {
+          "id": "phieu_thue_dat_coc",
+          "name": "Phiếu thuê & Đặt cọc",
+          "status": "done"
+        },
+        {
+          "id": "chot_chi_so_dien_nuoc",
+          "name": "Chốt chỉ số Điện – Nước",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -993,7 +2044,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 21,
       "name": "Cho thuê Thiết bị, Máy ảnh, Trang phục & Xe",
       "shortDesc": "Cho thuê máy ảnh, đồ cắm trại, xe tự lái, trang phục & máy móc",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Ngày / Bộ / Chiếc",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -1018,11 +2069,28 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Cho thuê Bàn ghế đám tiệc, Chén dĩa & Phông bạt"
       ],
       "doneFeatures": [
-        "Đặt lịch & Tiền cọc",
-        "Giá theo ngày/ca"
+        "Phiếu nhận – Hẹn trả",
+        "Phiếu thuê & Đặt cọc"
       ],
       "planFeatures": [
-        "Cảnh báo quá hạn trả"
+        "IMEI / Serial & Bảo hành"
+      ],
+      "featureToggles": [
+        {
+          "id": "phieu_nhan_hen_tra",
+          "name": "Phiếu nhận – Hẹn trả",
+          "status": "done"
+        },
+        {
+          "id": "phieu_thue_dat_coc",
+          "name": "Phiếu thuê & Đặt cọc",
+          "status": "done"
+        },
+        {
+          "id": "imei_serial_bao_hanh",
+          "name": "IMEI / Serial & Bảo hành",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -1031,7 +2099,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 22,
       "name": "Thể thao, Gym, Yoga & Dã ngoại",
       "shortDesc": "Phòng tập Gym, Yoga, sân cầu lông/pickleball, đồ thể thao",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Gói / Giờ / Chiếc",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -1056,11 +2124,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Câu lạc bộ Võ thuật, Bơi lội & Billiards"
       ],
       "doneFeatures": [
-        "Đặt lịch sân/lớp",
-        "Thuê đồ"
+        "Thẻ liệu trình & Hội viên"
       ],
       "planFeatures": [
-        "Thẻ hội viên & Số buổi"
+        "Điểm danh & Check-in Thẻ hội viên"
+      ],
+      "featureToggles": [
+        {
+          "id": "the_lieu_trinh_hoi_vien",
+          "name": "Thẻ liệu trình & Hội viên",
+          "status": "done"
+        },
+        {
+          "id": "diem_danh_check_in_the_hoi_vien",
+          "name": "Điểm danh & Check-in Thẻ hội viên",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -1069,7 +2148,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 23,
       "name": "Sách, Văn phòng phẩm & In ấn – Photocopy",
       "shortDesc": "Nhà sách, văn phòng phẩm, photocopy, in ấn quảng cáo & nhạc cụ",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Cuốn / Tờ / Bộ",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -1094,11 +2173,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Cửa hàng Nhạc cụ & Lớp dạy đàn, Thanh nhạc"
       ],
       "doneFeatures": [
-        "Quét mã & Bán sỉ/lẻ",
-        "In ấn"
+        "In tem mã vạch & Tem giá (50x30)"
       ],
       "planFeatures": [
-        "Giá sỉ bậc thang"
+        "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)"
+      ],
+      "featureToggles": [
+        {
+          "id": "in_tem_ma_vach_tem_gia_50x30",
+          "name": "In tem mã vạch & Tem giá (50x30)",
+          "status": "done"
+        },
+        {
+          "id": "dong_bo_don_san_tmdt_shopee_tiktok",
+          "name": "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -1107,7 +2197,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 24,
       "name": "Vàng bạc, Trang sức, Đồng hồ & Mắt kính",
       "shortDesc": "Tiệm vàng bạc, trang sức, đồng hồ, mắt kính & phong thủy",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Chiếc / Chỉ / Cặp",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -1131,12 +2221,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Shop Ký gửi Đồng hồ & Phụ kiện hàng hiệu",
         "Shop Dây da đồng hồ, Hộp xoay & Kính râm"
       ],
-      "doneFeatures": [
-        "Lưu độ/Ghi chú riêng",
-        "Tiền công"
-      ],
+      "doneFeatures": [],
       "planFeatures": [
-        "Quản lý Trọng lượng & Serial"
+        "IMEI / Serial & Bảo hành",
+        "Quản lý Trọng lượng & Tuổi vàng"
+      ],
+      "featureToggles": [
+        {
+          "id": "imei_serial_bao_hanh",
+          "name": "IMEI / Serial & Bảo hành",
+          "status": "plan"
+        },
+        {
+          "id": "quan_ly_trong_luong_tuoi_vang",
+          "name": "Quản lý Trọng lượng & Tuổi vàng",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -1145,7 +2245,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 25,
       "name": "Thú cưng (Pet Shop) & Vật tư Nông nghiệp",
       "shortDesc": "Pet shop, spa thú cưng, cá cảnh, phân bón & thức ăn chăn nuôi",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Bao / Gói / Lần",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -1169,12 +2269,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Cửa hàng Béc tưới tiêu, Màng phủ & Dụng cụ nông nghiệp",
         "Cửa hàng Vật tư Trồng rau thủy canh tại nhà"
       ],
-      "doneFeatures": [
-        "Đặt lịch Grooming",
-        "Bán bao/lẻ"
-      ],
+      "doneFeatures": [],
       "planFeatures": [
-        "Nhắc lịch tiêm phòng"
+        "Hồ sơ tái khám / Nhắc lịch hẹn",
+        "Quản lý Số lô & HSD"
+      ],
+      "featureToggles": [
+        {
+          "id": "ho_so_tai_kham_nhac_lich_hen",
+          "name": "Hồ sơ tái khám / Nhắc lịch hẹn",
+          "status": "plan"
+        },
+        {
+          "id": "quan_ly_so_lo_hsd",
+          "name": "Quản lý Số lô & HSD",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -1183,7 +2293,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 26,
       "name": "Xưởng dệt may, Vải vóc & Gia công hàng mặc",
       "shortDesc": "Kho sỉ vải cây, xưởng may đồng phục, phụ liệu may & in áo",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Mét / Kg / Cái",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -1207,12 +2317,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Shop Len sợi, Vải canvas & Phụ kiện đan móc",
         "Xưởng May Balo, Túi vải bố & Ví da quà tặng"
       ],
-      "doneFeatures": [
-        "BOM vải & Phụ liệu",
-        "Đơn gia công"
-      ],
+      "doneFeatures": [],
       "planFeatures": [
-        "Theo dõi lô cắt & Size"
+        "Quản lý Size / Màu & Biến thể",
+        "Lệnh sản xuất theo mẻ & Chia CN"
+      ],
+      "featureToggles": [
+        {
+          "id": "quan_ly_size_mau_bien_the",
+          "name": "Quản lý Size / Màu & Biến thể",
+          "status": "plan"
+        },
+        {
+          "id": "lenh_san_xuat_theo_me_chia_cn",
+          "name": "Lệnh sản xuất theo mẻ & Chia CN",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -1221,7 +2341,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 27,
       "name": "Xưởng sản xuất, Cơ khí & Gia công tổng hợp",
       "shortDesc": "Xưởng cơ khí CNC, gia công inox, bao bì, nến thơm & sản xuất",
-      "version": "v2.2.0",
+      "version": "v2.0.0",
       "unit": "Lô / Cái / Kg",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -1245,12 +2365,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Xưởng Pha chế Nước rửa chén, Nước giặt & Tẩy rửa",
         "Xưởng Cắt Laser, Mica, Kệ trưng bày & Quà tặng gỗ"
       ],
-      "doneFeatures": [
-        "BOM nguyên liệu",
-        "Bán thành phẩm"
-      ],
+      "doneFeatures": [],
       "planFeatures": [
-        "Lệnh SX nhiều công đoạn"
+        "Lệnh sản xuất theo mẻ & Chia CN",
+        "Quản lý Hợp đồng & Tiến độ"
+      ],
+      "featureToggles": [
+        {
+          "id": "lenh_san_xuat_theo_me_chia_cn",
+          "name": "Lệnh sản xuất theo mẻ & Chia CN",
+          "status": "plan"
+        },
+        {
+          "id": "quan_ly_hop_dong_tien_do",
+          "name": "Quản lý Hợp đồng & Tiến độ",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -1259,9 +2389,9 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 28,
       "name": "Giặt sấy, Giặt ủi & Vệ sinh",
       "shortDesc": "Tiệm giặt sấy theo kg, giặt hấp vest/váy cưới, spa giày & vệ sinh",
-      "version": "v1.0.0",
+      "version": "v2.0.0",
       "unit": "Kg / Món / Đôi",
-      "hasDemoSeed": false,
+      "hasDemoSeed": true,
       "plusPrice": 69000,
       "proPrice": 99000,
       "fullPrice": 1188000,
@@ -1284,11 +2414,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Dịch vụ Vệ sinh Máy lạnh, Máy giặt & Tủ lạnh"
       ],
       "doneFeatures": [
-        "Tính giá theo Kg/Món"
+        "Phiếu nhận – Hẹn trả"
       ],
       "planFeatures": [
-        "Dữ liệu mẫu riêng",
-        "Phiếu nhận – Hẹn trả"
+        "Nhắc lịch lấy đồ & Giặt theo cân"
+      ],
+      "featureToggles": [
+        {
+          "id": "phieu_nhan_hen_tra",
+          "name": "Phiếu nhận – Hẹn trả",
+          "status": "done"
+        },
+        {
+          "id": "nhac_lich_lay_do_giat_theo_can",
+          "name": "Nhắc lịch lấy đồ & Giặt theo cân",
+          "status": "plan"
+        }
       ]
     },
     {
@@ -1297,9 +2438,9 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 29,
       "name": "Giáo dục, Trung tâm Ngoại ngữ & Gia sư",
       "shortDesc": "Trung tâm tiếng Anh, dạy thêm, luyện thi, gia sư 1-1 & lớp năng khiếu",
-      "version": "v1.0.0",
+      "version": "v2.0.0",
       "unit": "Khóa / Buổi / Tháng",
-      "hasDemoSeed": false,
+      "hasDemoSeed": true,
       "plusPrice": 69000,
       "proPrice": 99000,
       "fullPrice": 1188000,
@@ -1322,11 +2463,28 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Trung tâm Tư vấn Du học & Luyện phỏng vấn Visa"
       ],
       "doneFeatures": [
-        "Đặt lịch lớp/học"
+        "Thẻ liệu trình & Hội viên"
       ],
       "planFeatures": [
-        "Dữ liệu mẫu riêng",
-        "Thẻ số buổi / Khóa học"
+        "Điểm danh & Check-in Thẻ hội viên",
+        "Quản lý Hợp đồng & Tiến độ"
+      ],
+      "featureToggles": [
+        {
+          "id": "the_lieu_trinh_hoi_vien",
+          "name": "Thẻ liệu trình & Hội viên",
+          "status": "done"
+        },
+        {
+          "id": "diem_danh_check_in_the_hoi_vien",
+          "name": "Điểm danh & Check-in Thẻ hội viên",
+          "status": "plan"
+        },
+        {
+          "id": "quan_ly_hop_dong_tien_do",
+          "name": "Quản lý Hợp đồng & Tiến độ",
+          "status": "plan"
+        }
       ]
     }
   ],
@@ -1357,6 +2515,8 @@ window.FILEDILAM_SHARED_CATALOG = {
     "jewelry_watch",
     "pet_agri",
     "textile_garment",
-    "manufacturing_craft"
+    "manufacturing_craft",
+    "laundry_cleaning",
+    "education_tutoring"
   ]
 };

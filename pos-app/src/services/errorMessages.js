@@ -33,6 +33,8 @@ const CODE_MESSAGE_MAP = {
   STOCK_SLIP_NOT_FOUND: NOT_FOUND_ERROR_MESSAGE,
   ALREADY_CANCELLED: 'Chứng từ này đã được hủy trước đó.',
   ORDER_ALREADY_PUSHED: 'Đơn này đã được đẩy sang đơn vị vận chuyển trước đó.',
+  SESSION_PACKAGE_EXHAUSTED:
+    'Thẻ liệu trình / gói buổi đã hết lượt hoặc hết hạn. Vui lòng kiểm tra lại hồ sơ khách hàng.',
   aborted: 'Thao tác bị xung đột dữ liệu đồng thời. Vui lòng thử lại.',
   ABORTED: 'Thao tác bị xung đột dữ liệu đồng thời. Vui lòng thử lại.',
   'resource-exhausted':
@@ -151,7 +153,7 @@ function extractCodesFromText(text) {
   }
 
   // Extract QUOTA_EXCEEDED_* or HTTP_XXX or ERR_* tokens embedded in text
-  const tokenRegex = /\b(QUOTA_EXCEEDED[A-Z0-9_]*|HTTP_\d{3}|ERR_[A-Z0-9_]+|ORDER_NOT_FOUND|STOCK_SLIP_NOT_FOUND|ALREADY_CANCELLED|ORDER_ALREADY_PUSHED|PERMISSION_DENIED|FAILED_PRECONDITION|ALREADY_EXISTS|AUTH_REQUIRED)\b/gi;
+  const tokenRegex = /\b(QUOTA_EXCEEDED[A-Z0-9_]*|HTTP_\d{3}|ERR_[A-Z0-9_]+|ORDER_NOT_FOUND|STOCK_SLIP_NOT_FOUND|ALREADY_CANCELLED|ORDER_ALREADY_PUSHED|SESSION_PACKAGE_EXHAUSTED|PERMISSION_DENIED|FAILED_PRECONDITION|ALREADY_EXISTS|AUTH_REQUIRED)\b/gi;
   while ((m = tokenRegex.exec(s)) !== null) {
     candidates.push(m[1]);
   }

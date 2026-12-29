@@ -117,12 +117,16 @@ export default function PeriodFilterBar({
                 }
               : undefined
           }
-          className="group h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap transition"
+          className={`group h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center whitespace-nowrap transition ${
+            monthOpen ? 'gap-1.5' : 'gap-0 group-hover:gap-1.5'
+          }`}
         >
           <span>{isMonthSelected ? formatPeriodLabel(period) : 'Chọn tháng'}</span>
           <ChevronDown
-            className={`w-3 h-3 text-slate-500 shrink-0 transition-all duration-150 ${
-              monthOpen ? 'rotate-180 opacity-100' : 'opacity-0 group-hover:opacity-100'
+            className={`h-3 text-slate-500 shrink-0 overflow-hidden transition-all duration-150 ${
+              monthOpen
+                ? 'w-3 rotate-180 opacity-100'
+                : 'w-0 opacity-0 group-hover:w-3 group-hover:opacity-100'
             }`}
           />
         </button>

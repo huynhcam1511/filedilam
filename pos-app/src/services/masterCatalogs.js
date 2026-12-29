@@ -243,6 +243,26 @@ const INDUSTRY_CATALOG_OVERRIDES = {
     ],
     incomeSources: ['Thu tạm ứng lệnh sản xuất', 'Thu tất toán xuất xưởng', 'Thu công nợ đại lý', 'Thu khác'],
   },
+  laundry_cleaning: {
+    productCategories: ['Giặt sấy theo kg', 'Giặt hấp cao cấp', 'Spa giày & Túi hiệu', 'Vệ sinh rèm – sofa – nệm', 'Nước giặt & Phụ liệu'],
+    units: ['Kg', 'Món', 'Đôi', 'Bộ', 'Lượt', 'Chai'],
+    salesChannels: ['Tại tiệm (POS)', 'Nhận / Trả tận nhà', 'Zalo / Hotline', 'Khách sạn / Đối tác'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Nước giặt, Xả & Hóa chất tẩy', kind: 'variable', color: 'bg-sky-600' },
+      { id: 'EXP-200007', name: 'Điện 3 pha, Nước & Bảo trì máy', kind: 'variable', color: 'bg-amber-600' },
+    ],
+    incomeSources: ['Thu tiền giặt tại quầy', 'Thu cọc đơn giặt hấp', 'Thu nợ đối tác / khách sạn', 'Thu khác'],
+  },
+  education_tutoring: {
+    productCategories: ['Khóa học theo gói buổi', 'Học phí theo tháng', 'Gia sư kèm 1-1', 'Lớp năng khiếu & Luyện thi', 'Giáo trình & Học cụ'],
+    units: ['Khóa', 'Buổi', 'Tháng', 'Cuốn', 'Bộ'],
+    salesChannels: ['Tại trung tâm (POS)', 'Tư vấn Zalo / Hotline', 'Facebook / Fanpage', 'Phụ huynh giới thiệu'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Thù lao Giáo viên & Trợ giảng', kind: 'variable', color: 'bg-indigo-600' },
+      { id: 'EXP-200007', name: 'In ấn Giáo trình & Học cụ', kind: 'variable', color: 'bg-amber-600' },
+    ],
+    incomeSources: ['Thu học phí khóa / gói buổi', 'Thu cọc giữ chỗ lớp', 'Thu tiền giáo trình & đồng phục', 'Thu khác'],
+  },
   ecom: {
     productCategories: ['Kẽm nhung', 'Combo Set', 'Phụ kiện', 'Giá sỉ', 'Nguyên liệu', 'Bán thành phẩm', 'Quà tặng'],
     units: ['Cái', 'Bó', 'Bộ', 'Hộp', 'Cuộn', 'Xấp', 'Thùng', 'Túi', 'Kiện'],
